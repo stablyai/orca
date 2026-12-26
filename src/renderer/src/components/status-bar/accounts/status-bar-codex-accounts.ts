@@ -141,6 +141,8 @@ export function buildCodexStatusSwitchGroups(
             ]
               .filter(Boolean)
               .join(' · ') || null,
+          note: account.displayName ? account.email : null,
+          email: account.email,
           active: account.id === activeId,
           runtimeTarget: target
         }))

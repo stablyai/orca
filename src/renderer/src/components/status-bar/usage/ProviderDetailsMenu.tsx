@@ -112,7 +112,7 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className="flex w-[392px] max-w-(--radix-dropdown-menu-content-available-width) flex-col"
+          className="flex w-[508px] max-w-(--radix-dropdown-menu-content-available-width) flex-col"
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
               event.preventDefault()

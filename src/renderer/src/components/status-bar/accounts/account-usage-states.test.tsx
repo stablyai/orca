@@ -148,8 +148,7 @@ it.each([
   const [own, spare] = [accountRow(/current@example/), accountRow(/other@example/)]
   const [row, rest] = id === 'b' ? [spare, own] : [own, spare]
   expect(within(row).getByRole('img', percent(100))).toBeDefined()
-  expect(within(row).getByText('Pro')).toBeDefined()
-  expect(within(row.parentElement!).getByText('1 reset available')).toBeDefined()
+  expect(within(row).getByText(/^Pro\s1 reset available/)).toBeDefined()
   expect(within(rest).queryByRole('img')).toBeNull()
   await vi.waitFor(() =>
     expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
@@ -212,8 +211,7 @@ it.each([
   )
   const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
   expect(within(row).getByRole('img', percent(100))).toBeDefined()
-  expect(within(row).getByText('Personal (Ultra)')).toBeDefined()
-  expect(within(row.parentElement!).getByText(/1 .*reset/)).toBeDefined()
+  expect(within(row).getByText(/^Personal \(Ultra\)\s1 .*reset/)).toBeDefined()
   await vi.waitFor(() =>
     expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
   )
@@ -299,6 +297,66 @@ it('shows the only limit a spare account has', async () => {
   expect(
     within(accountRow(/other@example/)).getByRole('img', { name: /Fable.*100% used/ })
   ).toBeDefined()
+})
+
+it('keeps the organization in sight only for an address saved twice', async () => {
+  const [current, other] = pairedClaude.accounts
+  const accounts = [
+    { ...current, organizationName: 'Alpha', organizationUuid: 'org-a' },
+    { ...other, organizationName: 'Beta', organizationUuid: 'org-b' },
+    { ...other, id: 'c', organizationName: 'Gamma', organizationUuid: 'org-c' }
+  ]
+  await openMenu(
+    <ClaudeSwitcherMenu
+      claude={reading('claude', 37, { usageMetadata: { readingAccount: slot('a') } })}
+      ownerUsage={pairedHost({ claude: { accounts, activeAccountId: 'a' } })}
+    />
+  )
+  expect(screen.getByText('Beta').className).not.toContain('sr-only')
+  expect(screen.getByText('Gamma').className).not.toContain('sr-only')
+  expect(screen.getByText('Alpha').className).toContain('sr-only')
+})
+
+it('names each model once, whatever limits it has, and keeps a limit without a model', () => {
+  const pool = (group: string | undefined, windowMinutes: number, name: string) => ({
+    ...limit(10, windowMinutes, 0),
+    name,
+    ...(group ? { group } : {})
+  })
+  renderList({
+    provider: 'antigravity',
+    buckets: [
+      pool('Gemini models', 10_080, 'a'),
+      pool('Claude and GPT models', 10_080, 'b'),
+      pool('Gemini models', 300, 'c'),
+      pool('Gemini models', 1_440, 'd'),
+      pool(undefined, 0, 'Tab completion')
+    ]
+  })
+  const lines = [...document.querySelectorAll('[data-usage-limits] > [role=img]')]
+  expect(lines.map((line) => line.textContent)).toEqual([
+    'Gemini5h',
+    '1d',
+    'wk',
+    'Claude/GPTwk',
+    'Tab completion'
+  ])
+  expect(lines[2].getAttribute('aria-label')).toMatch(/Gemini/)
+})
+
+it('says on hover, not in the row, that a reset cannot be used here', async () => {
+  await openMenu(
+    <AntigravitySwitcherMenu
+      antigravity={reading('antigravity', 100, {
+        rateLimitResetCredits: { availableCount: 2, nextExpiresAt: null },
+        usageMetadata: { account: { id: 'a', email: 'saved@example.test' } }
+      })}
+      ownerUsage={savedAntigravity}
+    />
+  )
+  expect(accountRow(/saved@example/).title).toMatch(/2 resets available · claim in Antigravity/)
+  expect(screen.queryByRole('menuitem', { name: /Use reset/ })).toBeNull()
+  expect(screen.getByText(/2 resets available/).className).toContain('sr-only')
 })
 
 it('keeps an unsaved Antigravity login known only by email off the saved account', async () => {

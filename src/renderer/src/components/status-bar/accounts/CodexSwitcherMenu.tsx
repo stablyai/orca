@@ -2,9 +2,10 @@ import React from 'react'
 import {
   CodexResetActionButton,
   CodexResetCredits,
+  formatResetCreditsAvailableLabel,
+  formatResetCreditsDetail,
   CodexResetConfirmation
 } from './CodexResetCredits'
-import { DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -26,7 +27,8 @@ import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-forma
 import { LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
-import { AccountSwitchSection } from './AccountSwitchList'
+import { AccountListHeading, AccountSwitchSection } from './AccountSwitchList'
+import { accountRowNotes } from './account-row-note'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
@@ -139,17 +141,22 @@ function CodexSwitcherForOwner({
   })
   const now = useResetExpiryClock(usageResetTimes(displayedCodex))
   const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
+  const resetUnsupported =
+    owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
+  const hasResetCredits = !signInRequired && resetCreditCount !== null && resetCreditCount > 0
+  // Why on hover too: a reset that cannot be used here shows nowhere else.
+  const resetDetail = hasResetCredits
+    ? formatResetCreditsDetail(
+        formatResetCreditsAvailableLabel(resetCreditCount, resetUnsupported ? 'wsl' : undefined, t),
+        resetCreditExpiry
+      )
+    : null
   const resetCredits =
-    !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
+    hasResetCredits && !resetUnsupported && showResetButton ? (
       <CodexResetCredits
-        unsupportedRuntime={
-          owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
-            ? 'wsl'
-            : undefined
-        }
         resetCreditCount={resetCreditCount}
         resetCreditExpiry={resetCreditExpiry}
-        canRedeemReset={showResetButton}
+        canRedeemReset
         isRedeemingReset={isRedeemingReset}
         resetFailed={resetFailed}
         disabled={resetBlocked}
@@ -166,57 +173,64 @@ function CodexSwitcherForOwner({
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
     row.showSignInAction && !row.target.active
   const unavailableUsageRows = rows.filter(isUnavailableUsageRow)
+  const noteFor = accountRowNotes(rows.map(({ target }) => target.email))
   const renderRow = ({
     target,
     inactiveUsage,
     limits,
     showSignInAction,
     usageId
-  }: (typeof rows)[number]): React.JSX.Element => (
-    <AccountSwitchRowItem
-      label={target.name}
-      detail={formatDetailWithPlan(target.detail, limits)}
-      active={target.active}
-      paused={
-        owner.wslHostDistro === null &&
-        target.runtimeTarget.runtime === 'host' &&
-        target.id !== null &&
-        ownerUsage.pausedAccounts?.codex?.has(target.id)
-      }
-      key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
-      onSelect={(event) => {
-        // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
-        event.preventDefault()
-        if (!target.active) {
-          void handleSelectAccount(target.id, target.runtimeTarget)
+  }: (typeof rows)[number]): React.JSX.Element => {
+    const detail = formatDetailWithPlan(target.detail, limits)
+    return (
+      <AccountSwitchRowItem
+        label={target.name}
+        detail={
+          [detail, target === live.target ? resetDetail : null].filter(Boolean).join('\n') || null
         }
-      }}
-      disabled={isBusy}
-      action={
-        showSignInAction ? (
-          <InlineUsageSignInAction
-            accountLabel={target.label}
-            isSigningIn={reauthenticatingAccountId === target.id}
-            disabled={isBusy}
-            onSignIn={() => {
-              if (target.id !== null) {
-                void handleSignInAccount(target.id, target.runtimeTarget)
-              }
-            }}
-          />
-        ) : undefined
-      }
-      footer={target === live.target ? resetCredits : undefined}
-    >
-      {showSignInAction ? (
-        target.active ? (
-          <AccountSignedOutNote />
-        ) : null
-      ) : (
-        renderUsage(target, inactiveUsage, usageId)
-      )}
-    </AccountSwitchRowItem>
-  )
+        note={noteFor(target.email, detail, target.note)}
+        active={target.active}
+        paused={
+          owner.wslHostDistro === null &&
+          target.runtimeTarget.runtime === 'host' &&
+          target.id !== null &&
+          ownerUsage.pausedAccounts?.codex?.has(target.id)
+        }
+        key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
+        onSelect={(event) => {
+          // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
+          event.preventDefault()
+          if (!target.active) {
+            void handleSelectAccount(target.id, target.runtimeTarget)
+          }
+        }}
+        disabled={isBusy}
+        action={
+          showSignInAction ? (
+            <InlineUsageSignInAction
+              accountLabel={target.label}
+              isSigningIn={reauthenticatingAccountId === target.id}
+              disabled={isBusy}
+              onSignIn={() => {
+                if (target.id !== null) {
+                  void handleSignInAccount(target.id, target.runtimeTarget)
+                }
+              }}
+            />
+          ) : undefined
+        }
+        footer={target === live.target ? resetCredits : undefined}
+      >
+        {showSignInAction ? (
+          target.active ? (
+            <AccountSignedOutNote />
+          ) : null
+        ) : (
+          renderUsage(target, inactiveUsage, usageId)
+        )}
+      </AccountSwitchRowItem>
+    )
+  }
   function renderUsage(
     target: (typeof rows)[number]['target'],
     inactiveUsage: (typeof rows)[number]['inactiveUsage'],
@@ -302,6 +316,7 @@ function CodexSwitcherForOwner({
           live.target ? null : (
             <UnlistedAccountUsage
               limits={live.limits}
+              detail={resetDetail}
               footer={resetCredits}
               usageSignInHint={usageSignInHint}
             />
@@ -322,9 +337,9 @@ function CodexSwitcherForOwner({
         {rows.filter((row) => !isUnavailableUsageRow(row)).map(renderRow)}
         {unavailableUsageRows.length > 0 ? (
           <>
-            <DropdownMenuLabel className="mt-1">
+            <AccountListHeading>
               {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
-            </DropdownMenuLabel>
+            </AccountListHeading>
             {unavailableUsageRows.map(renderRow)}
           </>
         ) : null}
