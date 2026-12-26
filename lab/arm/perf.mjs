@@ -159,8 +159,12 @@ async function boot(v, only) {
     rpc,
     pair,
     cpu: () => [stat(c.pid), stat(daemon)],
-    pd: () =>
-      +/^Private_Dirty:\s+(\d+)/m.exec(readFileSync(`/proc/${c.pid}/smaps_rollup`, 'utf8'))[1]
+    // Total memory comes out of the same read.
+    pd: () => {
+      const m = readFileSync(`/proc/${c.pid}/smaps_rollup`, 'utf8')
+      x.rss = +/^Rss:\s+(\d+)/m.exec(m)[1]
+      return +/^Private_Dirty:\s+(\d+)/m.exec(m)[1]
+    }
   })
   await rpc('repo.add', { path: repo })
   x.sel = `id:${(await rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(repo)).id}`
@@ -400,17 +404,19 @@ const OPS = {
   // Last, because reading the counters slows the server.
   peak: async (x) => {
     let top = 0,
+      rss = 0,
       on = true
     const watch = (async () => {
       while (on) {
         top = Math.max(top, x.pd())
+        rss = Math.max(rss, x.rss)
         await sleep(100)
       }
     })()
     const ms = await run(x.t1, 'seq 1 3000000')
     on = false
     await watch
-    return { a: [top / 1000], ms50: ms }
+    return { a: [top / 1000], rss: rss / 1000, ms50: ms }
   }
 }
 if (process.env.ONLY) {
@@ -463,7 +469,7 @@ for (; Date.now() < END && !code; r++) {
     }
     await sleep(+(process.env.SETTLE_MS ?? 25000))
     for (const v of V) {
-      put({ r, op: 'idle', v, a: [S[v].pd() / 1000] })
+      put({ r, op: 'idle', v, a: [S[v].pd() / 1000], rss: S[v].rss / 1000 })
     }
     for (const [op, f] of Object.entries(OPS)) {
       for (const v of shuffled()) {
@@ -491,7 +497,7 @@ for (; Date.now() < END && !code; r++) {
       }
     }
     for (const v of V) {
-      put({ r, op: 'after', v, a: [S[v].pd() / 1000] })
+      put({ r, op: 'after', v, a: [S[v].pd() / 1000], rss: S[v].rss / 1000 })
     }
   } catch (e) {
     console.log('ROUND FAILED', r, e.stack)
