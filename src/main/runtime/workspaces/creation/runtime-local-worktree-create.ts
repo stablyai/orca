@@ -73,7 +73,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
-  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder
@@ -162,7 +162,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
-    fetchRemote: args.fetchRemote,
+    fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
@@ -172,7 +172,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     localWorktreeGitOptions: worktreeGitOptions,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
-    fetchRemote: args.fetchRemote,
+    fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
   const resolveCandidate = () =>

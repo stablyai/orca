@@ -6544,15 +6544,15 @@
             "sessionUnavailable": "Orca n'a pas pu se rattacher à la session de terminal de ce volet sur l'hôte. Ouvrez un nouveau terminal pour continuer.",
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
-            "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "retryUnavailable": "La reconnexion n'a pas encore abouti. Réessayez sous peu.",
             "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
-            "retryStillHeld": "Toujours en attente. Quittez puis rouvrez Orca.",
+            "retryStillHeld": "Toujours retenu. Quittez puis rouvrez Orca.",
             "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
             "sourceRestoring": "Reconnexion de ce terminal - sa sortie est en cours de rétablissement. La session est toujours en cours.",
-            "remoteTerminalClosed": "Le terminal distant était fermé.",
+            "remoteTerminalClosed": "Le terminal distant a été fermé.",
             "ptyAllocationLimit": "Votre système ne peut plus allouer de périphériques pty. Fermez quelques terminaux inutilisés, dans Orca ou dans un autre programme, puis réessayez.",
             "terminalProcessLimit": "Votre système ne peut pas démarrer un autre processus de terminal. Fermez les terminaux inutilisés ou quittez les processus inutiles, puis réessayez.",
             "hostTerminalCap": "L'hôte exécute déjà autant de terminaux qu'Orca le permet. Fermez un terminal dont vous n'avez plus besoin, puis réessayez.",
@@ -8253,7 +8253,7 @@
           "updateAction_many": "Mettre à jour {{count}} skills"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Remplacer par la copie d’Orca (conserve une sauvegarde)"
+          "replaceWithOrca": "Remplacer par la copie de cette version d’Orca (conserve une sauvegarde)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Mise à jour disponible",
@@ -9017,11 +9017,7 @@
           "55f75628c0": "Les dossiers de projets sur le disque ne sont pas supprimés.",
           "removeContainedProjects_one": "Retirer {{count}} projet du groupe",
           "removeContainedProjects_other": "Retirer {{count}} projets du groupe",
-          "removeContainedProjects_many": "Retirer {{count}} projets du groupe",
-          "deleteGroupDescription": "Supprimer <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} de plus",
-          "moreProjects_other": "+{{count}} de plus",
-          "moreProjects_many": "+{{count}} de plus"
+          "removeContainedProjects_many": "Retirer {{count}} projets du groupe"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Annuler",
@@ -15535,8 +15531,8 @@
           "updateServerDefaults": "Mettez à jour ce serveur pour configurer les visibilités par défaut."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Arrêter le nettoyage ?",
-          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez relancer le nettoyage plus tard.",
+          "title": "Arrêter le nettoyage de {{name}} ?",
+          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez réessayer plus tard.",
           "cancel": "Continuer le nettoyage",
           "stopping": "Arrêt…",
           "confirm": "Arrêter le nettoyage"
@@ -15873,6 +15869,7 @@
           "automationsLeftDisabled_one": "Le serveur Orca de cet hôte a repris {{count}} automatisation mais n'a pas pu la réactiver. Activez-la dans Automatisations.",
           "automationsLeftDisabled_other": "Le serveur Orca de cet hôte a repris {{count}} automatisations mais n'a pas pu les réactiver. Activez-les dans Automatisations.",
           "automationsLeftDisabled_many": "Le serveur Orca de cet hôte a repris {{count}} automatisations mais n'a pas pu les réactiver. Activez-les dans Automatisations.",
+          "unsavedEditsAfterRestart": "Vos modifications non enregistrées dans les projets déplacés apparaîtront après le redémarrage d’Orca.",
           "windowsBuildUnsupported": "Cet hôte exécute une version de Windows antérieure à Windows 10 et Windows Server 2016 ; il ne peut donc pas exécuter le serveur d’Orca. Utilisez un hôte avec une version plus récente de Windows, ou un hôte Linux ou macOS.",
           "windowsNoExtractor": "Cet hôte Windows ne dispose ni de tar.exe ni de la commande Expand-Archive de PowerShell ; Orca ne peut donc pas y décompresser son serveur. Installez Windows PowerShell 5.1 sur l’hôte, puis reconnectez-vous.",
           "linkedProjects": "Le serveur Orca de cet hôte avait déjà {{paths}} ; ce bureau utilise donc maintenant la copie du serveur. Les onglets de ce bureau et {{count}} automatisations à cet endroit n’ont pas été déplacés, et les worktrees qu’il y a créés apparaissent comme worktrees externes.",
@@ -16050,7 +16047,11 @@
           "title": "Restaurer les hôtes supprimés ?",
           "description": "Rétablissez les hôtes ~/.ssh/config supprimés dans les paramètres et tous les sélecteurs d’hôtes.",
           "none": "Aucun hôte de ~/.ssh/config supprimé.",
-          "confirm": "Restaurer"
+          "confirm": "Restaurer",
+          "showHosts": "Afficher les hôtes",
+          "titleCount_one": "Restaurer {{count}} hôte supprimé ?",
+          "titleCount_many": "Restaurer {{count}} hôtes supprimés ?",
+          "titleCount_other": "Restaurer {{count}} hôtes supprimés ?"
         },
         "SshTargetList": {
           "addedInOrca": "Ajoutés dans Orca",
@@ -17967,9 +17968,15 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} lignes ajoutées, {{value1}} lignes supprimées",
                       "8a9b97b666": "{{value0}} lignes ajoutées",
                       "52c366d88d": "{{value0}} lignes supprimées",
+                      "additions_one": "{{count}} ajout",
+                      "additions_other": "{{count}} ajouts",
+                      "additions_many": "{{count}} ajouts",
+                      "deletions_one": "{{count}} suppression",
+                      "deletions_other": "{{count}} suppressions",
+                      "deletions_many": "{{count}} suppressions",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — code de test : {{value1}} lignes ajoutées, {{value2}} lignes supprimées",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Hors tests",
@@ -31136,6 +31143,16 @@
       "title": "Rechargez pour terminer le déplacement"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Rien n’a été déplacé. Vérifiez les modifications non enregistrées dans chaque fenêtre et conservez une copie de chaque version avant de choisir à nouveau Déplacer vers l’hôte.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} projet ({{names}}) est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_one": "{{count}} projet est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_many": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_other": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_one": "{{count}} projet supplémentaire est aussi resté sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_many": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_other": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
       "chatNotOpened": "Orca n’a pas pu ouvrir ce chat. Vérifiez à nouveau pour actualiser.",
       "showChat": "Afficher le chat",
       "showTerminal": "Afficher le terminal",
@@ -34232,6 +34249,7 @@
       "deliveryUnconfirmed": "Livraison non confirmée",
       "starting": "Démarrage…",
       "notStarted": "Non démarré",
+      "noBotAsked": "Aucun bot n’a été sollicité. Mentionnez-en un avec @Nom ou modifiez le réglage « Réponses ».",
       "continuedInNextMessage": "Poursuivi avec votre message suivant",
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
