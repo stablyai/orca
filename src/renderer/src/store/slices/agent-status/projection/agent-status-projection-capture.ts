@@ -4,7 +4,13 @@ export function captureProjectionState(
   data: AgentStatusProjectionState
 ): AgentStatusProjectionState {
   const captured = new AgentStatusProjectionState()
-  captured.tabProjection = data.tabProjection
+  Object.assign(captured.tabTypes, data.tabTypes)
+  Object.assign(captured.unsafeTabs, data.unsafeTabs)
+  captured.tabProjection = {
+    tabAgentTypesByTabId: captured.tabTypes,
+    nativeChatTabWideFallbackUnsafeTabsById: captured.unsafeTabs,
+    revision: data.tabProjection.revision
+  }
   captured.display = data.display.capture()
   captured.activeDashboardOwners = data.activeDashboardOwners
     ? new Set(data.activeDashboardOwners)
