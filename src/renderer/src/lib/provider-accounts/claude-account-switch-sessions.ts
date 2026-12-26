@@ -1,273 +1,171 @@
-import { useAppStore } from '@/store/index'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type {
+  ClaudeAccountSelectResult,
+  ClaudeHostRunningSessionsMove
+} from '../../../../shared/agent-accounts/managed-account-types'
+import type { SessionMoveReply } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
-  announceHostMove,
-  announceRestart,
+  announceHostAccountMove,
   dismissHostAskToast,
-  warnSharedSessions,
-  warnStrandedSessions,
-  warnUncheckedSessions
-} from './claude-account-switch-toasts'
+  heldBusyOrFreshNote
+} from './account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
-import {
-  applySmartSwitchSessions,
-  restartSessionsWithoutUnsentText
-} from './account-switch-smart-sessions'
-import {
-  claudeAccountSwitchPromptStore,
-  queueClaudeRestarts,
-  readClaudeRunningSessionsPolicy,
-  type ClaudeAccountSwitchPromptSessions
-} from './claude-account-switch-prompt'
-import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
-import {
-  claudeLaunchAccountId,
-  type ClaudeHostFolders
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import {
-  findClaudeSwitchSessions,
-  findQueuedClaudeRestartsOnAccount
-} from '../agent-session/accounts/claude/claude-session-account-move'
+import { claudeAccountMovePromptStore as prompts } from './claude-account-switch-prompt'
 
-export {
-  answerClaudeAccountSwitchPrompt,
-  getClaudeAccountSwitchPrompt,
-  readClaudeRunningSessionsPolicy,
-  subscribeClaudeAccountSwitchPrompt,
-  type ClaudeAccountSwitchPrompt,
-  type ClaudeAccountSwitchPromptSessions
-} from './claude-account-switch-prompt'
+// Listing waits for a running move (30s) and reads each session.
+const LIST_TIMEOUT_MS = 120_000
+const MAX_STATUS_WAIT_MS = 10_000
+const picks = new Map<string, number>()
 
-const HELD_TOAST_ID = 'claude-account-switch-held'
-let switchGeneration = 0
-const hostAskGenerationByOwner = new Map<string, number>()
-const setPrompt = claudeAccountSwitchPromptStore.set
-
-function hostOwnerKey(owner: RuntimeClientTarget): string {
-  return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
-}
-
-function hostAskToastId(ownerKey: string): string {
-  return `claude-account-switch-host-ask:${ownerKey}`
-}
-
-function nextHostAskGeneration(ownerKey: string): number {
-  const next = (hostAskGenerationByOwner.get(ownerKey) ?? 0) + 1
-  hostAskGenerationByOwner.set(ownerKey, next)
-  dismissHostAskToast(hostAskToastId(ownerKey))
-  return next
-}
-
-export type ClaudeAccountSnapshot = {
-  state: ClaudeHostFolders
-  accountId: string | null
-}
-
-/** After account selection applies, ask/restart/retain sessions on the outgoing account; show-confirmation leaves the caller’s toast. */
-export async function handleRunningClaudeSessionsAfterSwitch(args: {
+type ClaudeAccountSnapshot = Parameters<typeof getClaudeAccountLabel>[0]
+type Switched = {
   owner: RuntimeClientTarget
-  target: CodexAccountSelectionTarget
-  before: ClaudeAccountSnapshot
-  after: ClaudeAccountSnapshot
-  /** Switched from a phone or the CLI, where no one can answer a dialog on this computer. */
-  madeElsewhere?: true
-  /** With `madeElsewhere`: the terminals that may have unsent text, and when main read them. */
-  unsentPtyIds?: readonly string[]
-  promptsReadAt?: number
-  /** What a server did with its own running sessions; absent from older servers. */
-  hostMove?: ClaudeHostRunningSessionsMove
-}): Promise<'show-confirmation' | 'handled'> {
-  const ownerKey = hostOwnerKey(args.owner)
-  const toastId = hostAskToastId(ownerKey)
-  // Why: a server moves its own sessions and reports them; nothing here runs on it.
-  if (args.owner.kind !== 'local') {
-    const ownerGeneration = nextHostAskGeneration(ownerKey)
-    const { owner, after, hostMove } = args
-    return announceHostMove(
-      hostMove,
-      args.before,
-      after,
-      async () => {
-        if (hostAskGenerationByOwner.get(ownerKey) !== ownerGeneration) {
-          return undefined
+  before: { state: ClaudeAccountSnapshot; accountId: string | null }
+  after: { state: ClaudeAccountSnapshot; accountId: string | null }
+} & Pick<ClaudeAccountSelectResult, 'manualSwitchId'> & {
+    /** What an older server did with its own running sessions. */
+    hostMove?: ClaudeHostRunningSessionsMove
+  }
+
+/** Asks about the Claude sessions a pick left on other accounts. `show-confirmation`: nothing asked. */
+export async function handleRunningClaudeSessionsAfterSwitch(
+  args: Switched
+): Promise<'show-confirmation' | 'handled'> {
+  const { owner, after, manualSwitchId } = args
+  const ownerKey = owner.kind === 'local' ? 'local' : owner.environmentId
+  const pick = (picks.get(ownerKey) ?? 0) + 1
+  picks.set(ownerKey, pick)
+  const current = (): boolean => picks.get(ownerKey) === pick
+  const askToastId = `claude-account-switch-host-ask:${ownerKey}`
+  dismissHostAskToast(askToastId)
+  if (!manualSwitchId) {
+    return askOlderServer(args, current, askToastId)
+  }
+  const accountLabel = getClaudeAccountLabel(after.state, after.accountId)
+  const selection = { version: 1, provider: 'claude', accountId: after.accountId } as const
+  try {
+    const reply = await callRuntimeRpc<SessionMoveReply>(
+      owner,
+      'accounts.usageLimitedAgents',
+      { ...selection, manualSwitchId },
+      { timeoutMs: LIST_TIMEOUT_MS }
+    )
+    if (reply.action !== 'offer' || !current()) {
+      return current() ? 'show-confirmation' : 'handled'
+    }
+    ask(reply)
+    return 'handled'
+  } catch (error) {
+    // Not asking keeps every session where it is; the same pick asks again.
+    console.warn('[claude-account-switch] could not list the sessions to move:', error)
+    return 'show-confirmation'
+  }
+
+  function ask(offer: Extract<SessionMoveReply, { action: 'offer' }>): void {
+    const { offerId: id, count, liveCount, terminalCount = 0 } = offer
+    prompts.set({
+      id,
+      accountLabel,
+      count,
+      liveCount,
+      terminalCount,
+      answer: (move) => {
+        prompts.set(null)
+        if (move) {
+          void moveAll(offer).catch((error: unknown) => {
+            console.error('[claude-account-switch] could not move sessions:', error)
+            toast.error(claudeAccountSwitchCopy().updateFailed)
+          })
         }
-        // Answers the Ask the server left open; it does nothing once a later switch has replaced it.
-        const reply = await callRuntimeRpc(
-          owner,
-          'accounts.selectClaude',
-          {
-            accountId: after.accountId,
-            runningSessions: 'restart',
-            answersAsk: true,
-            ...(hostMove?.askId ? { answersAskId: hostMove.askId } : {})
-          },
-          { timeoutMs: 30_000 }
-        )
-        return reply.runningSessions
-      },
-      toastId
-    )
-  }
-  const fromAccountId = claudeLaunchAccountId(args.before.state, args.before.accountId)
-  const toAccountId = claudeLaunchAccountId(args.after.state, args.after.accountId)
-  if (fromAccountId === toAccountId) {
-    return 'show-confirmation'
-  }
-  const generation = ++switchGeneration
-  const ownerGeneration = nextHostAskGeneration(ownerKey)
-  setPrompt(null)
-  dismissHostAskToast(HELD_TOAST_ID)
-  // Why the new list: main read its folders and logins as it applied the switch.
-  const host = args.after.state
-  // Why: an accepted restart relaunches on whatever is selected when it runs, so it outlives switches.
-  const store = useAppStore.getState()
-  for (const ptyId of findQueuedClaudeRestartsOnAccount({
-    owner: args.owner,
-    target: args.target,
-    accountId: toAccountId,
-    host
-  })) {
-    store.consumePendingPaneAccountRestart(ptyId)
-  }
-  if (readClaudeRunningSessionsPolicy() === 'keep') {
-    return 'show-confirmation'
-  }
-  const { target, before, after } = args
-  // Why: terminals no pane here is bound to have no other owner; the host moves them by this window's rule.
-  const unheld = moveUnheldClaudeSessions({
-    target,
-    before,
-    after,
-    runningSessions: readClaudeRunningSessionsPolicy(args.madeElsewhere)
-  })
-  let uncheckedCount = 0
-  let sharedCount = 0
-  let strandedPtyIds: ReadonlySet<string> = new Set()
-  const found = await findClaudeSwitchSessions({
-    owner: args.owner,
-    target: args.target,
-    fromAccountId,
-    toAccountId,
-    host,
-    onUnchecked: (sessions) => {
-      uncheckedCount = sessions.length
-      console.warn(
-        '[claude-account-switch] could not read the foreground of',
-        sessions.map((session) => session.ptyId)
-      )
-    },
-    onShared: (sessions) => {
-      sharedCount = sessions.length
-    },
-    onStranded: (sessions) => {
-      strandedPtyIds = new Set(sessions.map((session) => session.ptyId))
-    }
-  }).catch((error: unknown) => {
-    console.warn('[claude-account-switch] session scan failed:', error)
-    return null
-  })
-  const hostMove = await unheld
-  if (generation !== switchGeneration) {
-    return 'handled'
-  }
-  const restartUnheld = () => {
-    if (hostAskGenerationByOwner.get(ownerKey) !== ownerGeneration) {
-      return Promise.resolve(undefined)
-    }
-    return moveUnheldClaudeSessions({
-      target,
-      before,
-      after,
-      runningSessions: 'restart',
-      answersAskFor: after.accountId,
-      ...(hostMove?.askId ? { answersAskId: hostMove.askId } : {})
+      }
     })
   }
-  // Why re-read: the setting may change while the scan runs.
-  const policy = readClaudeRunningSessionsPolicy(args.madeElsewhere)
-  if (policy === 'keep') {
-    return 'show-confirmation'
+
+  async function moveAll(offer: Extract<SessionMoveReply, { action: 'offer' }>): Promise<void> {
+    const reply = await callRuntimeRpc<SessionMoveReply>(
+      owner,
+      'accounts.continueLimitedAgents',
+      { ...selection, offerId: offer.offerId },
+      { timeoutMs: LIST_TIMEOUT_MS }
+    )
+    if (reply.action === 'offer') {
+      // A sleeping session started meanwhile, so the question now warns about interrupting it.
+      ask(reply)
+      return
+    }
+    if (reply.action === 'none') {
+      warnNotMoved(offer.count, 0, accountLabel)
+      return
+    }
+    let failures = 0
+    for (let wait = 500; failures < 5; wait = Math.min(wait * 2, MAX_STATUS_WAIT_MS)) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      const status = await callRuntimeRpc<SessionMoveReply>(
+        owner,
+        'accounts.usageLimitedAgents',
+        { ...selection, statusId: offer.offerId },
+        { timeoutMs: LIST_TIMEOUT_MS }
+      ).catch(() => null)
+      if (!status) {
+        failures += 1
+        continue
+      }
+      failures = 0
+      // A later pick asks about what is left itself.
+      if (status.action !== 'progress' || !current()) {
+        return
+      }
+      if (status.done) {
+        const stayed = Object.values(status.skipped).reduce<number>((n, m) => n + (m ?? 0), 0)
+        warnNotMoved(stayed, status.skipped.busy ?? 0, accountLabel)
+        return
+      }
+    }
   }
-  if (uncheckedCount > 0) {
-    warnUncheckedSessions(
-      uncheckedCount,
-      getClaudeAccountLabel(args.before.state, args.before.accountId)
+}
+
+function warnNotMoved(count: number, busy: number, account: string): void {
+  if (count > 0) {
+    toast.warning(
+      claudeAccountSwitchCopy().reviewBody(count, account),
+      busy > 0 ? { description: heldBusyOrFreshNote(busy, busy, 0) } : undefined
     )
   }
-  const nextAccountLabel = getClaudeAccountLabel(args.after.state, args.after.accountId)
-  const sessions: ClaudeAccountSwitchPromptSessions = {
-    onAccount: found?.onAccount ?? [],
-    elsewhere: (found?.elsewhere ?? []).map((session) => ({
-      ...session,
-      accountLabel: getClaudeAccountLabel(args.after.state, session.accountId)
-    })),
-    cantMove: found?.cantMove ?? []
-  }
-  const labels = {
-    previousAccountLabel: getClaudeAccountLabel(args.before.state, args.before.accountId),
-    nextAccountLabel
-  }
-  const openReview = (reviewSessions = sessions): void => {
-    if (generation === switchGeneration) {
-      setPrompt({
-        id: generation,
-        review: true,
-        sessions: { ...reviewSessions, onAccount: [] },
-        ...labels
-      })
-    }
-  }
-  // Why: other sessions are listed only alongside a move, so parallel-account users get no prompt.
-  if (sessions.onAccount.length === 0) {
-    if (sharedCount > 0) {
-      warnSharedSessions(sharedCount, labels.previousAccountLabel)
-    }
-    if (strandedPtyIds.size > 0) {
-      warnStrandedSessions(strandedPtyIds.size, labels.previousAccountLabel, () =>
-        openReview({
-          onAccount: [],
-          elsewhere: [],
-          cantMove: sessions.cantMove.filter((session) => strandedPtyIds.has(session.ptyId))
-        })
+}
+
+/** A server without the question reports what it left running; its toast's Restart answers it. */
+function askOlderServer(
+  { owner, before, after, hostMove }: Switched,
+  current: () => boolean,
+  toastId: string
+): 'show-confirmation' | 'handled' {
+  return announceHostAccountMove(
+    claudeAccountSwitchCopy(),
+    hostMove,
+    {
+      previous: getClaudeAccountLabel(before.state, before.accountId),
+      next: getClaudeAccountLabel(after.state, after.accountId)
+    },
+    async () => {
+      if (!current()) {
+        return undefined
+      }
+      const reply = await callRuntimeRpc(
+        owner,
+        'accounts.selectClaude',
+        {
+          accountId: after.accountId,
+          runningSessions: 'restart',
+          answersAsk: true,
+          ...(hostMove?.askId ? { answersAskId: hostMove.askId } : {})
+        },
+        { timeoutMs: 30_000 }
       )
-    }
-    return announceHostMove(hostMove, before, after, restartUnheld, toastId)
-  }
-  const listed = sessions.elsewhere.length + sessions.cantMove.length
-  const review = listed > 0 ? () => openReview() : undefined
-  if (policy === 'restart' && !args.madeElsewhere) {
-    queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
-    // The host's terminals have no rows here, so Review lists only this window's.
-    announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
-    return 'handled'
-  }
-  const move = {
-    copy: claudeAccountSwitchCopy(),
-    sessions: sessions.onAccount,
-    ...labels,
-    extraRestarting: hostMove?.restarting ?? 0,
-    otherNotMoved: listed + (hostMove?.notMoved ?? 0),
-    review,
-    toastId: HELD_TOAST_ID,
-    isCurrent: () => generation === switchGeneration,
-    queueRestarts: queueClaudeRestarts
-  }
-  if (args.madeElsewhere) {
-    restartSessionsWithoutUnsentText({
-      ...move,
-      unsentPtyIds: args.unsentPtyIds ?? [],
-      promptsReadAt: args.promptsReadAt
-    })
-  } else {
-    applySmartSwitchSessions(move)
-  }
-  if (hostMove?.canRestart) {
-    announceHostMove(hostMove, before, after, restartUnheld, toastId)
-  }
-  return 'handled'
+      return reply.runningSessions
+    },
+    toastId
+  )
 }

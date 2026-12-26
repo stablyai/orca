@@ -75,29 +75,6 @@ function askHostRestart(
   })
 }
 
-/** Which accounts a switch no one made in this window went between, and where it came from. */
-export function switchedElsewhereNote(previous: string, next: string): string {
-  return translate(
-    'accounts.claude.switchSessions.switchedElsewhere',
-    'Switched from {{previous}} to {{next}} on the command line or another device.',
-    { previous, next }
-  )
-}
-
-export function heldUnsentNote(count: number, previous: string): string {
-  return count === 1
-    ? translate(
-        'accounts.claude.switchSessions.heldUnsentOne',
-        '1 session may have unsent text and stayed on {{previous}}.',
-        { previous }
-      )
-    : translate(
-        'accounts.claude.switchSessions.heldUnsentOther',
-        '{{count}} sessions may have unsent text and stayed on {{previous}}.',
-        { count, previous }
-      )
-}
-
 /** Name the sessions left behind and offer the same list, without the ones already restarting. */
 export function announceAccountRestart(
   copy: AccountSwitchCopy,
@@ -106,12 +83,10 @@ export function announceAccountRestart(
   others: number,
   review?: () => void,
   /** Of `count`, those starting a new conversation because Orca doesn't know theirs. */
-  fresh = 0,
-  switchNote?: string
+  fresh = 0
 ): void {
   const title = copy.restarting(count, account)
   const notes = [
-    switchNote,
     fresh > 0 ? copy.freshRestarts?.(fresh) : undefined,
     others === 0
       ? undefined
@@ -189,7 +164,6 @@ export function heldBusyOrFreshNote(count: number, busyCount: number, freshCount
 export function announceHeldAccountSessions(args: {
   copy: AccountSwitchCopy
   nextAccountLabel: string
-  switchNote?: string
   restartedCount: number
   heldCount: number
   heldNote: string
@@ -225,7 +199,7 @@ export function announceHeldAccountSessions(args: {
             { count: otherNotMoved }
           )
   const description = joinSentences(
-    [args.switchNote, heldNote, otherNote].filter((note): note is string => Boolean(note))
+    [heldNote, otherNote].filter((note): note is string => Boolean(note))
   )
   const actionLabel =
     heldCount === 1

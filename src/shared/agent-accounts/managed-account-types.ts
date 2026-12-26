@@ -242,6 +242,8 @@ export type ClaudeHostRunningSessionsMove = {
 /** `runningSessions` is absent from older servers, and from hosts whose window moves its own. */
 export type ClaudeAccountSelectResult = ClaudeRateLimitAccountsState & {
   runningSessions?: ClaudeHostRunningSessionsMove
+  /** Lets this client ask about sessions on other accounts; absent from older hosts. */
+  manualSwitchId?: string
 }
 
 /** Moves a host's running Claude sessions after a switch; a host without a window reports them. */

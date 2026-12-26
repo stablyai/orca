@@ -55,7 +55,7 @@ beforeEach(() => {
   settings.activeClaudeManagedAccountIdsByRuntime = {
     host: 'b',
     wsl: {},
-    hostPick: { id: 'b', by: 'person' }
+    hostPick: { id: 'b', by: 'person', keep: true }
   }
   settings.telemetry = { installId: 'local', existedBeforeTelemetryRelease: false }
   vi.spyOn(client, 'sessionStartStore').mockReturnValue({

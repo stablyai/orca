@@ -28928,8 +28928,6 @@
         "notMovedOne": "1 autre session n'a pas été déplacée.",
         "notMovedOther": "{{count}} autres sessions n'ont pas été déplacées.",
         "review": "Vérifier",
-        "uncheckedOne": "Impossible de vérifier la présence de Claude dans 1 terminal. Si Claude y est en cours d’exécution, il reste sur {{previous}} jusqu’à son redémarrage.",
-        "uncheckedOther": "Impossible de vérifier la présence de Claude dans {{count}} terminaux. Toute instance de Claude qui y tourne reste sur {{previous}} jusqu’à son redémarrage.",
         "restartCount_one": "Redémarrer {{count}} session",
         "restartCount_other": "Redémarrer {{count}} sessions",
         "restartCount_many": "Redémarrer {{count}} sessions",
@@ -28940,13 +28938,8 @@
         "body_other": "{{count}} sessions Claude sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
         "body_many": "{{count}} sessions Claude sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
         "reasonSharedSession": "Également ouverte dans un autre volet",
-        "sharedOne": "1 session Claude reste sur {{previous}} car la même conversation est ouverte dans un autre volet. Un redémarrage pourrait rouvrir la conversation de l’autre volet.",
-        "sharedOther": "{{count}} sessions Claude restent sur {{previous}} car la même conversation est ouverte dans un autre volet. Un redémarrage pourrait rouvrir la conversation de l’autre volet.",
         "strandedOne": "1 session Claude est peut-être encore sur {{previous}}. Redémarrez-la manuellement pour basculer.",
         "strandedOther": "{{count}} sessions Claude sont peut-être encore sur {{previous}}. Redémarrez-les manuellement pour basculer.",
-        "switchedElsewhere": "Passé de {{previous}} à {{next}} depuis la ligne de commande ou un autre appareil.",
-        "heldUnsentOne": "1 session contient peut-être du texte non envoyé et est restée sur {{previous}}.",
-        "heldUnsentOther": "{{count}} sessions contiennent peut-être du texte non envoyé et sont restées sur {{previous}}.",
         "hostAskOne": "1 session Claude est encore sur {{previous}}.",
         "hostAskOther": "{{count}} sessions Claude sont encore sur {{previous}}.",
         "hostAskDescription": "Le redémarrage interrompt le travail en cours.",
@@ -29118,6 +29111,22 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "moveSessions": {
+      "title_one": "Déplacer {{count}} session vers {{account}} ?",
+      "title_other": "Déplacer {{count}} sessions vers {{account}} ?",
+      "title_many": "Déplacer {{count}} sessions vers {{account}} ?",
+      "keep": "Laisser en place",
+      "move_one": "Déplacer {{count}} session",
+      "move_other": "Déplacer les {{count}}",
+      "move_many": "Déplacer les {{count}}",
+      "unsentLost": "Le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_one": "La session en cours sera interrompue et le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_other": "Les sessions en cours seront interrompues et le texte non envoyé dans les terminaux sera perdu.",
+      "interruptedUnsentLost_many": "Les sessions en cours seront interrompues et le texte non envoyé dans les terminaux sera perdu.",
+      "interrupted_one": "La session en cours sera interrompue.",
+      "interrupted_other": "Les sessions en cours seront interrompues.",
+      "interrupted_many": "Les sessions en cours seront interrompues."
     }
   },
   "osDocumentOpen": {

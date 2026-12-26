@@ -159,7 +159,7 @@ export function ClaudeSwitcherForOwner({
             )
             return
           }
-          const { runningSessions, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
+          const { runningSessions, manualSwitchId, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
             accountId,
             runtime: target.runtime,
             wslDistro: target.wslDistro
@@ -173,13 +173,13 @@ export function ClaudeSwitcherForOwner({
             await fetchSettings()
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
+          if (runningSessions || manualSwitchId) {
             handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
-              target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
               after: { state: next, accountId: nextActiveAccountId ?? null },
-              ...(runningSessions ? { hostMove: runningSessions } : {})
+              manualSwitchId,
+              hostMove: runningSessions
             })
           }
         } catch (error) {
@@ -274,7 +274,11 @@ export function ClaudeSwitcherForOwner({
         : target,
     inactiveUsage: inactiveClaudeAccounts.find((a) => a.accountId === claudeRowUsageId(target)),
     // Why local only: the hidden sign-in runs on this device, not a remote server.
-    signInId: target.needsSignIn && !hasActiveRuntimeEnvironment ? target.id : null
+    signInId: target.needsSignIn && !hasActiveRuntimeEnvironment ? target.id : null,
+    // The current account picked again asks once more about the sessions left on others.
+    selectable:
+      !target.active ||
+      (!chatAction && !target.needsSignIn && target.runtimeTarget.runtime === 'host')
   }))
   const signedOutRows = rows.filter((row) => row.target.needsSignIn && !row.target.usableAccountId)
   const signedOutRowSet = new Set(signedOutRows)
@@ -288,7 +292,8 @@ export function ClaudeSwitcherForOwner({
   const renderRow = ({
     target,
     inactiveUsage,
-    signInId
+    signInId,
+    selectable
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.label}
@@ -314,17 +319,17 @@ export function ClaudeSwitcherForOwner({
       disabled={
         isSwitching ||
         signingInId !== null ||
-        target.active ||
+        !selectable ||
         (signInId === null && target.disabled)
       }
       onSelect={(event) => {
         event.preventDefault()
-        if (target.active) {
+        if (!selectable) {
           return
         }
         if (signInId) {
           void handleSignIn(signInId)
-        } else if (!target.active) {
+        } else {
           void handleSelectAccount(target.id, target.runtimeTarget)
         }
       }}

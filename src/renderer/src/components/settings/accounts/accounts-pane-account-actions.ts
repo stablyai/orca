@@ -252,7 +252,7 @@ export function createClaudeAccountActionRunner(
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
-      const { runningSessions, ...next } = await operation()
+      const { runningSessions, manualSwitchId, ...next } = await operation()
       await syncClaudeAccounts(next)
       context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
@@ -278,13 +278,13 @@ export function createClaudeAccountActionRunner(
         )
       }
       // A server's report counts even when this view already showed the account it switched to.
-      if (switched || runningSessions) {
+      if (switched || runningSessions || manualSwitchId) {
         void handleRunningClaudeSessionsAfterSwitch({
           owner: accountOwner,
-          target: actionRuntime,
           before: { state: before, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId },
-          ...(runningSessions ? { hostMove: runningSessions } : {})
+          manualSwitchId,
+          hostMove: runningSessions
         }).then((outcome) => {
           if (outcome === 'show-confirmation' && switched) {
             showUpdatedToast()

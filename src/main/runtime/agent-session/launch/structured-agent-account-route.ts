@@ -91,6 +91,6 @@ export function routeKnownAccount(
   return { kind: 'unavailable', accountId, reason }
 }
 
-export function manualAccountMovesEnabled(_provider: string): boolean {
-  return false
+export function manualAccountMovesEnabled(provider: string): boolean {
+  return provider === 'claude'
 }

@@ -61,9 +61,14 @@ describe('host account pick provenance', () => {
     '%s tracks person/automatic/re-pick, strips hostPick from replies, and updates on WSL/remove/prune',
     async (provider) => {
       const h = seedProvider(provider)
+      const person = (id: string | null) => ({
+        id,
+        by: 'person',
+        ...(provider === 'claude' ? { keep: true } : {})
+      })
 
       const selected = await h.select('a')
-      expect(h.read()).toEqual({ host: 'a', wsl: {}, hostPick: { id: 'a', by: 'person' } })
+      expect(h.read()).toEqual({ host: 'a', wsl: {}, hostPick: person('a') })
       expect(selected.activeAccountIdsByRuntime).toEqual({ host: 'a', wsl: {} })
       expect('hostPick' in (selected.activeAccountIdsByRuntime ?? {})).toBe(false)
 
@@ -72,22 +77,27 @@ describe('host account pick provenance', () => {
       expect((await h.list()).activeAccountIdsByRuntime).toEqual({ host: 'b', wsl: {} })
 
       await h.select('b')
-      expect(h.read()?.hostPick).toEqual({ id: 'b', by: 'person' })
+      expect(h.read()?.hostPick).toEqual(person('b'))
       await h.select(null)
-      expect(h.read()).toEqual({ host: null, wsl: {}, hostPick: { id: null, by: 'person' } })
+      expect(h.read()).toEqual({ host: null, wsl: {}, hostPick: person(null) })
 
       await h.select('a')
       await h.selectWsl()
       expect(h.read()).toEqual({
         host: 'a',
         wsl: { Ubuntu: 'wsl-1' },
-        hostPick: { id: 'a', by: 'person' }
+        hostPick: person('a')
       })
 
       await h.remove('b')
-      expect(h.read()?.hostPick).toEqual({ id: 'a', by: 'person' })
+      expect(h.read()?.hostPick).toEqual(person('a'))
       await h.remove('a')
-      expect(h.read()).toEqual({ host: null, wsl: { Ubuntu: 'wsl-1' } })
+      // Kept sessions stay on their own accounts when the selected one is removed.
+      expect(h.read()).toEqual({
+        host: null,
+        wsl: { Ubuntu: 'wsl-1' },
+        ...(provider === 'claude' ? { hostPick: person(null) } : {})
+      })
 
       h.setPrune(
         { host: 'a', wsl: { Ubuntu: 'gone' }, hostPick: { id: 'a', by: 'automatic' } },
@@ -239,7 +249,7 @@ describe('host account pick provenance', () => {
     expect(normalizeClaudeRuntimeSelection(store2.getSettings())).toEqual({
       host: 'a',
       wsl: {},
-      hostPick: { id: 'a', by: 'person' }
+      hostPick: { id: 'a', by: 'person', keep: true }
     })
     expect(normalizeCodexRuntimeSelection(store2.getSettings())).toEqual({
       host: 'b',

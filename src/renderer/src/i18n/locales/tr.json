@@ -28472,8 +28472,6 @@
         "settingKeep": "Asla yeniden başlatma",
         "restartingOne": "{{account}} hesabında 1 Claude oturumu yeniden başlatılıyor",
         "restartingOther": "{{account}} hesabında {{count}} Claude oturumu yeniden başlatılıyor",
-        "uncheckedOne": "1 terminalde Claude çalışıp çalışmadığı kontrol edilemedi. Claude orada çalışıyorsa yeniden başlatılana kadar {{previous}} hesabında kalır.",
-        "uncheckedOther": "{{count}} terminalde Claude çalışıp çalışmadığı kontrol edilemedi. Bu terminallerde çalışan Claude oturumları yeniden başlatılana kadar {{previous}} hesabında kalır.",
         "groupOnAccount": "{{account}} hesabında çalışıyor",
         "groupElsewhere": "{{account}} hesabında değil",
         "groupCantMove": "Taşınamıyor",
@@ -28492,8 +28490,6 @@
         "body_other": "{{count}} Claude oturumu hâlâ {{previous}} hesabında çalışıyor. Yeniden başlatma her konuşmayı {{next}} hesabında sürdürür. Meşgul oturumlar yaptıkları işi keser ve hemen yeniden başlar.",
         "body_one": "{{count}} Claude oturumu hâlâ {{previous}} hesabında çalışıyor. Yeniden başlatma her konuşmayı {{next}} hesabında sürdürür. Meşgul oturumlar yaptıkları işi keser ve hemen yeniden başlar.",
         "reasonSharedSession": "Başka bir bölmede de açık",
-        "sharedOne": "Aynı konuşma başka bir bölmede açık olduğu için 1 Claude oturumu {{previous}} üzerinde kalır. Yeniden başlatmak diğer bölmedeki konuşmayı yeniden açabilir.",
-        "sharedOther": "Aynı konuşma başka bir bölmede açık olduğu için {{count}} Claude oturumu {{previous}} üzerinde kalır. Yeniden başlatmak diğer bölmedeki konuşmayı yeniden açabilir.",
         "strandedOne": "1 Claude oturumu hâlâ {{previous}} hesabında olabilir. Geçirmek için kendiniz yeniden başlatın.",
         "strandedOther": "{{count}} Claude oturumu hâlâ {{previous}} hesabında olabilir. Geçirmek için kendiniz yeniden başlatın.",
         "hostAskOne": "1 Claude oturumu hâlâ {{previous}} hesabında.",
@@ -28676,6 +28672,18 @@
         "keyring": "Vibe tarafından sistem anahtarlığına kaydedilen API anahtarı",
         "oidc": "Tarayıcıdan Vibe oturumu açma"
       }
+    },
+    "moveSessions": {
+      "title_one": "{{count}} oturum {{account}} hesabına taşınsın mı?",
+      "title_other": "{{count}} oturum {{account}} hesabına taşınsın mı?",
+      "keep": "Oldukları yerde bırak",
+      "move_one": "{{count}} oturumu taşı",
+      "move_other": "{{count}} oturumun tümünü taşı",
+      "unsentLost": "Terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interruptedUnsentLost_one": "Çalışan oturum kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interruptedUnsentLost_other": "Çalışan oturumlar kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
+      "interrupted_one": "Çalışan oturum kesintiye uğrayacak.",
+      "interrupted_other": "Çalışan oturumlar kesintiye uğrayacak."
     }
   },
   "fileSearch": {

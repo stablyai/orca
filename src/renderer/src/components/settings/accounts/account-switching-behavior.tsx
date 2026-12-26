@@ -17,10 +17,7 @@ import {
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
-import {
-  claudeAccountSwitchCopy,
-  antigravityAccountSwitchCopy
-} from '@/lib/provider-accounts/account-switch-copy'
+import { antigravityAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
@@ -106,7 +103,7 @@ export function ProviderSettings({
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {agy && <span hidden id="accounts-antigravity-terminals" ref={terminals} />}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -152,18 +149,11 @@ export function ProviderSettings({
             </p>
           )}
           {claude && (
-            <>
-              <RunningSessionSwitchSetting
-                copy={claudeAccountSwitchCopy(t)}
-                value={settings.claudeAccountSwitchRunningSessions}
-                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-              />
-              <ClaudeOAuthUsageSetting
-                settings={settings}
-                updateSettings={updateSettings}
-                recordFeatureInteraction={recordFeatureInteraction}
-              />
-            </>
+            <ClaudeOAuthUsageSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              recordFeatureInteraction={recordFeatureInteraction}
+            />
           )}
           {agy && (
             <RunningSessionSwitchSetting
