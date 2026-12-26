@@ -7,28 +7,43 @@ import {
   LEGACY_TAB_SWITCH_BINDINGS
 } from './definitions'
 import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effective'
+import { keybindingFileDiagnostic } from './keybinding-diagnostic-copy'
 import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
-import type { KeybindingActionId, KeybindingConflict, KeybindingOverrides } from './types'
+import type {
+  KeybindingActionId,
+  KeybindingConflict,
+  KeybindingFileDiagnostic,
+  KeybindingOverrides
+} from './types'
 
-/** Explicit choices tied with another explicit choice: settleKeybindingConflicts drops them all. */
-function rivaledExplicitActionIds(
+/** Rival saved choices are ignored, so drop them before any default yields its chord to them. */
+export function omitRivalKeybindingOverrides(
   platform: NodeJS.Platform,
-  explicitOverrides: KeybindingOverrides,
+  savedOverrides: KeybindingOverrides,
+  diagnostics: KeybindingFileDiagnostic[],
   ignoredActionIds: readonly KeybindingActionId[]
-): ReadonlySet<KeybindingActionId> {
-  const rivaled = new Set<KeybindingActionId>()
-  if (Object.keys(explicitOverrides).length < 2) {
-    return rivaled
-  }
-  for (const { actionIds } of findKeybindingConflicts(platform, explicitOverrides, {
+): KeybindingOverrides {
+  const rivals = new Set<KeybindingActionId>()
+  for (const { actionIds } of findKeybindingConflicts(platform, savedOverrides, {
     ignoredActionIds
   })) {
-    const explicit = actionIds.filter((actionId) => Object.hasOwn(explicitOverrides, actionId))
-    if (explicit.length > 1) {
-      explicit.forEach((actionId) => rivaled.add(actionId))
+    const saved = actionIds.filter((actionId) => Object.hasOwn(savedOverrides, actionId))
+    if (saved.length > 1) {
+      saved.forEach((actionId) => rivals.add(actionId))
     }
   }
-  return rivaled
+  if (rivals.size === 0) {
+    return savedOverrides
+  }
+  const actionIds = [...rivals]
+  diagnostics.push(
+    keybindingFileDiagnostic({ severity: 'error', actionIds }, 'conflictingOverrides', {
+      actions: actionIds
+        .map((actionId) => getKeybindingDefinition(actionId)?.title ?? actionId)
+        .join(', ')
+    })
+  )
+  return omitKeybindingActionOverrides(savedOverrides, actionIds)
 }
 
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
@@ -45,25 +60,14 @@ export function resolveKeybindingOverrides(
       delete inherited[actionId]
     }
   }
-  let cachedRivaled: ReadonlySet<KeybindingActionId> | null = null
   while (true) {
     const conflicts = findKeybindingConflicts(
       platform,
       { ...inherited, ...explicitOverrides },
       { includeMainProcessInterception: true, ignoredActionIds }
     )
-    if (conflicts.length === 0) {
-      return { ...inherited, ...explicitOverrides }
-    }
-    const rivaled: ReadonlySet<KeybindingActionId> =
-      cachedRivaled ?? rivaledExplicitActionIds(platform, explicitOverrides, ignoredActionIds)
-    cachedRivaled = rivaled
     let changed = false
     for (const conflict of conflicts) {
-      // Why: rival choices are dropped next, so a default that yielded to them would leave the chord unbound.
-      if (conflict.actionIds.some((actionId) => rivaled.has(actionId))) {
-        continue
-      }
       const identity = getKeybindingConflictIdentity(conflict.binding, platform)
       for (const actionId of conflict.actionIds) {
         const definition = getKeybindingDefinition(actionId)
