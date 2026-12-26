@@ -13,8 +13,10 @@ import { commentsInBudget, openComments } from './google-docs-comments'
 import {
   documentTexts,
   DocumentSchema,
-  findInDocument,
+  findQuote,
+  quoteWithBreaks,
   renderDocument,
+  VERTICAL_TAB,
   type GoogleDocument
 } from './google-docs-text'
 import {
@@ -29,8 +31,6 @@ import {
 } from './google-drive-files'
 
 const DOCS = 'https://docs.googleapis.com/v1/documents'
-// Docs' line break inside a paragraph (Shift+Enter).
-const VERTICAL_TAB = String.fromCharCode(11)
 
 const docLink = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 
@@ -208,7 +208,10 @@ export async function replaceInDoc(
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
   const preview = await createDocReplacementPreview(
-    documentTexts(doc).map(({ text }) => text),
+    // Outside a cell `docs read` shows a line break as a newline, so `<br>` there is only literal.
+    documentTexts(doc).map(({ text, inCell }) =>
+      inCell ? text : text.replaceAll(VERTICAL_TAB, '\n')
+    ),
     args.matchCase === true
   )
   const problems: string[] = []
@@ -222,11 +225,12 @@ export async function replaceInDoc(
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
-    if (count === 0) {
-      // `docs read` shows a line break in a table cell as `<br>`.
-      const withBreaks = pair.old.replaceAll('<br>', VERTICAL_TAB)
-      const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
-      problems.push(breaks ? spansBreak : notInDoc)
+    const withBreaks = quoteWithBreaks(pair.old)
+    const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+    if (breaks && (count === 0 || !args.all)) {
+      problems.push(spansBreak)
+    } else if (count === 0) {
+      problems.push(notInDoc)
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
@@ -285,11 +289,8 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const found = findInDocument(
-    documentTexts(doc).filter((text) => text.body),
-    args.on,
-    true
-  )
+  const texts = documentTexts(doc).filter((text) => text.body)
+  const found = findQuote(texts, args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(
@@ -299,7 +300,7 @@ export async function commentOnDoc(
     )
   }
   const startIndex = only.text.at[only.start] ?? 0
-  const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
+  const endIndex = (only.text.at[only.end - 1] ?? startIndex) + 1
   const answer = await batchUpdate(api, doc, [
     {
       insertComment: {
