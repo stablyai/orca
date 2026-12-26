@@ -28,7 +28,10 @@ import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
 import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
 import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
-import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
+import {
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
+} from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
@@ -237,7 +240,7 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime)
+      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
@@ -268,6 +271,7 @@ export async function registerCoreHandlers(
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
+      getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()

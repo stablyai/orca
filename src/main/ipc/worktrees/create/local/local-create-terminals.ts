@@ -99,6 +99,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
+      ...(isTuiAgent(createdWithAgent) ? { launchAgent: createdWithAgent } : {}),
       platform,
       shell: setup.shell
     })

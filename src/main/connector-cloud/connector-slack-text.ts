@@ -1,7 +1,7 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemCommentImages } from '../../shared/bots/bot-items'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '../../shared/bots/items/bot-items'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,

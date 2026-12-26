@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
@@ -16,19 +16,19 @@ import {
 } from './bot-recipient.test-fixture'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
@@ -110,12 +110,12 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   /** A worker started from Ranger's home chat; its handle. */
   const startWorker = () => {
     const { db, runtime } = mail
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Check the install docs',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: harness.coordinatorPaneKey
     })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Check the install docs',
       taskRunId: run.id,
       creator: { kind: 'session', orcaSessionId: caller(RANGER_THREAD).orcaSessionId },
@@ -125,7 +125,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const handle = 'term_worker'
     const paneKey = 'tab_worker:55555555-5555-4555-8555-555555555555'
     vi.mocked(runtime.getTerminalPaneKey).mockReturnValue(paneKey)
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,
       paneKey,
@@ -134,7 +134,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       effects: [],
       setupState: 'not_applicable'
     })
-    db.markWorkerDispatchReady(dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     return handle
   }
 
@@ -162,7 +162,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
   const wakesOf = (handle: string) =>
-    vi.mocked(mail.runtime.notifyMessageArrived).mock.calls.filter(([to]) => to === handle).length
+    vi
+      .mocked(mail.runtime.parts.mail.notifyMessageArrived)
+      .mock.calls.filter(([to]) => to === handle).length
   const outcomeOf = (messageId: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
     BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, {
@@ -183,7 +185,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const qReply = replyTo(question.message.id)
     const asker = qReply.to_handle
     expect(qReply.thread_id).toBe(question.message.id)
-    expect(mail.db.getBotRequestOutcome(handoff.message.id)).toBeNull()
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(handoff.message.id)).toBeNull()
     expect(outcomeOf(handoff.message.id)).toMatchObject({ outcome: null, answer: null })
 
     // The refusal names the open handoff it would answer, never the answered question's thread.
@@ -206,10 +208,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
     const asker = replyTo(asked.message.id).to_handle
     expect(wakesOf(asker)).toBe(1)
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
 
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
     expect(outcomeOf(asked.message.id)).toMatchObject({
       outcome: 'answered',
       answer: 'done: PR #42'

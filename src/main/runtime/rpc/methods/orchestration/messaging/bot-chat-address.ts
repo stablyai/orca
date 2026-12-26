@@ -5,7 +5,7 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shel
 import {
   terminalWorkerStartCommand,
   terminalWorkerTargetOfRef
-} from '../../../../../../shared/bots/bot-item-terminal-ref'
+} from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
@@ -13,7 +13,7 @@ import {
   type OrcaSessionAddress,
   type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'

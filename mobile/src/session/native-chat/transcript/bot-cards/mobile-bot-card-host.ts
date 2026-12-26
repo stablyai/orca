@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
-import type { BotProposal } from '../../../../../../src/shared/bots/bot-proposal'
+import type { BotProposal } from '../../../../../../src/shared/bots/create/bot-proposal'
 import type { BotCardChatBot } from './mobile-bot-card-chat-open'
 
 /** Where a chat's bot cards act: the chat's own execution host, which runs every bot they name. */
