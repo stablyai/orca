@@ -19,10 +19,6 @@ import {
   botPurposeSnippet,
   type BotSearchRange
 } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
-import {
-  type ComposedSearchQuery,
-  includesComposedSearchText
-} from '../../../src/shared/quick-open/quick-open-path-search'
 
 export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
@@ -66,10 +62,24 @@ export type DrawnBotEntry = {
   activity: BotSidebarEntryActivity
   /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
   live: boolean
+  /** A row it lists matched the search: its name, its purpose or a workspace under it. */
+  searchMatched?: boolean
 }
 
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
 export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
+
+export function botHostNames(listings: readonly HostBotListing[]): BotHostNames {
+  return new Map(
+    listings.map((listing) => [
+      listing.hostId,
+      {
+        label: listing.hostLabel,
+        ...(listing.kind === 'listed' && listing.offline ? { offline: listing.offline } : {})
+      }
+    ])
+  )
+}
 
 /** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
 export function isLiveStatus(status: WorktreeStatus): boolean {
@@ -95,9 +105,6 @@ export function phonePurposeSnippet(
       }
     : cut
 }
-
-export const matches = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(row.displayName.toLowerCase(), query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 export function placeWorkerLine(
