@@ -1,4 +1,9 @@
-import { hostRepoId } from '../repositories/twin-repo-ids'
+import { hostRepoId, taskRepoId } from '../repositories/twin-repo-ids'
+import { isRepoKeyedProjectId } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
+import {
+  getTaskRepoProjectKey,
+  type TaskRepo
+} from '../../../../src/shared/work-items/task-repo-selection'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -133,10 +138,24 @@ const noWorkspace = (): TaskWorkspace | null => null
 
 /** Build an O(1)-per-row lookup for the best workspace working on each task. */
 export function indexTaskWorkspaces(
-  workspaces: readonly TaskWorkspace[]
+  workspaces: readonly TaskWorkspace[],
+  reposById?: ReadonlyMap<string, TaskRepo>
 ): (item: TaskItem) => TaskWorkspace | null {
   if (workspaces.length === 0) {
     return noWorkspace
+  }
+  // Number-only links can cross hosts only when Tasks groups those registrations as one project.
+  const projects = new Map<string, string | undefined>()
+  const projectKey = (id: string) => {
+    if (projects.has(id)) {
+      return projects.get(id)
+    }
+    const repo = reposById?.get(id)
+    const project = repo && getTaskRepoProjectKey(repo)
+    const key =
+      project && !isRepoKeyedProjectId(project) ? `${hostRepoId(id)}\0${project}` : undefined
+    projects.set(id, key)
+    return key
   }
   const repoTasks = new Map<string, RepoTaskBucket>()
   const linearTasks = new Map<string, LinearTaskBucket>()
@@ -157,8 +176,12 @@ export function indexTaskWorkspaces(
           bucket = { byRepoAny: new Map() }
           repoTasks.set(taskKey, bucket)
         }
-        const repoId = attachment.repoId ?? workspace.repoId
+        const repoId = taskRepoId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
+        const project = projectKey(repoId)
         putBest(bucket.byRepoAny, repoId, ranked)
+        if (project) {
+          putBest(bucket.byRepoAny, project, ranked)
+        }
         const scope = getWorkspaceAttachmentUrlScope(attachment).toLowerCase()
         if (scope) {
           bucket.byUrlScope ??= new Map()
@@ -166,6 +189,9 @@ export function indexTaskWorkspaces(
         } else {
           bucket.byRepoWithoutUrl ??= new Map()
           putBest(bucket.byRepoWithoutUrl, repoId, ranked)
+          if (project) {
+            putBest(bucket.byRepoWithoutUrl, project, ranked)
+          }
         }
         continue
       }
@@ -215,12 +241,13 @@ export function indexTaskWorkspaces(
       }
       // The same number in another repository is another task: the page address decides, else the repository.
       const listedScope = urlScope(item.source.url).toLowerCase()
-      const best = listedScope
-        ? pickBetter(
-            bucket.byUrlScope?.get(listedScope),
-            bucket.byRepoWithoutUrl?.get(hostRepoId(item.source.repoId))
-          )
-        : bucket.byRepoAny.get(hostRepoId(item.source.repoId))
+      const byRepo = listedScope ? bucket.byRepoWithoutUrl : bucket.byRepoAny
+      const exact = byRepo?.get(item.source.repoId)
+      const project = byRepo && projectKey(item.source.repoId)
+      const twin = project ? byRepo?.get(project) : undefined
+      // Keep agent priority across a verified project, preferring the selected host on ties.
+      const linked = twin && (!exact || twin.rank > exact.rank) ? twin : exact
+      const best = listedScope ? pickBetter(bucket.byUrlScope?.get(listedScope), linked) : linked
       return best?.workspace ?? null
     }
     if (item.provider === 'linear') {

@@ -19,7 +19,6 @@ export type HostRepoListResource<Repo> = {
   state: HostRepoListState<Repo>
   ensureLoaded: () => Promise<Repo[]>
   reload: () => Promise<Repo[]>
-  current: () => Repo[]
 }
 
 // No usable connection stays idle; caching an empty reply would poison the next client’s list.
@@ -115,10 +114,5 @@ export function useHostRepoList<Repo>(
     [reload]
   )
 
-  const current = useCallback((): Repo[] => reposRef.current, [])
-
-  return useMemo(
-    () => ({ state, ensureLoaded, reload, current }),
-    [current, ensureLoaded, reload, state]
-  )
+  return useMemo(() => ({ state, ensureLoaded, reload }), [ensureLoaded, reload, state])
 }
