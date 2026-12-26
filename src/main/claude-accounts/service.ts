@@ -1,11 +1,11 @@
-import { isDeepStrictEqual } from 'node:util'
+import { prefetchDefaultLogin, type ListingRouter } from './selection/claude-listing-logins'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
-import { readListingLogins, type ListingRouter } from './selection/claude-listing-logins'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
@@ -44,8 +44,6 @@ export class ClaudeAccountService {
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
   private selectionRevision = 0
-  private listingSequence = 0
-  private appliedListing = 0
   /** A select or remove is running, so the saved selection may not have taken effect yet. */
   private selectionPending = false
   /** A check found the selection pending and stood down; whatever settles it rechecks. */
@@ -100,25 +98,27 @@ export class ClaudeAccountService {
   }
 
   listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
-    if (!mode) {
-      this.appliedListing = ++this.listingSequence
-    }
     return this.selection.list(mode)
   }
 
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
-    for (;;) {
-      const listing = ++this.listingSequence
-      const accounts = this.store.getSettings().claudeManagedAccounts
-      const logins = await readListingLogins(this.runtimeAuth.router, accounts)
-      // Summaries can persist metadata. A newer full list supersedes this read even when it wrote nothing.
-      const current = this.store.getSettings().claudeManagedAccounts
-      if (listing < this.appliedListing || !isDeepStrictEqual(accounts, current)) {
-        continue
-      }
-      this.appliedListing = listing
-      return this.withSystemDefaultSignInStatus(this.selection.list(logins))
+    const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
+    if (!accounts.length) {
+      const prefetched = await prefetchDefaultLogin(router)
+      return this.withSystemDefaultSignInStatus(this.selection.list(undefined, prefetched))
     }
+    // Warm the cache, but recheck managed logins before selection can persist metadata.
+    await Promise.allSettled([
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async ({ id }) => {
+          const file = await claudeStateFileAsync(router.accountHome(id), router.userHome)
+          return readClaudeFolderLoginAsync(file)
+        }),
+      router.systemDefaultLoginAsync()
+    ])
+    return this.withSystemDefaultSignInStatus(this.selection.list())
   }
 
   readonly withSystemDefaultSignInStatus = (

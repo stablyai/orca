@@ -245,37 +245,6 @@ it('keeps the observed System default when a legacy login appears mid-listing', 
   })
 })
 
-it.each(['a@example.test', 'renamed@example.test'])(
-  'keeps the newer listing email %s when an older read finishes last',
-  async (email) => {
-    const dir = mkdtempSync(join(tmpdir(), 'claude-default-'))
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-    writeLogin(dir, 'default@example.test')
-    const { service, router, home, settings } = savedAccounts([known], dir)
-    writeLogin(home('0'), 'older@example.test', 'user-secret', 'org-a')
-    const observed = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
-    vi.spyOn(router, 'copiedLoginIntoSystemDefaultAsync').mockImplementationOnce(async () => {
-      observed.resolve()
-      await resume.promise
-      return false
-    })
-    const older = service.listAccountsAsync()
-    await observed.promise
-    const savedEmail = () => settings().claudeManagedAccounts[0].email
-    try {
-      writeLogin(home('0'), email, 'user-secret', 'org-a')
-      await service.listAccountsAsync()
-      expect(savedEmail()).toBe(email)
-    } finally {
-      resume.resolve()
-    }
-    const listed = await older
-    expect(savedEmail()).toBe(email)
-    expect(listed.accounts[0].email).toBe(email)
-  }
-)
-
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {
   const { service, home, updateSettings, settings } = savedAccounts([{}, known])
   writeLogin(home('0'), 'a@example.test', 'user-secret', 'org-a')
