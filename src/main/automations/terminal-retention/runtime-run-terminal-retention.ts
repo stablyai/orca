@@ -75,7 +75,7 @@ export function createRuntimeRunTerminalRetention(
         }
       : {}
   const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
-    if (runTabWasFocused(runtime, run)) {
+    if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
     return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
@@ -218,7 +218,7 @@ export function createRuntimeRunTerminalRetention(
     terminalClientUse,
     runTerminalAlive: (run) =>
       isChatRun(run) ? chats.open(run) : runOwnHandle(runtime, run) !== null,
-    runPaneKept: (run) => !isChatRun(run) && runPaneKeepsRunPty(runtime, run),
+    runPaneKept: (run) => !isChatRun(run) && runPaneKeepsRunPty(runtime.parts.sessions, run),
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId

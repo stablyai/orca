@@ -3,7 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { translateMain } from '../../i18n/main-i18n'
 import { formatUncHostForDisplay, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
-import { approveUncHostForSession } from '../filesystem/access/unc-host-approval'
+import { approveUncHostForSession } from '../../filesystem/access/unc-host-approval'
 
 export type UncHostConfirmDecision = 'allow-once' | 'always-allow' | 'cancel'
 

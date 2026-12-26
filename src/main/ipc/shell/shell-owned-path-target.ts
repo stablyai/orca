@@ -11,9 +11,9 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
-} from '../filesystem/access/automatic-load-path-text'
-import { getAllowedRoots } from '../filesystem/access/filesystem-allowed-roots'
-import { isApprovedUncHost } from '../filesystem/access/unc-host-approval'
+} from '../../filesystem/access/automatic-load-path-text'
+import { getAllowedRoots } from '../../filesystem/access/filesystem-allowed-roots'
+import { isApprovedUncHost } from '../../filesystem/access/unc-host-approval'
 
 export async function pathExists(pathValue: string): Promise<boolean> {
   try {

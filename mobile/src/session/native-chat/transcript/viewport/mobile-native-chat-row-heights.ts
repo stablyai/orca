@@ -23,6 +23,8 @@ export type RowHeightsState = {
   heights: Map<string, MeasuredRowHeight>
   fallbackSum: number
   fallbackCount: number
+  /** Height given to each unmeasured spacer row: held while the reader scrolls, as a new average would move them, and refreshed by a cut at rest. */
+  estimate: number | null
   spacer: BottomSpacerCache | null
 }
 
@@ -143,7 +145,7 @@ export function createRowHeightsState(
       fallbackCount += 1
     }
   })
-  return { scope, layoutKey, heights, fallbackSum, fallbackCount, spacer: null }
+  return { scope, layoutKey, heights, fallbackSum, fallbackCount, estimate: null, spacer: null }
 }
 
 export function setMeasuredRowHeight(
@@ -185,6 +187,8 @@ export function syncViewportWidth(
     return
   }
   if (motion.width > 0 && Math.abs(width - motion.width) >= 1) {
+    // Rows reflow, but the old average is still a closer guess than the default.
+    cur.rowHeights.estimate = fallbackRowHeight(cur.rowHeights)
     cur.rowHeights.heights.clear()
     cur.rowHeights.fallbackSum = 0
     cur.rowHeights.fallbackCount = 0
@@ -209,14 +213,18 @@ export function syncRowHeights(
   const saved = cur?.scope !== scope ? savedMobileNativeChatDrawn(scope) : null
   const reusable = saved?.layoutKey === layoutKey ? saved.heights : undefined
   const next = createRowHeightsState(scope, layoutKey, reusable)
+  if (cur?.scope === scope) {
+    next.estimate = fallbackRowHeight(cur)
+  }
   ref.current = next
   return next
 }
 
 export const fallbackRowHeight = (state: RowHeightsState): number =>
-  state.fallbackCount > 0
+  state.estimate ??
+  (state.fallbackCount > 0
     ? Math.round(state.fallbackSum / state.fallbackCount)
-    : FALLBACK_ROW_HEIGHT
+    : FALLBACK_ROW_HEIGHT)
 
 export const estimatedRowHeight = (
   measured: MeasuredRowHeight | undefined,
@@ -262,6 +270,7 @@ export function sumBottomSpacerHeight(
     if (source.spacer && !cacheMatches(source.spacer)) {
       source.spacer = null
     }
+    source.estimate = null
     return 0
   }
   const start = Math.max(0, last)
@@ -289,8 +298,6 @@ export function sumBottomSpacerHeight(
     cache.builtFrom = start
   }
   const fallbackCount = cache.suffixFallback[start]!
-  return (
-    cache.suffixMeasured[start]! +
-    (fallbackCount > 0 ? fallbackCount * fallbackRowHeight(source) : 0)
-  )
+  source.estimate = fallbackCount > 0 ? fallbackRowHeight(source) : null
+  return cache.suffixMeasured[start]! + fallbackCount * (source.estimate ?? 0)
 }

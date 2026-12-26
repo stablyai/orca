@@ -4,6 +4,7 @@ import type { ClientTabListReads } from '../person/client-tab-list-reads'
 import type { AgentSenderFrames } from './agent-sender-frames'
 import type { HeldTabLists } from './held-tab-lists'
 import { listedBrowserTabsByPageId } from './listed-browser-tabs'
+import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type { SessionTabListsDeps } from './session-tab-lists-contract'
 import type { SessionTabProjection } from './session-tab-projection'
 import {
@@ -29,7 +30,7 @@ export class AllTabFrames {
   constructor(
     private readonly deps: Pick<
       SessionTabListsDeps,
-      'window' | 'host' | 'records' | 'ptyHost' | 'agents' | 'browser'
+      'mainSurfaces' | 'window' | 'host' | 'records' | 'ptyHost' | 'agents' | 'browser'
     >,
     private readonly sources: FrameSources
   ) {}
@@ -51,16 +52,17 @@ export class AllTabFrames {
   }
 
   private recordReaders() {
-    const { window, host, records, ptyHost, agents } = this.deps
+    const { mainSurfaces, window, host, records, ptyHost, agents } = this.deps
     return {
-      runtime: host.service,
+      readMainOwnedWorkspaces: () => mainSurfaces.started?.ownedWorkspaces() ?? null,
       readGraphStatus: () => window.graphStatus,
       readAuthoritativeWindowId: () => window.authoritativeWindowId,
       readRendererGeneration: () => window.graphAuthority.rendererGeneration,
       readStore: () => host.store,
-      tabs: records.tabs,
+      tabs: records.windowTabs,
       leaves: records.leaves,
       ptysById: records.ptysById,
+      readRendererStatusState: (paneKey) => windowStatusReplicaPool(host.key).paneState(paneKey),
       getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),
       readPtyAvailability: (ptyId) => ptyHost.ptyController?.getPtyAvailability?.(ptyId) ?? null,
       getUnpersistedTrackedTitleForPty: (ptyId) => records.terminalTitles.unpersisted(ptyId),

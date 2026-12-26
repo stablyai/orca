@@ -9,6 +9,7 @@ import type { SessionTabLists } from '../../session-tabs/publication/session-tab
 import type { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type {
   ExactPersistedTerminalSurface,
@@ -25,6 +26,8 @@ export type SavedSessions = {
   hasExactPersistedTerminalSurfaceIdentity(expected: ExactPersistedTerminalSurface): boolean
   hasExactTerminalSurfaceIdentity(expected: ExactTerminalSurface): boolean
   findSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
+  /** Null for a moved workspace: its old rows would replace the server's tabs in a window. */
+  layoutStreamHostIdOf(worktreeId: string): WorkspaceSessionPartitionId | null
   getTwinRepoRouteListingToken(): unknown
   /** The machine a workspace's terminals run on, which a session partition is not always. */
   findExecutionHostId(worktreeId: string): ExecutionHostId | null
@@ -49,6 +52,7 @@ export type SavedSessions = {
 }
 
 export type SavedSessionsDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -60,12 +64,3 @@ export type SavedSessionsDeps = {
     'findPtyForMobileTerminalTab' | 'mobileSessionTabsByWorktree' | 'pairedRendererTerminals'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const SAVED_SESSIONS_API = [
-  'getWorkspaceLabel',
-  'getWorkspaceSessionForHost',
-  'getWorkspaceSessionForWorktree',
-  'readLocalSleepingAgentSessions',
-  'setWorkspaceSessionForWorktree'
-] as const

@@ -364,36 +364,33 @@ describe('catch-up over paged reads', () => {
     AGENTS.flatMap((agent) =>
       (['insert', 'revise', 'remove'] satisfies Move[]).map((move): [Agent, Move] => [agent, move])
     )
-  )('drops a %s import when another writer commits a %s between its pages', async (agent, move) => {
-    const { seeded, read, run } = agents[agent]
-    const readKey = agentJournalItemKey(read())
-    const { journal, sink } = await openJournal()
-    await seed(sink, seeded())
-    const before = await readTestJournalItems(journal)
-    expect(before.map(({ itemId }) => itemId)).toContain(readKey)
-    const { requests } = observePages(async (_kind, page) => {
-      if (page === 1) {
-        await MOVES[move](sink, read())
-      }
-    })
-    const log = recordingStructuredAgentSessionLogger()
+  )(
+    'reads a %s import again when another writer commits a %s between its pages',
+    async (agent, move) => {
+      const { seeded, read, run } = agents[agent]
+      const readKey = agentJournalItemKey(read())
+      const uninterrupted = await openJournal()
+      await seed(uninterrupted.sink, seeded())
+      await MOVES[move](uninterrupted.sink, read())
+      await run(uninterrupted.sink)
+      const { journal, sink } = await openJournal()
+      await seed(sink, seeded())
+      const { requests } = observePages(async (_kind, page) => {
+        if (page === 1) {
+          await MOVES[move](sink, read())
+        }
+      })
+      const log = recordingStructuredAgentSessionLogger()
 
-    expect(await run(sink, log.logger)).toBe(false)
+      expect(await run(sink, log.logger)).toBe(true)
 
-    expect(log.entries.map(({ fields }) => fields.reason)).toEqual(['stale-history'])
-    expect(requests.length).toBeGreaterThanOrEqual(2)
-    expect(namedKeys(requests[0]!)).toContain(readKey)
-    const after = await readTestJournalItems(journal)
-    const ids = before.map(({ itemId }) => itemId)
-    if (move === 'insert') {
-      expect(after.map(({ itemId }) => itemId)).toEqual([...ids, agentJournalItemKey(ELSEWHERE)])
-    } else if (move === 'revise') {
-      expect(after.map(({ itemId }) => itemId)).toEqual(ids)
-      expect(after.find(({ itemId }) => itemId === readKey)?.body).toEqual(REVISED)
-    } else {
-      expect(after.map(({ itemId }) => itemId)).toEqual(ids.filter((id) => id !== readKey))
+      expect(log.entries).toEqual([])
+      expect(namedKeys(requests[0]!)).toContain(readKey)
+      const rows = async (from: typeof journal) =>
+        (await readTestJournalItems(from)).map(({ itemId, body }) => ({ itemId, body }))
+      expect(await rows(journal)).toEqual(await rows(uninterrupted.journal))
     }
-  })
+  )
 
   it('converges subagent rows when another writer revises a saved one between pages', async () => {
     const { journal } = await openJournal()

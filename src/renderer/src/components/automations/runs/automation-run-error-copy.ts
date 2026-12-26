@@ -1,4 +1,6 @@
+import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '@/i18n/i18n'
+import { blockedAgentText } from './automation-run-blocked-agent-text'
 import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
@@ -185,7 +187,10 @@ const COPY: Record<
     ),
   wslBridgeOffline: (params) =>
     withParam(params, 'distro', (distro) =>
-      translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, {
+        distro,
+        command: wslSetVersion2Command(distro)
+      })
     ),
   wslBridgeOfflineDrive: (params) =>
     withParam(params, 'distro', (distro) =>
@@ -268,4 +273,13 @@ export function automationRunErrorText(
     return blocked ? blockedAgentText(blocked, agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
+}
+
+/** Why a run was skipped; null for a precheck skip, which has its own detail. */
+export function automationRunSkipReason(run: AutomationRun, agentLabel?: string): string | null {
+  return run.status === 'skipped_unavailable' ||
+    run.status === 'skipped_missed' ||
+    run.status === 'skipped_needs_interactive_auth'
+    ? automationRunErrorText(run, agentLabel)
+    : null
 }

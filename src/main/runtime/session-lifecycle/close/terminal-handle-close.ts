@@ -51,6 +51,7 @@ export class TerminalHandleClose {
   constructor(
     private readonly deps: Pick<
       SessionTabClosingDeps,
+      | 'mainSurfaces'
       | 'window'
       | 'host'
       | 'orchestration'
@@ -258,7 +259,7 @@ export class TerminalHandleClose {
       return null
     }
     const tabClose = { handle, list, tabId, pty }
-    if (records.tabs.has(tabId)) {
+    if (records.windowTabs.has(tabId)) {
       return window.notifier?.closeTerminalTab
         ? {
             ...tabClose,
@@ -289,7 +290,7 @@ export class TerminalHandleClose {
       closesTab &&
       !surface &&
       tabIsRecorded &&
-      records.tabs.has(tabId) &&
+      records.windowTabs.has(tabId) &&
       Boolean(window.notifier?.closeTerminalTab)
     )
   }
