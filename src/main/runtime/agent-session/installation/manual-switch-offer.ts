@@ -8,7 +8,7 @@ import * as accounts from '../../../providers/accounts/host-account-mutation-que
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { capturePick, type Batch, type Pick, type Provider } from './manual-switch-selection'
 import type { discoverChats } from './manual-switch-chats'
-import type { SessionMoveReply as Answer } from '../../../../shared/agent-accounts/usage-limited-switch'
+import type { SessionMoveReply as Answer } from '#shared/agent-accounts/usage-limited-switch'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 
 type Request = { provider: Provider; accountId: string | null; version: 1 } & (

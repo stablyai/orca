@@ -12,7 +12,7 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
-import { isKeptResumeFailure } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { isKeptResumeFailure } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { offersKeptAccounts } from '@/components/native-chat/host-access/use-kept-chat-account'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'

@@ -13,7 +13,7 @@ import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
-import { KEPT_ACCOUNT_SETTINGS } from '../../../../../shared/agent-accounts/kept-account-settings'
+import { KEPT_ACCOUNT_SETTINGS } from '#shared/agent-accounts/kept-account-settings'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
