@@ -12,6 +12,7 @@ import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -123,6 +124,27 @@ describe('tree-sitter definition queries', () => {
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
+  })
+
+  it('lists C and C++ structs, classes and enums only where they have a body', async () => {
+    const symbols = await findAllDefinitionsInText(
+      'cpp',
+      [
+        'struct foo { int x; };',
+        'class Bar {};',
+        'enum color { RED };',
+        'struct foo *make(class Bar *bar, enum color c);',
+        ''
+      ].join('\n')
+    )
+    expect(symbols.map((s) => `${s.line}:${s.name}`)).toEqual([
+      '1:foo',
+      '1:x',
+      '2:Bar',
+      '3:color',
+      '3:RED',
+      '4:make'
+    ])
   })
 })
 
