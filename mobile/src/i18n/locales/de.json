@@ -176,7 +176,7 @@
     },
     "resume": {
       "hostConnectionChanged": "Die Host-Verbindung hat sich geändert. Fortsetzen erneut versuchen.",
-      "metadataFailed": "Arbeitsbereich-Metadaten konnten nicht geladen werden."
+      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden."
     },
     "interrupted": {
       "failed": "Die unterbrochenen Chats konnten nicht fortgesetzt werden.",
@@ -210,7 +210,7 @@
       "fullTranscript": "Vollständiges Protokoll",
       "noContext": "Es ist kein Sitzungskontext verfügbar, um in einer neuen Sitzung fortzufahren.",
       "launchFailed": "Neue Sitzung konnte nicht gestartet werden.",
-      "promptCopied": "Prompt kopiert. Den Agenten öffnen, um ihn einzufügen."
+      "promptCopied": "Prompt kopiert. Zum Einfügen den Agenten öffnen."
     }
   },
   "app": {
@@ -2730,7 +2730,7 @@
       "hostOfflineDetail": "Prüfen, ob der Computer wach ist, Orca läuft und du angemeldet bist",
       "labelWithHint": "{{label}} – {{hint}}",
       "pairingInvalid": "Kopplung ungültig – erneut mit dem Computer koppeln",
-      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern. Wenn Relay weiterhin ablehnt, kopple erneut",
+      "relayAccessRefreshDetail": "Verbinde dich einmal im selben Netzwerk wie {{host}}, um den Relay-Zugriff zu erneuern, oder kopple erneut",
       "rePairDetail": "Erneut mit dem Computer koppeln",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "relayAccessRefused": "Relay hat den Zugriff für {{host}} verweigert",
@@ -2927,7 +2927,7 @@
       "pathLanDirect": "LAN/direkt",
       "pathTailscaleDirect": "Tailscale/direkt",
       "relayCredentialRefused": "Relay hat die Relay-Anmeldedaten dieses Geräts abgelehnt (Schließcode {{code}}).",
-      "relayCredentialRefusedNextStep": "Verbinde dich einmal im Netzwerk des Desktops, um den Relay-Zugriff zu aktualisieren, oder kopple erneut.",
+      "relayCredentialRefusedNextStep": "Verbinde dich einmal im Netzwerk des Desktops, um den Relay-Zugriff zu erneuern, oder kopple erneut.",
       "relayDialBeforeCell": "Die Relay-Verbindung schlug fehl, bevor die Zelle geantwortet hat.",
       "relayDialClosedNextStep": "Lass Orca geöffnet, während die Relay-Wiederherstellung es erneut versucht.",
       "relayDialClosedRetry": "Relay hat die Verbindung mit Code {{code}} geschlossen; die Wiederherstellung versucht es erneut.",
@@ -5148,7 +5148,7 @@
       "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
-      "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",
+      "otherJob": "In diesem Terminal läuft {{process}}. Beende den Prozess und setze die Unterhaltung dann im Chat fort.",
       "terminalChanged": "Dieses Terminal hat sich geändert, während Orca es geprüft hat. Versuche es erneut.",
       "tryAgain": "Versuche es erneut.",
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
@@ -5163,7 +5163,7 @@
       "lockDirectionPad": "D-Pad-Position sperren",
       "shortcuts": "Tastenkürzel",
       "history": "Verlauf",
-      "modifierHint": "Doppelt tippen zum Sperren. Lange drücken für Tastenkürzel.",
+      "modifierHint": "Doppelt tippen, damit die Taste aktiv bleibt. Lange drücken für Tastenkürzel.",
       "showKeyboard": "Tastatur anzeigen",
       "interrupt": "Unterbrechen",
       "clearScreen": "Bildschirm leeren",
@@ -5479,7 +5479,7 @@
       "publishToOrigin": "Diesen Branch auf origin veröffentlichen.",
       "pullCommits_one": "{{count}} Commit pullen.",
       "pullCommits_other": "{{count}} Commits pullen.",
-      "pushAndCreatePr": "Pushen & PR erstellen",
+      "pushAndCreatePr": "Pushen und PR erstellen",
       "pushCommits_one": "{{count}} Commit pushen.",
       "pushCommits_other": "{{count}} Commits pushen.",
       "pushLinkedReview": "Änderungen auf den verknüpften Review-Branch pushen.",
@@ -5996,7 +5996,7 @@
       "checksFailing_one": "{{count}} Check fehlgeschlagen",
       "checksFailing_other": "{{count}} Checks fehlgeschlagen",
       "mergeWhenReady": "Mergen, sobald möglich",
-      "pushAndCreateReview": "Pushen & {{review}} erstellen",
+      "pushAndCreateReview": "Pushen und {{review}} erstellen",
       "createReview": "{{review}} erstellen",
       "merge": "Mergen",
       "checksRunning_one": "{{count}} Check läuft noch",
@@ -6043,7 +6043,7 @@
     },
     "createReviewFailure": {
       "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich.",
-      "withDetail": "Erstellen von {{shortLabel}} fehlgeschlagen: {{detail}}"
+      "withDetail": "{{shortLabel}} konnte nicht erstellt werden: {{detail}}"
     }
   },
   "tasks": {
@@ -6876,7 +6876,7 @@
       "checkHost": "Prüfen, ob der Computer wach ist und Orca läuft",
       "empty": "Keine Arbeitsbereiche",
       "tapPlusToStart": "Auf + tippen, um einen zu starten",
-      "loadFailed": "Arbeitsbereiche von diesem Host konnten nicht geladen werden.",
+      "loadFailed": "Arbeitsbereiche konnten nicht geladen werden",
       "pairingRefused": "Kopplung abgelehnt",
       "pairAgain": "Über Orca auf dem Computer erneut koppeln.",
       "clearFilters": "Filter zurücksetzen",
@@ -6971,8 +6971,8 @@
       "allOutcomes": "Alle Ergebnisse",
       "couldNotStart": "Start nicht möglich",
       "deleteRetained": "„{{name}}“ und die gespeicherten Ausführungen löschen?",
-      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Das ursprüngliche Agentenfenster konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
-      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
+      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Der ursprüngliche Bereich des Agenten konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
+      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Der ursprüngliche Bereich des Agenten kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
       "scheduledFor": "Geplant für",
       "openAgent": "Agenten öffnen",
@@ -7554,7 +7554,7 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clearAll": "Alle leeren",
+      "clearAll": "Alle entfernen",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} benötigt dich",
