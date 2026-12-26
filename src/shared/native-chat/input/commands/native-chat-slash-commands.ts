@@ -21,6 +21,8 @@ export type SlashCommandSuggestion = {
   reply?: NativeChatCommandReply
   /** The desktop chat runs it itself: it hides an agent command of the same name, never a skill. */
   orcaOwned?: true
+  /** A pick completes this command in the composer instead of dispatching it bare. */
+  insertOnPick?: true
   /** Sent bare, it opens a TUI screen the chat cannot show, so a terminal-backed chat switches to Terminal. */
   opensInTerminal?: true
 }

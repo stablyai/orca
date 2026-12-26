@@ -11,7 +11,10 @@ import {
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import {
+  nativeChatPickerEnterDispatchesCommand,
+  type NativeChatPickerItem
+} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -134,9 +137,9 @@ export function useNativeChatComposerKeyDown({
         // Only dispatch a command at a dispatchable prompt position; embedded tokens merely complete.
         if (
           (enter === 'send' || enter === 'alternate') &&
-          item?.kind === 'command' &&
+          item !== undefined &&
           autocomplete.mode === 'slash' &&
-          autocomplete.dispatchable
+          nativeChatPickerEnterDispatchesCommand(item, autocomplete.dispatchable)
         ) {
           event.preventDefault()
           dispatchPickerCommand(item)
