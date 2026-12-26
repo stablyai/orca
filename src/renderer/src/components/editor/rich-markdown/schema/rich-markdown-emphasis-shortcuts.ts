@@ -18,19 +18,37 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   return { input: new RegExp(`${source}$`), paste: new RegExp(source, 'g') }
 }
 
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
+// Bounded, so that a long paste without spaces stays linear.
+const NOT_IN_URL = String.raw`(?<!(?::\/\/|www\.)\S{0,500})`
+
+/** CJK has no space before emphasis. Beside punctuation, Markdown may read the delimiter as text. */
+function emphasisAfterCjkPatterns(delimiter: '**' | '~~'): { input: RegExp; paste: RegExp } {
+  const mark = `${delimiter.replace(/\*/g, '\\*')}${NOT_IN_URL}`
+  const text = `${WORD_CHAR}(?:[^\`${delimiter[0]}]*${WORD_CHAR})?`
+  const source = `(?<=${CJK})(${mark}(${text})${mark})`
+  return {
+    input: new RegExp(`${source}(?<!\`.*)$`, 'u'),
+    // A code span matches without a group, so the paste rule steps over it.
+    paste: new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
+  }
+}
+
 function emphasisShortcutRules(
   delimiters: EmphasisDelimiter[]
 ): Pick<MarkConfig, 'addInputRules' | 'addPasteRules'> {
+  const patterns = delimiters.flatMap((delimiter) =>
+    delimiter === '**' || delimiter === '~~'
+      ? [emphasisShortcutPatterns(delimiter), emphasisAfterCjkPatterns(delimiter)]
+      : [emphasisShortcutPatterns(delimiter)]
+  )
   return {
     addInputRules() {
-      return delimiters.map((delimiter) =>
-        markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type })
-      )
+      return patterns.map(({ input }) => markInputRule({ find: input, type: this.type }))
     },
     addPasteRules() {
-      return delimiters.map((delimiter) =>
-        markPasteRule({ find: emphasisShortcutPatterns(delimiter).paste, type: this.type })
-      )
+      return patterns.map(({ paste }) => markPasteRule({ find: paste, type: this.type }))
     }
   }
 }
