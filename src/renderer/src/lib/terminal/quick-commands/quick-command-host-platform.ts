@@ -12,7 +12,6 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
@@ -24,9 +23,9 @@ export type QuickCommandHostTarget = {
 }
 
 export type QuickCommandHostTargetOptions = {
+  /** The tab of an existing pane; absent for a new terminal. */
   tabId?: string
   liveShellOverride?: string | null
-  honoursRemoteTabShellOverride?: boolean
 }
 
 export type QuickCommandHostTargetState = Parameters<
@@ -49,7 +48,6 @@ export function resolveQuickCommandHostTarget(args: {
   gitBashAvailable?: boolean
   tabId?: string
   liveShellOverride?: string | null
-  honoursRemoteTabShellOverride?: boolean
 }): QuickCommandHostTarget {
   const clientPlatform = args.clientPlatform ?? CLIENT_PLATFORM
   const fact = resolveWorktreeExecutionHostPlatform(
@@ -66,13 +64,11 @@ export function resolveQuickCommandHostTarget(args: {
     return { hostPlatform, shellFamily: undefined }
   }
 
-  const executionHostId = getExecutionHostIdForWorktree(args.state, args.worktreeId)
-  const tabShellOverride = args.tabId
-    ? args.state.tabsByWorktree[args.worktreeId]?.find((candidate) => candidate.id === args.tabId)
-        ?.shellOverride
-    : undefined
-
   if (fact.hostKind === 'local') {
+    const tabShellOverride = args.tabId
+      ? args.state.tabsByWorktree[args.worktreeId]?.find((candidate) => candidate.id === args.tabId)
+          ?.shellOverride
+      : undefined
     const explicitShellOverride =
       args.liveShellOverride?.trim() || tabShellOverride?.trim() || undefined
     const workspacePath = getAiVaultResumeWorkspacePath(args.state, args.worktreeId)
@@ -99,19 +95,22 @@ export function resolveQuickCommandHostTarget(args: {
     }
   }
 
+  // A remote host reports only its default shell, and an existing pane may run another one.
+  if (args.tabId) {
+    return { hostPlatform, shellFamily: undefined }
+  }
   const connectionId = getConnectionIdFromState(args.state, args.worktreeId)
-  const spawnsInServerShell =
-    !args.honoursRemoteTabShellOverride && parseExecutionHostId(executionHostId)?.kind === 'runtime'
   return {
     hostPlatform,
     shellFamily: resolveHostAgentStartupShell({
       platform: hostPlatform,
       isRemote: true,
-      tabShellOverride:
-        fact.hostKind === 'ssh' || spawnsInServerShell ? null : (tabShellOverride ?? null),
       hostTerminalWindowsShell: connectionId
         ? null
-        : resolveRuntimeHostTerminalWindowsShell(args.statuses, executionHostId)
+        : resolveRuntimeHostTerminalWindowsShell(
+            args.statuses,
+            getExecutionHostIdForWorktree(args.state, args.worktreeId)
+          )
     })
   }
 }

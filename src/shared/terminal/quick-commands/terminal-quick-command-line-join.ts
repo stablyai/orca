@@ -10,6 +10,8 @@ const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)
 const WINDOWS_HASH_COMMENT_START_RE =
   /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&|(){}"']#)(?=[ \t#]|$))/y
 const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)}])<#)/y
+// PowerShell passes everything after a separate `--%` on as text.
+const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
@@ -105,6 +107,11 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
   })
 }
 
+/** PowerShell also reads curly quotes as quotes. Keeps every index. */
+function toStraightQuotes(text: string): string {
+  return text.replace(/[\u201c-\u201e]/g, '"').replace(/[\u2018-\u201b]/g, "'")
+}
+
 /**
  * Windows counterpart to `findOpenSyntax`: PowerShell escapes with `` ` `` rather than `\`, so a
  * trailing backslash in `"C:\"` closes the string instead of escaping `"`, and `<# ... #>` opens a
@@ -112,7 +119,8 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
  */
 function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
   const open: string[] = []
-  return lines.map((line, lineIndex) => {
+  return lines.map((rawLine, lineIndex) => {
+    const line = toStraightQuotes(rawLine)
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -156,6 +164,8 @@ function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (stri
         if (char === '}') {
           open.pop()
         }
+      } else if (startsWindowsStopParsing(line, index)) {
+        break
       } else if (commentStarts && startsWindowsHashComment(line, index)) {
         commentStarts[lineIndex] = index
         break
@@ -184,6 +194,14 @@ function startsWindowsHashComment(line: string, index: number): boolean {
   }
   WINDOWS_HASH_COMMENT_START_RE.lastIndex = index
   return WINDOWS_HASH_COMMENT_START_RE.test(line)
+}
+
+function startsWindowsStopParsing(line: string, index: number): boolean {
+  if (line[index] !== '-') {
+    return false
+  }
+  WINDOWS_STOP_PARSING_RE.lastIndex = index
+  return WINDOWS_STOP_PARSING_RE.test(line)
 }
 
 function startsWindowsBlockComment(line: string, index: number): boolean {
@@ -247,10 +265,9 @@ export function joinShellLines(
       return isPowerShell ? trimEscapedLine(line, ENDS_WITH_BACKTICK_ESCAPE_RE) : line.trim()
     })
     .filter((line) => line.length > 0)
-  const unquotedScript = script.replace(
-    isPowerShell ? WINDOWS_QUOTED_TEXT_RE : QUOTED_TEXT_OR_COMMENT_LINE_RE,
-    ''
-  )
+  const unquotedScript = isPowerShell
+    ? toStraightQuotes(script).replace(WINDOWS_QUOTED_TEXT_RE, '')
+    : script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.

@@ -265,6 +265,17 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'claude "say `"hi; # Tests; bye`""; dir'
   ],
   [
+    'PowerShell curly quotes and text after `--%`',
+    'powershell',
+    [
+      'git commit -m “fix # 3” # note',
+      'echo ‘a # b’# note',
+      'echo “it’s # c" # note',
+      'icacls . --% /x # y'
+    ],
+    'git commit -m “fix # 3”; echo ‘a # b’; echo “it’s # c"; icacls . --% /x # y'
+  ],
+  [
     'Git Bash or WSL on Windows uses POSIX quoting and comment rules',
     'posix',
     [
