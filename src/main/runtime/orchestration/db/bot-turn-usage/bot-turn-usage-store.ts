@@ -2,7 +2,7 @@
 // rows; the reads in bot-turn-usage-reads.ts run only on the orchestration reader thread.
 
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 
 export const BOT_TURN_USAGE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_turn_usage (

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { OrchestrationDb } from '../orchestration-db'
 import { readBotTurnLastEndedAt, readBotTurnPromptCache } from './bot-turn-usage-reads'
 import { writeBotTurnUsage } from './bot-turn-usage-store'
