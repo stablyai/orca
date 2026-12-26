@@ -6,9 +6,9 @@ import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 type Member = Pick<Bot, 'id' | 'name' | 'paused'>
 const FOLLOW_UP_MS = 15 * 60_000
 
-export function smartReplyDeadline(messages: readonly BotGroupMessage[]) {
+export function smartReplyWindow(messages: readonly BotGroupMessage[]) {
   const last = messages.findLast(isBotGroupPersonPost)
-  return last ? last.createdAt + FOLLOW_UP_MS : null
+  return last ? { start: last.createdAt, deadline: last.createdAt + FOLLOW_UP_MS } : null
 }
 
 const word = /[\p{Script=Latin}\p{M}\p{N}_]/u
@@ -135,14 +135,14 @@ export async function smartReplyText(
   messages: readonly BotGroupMessage[],
   text: string,
   choose: (plan: NonNullable<ReturnType<typeof smartReplyPlan>>) => Promise<string | null>,
-  expectedRecipient?: string
+  constraints?: { expectedRecipient?: string; localOnly?: boolean }
 ): Promise<string | null> {
   const plan = smartReplyPlan(group, bots, messages, text, Date.now())
   if (!plan) {
     return text
   }
   // A newer post can change the host's pick without changing the group revision.
-  if (expectedRecipient && plan.pick?.id !== expectedRecipient) {
+  if (constraints?.expectedRecipient && plan.pick?.id !== constraints.expectedRecipient) {
     return null
   }
   let pick = plan.pick
@@ -150,7 +150,10 @@ export async function smartReplyText(
     const id = await choose(plan)
     pick = plan.members.find((member) => member.id === id)
   }
-  if (!pick) {
+  if (
+    !pick ||
+    (constraints?.localOnly && !group.members.some((member) => member.botId === pick.id))
+  ) {
     return null
   }
   const sent = botGroupQuotedReplyDraft(pick.id, text, group, bots)

@@ -42,7 +42,12 @@ export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
   /** Trusted desktop only. Resolve a recipient inside the same queue as edits and deletion. */
-  address?: (room: BotGroup, bots: Bot[], sealedKey: string | null) => Promise<string>
+  address?: (
+    room: BotGroup,
+    bots: Bot[],
+    sealedKey: string | null,
+    localOnly: boolean
+  ) => Promise<string>
 }
 
 export async function sendBotGroupMessage(
@@ -59,7 +64,6 @@ export async function sendBotGroupMessage(
         fields: input
       })
     : undefined
-  let replayedSmartSend = false
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
@@ -72,7 +76,6 @@ export async function sendBotGroupMessage(
       ) {
         throw new BotFailureError('groupMessageIdReused')
       }
-      replayedSmartSend = smartRequestFingerprint !== undefined
       return existing
     }
     const smart = options.address
@@ -94,7 +97,12 @@ export async function sendBotGroupMessage(
     const attachmentsPresent = requestedImages.length > 0 || hasAttachmentStoreReference(input.text)
     const text =
       smart && options.address
-        ? await options.address(group, bots, attachmentsPresent ? null : smart.sealedKey)
+        ? await options.address(
+            group,
+            bots,
+            attachmentsPresent ? null : smart.sealedKey,
+            attachmentsPresent
+          )
         : input.text
     const { audience, command } = botGroupPostReach(text, requestedImages.length, group, bots)
     if (attachmentsPresent) {
@@ -125,33 +133,39 @@ export async function sendBotGroupMessage(
       { id: input.messageId, text, images, ...(command ? { command } : {}) },
       groups.store.get(group.id).name
     )
-    const stored = groups.store.append(
-      {
-        id: input.messageId,
-        groupId: group.id,
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-        author: { kind: 'owner' },
-        text,
-        ...(smartRequestFingerprint ? { smartRequestFingerprint } : {}),
-        ...(input.followUps ? { followUps: input.followUps } : {}),
-        ...(images.length > 0 ? { images } : {}),
-        ...(command ? { command } : {}),
-        createdAt: Date.now(),
-        turns,
-        ...(remote ? { remoteAsks: remote.asks } : {})
-      },
-      contexts,
-      botGroupMessageSummary
-    )
-    if (input.threadId && !command) {
-      titleThread(groups, input.threadId, stored)
-    }
+    const append = () =>
+      groups.store.append(
+        {
+          id: input.messageId,
+          groupId: group.id,
+          ...(input.threadId ? { threadId: input.threadId } : {}),
+          author: { kind: 'owner' },
+          text,
+          ...(smartRequestFingerprint ? { smartRequestFingerprint } : {}),
+          ...(input.followUps ? { followUps: input.followUps } : {}),
+          ...(images.length > 0 ? { images } : {}),
+          ...(command ? { command } : {}),
+          createdAt: Date.now(),
+          turns,
+          ...(remote ? { remoteAsks: remote.asks } : {})
+        },
+        contexts,
+        botGroupMessageSummary
+      )
     remoteBodies = remote?.bodies ?? null
+    const { threadId } = input
+    if (!threadId || command) {
+      return append()
+    }
+    // An untitled thread must not retain a post reported as failed if the title write fails.
+    let stored!: BotGroupMessage
+    groups.store.transaction(() => {
+      stored = append()
+      titleThread(groups, threadId, stored)
+    })
     return stored
   })
-  if (replayedSmartSend) {
-    return message
-  }
+  // Replays resume only undelivered operations. deliverTurn checks the reservation and journal.
   // Marks its asks in flight before any reader can see the post.
   void deliverRemoteAsks(groups, message, remoteBodies)
   groups.changed(message.groupId)

@@ -7,7 +7,7 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
-import { smartReplyDeadline, smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
+import { smartReplyWindow, smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
 import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -60,27 +60,41 @@ export function useBotGroupComposerRoom(
       group && replyBotId ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots) : draft,
     [group, localBots, replyBotId]
   )
-  const deadline =
+  const followUp =
     group?.hostId === 'local' &&
     !isWebClientLocation() &&
     group.replyMode.kind === 'mentions' &&
     group.replyMode.smart
-      ? smartReplyDeadline(messages)
+      ? smartReplyWindow(messages)
       : null
-  const [clock, setClock] = useState(() => Date.now())
-  useEffect(() => {
-    if (deadline === null || deadline <= clock) {
-      return
-    }
-    const timer = setTimeout(() => setClock(Date.now()), Math.max(0, deadline - Date.now()))
-    return () => clearTimeout(timer)
-  }, [deadline, clock])
+  const deadline = followUp?.deadline
+  const subscribeDeadline = useCallback(
+    (notify: () => void) => {
+      if (!deadline || deadline <= Date.now()) {
+        return () => {}
+      }
+      const timer = setTimeout(notify, deadline - Date.now())
+      return () => clearTimeout(timer)
+    },
+    [deadline]
+  )
+  // The label and the constraint passed to Send must share one snapshot until React repaints.
+  const previewStart = useSyncExternalStore(subscribeDeadline, () => {
+    const now = Date.now()
+    return followUp && now >= followUp.start && now < followUp.deadline ? followUp.start : null
+  })
   const smart = useCallback(
     (text: string) =>
       group?.hostId === 'local' && !isWebClientLocation() && !replyBotId
-        ? smartReplyPlan(group, localBots, messages, text, Math.max(clock, Date.now()))
+        ? smartReplyPlan(
+            group,
+            localBots,
+            previewStart === null ? [] : messages,
+            text,
+            previewStart ?? 0
+          )
         : null,
-    [clock, group, localBots, messages, replyBotId]
+    [previewStart, group, localBots, messages, replyBotId]
   )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () => {

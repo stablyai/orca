@@ -109,7 +109,7 @@ export function registerBotGroupJev(
     try {
       return await groups.send(post, {
         local: true,
-        async address(room, bots, sealed) {
+        async address(room, bots, sealed, localOnly) {
           const history = groups.store.roomMessages(post.groupId, post.threadId)
           const text = await smartReplyText(
             room,
@@ -131,7 +131,7 @@ export function registerBotGroupJev(
                 throw new SmartReplyRefusal('unavailable')
               }
             },
-            post.expectedRecipient
+            { expectedRecipient: post.expectedRecipient, localOnly }
           )
           if (!text || text === post.text) {
             throw new SmartReplyRefusal(null)

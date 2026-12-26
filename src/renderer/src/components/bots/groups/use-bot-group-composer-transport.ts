@@ -52,6 +52,7 @@ export function useBotGroupComposerTransport(props: {
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   messages: readonly BotGroupMessage[]
+  previewRecipientId: string | null
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
@@ -63,6 +64,7 @@ export function useBotGroupComposerTransport(props: {
     settings ? (settings.botFollowUps ?? 'steer') : undefined
   )
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
+  const unconfirmed = useRef<{ request: string; id: string } | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
   const suppressNextSyntheticErrorRef = useRef(false)
 
@@ -70,6 +72,7 @@ export function useBotGroupComposerTransport(props: {
     return () => {
       const active = activeRef.current
       activeRef.current = null
+      unconfirmed.current = null
       setPendingPost(null)
       if (active) {
         discardBotItemPendingUpload(active.id)
@@ -131,12 +134,22 @@ export function useBotGroupComposerTransport(props: {
       let message: BotGroupMessage
       if (plan) {
         // A preview is a constraint on the host's choice, never a user-authored mention.
-        const result = await window.api.botGroupJev?.send({
+        const request = {
           ...post,
           text,
-          expectedRecipient: plan.pick?.id,
+          expectedRecipient: props.previewRecipientId ?? plan.pick?.id,
           ...(images.length > 0 ? { images: [...images] } : {})
-        })
+        }
+        // A failed invocation may have lost its acknowledgement. Reuse its ID on a manual retry.
+        const identity = JSON.stringify({ ...request, messageId: undefined })
+        if (unconfirmed.current?.request === identity) {
+          request.messageId = unconfirmed.current.id
+        }
+        unconfirmed.current = { request: identity, id: request.messageId }
+        const result = await window.api.botGroupJev?.send(request)
+        if (unconfirmed.current?.id === request.messageId) {
+          unconfirmed.current = null
+        }
         if (result === 'unavailable') {
           onError(
             t(
@@ -152,6 +165,7 @@ export function useBotGroupComposerTransport(props: {
         }
         message = result
       } else {
+        unconfirmed.current = null
         const sent = await callBotRpc<{ message: BotGroupMessage }>(sendGroup, 'bots.groups.send', {
           ...post,
           text,

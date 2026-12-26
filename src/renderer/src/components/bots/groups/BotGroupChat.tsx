@@ -255,6 +255,7 @@ export function BotGroupChat({
       group,
       bots: localBots,
       messages: loaded,
+      previewRecipientId: recipientId,
       chosen,
       onSent,
       onError: setError,
