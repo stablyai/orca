@@ -1,6 +1,6 @@
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
-import { continueFolderLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
+import { continueFolderLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import {
   toRuntimeExecutionHostId,

@@ -1,6 +1,6 @@
-import type { NativeChatComposerHandle } from '../../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { returnMessageToComposer } from '../../structured/delivery/structured-agent-session-message-hand-back'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'

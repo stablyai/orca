@@ -9,19 +9,19 @@ import {
   getReadonlyWorkspaceAttachments,
   hasWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { findReviewReferenceRequest } from './worktree-card-current-review'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import {
   getWorkspaceReferenceLookup,
   readWorkspaceReferenceDetails,
   WORKSPACE_REFERENCE_CACHES
-} from './workspace-reference-detail-read'
+} from '@/lib/workspace/references/workspace-reference-detail-read'
 
 type ReferenceRequest = ReturnType<typeof getWorkspaceReferenceRequest> & {
   knownProvider: WorktreeCardPrDisplay['provider'] | undefined

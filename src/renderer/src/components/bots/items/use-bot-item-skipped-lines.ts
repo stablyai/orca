@@ -11,7 +11,7 @@ import { botItemQuestionLineRecords } from '../../../../../shared/bots/items/bot
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import { botHostTakes } from '../hosts/bot-host-capability'
 
