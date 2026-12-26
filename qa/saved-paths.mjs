@@ -45,6 +45,7 @@ export function savedTexts(files) {
     }
     if (!/\.(db|sqlite)$/.test(name)) continue
     const db = new DatabaseSync(file, { readOnly: true })
+    db.exec('PRAGMA busy_timeout=20000')
     try {
       for (const { name: table } of db.prepare("select name from sqlite_master where type='table' and name not like 'sqlite_%'").all()) {
         for (const row of db.prepare(`select * from "${table}"`).iterate()) {
