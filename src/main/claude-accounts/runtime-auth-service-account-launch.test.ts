@@ -66,7 +66,7 @@ function service(): ClaudeRuntimeAuthService {
     ],
     activeClaudeManagedAccountId: 'acct-a'
   }
-  return new ClaudeRuntimeAuthService({ getSettings: () => settings })
+  return new ClaudeRuntimeAuthService({ getSettings: () => settings, updateSettings: vi.fn() })
 }
 
 afterEach(() => {

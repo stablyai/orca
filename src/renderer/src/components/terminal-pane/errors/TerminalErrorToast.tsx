@@ -21,6 +21,7 @@ import {
 } from './terminal-spawn-error-display'
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
+import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { StartOnActiveAccountButton } from '../StartOnActiveAccountButton'
 import { describeClaudePinnedLaunchError } from '../claude-pinned-launch-error-copy'
@@ -86,7 +87,8 @@ export function TerminalErrorToast({
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
     !isWslDistroHoldText(error) &&
-    !isWslDistroMissingOnlyText(error)
+    !isWslDistroMissingOnlyText(error) &&
+    wslBridgeOfflineRefusal(error) === null
   const [retryResult, setRetryResult] = useState<PaneOwnerRetryOutcome>(true)
   // Why the plain hold copy: a restart cannot help while the session runs in another tab.
   const humanizedError = humanizeTerminalError(

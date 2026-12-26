@@ -4,6 +4,7 @@ import type {
   AgentLaunchTarget,
   AgentLaunchModeReceipt
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
+import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import type { AgentLaunchModeHostRuntime } from './agent-launch-project-claude-account'
 import type { readAgentLaunchModeSettings, AgentLaunchModeVocabulary } from './agent-launch-mode'
 import type {
@@ -15,7 +16,9 @@ import type {
 type AgentLaunchPublishedSurface = AgentLaunchResult
 
 type AgentLaunchExecutionBase = {
-  runtime: AgentLaunchModeHostRuntime & Parameters<typeof readAgentLaunchModeSettings>[0]
+  runtime: RuntimeKey &
+    AgentLaunchModeHostRuntime &
+    Parameters<typeof readAgentLaunchModeSettings>[0]
   vocabulary?: AgentLaunchModeVocabulary
   /** False if the client cannot display this chat; host callers may omit it. */
   callerRendersStructured?: boolean
