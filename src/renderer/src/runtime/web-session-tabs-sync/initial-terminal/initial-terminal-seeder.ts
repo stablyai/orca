@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { seedOnlyIfAgentLaunchFails } from './agent-launch-owns-first-terminal'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
 import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking'
@@ -84,9 +85,21 @@ export function createInitialTerminalSeeder(
     if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
       return
     }
+    if (seedOnlyIfAgentLaunchFails(environmentId, worktreeId, seedAfterFailedLaunch)) {
+      return
+    }
     if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {
       requestedInitialTerminal = true
     }
+  }
+
+  const seedAfterFailedLaunch = (): void => {
+    if (disposed || useAppStore.getState().activeWorktreeId !== worktreeId) {
+      return
+    }
+    void seed().catch((error) => {
+      console.warn('[web-session-tabs-sync] terminal after failed agent launch failed:', error)
+    })
   }
 
   return {
