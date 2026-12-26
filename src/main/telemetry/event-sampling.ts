@@ -10,7 +10,7 @@ import type { Store } from '../persistence/loading-store/store'
 
 export const HEALTH_SAMPLE_RATE = 0.05
 const INSTALL_SAMPLE_BUCKETS = 10_000
-const CHAT_ACCOUNT_SWITCH_SAMPLE_RATE = 0.2
+const CHAT_ACCOUNT_SWITCH_SAMPLE_RATE = 0.1
 
 function isInstallSampled(
   installId: string | null | undefined,
@@ -33,7 +33,7 @@ export function telemetryInstallSampleRate(
   name: EventName,
   props: Readonly<Record<string, unknown>>,
   installId: string
-): 0 | 0.2 | undefined {
+): 0 | typeof CHAT_ACCOUNT_SWITCH_SAMPLE_RATE | undefined {
   if (
     props?.surface === 'chat' &&
     (name === 'automatic_account_switch_attempt' ||

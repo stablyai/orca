@@ -189,9 +189,9 @@ describe('account_sign_in_result telemetry', () => {
   it('keeps chat limit, attempt and continuation events together across launches', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.99)
     for (const [installId, rates] of [
-      ['install-10', [0.2, 0.2, 0.2, undefined]],
+      ['install-26', [0.1, 0.1, 0.1, undefined]],
       ['install-0', [undefined]],
-      ['install-10', [0.2, 0.2, 0.2, undefined]]
+      ['install-26', [0.1, 0.1, 0.1, undefined]]
     ] as const) {
       await shutdownTelemetry()
       captured.length = 0
