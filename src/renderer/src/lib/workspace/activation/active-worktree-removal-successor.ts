@@ -135,6 +135,7 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
     successor &&
     activateAndRevealWorktree(successor.id, {
       revealInSidebar: false,
+      navigationIntent: 'automatic',
       executionHostId: successor.hostId
     })
   )

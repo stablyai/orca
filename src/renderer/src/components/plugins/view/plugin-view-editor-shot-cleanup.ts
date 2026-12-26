@@ -49,6 +49,9 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
     now.activeWorktreeId !== previousWorktreeId &&
     now.getKnownWorktreeById(previousWorktreeId)
   ) {
-    activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
+    activateAndRevealWorktree(previousWorktreeId, {
+      navigationIntent: 'automatic',
+      providesInitialSurface: true
+    })
   }
 }

@@ -119,6 +119,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         ) {
           activateAndRevealWorkspace(claim.workspaceKey, {
             executionHostId: claim.hostId,
+            navigationIntent: 'automatic',
             revealInSidebar: false,
             fromOwnerRouting: true,
             providesInitialSurface: true
@@ -140,6 +141,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         if (successor) {
           activateAndRevealWorkspace(successor.id, {
             ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
+            navigationIntent: 'automatic',
             revealInSidebar: false
           })
         } else {

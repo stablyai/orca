@@ -164,6 +164,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         if (homeKnown) {
           activateAndRevealWorkspace(claim.homeWorkspaceKey, {
             executionHostId: claim.hostId,
+            navigationIntent: 'automatic',
             revealInSidebar: false,
             // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
             providesInitialSurface: true
@@ -197,6 +198,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           ) {
             activateAndRevealWorkspace(rootClaim.workspaceKey, {
               executionHostId: rootClaim.hostId,
+              navigationIntent: 'automatic',
               revealInSidebar: false,
               fromOwnerRouting: true
             })
@@ -209,6 +211,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       if (successor) {
         activateAndRevealWorkspace(successor.id, {
           ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
+          navigationIntent: 'automatic',
           revealInSidebar: false
         })
       } else if (activeId !== null) {

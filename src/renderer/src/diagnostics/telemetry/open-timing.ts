@@ -14,6 +14,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { WorkspaceNavigationIntent } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 const OPEN_TIMEOUT_MS = 10_000
 const OPEN_LATE_GRACE_MS = 5_000
@@ -210,7 +211,7 @@ export function beginChatOpen(
 export function beginWorkspaceOpen(
   workspaceId: string,
   executionHostId: ExecutionHostId | undefined,
-  navigationIntent: 'user-open' | undefined
+  navigationIntent: WorkspaceNavigationIntent | undefined
 ): ((outcome: WorkspaceActivationOutcome) => void) | undefined {
   const send = countOpenSender()
   if (!send || navigationIntent !== 'user-open' || !isVisibleWindow()) {

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 type TabLookup = Record<string, { id: string }[]>
 
@@ -60,6 +61,7 @@ export async function openResourceChat(
   /** The paired host that sampled the row; without one, this machine sampled it. A same-id twin never takes the open. */
   runtimeHostId?: string
 ): Promise<boolean> {
+  noteUserWorkspaceSwitch(worktreeId)
   const host = parseExecutionHostId(runtimeHostId)
   let superseded = false
   // Openers toast their own outcomes; only a thrown message, such as a missing group room, reaches here.

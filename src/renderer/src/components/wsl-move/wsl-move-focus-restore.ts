@@ -46,6 +46,7 @@ export function restoreWslMoveFocus(progress: WslMoveProgressEvent): void {
     return
   }
   activateAndRevealWorkspace(workspaceId, {
+    navigationIntent: 'automatic',
     revealInSidebar: false,
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
