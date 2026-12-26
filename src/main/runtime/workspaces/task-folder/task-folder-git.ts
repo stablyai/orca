@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { resolveHeadUpstreamSource } from '../../repositories/head-upstream-source'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import type { RemoteTrackingBase } from '../../repositories/runtime-remote-fetch-controller'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
@@ -181,8 +182,12 @@ async function refreshMemberBase(
     await runRemoteTrackingBaseFetch(args.repoPath, base, options, 30_000)
     return undefined
   } catch {
-    return `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the cached base, which may be out of date.`
+    return staleMemberBaseWarning(args, base)
   }
+}
+
+function staleMemberBaseWarning(args: MemberBase, base: RemoteTrackingBase): string {
+  return `Could not refresh ${base.base} in "${args.memberDisplayName}". Using the cached base, which may be out of date.`
 }
 
 /** The refreshed upstream of a member with no named base, unless its HEAD has commits of its own. */
@@ -199,7 +204,10 @@ async function refreshedMemberUpstream(args: MemberBase): Promise<string | undef
     if (!base) {
       return undefined
     }
-    const staleWarning = await refreshMemberBase(args, base, options)
+    const source = await resolveHeadUpstreamSource(args.repoPath, base.ref, options)
+    const staleWarning = source
+      ? await refreshMemberBase(args, { ...base, ...source }, options)
+      : staleMemberBaseWarning(args, base)
     await runTaskFolderGit(args.repoPath, ['merge-base', '--is-ancestor', 'HEAD', base.ref])
     if (staleWarning) {
       args.onWarning?.(staleWarning)
