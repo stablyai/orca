@@ -1,9 +1,13 @@
 import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
+import { errorMessage } from '#shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
 
 const POLL_INTERVAL_MS = 1_000
@@ -11,6 +15,8 @@ const MAX_POLLS = 180
 
 type AsyncMergeResponse = {
   status?: unknown
+  message?: unknown
+  errors?: unknown
   details?: {
     message?: unknown
     uuid?: unknown
@@ -26,18 +32,96 @@ export type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
 
 function parseResponse(value: string): AsyncMergeResponse | null {
   try {
-    return JSON.parse(value) as AsyncMergeResponse
+    const parsed: unknown = JSON.parse(value)
+    if (!isPlainRecord(parsed)) {
+      return null
+    }
+    const details = isPlainRecord(parsed.details) ? parsed.details : undefined
+    return {
+      status: parsed.status,
+      message: parsed.message,
+      errors: parsed.errors,
+      details: details ? { message: details.message, uuid: details.uuid } : undefined
+    }
   } catch {
     return null
   }
 }
 
-function errorResponseBody(error: unknown): AsyncMergeResponse | null {
-  if (!error || typeof error !== 'object' || !('stdout' in error)) {
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+}
+
+function firstErrorMessage(errors: unknown): string | null {
+  if (!Array.isArray(errors)) {
     return null
   }
-  const stdout = (error as { stdout?: unknown }).stdout
-  return parseResponse(Buffer.isBuffer(stdout) ? stdout.toString('utf8') : String(stdout))
+  for (const entry of errors) {
+    const value = isPlainRecord(entry) ? entry.message : entry
+    const message = nonEmptyString(value)
+    if (message) {
+      return message
+    }
+  }
+  return null
+}
+
+function errorResponseBody(error: unknown): AsyncMergeResponse | null {
+  const { stdout } = extractExecError(error)
+  return stdout ? parseResponse(stdout) : null
+}
+
+function parseHttpStatus(text: string, status: unknown): number | null {
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599) {
+    return status
+  }
+  const trimmedStatus = nonEmptyString(status)
+  if (trimmedStatus && /^[1-5]\d{2}$/.test(trimmedStatus)) {
+    return Number(trimmedStatus)
+  }
+  let last: number | null = null
+  for (const match of text.matchAll(/\(HTTP\s+([1-5]\d{2})\)/gi)) {
+    last = Number(match[1])
+  }
+  if (last !== null) {
+    return last
+  }
+  for (const match of text.matchAll(/^gh:\s+HTTP\s+([1-5]\d{2})\b/gim)) {
+    last = Number(match[1])
+  }
+  return last
+}
+
+function classifyPollError(
+  error: unknown,
+  response: AsyncMergeResponse | null
+): 'retry' | 'pending' | 'fail' {
+  const rawStatus = nonEmptyString(response?.status)
+  if (rawStatus !== null && !/^\d{3}$/.test(rawStatus)) {
+    return 'fail'
+  }
+  const { stderr } = extractExecError(error)
+  const diagnostic = [stderr, errorMessage(error)].filter(Boolean).join('\n')
+  const httpStatus = parseHttpStatus(diagnostic, response?.status)
+  if (httpStatus !== null) {
+    if (httpStatus === 408 || httpStatus >= 500) {
+      return 'retry'
+    }
+    if (
+      httpStatus === 429 ||
+      (httpStatus === 403 &&
+        classifyGitHubUnavailable(`${diagnostic}\n${nonEmptyString(response?.message) ?? ''}`) ===
+          'rate_limited')
+    ) {
+      return 'pending'
+    }
+    return 'fail'
+  }
+  const unavailable = classifyGitHubUnavailable(diagnostic)
+  if (unavailable === 'rate_limited') {
+    return 'pending'
+  }
+  return !response || unavailable !== null ? 'retry' : 'fail'
 }
 
 function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
@@ -51,9 +135,10 @@ function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
     return { kind: 'pending', uuid: response.details.uuid }
   }
   const message =
-    typeof response.details?.message === 'string'
-      ? response.details.message
-      : 'GitHub could not merge this stack.'
+    nonEmptyString(response.details?.message) ??
+    firstErrorMessage(response.errors) ??
+    nonEmptyString(response.message) ??
+    'GitHub could not merge this stack.'
   return { kind: 'failure', message }
 }
 
@@ -127,8 +212,21 @@ export async function mergeGitHubPRStack(args: {
     } catch (error) {
       // Why: the merge was submitted; a transient poll failure cannot make it fail.
       response = errorResponseBody(error)
-      if (!response) {
+      const pollError = classifyPollError(error, response)
+      if (pollError === 'pending') {
+        return codeHostFailure('github.stackMergePending')
+      }
+      if (pollError === 'retry') {
         continue
+      }
+      if (!response) {
+        return {
+          ok: false,
+          error:
+            nonEmptyString(extractExecError(error).stderr) ??
+            nonEmptyString(errorMessage(error)) ??
+            'GitHub could not merge this stack.'
+        }
       }
     }
     if (!response) {
