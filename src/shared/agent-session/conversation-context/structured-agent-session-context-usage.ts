@@ -28,6 +28,8 @@ export type StructuredAgentContextUsage = {
   categories: readonly AgentSessionContextUsageCategory[]
   /** Running session spend and request/cache counters when reported by the agent. */
   sessionSpend?: AgentSessionLiveSpend
+  /** True when the provider reported spend/usage without a measurable context window. */
+  spendOnly?: true
 }
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
@@ -163,13 +165,35 @@ function summarizeStructuredAgentContextFacts({
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
-    return null
-  }
-  // The writer holds estimates back across a model change, so the newest window is this model's.
-  if (!window) {
+    if (sessionSpend && sessionSpend.requestCount > 0) {
+      return {
+        usedTokens: null,
+        windowTokens: null,
+        percentage: 0,
+        estimated: true,
+        categories: [],
+        sessionSpend,
+        spendOnly: true
+      }
+    }
     return null
   }
   const usedTokens = contextTokensFromUsage(fact.usage)
+  // The writer holds estimates back across a model change, so the newest window is this model's.
+  if (!window) {
+    if (sessionSpend && sessionSpend.requestCount > 0) {
+      return {
+        usedTokens,
+        windowTokens: null,
+        percentage: 0,
+        estimated: true,
+        categories: [],
+        sessionSpend,
+        spendOnly: true
+      }
+    }
+    return null
+  }
   return {
     usedTokens,
     windowTokens: window.tokens,

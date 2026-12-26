@@ -28,6 +28,7 @@ export class AcpContextTimeline {
   private responded = false
   private reportsUsed = false
   private liveRequestsInPrompt = 0
+  private endedTurnHadLiveRequests = false
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -35,6 +36,8 @@ export class AcpContextTimeline {
     }
     this.loading = true
     this.replayed = undefined
+    this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
   }
 
   finishLoad(): ProviderTimelineEvent[] {
@@ -50,6 +53,9 @@ export class AcpContextTimeline {
 
   clearEmitted(): void {
     this.lastEmitted = undefined
+    // Snapshot whether the closing turn already counted live usage updates, then reset for the next turn.
+    this.endedTurnHadLiveRequests = this.liveRequestsInPrompt > 0
+    this.liveRequestsInPrompt = 0
   }
 
   models(
@@ -89,13 +95,15 @@ export class AcpContextTimeline {
     const dialectUsage = dialect.promptUsage?.(meta, at)
     const fallbackUsed =
       !dialectUsage?.used && responseUsage ? acpUsedFromPromptUsage(responseUsage, at) : undefined
+    const countPromptRequest = this.liveRequestsInPrompt === 0 && !this.endedTurnHadLiveRequests
     const nextSpend = responseUsage
-      ? mergeAcpPromptResponseSpend(this.spend, responseUsage, at, this.liveRequestsInPrompt === 0)
+      ? mergeAcpPromptResponseSpend(this.spend, responseUsage, at, countPromptRequest)
       : undefined
     if (nextSpend) {
       this.spend = nextSpend
     }
     this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
     const usage: AgentSessionContextUsage | undefined =
       dialectUsage || fallbackUsed || nextSpend
         ? {

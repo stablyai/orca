@@ -100,17 +100,30 @@ export function ModelSwitchCostWarningDialog({
         : `${formatRatePerMillion(estimate.activeCacheWriteMinPerMillionUsd)}–${formatRatePerMillion(estimate.activeCacheWriteMaxPerMillionUsd)}`
       : null
 
+  const handleDismiss = (): void => {
+    if (busy) {
+      return
+    }
+    setSuppressFuture(false)
+    onCancel()
+  }
+
+  const runAction = (callback: (suppress: boolean) => void): void => {
+    const nextSuppress = suppressFuture
+    setSuppressFuture(false)
+    callback(nextSuppress)
+  }
+
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
-          setSuppressFuture(false)
-          onCancel()
+          handleDismiss()
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" busy={busy}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
             <AlertTriangle className="size-4 shrink-0 text-chat-warning" aria-hidden />
@@ -156,7 +169,7 @@ export function ModelSwitchCostWarningDialog({
                 <span className="text-muted-foreground">
                   {t(
                     'components.native-chat.modelSwitchCost.firstRequestEstimateLabel',
-                    'Est. first paid request (cold cache)'
+                    'Est. first request input cost (cold cache)'
                   )}
                 </span>
                 <span className="font-medium tabular-nums text-foreground">{costRangeText}</span>
@@ -167,12 +180,12 @@ export function ModelSwitchCostWarningDialog({
               {rateText
                 ? t(
                     'components.native-chat.modelSwitchCost.assumptionsWithRate',
-                    'Assumes 0% cache reads on the first request at {{rate}} / 1M input or cache-write tokens for {{tokens}} prompt tokens. API usage estimate before credits, not a card charge.',
+                    'Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request at {{rate}} / 1M input or cache-write tokens for {{tokens}} prompt tokens. API usage estimate before credits, not a card charge.',
                     { rate: rateText, tokens: promptTokensText }
                   )
                 : t(
                     'components.native-chat.modelSwitchCost.assumptionsBasic',
-                    'Assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.'
+                    'Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.'
                   )}
             </p>
           </div>
@@ -194,7 +207,7 @@ export function ModelSwitchCostWarningDialog({
         </div>
 
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={handleDismiss}>
             {t('common.cancel', 'Cancel')}
           </Button>
           <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +217,7 @@ export function ModelSwitchCostWarningDialog({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() => onCompactFirst(suppressFuture)}
+                onClick={() => runAction(onCompactFirst)}
               >
                 {t('components.native-chat.modelSwitchCost.compactFirst', 'Compact first')}
               </Button>
@@ -215,7 +228,7 @@ export function ModelSwitchCostWarningDialog({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() => onStartFresh(suppressFuture)}
+                onClick={() => runAction(onStartFresh)}
               >
                 {t('components.native-chat.modelSwitchCost.startFresh', 'Start fresh')}
               </Button>
@@ -225,7 +238,7 @@ export function ModelSwitchCostWarningDialog({
               variant="default"
               size="sm"
               disabled={busy}
-              onClick={() => onContinue(suppressFuture)}
+              onClick={() => runAction(onContinue)}
             >
               {t('components.native-chat.modelSwitchCost.continueSwitch', 'Switch anyway')}
             </Button>

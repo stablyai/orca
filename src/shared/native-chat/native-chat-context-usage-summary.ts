@@ -18,6 +18,7 @@ export type NativeChatContextUsageSummary = {
     deferred?: true
   }[]
   sessionSpend?: AgentSessionLiveSpend
+  spendOnly?: true
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -67,7 +68,8 @@ export function summarizeContextUsage(
         ...(row.deferred === true ? { deferred: true as const } : {})
       }))
       .sort((left, right) => right.tokens - left.tokens),
-    ...(usage.sessionSpend ? { sessionSpend: usage.sessionSpend } : {})
+    ...(usage.sessionSpend ? { sessionSpend: usage.sessionSpend } : {}),
+    ...(usage.spendOnly ? { spendOnly: true as const } : {})
   }
 }
 

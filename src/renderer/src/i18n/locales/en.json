@@ -24403,7 +24403,9 @@
         "requestsLabel": "Requests",
         "cacheReadLabel": "Cache read",
         "cacheWriteLabel": "Cache write",
-        "pricingUnavailableNote": "Pricing is unavailable for this model; showing observed requests and tokens."
+        "inputTokensLabel": "Input tokens",
+        "outputTokensLabel": "Output tokens",
+        "pricingUnavailableNote": "Session cost is unavailable; showing observed requests and tokens."
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
@@ -25737,9 +25739,9 @@
         "expensiveTitle": "Cold-cache cost before switching models",
         "description": "Switching to {{model}} on this {{tokens}}-token prompt will not reuse the previous model’s prompt cache.",
         "exceedsTierLine": "Current prompt ({{tokens}}) exceeds {{model}}’s {{threshold}} higher-tier threshold.",
-        "firstRequestEstimateLabel": "Est. first paid request (cold cache)",
-        "assumptionsWithRate": "Assumes 0% cache reads on the first request at {{rate}} / 1M input or cache-write tokens for {{tokens}} prompt tokens. API usage estimate before credits, not a card charge.",
-        "assumptionsBasic": "Assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.",
+        "firstRequestEstimateLabel": "Est. first request input cost (cold cache)",
+        "assumptionsWithRate": "Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request at {{rate}} / 1M input or cache-write tokens for {{tokens}} prompt tokens. API usage estimate before credits, not a card charge.",
+        "assumptionsBasic": "Input-only estimate (excludes output tokens): assumes 0% cache reads on the first request after switching models. API usage estimate before credits, not a card charge.",
         "dontWarnAgain": "Don’t warn before expensive model switches",
         "compactFirst": "Compact first",
         "startFresh": "Start fresh",

@@ -57,7 +57,8 @@ export function mergeAcpUsageUpdateSpend(
   ) {
     const currency = sanitizeCurrency(reportedCost.currency) ?? 'USD'
     const isUsd = currency === 'USD'
-    const costUsd = isUsd ? Math.max(base.costUsd ?? 0, reportedCost.amount) : base.costUsd
+    // Clear any prior USD subtotal if the provider switches to a non-USD currency so stale dollars never render.
+    const costUsd = isUsd ? Math.max(base.costUsd ?? 0, reportedCost.amount) : null
     const billingKind: AgentSessionBillingKind =
       reportedCost.amount > 0
         ? 'api_key'

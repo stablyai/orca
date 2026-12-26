@@ -98,4 +98,47 @@ describe('AcpContextTimeline live session spend tracking', () => {
       })
     }
   })
+
+  it('clears stale USD cost on non-USD currency switch and resets per-prompt request counter on failure', () => {
+    const timeline = new AcpContextTimeline()
+    timeline.usageUpdate(
+      { used: 10_000, size: 200_000, cost: { amount: 9.89, currency: 'USD' } },
+      1_000,
+      { thread: 'session-currency', turn: 'turn-1' }
+    )
+    const eurEvents = timeline.usageUpdate(
+      { used: 14_000, size: 200_000, cost: { amount: 12.45, currency: 'EUR' } },
+      2_000,
+      { thread: 'session-currency', turn: 'turn-1' }
+    )
+    expect(eurEvents[0]?.type).toBe('context.usage')
+    if (eurEvents[0]?.type === 'context.usage') {
+      expect(eurEvents[0].usage.sessionSpend).toMatchObject({
+        costUsd: null,
+        currency: 'EUR',
+        costUnavailable: true,
+        requestCount: 2
+      })
+    }
+
+    // Failed prompt ends turn via clearEmitted(); next prompt ends without usage_update and increments requestCount.
+    timeline.clearEmitted()
+    timeline.clearEmitted()
+    const nextEvents = timeline.promptResult(
+      {
+        usage: {
+          inputTokens: 4_000,
+          outputTokens: 600,
+          totalTokens: 4_600
+        }
+      },
+      3_000,
+      OPENCODE_ACP_DIALECT,
+      'session-currency'
+    )
+    expect(nextEvents[0]?.type).toBe('context.usage')
+    if (nextEvents[0]?.type === 'context.usage') {
+      expect(nextEvents[0].usage.sessionSpend?.requestCount).toBe(3)
+    }
+  })
 })

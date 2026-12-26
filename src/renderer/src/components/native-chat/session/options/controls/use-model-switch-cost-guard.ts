@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   estimateModelSwitchCost,
   type ModelSwitchCostEstimate
@@ -12,7 +12,35 @@ import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { NativeChatStructuredComposerTransport } from '../../../composer/submit/native-chat-structured-composer-transport'
+import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
+
+const NO_WARNED_MODEL_SWITCH_KEYS: ReadonlySet<string> = new Set()
+
+async function runWithBusyGuard(
+  setBusy: (busy: boolean) => void,
+  clearPending: () => void,
+  action: () => Promise<void>
+): Promise<void> {
+  setBusy(true)
+  try {
+    await action()
+  } finally {
+    setBusy(false)
+    clearPending()
+  }
+}
+
+async function dispatchGuardedConversationCommand(
+  structuredTransport: NativeChatStructuredComposerTransport,
+  command: '/compact' | '/clear'
+): Promise<boolean> {
+  const { accepted, error, refusedWhile } = await structuredTransport.dispatchCommand(command)
+  if (!accepted) {
+    structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
+  }
+  return accepted
+}
 
 export function buildModelSwitchConversationActions(
   structuredTransport: NativeChatStructuredComposerTransport | null | undefined
@@ -27,14 +55,14 @@ export function buildModelSwitchConversationActions(
   return {
     ...(commands?.includes('compact')
       ? {
-          onCompactBeforeSwitch: async () =>
-            (await structuredTransport.dispatchCommand('/compact')).accepted
+          onCompactBeforeSwitch: () =>
+            dispatchGuardedConversationCommand(structuredTransport, '/compact')
         }
       : {}),
     ...(commands?.includes('clear')
       ? {
-          onStartFreshBeforeSwitch: async () =>
-            (await structuredTransport.dispatchCommand('/clear')).accepted
+          onStartFreshBeforeSwitch: () =>
+            dispatchGuardedConversationCommand(structuredTransport, '/clear')
         }
       : {})
   }
@@ -58,9 +86,29 @@ export function useModelSwitchCostGuard(input: {
     (settings) => settings?.suppressExpensiveModelSwitchWarning === true
   )
   const updateSettings = appStoreActions.updateSettings
-  const warnedKeysRef = useRef<Set<string>>(new Set())
+  const [warnedKeys, setWarnedKeys] = useNativeChatViewGuard(
+    'model-switch-cost-warned',
+    NO_WARNED_MODEL_SWITCH_KEYS
+  )
   const [pending, setPending] = useState<PendingModelSwitchWarning | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const acknowledgeWarningKey = useCallback(
+    (warningKey: string | null | undefined): void => {
+      if (!warningKey) {
+        return
+      }
+      setWarnedKeys((current) => {
+        if (current.has(warningKey)) {
+          return current
+        }
+        const next = new Set(current)
+        next.add(warningKey)
+        return next
+      })
+    },
+    [setWarnedKeys]
+  )
 
   const persistSuppression = useCallback(
     (suppressFuture: boolean): void => {
@@ -92,7 +140,7 @@ export function useModelSwitchCostGuard(input: {
       if (!estimate.shouldWarn || !estimate.warningKey) {
         return false
       }
-      if (warnedKeysRef.current.has(estimate.warningKey)) {
+      if (warnedKeys.has(estimate.warningKey)) {
         return false
       }
       const choice =
@@ -103,7 +151,7 @@ export function useModelSwitchCostGuard(input: {
       setPending({ descriptor, value, targetModelLabel, estimate })
       return true
     },
-    [input.contextUsage, suppressed]
+    [input.contextUsage, suppressed, warnedKeys]
   )
 
   const handleCancel = useCallback((): void => {
@@ -115,15 +163,13 @@ export function useModelSwitchCostGuard(input: {
       if (!pending) {
         return
       }
-      if (pending.estimate.warningKey) {
-        warnedKeysRef.current.add(pending.estimate.warningKey)
-      }
+      acknowledgeWarningKey(pending.estimate.warningKey)
       persistSuppression(suppressFuture)
       const { descriptor, value } = pending
       setPending(null)
       input.onCommit(descriptor, value)
     },
-    [input, pending, persistSuppression]
+    [acknowledgeWarningKey, input, pending, persistSuppression]
   )
 
   const handleCompactFirst = useCallback(
@@ -132,13 +178,14 @@ export function useModelSwitchCostGuard(input: {
         return
       }
       persistSuppression(suppressFuture)
-      setBusy(true)
-      try {
-        await input.onCompactBeforeSwitch()
-      } finally {
-        setBusy(false)
-        setPending(null)
-      }
+      const compactAction = input.onCompactBeforeSwitch
+      await runWithBusyGuard(
+        setBusy,
+        () => setPending(null),
+        async () => {
+          await compactAction()
+        }
+      )
     },
     [input, pending, persistSuppression]
   )
@@ -148,23 +195,22 @@ export function useModelSwitchCostGuard(input: {
       if (!pending || !input.onStartFreshBeforeSwitch) {
         return
       }
-      if (pending.estimate.warningKey) {
-        warnedKeysRef.current.add(pending.estimate.warningKey)
-      }
       persistSuppression(suppressFuture)
-      const { descriptor, value } = pending
-      setBusy(true)
-      try {
-        const cleared = await input.onStartFreshBeforeSwitch()
-        if (cleared !== false) {
-          input.onCommit(descriptor, value)
+      const { descriptor, value, estimate } = pending
+      const clearAction = input.onStartFreshBeforeSwitch
+      await runWithBusyGuard(
+        setBusy,
+        () => setPending(null),
+        async () => {
+          const cleared = await clearAction()
+          if (cleared !== false) {
+            acknowledgeWarningKey(estimate.warningKey)
+            input.onCommit(descriptor, value)
+          }
         }
-      } finally {
-        setBusy(false)
-        setPending(null)
-      }
+      )
     },
-    [input, pending, persistSuppression]
+    [acknowledgeWarningKey, input, pending, persistSuppression]
   )
 
   return {
