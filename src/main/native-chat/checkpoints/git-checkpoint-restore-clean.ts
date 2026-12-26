@@ -3,6 +3,7 @@ import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
 import type { OlderFilesCheck } from './git-checkpoint-clean-older-files'
+import { excludeFilesKeptByRewind } from './git-checkpoint-kept-file-excludes'
 import { isCaseVariantGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
   isEffectiveGitAttributesPath,
@@ -158,7 +159,7 @@ export async function cleanWithoutBackup(input: {
   return true
 }
 
-/** Run up to 4 cleanup passes (handling newly removed `.gitignore` layers) while preserving LFS paths. */
+/** Run up to 4 cleanup passes (handling newly removed `.gitignore` layers) while preserving LFS paths, then keep what they left ignored. */
 export async function runRestoreCleanPasses(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -192,12 +193,20 @@ export async function runRestoreCleanPasses(input: {
         throw new Error('Could not clean the checkpoint workspace: untracked files remain.')
       }
     }
-    return
-  }
-  for (let pass = 0; pass < 4; pass++) {
-    await input.recreateWorkspace()
-    if (!(await cleanWithoutBackup(input))) {
-      break
+  } else {
+    for (let pass = 0; pass < 4; pass++) {
+      await input.recreateWorkspace()
+      if (!(await cleanWithoutBackup(input))) {
+        break
+      }
     }
+  }
+  if (input.olderFiles?.capturedAtMs !== undefined) {
+    await excludeFilesKeptByRewind({
+      cwd: input.target.cwd,
+      wslDistro: input.wslDistro,
+      cwdPrefix: input.olderFiles.cwdPrefix,
+      keptPaths: input.olderFiles.keptPaths ?? []
+    })
   }
 }

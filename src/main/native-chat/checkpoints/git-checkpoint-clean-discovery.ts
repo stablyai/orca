@@ -4,7 +4,7 @@ import {
   listFilesOlderThanCheckpoint,
   type OlderFilesCheck
 } from './git-checkpoint-clean-older-files'
-import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
+import { collapseKeptFiles, selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
   chunkPathspecs,
@@ -159,6 +159,9 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   validateHostPaths?: boolean
   olderFiles?: OlderFilesCheck
 }): Promise<{ targets: string[]; keptFiles: boolean; attrPaths: string[] }> {
+  if (input.olderFiles) {
+    input.olderFiles.keptPaths = []
+  }
   let candidates = await listCleanDryRunCandidates(
     input.target,
     input.longPaths,
@@ -216,6 +219,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.syncLiveAttributes
   )
   const olderFiles = await listFilesOlderThanCheckpoint(input, fileCandidates)
+  const keptPaths = [...olderFiles]
   for (const file of fileCandidates) {
     if (fileAttrs.has(file)) {
       attrPaths.push(file)
@@ -263,9 +267,11 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         protectedLfs.add(file)
       }
     }
-    for (const file of await listFilesOlderThanCheckpoint(input, dirFiles)) {
+    const olderInDirs = await listFilesOlderThanCheckpoint(input, dirFiles)
+    for (const file of olderInDirs) {
       allProtectedInDirs.add(file)
     }
+    keptPaths.push(...collapseKeptFiles(dirCandidates, dirFiles, olderInDirs))
     if (allProtectedInDirs.size === 0) {
       for (const dir of dirCandidates) {
         targets.push(dir)
@@ -290,6 +296,9 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         targets.push(file)
       }
     }
+  }
+  if (input.olderFiles) {
+    input.olderFiles.keptPaths = keptPaths
   }
   return { targets, keptFiles, attrPaths }
 }

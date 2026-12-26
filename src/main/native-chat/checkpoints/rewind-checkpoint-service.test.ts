@@ -211,6 +211,8 @@ describe('RewindCheckpointService', () => {
     ])
     expect(await readFile(path.join(workspace, 'docs', 'guide.txt'), 'utf8')).toBe('guide\n')
     expect(await fileExists(path.join(workspace, 'manual'))).toBe(false)
+    // Still ignored, or the next checkpoint would copy the folder into the object store.
+    expect(await git(workspace, ['status', '--porcelain', '--ignored'])).toBe('!! app/storage/')
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {
