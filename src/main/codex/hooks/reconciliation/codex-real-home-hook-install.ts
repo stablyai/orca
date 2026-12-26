@@ -48,7 +48,7 @@ import {
 } from '../../trust/toml/config-toml-trust'
 import {
   invalidateSettledCodexHookHome,
-  readSettledCodexHookHome,
+  isCodexHookHomeSettled,
   readSettledCodexHookHomeStamp,
   recordSettledCodexHookHomeIfUnchanged
 } from './codex-real-home-settled-state'
@@ -65,8 +65,6 @@ type ReconcileArgs = {
   isEnabled: () => boolean
   /** Convert older forms at startup/opt-in, never on launch. */
   convertOlderForms: boolean
-  /** Called only when hooks are installed or confirmed in order (never on unreadable or non-addable files). */
-  onInstalled?: () => void
 }
 
 type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
@@ -91,11 +89,7 @@ export async function reconcileCodexHookEntriesInHome(
       }
       const material = getCodexManagedHookInstallMaterial()
       const beforeStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
-      const settled = readSettledCodexHookHome(home.tomlPath, beforeStamp, args.convertOlderForms)
-      if (settled !== null) {
-        if (settled === 'installed') {
-          args.onInstalled?.()
-        }
+      if (isCodexHookHomeSettled(home.tomlPath, beforeStamp, args.convertOlderForms)) {
         return
       }
       invalidateSettledCodexHookHome(home.tomlPath)
@@ -119,20 +113,10 @@ export async function reconcileCodexHookEntriesInHome(
               verifiedWrite = true
               continue
             }
-            if (args.isEnabled()) {
-              args.onInstalled?.()
-            }
             return
           }
-          if (
-            (outcome === 'settled-unchanged' || outcome === 'settled-unaddable') &&
-            args.isEnabled()
-          ) {
-            const installed = outcome === 'settled-unchanged'
-            await recordSettledCodexHookHomeIfUnchanged(home, args, material, passStamp, installed)
-            if (installed) {
-              args.onInstalled?.()
-            }
+          if (outcome === 'settled-unchanged' && args.isEnabled()) {
+            await recordSettledCodexHookHomeIfUnchanged(home, args, material, passStamp)
           }
           return
         } catch (error) {
@@ -155,7 +139,6 @@ export async function reconcileCodexHookEntriesInHome(
 
 type ReconcilePassOutcome =
   | 'settled-unchanged'
-  | 'settled-unaddable'
   | 'settled-written'
   | 'settled-incomplete'
   | 'pruned'
@@ -176,7 +159,7 @@ function reconcilePass(
     return 'settled-incomplete'
   }
   if (!isAddableHooksFile(config)) {
-    return 'settled-unaddable'
+    return 'settled-unchanged'
   }
   const hooks = config.hooks ?? {}
   // Unlisted events lack a Codex hash and would wait for review.
@@ -241,7 +224,7 @@ function reconcilePass(
     findMissingCodexHookApprovals(approvals, trustSnapshot).length === 0 &&
     findStale(trustStates).length === 0
   ) {
-    return plan.managedEntries.length > 0 ? 'settled-unchanged' : 'settled-unaddable'
+    return 'settled-unchanged'
   }
 
   writeManagedScript(material.scriptPath, material.script)
