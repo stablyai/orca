@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { BotItemActivityList } from './BotItemActivityList'
 
 const AT = new Date(2026, 10, 20, 15, 56).getTime()

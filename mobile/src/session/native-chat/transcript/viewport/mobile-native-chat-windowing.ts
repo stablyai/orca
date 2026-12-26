@@ -16,7 +16,6 @@ import {
   estimatedRowHeight,
   fallbackRowHeight,
   isTrustedMeasuredRow,
-  observeMobileNativeChatResize,
   resolvedRowState,
   resolveRowIdentity,
   setMeasuredRowHeight,
@@ -24,10 +23,10 @@ import {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
+import { observeMobileNativeChatResize } from './mobile-native-chat-resize-observer'
 
 export {
   observeMobileNativeChatResize,
@@ -35,7 +34,6 @@ export {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 }

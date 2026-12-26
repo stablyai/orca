@@ -1,5 +1,6 @@
 import { copyFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 // Corrupt registries may recover from backup; absence cannot justify a client erasing its key.
 function corruptCopyPrefix(registryPath: string): string {
@@ -23,13 +24,9 @@ export function quarantineCorruptRegistry(registryPath: string): boolean {
     copyFileSync(registryPath, target)
     return true
   } catch (error) {
-    if (!isMissingFileError(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
     return false
   }
-}
-
-export function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
