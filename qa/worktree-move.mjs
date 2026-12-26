@@ -35,8 +35,11 @@ const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(
 const allLines = () => js(`const m=window.__paneManagers?.get((g().tabsByWorktree[g().activeWorktreeId]||[])[0]?.id);const b=(m?.getActivePane?.()??m?.getPanes?.()[0])?.terminal?.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
 async function enter(text) {
   await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
-  await q.type(text)
-  const window = await q.win(); await window.press('Enter', 13); await sleep(500)
+  const flat = (value) => String(value).replace(/\s+/g, ''), count = async () => flat(await allLines()).split(flat(text)).length, had = await count()
+  await q.type(text); const window = await q.win()
+  // the terminal sometimes drops a block that is inserted at once
+  if (await count() === had) { log('inserted text did not arrive, typed key by key'); for (const key of text) { await window.send('Input.dispatchKeyEvent', { type: 'keyDown', text: key, unmodifiedText: key, key, windowsVirtualKeyCode: /[a-z0-9]/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0 }); await sleep(15) } await sleep(1500); if (await count() === had) log('TYPED TEXT NOT ON SCREEN ' + text) }
+  await window.press('Enter', 13); await sleep(500)
   await window.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); window.close(); await sleep(2500)
 }
 async function terminal(path) {
@@ -178,7 +181,8 @@ done; cat /mnt/c/qamove/m-go/.git/worktrees/*/gitdir; git -C /mnt/c/qamove/m-go 
   log('install: ' + q.wsl('-d', 'qarun', '-u', 'root', '--', 'bash', '-c', `mkdir -p /opt/qa-agent && cp '${q.wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /usr/local/bin/claude`))
   await start('start app'); await step('settings', q.basics); await js('await g().updateSettings({experimentalWslHosts:true});await zz(2000);return 1')
   for (const name of NAMES) {
-    const rows = await js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);if(!r)return null;await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return (g().worktreesByRepo[r.id]||[]).map(w=>w.path)`, { p: main(name) })
+    let rows = await js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);if(!r)return null;await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return (g().worktreesByRepo[r.id]||[]).map(w=>w.path)`, { p: main(name) })
+    for (let i = 0; i < 6 && Array.isArray(rows) && !ENDS.every((end) => rows.some((path) => same(path, oldFolder(name, end)))); i++) { log(`${name}: worktrees not listed yet, try ${i + 1}: ${J(rows)}`); await sleep(5000); rows = await js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));if(!r)return null;const own=(g().worktreesByRepo[r.id]||[]).map(w=>w.path);if(own.length)return own;if(A.i)await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return (g().worktreesByRepo[r.id]||[]).map(w=>w.path)`, { name, i }) }
     log(`added ${name} ${J(rows)}`); if (!Array.isArray(rows) || !ENDS.every((end) => rows.some((path) => same(path, oldFolder(name, end))))) setup(`${name}: worktrees not listed`)
   }
   for (const name of NAMES) await use(name)
