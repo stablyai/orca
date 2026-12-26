@@ -10188,6 +10188,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Ce dossier se trouve dans {{value0}}, pas dans {{value1}}.",
           "outsideDistro": "Choisissez un dossier dans {{value0}}.",
+          "typedPath": "Saisissez un chemin Linux ou un chemin sous \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Cet hôte ne peut ajouter que des dossiers sous \\\\wsl.localhost\\{{value0}}."
         },
         "sidebar": {
