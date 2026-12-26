@@ -6,6 +6,7 @@ import { AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD } from '../../../../../s
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 
 const LIVE_READ_MS = 2_000
+const MAX_RETRY_MS = 32_000
 
 type Read = {
   key: string
@@ -37,6 +38,8 @@ export function useNativeChatWorkflowAgentTranscript(input: {
     let stopped = false
     let reading = false
     let revision: string | undefined
+    let retryMs = LIVE_READ_MS
+    let retryAt = 0
     const load = async (): Promise<void> => {
       try {
         const result = await callRuntimeRpc(
@@ -72,11 +75,21 @@ export function useNativeChatWorkflowAgentTranscript(input: {
       reading = true
       void load().finally(() => {
         reading = false
+        // Half a tick early, so a read's own time does not cost a whole extra tick.
+        retryAt = performance.now() + retryMs - LIVE_READ_MS / 2
+        retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
       })
+    }
+    // A finished agent is only re-read after a failure, which may be permanent.
+    const retry = (): void => {
+      if (performance.now() >= retryAt) {
+        read()
+      }
     }
     const stop = live
       ? installWindowVisibilityInterval({
-          run: read,
+          run: working ? read : retry,
+          runOnVisible: read,
           intervalMs: LIVE_READ_MS,
           slowWhileUnfocused: true
         })
@@ -85,7 +98,7 @@ export function useNativeChatWorkflowAgentTranscript(input: {
       stopped = true
       stop?.()
     }
-  }, [agentId, environmentId, isVisible, key, sessionId, live])
+  }, [agentId, environmentId, isVisible, key, sessionId, live, working])
   return read?.key === key ? read : { key, status: 'loading', messages: [], hasMore: false }
 }
 
