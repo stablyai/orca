@@ -27,20 +27,28 @@ import {
   showClosedUnsavedFilesToast
 } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
+import { applySshManagedServerTransition } from '@/app-shell/ipc-events/direct-ssh/ssh-managed-server-state-effects'
+import { untitledFileDeletionsSettled } from '@/store/slices/editor/tabs/untitled-file-cleanup'
 import { refreshStartupWorktrees } from '@/startup/startup-worktree-refresh'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
 const origins = vi.hoisted((): (string | undefined)[] => [])
 const files = vi.hoisted(() => new Map<string, number>())
-const main = vi.hoisted((): { refusals: (() => void)[] | null } => ({ refusals: null }))
+const main = vi.hoisted((): { refusals: (() => void)[] | null; onAsked: () => void } => ({
+  refusals: null,
+  onAsked: () => {}
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
   callRuntimeRpc: async () => {
     if (!main.refusals) {
       return { ok: true, result: {} }
     }
-    await new Promise<void>((resolve) => main.refusals?.push(resolve))
+    await new Promise<void>((resolve) => {
+      main.refusals?.push(resolve)
+      main.onAsked()
+    })
     return { ok: false, code: 'window_not_owned' }
   }
 }))
@@ -160,7 +168,65 @@ it('keeps the text of a project missing from the list at startup out of other pr
   expect(recovered()).toEqual({ other: 'here::/other', late: 'late::/late' })
 })
 
+it('keeps a text without a server until the paired servers listed their projects', async () => {
+  connect()
+  useAppStore.setState({
+    startupWorktreeRefreshCompleted: false,
+    startupLocalProjectsRead: true,
+    strandedEditorDrafts: { 'moved::/moved': [draft('moved')] }
+  })
+  recoverStrandedEditorDrafts()
+  await settle()
+  expect(recovered()).toEqual({})
+
+  useAppStore.setState(({ repos, worktreesByRepo }) => ({
+    repos: [...repos, repo('moved', SERVER)],
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      moved: [
+        makeWorktree({ id: 'moved::/moved', repoId: 'moved', path: '/moved', hostId: SERVER })
+      ]
+    }
+  }))
+  serverListArrives()
+  await settle()
+  expect(recovered()).toEqual({ moved: 'moved::/moved' })
+})
+
+it("keeps the text of an SSH host's project while startup has not read the list again after a move", async () => {
+  serverListArrives()
+  const read = async () => {}
+  Object.assign(window.api, {
+    runtimeEnvironments: { list: async () => useAppStore.getState().runtimeEnvironments }
+  })
+  useAppStore.setState(({ repos }) => ({
+    startupWorktreeRefreshCompleted: false,
+    startupLocalProjectsRead: true,
+    repos: [...repos, repo('stayed', 'ssh:box')],
+    fetchRepos: read,
+    fetchProjectGroups: read,
+    fetchFolderWorkspaces: read,
+    refreshRuntimeEnvironmentStatus: async () => true,
+    strandedEditorDrafts: { 'stayed::/stayed': [draft('stayed')] }
+  }))
+  recoverStrandedEditorDrafts()
+  const dropped = new Promise<void>((resolve) => {
+    onTestFinished(
+      useAppStore.subscribe(({ repos }) => {
+        if (!repos.some(({ id }) => id === 'stayed')) {
+          resolve()
+        }
+      })
+    )
+  })
+  applySshManagedServerTransition('box', undefined, { kind: 'managed', environmentId: 'server' })
+  await dropped
+  await settle()
+  expect(created).toEqual([])
+})
+
 it('opens the text of a project that is gone while startup still waits for a host that hangs', async () => {
+  serverListArrives()
   useAppStore.setState({
     startupWorktreeRefreshCompleted: false,
     strandedEditorDrafts: {
@@ -527,8 +593,16 @@ it.each([
   }
 )
 
+const mainIsAsked = (refusals: (() => void)[]): Promise<void> =>
+  new Promise((resolve) => {
+    main.onAsked = resolve
+    if (refusals.length > 0) {
+      resolve()
+    }
+  })
+
 const nextRefusal = async (refusals: (() => void)[]): Promise<void> => {
-  await vi.waitFor(() => expect(refusals).toHaveLength(1))
+  await mainIsAsked(refusals)
   await settle()
   refusals.shift()?.()
   await settle()
@@ -549,7 +623,8 @@ it('keeps a refused text for another try, and no empty file of the tries', async
   await settle()
   expect(created).toHaveLength(3)
   expect(useAppStore.getState().strandedEditorDrafts).toEqual({ 'here::/other': [text] })
-  await vi.waitFor(() => expect([...files.keys()]).toEqual([]))
+  await untitledFileDeletionsSettled()
+  expect([...files.keys()]).toEqual([])
 })
 
 it('counts a file whose tab was refused as not reopened', async () => {
@@ -590,11 +665,10 @@ it('leaves a refused try its file once something else wrote to it', async () => 
   main.refusals = refusals
   recoverStrandedEditorDrafts()
   useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [draft('kept')] } })
-  await vi.waitFor(() => expect(refusals).toHaveLength(1))
+  await mainIsAsked(refusals)
   files.set('/other/recovered-0.ts', 12)
   await nextRefusal(refusals)
-  await vi.dynamicImportSettled()
-  await settle()
+  await untitledFileDeletionsSettled()
   expect([...files.keys()]).toEqual(['/other/recovered-0.ts'])
 })
 
