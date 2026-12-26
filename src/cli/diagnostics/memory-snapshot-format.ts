@@ -14,6 +14,9 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     `processMemoryMetric: ${formatProcessMemoryMetric(snapshot.processMemoryMetric)}`,
     ...formatCommitLines(snapshot),
     `totalCpu: ${formatCpu(snapshot.totalCpu)}`,
+    ...(snapshot.host.cpuUsagePercent == null
+      ? []
+      : [`hostCpu: ${formatCpu(snapshot.host.cpuUsagePercent)}`]),
     [
       `hostUsed: ${formatByteCount(snapshot.host.usedMemory)}`,
       `/ ${formatByteCount(snapshot.host.totalMemory)}`,
