@@ -6,12 +6,7 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { readdir } from '../../filesystem/asar-transparent-fs'
-import { removeHostEmptyDirectory, toHostRemovalPath } from '../../filesystem/host-tree-removal'
-import {
-  describeNonEmptyLeftoverFailure,
-  describeRemovalFailureWithProcesses
-} from '../../filesystem/host-tree-removal-failure'
+import { describeNonEmptyLeftoverFailure } from '../../filesystem/host-tree-removal-failure'
 import { resolveLinkedWorktreeAdminDir } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
@@ -184,11 +179,6 @@ function isRealDirectory(entry: unknown): boolean {
   )
 }
 
-async function isEmptyHostDirectory(path: string): Promise<boolean> {
-  const names = await readdir(toHostRemovalPath(path)).catch(() => null)
-  return names?.length === 0
-}
-
 /** Remove an empty markerless folder if present, verify no `.git` checkout appeared, and refuse non-empty leftovers of a live worktree removal. */
 export async function assertUnregisteredCheckoutMarkerAbsent(
   record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir'>,
@@ -199,20 +189,6 @@ export async function assertUnregisteredCheckoutMarkerAbsent(
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if (record.gitdir && (dirState === 'remains' || dirState === 'not-directory')) {
-    if (dirState === 'remains' && (await isEmptyHostDirectory(record.worktreePath))) {
-      try {
-        await removeHostEmptyDirectory(record.worktreePath)
-        return
-      } catch (error) {
-        if (getErrorCode(error) !== 'ENOTEMPTY') {
-          throw await describeRemovalFailureWithProcesses(
-            error,
-            record.worktreePath,
-            options.signal
-          )
-        }
-      }
-    }
     throw await describeNonEmptyLeftoverFailure(
       record.worktreePath,
       new Error('ENOTEMPTY'),
