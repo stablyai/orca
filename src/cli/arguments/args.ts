@@ -1,3 +1,7 @@
+import {
+  INVALID_DEPS_ERROR,
+  parseOrchestrationTaskDepsFlag
+} from '#shared/orchestration/task-deps-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { unknownCommandData, unknownFlagData } from '../discovery/command-suggestion'
@@ -273,6 +277,14 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
         unknownFlagData(flag, effectiveAllowedFlags(spec), spec.path.join(' '))
       )
+    }
+    // Caller and host resolution can make RPCs before the command handler runs.
+    if (flag === 'deps' && spec.path[0] === 'orchestration') {
+      try {
+        parseOrchestrationTaskDepsFlag(typeof value === 'string' ? value.trim() : '')
+      } catch {
+        throw new RuntimeClientError('invalid_argument', INVALID_DEPS_ERROR)
+      }
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.
     if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
