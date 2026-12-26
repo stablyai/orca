@@ -17,7 +17,8 @@ import {
   type AutomationChangeSelector,
   type AutomationListParams,
   type AutomationListResult,
-  type AutomationProjectionContext
+  type AutomationProjectionContext,
+  type AutomationWorkspaceHost
 } from '../../../shared/automations/ownership/automation-list-scope'
 import {
   assertAutomationOwnerFence as enforceAutomationOwnerFence,
@@ -124,11 +125,21 @@ export function automationProjectionContext(
       target.generation === undefined ? [] : [[target.generation, target.id] as const]
     )
   )
+  // Many automations share a workspace, and each resolution compares its path with every repo's.
+  const hostByWorkspaceId = new Map<Automation['workspaceId'], AutomationWorkspaceHost>()
+  const workspaceHost = ({ workspaceId }: Automation): AutomationWorkspaceHost => {
+    const known = hostByWorkspaceId.get(workspaceId)
+    if (known) {
+      return known
+    }
+    const host = resolveAutomationWorkspaceHost(folderWorkspaceHostState(state), workspaceId)
+    hostByWorkspaceId.set(workspaceId, host)
+    return host
+  }
   return {
     storageAuthority,
     requiresHostReselection: (automation) =>
-      resolveAutomationWorkspaceHost(folderWorkspaceHostState(state), automation.workspaceId)
-        .kind === 'unpinned' &&
+      workspaceHost(automation).kind === 'unpinned' &&
       automationRequiresHostReselection(
         automation,
         reposById.get(automation.runContext?.repoId ?? automation.projectId) ?? []
@@ -139,8 +150,7 @@ export function automationProjectionContext(
       const repo = findAutomationRepo(reposById.get(repoId) ?? [], repoId, automation?.runContext)
       return repo ? getRepoSshConnectionId(repo) : undefined
     },
-    workspaceHost: (automation) =>
-      resolveAutomationWorkspaceHost(folderWorkspaceHostState(state), automation.workspaceId),
+    workspaceHost,
     ...(usage ? { usageSummary: (id: string) => usage.get(id) ?? null } : {})
   }
 }
