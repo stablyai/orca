@@ -12,7 +12,7 @@ import type {
 import { findLinkForPane } from './external-conversation-links'
 import { conversationWorking } from './external-conversation-turn-state'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
+import { PROMPT_ATTENTION_HOLD_MS } from '../../shared/agent-status/lifecycle/prompt-attention-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 

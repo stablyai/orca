@@ -12,6 +12,7 @@ import {
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import type { ClaudePermissionAlertHold } from '../claude/claude-permission-alert-hold'
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
@@ -64,6 +65,7 @@ export class AgentStatusApplier {
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
       heldStops: Pick<HeldClaudeStops, 'follow'>
+      permissionAlerts: Pick<ClaudePermissionAlertHold, 'mark'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
@@ -300,6 +302,7 @@ export class AgentStatusApplier {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
     }
     const pairedPayload = withPairedClaudeWork(previous, effectivePayload)
+    const fromAgentHook = origin === 'hook' && !restatement
     const enriched = this.parts.cliWriters.derive(
       {
         ...this.parts.rowTiming.attach(pairedPayload, now, observedAt, replacesEndedAgent),
@@ -310,11 +313,14 @@ export class AgentStatusApplier {
       sender
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
-    return this.parts.writer.writeNextRow(enriched, {
-      rowBefore,
-      onCommitted: liftRestartTokenFence,
-      fromAgentHook: origin === 'hook' && !restatement,
-      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
-    })
+    return this.parts.writer.writeNextRow(
+      this.parts.permissionAlerts.mark(enriched, fromAgentHook),
+      {
+        rowBefore,
+        onCommitted: liftRestartTokenFence,
+        fromAgentHook,
+        authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
+      }
+    )
   }
 }

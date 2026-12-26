@@ -43,6 +43,7 @@ export function createHookServerParts(
     continuations,
     helperKills,
     childWorkExpiry,
+    permissionAlerts,
     modelWaits,
     transcriptPolls,
     pendingReads,
@@ -167,6 +168,7 @@ export function createHookServerParts(
     programStatus.clear()
     pendingReads.cancelAllTranscriptWork()
     childWorkExpiry.clear()
+    permissionAlerts.clear()
     runtimeEnv.reset()
     identities.setStatusFilePath(null)
     persistence.close()

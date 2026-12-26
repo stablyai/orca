@@ -1,0 +1,131 @@
+import type {
+  ClaudeToolCall,
+  ClaudeToolRequest
+} from '#shared/agent-hook-listener/claude-tool-request-identity'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import { PROMPT_ATTENTION_HOLD_MS } from '#shared/agent-status/lifecycle/prompt-attention-hold'
+import type { AgentStatusApplier } from '../ingest/agent-status-applier'
+import type { PaneKeyAliases } from '../panes/pane-key-aliases'
+import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import { type EnrichedAgentHookEventPayload, isServerRow } from '../rows/status-row-types'
+
+type Row = EnrichedAgentHookEventPayload
+
+/** Holds a Claude permission alert until the user's own PermissionRequest hook had time to answer:
+ *  the row waits at once, marked, and loses the mark when a request is still open after the hold. */
+export class ClaudePermissionAlertHold {
+  private readonly held = new Map<ClaudeToolCall, ReturnType<typeof setTimeout>>()
+
+  constructor(
+    private readonly state: HookListenerState,
+    private readonly host: {
+      aliases: Pick<PaneKeyAliases, 'resolve'>
+      facets: Pick<ProgramStatusFacetStore, 'get'>
+      restate: AgentStatusApplier['restate']
+    }
+  ) {}
+
+  /** Marks a wait while every request it stands for is held; one without an identity is never held. */
+  mark(row: Row, fromAgentHook: boolean): Row {
+    // A relayed pane's open requests live on its host.
+    if (
+      row.payload.agentType !== 'claude' ||
+      row.payload.state !== 'waiting' ||
+      row.connectionId !== null
+    ) {
+      return row
+    }
+    const awaiting = this.openRequests(row.paneKey).filter(
+      (request) => request.kind !== 'tool' || request.awaitingUser
+    )
+    if (fromAgentHook && !row.isReplay && row.hookEventName === 'PermissionRequest') {
+      this.hold(row, awaiting)
+    }
+    return awaiting.length > 0 &&
+      awaiting.every((request) => request.kind === 'tool' && this.held.has(request))
+      ? { ...row, payload: { ...row.payload, awaitingPermissionHook: true } }
+      : row
+  }
+
+  clear(): void {
+    for (const timer of this.held.values()) {
+      clearTimeout(timer)
+    }
+    this.held.clear()
+  }
+
+  private openRequests(paneKey: string): readonly ClaudeToolRequest[] {
+    return this.state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []
+  }
+
+  private hold(row: Row, awaiting: readonly ClaudeToolRequest[]): void {
+    const call = awaiting.find(
+      (request): request is ClaudeToolCall =>
+        request.kind === 'tool' &&
+        request.toolUseId === row.toolUseId &&
+        request.toolAgentId === row.toolAgentId &&
+        !isAskUserQuestionTool(request.toolName)
+    )
+    if (!call || this.held.has(call)) {
+      return
+    }
+    const timer = setTimeout(
+      () => this.lapse(row.paneKey, call, row.receivedAt),
+      PROMPT_ATTENTION_HOLD_MS
+    )
+    timer.unref?.()
+    this.held.set(call, timer)
+  }
+
+  private lapse(heldPaneKey: string, call: ClaudeToolCall, askedAt: number): void {
+    this.held.delete(call)
+    const paneKey = this.host.aliases.resolve(heldPaneKey)
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (
+      !call.awaitingUser ||
+      !this.openRequests(paneKey).includes(call) ||
+      !row ||
+      !isServerRow(row)
+    ) {
+      return
+    }
+    if (row.payload.awaitingPermissionHook) {
+      this.host.restate({ ...row, payload: { ...row.payload, awaitingPermissionHook: undefined } })
+    } else if (row.payload.state === 'working' && !this.movedOn(row, call, askedAt)) {
+      this.restoreWait(row, call)
+    }
+  }
+
+  /** The turn ended, or Claude reported work after it asked, so no dialog of this call is on screen. */
+  private movedOn(row: Row, call: ClaudeToolCall, askedAt: number): boolean {
+    const report = this.host.facets.get(row.paneKey)
+    return (
+      (call.toolAgentId === undefined && row.payload.mainAgent?.state === 'done') ||
+      (report?.state === 'working' && report.observedAt >= askedAt)
+    )
+  }
+
+  /** A parallel request that settled first took the row back to work; this one still waits. */
+  private restoreWait(row: Row, call: ClaudeToolCall): void {
+    const payload = normalizeAgentStatusPayload({
+      ...row.payload,
+      state: 'waiting',
+      toolName: call.toolName,
+      toolInput: call.toolInput,
+      interactivePrompt: undefined
+    })
+    if (payload) {
+      this.host.restate({
+        ...row,
+        hookEventName: 'PermissionRequest',
+        hasExplicitPrompt: undefined,
+        toolUseId: call.toolUseId,
+        toolAgentId: call.toolAgentId,
+        toolAgentType: call.toolAgentType,
+        payload
+      })
+    }
+  }
+}

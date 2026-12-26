@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TerminalAgentTurnNews } from '../../../../../runtime/push/notifications/terminal-agent-turn-news'
+import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
 import { AgentHookServer } from '../../../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({
@@ -23,6 +25,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   server.stop()
+  vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -129,4 +132,128 @@ it('keeps a later permission wait after an earlier queued dialog is approved', a
   await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
   activity('working')
   expect(row()?.state).toBe('waiting')
+})
+
+/** Every needs-input alert the push lane sends, by the command the row asked about. */
+function recordAlerts(): (string | undefined)[] {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const alerts: (string | undefined)[] = []
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => Date.now()
+  })
+  const news = new TerminalAgentTurnNews({
+    readHookRow: (paneKey) => detector.latestRow(paneKey),
+    prepare: () => null,
+    deliver: (_prepared, delivered) => {
+      if (delivered.state === 'waiting') {
+        alerts.push(delivered.toolInput)
+      }
+    },
+    setTimer: () => ({ cancel: () => {} })
+  })
+  detector.subscribe((change) => news.observe(change))
+  detector.attach(server)
+  return alerts
+}
+
+const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } })
+const pre = (command: string) =>
+  hook({ hook_event_name: 'PreToolUse', ...bash(command), tool_use_id: `toolu_${command}` })
+const post = (command: string) =>
+  hook({ hook_event_name: 'PostToolUse', ...bash(command), tool_use_id: `toolu_${command}` })
+// Claude names no tool_use_id on a PermissionRequest.
+const ask = (command: string) => hook({ hook_event_name: 'PermissionRequest', ...bash(command) })
+const report = (body: string) =>
+  ingestProgramStatusOsc(server, `\x1b]7501;${body}:app=claude-code\x07`)
+
+it('stays quiet when a PermissionRequest hook allowed the call, however long the tool runs', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('quick')
+  await ask('quick')
+  expect(row()?.state).toBe('waiting')
+  await vi.advanceTimersByTimeAsync(400)
+  await post('quick')
+  await pre('slow')
+  activity('permission')
+  await ask('slow')
+  await vi.advanceTimersByTimeAsync(400)
+  activity('working')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(row()?.state).toBe('working')
+  expect(alerts).toEqual([])
+})
+
+it('alerts for the request still open when a hook answered its parallel sibling', async () => {
+  const alerts = recordAlerts()
+  const pending = `pending ${'x'.repeat(400)}`
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  report('state=working')
+  await pre(pending)
+  await pre('allowed')
+  await ask(pending)
+  await vi.advanceTimersByTimeAsync(100)
+  await ask('allowed')
+  report('state=blocked:kind=permission')
+  await post('allowed')
+  expect(row()?.state).toBe('working')
+  await vi.advanceTimersByTimeAsync(899)
+  expect(alerts).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(alerts).toEqual([expect.stringContaining('pending xxx')])
+  expect(row()?.state).toBe('waiting')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toHaveLength(1)
+  await post(pending)
+  expect(row()?.state).toBe('working')
+})
+
+it('alerts for a second request raised during the hold of an answered one', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('first')
+  await ask('first')
+  await vi.advanceTimersByTimeAsync(600)
+  await post('first')
+  await pre('second')
+  await ask('second')
+  await vi.advanceTimersByTimeAsync(999)
+  expect(alerts).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(alerts).toEqual(['second'])
+})
+
+it('alerts at once for a request that names no open call', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await ask('unseen')
+  expect(alerts).toEqual(['unseen'])
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toEqual(['unseen'])
+})
+
+it('raises no wait for a held request after its turn was interrupted', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('open')
+  await pre('allowed')
+  await ask('open')
+  await ask('allowed')
+  await post('allowed')
+  const current = row()!
+  expect(
+    server.inferInterrupt({
+      paneKey: PANE,
+      intent: 'ctrl-c',
+      baselineUpdatedAt: current.receivedAt,
+      baselineStateStartedAt: current.stateStartedAt,
+      baselinePrompt: current.prompt,
+      baselineAgentType: current.agentType
+    })
+  ).toBe(true)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toEqual([])
+  expect(row()?.state).toBe('done')
 })

@@ -3,6 +3,7 @@ import {
   AgentStatusObservationSequencer,
   createAgentStatusAuthorityId
 } from '#shared/agent-status/contracts/agent-status-observation'
+import { ClaudePermissionAlertHold } from '../claude/claude-permission-alert-hold'
 import { ClaudePaneContinuations } from '../claude/claude-pane-continuations'
 import { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
 import type { AgentExitEvidence } from '../exits/agent-exit-evidence'
@@ -132,6 +133,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     restate
   })
   const childWorkExpiry = new ChildWorkExpiry(state, run, restate)
+  const permissionAlerts = new ClaudePermissionAlertHold(state, { aliases, facets, restate })
   const modelWaits = new TerminalModelWaits(state.lastStatusByPaneKey, {
     resolvePaneKey: (paneKey) => aliases.resolve(paneKey),
     screenCheck: () => terminals.lifecycle?.modelWaitElapsed
@@ -230,6 +232,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     continuations,
     helperKills,
     childWorkExpiry,
+    permissionAlerts,
     modelWaits,
     transcriptPolls,
     stopReplyReads,

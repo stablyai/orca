@@ -113,6 +113,8 @@ export type AgentStatusEntry = {
   toolName?: string
   /** Short preview of the tool input (e.g. file path, command). */
   toolInput?: string
+  /** See AgentStatusPayload. */
+  awaitingPermissionHook?: true
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
   /** Most recent assistant message preview, when the hook carried one. */
@@ -178,6 +180,9 @@ export type AgentStatusPayload = {
   modelSwitchCommand?: 'orca-model'
   toolName?: string
   toolInput?: string
+  /** A Claude wait the user's own PermissionRequest hook may still answer: show it, do not alert. The host drops it once
+   *  the user must answer. Older hosts omit it. */
+  awaitingPermissionHook?: true
   /** JSON string of the AskUserQuestion tool input, captured live. See the
    *  AgentStatusEntry field for semantics. Not truncated like toolInput. */
   interactivePrompt?: string
@@ -220,6 +225,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.modelSwitchCommand ? { modelSwitchCommand: row.modelSwitchCommand } : {}),
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
     ...(row.toolInput !== undefined ? { toolInput: row.toolInput } : {}),
+    ...(row.awaitingPermissionHook ? { awaitingPermissionHook: true as const } : {}),
     ...(row.interactivePrompt !== undefined ? { interactivePrompt: row.interactivePrompt } : {}),
     ...(row.lastAssistantMessage !== undefined
       ? { lastAssistantMessage: row.lastAssistantMessage }
@@ -353,6 +359,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       : {}),
     toolName: normalizeOptionalField(obj.toolName, AGENT_STATUS_TOOL_NAME_MAX_LENGTH),
     toolInput: normalizeOptionalField(obj.toolInput, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH),
+    ...(obj.awaitingPermissionHook === true && state === 'waiting'
+      ? { awaitingPermissionHook: true as const }
+      : {}),
     interactivePrompt: normalizeInteractivePromptField(
       obj.interactivePrompt,
       AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH

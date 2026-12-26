@@ -228,6 +228,7 @@ export function buildAgentStatusLiveEntry(
     stateHistory: history,
     toolName: payload.toolName,
     toolInput: payload.toolInput,
+    ...(payload.awaitingPermissionHook ? { awaitingPermissionHook: true as const } : {}),
     interactivePrompt: payload.interactivePrompt,
     lastAssistantMessage: payload.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,

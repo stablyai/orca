@@ -46,6 +46,8 @@ export class TerminalAgentTurnNews<Prepared> {
     string,
     ReturnType<typeof createAuthBlockQuietGate<AgentStatusIpcPayload>>
   >()
+  // Panes whose Claude wait the user's PermissionRequest hook may still answer.
+  private readonly heldPermissionPanes = new Set<string>()
   // Per pane, the `turnCompletedAt` of the turn last announced (or restored), until the next turn.
   private readonly finishedTurnByPane = new Map<string, number>()
   // Panes that reported live work since their last finish: as the window's, only those wait out
@@ -56,6 +58,9 @@ export class TerminalAgentTurnNews<Prepared> {
 
   observe(change: AgentPaneChange): void {
     const { paneKey } = change
+    if (change.kind !== 'observed') {
+      this.heldPermissionPanes.delete(paneKey)
+    }
     if (change.kind === 'seeded') {
       this.clearAuthQuiet(paneKey)
       if (change.phase !== 'rest') {
@@ -68,6 +73,7 @@ export class TerminalAgentTurnNews<Prepared> {
         this.observeWorking(paneKey, change.workspace?.worktreeId)
       } else if (change.phase === 'needs-you') {
         this.authQuietByPane.get(paneKey)?.sync()
+        this.releaseHeldPermission(paneKey, change.workspace?.worktreeId)
       }
       return
     }
@@ -99,7 +105,9 @@ export class TerminalAgentTurnNews<Prepared> {
       return
     }
     if (transition === 'needs-input') {
-      if (isTransientAuthBlockStatus(row)) {
+      if (row.awaitingPermissionHook) {
+        this.heldPermissionPanes.add(paneKey)
+      } else if (isTransientAuthBlockStatus(row)) {
         this.deferAuthBlock(paneKey, change.workspace.worktreeId, row)
       } else {
         this.announce(paneKey, change.workspace.worktreeId, row, false)
@@ -125,6 +133,7 @@ export class TerminalAgentTurnNews<Prepared> {
       gate.clear()
     }
     this.authQuietByPane.clear()
+    this.heldPermissionPanes.clear()
     this.finishedTurnByPane.clear()
     this.workingSeen.clear()
   }
@@ -142,6 +151,15 @@ export class TerminalAgentTurnNews<Prepared> {
       if (row?.state === 'done' && !row.structuredHost && agentTurnEndedOnPurpose(row)) {
         this.deps.stopped({ paneKey, worktreeId: workspace.worktreeId, row })
       }
+    }
+  }
+
+  /** The hold ended with the request still open: the wait is the user's now. */
+  private releaseHeldPermission(paneKey: string, worktreeId: string | undefined): void {
+    const row = this.heldPermissionPanes.has(paneKey) ? this.deps.readHookRow(paneKey) : null
+    if (row && !row.awaitingPermissionHook && worktreeId) {
+      this.heldPermissionPanes.delete(paneKey)
+      this.announce(paneKey, worktreeId, row, false)
     }
   }
 
