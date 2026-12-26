@@ -19,6 +19,12 @@ import {
 } from './external-conversation-links'
 import { releaseHeldTurnEnds, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 
+export type MirrorLinkTarget = Pick<ExternalConversationLink, 'source' | 'externalId'>
+
+export function mirrorLinkTarget(link: MirrorLinkTarget): MirrorLinkTarget {
+  return { source: link.source, externalId: link.externalId }
+}
+
 export type SlackMirrorLinkDeps = {
   store: ExternalConversationLinkStore
   /** Non-Slack links handled by a direct connector transport (e.g. local Feishu/Lark threads). */
@@ -54,6 +60,28 @@ export class SlackMirrorLinks {
         this.release(linked, null)
       }
     }
+  }
+
+  /** Gives up on a failed post: it leaves no line, and its turn's reply posts alone. */
+  dismiss(sessionId: string, itemId: string): boolean {
+    const linked = this.linkOfSession(sessionId)
+    if (linked?.link.mirrorPosts?.[itemId]?.state !== 'failed') {
+      return false
+    }
+    this.settled(linked, itemId, null)
+    return true
+  }
+
+  /** Turns posting on or off for the chat's next messages; a blocked thread stays off. */
+  setMirror(sessionId: string, on: boolean): boolean {
+    const linked = this.linkOfSession(sessionId)
+    if (!linked || !this.accepts(linked.link) || (on && linked.link.mirrorBlocked)) {
+      return false
+    }
+    if (linked.link.mirror !== on || !linked.link.mirrorChosen) {
+      this.write(linked, { ...linked.link, mirror: on, mirrorChosen: true })
+    }
+    return true
   }
 
   /** A post went (or was given up): its line changes, and turn ends that waited only on it go. */
@@ -140,6 +168,18 @@ export class SlackMirrorLinks {
   protected linkOfSession(sessionId: string): LinkedConversation | null {
     return (
       findLinksForSession(this.deps.store, sessionId).find(({ link }) => this.accepts(link)) ?? null
+    )
+  }
+
+  /** Re-resolves the exact link that started an async mirror operation; null if removed or replaced. */
+  protected linkOfTarget(sessionId: string, target: MirrorLinkTarget): LinkedConversation | null {
+    return (
+      findLinksForSession(this.deps.store, sessionId).find(
+        ({ link }) =>
+          this.accepts(link) &&
+          link.source === target.source &&
+          link.externalId === target.externalId
+      ) ?? null
     )
   }
 }

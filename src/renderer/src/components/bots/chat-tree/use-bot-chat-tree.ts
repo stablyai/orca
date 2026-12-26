@@ -233,3 +233,17 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []
+
+/** Whether `sessionId` is recorded as a teammate's chat in `bots.chatTree`; null while unread. */
+export function useBotChatIsTeammateOwned(bot: Bot | null, sessionId: string): boolean | null {
+  const select = useCallback(
+    (read: BotChatTreeRead) =>
+      read.chats.some(
+        (chat) =>
+          (chat.chatId === sessionId || chat.liveSessionId === sessionId) &&
+          chat.person !== undefined
+      ),
+    [sessionId]
+  )
+  return useBotHostRead(chatTreeRead, bot, select, ['chats'], false)
+}
