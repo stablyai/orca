@@ -55,7 +55,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void
+  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<boolean>
 }
 
 export function RepositoryHooksSection({
@@ -156,7 +156,7 @@ export function RepositoryHooksSection({
               (hookPolicy.hasSharedSetupTrust || selectedSetupTrustPolicy === 'per-version')
             }
             onSetupTrustPolicyChange={(setupTrustPolicy) =>
-              onUpdateHookSettings({ ...hookSettingsDraft, setupTrustPolicy })
+              updateHookSettingsPolicyDraft({ setupTrustPolicy })
             }
             forceVisible={forceVisible}
           />

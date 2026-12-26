@@ -171,7 +171,8 @@ export async function createWorkerWorktree(args: {
   const setupLaunch = resolveUnattendedSetupLaunch(
     repo,
     params.setup,
-    readUnattendedSetupTrustContext(runtime)
+    readUnattendedSetupTrustContext(runtime),
+    'check-at-creation'
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
@@ -195,9 +196,7 @@ export async function createWorkerWorktree(args: {
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
     setupDecision: setupLaunch.decision,
-    // Local version grants are revocable. Let the owner check committed trust after creation.
-    ...(repo.hookSettings?.setupTrustPolicy !== 'per-version' &&
-    setupLaunch.approvedSetupHashes?.length
+    ...(setupLaunch.approvedSetupHashes?.length
       ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
       : {}),
     awaitTerminalProvisioning: true,

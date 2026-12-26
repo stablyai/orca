@@ -40,12 +40,20 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
-  await closeTestStores()
 })
 
+function createTestRoot(prefix: string): string {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  // Cleanups run in reverse: stop servers, release SQLite handles, then remove files on Windows.
+  cleanups.push(
+    () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }),
+    closeTestStores
+  )
+  return root
+}
+
 it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-person self-approval', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-paired-hooks-trust-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const root = createTestRoot('orca-paired-hooks-trust-')
 
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'state.json') })
   const repoA = {
@@ -175,8 +183,7 @@ it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-pe
 })
 
 it('durably persists paired desktop ui.mutateOrcaHookTrust over WebSocket across restart and rolls back on disk failure', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-paired-hooks-ws-e2e-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  const root = createTestRoot('orca-paired-hooks-ws-e2e-')
   const dataFile = join(root, 'state.json')
   const repo = {
     id: 'repo-remote-1',

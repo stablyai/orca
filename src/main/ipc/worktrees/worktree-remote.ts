@@ -1642,18 +1642,19 @@ async function performLocalWorktreeCreate(
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
-    setupTrustMismatch = checkCreatedWorktreeSetupTrust(
-      repo,
-      createdYamlHooks,
-      args.setupDecision,
-      args
-    )
     const lacksApproval = sharedSetupLacksApproval(
       repo,
       createdYamlHooks,
       args.setupDecision,
       args,
       { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
+    )
+    setupTrustMismatch = checkCreatedWorktreeSetupTrust(
+      repo,
+      createdYamlHooks,
+      args.setupDecision,
+      args,
+      lacksApproval
     )
     if (lacksApproval) {
       setupApprovalWarning =

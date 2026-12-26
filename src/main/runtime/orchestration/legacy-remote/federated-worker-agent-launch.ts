@@ -93,7 +93,8 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime)
+          readUnattendedSetupTrustContext(runtime),
+          'check-at-creation'
         )
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
@@ -114,9 +115,7 @@ export async function launchFederatedWorkerAgent(args: {
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
           setupDecision: setupLaunch.decision,
-          // Inherited grants must still be valid on the destination when setup starts.
-          ...(repoInfo.hookSettings?.setupTrustPolicy !== 'per-version' &&
-          setupLaunch.approvedSetupHashes?.length
+          ...(setupLaunch.approvedSetupHashes?.length
             ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
             : {}),
           awaitTerminalProvisioning: true,
