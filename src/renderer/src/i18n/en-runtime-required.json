@@ -672,6 +672,18 @@
           },
           "source": {
             "control": {
+              "branch": {
+                "line": {
+                  "total": {
+                    "chip": {
+                      "additions_one": "{{count}} addition",
+                      "additions_other": "{{count}} additions",
+                      "deletions_one": "{{count}} deletion",
+                      "deletions_other": "{{count}} deletions"
+                    }
+                  }
+                }
+              },
               "discard": {
                 "dialog": {
                   "fileCount_one": "{{count}} file",
@@ -974,8 +986,6 @@
           "reviewHiddenWorktrees_other": "Review {{count}} hidden worktrees in {{scope}}"
         },
         "ProjectGroupDeleteDialog": {
-          "moreProjects_one": "+{{count}} more",
-          "moreProjects_other": "+{{count}} more",
           "removeContainedProjects_one": "Remove {{count}} contained project",
           "removeContainedProjects_other": "Remove {{count}} contained projects"
         },

@@ -8133,10 +8133,7 @@
           "0e0e6764af": "含まれるプロジェクト",
           "55f75628c0": "ディスク上のプロジェクトフォルダーは削除されません。",
           "removeContainedProjects_other": "含まれる {{count}} 件のプロジェクトを削除",
-          "deleteGroupDescription": "<name>{{name}}</name> を削除します。",
-          "moreProjects_other": "ほか {{count}} 件",
-          "removeContainedProjects_one": "含まれる {{count}} 件のプロジェクトを削除",
-          "moreProjects_one": "+ 他 {{count}} 件"
+          "removeContainedProjects_one": "含まれる {{count}} 件のプロジェクトを削除"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "キャンセル",
@@ -17027,9 +17024,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} 行追加、{{value1}} 行削除",
                       "8a9b97b666": "{{value0}} 行追加",
                       "52c366d88d": "{{value0}} 行が削除されました",
+                      "additions_one": "{{count}} 行追加",
+                      "additions_other": "{{count}} 行追加",
+                      "deletions_one": "{{count}} 行削除",
+                      "deletions_other": "{{count}} 行削除",
+                      "countsJoin": "{{value0}}、{{value1}}",
                       "4c1f70ba92": "{{value0}} — テストコード: {{value1}} 行追加、{{value2}} 行削除",
                       "6b2d0f14a7": "テスト",
                       "9e4a3c5081": "非テスト",
@@ -30701,7 +30702,8 @@
       "openSome": "{{n}} 件を開く",
       "open": "オープン",
       "later": "後で",
-      "hide": "今後表示しない"
+      "hide": "今後表示しない",
+      "handedOver_other": "{{count}} 件の編集は、WSL ホスト上の元のワークスペースに移されました。そこに表示されない場合は、Orca を再起動してください。"
     },
     "leftOut": {
       "remove": "このコンピューターから削除",
@@ -30725,6 +30727,17 @@
       "changeSettingToo": "「ワークツリーの場所」を変更するだけでは足りません。上にあるほかのフォルダーも {{distro}} の外にあります。",
       "changeSetting": "プロジェクト設定で「ワークツリーの場所」を {{distro}} 内のフォルダーに変更するか、空にしてください。その後、再確認してください。",
       "openSettings": "プロジェクト設定を開く"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "一部のタブと未保存の編集はこのコンピューターに残ります。このフォルダーが使用できるようになると戻ります。",
+      "folderMissing": "一部のタブはこのコンピューターに残ります。このフォルダーが使用できるようになると戻ります。",
+      "hostOutdated": "{{distro}} ホストが更新されるまで、一部のタブはこのコンピューターに残ります。",
+      "notTaken": "一部のタブはこのコンピューターに残ります。",
+      "textAtNextStart": "このワークスペースの未保存の編集は、次回 Orca を起動したときに開きます。",
+      "outputKept": "このワークスペースのターミナルタブは新しいシェルで開きます。以前の出力はこのコンピューターに残ります。",
+      "chatsKept": "このワークスペースのチャットは、サイドバーの「WSL ホストに移動済み」にあります。",
+      "close": "閉じる",
+      "hostHasTabs": "このワークスペースには独自のタブがあるため、一部のタブはこのコンピューターに残ります。ターミナルタブとブラウザタブを移すには、ここですべてのタブを閉じてから Orca を再起動してください。"
     }
   },
   "automations": {

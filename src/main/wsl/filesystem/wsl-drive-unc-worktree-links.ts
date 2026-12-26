@@ -15,6 +15,8 @@ import type {
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslWorktreeRepairBlockedRecord } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   checkWslAuthoredWorktreeRecords,
   type WslDriveProjectRepairDeps
@@ -44,7 +46,15 @@ export async function planWslDriveUncWorktreeLinks(
   if (!isDriveLetterPath(commonDir)) {
     return { links: [], blocked: [{ path: commonDir, reason: 'out-of-reach' }] }
   }
-  const checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  let checked: Awaited<ReturnType<typeof checkWslAuthoredWorktreeRecords>>
+  try {
+    checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
+  } catch (error) {
+    if (getErrorCode(error) === undefined) {
+      throw error
+    }
+    throw new WorktreeLinksUnreadableError(win32.join(commonDir, 'worktrees'), { cause: error })
+  }
   const { reachable } = checked
   const blocked = await withoutInertRecords(
     checked.blocked,
