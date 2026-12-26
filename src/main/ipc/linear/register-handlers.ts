@@ -20,14 +20,14 @@ export function registerLinearHandlers(ipc: IpcHandleRegistrar): void {
     }
     const result = await connect(args.apiKey.trim())
     if (result.ok) {
-      _resetPreflightCache()
+      _resetPreflightCache('integrations')
     }
     return result
   })
 
   ipc.handle('linear:disconnect', async (_event, args?: { workspaceId?: string }) => {
     await disconnect(normalizeWorkspaceId(args?.workspaceId))
-    _resetPreflightCache()
+    _resetPreflightCache('integrations')
   })
 
   ipc.handle('linear:selectWorkspace', async (_event, args: { workspaceId: string }) => {

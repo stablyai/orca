@@ -6,6 +6,7 @@ import { appStoreActions } from '@/store/actions'
 
 export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: boolean): boolean {
   const preflightStatus = useAppStoreKey('preflightStatus')
+  const contextKey = useAppStoreKey('preflightStatusContextKey')
   const gh = preflightStatus?.gh
   const retryAt = gh?.authRetryAt
   const verifyGitlab = verifyTasks && preflightStatus?.glab?.fromWslCache === true
@@ -17,10 +18,13 @@ export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: 
   const retriedTimeout = useRef(false)
   // Retry on step activation, not on each new copy of the same provisional result.
   useEffect(() => {
-    if (gh?.authUnconfirmed && (verifyReview || verifyTasks)) {
-      void appStoreActions.refreshPreflightStatus({ force: true })
+    if (contextKey !== null && gh?.authUnconfirmed && (verifyReview || verifyTasks)) {
+      void appStoreActions.refreshPreflightStatus({
+        force: true,
+        retryUnconfirmedGhFor: contextKey
+      })
     }
-  }, [gh?.authUnconfirmed, verifyReview, verifyTasks])
+  }, [contextKey, gh?.authUnconfirmed, verifyReview, verifyTasks])
 
   useEffect(() => {
     if (!timedOut) {

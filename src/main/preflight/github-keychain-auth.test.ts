@@ -84,6 +84,9 @@ it('recovers a launcher token during a locked retry only after online verificati
     }
   })
   await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
+  await expect(probeGhAuthentication({}, { ...previous, authenticated: true })).resolves.toEqual(
+    previous
+  )
   valid = true
   await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
 })

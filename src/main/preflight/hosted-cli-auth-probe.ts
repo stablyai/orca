@@ -186,9 +186,13 @@ export async function probeGhAuthentication(
         getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
       )
     }
-    return lockedRetry
-      ? unconfirmed
-      : output.includes('Logged in') || output.includes('Active account: true')
+    if (lockedRetry) {
+      // An explicit rejection rules out the supplied token, but the store is still locked.
+      return /\b(?:HTTP 401|bad credentials)\b/i.test(output)
+        ? { authenticated: false, authUnconfirmed: true }
+        : unconfirmed
+    }
+    return output.includes('Logged in') || output.includes('Active account: true')
   }
 }
 

@@ -47,6 +47,8 @@ export type { PreflightStatus }
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
+// Resetting another integration must not send a locked retry back through gh auth status.
+let lastLocalGh: ProviderCliStatus | undefined
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
@@ -64,8 +66,10 @@ function preflightCacheKey(wslTarget: WslPreflightTarget | null): string {
   return wslTarget ? `wsl:${wslTarget.distro ?? ''}` : LOCAL_PREFLIGHT_CACHE_KEY
 }
 
-/** @internal - tests need a clean preflight cache between cases. */
-export function _resetPreflightCache(): void {
+export function _resetPreflightCache(scope: 'all' | 'integrations' = 'all'): void {
+  if (scope === 'all') {
+    lastLocalGh = undefined
+  }
   cachedLocal = null
   cachedByWslDistro.clear()
   _resetHostedCliOnlyCache()
@@ -257,6 +261,7 @@ async function readPreflightStatus(
         )
       } else {
         // Installation and sign-in can change outside Orca while the host stays up.
+        lastLocalGh = result.gh
         cachedLocal = {
           result,
           expiresAt:
@@ -297,7 +302,7 @@ async function executePreflightCheck(
 
   const previousGh = wslTarget
     ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh
-    : cachedLocal?.result.gh
+    : lastLocalGh
 
   // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([

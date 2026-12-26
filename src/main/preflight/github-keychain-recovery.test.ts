@@ -83,6 +83,12 @@ it.skipIf(process.platform === 'win32')(
         glab: { authenticated: true }
       })
       status.mockImplementation(exec)
+      // Other providers can connect and disconnect before the user retries GitHub.
+      _resetPreflightCache('integrations')
+      _resetPreflightCache('integrations')
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { authenticated: true, authUnconfirmed: true }
+      })
       // Another GitHub request can trip the breaker while the Keychain is still locked.
       recordGhPrimaryRateLimit('core', 10_000)
       await expect(runPreflightCheck(true)).resolves.toMatchObject({

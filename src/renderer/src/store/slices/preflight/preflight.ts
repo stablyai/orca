@@ -96,7 +96,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const wake = options?.wakeWslDistro === true
     const context = getLocalPreflightContext(get())
     const contextKey = localPreflightContextKey(context)
-    // A deferred Setup Guide callback may run after a host switch or a conclusive check.
+    // A deferred GitHub retry may run after a host switch or a conclusive check.
     if (
       options?.retryUnconfirmedGhFor !== undefined &&
       (options.retryUnconfirmedGhFor !== contextKey ||

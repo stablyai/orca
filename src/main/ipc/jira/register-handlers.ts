@@ -52,14 +52,14 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
       authType: args.authType === 'server' ? 'server' : 'cloud'
     })
     if (result.ok) {
-      _resetPreflightCache()
+      _resetPreflightCache('integrations')
     }
     return result
   })
 
   ipc.handle('jira:disconnect', async (_event, args?: { siteId?: string }) => {
     await disconnect(normalizeJiraSiteId(args?.siteId))
-    _resetPreflightCache()
+    _resetPreflightCache('integrations')
   })
 
   ipc.handle('jira:selectSite', async (_event, args: { siteId: JiraSiteSelection }) => {

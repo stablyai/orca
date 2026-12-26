@@ -45,7 +45,7 @@ export function registerBitbucketHandlers(ipc: IpcHandleRegistrar): void {
       const result = await connectBitbucket(input)
       if (result.ok) {
         // Refresh cached source-control preflight so reconnection needs no relaunch.
-        _resetPreflightCache()
+        _resetPreflightCache('integrations')
       }
       return result
     }
@@ -53,7 +53,7 @@ export function registerBitbucketHandlers(ipc: IpcHandleRegistrar): void {
 
   ipc.handle('bitbucket:disconnect', async (): Promise<void> => {
     await disconnectBitbucket()
-    _resetPreflightCache()
+    _resetPreflightCache('integrations')
   })
 
   ipc.handle('bitbucket:status', async (): Promise<BitbucketConnectionStatus> => {
