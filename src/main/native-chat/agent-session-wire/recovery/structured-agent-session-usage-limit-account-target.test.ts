@@ -220,12 +220,13 @@ it('keeps the limit on its own account while previewing a move to the selected a
     const b = recordFor('second', 'b')
     const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
     const holds = new UsageLimitAccountHolds()
+    let witness = 'same-selection'
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session lookup, account routing and current quota reading are used.
     const host = {
       store: { getRecord: (id: string) => (id === a.sessionId ? a : b) },
       launchAccountHome: homes.resolveForRecord.bind(homes),
       usageLimitAutoContinue: {
-        accountWitness: () => 'same-selection',
+        accountWitness: () => witness,
         automaticSwitchAdapters: new Map([
           [
             'claude',
@@ -306,6 +307,10 @@ it('keeps the limit on its own account while previewing a move to the selected a
     vi.spyOn(rooms, 'selectedAccountRoom').mockResolvedValue(() => true)
     room.mockReturnValue({})
     const stopped: Batch = { rows: new Map() }
+    usage.mockImplementationOnce(async () => {
+      witness = 'a setting saved meanwhile'
+      return undefined
+    })
     await discoverChats(pick, stopped)
     const row = await stopped.rows.get(a.sessionId)!()
     expect(row).toMatchObject({ live: false })
