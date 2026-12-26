@@ -16,6 +16,8 @@ import type {
 type CatalogEnrichmentEntry = {
   state: 'idle' | 'pending' | 'settled'
   settledAt: number | null
+  /** Whether the last finished run returned models. */
+  listed: boolean
   models: CatalogModel[] | null
   listeners: Set<(models: CatalogModel[]) => void>
   cancel: CancelNativeChatModelDiscovery | null
@@ -24,6 +26,7 @@ type CatalogEnrichmentEntry = {
 
 const enrichmentByAgentHost = new Map<string, CatalogEnrichmentEntry>()
 const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
+const FAILED_LISTING_RETRY_MS = 30_000
 
 function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void {
   enrichmentByAgentHost.delete(key)
@@ -59,19 +62,21 @@ function shouldRefreshSettledEntry(
   entry: CatalogEnrichmentEntry,
   now: number
 ): boolean {
-  // The user can edit the workspace's config at any time; the host still caches the listing itself.
-  if (scopesListedModelsByWorkspace(args.agent)) {
-    return args.refreshOnDemand === true
-  }
-  // Only expiring local host-catalog agents re-read after settling; SSH/WSL and non-expiring agents stay settled.
-  if (args.usesHostCatalog !== true || !expiresAgentModelListing(args.agent)) {
+  // Elsewhere (WSL, a wrapper command) the login-renewal check can miss the login used; relisting could sign Claude out.
+  if (args.agent === 'claude' && args.usesHostCatalog !== true) {
     return false
   }
-  if (args.refreshOnDemand === true || entry.settledAt === null) {
+  // The host caches these listings itself, and OMP's workspace config can change at any time.
+  const hostDecidesFreshness =
+    scopesListedModelsByWorkspace(args.agent) ||
+    (args.usesHostCatalog === true && expiresAgentModelListing(args.agent))
+  if ((args.refreshOnDemand === true && hostDecidesFreshness) || entry.settledAt === null) {
     return true
   }
   const age = now - entry.settledAt
-  return age < 0 || age >= EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+  return (
+    age < 0 || age >= (entry.listed ? EXPIRING_AGENT_MODEL_LISTING_TTL_MS : FAILED_LISTING_RETRY_MS)
+  )
 }
 
 export function readNativeChatEnrichedModels(
@@ -91,6 +96,7 @@ export function subscribeNativeChatEnrichedModels(
   const entry = enrichmentByAgentHost.get(key) ?? {
     state: 'idle' as const,
     settledAt: null,
+    listed: false,
     models: null,
     listeners: new Set<(models: CatalogModel[]) => void>(),
     cancel: null,
@@ -131,6 +137,7 @@ export function ensureNativeChatModelEnrichment(args: {
   const entry: CatalogEnrichmentEntry = existing ?? {
     state: 'idle',
     settledAt: null,
+    listed: false,
     models: null,
     listeners: new Set(),
     cancel: null,
@@ -141,7 +148,20 @@ export function ensureNativeChatModelEnrichment(args: {
   entry.activeRun = run
   retainEnrichmentEntry(key, entry)
 
-  // Render and launch from the seed while background discovery (or host catalog refresh) runs.
+  let listed = false
+  const settle = (): void => {
+    if (entry.activeRun !== run) {
+      return
+    }
+    entry.activeRun = null
+    entry.cancel = null
+    entry.state = 'settled'
+    entry.settledAt = Date.now()
+    entry.listed = listed
+    retainEnrichmentEntry(key, entry)
+  }
+
+  // Render and launch from the seed or last listing while background discovery runs.
   let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
@@ -149,6 +169,7 @@ export function ensureNativeChatModelEnrichment(args: {
         if (entry.activeRun !== run || discovered.length === 0) {
           return
         }
+        listed = true
         const merged = mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
         if (entry.models && structuralValuesEqual(entry.models, merged)) {
           return
@@ -159,25 +180,10 @@ export function ensureNativeChatModelEnrichment(args: {
           listener([...merged])
         }
       },
-      onSettled: () => {
-        if (entry.activeRun !== run) {
-          return
-        }
-        entry.activeRun = null
-        entry.cancel = null
-        entry.state = 'settled'
-        entry.settledAt = Date.now()
-        retainEnrichmentEntry(key, entry)
-      }
+      onSettled: settle
     })
   } catch {
-    if (entry.activeRun === run) {
-      entry.activeRun = null
-      entry.cancel = null
-      entry.state = 'settled'
-      entry.settledAt = Date.now()
-      retainEnrichmentEntry(key, entry)
-    }
+    settle()
     return
   }
   if (entry.activeRun === run) {
