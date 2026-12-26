@@ -2,6 +2,7 @@ import { getChangedRanges, getExtensionField } from '@tiptap/core'
 import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { Mapping, StepMap } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 import { highlightMarkdownCodeSpans } from '@/lib/markdown/markdown-code-highlight'
@@ -154,11 +155,12 @@ function updateDecorations(
     return decorationSet.map(transaction.mapping, transaction.doc)
   }
 
-  const mapped = decorationSet.map(transaction.mapping, transaction.doc)
-  const staleDecorations = newBlocks.flatMap((block) =>
-    mapped.find(block.pos, block.pos + block.node.nodeSize)
+  // Mapping over replaced code drops its old colors in one pass; DecorationSet.remove is quadratic.
+  const mapping = new Mapping(
+    oldBlocks.map(({ node, pos }) => new StepMap([pos + 1, node.content.size, node.content.size]))
   )
-  const cleaned = staleDecorations.length > 0 ? mapped.remove(staleDecorations) : mapped
+  mapping.appendMapping(transaction.mapping)
+  const cleaned = decorationSet.map(mapping, transaction.doc)
 
   return cleaned.add(transaction.doc, highlightBlocks(newBlocks, options))
 }
