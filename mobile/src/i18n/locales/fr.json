@@ -409,7 +409,20 @@
       "certificateChallengeChanged": "La demande de certificat a changé. Rechargez la page et examinez le nouvel avertissement.",
       "certificateProceedFailed": "Orca n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
-      "thisAddress": "cette adresse"
+      "thisAddress": "cette adresse",
+      "cantReachHost": "Impossible d'accéder à {{value0}}",
+      "cantLoadPage": "Impossible de charger cette page",
+      "blockedTitle": "{{host}} est bloqué",
+      "blockedDescription": "Une extension a bloqué cette page. Pour l'ouvrir, autorisez ce site dans l'extension, puis réessayez.",
+      "notRunningTitle": "Rien ne tourne encore sur {{host}}",
+      "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
+      "refusedTitle": "{{host}} a refusé la connexion",
+      "refusedDescription": "Le site est peut-être hors service, ou l'adresse est incorrecte.",
+      "dnsTitle": "Impossible de trouver {{host}}",
+      "dnsDescription": "Vérifiez que l'adresse ne contient pas de faute.",
+      "offlineTitle": "Vous êtes hors ligne",
+      "timeoutTitle": "{{host}} a mis trop de temps à répondre",
+      "resetTitle": "La connexion à {{host}} a été interrompue"
     },
     "pagePrompt": {
       "downloadStarted": "Téléchargement vers {{path}} sur l'hôte",
@@ -6327,6 +6340,7 @@
       "moreFields_other": "+{{count}} champs",
       "loading": "Chargement du projet…",
       "noMatches": "Aucun élément de projet ne correspond.",
+      "noField": "Aucun {{field}}",
       "noItems": "Aucun élément de projet",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} de plus"
