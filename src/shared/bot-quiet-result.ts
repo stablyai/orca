@@ -1,5 +1,10 @@
 import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
 import {
+  HEADING_OR_BREAK_LINE,
+  PARAGRAPH_OR_TABLE_BREAK,
+  splitBlockquotePrefix
+} from './markdown/markdown-code-span-scanner'
+import {
   createMarkdownFenceTracker,
   findMarkdownLineEnd,
   skipMarkdownLineBreak
@@ -42,8 +47,7 @@ function withoutLeadingMarker(message: string): string {
 
 const LIST_ITEM_PREFIX = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))[ \t]+/
 
-const ATX_HEADING = /^#{1,6}(?:[ \t]|$)/
-const SETEXT_UNDERLINE = /^(?:=+|-+)[ \t]*$/
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
 const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 
 function listItemPrefix(line: string) {
@@ -110,13 +114,15 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   // The last line's blank-line/list indentation was already decided above. Only a
   // completed block can additionally start code there. Earlier markers need both checks.
   let indentOrigin: 'blank' | 'block' | null = 'blank'
-  let quotedParagraph = false
+  // Quote depth of the paragraph eligible for a setext underline (zero outside quotes).
+  let setextDepth: number | null = null
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
   const endItemsRightOf = (indent: number): void => {
     while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
       itemColumns.pop()
+      setextDepth = null
       fences = createMarkdownFenceTracker()
     }
   }
@@ -127,42 +133,51 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       let indent = indentWidth(text)
       let content = text.trimStart()
       const itemPrefix = listItemPrefix(text)
-      // A less-indented paragraph continuation still belongs to its list or quote.
+      // Only an ordered list starting at 1 interrupts ordinary prose. Later numbers can still
+      // start items at a list or blockquote boundary.
+      const inContainer = itemColumns.length > 0 || (setextDepth ?? 0) > 0
       const continuation: boolean =
         indentOrigin === null &&
         !fences.insideFence &&
-        !itemPrefix &&
-        !ATX_HEADING.test(content) &&
-        !THEMATIC_BREAK.test(content) &&
+        !(itemPrefix && inContainer) &&
+        !PARAGRAPH_OR_TABLE_BREAK.test(content) &&
         !content.startsWith('>') &&
         !content.startsWith('```') &&
         !content.startsWith('~~~')
       if (!continuation) {
         endItemsRightOf(indent)
       }
-      const startsItem = itemPrefix && !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
-      if (startsItem) {
-        indent = itemPrefix.indent
-        itemColumns.push(itemPrefix.column)
-        content = text.slice(itemPrefix.length)
+      const item: typeof itemPrefix =
+        !continuation && !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
+          ? itemPrefix
+          : undefined
+      if (item) {
+        indent = item.indent
+        itemColumns.push(item.column)
+        content = text.slice(item.length)
       }
       const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
       const indented = codeIndent && (pos < last ? indentOrigin !== null : indentOrigin === 'block')
       if (pos >= first && (fences.insideFence || indented)) {
         codeEnd = pos + text.trimEnd().length
       }
-      if (startsItem && codeIndent) {
+      if (item && codeIndent) {
         indentOrigin = 'block'
       } else if (!codeIndent) {
         const delimiter = fences.consume(content)
+        // A setext underline belongs to the same quote as its title. Keep the
+        // prefix on fences so a quoted opener cannot swallow unquoted lines.
+        const { depth, rest } = splitBlockquotePrefix(content)
+        const underline: boolean =
+          indentOrigin === null && !item && depth === setextDepth && SETEXT_UNDERLINE.test(rest)
         if (!continuation) {
-          quotedParagraph = content.startsWith('>')
+          setextDepth = depth
+        } else if (itemPrefix) {
+          // A later ordinal stays in the paragraph but prevents a setext heading.
+          setextDepth = null
         }
-        const heading: boolean =
-          ATX_HEADING.test(content) ||
-          (continuation && !quotedParagraph && SETEXT_UNDERLINE.test(content))
         indentOrigin =
-          !fences.insideFence && (delimiter || heading || THEMATIC_BREAK.test(content))
+          !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
             ? 'block'
             : null
       }
