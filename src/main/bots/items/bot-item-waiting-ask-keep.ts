@@ -123,20 +123,12 @@ export function skippedQuestionsOf(
   })
 }
 
-/** The waiting ask's questions still open; only an ask of several can be partly answered, so only it is paired. */
-export function openQuestionsOf(db: SyncDatabase, uid: string, ask: number): string[] {
-  const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
-  const { decisions } = botItemQuestionShape(row ? eventRecordOf(row).data : {})
-  const answers = decisions.length > 1 ? askOnceAnswered(db, uid, ask)?.answers : undefined
-  return decisions.filter((_, index) => !answers?.[index]).map(({ question }) => question)
-}
-
-/** The ask as clients pair it now, or once the owner's `answer` lands. */
+/** The ask as clients pair it once the owner's `answer` lands. */
 export function askOnceAnswered(
   db: SyncDatabase,
   uid: string,
   ask: number,
-  answer?: Record<string, unknown>
+  answer: Record<string, unknown>
 ): BotItemQuestionAnswers | undefined {
   // Events before the ask pair into its entry only through the lines earlier asks asked.
   const events = db
@@ -147,16 +139,14 @@ export function askOnceAnswered(
     )
     .all(uid, ask)
     .map((row) => eventViewOf(eventRecordOf(row)))
-  if (answer) {
-    const next = (parseBotItemEventId(events.at(-1)?.id ?? '') ?? 0) + 1
-    events.push({
-      id: botItemEventId(next),
-      kind: 'commented',
-      actor: { kind: 'owner' },
-      data: answer,
-      at: 0
-    })
-  }
+  const next = (parseBotItemEventId(events.at(-1)?.id ?? '') ?? 0) + 1
+  events.push({
+    id: botItemEventId(next),
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: answer,
+    at: 0
+  })
   return botItemQuestionPairing({ status: 'working' }, events).questions.get(botItemEventId(ask))
 }
 
