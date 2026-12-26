@@ -83,3 +83,21 @@ it('reads person and date chips while edits still split text at them', () => {
   expect(findInDocument(texts, 'Ada', true)).toEqual([])
   expect(findInDocument(texts, 'Dec 10', true)).toEqual([])
 })
+
+it('keeps a quote across a styled hyperlink usable for exact edits', () => {
+  const link = { url: 'https://example.test/spec' }
+  const elements = [
+    { startIndex: 1, textRun: { content: 'See ' } },
+    { startIndex: 5, textRun: { content: 'the ', textStyle: { link } } },
+    { startIndex: 9, textRun: { content: 'brief ', textStyle: { link, bold: true } } },
+    { startIndex: 15, textRun: { content: 'for details' } }
+  ]
+  const doc = DocumentSchema.parse({
+    documentId: 'checklist',
+    body: { content: [{ paragraph: { elements } }] }
+  })
+  const rendered = renderDocument(doc)
+  expect(rendered.text).toBe('See the brief for details')
+  expect(rendered.linkText).toBe('- the brief (https://example.test/spec)')
+  expect(findInDocument(documentTexts(doc), rendered.text, true)).toHaveLength(1)
+})

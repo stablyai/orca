@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
+  collectParagraphLinks,
   ParagraphElementSchema,
   renderParagraphElement,
   type ParagraphElement
@@ -117,12 +118,18 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
-export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
+export function renderDocument(doc: GoogleDocument): {
+  text: string
+  linkText?: string
+  suggestions: number
+} {
   const suggestions = new Set<string>()
+  const linkSections: string[] = []
   const tabs = flatTabs(doc)
   const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
     const footnotes = new Map<string, string>()
+    const links = new Set<string>()
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
         .map((part) => {
@@ -163,6 +170,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         if (!element.paragraph) {
           return []
         }
+        collectParagraphLinks(element.paragraph.elements ?? [], links)
         const text = paragraphText(element)
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
         const heading = /^HEADING_(\d)$/.exec(style)?.[1]
@@ -192,15 +200,19 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ...lines.slice(1).map((line) => `    ${line}`)
       ].join('\n')
     })
-    const text = [body, ...notes].join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
+    const heading = tabs.length > 1 && title ? `=== Tab: ${title} ===\n` : ''
+    if (links.size) {
+      linkSections.push(`${heading}- ${[...links].join('\n- ')}`)
+    }
+    return heading + [body, ...notes].join('\n\n')
   })
   return {
     text: parts
       .join('\n\n')
       .replace(/\n{3,}/g, '\n\n')
       .trim(),
+    ...(linkSections.length ? { linkText: linkSections.join('\n\n') } : {}),
     suggestions: suggestions.size
   }
 }
