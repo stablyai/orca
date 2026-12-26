@@ -18,7 +18,7 @@ async function rest(t, P, local) {
   if (!gone(v)) { log(`RESULT ${t}: SETUP, the host did not stop as idle in 400 s; ${as('root', "ps -eo pid,user,comm,args | cut -c1-130 | tail -20")}`); await q.shot(t.replace(/\W+/g, '-') + '-not-idle'); return false } await sleep(20000); v = server(); log(`${t}: idle after ${Math.round((Date.now() - t0) / 1000)} s, ${v}, ${await state()}`); return gone(v)
 }
 const quiet = async (ms) => { const t = Date.now(); while (Date.now() - t < ms) { const v = server(); if (!gone(v)) return Date.now() - t; await sleep(2000) } return null }
-const wake = async (t, how, find) => { const c = await q.click(find), ms = /clicked/.test(String(c)) ? await quiet(60000) : null, ok = ms !== null && await ready(60); await q.shot(t.replace(/\W+/g, '-')); log(`RESULT ${t}, ${how}: ${c}; server ${ms === null ? 'DID NOT START in 60 s' : `started, seen after ${ms} ms`}, host ready ${ok}, ${await state()}`) }
+const wake = async (t, how, find) => { await tip(); const c = await q.click(find), ms = /clicked/.test(String(c)) ? await quiet(60000) : null, ok = ms !== null && await ready(60); await q.shot(t.replace(/\W+/g, '-')); log(`RESULT ${t}, ${how}: ${c}; server ${ms === null ? 'DID NOT START in 60 s' : `started, seen after ${ms} ms`}, host ready ${ok}, ${await state()}`) }
 const cardOf = (path) => q.rect(`(()=>{const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===${JSON.stringify(path)});return [...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===w?.id&&e.getClientRects().length)})()`)
 async function setup(tag, w) {
   q.hold('qarun'); q.buildAgent(); const out = join(q.bin, 'claude-linux'); log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-120))
@@ -26,6 +26,8 @@ async function setup(tag, w) {
   q.sh('git', ['init', '-q', '-b', 'main', LOCAL]); q.sh('git', ['-C', LOCAL, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base'])
   await step('start app', () => q.startApp(tag, ENV)); await step('settings', q.basics); await step('add host', () => q.addHost('qarun'), 300); await step('project on the host', () => js(`const r=await g().addRepoPath(A.p,'git',{runtimeEnvironmentId:'wsl:qarun'});await zz(4000);return r&&[r.path,r.executionHostId]`, { p: `/home/u/${w}/cw` })); await step('project on C:', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return r?.path`, { p: LOCAL })); return `/home/u/${w}/cw`
 }
+/** the tip that covers the cards on a new profile */
+const tip = async () => { for (let i = 0; i < 3; i++) { const c = await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.offsetParent&&/^Got it$/.test(b.innerText.trim()))`)); if (!/clicked/.test(String(c))) return; log('tip closed'); await sleep(900) } }
 const cases = {
   async automatic(tag, w) {
     const P = await setup(tag, w)
@@ -57,10 +59,10 @@ const cases = {
     log(`RESULT removal of the active Windows project: Orca then shows ${after.active ?? 'NO WORKSPACE'}; the distro ${on === null ? 'stayed stopped for 150 s' : `STARTED after ${on} ms`}, ${await state()}`)
   },
   async clicks(tag, w) {
-    const P = await setup(tag, w); await openIt(P); for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat('turn-1 row'), 400); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.esc(); await sleep(4000) } await sleep(10000); await q.shot('chat')
-    const rows = () => js(`return [...document.querySelectorAll('[data-agent-row-menu-scope]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,120))`); log('agent rows ' + short(await rows()))
-    if (await rest('agent row', P, true)) { log('agent rows ' + short(await rows())); await wake('agent row', 'click on the agent row under the card', q.rect(`(()=>{const l=[...document.querySelectorAll('[data-agent-row-menu-scope]')].filter(e=>e.getClientRects().length&&e.innerText.trim());return l.find(e=>/row/.test(e.innerText))??l[0]})()`)) }
-    if (await rest('tab search', P, true)) { log('new tab ' + await q.click(q.rect(`document.querySelector('button[aria-label="New tab"]')`))); await sleep(2000); await q.type('a.txt'); await sleep(2500); await q.shot('tab-search-list'); log('listed ' + short(await js(`return pop()`))); await wake('tab search', 'click on the found tab', q.rect(`[...document.querySelectorAll('[role=option],[role=menuitem],[cmdk-item]')].filter(e=>e.getClientRects().length).find(e=>/a\\.txt/.test(e.innerText)&&/cw|open tab|switch/i.test(e.innerText))`)); await q.esc() }
+    const P = await setup(tag, w); await openIt(P); for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat('turn-1 row'), 400); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.esc(); await sleep(4000) } await sleep(10000); await tip(); await js(`g().setAgentActivityDisplayMode('full');await zz(1500);return 1`); await q.shot('chat')
+    const rows = () => js(`return [...document.querySelectorAll('[data-workspace-agent-row]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,120))`); log('agent rows ' + short(await rows()))
+    if (await rest('agent row', P, true)) { log('agent rows ' + short(await rows())); await wake('agent row', 'click on the agent row under the card', q.rect(`(()=>{const l=[...document.querySelectorAll('[data-workspace-agent-row]')].filter(e=>e.getClientRects().length&&e.innerText.trim());return l.find(e=>/row/.test(e.innerText))??l[0]})()`)) }
+    if (await rest('tab search', P, true)) { { const W = await q.win(); await W.press('k', 75, 2); W.close() } await sleep(2000); await q.type('a.txt'); await sleep(2500); await q.shot('tab-search-list'); log('listed ' + short(await js(`return [...document.querySelectorAll('[role=option],[cmdk-item]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,120))`), 3000)); await wake('tab search', 'click on the found tab', q.rect(`[...document.querySelectorAll('[role=option],[role=menuitem],[cmdk-item]')].filter(e=>e.getClientRects().length).find(e=>/a\\.txt/.test(e.innerText)&&!/Open URL|https:/.test(e.innerText))`)); await q.esc() }
     if (await rest('workspace', P, true)) await wake('workspace', 'click on the workspace card', cardOf(P))
   }
 }
