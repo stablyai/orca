@@ -29,7 +29,8 @@ const NO_CARDS: NativeChatDirectiveBotCard[] = []
 
 const MAX_SETTLED_TREE_ENTRIES = 256
 const MAX_SETTLED_TREE_CHARS = 1_500_000
-const MAX_SETTLED_TREE_ENTRY_CHARS = 64_000
+/** Longer text is parsed again on every relink. */
+export const MAX_SETTLED_TREE_ENTRY_CHARS = 64_000
 type SettledTreeEntry = { readonly root: Root; readonly chars: number }
 
 const settledTrees = new Map<string, SettledTreeEntry>()

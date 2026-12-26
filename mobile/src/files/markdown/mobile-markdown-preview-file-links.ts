@@ -31,9 +31,24 @@ export function createMobileMarkdownPreviewFileLinks(
   }
   const hostPaths = createMobileWorkspacePathsExist(client)
   const checkedPaths = new Set<string>()
+  let asked: Promise<boolean>[] = []
+  let askedSettled: Promise<unknown> | null = null
+  // Why: every refresh relinks the whole document, so the answers one render asked for land together.
+  const settleAsked = (answer: Promise<boolean>): Promise<unknown> => {
+    asked.push(answer)
+    askedSettled ??= Promise.resolve().then(() => {
+      const answers = asked
+      asked = []
+      askedSettled = null
+      return Promise.allSettled(answers)
+    })
+    return askedSettled
+  }
   return createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
-      if (!isFilePathCodeSpan(link.pathText)) {
+      // A file: URI's decoded path may hold spaces or no extension; the URI itself is what links.
+      const isFileUri = /^file:\//i.test(link.displayText)
+      if (!isFilePathCodeSpan(isFileUri ? link.displayText : link.pathText)) {
         return { kind: 'plain' }
       }
       const relativePath = mobileMarkdownWorkspaceFile(folder, link.pathText)
@@ -50,8 +65,11 @@ export function createMobileMarkdownPreviewFileLinks(
       return { kind: 'ask', key: relativePath, target: relativePath }
     },
     // Why: `lookup` already applied the old detector, so a host that refuses the check links the path.
-    ask: async (relativePath) =>
-      (await hostPaths.ask(params.worktreeId, relativePath)) || !hostPaths.checks()
+    ask: async (relativePath) => {
+      const answer = hostPaths.ask(params.worktreeId, relativePath)
+      await settleAsked(answer)
+      return (await answer) || !hostPaths.checks()
+    }
   })
 }
 

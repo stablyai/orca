@@ -110,4 +110,18 @@ describe('Markdown preview file links', () => {
 
     expect(linked).toEqual(['api/setup.md'])
   })
+
+  it('links a file: URI and a path in full-width brackets', async () => {
+    const linked = await linkedPathsAfterAnswer(
+      async (_method, request) => ({
+        id: 'r1',
+        ok: true,
+        result: askedPaths(request).map((path) => ({ exists: path === 'docs/api/setup.md' }))
+      }),
+      params.relativePath,
+      '见（api/setup.md）\n\nLog at file:///tmp/build.log here'
+    )
+
+    expect(linked).toEqual(['api/setup.md', '/tmp/build.log'])
+  })
 })

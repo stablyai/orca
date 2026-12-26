@@ -24,6 +24,7 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
+import { MAX_SETTLED_TREE_ENTRY_CHARS } from '../../components/markdown/parsing/use-mobile-markdown-tree'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import {
   refreshTerminalArtifactSourceAfterGrantFailure,
@@ -138,7 +139,9 @@ export function MobileFilePreviewBody({
     return options.editable ? (
       <EditablePreviewSource {...options} />
     ) : (
-      <MobileMarkdownLinksContext value={markdownLinks}>
+      <MobileMarkdownLinksContext
+        value={preview.content.length > MAX_SETTLED_TREE_ENTRY_CHARS ? null : markdownLinks}
+      >
         <MobileFileMarkdownPreview
           mode={options.previewMode}
           relativePath={options.relativePath}
