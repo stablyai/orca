@@ -178,6 +178,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
+  // OMP's ACP plan is its todo list, sent whole on each change and emptied on auto-clear.
+  structuredPlanTasks: true,
   normalizeToolUpdate,
   // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
   // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.

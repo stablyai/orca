@@ -16,7 +16,8 @@ import {
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
-  ITEM_CLIPPED_SQL
+  ITEM_CLIPPED_SQL,
+  TASK_LIST_STATUS_FRAME
 } from './journal-sql-continuation-payload'
 import { hasJournalStoredOutput } from './output/journal-stored-output'
 import {
@@ -54,12 +55,6 @@ const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
   "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"
-const TASK_LIST_STATUS_FRAME = `(root=1 AND kind='status' AND (
-  (json_extract(payload_json,'$.body.providerFrame.provider')='codex'
-    AND json_extract(payload_json,'$.body.providerFrame.kind')='notification:turn/plan/updated')
-  OR (json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
-    AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed'))
-))`
 const POSITION = 'item_id, sequence, sequence_index, ordinal'
 /** Both kinds of message at or before a sequence, each from its own index. */
 const EARLIER_MESSAGES = `SELECT item_id, (SELECT octet_length(payload_json) FROM journal_items

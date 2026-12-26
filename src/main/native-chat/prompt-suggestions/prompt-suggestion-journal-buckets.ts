@@ -3,7 +3,7 @@ import type * as Journal from '../../../shared/agent-session/journal/agent-sessi
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { normalizeNativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { readAcpPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   extractUserMessagePlainText,
@@ -125,7 +125,7 @@ function applyPlanStatusFrame(
   activePlans: Map<string, string[]>,
   status: Journal.AgentJournalStatusItem
 ): void {
-  const parsed = readAntigravityPlanFrame(status.providerFrame)
+  const parsed = readAcpPlanFrame(status.providerFrame)
   if (!parsed) {
     return
   }

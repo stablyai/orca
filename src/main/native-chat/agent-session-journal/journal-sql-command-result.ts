@@ -1,6 +1,6 @@
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { readAcpPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { latestJournalToolTurn } from './journal-domain-latest-task-list'
 import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
 import { claimJournalSqlItemInputs } from './items/journal-sql-item-claims'
@@ -79,7 +79,7 @@ export function finishJournalSqlCommand(
       !planWrite &&
       item.body.kind === 'status' &&
       item.turnScope?.kind === 'turn' &&
-      readAntigravityPlanFrame(item.body.providerFrame)?.kind === 'removed' &&
+      readAcpPlanFrame(item.body.providerFrame)?.kind === 'removed' &&
       latestJournalToolTurn(db, command.target.sessionId, physicalEpoch) ===
         item.turnScope.turnItemId
     if ((write || removal) && isRootAgentJournalItem(item)) {
