@@ -6,7 +6,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { journalPayload } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import {
+  boundRunningToolOutput,
+  journalPayload
+} from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { oversizedHistoryItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { shortenedAgentJournalItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
@@ -139,6 +142,47 @@ describe('structured worker journal tailing and cursor continuation', () => {
       expect(page.contentComplete).toBe(true)
       expect(page.clipping).toBeUndefined()
     }
+  })
+
+  const tool = { kind: 'tool-call', name: 'Read', input: {}, state: 'running' } as const
+  const missing = { ...output, head: '', truncated: true }
+  const sourceLoss: AgentJournalRenderItem[] = [
+    shortenedAgentJournalItem(
+      { ...journalMessage(0), body: { ...tool, input: 'x'.repeat(1_000) } },
+      512
+    )!,
+    { ...journalMessage(0), body: { ...tool, state: 'completed', output: missing } },
+    { ...journalMessage(0), body: { kind: 'diff', path: 'file.ts', patch: missing } },
+    {
+      ...journalMessage(0),
+      body: boundRunningToolOutput({ ...tool, output: journalPayload('x'.repeat(20_000)) })
+    }
+  ]
+
+  it.each(sourceLoss)(
+    'retains source loss without a full output link ($body.kind, %#)',
+    async (item) => {
+      installJournalHost({ items: [item] })
+      const tail = await readLive()
+      const idle = await readLive(tail.cursor)
+      expect(tail.transcript.returnedMessageCount).toBe(1)
+      expect(idle.transcript.messages).toEqual([])
+      expect(idle.cursor).toBe(tail.cursor)
+      expect(idle.transcript.limited).toBe(false)
+      for (const page of [tail, idle]) {
+        expect(page.contentComplete).toBe(false)
+        expect(page.clipping).toEqual(['transcript_payload'])
+      }
+    }
+  )
+
+  it('ignores shortened rows that produce no transcript message', async () => {
+    const body = { kind: 'status', text: 'Syncing', presentation: 'history-catch-up' } as const
+    installJournalHost({ items: [{ ...journalMessage(0), body, shortened: true }] })
+    const page = await readLive()
+    expect(page.transcript.messages).toEqual([])
+    expect(page.contentComplete).toBe(true)
+    expect(page.clipping).toBeUndefined()
   })
 
   const clippedItems: AgentJournalRenderItem[] = [

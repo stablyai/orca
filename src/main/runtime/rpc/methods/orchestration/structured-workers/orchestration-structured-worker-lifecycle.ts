@@ -197,7 +197,7 @@ export async function readStructuredWorkerJournal(args: {
   }
   return pageMessages({
     messages,
-    alreadyBounded: false,
+    items: page.items,
     warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
     clipping: page.hasOlder ? ['journal_window'] : [],
     dispatchId: args.dispatchId,
@@ -291,7 +291,8 @@ export function readArchivedStructuredJournal(args: {
 
 function pageMessages(input: {
   messages: readonly NativeChatMessage[]
-  alreadyBounded: boolean
+  alreadyBounded?: boolean
+  items?: StructuredLineageJournalPage['items']
   /** Source-level omissions, independent of this page. */
   warnings: string[]
   clipping: string[]
@@ -306,8 +307,7 @@ function pageMessages(input: {
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
   const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
-  const savedWarnings = input.alreadyBounded ? input.warnings : []
-  const source = archive.journalSourceClipping(input.messages, savedWarnings)
+  const source = archive.journalSourceClipping(input)
   const clipping = [...new Set([...input.clipping, ...page.clipping, ...source])]
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)

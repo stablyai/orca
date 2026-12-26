@@ -2,7 +2,10 @@
 
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { projectStructuredItemsToNativeChat } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  projectStructuredItemToNativeChat,
+  projectStructuredItemsToNativeChat
+} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundWorkerTranscriptTail,
@@ -35,12 +38,25 @@ function journalUnavailable(warning: string): boolean {
   )
 }
 
+// Projection can drop shortening on tool inputs and stored previews without a full output link.
+function clippedJournalItem(item: AgentJournalRenderItem): boolean {
+  const { body } = item
+  const clipped =
+    item.shortened === true ||
+    (body.kind === 'tool-call' && body.output?.truncated === true) ||
+    (body.kind === 'diff' && body.patch.truncated === true)
+  return clipped && projectStructuredItemToNativeChat(item) !== null
+}
+
 /** History can shorten messages, tool results and diff patches, or replace entire rows. */
-export function journalSourceClipping(
-  messages: readonly NativeChatMessage[],
+export function journalSourceClipping(input: {
+  items?: readonly AgentJournalRenderItem[]
+  messages: readonly NativeChatMessage[]
+  alreadyBounded?: boolean
   warnings: readonly string[]
-): string[] {
-  const clipped = messages.some((message) => {
+}): string[] {
+  const warnings = input.alreadyBounded ? input.warnings : []
+  const clipped = input.messages.some((message) => {
     if (
       message.shortened === true ||
       message.blocks.some(
@@ -56,11 +72,13 @@ export function journalSourceClipping(
       block.presentation === 'history-item-too-large'
     )
   })
+  const payloadClipped =
+    clipped ||
+    input.items?.some(clippedJournalItem) ||
+    warnings.some((warning) => PAYLOAD_WARNINGS.has(warning))
   return [
     ...(warnings.some(journalUnavailable) ? ['journal_unavailable'] : []),
-    ...(clipped || warnings.some((warning) => PAYLOAD_WARNINGS.has(warning))
-      ? ['transcript_payload']
-      : [])
+    ...(payloadClipped ? ['transcript_payload'] : [])
   ]
 }
 
