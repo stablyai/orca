@@ -29,6 +29,7 @@ export function useNativeChatTranscriptScroll({
   isWorking,
   showsTailRow,
   isVisible,
+  expandedTurnIds,
   alignToViewportTop,
   isAlignPending,
   scrollToEnd,
@@ -267,6 +268,14 @@ export function useNativeChatTranscriptScroll({
     takePendingApplicationGeometry,
     transcriptKey
   ])
+
+  // If the chat still fits after a turn toggles, no scroll event can return the reader to the end.
+  useLayoutEffect(() => {
+    const element = scrollRef.current
+    if (hasMeasurableViewport(element) && element.scrollHeight <= element.clientHeight) {
+      followingRef.current = true
+    }
+  }, [expandedTurnIds, scrollRef])
 
   useNativeChatTranscriptResize({
     scrollRef,
