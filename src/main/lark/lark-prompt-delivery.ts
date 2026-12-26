@@ -60,7 +60,13 @@ export async function postLarkPromptCard(
       '$1\\'
     )
     const note = larkCardText((words) =>
-      question.trim() ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
+      !question.trim()
+        ? `${words.needsAttention}\n\n${words.answerInOrca}`
+        : prompt.byNumber
+          ? words.answerByNumber
+          : prompt.byReply
+            ? words.answerByWords
+            : words.answerInOrca
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
@@ -90,7 +96,7 @@ export async function postLarkPromptCard(
         opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
     }))
   })
-  let sent: { messageId: string }
+  let sent: Awaited<ReturnType<typeof deliverLarkMessage>>
   try {
     sent = await deliverLarkMessage(client, target, 'interactive', card, {
       replyInThreadDisabled
@@ -122,7 +128,9 @@ export async function postLarkPromptCard(
         promptId: prompt.promptId,
         kind: prompt.kind,
         title,
+        ...(note ? { asked: larkPlainWords(body) } : {}),
         openMessageId: sent.messageId,
+        sentAt: sent.createTime,
         chatId: target.chatId,
         isGroup: target.isGroup,
         ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
@@ -184,6 +192,7 @@ export async function retireLarkPrompts(
     const own = prompt.options?.find((opt) => opt.label === label)?.own
     const resolved = buildResolvedPromptCard({
       title: prompt.title,
+      text: reason.kind === 'answered_here' ? prompt.asked : undefined,
       note: larkCardText((words) => {
         const line = words[RETIRED_WORDS[reason.kind]]
         if (label) {

@@ -28,6 +28,7 @@ function makePromptSeam() {
   let nextAnswerOutcome: Delivery | null = null
   let openAsync: { itemId: string; text: string; header?: string } | null = null
 
+  const delivered: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
@@ -35,6 +36,14 @@ function makePromptSeam() {
       return () => listeners.delete(listener)
     },
     linkedChat: () => null,
+    receipts: {
+      known: () => false,
+      run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
+    },
+    start: async (_h: unknown, _k: unknown, id: string) => {
+      delivered.push(id)
+      return { initial: { outcome: 'accepted' } }
+    },
     answer: async () => {
       const outcome = nextAnswerOutcome ?? ({ outcome: 'accepted' } as const)
       nextAnswerOutcome = null
@@ -46,6 +55,7 @@ function makePromptSeam() {
 
   return {
     seam,
+    delivered,
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
@@ -327,5 +337,66 @@ describe('Lark prompt lifecycle', () => {
       toast: { content: 'This prompt is no longer pending.' }
     })
     expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers a shown question with typed words, not with a file or words sent before it', async () => {
+    const { server, fake } = await createHarness()
+    const chatId = 'oc_dm_words'
+    const key = { source: 'lark', externalId: larkConversationExternalId(APP_SCOUT, chatId) }
+    const answer = vi.spyOn(fake.seam, 'answer')
+    fake.emit({
+      conversation: { source: 'lark', externalId: key.externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:dm',
+      kind: 'prompt',
+      prompt: {
+        kind: 'unsupported',
+        promptId: 'prompt_words',
+        text: 'Which seeds?',
+        byReply: true,
+        raisedBy: 'conversation'
+      }
+    })
+    const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
+    await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
+    const say = (id: string, msgType: string, content: object, at = Date.now() + 1_000) =>
+      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          chat_id: chatId,
+          chat_type: 'p2p',
+          message_type: msgType,
+          create_time: String(at),
+          content: JSON.stringify(content)
+        }
+      })
+
+    await say('om_early', 'text', { text: 'hello' }, Date.now() - 60_000)
+    await say('om_photo', 'post', {
+      content: [
+        [
+          { tag: 'text', text: 'these' },
+          { tag: 'img', image_key: 'img_1' }
+        ]
+      ]
+    })
+    await vi.waitFor(() => expect(fake.delivered).toEqual(['om_early', 'om_photo']))
+    expect(answer).not.toHaveBeenCalled()
+
+    await say('om_words', 'text', { text: 'Poppies' })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.find((op) => op.kind === 'patch' && op.messageId === card()!.messageId)?.content
+      ).toMatch(/Which seeds\?.*Answered here/)
+    )
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      key,
+      'prompt_words',
+      { text: 'Poppies' },
+      expect.objectContaining({ deliveryId: 'om_words' })
+    )
+    expect(fake.delivered).toEqual(['om_early', 'om_photo'])
   })
 })

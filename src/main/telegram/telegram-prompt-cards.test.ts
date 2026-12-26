@@ -77,6 +77,7 @@ async function createHarness() {
   const answer = vi.fn(async () => nextAnswer)
   let openAsync: { itemId: string; text: string; header?: string } | null = null
   const openAsyncQuestion = vi.fn(async () => openAsync)
+  const delivered: string[] = []
   const seam = {
     watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
       listener = cb
@@ -85,7 +86,20 @@ async function createHarness() {
       }
     },
     answer,
-    openAsyncQuestion
+    openAsyncQuestion,
+    receipts: {
+      known: () => false,
+      run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
+    },
+    linkedChat: () => ({ sessionId: 'chat-1' }),
+    start: async (_h: unknown, _k: unknown, _id: string, input: { prompt: string }) => {
+      delivered.push(input.prompt)
+      return { initial: { outcome: 'accepted' } }
+    },
+    send: async (_h: unknown, _k: unknown, _id: string, message: { text: string }) => {
+      delivered.push(message.text)
+      return { outcome: 'accepted' }
+    }
   }
   const bridge = new TelegramBridge({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prompt-card path calls only watch and answer
@@ -149,11 +163,30 @@ async function createHarness() {
       await bridge.handleCallback(routed)
     }
   }
+  const type = async (from: number, name: string, text: string, messageId: number) => {
+    const routed = await router.routeUpdate(CRED, {
+      update_id: updateId++,
+      message: {
+        message_id: messageId,
+        message_thread_id: 9,
+        is_topic_message: true,
+        date: NOW / 1000,
+        chat: { id: -700, type: 'supergroup', title: 'Garden', is_forum: true },
+        from: { id: from, is_bot: false, first_name: name },
+        text
+      }
+    })
+    if (routed.kind === 'message') {
+      await bridge.dispatchInbound(routed)
+    }
+  }
   return {
     fake,
     client,
     bot,
     answer,
+    delivered,
+    type,
     openAsyncQuestion,
     emit,
     sent,
@@ -245,4 +278,53 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
   expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+})
+
+it('takes a typed answer only from someone who may answer the question the chat shows', async () => {
+  const h = await createHarness()
+  h.bot.members.push(
+    { id: '500002', name: 'Leo', source: 'telegram', workspaceId: '100001001' },
+    { id: '-700', name: 'Garden', kind: 'group', source: 'telegram', workspaceId: '100001001' }
+  )
+  const topic = 'telegram:100001001:-700:topic:9'
+  const ask = (promptId: string, raisedBy: 'conversation' | 'orca' = 'conversation') =>
+    h.emit(topic, {
+      kind: 'prompt',
+      prompt: { kind: 'unsupported', promptId, text: promptId, byReply: true, raisedBy }
+    })
+
+  // Its words are hidden here, so nothing typed answers it.
+  ask('Which gate code?', 'orca')
+  await vi.waitFor(() => expect(h.sent('Needs attention in Orca.')).toHaveLength(1))
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot good morning', 2_000)
+  expect(h.answer).not.toHaveBeenCalled()
+  expect(h.delivered).toEqual(['good morning'])
+
+  ask('Which seeds?')
+  await vi.waitFor(() => expect(h.sent('Which seeds?')).toHaveLength(1))
+  // The group lets Rae ask by naming the assistant, which is not the right to answer.
+  await h.type(500009, 'Rae', '@scout_a8f29c10fe_bot plant weeds', 2_001)
+  // Written before the question was there.
+  await h.type(500001, 'Maya', 'also water the roses', 900)
+  expect(h.answer).not.toHaveBeenCalled()
+  expect(h.delivered).toEqual(['good morning', 'plant weeds', 'also water the roses'])
+
+  await h.type(500002, 'Leo', 'Poppies', 2_002)
+  expect(h.answer).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    { source: 'telegram', externalId: topic },
+    'Which seeds?',
+    { text: 'Poppies' },
+    expect.objectContaining({ asker: expect.objectContaining({ userId: '500002' }) })
+  )
+  expect(h.edits('Which seeds?')).toEqual(['Which seeds?\n\n\u2713 Answered here'])
+  await h.type(500002, 'Leo', 'thanks', 2_003)
+  expect(h.delivered.at(-1)).toBe('thanks')
+
+  // Answered elsewhere meanwhile: the words are not lost.
+  ask('Which bed?')
+  await vi.waitFor(() => expect(h.sent('Which bed?')).toHaveLength(1))
+  h.setNextAnswer({ outcome: 'refused', reason: 'prompt_not_pending' })
+  await h.type(500001, 'Maya', 'the left one', 2_004)
+  expect(h.delivered.at(-1)).toBe('the left one')
 })

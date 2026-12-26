@@ -64,7 +64,30 @@ function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nul
     : null
 }
 
-function questionText(item: AgentJournalRenderItem): string | undefined {
+/** One pick-several question, answered with the numbers of its listed options. */
+function numbersQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
+  const questions = item.body.kind === 'question' ? agentSessionPromptQuestions(item.body) : []
+  const [question] = questions
+  return questions.length === 1 && question?.multiSelect && question.options.length > 0
+    ? question
+    : null
+}
+
+/** "1, 3" as those options; any other words are the person's own, where the agent takes them. */
+function numbersAnswer(question: AgentJournalQuestion, text: string) {
+  const numbers = text.split(/[\s,\uff0c\u3001]+/u).filter(Boolean)
+  if (numbers.every((number) => /^\d+$/.test(number))) {
+    const picked = numbers.flatMap((number) => question.options[Number(number) - 1] ?? [])
+    return picked.length > 0 && picked.length === numbers.length
+      ? { questionId: question.id, optionIds: [...new Set(picked.map(({ id }) => id))] }
+      : null
+  }
+  return question.freeTextQuestionId
+    ? { questionId: question.id, optionIds: [], other: text }
+    : null
+}
+
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string | undefined {
   if (item.body.kind !== 'question') {
     return undefined
   }
@@ -72,7 +95,7 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   const text = fitOptionMeanings((room) =>
     questions
       .map((question, index) => {
-        const meanings = optionMeanings(question.options, room)
+        const meanings = optionMeanings(question.options, room, numbered)
         return [
           question.header,
           `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
@@ -136,11 +159,18 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
+    // Slack and Discord take the reply in the cloud, which is not told of numbers.
+    const byNumber =
+      (link.source === 'telegram' || link.source === 'lark') && numbersQuestion(item) !== null
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
-        ? { text: questionText(item), ...(replyQuestion(item) ? { byReply: true as const } : {}) }
+        ? {
+            text: questionText(item, byNumber),
+            ...(byNumber || replyQuestion(item) ? { byReply: true as const } : {}),
+            ...(byNumber ? { byNumber: true as const } : {})
+          }
         : {})
     }
   }
@@ -168,16 +198,12 @@ export function pendingChatPrompt(
 function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
+    const listed = numbersQuestion(item)
     const question = replyQuestion(item)
-    return question
-      ? {
-          kind: 'question' as const,
-          fields: {
-            ...target,
-            answers: [{ questionId: question.id, optionIds: [], other: answer.text }]
-          }
-        }
-      : null
+    const typed = listed
+      ? numbersAnswer(listed, answer.text)
+      : question && { questionId: question.id, optionIds: [], other: answer.text }
+    return typed ? { kind: 'question' as const, fields: { ...target, answers: [typed] } } : null
   }
   const { optionId } = answer
   if (item.body.kind === 'approval') {

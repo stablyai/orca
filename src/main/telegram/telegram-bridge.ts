@@ -37,6 +37,7 @@ import { asLocalBridge } from '../external-conversations/external-conversation-w
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
 import { telegramStatusText } from './telegram-turn-status'
+import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -120,7 +121,14 @@ export class TelegramBridge {
       this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
     const startedOn = connection()
     const isStale = () => signal?.aborted || connection() !== startedOn
-    const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
+    const { chatId } = routed.target
+    const msgId = routed.message.message_id
+    const deliveryId = telegramDeliveryId(telegramBotId, chatId, msgId)
+    const typed = { routed, client, seam, host: this.deps.host(), cards: this.prompts, deliveryId }
+    if (await answerTelegramByTyping(typed)) {
+      return
+    }
+    const noticeKey = `n:${chatId}:${msgId}`
     const { text, images } = await prepareInboundTelegramText(
       client,
       routed.message,
@@ -134,10 +142,8 @@ export class TelegramBridge {
       return
     }
     this.startWatching()
-    const { target, externalId, message } = routed
-    const msgId = message.message_id
+    const { target, externalId } = routed
     const key = { source: 'telegram' as const, externalId }
-    const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
     // A repeat of a delivery the seam already took starts no turn, so it gets no status.
     if (seam.receipts.known(key, deliveryId)) {
       return

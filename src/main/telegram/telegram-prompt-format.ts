@@ -94,10 +94,16 @@ export async function postTelegramPrompt(
           : prompt.question
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
+  // In a group a message that is no reply may never reach the assistant.
+  const where = isPrivateTelegramChatId(target.chatId) ? 'here' : 'to this message'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply
+      ? `Reply ${where} with ${prompt.byNumber ? 'the numbers you want, like 1, 3' : 'your answer'}, or answer in Orca. The next message here counts as the answer.`
+      : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: orcaOnly
-      ? promptWithStatus(text, 'Answer in Orca to continue.')
+      ? promptWithStatus(text, how)
       : sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
     parseMode: orcaOnly ? 'HTML' : undefined,
     messageThreadId: target.kind === 'topic' ? target.threadId : undefined,

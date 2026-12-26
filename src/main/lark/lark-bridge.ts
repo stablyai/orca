@@ -34,6 +34,7 @@ import {
   deliverLarkTopicTurn,
   openOrReuseLarkContainer
 } from './lark-topic-turn'
+import { answerLarkByTyping } from './lark-typed-answer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
@@ -152,6 +153,10 @@ export class LarkBridge {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
+      return
+    }
+    const typed = { routed, client, seam, host: this.deps.host(), router: this.deps.getRouter() }
+    if (await answerLarkByTyping(typed)) {
       return
     }
     const prepared = await prepareLarkDispatchInput({

@@ -27,4 +27,11 @@ export type PendingPrompt =
       outlivesTurn?: true
     }
   /** The agent is waiting on something only Orca's own views can answer. */
-  | { kind: 'unsupported'; promptId: string; text?: string; byReply?: true }
+  | {
+      kind: 'unsupported'
+      promptId: string
+      text?: string
+      byReply?: true
+      /** The reply names listed options by number. For apps this host draws; never sent to the cloud. */
+      byNumber?: true
+    }

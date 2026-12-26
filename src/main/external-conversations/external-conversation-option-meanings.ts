@@ -4,13 +4,21 @@ import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 
 type Described = Pick<PendingPromptOption, 'label' | 'description'>
 
-/** One line per option saying what it means, each cut to `room`; none when no option says. */
-export function optionMeanings(options: readonly Described[], room: number): string[] {
+/** One line per option saying what it means, each cut to `room`; none when no option says, unless
+ *  the lines are `numbered` to be answered by number. */
+export function optionMeanings(
+  options: readonly Described[],
+  room: number,
+  numbered = false
+): string[] {
   const meanings = options.map(({ description = '' }) =>
     room ? clipAtWord(description, room) : ''
   )
-  return meanings.some(Boolean)
-    ? options.map(({ label }, i) => `\u2022 ${label}${meanings[i] ? `: ${meanings[i]}` : ''}`)
+  return numbered || meanings.some(Boolean)
+    ? options.map(({ label }, i) => {
+        const mark = numbered ? `${i + 1}.` : '\u2022'
+        return `${mark} ${label}${meanings[i] ? `: ${meanings[i]}` : ''}`
+      })
     : []
 }
 
