@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { claudeStateFile } from '../../sign-in/claude-account-folder'
 import { ClaudeProfileRouter } from './claude-profile-router'
 import { preparePinnedClaudeLaunch } from './claude-profile-pinned-launch'
@@ -37,7 +37,7 @@ async function routerFor(prepared: boolean, setupGate?: Promise<void>, refreshWa
     await setupGate
     // Setup recreates the folder it was given.
     await mkdir(router.accountHome('work'), { recursive: true })
-    return { outcome: 'prepared' as const, warnings: [] }
+    return { outcome: 'prepared' as const, surfaces: {}, warnings: [] }
   })
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
@@ -45,7 +45,7 @@ async function routerFor(prepared: boolean, setupGate?: Promise<void>, refreshWa
     userHome: root,
     env: {},
     refreshWaitMs,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router reads only outcome and warnings
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router reads only outcome, surfaces and warnings
     runSetup: runSetup as unknown as ConstructorParameters<
       typeof ClaudeProfileRouter
     >[0]['runSetup']
@@ -78,7 +78,7 @@ it.each([
     // The launch's setup is registered, so the removal waits for it before deleting.
     const launch = router.prepareLaunch()
     const removal = router.removeAccount('work')
-    await expect(launch).rejects.toThrow()
+    await expect(launch).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
     await removal
     expect(await exists(home)).toBe(false)
   }
@@ -86,8 +86,8 @@ it.each([
 
 it("does not set a pinned account up again once that account's removal has begun", async () => {
   const { router, runSetup, home } = await routerFor(false)
-  const launch = preparePinnedClaudeLaunch(router, 'work', 1)
   const removal = router.removeAccount('work')
+  const launch = preparePinnedClaudeLaunch(router, 'work', 1)
   await expect(launch).rejects.toMatchObject({ reason: 'claudeBotAccountUnavailable' })
   await removal
   expect(runSetup).not.toHaveBeenCalled()
@@ -106,7 +106,7 @@ it('refuses a launch whose refresh was still running when the account removal be
     await vi.waitFor(() => expect(runSetup).toHaveBeenCalled(), { interval: 1 })
     // Removal waits for the refresh; the launch stops waiting for it first.
     removal = router.removeAccount('work')
-    await expect(launch).rejects.toThrow()
+    await expect(launch).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
   } finally {
     finishSetup()
     await Promise.allSettled([launch, removal])
