@@ -7,10 +7,13 @@ import { isOpaqueRemintedPaneKey } from '../../../../shared/workspace-layout/pan
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
-import { routesFreshSpawnsToLocalProvider } from '../host-env/fresh-spawn-routing'
+import { routesFreshSpawnsToLocalProvider } from '../../../pty/host-env/fresh-spawn-routing'
 import { parseValidPaneKey } from '../../../pty/pane/key-state'
 import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority'
-import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
+import {
+  selectWindowJcodeRuntimeDir,
+  stampPtySpawnPaneEnv
+} from '../../../pty/host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
 

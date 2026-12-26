@@ -50,6 +50,12 @@ export class PRRefreshPacing {
     return Math.max(spacingDelay, windowDelay)
   }
 
+  /** How many more budgeted reads may start in this window. */
+  remainingBudget(): number {
+    this.pruneBackgroundStarts(Date.now())
+    return BACKGROUND_BUDGET_MAX - this.backgroundStarts.length
+  }
+
   activeOrder(a: PRRefreshQueueEntry, b: PRRefreshQueueEntry): number {
     if (!usesActiveRefreshPacing(a) || !usesActiveRefreshPacing(b)) {
       return 0

@@ -95,14 +95,10 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'claude':
-      payload = normalizeClaudeEvent(
-        state,
-        eventName,
-        promptText,
-        paneKey,
-        hookPayload,
-        input.opensTurn
-      )
+      payload = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload, {
+        opensTurn: input.opensTurn,
+        childToolsCarryAgentType: true
+      })
       break
     case 'codex':
       payload = normalizeCodexEvent(
@@ -220,7 +216,9 @@ export function normalizeProviderEvent(input: {
       )
       break
     case 'qwen-code': {
-      const normalized = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload)
+      const normalized = normalizeClaudeEvent(state, eventName, promptText, paneKey, hookPayload, {
+        childToolsCarryAgentType: false
+      })
       payload = normalized ? { ...normalized, agentType: 'qwen-code' } : null
       break
     }

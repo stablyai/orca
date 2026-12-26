@@ -28,10 +28,11 @@ import {
   type EmulatorGesturePoint,
   type PointerSample
 } from '../input/emulator-screen-gesture'
+import { useEmulatorStreamStatus } from './use-emulator-stream-status'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
-import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { cn } from '@/lib/class-names'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
@@ -51,6 +52,7 @@ type EmulatorDeviceFrameProps = {
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
   reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  uprightStreamSizeRef: RefObject<StreamSize | null>
   keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
@@ -78,6 +80,7 @@ export function EmulatorDeviceFrame({
   isLive,
   visualOrientation,
   reportedOrientationRef,
+  uprightStreamSizeRef,
   keyboardCaptureRef,
   frameStyle,
   isActive,
@@ -91,14 +94,12 @@ export function EmulatorDeviceFrame({
   const liveTouchRef = useRef(false)
   const liveTouchEdgeRef = useRef<number | undefined>(undefined)
   const lastTouchPointRef = useRef<EmulatorScreenPoint | null>(null)
-  const [streamError, setStreamError] = useState(false)
-  const [streamSize, setStreamSize] = useState<StreamSize | null>(null)
-  const [prevStream, setPrevStream] = useState({ previewUrl, streamKey })
-  if (prevStream.previewUrl !== previewUrl || prevStream.streamKey !== streamKey) {
-    setPrevStream({ previewUrl, streamKey })
-    setStreamError(false)
-    setStreamSize(null)
-  }
+  const { streamError, streamSize, handleStreamSize, handleStreamError } = useEmulatorStreamStatus({
+    previewUrl,
+    streamKey,
+    uprightStreamSizeRef,
+    onStreamLost
+  })
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
   const controlStream = useEmulatorControlStream(
@@ -332,18 +333,6 @@ export function EmulatorDeviceFrame({
     },
     [canInteract, dropsWheelForHeldTouch, inputRotation, queueWheelGesture, visualStreamGeometry]
   )
-
-  const handleStreamSize = useCallback((size: NonNullable<StreamSize>) => {
-    setStreamError(false)
-    setStreamSize((current) =>
-      current?.width === size.width && current.height === size.height ? current : size
-    )
-  }, [])
-
-  const handleStreamError = useCallback(() => {
-    setStreamError(true)
-    onStreamLost?.()
-  }, [onStreamLost])
 
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
   const windowVisibleForStream = useEmulatorStreamWindowVisible()

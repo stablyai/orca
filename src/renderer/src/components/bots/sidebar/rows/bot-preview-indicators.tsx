@@ -62,7 +62,10 @@ export function BotPreviewEdge({
 /** Spinning outer border around a working folded bot face, matching the attention ring's geometry. */
 export function BotPreviewWorkingRing() {
   return (
-    <AgentWorkingSpinner className="pointer-events-none absolute -inset-[1.5px] border-[1.5px] motion-reduce:border-dashed" />
+    <AgentWorkingSpinner
+      className="pointer-events-none absolute -inset-[1.5px]"
+      ringClassName="border-[1.5px] motion-reduce:border-dashed"
+    />
   )
 }
 
