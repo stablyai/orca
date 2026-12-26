@@ -14,9 +14,9 @@ import {
 } from './hook-process-root-evidence'
 
 // One entry per process that tried to acquire a pane; an evicted entry only costs a re-read.
-const MAX_HOOK_ROOT_ATTEMPTS = 256
+export const MAX_HOOK_ROOT_ATTEMPTS = 256
 // Beyond this many unfinished reads the host is overloaded: answer unknown, retry next turn.
-const MAX_PENDING_HOOK_ROOT_ATTEMPTS = 64
+export const MAX_PENDING_HOOK_ROOT_ATTEMPTS = 64
 // The hook's curl gives up after 1.5s and spools its event; every hook of one process shares
 // this single answer deadline, counted from its first attempt's enqueue.
 const HOOK_ROOT_ANSWER_MS = 500
@@ -24,6 +24,10 @@ const HOOK_ROOT_ANSWER_MS = 500
 const HOOK_ROOT_WORK_MS = 5_000
 // Retrying unproven evidence once per turn bounds the cost to turns, never tool calls.
 const TURN_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PreInvocation'])
+
+export function isHookRootTurn(eventName: unknown): boolean {
+  return typeof eventName === 'string' && TURN_EVENTS.has(eventName)
+}
 
 /** How a host applies an answer the hook that asked could no longer wait for. */
 export type HookRootAcquisition = {
@@ -94,8 +98,7 @@ export function attemptHookRootEvidence(
   // Lineage under another agent outlives every turn; other answers can change.
   if (
     existing &&
-    (existing.evidence?.verdict === 'nested' ||
-      (!hook.exit && (typeof hook.eventName !== 'string' || !TURN_EVENTS.has(hook.eventName))))
+    (existing.evidence?.verdict === 'nested' || (!hook.exit && !isHookRootTurn(hook.eventName)))
   ) {
     return undefined
   }

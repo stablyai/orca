@@ -61,14 +61,34 @@ export function readAgentProcessIdentity(value: unknown): AgentProcessIdentity |
   return { pid, platform, startTime }
 }
 
+// An accepted identity keeps its verified namespace alias even after the lookup cache rotates.
+// Neither the alias nor its proof can be supplied on the wire or restored from disk.
+const linuxHookAliases = new WeakMap<object, { key: string; process: AgentProcessIdentity }>()
+
+export function bindLinuxHookProcess(
+  sender: AgentProcessIdentity,
+  pid: number,
+  key: string
+): AgentProcessIdentity {
+  const process = { ...sender, pid }
+  linuxHookAliases.set(process, { key, process })
+  return process
+}
+
+export function matchesLinuxHookAlias(owner: AgentProcessIdentity, key: string): boolean {
+  return linuxHookAliases.get(owner)?.key === key
+}
+
 // Only installed Claude and Antigravity commands capture the agent process before the managed shell.
 export function readHookAgentProcess(
   source: string,
   value: unknown
 ): AgentProcessIdentity | undefined {
-  return source === 'claude' || source === 'antigravity'
-    ? readAgentProcessIdentity(value)
-    : undefined
+  if (source !== 'claude' && source !== 'antigravity') {
+    return undefined
+  }
+  const local = value && typeof value === 'object' ? linuxHookAliases.get(value) : undefined
+  return local?.process ?? readAgentProcessIdentity(value)
 }
 
 export function readAgentProcessPresence(value: unknown): AgentProcessPresence | undefined {

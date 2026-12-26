@@ -1,4 +1,8 @@
-import { isProcessExitSessionEnd, parseHookEnvelope } from '../hook-envelope'
+import {
+  isProcessExitSessionEnd,
+  parseHookEnvelope,
+  type ParsedHookEnvelope
+} from '../hook-envelope'
 import type { AgentHookEventPayload } from '../listener-event'
 import type { HookListenerState } from '../listener-state'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
@@ -17,6 +21,7 @@ import {
 } from './hook-process-root-evidence'
 import {
   attemptHookRootEvidence,
+  hookRootAnswerDeadline,
   readHookRootAttempt,
   type HookRootAcquisition,
   type HookRootCompletion
@@ -158,9 +163,14 @@ function readHookPaneOwner(
   env: string
 ) {
   const envelope = parseHookEnvelope(state, source, body, env)
-  if (!envelope) {
-    return undefined
-  }
+  return envelope ? readPaneSender(state, source, envelope) : undefined
+}
+
+function readPaneSender(
+  state: HookListenerState,
+  source: AgentHookSource,
+  envelope: ParsedHookEnvelope
+) {
   const previous = readLocalHookOwnerRow(
     state.lastStatusByPaneKey,
     envelope.paneKey,
@@ -243,6 +253,26 @@ export function checkHookOwnerPresence(
     return undefined
   }
   const { envelope } = hook
+  const sender = hook.sender.process
+  if (acquisition && sender?.platform === 'linux' && acquisition.read.resolveLinuxPid) {
+    const answerBy = Math.min(acquisition.answerBy ?? Infinity, hookRootAnswerDeadline())
+    const pending = acquisition.read.resolveLinuxPid(
+      envelope,
+      sender,
+      answerBy,
+      hook.owner?.process
+    )
+    if (pending) {
+      return pending.then((process) => {
+        // Both ownership checks and subsequent provider folds must see the same host identity.
+        if (process) {
+          envelope.record.agentProcess = process
+        }
+        const current = readPaneSender(state, source, envelope)
+        return checkHookOwner(state, source, current, check, { ...acquisition, answerBy })
+      })
+    }
+  }
   // Off the hook path: normalization reads the cached verdict synchronously.
   const helperRead =
     source === 'jcode'
