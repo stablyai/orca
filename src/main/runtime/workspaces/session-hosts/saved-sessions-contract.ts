@@ -25,6 +25,8 @@ export type SavedSessions = {
   hasExactPersistedTerminalSurfaceIdentity(expected: ExactPersistedTerminalSurface): boolean
   hasExactTerminalSurfaceIdentity(expected: ExactTerminalSurface): boolean
   findSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
+  /** Null for a moved workspace: its old rows would replace the server's tabs in a window. */
+  layoutStreamHostIdOf(worktreeId: string): WorkspaceSessionPartitionId | null
   getTwinRepoRouteListingToken(): unknown
   /** The machine a workspace's terminals run on, which a session partition is not always. */
   findExecutionHostId(worktreeId: string): ExecutionHostId | null

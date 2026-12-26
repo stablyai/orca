@@ -181,7 +181,7 @@ export function renderMobileSettingsSection(
     <SettingsSection
       id="mobile"
       title={t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={
         serverName === null
           ? t(
@@ -234,7 +234,7 @@ export function renderArtifactsSettingsSection(
     <SettingsSection
       id="artifacts"
       title={t('auto.components.settings.artifacts.title', 'Artifacts')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={t(
         'auto.components.settings.artifacts.description',
         'Share HTML and Markdown files with your team and manage their public links.'
@@ -264,7 +264,7 @@ export function renderShareSkillsSettingsSection(
     <SettingsSection
       id="share-skills"
       title={t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={t(
         'auto.components.settings.shareSkills.description',
         'Share your skills with an unlisted link. Anyone who has it can install them.'

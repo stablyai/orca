@@ -4105,7 +4105,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "手機模擬器"
+            "372d21d428": "手機模擬器",
+            "shuttingDown": "正在關閉…"
           }
         }
       },
@@ -18953,6 +18954,7 @@
             "listLabel": "專案",
             "noProjects": "尚無專案。",
             "projectDetail": "專案",
+            "hostsConfigured": "已設定 {{count}} 台主機",
             "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
@@ -21836,7 +21838,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "儲存的執行主機與此專案設定不再相符。",
-          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。"
+          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。",
+          "missingProject": "目標專案已無法使用。",
+          "missingWorkspace": "目標工作區已無法使用。",
+          "connectSshHost": "請先連線至此 SSH 主機，再手動執行。",
+          "sshHostConnecting": "此 SSH 主機仍在連線中。",
+          "checkingRemoteServer": "手動執行前，正在檢查所選的遠端伺服器。",
+          "reconnectRemoteServer": "請先重新連線至此遠端伺服器，再手動執行。",
+          "remoteServerNotReady": "所選的遠端伺服器尚未準備好執行自動化。"
         },
         "launchSettings": {
           "needsFreshSession": "代理程式啟動設定要求每次執行都使用新工作階段。"
@@ -24158,7 +24167,6 @@
         "prompt": "提示詞",
         "result": "結果",
         "close": "關閉",
-        "needsYou": "需要你",
         "agentNeedsYou": "{{name}} 需要你",
         "mainNeedsYou": "主代理程式需要你",
         "show": "查看",
@@ -24169,7 +24177,9 @@
         },
         "loadingSteps": "正在載入步驟…",
         "earlierSteps": "未顯示較早的步驟",
-        "stepsUnread": "無法讀取其步驟"
+        "stepsUnread": "無法讀取其步驟",
+        "readOnly": "唯讀",
+        "readOnlyReason": "無法向子代理程式傳送訊息"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -30543,7 +30553,6 @@
       "moveToHost": "移到主機",
       "removeHost": "移除主機…",
       "distroGone": "{{distro}} 已不再安裝，因此移到其主機的專案無法開啟。移除該主機即可將它們從 Orca 中移除，或重新安裝 {{distro}} 以將它們移到新主機。",
-      "distroReplaced": "你的專案移入後，{{distro}} 已被取代或還原。請將專案移到其主機，或從 Orca 中移除該主機。發行版中的內容不會被刪除。",
       "distroReplacedConnectFailed": "無法連線到 {{distro}} 主機：{{error}}",
       "distroReplacedUnreachable": "無法連線到 {{distro}}。請啟動它，然後再次選擇「移到主機」。",
       "notFoundOne": "在新的 {{distro}} 中找不到 1 個專案：{{names}}",

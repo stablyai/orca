@@ -9,13 +9,13 @@ import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provide
 import {
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
+} from '../../../pty/host-env/fresh-spawn-routing'
 import { resolveProjectClaudeAccount } from '../../../claude-accounts/project-claude-account-resolution'
 import { isFreshClaudeLaunch, preparePinnableClaudeAuth } from '../claude-pinned-spawn'
 import { getProvider } from '../../../providers/pty/registry'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
-import { localPtySpawnCwd } from '../host-env/spawn-cwd'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {

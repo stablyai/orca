@@ -6,7 +6,7 @@ import type { LocalWindowsTerminalRuntimeOptions } from '../../shared/shell/laun
 import type { ClaudeAccountSelectionTarget } from '../claude-accounts/selection/runtime-selection'
 import type { PrepareClaudeAuth } from '../pty/host-env/types'
 import { preparePinnableClaudeAuth } from '../ipc/pty/claude-pinned-spawn'
-import { getCodexSelectionTargetForPty } from '../ipc/pty/host-env/codex-home'
+import { getCodexSelectionTargetForPty } from '../pty/host-env/codex-home'
 import { newWorktreeLaunchScope } from './terminal/launch/agent-launch-scope-runtime'
 import { resolveLocalProjectRuntimeForRepo } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalPtyOptions } from '../workspaces/execution-host/local-project-runtime-pty-options'

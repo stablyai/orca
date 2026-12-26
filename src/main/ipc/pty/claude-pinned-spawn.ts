@@ -1,4 +1,4 @@
-import { isClaudeLaunchCommand } from './host-env/fresh-spawn-routing'
+import { isClaudeLaunchCommand } from '../../pty/host-env/fresh-spawn-routing'
 import { claudePinnedLaunchError } from '../../../shared/claude/claude-pinned-launch-error'
 import {
   markClaudePtySpawnedOnActiveAccount,
