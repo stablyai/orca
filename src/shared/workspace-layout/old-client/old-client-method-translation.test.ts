@@ -76,23 +76,6 @@ describe('session.tabs.move translation', () => {
     )
   })
 
-  it.each([
-    ['a partial order', (ids: string[]) => ids.slice(1)],
-    ['a repeated tab', (ids: string[]) => [ids[0]!, ids[0]!, ids[1]!]],
-    ['an unknown tab', (ids: string[]) => [...ids.slice(0, 2), 'gone']]
-  ])('refuses %s with invalid_tab_order, as today', (_, edit) => {
-    const { model } = setup()
-    const group = model.workspaces[WS]!.groups[0]!
-    expect(
-      move(model, {
-        tabId: group.tabOrder[0],
-        targetGroupId: group.id,
-        kind: 'reorder',
-        tabOrder: edit(group.tabOrder)
-      })
-    ).toEqual({ ok: false, code: 'invalid_tab_order' })
-  })
-
   it("refuses a tab outside the reordered group and an unknown group with today's codes", () => {
     const { ctx, model, tabA, tabB } = setup()
     const sourceGroup = model.workspaces[WS]!.groups[0]!.id

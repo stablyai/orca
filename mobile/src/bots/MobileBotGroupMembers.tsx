@@ -15,7 +15,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
 import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
@@ -25,7 +25,7 @@ import {
   botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
-} from '../../../src/shared/bots/bot-group-pick'
+} from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'

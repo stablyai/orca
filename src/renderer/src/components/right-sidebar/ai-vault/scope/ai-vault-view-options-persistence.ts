@@ -16,7 +16,7 @@ import {
   DEFAULT_AI_VAULT_SESSION_LIMIT,
   normalizeAiVaultSessionLimit,
   type AiVaultSessionLimit
-} from '../session-list/ai-vault-session-limit'
+} from '@/lib/agent-session/history/ai-vault-session-limit'
 
 export const AI_VAULT_VIEW_OPTIONS_STORAGE_KEY = 'orca.aiVault.viewOptions.v1'
 

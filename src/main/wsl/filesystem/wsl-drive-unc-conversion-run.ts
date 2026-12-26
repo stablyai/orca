@@ -1,5 +1,5 @@
 /**
- * Starts converting UNC Windows-drive projects to their drive paths (D1c): check them, put their
+ * Starts converting UNC Windows-drive projects to their drive paths: check them, put their
  * terminals to sleep through the mover's pause (gate, then Sleep keeping each shell's folder),
  * journal the conversion and restart. The next startup rewrites everything before the window
  * opens (wsl-drive-unc-conversion-startup.ts); the woken panes reattach to their renamed sessions.
@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import type { WslMoveRefusal } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import {
   listWslDriveUncConversionsForProfile,
   writeWslDriveUncConversion

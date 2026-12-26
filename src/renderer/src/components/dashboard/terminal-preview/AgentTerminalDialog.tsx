@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -203,57 +203,5 @@ export function AgentTerminalDialog({
         </DialogContent>
       ) : null}
     </Dialog>
-  )
-}
-
-export function AgentTerminalPanel({
-  card,
-  onOpenChange,
-  onReveal,
-  onBrowserForeground,
-  className
-}: Omit<AgentTerminalDialogProps, 'card'> & {
-  card: DashboardCard
-  className?: string
-}): React.JSX.Element {
-  const titleId = useId()
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !(event.target instanceof HTMLElement && event.target.closest('.xterm'))
-      ) {
-        onOpenChange(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onOpenChange])
-
-  return (
-    <section
-      role="dialog"
-      data-state="open"
-      aria-labelledby={titleId}
-      className={cn(
-        'm-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]',
-        className
-      )}
-    >
-      <AgentTerminalFrame
-        card={card}
-        title={
-          <h2 id={titleId} className="text-[12px] leading-normal font-semibold">
-            {card.worktreeName}
-          </h2>
-        }
-        previewClassName="h-auto min-h-0 flex-1"
-        onOpenChange={onOpenChange}
-        onReveal={onReveal}
-        onBrowserForeground={onBrowserForeground}
-      />
-    </section>
   )
 }

@@ -14,6 +14,7 @@ import {
 import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { runProcess } from '@orca/process-host'
 import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -39,6 +40,8 @@ const MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 /** Leaves room for the user after both files are on disk. */
 const MIN_FREE_BYTES = 512 * 1024 * 1024
 const SELF_CHECK_TIMEOUT_MS = 30_000
+const BUSY_FILE_RETRIES = 20
+const BUSY_FILE_RETRY_MS = 50
 
 export function daemonJitInstallPath(userDataPath: string, appVersion: string): string {
   const exeSuffix = process.platform === 'win32' ? '.exe' : ''
@@ -122,6 +125,24 @@ export async function removeDaemonJitRuntime(binaryPath: string): Promise<void> 
   await rm(binaryPath, { force: true })
 }
 
+/** On Linux another child, forked while the file was being written, holds it open until its own exec. */
+async function runOnceNotBusy(
+  options: Parameters<typeof runProcess>[0],
+  signal: AbortSignal
+): ReturnType<typeof runProcess> {
+  for (let retriesLeft = BUSY_FILE_RETRIES; ; retriesLeft -= 1) {
+    try {
+      return await runProcess(options)
+    } catch (error) {
+      const isBusy = error instanceof Error && 'code' in error && error.code === 'ETXTBSY'
+      if (!isBusy || retriesLeft === 0) {
+        throw error
+      }
+      await delay(BUSY_FILE_RETRY_MS, undefined, { signal })
+    }
+  }
+}
+
 /** Proves on this computer that the file runs, is this version's build, and loads the whole daemon. */
 export async function selfCheckDaemonJitRuntime(
   binaryPath: string,
@@ -131,14 +152,17 @@ export async function selfCheckDaemonJitRuntime(
   const expected = `${normalizeTagToVersion(appVersion)} ${process.platform}-${process.arch}`
   const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
   const run = async (args: string[], extraEnv: Record<string, string>): Promise<string> => {
-    const result = await runProcess({
-      program: binaryPath,
-      args,
-      timeoutMs: SELF_CHECK_TIMEOUT_MS,
-      maxOutputBytes: 4096,
-      env: { ...env, ...extraEnv },
+    const result = await runOnceNotBusy(
+      {
+        program: binaryPath,
+        args,
+        timeoutMs: SELF_CHECK_TIMEOUT_MS,
+        maxOutputBytes: 4096,
+        env: { ...env, ...extraEnv },
+        signal
+      },
       signal
-    })
+    )
     throwIfAborted(signal)
     return result.code === 0 && !result.timedOut
       ? result.stdout.trim()
