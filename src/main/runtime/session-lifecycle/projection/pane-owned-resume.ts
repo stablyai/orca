@@ -7,7 +7,7 @@ import type {
   ResumedAgentSession
 } from './agent-session-resume-claims'
 import { findPaneSleepingRecord } from './pane-sleeping-record'
-import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
+import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { hookRowPaneResumeRecord, isPaneLocalHookRow } from './hook-row-pane-resume-record'
 import {
   paneResumeHintRecord,

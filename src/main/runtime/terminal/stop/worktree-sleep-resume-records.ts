@@ -1,5 +1,5 @@
 import { resumeStatusFromHookRow, type PreviousHookStatus } from './hook-status-resume-records'
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   isResumableTuiAgent,
   type SleepingAgentSessionRecord

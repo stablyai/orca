@@ -8,4 +8,9 @@ describe('toSafeDisplayLine', () => {
       'Fix login then tests'
     )
   })
+
+  it('removes U+FEFF without splitting words or doubling spaces', () => {
+    expect(toSafeDisplayLine('pay\uFEFFpal')).toBe('paypal')
+    expect(toSafeDisplayLine('\uFEFFFix \uFEFF login\uFEFF')).toBe('Fix login')
+  })
 })

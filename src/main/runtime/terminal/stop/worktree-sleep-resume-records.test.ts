@@ -11,8 +11,8 @@ import {
   type AgentStatusRuntimeEnrichment
 } from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { buildAgentStatusWindowPush } from '../../../agent-hooks/window/agent-status-window-push'
 import { createPtyRecord } from '../../agent-senders/agent-sender-associations-test-fixture'
 import { movedConversationLaunchConfig } from '../../session-lifecycle/projection/manual-pane-recovery'
