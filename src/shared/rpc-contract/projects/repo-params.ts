@@ -24,7 +24,9 @@ export const RepoPath = lazyZodSchema(() =>
     kind: z.enum(['git', 'folder']).optional(),
     displayName: OptionalString,
     // A WSL host's agents-only folder on a Windows drive; hosts without the capability drop it and refuse.
-    allowWindowsDrive: OptionalBoolean
+    allowWindowsDrive: OptionalBoolean,
+    // Keeps a new repo out of the sidebar; one Orca already has is left alone. Older hosts drop it.
+    hidden: OptionalBoolean
   })
 )
 

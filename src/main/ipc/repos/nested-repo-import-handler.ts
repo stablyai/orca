@@ -5,6 +5,7 @@ import { realpath } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
+import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
 import type { ProjectGroupImportResult } from '../../../shared/project/groups/project-group-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
@@ -156,6 +157,7 @@ export function registerNestedRepoImportHandler(
           )
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
+            relistHiddenProject(store, existing)
             // A rescan can reuse the group, so keep its members' order and append the rest.
             if (group && existing.projectGroupId !== group.id) {
               store.moveProjectToGroup(existing, group.id)

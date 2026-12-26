@@ -53,7 +53,8 @@ export function createRepoAddActions(
             const result = await window.api.repos.add({
               path,
               kind,
-              ...(displayName ? { displayName } : {})
+              ...(displayName ? { displayName } : {}),
+              ...(options?.hidden ? { hidden: true } : {})
             })
             if ('error' in result) {
               throw new Error(result.error)
@@ -71,6 +72,7 @@ export function createRepoAddActions(
                     path,
                     kind,
                     ...(displayName ? { displayName } : {}),
+                    ...(options?.hidden ? { hidden: true } : {}),
                     ...(kind === 'folder' && options?.allowWindowsDrive
                       ? { allowWindowsDrive: true }
                       : {})
@@ -147,6 +149,9 @@ export function createRepoAddActions(
             folderWorkspacePathStatuses: {}
           }
         })
+        if (options?.hidden) {
+          return repo
+        }
         if (alreadyAdded) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName

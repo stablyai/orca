@@ -15,6 +15,7 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'
@@ -42,7 +43,7 @@ export class RuntimeRepositoryRegistrationController {
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
-    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
+    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean; hidden?: boolean }
   ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
     const path = withoutWin32Namespace(requestedPath)
@@ -93,7 +94,7 @@ export class RuntimeRepositoryRegistrationController {
       sameHostRepos().find(isMainCheckout)
     const reopen = kind === 'folder' && !options?.preserveExistingKind
     if (existing) {
-      return this.reuseExisting(store, existing, reopen, executionHostId)
+      return this.reuseExisting(store, existing, reopen, executionHostId, options?.hidden)
     }
     // This controller validated/read the path locally; runtime: is the paired-client address, not another machine.
     const { detectRepoLocalMetadata } = await import('../../repository-icons/repo-icon-autodetect')
@@ -105,7 +106,7 @@ export class RuntimeRepositoryRegistrationController {
     // A concurrent add of the same folder can finish while the awaits above are pending.
     const raceWinner = findAtPath() ?? sameHostRepos().find(isMainCheckout)
     if (raceWinner) {
-      return this.reuseExisting(store, raceWinner, reopen, executionHostId)
+      return this.reuseExisting(store, raceWinner, reopen, executionHostId, options?.hidden)
     }
     const repo: Repo = {
       id: randomUUID(),
@@ -116,6 +117,7 @@ export class RuntimeRepositoryRegistrationController {
       ...detected,
       addedAt: Date.now(),
       kind,
+      ...(options?.hidden ? { hiddenAt: Date.now() } : {}),
       ...(kind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
     }
     store.addRepo(repo)
@@ -130,14 +132,16 @@ export class RuntimeRepositoryRegistrationController {
     store: RuntimeStore,
     existing: Repo,
     reopen: boolean,
-    executionHostId: ExecutionHostId | null | undefined
+    executionHostId: ExecutionHostId | null | undefined,
+    hidden: boolean | undefined
   ): Promise<{ repo: Repo; created: boolean }> {
     const previousKind = existing.kind
-    let repo = existing
+    const relisted = hidden ? null : relistHiddenProject(store, existing)
+    let repo = relisted ?? existing
     if (reopen && !isFolderRepo(existing)) {
       const { reopenProjectAsFolder } =
         await import('../../workspaces/catalog/reopen-project-as-folder')
-      repo = await reopenProjectAsFolder(store, existing)
+      repo = await reopenProjectAsFolder(store, repo)
     }
     const kindChanged = repo.kind !== previousKind
     if (kindChanged) {
@@ -152,7 +156,7 @@ export class RuntimeRepositoryRegistrationController {
       this.invalidate(repo.id)
       return { repo: adopted, created: false }
     }
-    if (kindChanged) {
+    if (kindChanged || relisted) {
       this.deps.notifyReposChanged()
     }
     return { repo, created: false }
