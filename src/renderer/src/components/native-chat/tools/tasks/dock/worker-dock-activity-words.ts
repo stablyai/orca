@@ -30,15 +30,16 @@ export function workerDockActivityInput(
   input: string
 ): string {
   const line = input.trim()
+  // The host cuts at its limit, then trims what the cut left.
+  const cut = line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH - 2
   if (isCommandToolName(toolName ?? '')) {
     // A command that is only setup stays as written.
-    return line.replace(SHELL_SETUP, '') || line
+    const command = line.replace(SHELL_SETUP, '') || line
+    // Without its setup, a cut command would read as a whole one.
+    return cut && command !== line ? `${command}…` : command
   }
-  // A path cut at the host's limit (which then trims it) has lost its end, so it stays whole.
-  if (
-    !FILE_TOOL.test(toolName ?? '') ||
-    line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH - 2
-  ) {
+  // A cut path has lost its end, so it stays as given.
+  if (!FILE_TOOL.test(toolName ?? '') || cut) {
     return line
   }
   return WINDOWS_PATH.test(line)
