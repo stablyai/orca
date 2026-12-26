@@ -12,13 +12,25 @@ export function ripgrepPatternArgs(
   if (!useRegex) {
     return { modeArgs: ['--fixed-strings'], pattern: query }
   }
-  const multiline = multilineRegex(query)
+  const portable = withPortableCodePoints(query)
+  const multiline = multilineRegex(portable)
   if (multiline !== null) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: query }
+  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
+}
+
+/** Spells `\\u00e9` as `\\x{00e9}`: PCRE2 rejects \\u and \\U, and rg's default engine reads both alike. */
+function withPortableCodePoints(query: string): string {
+  return query.replace(
+    /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|U\{([\da-fA-F]+)\}|U([\da-fA-F]{8})|[^])/g,
+    (escape, ...hex: (string | undefined)[]) => {
+      const digits = hex.slice(0, 4).find((value) => value !== undefined)
+      return digits === undefined ? escape : `\\x{${digits}}`
+    }
+  )
 }
 
 /** `query` rewritten for rg --multiline, or null when it names no line break to match. */
