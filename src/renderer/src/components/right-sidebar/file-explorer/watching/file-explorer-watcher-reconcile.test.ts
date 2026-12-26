@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
 import { createBatchStructure } from './file-explorer-watcher-reconcile'
 
 const initial = useAppStore.getState()
@@ -42,4 +43,37 @@ describe('createBatchStructure', () => {
     expect(batch.isInsideReplacedFolder('C:\\R\\WIN\\x.ts')).toBe(true)
     expect(batch.isInsideReplacedFolder('//wsl.localhost/Ubuntu/home/u/A/b')).toBe(false)
   })
+})
+
+it('keeps a selected file selected after an external rename', () => {
+  let selectedPath: string | null = '/repo/old.md'
+  const setSelectedPath = (
+    update: string | null | ((path: string | null) => string | null)
+  ): void => {
+    selectedPath = typeof update === 'function' ? update(selectedPath) : update
+  }
+
+  processFileExplorerFsPayload({
+    payload: {
+      worktreePath: '/repo',
+      events: [
+        {
+          kind: 'rename',
+          absolutePath: '/repo/new.md',
+          oldAbsolutePath: '/repo/old.md',
+          isDirectory: false
+        }
+      ]
+    },
+    currentWorktreePath: '/repo',
+    worktreeId: 'worktree-1',
+    cache: {},
+    expanded: new Set(),
+    setDirCache: (update) => void update,
+    setSelectedPath,
+    refreshDir: () => {},
+    refreshTree: () => {}
+  })
+
+  expect(selectedPath).toBe('/repo/new.md')
 })

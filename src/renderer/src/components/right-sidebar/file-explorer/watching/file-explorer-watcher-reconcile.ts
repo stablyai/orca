@@ -104,6 +104,10 @@ export type BatchPathFate = 'untouched' | 'removed' | 'recreated'
 export type BatchStructure = {
   /** A delete or rename-from: the path and its subtree are gone. */
   remove: (path: string) => void
+  /** Records a rename so selections can follow the entry that remains. */
+  rename: (fromPath: string, toPath: string, isDirectory?: boolean) => void
+  /** Returns the surviving path for a renamed entry, or null when it is gone. */
+  renamedPath: (path: string) => string | null
   /**
    * A create or rename-to: the path exists again, along with its ancestors. With `isDirectory`
    * false a file now holds the path, so a folder removed there stays removed.
@@ -138,6 +142,7 @@ export function createBatchStructure(): BatchStructure {
   const lastCreateWithin = new Map<string, number>()
   const createdKeys = new Set<string>()
   const lastFileCreateAt = new Map<string, number>()
+  const renamedPathByKey = new Map<string, { fromPath: string; toPath: string }>()
   type Resolution = {
     removedRoots: Set<string>
     recreatedRoots: Set<string>
@@ -159,6 +164,16 @@ export function createBatchStructure(): BatchStructure {
     }
     return (lastCreateWithin.get(key) ?? -1) > removedAt ? 'recreated' : 'removed'
   }
+  const entryFateOfPath = (path: string): BatchPathFate => {
+    if (removedPathByKey.size === 0) {
+      return 'untouched'
+    }
+    const key = normalizeRuntimePathForComparison(path)
+    const fate = fateOfKey(key)
+    return fate === 'removed' && (lastFileCreateAt.get(key) ?? -1) > latestRemovalCovering(key)
+      ? 'recreated'
+      : fate
+  }
   const resolve = (): Resolution => {
     if (resolution) {
       return resolution
@@ -177,31 +192,67 @@ export function createBatchStructure(): BatchStructure {
     resolution = { removedRoots, recreatedRoots, recreatedKeys }
     return resolution
   }
+  const remove = (path: string): void => {
+    const key = normalizeRuntimePathForComparison(path)
+    lastRemovalAt.set(key, nextIndex++)
+    if (!removedPathByKey.has(key)) {
+      removedPathByKey.set(key, path)
+    }
+    resolution = null
+  }
+  const create = (path: string, isDirectory?: boolean): void => {
+    const at = nextIndex++
+    const key = normalizeRuntimePathForComparison(path)
+    const isFile = isDirectory === false
+    if (isFile) {
+      lastFileCreateAt.set(key, at)
+    } else {
+      createdKeys.add(key)
+    }
+    // A file proves its ancestors exist, but no folder at its own path.
+    forEachPathPrefix(isFile ? parentPathKey(key) : key, (prefix) => {
+      lastCreateWithin.set(prefix, at)
+    })
+    resolution = null
+  }
 
   return {
-    remove: (path) => {
-      const key = normalizeRuntimePathForComparison(path)
-      lastRemovalAt.set(key, nextIndex++)
-      if (!removedPathByKey.has(key)) {
-        removedPathByKey.set(key, path)
-      }
-      resolution = null
+    remove,
+    rename: (fromPath, toPath, isDirectory) => {
+      remove(fromPath)
+      create(toPath, isDirectory)
+      renamedPathByKey.set(normalizeRuntimePathForComparison(fromPath), { fromPath, toPath })
     },
-    create: (path, isDirectory) => {
-      const at = nextIndex++
-      const key = normalizeRuntimePathForComparison(path)
-      const isFile = isDirectory === false
-      if (isFile) {
-        lastFileCreateAt.set(key, at)
-      } else {
-        createdKeys.add(key)
+    renamedPath: (path) => {
+      if (entryFateOfPath(path) !== 'removed') {
+        return null
       }
-      // A file proves its ancestors exist, but no folder at its own path.
-      forEachPathPrefix(isFile ? parentPathKey(key) : key, (prefix) => {
-        lastCreateWithin.set(prefix, at)
-      })
-      resolution = null
+      let current = path
+      const visited = new Set<string>()
+      for (;;) {
+        const currentKey = normalizeRuntimePathForComparison(current)
+        if (visited.has(currentKey)) {
+          return null
+        }
+        visited.add(currentKey)
+        const match = [...renamedPathByKey.entries()]
+          .filter(([fromKey]) => currentKey === fromKey || currentKey.startsWith(`${fromKey}/`))
+          .sort(([left], [right]) => right.length - left.length)[0]
+        if (!match) {
+          return null
+        }
+        const [fromKey, { fromPath, toPath }] = match
+        const suffix = currentKey.slice(fromKey.length)
+        current = `${toPath}${suffix}`
+        if (entryFateOfPath(current) !== 'removed') {
+          return current
+        }
+        if (fromPath === current) {
+          return null
+        }
+      }
     },
+    create,
     resolve: () => {
       const { removedRoots, recreatedRoots } = resolve()
       return { removedRoots, recreatedRoots }
@@ -210,16 +261,7 @@ export function createBatchStructure(): BatchStructure {
       removedPathByKey.size === 0
         ? 'untouched'
         : fateOfKey(normalizeRuntimePathForComparison(path)),
-    entryFateOf: (path) => {
-      if (removedPathByKey.size === 0) {
-        return 'untouched'
-      }
-      const key = normalizeRuntimePathForComparison(path)
-      const fate = fateOfKey(key)
-      return fate === 'removed' && (lastFileCreateAt.get(key) ?? -1) > latestRemovalCovering(key)
-        ? 'recreated'
-        : fate
-    },
+    entryFateOf: entryFateOfPath,
     creationTouches: (path) => {
       if (lastCreateWithin.size === 0 && createdKeys.size === 0) {
         return false
@@ -272,10 +314,14 @@ export function applyUnownedFileExplorerCleanup(
     if (event.kind === 'rename' && event.oldAbsolutePath) {
       const oldPath = canonicalizeFileExplorerWatchPath(worktreePath, event.oldAbsolutePath)
       if (oldPath) {
-        batch.remove(oldPath)
+        if (path) {
+          batch.rename(oldPath, path, event.isDirectory)
+        } else {
+          batch.remove(oldPath)
+        }
       }
     }
-    if (path && (event.kind === 'create' || event.kind === 'rename')) {
+    if (path && event.kind === 'create') {
       batch.create(path, event.isDirectory)
     }
   }
@@ -302,6 +348,11 @@ export function clearRemovedFileExplorerTargets(
       : state
   )
   if (setSelectedPath) {
-    setSelectedPath((prev) => (prev && isGone(prev) ? null : prev))
+    setSelectedPath((prev) => {
+      if (!prev || !isGone(prev)) {
+        return prev
+      }
+      return batch.renamedPath(prev)
+    })
   }
 }

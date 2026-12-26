@@ -170,7 +170,6 @@ export function processFileExplorerFsPayload(
           ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
           : null
         if (oldPath) {
-          batch.remove(oldPath)
           const oldParent = parentDirForWatchPath(oldPath)
           const cachedOldParent = resolveCachedDirPath(
             cache,
@@ -190,7 +189,11 @@ export function processFileExplorerFsPayload(
         ) {
           batch.remove(normalizedPath)
         }
-        batch.create(normalizedPath, evt.isDirectory)
+        if (oldPath) {
+          batch.rename(oldPath, normalizedPath, evt.isDirectory)
+        } else {
+          batch.create(normalizedPath, evt.isDirectory)
+        }
       }
     } else if (evt.kind === 'update') {
       const cachedDir = resolveCachedDirPath(
