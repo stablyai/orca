@@ -417,9 +417,7 @@ export class SearchEngine {
       // Adjust the searchIndex to normalize emoji into single chars
       const char = cell.getChars();
       if (char.length > 1) {
-        // Orca: a match can stop partway through a cell that holds several code units, such as
-        // "cafe" before a combining accent. A cell is highlighted whole or not at all; without this
-        // the match came back one cell short, or empty, and an empty match ended the highlight scan.
+        // Orca: a match covers whole cells; an empty one (e before a combining accent) ends the scan.
         if (offset - i < char.length) {
           return roundUp ? i + Math.max(cell.getWidth(), 1) : i;
         }
