@@ -6,12 +6,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { appStoreActions } from '@/store/actions'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { OPTIONS_MENU_ATTR, useTriggerMenuItem } from './UsageOptionsMenu'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
@@ -132,13 +137,15 @@ function UsageMachinePickerContent({
   const showSearch = options.length > SEARCH_THRESHOLD
   const normalizedQuery = showSearch ? query.trim().toLowerCase() : ''
 
-  const filtered = useMemo(
-    () =>
-      normalizedQuery
-        ? options.filter((option) => option.label.toLowerCase().includes(normalizedQuery))
-        : options,
-    [options, normalizedQuery]
-  )
+  const filtered = useMemo(() => {
+    if (!normalizedQuery) {
+      return options
+    }
+    const searchQuery = toComposedSearchQuery(normalizedQuery)
+    return options.filter((option) =>
+      includesComposedSearchText(option.label.toLowerCase(), searchQuery)
+    )
+  }, [options, normalizedQuery])
   const totalItems = filtered.length + 1
   const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
   const activeDescendantId = clampedIndex >= 0 ? `${listboxId}-opt-${clampedIndex}` : undefined
@@ -182,6 +189,10 @@ function UsageMachinePickerContent({
   }
 
   const handleKeyDown = (event: React.KeyboardEvent): void => {
+    // Why: Enter or arrows that commit an IME candidate must not pick or move between machines.
+    if (isImeOwnedKeyboardEvent(event)) {
+      return
+    }
     const inSearchInput = event.target instanceof HTMLInputElement
     if (event.key === 'ArrowDown') {
       event.preventDefault()
