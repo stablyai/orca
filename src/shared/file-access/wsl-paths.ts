@@ -187,11 +187,29 @@ export function wslHostMovableDistroOfPath(path: string): string | null {
   return subject && !subject.drive ? subject.distro : null
 }
 
+function escapesDriveMount(tail: string): boolean {
+  let depth = 0
+  for (const segment of tail.split('/')) {
+    if (!segment || segment === '.') {
+      continue
+    }
+    if (segment === '..') {
+      if (depth === 0) {
+        return true
+      }
+      depth -= 1
+      continue
+    }
+    depth += 1
+  }
+  return false
+}
+
 /** Drvfs bytes belong to a Windows drive regardless of which distro mounted it. */
 export function toWindowsWslDrivePath(linuxPath: string): string | null {
   // Dot excludes line terminators, preventing stray CR/output lines from becoming drive paths.
   const match = linuxPath.match(/^\/mnt\/([a-z])(\/.*)?$/)
-  if (!match) {
+  if (!match || escapesDriveMount(match[2] ?? '')) {
     return null
   }
   const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
@@ -244,7 +262,7 @@ export function wslUncDrivePathToWindows(path: string, distro: string): string |
   const linux = wslUncPathToLinux(path, distro)
   // Same rule as foldWslUncPathCaseInsensitiveParts: only lowercase `/mnt` is drvfs, any letter case.
   const match = linux?.match(/^\/mnt\/([a-zA-Z])(\/.*)?$/)
-  if (!match) {
+  if (!match || escapesDriveMount(match[2] ?? '')) {
     return null
   }
   const tail = toWindowsWslNameChars((match[2] ?? '').replace(/\/+$/, '')).replace(/\//g, '\\')
