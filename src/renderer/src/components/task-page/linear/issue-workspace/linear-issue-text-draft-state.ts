@@ -1,10 +1,5 @@
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import {
-  rowLessSourceTarget,
-  type RowLessSource
-} from '@/runtime/hosts/selection/default-creation-host'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { LinearIssueTextField } from './linear-issue-text-save-plan'
 
 type LinearIssueTextDraftSource = Pick<LinearIssue, 'description' | 'title'>
@@ -18,9 +13,11 @@ export type LinearIssueTextDraftState = LinearIssueText & {
 }
 
 /** Refused text may only be sent again over the connection that refused it. */
-export function linearIssueTextDraftKey(source: RowLessSource, issueId: string): string {
-  const environmentId = runtimeTargetEnvironmentId(rowLessSourceTarget(source))
-  return `${getEnvironmentRuntimeIdentityKey(environmentId)}\0${issueId}`
+export function linearIssueTextDraftKey(
+  source: TaskSourceContext | null | undefined,
+  issueId: string
+): string {
+  return `${source?.hostId ?? ''}\0${issueId}`
 }
 
 const textFields = ['title', 'description'] as const

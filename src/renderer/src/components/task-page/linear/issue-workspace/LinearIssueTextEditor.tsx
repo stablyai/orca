@@ -52,7 +52,7 @@ export function LinearIssueTextEditor({
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const draftKey = linearIssueTextDraftKey(providerSettings, issue.id)
+  const draftKey = linearIssueTextDraftKey(sourceContext, issue.id)
   const [draftState, setDraftState] = useState(() =>
     createLinearIssueTextDraftState(draftKey, issue)
   )
