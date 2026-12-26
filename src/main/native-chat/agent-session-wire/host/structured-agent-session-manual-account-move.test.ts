@@ -132,6 +132,7 @@ it('continues when the closing agent writes the end of its cut turn itself, as C
 it('saves the move and lets a chat that owes an answer outside finish it', async () => {
   const input = await (await busy(false))()
   const read = vi.fn(async () => [{ deliveryId: 'slack' }])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move only asks whether an unfilled answer exists.
   vi.spyOn(rig.store, 'connectorReplies').mockReturnValue({ read } as never)
   expect(await rig.host.moveAccount(input)).toEqual({ outcome: 'assigned' })
   expect(rig.host.reads.agentRunning(id)).toBe(true)
