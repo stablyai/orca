@@ -1,4 +1,4 @@
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'

@@ -1,6 +1,6 @@
 import { FolderLock, FolderSync, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'

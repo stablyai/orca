@@ -5,13 +5,13 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { formatBareUsagePercentage } from '@/components/status-bar/usage/usage-percentage-label'
 import { formatWindowLabel } from '@/components/status-bar/usage/rate-limit-window-localized-label'
 import { formatResetsInCaption } from '@/components/status-bar/usage/usage-reset-caption'
-import { getProviderUsageStatusLabel } from '../../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getProviderUsageStatusLabel } from '#shared/agent-usage/status-copy/usage-error-copy'
 import {
   clampUsedPercent,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { RateLimitWindow } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   claudeChatAccountUsage,
   type ClaudeChatAccountUsage

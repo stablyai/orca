@@ -11,8 +11,8 @@ import {
   takesLaunchClaudeAccount,
   useLaunchClaudeAccount
 } from '@/lib/agent-session/launch/structured-launch-claude-account'
-import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The account one Claude chat runs on, apart from its project's default. */
 export type NativeChatClaudeChatAccountControl = {

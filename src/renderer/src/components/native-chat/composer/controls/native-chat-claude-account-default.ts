@@ -2,18 +2,18 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { claudeAccountBindingForWorkspace } from '../../../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { claudeAccountBindingForWorkspace } from '#shared/agent-accounts/claude/claude-workspace-account-binding'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   localClaudeWorktree,
   type ClaudeWorktrees
 } from '@/lib/agent-session/accounts/claude/claude-local-worktree'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 /** Where a Claude chat's account comes from when it has none of its own. */
 export type ClaudeChatDefaultAccount = {

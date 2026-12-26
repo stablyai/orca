@@ -2,13 +2,13 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { normalizeClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { normalizeClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   localClaudeWorktree,
   type ClaudeWorktrees

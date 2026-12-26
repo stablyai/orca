@@ -6,8 +6,8 @@ import {
   claudeAccountName,
   hostClaudeAccounts
 } from '@/components/settings/repository/claude-account/claude-account-binding-options'
-import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { ManagedAccountDisplayNames } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { ManagedAccountDisplayNames } from '#shared/agent-accounts/managed-account-display-names'
 
 export type ClaudeAccountNames = {
   accounts: readonly ClaudeManagedAccount[]

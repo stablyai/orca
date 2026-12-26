@@ -5,7 +5,7 @@ import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-
 import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
-import { ClaudeAccountBindingUpdate } from '../../../shared/rpc-contract/projects/claude-account-binding-update'
+import { ClaudeAccountBindingUpdate } from '#shared/rpc-contract/projects/claude-account-binding-update'
 import {
   DiffCommentDeliverySnapshotSchema,
   DiffCommentSchema

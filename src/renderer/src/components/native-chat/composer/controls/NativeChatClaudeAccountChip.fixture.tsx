@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import { createEmptyRateLimitState } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { NativeChatClaudeAccountChip } from './NativeChatClaudeAccountChip'
 
 function usage(

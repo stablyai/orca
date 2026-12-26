@@ -1,7 +1,7 @@
 import {
   sanitizeClaudeAccountUpdate,
   type ClaudeAccountBinding
-} from '../../../shared/agent-accounts/claude/claude-account-binding'
+} from '#shared/agent-accounts/claude/claude-account-binding'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { editorFormatterSchema } from '../../../shared/editor/formatting/editor-formatter'

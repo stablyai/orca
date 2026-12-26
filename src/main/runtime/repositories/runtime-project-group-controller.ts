@@ -4,7 +4,7 @@ import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
 } from './runtime-project-group-contract'
-import { sanitizeClaudeAccountUpdate } from '../../../shared/agent-accounts/claude/claude-account-binding'
+import { sanitizeClaudeAccountUpdate } from '#shared/agent-accounts/claude/claude-account-binding'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'

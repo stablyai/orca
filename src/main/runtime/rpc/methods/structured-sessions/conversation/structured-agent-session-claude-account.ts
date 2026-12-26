@@ -6,9 +6,9 @@
 
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
-import { SetClaudeAccountParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-claude-account-params'
-import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { takesSessionClaudeAccount } from '../../../../../../shared/agent-accounts/claude/claude-session-account'
+import { SetClaudeAccountParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-claude-account-params'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { takesSessionClaudeAccount } from '#shared/agent-accounts/claude/claude-session-account'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export const STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS = [

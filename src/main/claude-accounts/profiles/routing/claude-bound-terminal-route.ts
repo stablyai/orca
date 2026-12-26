@@ -2,7 +2,7 @@ import { dirname } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import { installedClaudeAccountBinding } from '../../selection/claude-workspace-account-binding'

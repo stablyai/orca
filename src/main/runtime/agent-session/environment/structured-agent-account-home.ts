@@ -9,7 +9,7 @@ import {
 } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { claudeAccountBindingUnavailable } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,

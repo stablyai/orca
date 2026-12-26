@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { applyAgentSessionRecordCommand } from './agent-session-record-command'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands read and write only the account fields and updatedAt.

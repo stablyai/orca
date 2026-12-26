@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudeAccountBindingForWorkspace } from '../../../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
+import { claudeAccountBindingForWorkspace } from '#shared/agent-accounts/claude/claude-workspace-account-binding'
 import { claudeAccountDefaultScopes } from './native-chat-claude-account-scopes'
 
 const work = { kind: 'managed', accountId: 'work-1' } as const

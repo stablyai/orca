@@ -2,10 +2,10 @@ import type {
   ProviderRateLimits,
   RateLimitState,
   RateLimitWindow
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
-import { isClaudeUsageWaitingForClaude } from '../../../../../../shared/agent-usage/status-copy/usage-error-copy'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { clampUsedPercent } from '#shared/agent-usage/display/usage-percentage-display'
+import { isClaudeUsageWaitingForClaude } from '#shared/agent-usage/status-copy/usage-error-copy'
 
 // Why 30 minutes: the status bar flags kept bars as stale past the same age.
 export const CLAUDE_CHAT_USAGE_STALE_MS = 30 * 60_000

@@ -2,13 +2,13 @@
 import {
   claudeAccountBindingForWorkspace,
   type ClaudeWorkspaceBindingLookup
-} from '../../../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
+} from '#shared/agent-accounts/claude/claude-workspace-account-binding'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { localClaudeWorktree } from './claude-local-worktree'
-import { isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess

@@ -1,6 +1,6 @@
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { normalizeUsagePercentageDisplay } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,

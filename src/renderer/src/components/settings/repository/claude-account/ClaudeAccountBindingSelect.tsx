@@ -1,7 +1,7 @@
 import { useId } from 'react'
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { ManagedAccountDisplayNames } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { ManagedAccountDisplayNames } from '#shared/agent-accounts/managed-account-display-names'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import {

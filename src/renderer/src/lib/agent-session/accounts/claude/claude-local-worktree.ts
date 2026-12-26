@@ -1,6 +1,6 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { splitWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type AccountRow = Pick<
   Worktree,

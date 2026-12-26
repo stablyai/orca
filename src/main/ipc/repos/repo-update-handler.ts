@@ -1,7 +1,7 @@
 import {
   sanitizeClaudeAccountUpdate,
   type ClaudeAccountBinding
-} from '../../../shared/agent-accounts/claude/claude-account-binding'
+} from '#shared/agent-accounts/claude/claude-account-binding'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'

@@ -11,7 +11,7 @@ import {
   adoptClaudeTranscriptIntoIsolatedAccount,
   finishPendingClaudeTranscriptAdoption
 } from './claude-isolated-history-adoption'
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 
 /** Follow the chat's or project's account, else the current selection, and pin its environment
  *  for this launch. */

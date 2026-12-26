@@ -24,7 +24,7 @@ import {
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
-import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(

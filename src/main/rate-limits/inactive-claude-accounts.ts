@@ -1,5 +1,5 @@
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../shared/agent-accounts/host-system-default-usage'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { normalizeClaudeRuntimeSelection } from '../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from './providers/claude/claude-managed-account-usage'
 

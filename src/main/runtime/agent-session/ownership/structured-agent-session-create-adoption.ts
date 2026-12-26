@@ -1,4 +1,4 @@
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError

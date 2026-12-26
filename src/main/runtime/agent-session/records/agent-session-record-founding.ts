@@ -1,4 +1,4 @@
-import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
+import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
 import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {

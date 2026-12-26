@@ -1,4 +1,4 @@
-import { normalizeClaudeAccountBinding } from '../../../shared/agent-accounts/claude/claude-account-binding'
+import { normalizeClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { ProfileSaveDomains } from '../profile-save-domains'
 import { WORKSPACE_SESSION_DOMAINS } from '../workspace-session-domains'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'

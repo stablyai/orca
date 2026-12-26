@@ -1,13 +1,13 @@
-import { sanitizeRepoIcon } from '../../../../shared/repository/appearance/repo-icon'
-import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
-import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
-import { sanitizeClaudeAccountUpdate } from '../../../../shared/agent-accounts/claude/claude-account-binding'
-import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
-import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { sanitizeRepoIcon } from '#shared/repository/appearance/repo-icon'
+import { normalizeRepoBadgeColor } from '#shared/repository/appearance/repo-badge-color'
+import { normalizeGhAccountBinding } from '#shared/github/accounts/account-binding'
+import { sanitizeClaudeAccountUpdate } from '#shared/agent-accounts/claude/claude-account-binding'
+import { normalizeJiraProjectReference } from '#shared/jira/jira-project-reference'
+import { sanitizeAgentWorkspaceTrustDecision } from '#shared/agent-launch/permissions/agent-workspace-trust-decision'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
-} from '../../../../shared/worktree/visibility/visibility-sources'
+} from '#shared/worktree/visibility/visibility-sources'
 import type { RepoUpdate } from './repo-state'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {

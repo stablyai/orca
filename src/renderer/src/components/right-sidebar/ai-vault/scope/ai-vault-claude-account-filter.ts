@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AiVaultClaudeAccountFilter } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-claude-account'
+import type { AiVaultClaudeAccountFilter } from '#shared/ai-vault/session-display/ai-vault-session-claude-account'
 
 // Why module state: the view menu sets it and the panel reads it, without threading it through
 // every layer between them. It is a view choice for this window only, never saved.

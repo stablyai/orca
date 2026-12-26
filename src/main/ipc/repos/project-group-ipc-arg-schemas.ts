@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { ClaudeAccountBindingUpdate } from '../../../shared/rpc-contract/projects/claude-account-binding-update'
+import { ClaudeAccountBindingUpdate } from '#shared/rpc-contract/projects/claude-account-binding-update'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 

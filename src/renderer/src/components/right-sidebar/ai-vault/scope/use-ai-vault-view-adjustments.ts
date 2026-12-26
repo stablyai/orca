@@ -1,4 +1,4 @@
-import type { AiVaultClaudeAccountFilter } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-claude-account'
+import type { AiVaultClaudeAccountFilter } from '#shared/ai-vault/session-display/ai-vault-session-claude-account'
 import {
   setAiVaultClaudeAccountFilter,
   useAiVaultClaudeAccountFilter

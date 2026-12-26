@@ -11,7 +11,7 @@ import {
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { matchesAiVaultClaudeAccountFilter } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-claude-account'
+import { matchesAiVaultClaudeAccountFilter } from '#shared/ai-vault/session-display/ai-vault-session-claude-account'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
 /** What the list renders: a null label is a group of rows with no header of its own. */

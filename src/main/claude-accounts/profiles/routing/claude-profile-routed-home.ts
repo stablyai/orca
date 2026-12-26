@@ -9,7 +9,7 @@ import {
   claudeAccountBindingUnavailable,
   claudeProfileMissing
 } from './claude-profile-launch-errors'
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 
 /** `routedHome` without blocking main: chat reads run once per options read and send. */
 export async function claudeRoutedHomeAsync(

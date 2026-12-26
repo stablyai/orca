@@ -1,6 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { installClaudeWorkspaceBindingLookup } from './claude-workspace-account-binding'
 
 export function installClaudeStoreBindingLookup(store: Store): void {

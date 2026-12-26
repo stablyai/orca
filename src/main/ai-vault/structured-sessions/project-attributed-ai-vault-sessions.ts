@@ -1,4 +1,4 @@
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
 import { attributeIsolatedClaudeHistory } from './isolated-claude-history-attribution'
 import {
   OPENS_EVERY_STRUCTURED_CHAT,

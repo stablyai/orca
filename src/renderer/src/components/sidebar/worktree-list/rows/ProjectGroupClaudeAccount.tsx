@@ -1,5 +1,5 @@
-import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ProviderSegment } from '@/components/status-bar/usage/StatusBarProviderSegment'
 import { claudeBoundGroupId } from './group-header-detail-lines'

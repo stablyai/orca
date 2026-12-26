@@ -12,7 +12,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAccountHomeContext } from './structured-account-home-context'
-import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
+import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'

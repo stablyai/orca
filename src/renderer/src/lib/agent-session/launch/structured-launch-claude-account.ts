@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { ClaudeAccountBinding } from '../../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
 // Why in the window and not on the host: before its first message a new chat does not exist on the

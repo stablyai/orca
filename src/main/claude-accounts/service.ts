@@ -8,7 +8,7 @@ import { ClaudeAccountRegistration } from './sign-in/claude-account-registration
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import { registerListener } from './listener-registration'
-import type { ClaudeHistoryIsolationResult } from '../../shared/agent-accounts/claude/claude-history-isolation-result'
+import type { ClaudeHistoryIsolationResult } from '#shared/agent-accounts/claude/claude-history-isolation-result'
 import { setClaudeAccountHistoryIsolated } from './selection/claude-account-history-isolation'
 import {
   ClaudeAccountSelection,

@@ -1,4 +1,4 @@
-import type { ClaudeAccountBinding } from '../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'

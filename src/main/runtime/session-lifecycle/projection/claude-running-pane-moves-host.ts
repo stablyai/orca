@@ -1,4 +1,4 @@
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type ClaudeRunningPaneMovesHost = {

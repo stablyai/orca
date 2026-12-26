@@ -4,7 +4,7 @@ import {
   disarmNextLaunchClaudeAccount
 } from '@/lib/agent-session/launch/structured-launch-claude-account'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 /** Opens another Claude chat in this workspace that starts on `accountId`, beside this one; the
  *  project's default and this chat's account stay as they are. */

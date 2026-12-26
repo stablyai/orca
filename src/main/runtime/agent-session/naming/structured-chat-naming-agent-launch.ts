@@ -9,7 +9,7 @@ import {
   withoutInheritedClaudeConfigDir
 } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { resolveClaudeStructuredLaunchHome } from '../../../claude/structured/launch/claude-structured-launch-home'
-import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
+import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 
 /** Default naming follows the native account binding; explicit recipes retain CLI routing. */

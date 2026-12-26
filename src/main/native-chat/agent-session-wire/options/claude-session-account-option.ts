@@ -2,13 +2,13 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import {
   sessionClaudeAccountBinding,
   takesSessionClaudeAccount
-} from '../../../../shared/agent-accounts/claude/claude-session-account'
-import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import { aiVaultSessionClaudeAccountId } from '../../../../shared/ai-vault/session-display/ai-vault-session-claude-account'
+} from '#shared/agent-accounts/claude/claude-session-account'
+import { acquiredAgentSessionAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { supportsSessionAccountUsage } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { aiVaultSessionClaudeAccountId } from '#shared/ai-vault/session-display/ai-vault-session-claude-account'
 
 /** The saved Claude account a host chat last ran on, read from its launch receipt; a chat that has
  *  not run yet reads the account it was created on. WSL chats name guest folders, so none. */

@@ -1,5 +1,5 @@
 import { adoptArmedLaunchClaudeAccount } from './structured-launch-claude-account'
-import type { ClaudeAccountBinding } from '../../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {

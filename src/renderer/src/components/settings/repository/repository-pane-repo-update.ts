@@ -1,4 +1,4 @@
-import type { ClaudeAccountBinding } from '../../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 

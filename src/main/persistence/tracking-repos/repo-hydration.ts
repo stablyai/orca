@@ -1,4 +1,4 @@
-import { normalizeClaudeAccountBinding } from '../../../shared/agent-accounts/claude/claude-account-binding'
+import { normalizeClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'

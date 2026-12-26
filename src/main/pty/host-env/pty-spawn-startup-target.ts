@@ -1,6 +1,6 @@
-import type { LocalWindowsTerminalRuntimeOptions } from '../../../shared/shell/launch/local-windows-terminal-runtime'
-import type { StartupCwdFallback } from '../../../shared/shell/launch/startup-cwd-fallback'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { LocalWindowsTerminalRuntimeOptions } from '#shared/shell/launch/local-windows-terminal-runtime'
+import type { StartupCwdFallback } from '#shared/shell/launch/startup-cwd-fallback'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 
 export type PtySpawnStartupTarget = {

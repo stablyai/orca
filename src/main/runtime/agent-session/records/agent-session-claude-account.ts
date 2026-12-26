@@ -1,5 +1,5 @@
-import type { ClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 export type ClaudeAccountCommand =
   | { kind: 'claude-account'; account: ClaudeAccountBinding | null; now: number }

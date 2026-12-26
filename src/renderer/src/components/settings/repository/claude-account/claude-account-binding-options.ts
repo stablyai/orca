@@ -1,10 +1,10 @@
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { ManagedAccountDisplayNames } from '../../../../../../shared/agent-accounts/managed-account-display-names'
-import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { ManagedAccountDisplayNames } from '#shared/agent-accounts/managed-account-display-names'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Translate } from '@/i18n/use-translate'
 
 // Why: Radix forbids empty item values, so "no binding" needs a sentinel.

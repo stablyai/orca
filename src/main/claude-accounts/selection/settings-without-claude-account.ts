@@ -1,4 +1,4 @@
-import { withManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import { withManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import type { ClaudeAccountSettings } from './claude-account-selection'
 
 /** The settings patch that drops a removed account and the name the user gave it. */

@@ -1,5 +1,5 @@
-import type { StructuredAgentSessionResumeSource } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { StructuredAgentSessionResumeSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 
 export type ChatOrigin = {
   forkFrom?: { sessionId: string; throughItemId: string }

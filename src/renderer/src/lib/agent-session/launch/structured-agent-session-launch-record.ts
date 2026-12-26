@@ -1,7 +1,7 @@
 import {
   normalizeClaudeAccountBinding,
   type ClaudeAccountBinding
-} from '../../../../../shared/agent-accounts/claude/claude-account-binding'
+} from '#shared/agent-accounts/claude/claude-account-binding'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isAgentSessionOptions } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { SendBodyStructure } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'

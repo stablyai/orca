@@ -1,4 +1,4 @@
-import type { ClaudeHistoryIsolationResult } from '../../../shared/agent-accounts/claude/claude-history-isolation-result'
+import type { ClaudeHistoryIsolationResult } from '#shared/agent-accounts/claude/claude-history-isolation-result'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,

@@ -14,7 +14,7 @@ import { isAgentSessionRefusalError } from '../../../../shared/agent-session/fai
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
-import { sessionClaudeAccountBinding } from '../../../../shared/agent-accounts/claude/claude-session-account'
+import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
 
 export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput

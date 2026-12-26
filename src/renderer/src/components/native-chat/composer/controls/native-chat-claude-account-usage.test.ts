@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createEmptyRateLimitState } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ProviderRateLimits,
   UsageReadingAccount
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { claudeChatAccountUsage } from './native-chat-claude-account-usage'
 
 const NOW = 1_000_000_000

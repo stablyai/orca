@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { emptyTerminalSessionProfile } from '../terminal-topology/testing/terminal-topology-profile-fixture'
 import { FolderWorkspacePersistenceOperations } from './folder-workspace-operations'
 

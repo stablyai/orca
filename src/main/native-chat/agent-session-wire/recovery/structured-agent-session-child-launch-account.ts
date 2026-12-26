@@ -1,7 +1,7 @@
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 
 /** Whether a child launched under the account a start would use now. A child still starting or
