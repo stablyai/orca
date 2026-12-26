@@ -62,7 +62,7 @@ import {
   type BrowserPasswordAgentApprovedUse
 } from './browser-password-agent-login-recheck'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
-import { KNOWN_SECRET_MIN_LENGTH } from '../../shared/observability/known-secret-values'
+import { KNOWN_SECRET_MIN_LENGTH } from '#shared/observability/known-secret-values'
 
 export const BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE = 'browser_password_unavailable'
 

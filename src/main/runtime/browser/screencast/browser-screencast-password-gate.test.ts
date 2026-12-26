@@ -10,7 +10,7 @@ import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame,
   readBrowserScreencastFrameSeq
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   browserPasswordAgentPageBlocked,
