@@ -127,6 +127,11 @@ function QueuedMessageCardContents({
     headLight?.subscribe ?? subscribeNever,
     () => headLight?.get() === true
   )
+  const sender = card.sender ? (
+    <Text style={styles.metaText} numberOfLines={1}>
+      {card.sender}
+    </Text>
+  ) : null
   return (
     <View
       testID="queued-card-row"
@@ -140,8 +145,10 @@ function QueuedMessageCardContents({
             {card.needsAttention ? (
               <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
             ) : null}
-            {card.from ? <QueuedSenderMark from={card.from} /> : null}
-            {card.from ? (
+            {card.from && !card.orca ? <QueuedSenderMark from={card.from} /> : null}
+            {card.orca ? (
+              sender
+            ) : card.from ? (
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
@@ -159,9 +166,7 @@ function QueuedMessageCardContents({
             ) : typist ? (
               <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
             ) : card.automationRun ? (
-              <Text style={styles.metaText} numberOfLines={1}>
-                {t('session.queuedMessageCardRow.automation', 'Automation')}
-              </Text>
+              sender
             ) : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
@@ -255,18 +260,24 @@ function QueuedMessageCardContents({
               onPress={onSend}
             />
           )}
-          <MobilePendingButton
-            label={t('session.queuedMessageCardRow.moreActions', 'More actions')}
-            iconOnly
-            icon={
-              <MoreHorizontal size={QUEUE_ICON_SIZE} color={colors.textSecondary} strokeWidth={2} />
-            }
-            style={styles.moreButton}
-            spinnerColor={colors.textSecondary}
-            pending={busyControl === 'more'}
-            disabled={busy}
-            onPress={onMore}
-          />
+          {card.orca ? null : (
+            <MobilePendingButton
+              label={t('session.queuedMessageCardRow.moreActions', 'More actions')}
+              iconOnly
+              icon={
+                <MoreHorizontal
+                  size={QUEUE_ICON_SIZE}
+                  color={colors.textSecondary}
+                  strokeWidth={2}
+                />
+              }
+              style={styles.moreButton}
+              spinnerColor={colors.textSecondary}
+              pending={busyControl === 'more'}
+              disabled={busy}
+              onPress={onMore}
+            />
+          )}
         </View>
       </View>
       {returned && card.caption ? (

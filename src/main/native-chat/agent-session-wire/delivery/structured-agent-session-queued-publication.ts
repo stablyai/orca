@@ -18,6 +18,7 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
+import { activeUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-disposition'
 import {
   type StructuredQueueGateInput,
   queuePauseUsageLimitCut,
@@ -271,7 +272,10 @@ export async function readQueuePublication(
     }
     const { state, record } = input
     // Nothing is awaited from the gate to the publish, so the answer cannot go stale between them.
-    const resumable = visibleQueuePauseOverUsageLimit(limitCut, pauses, cardRows, record)
+    const holding = pauses.length > 0 ? visibleResumableQueuePause(pauses, cardRows) : null
+    const resumable = activeUsageLimitCut(record, limitCut)
+      ? visibleQueuePauseOverUsageLimit(limitCut, pauses, cardRows, record)
+      : holding
     const working = input.work.activeTurnId() !== null || state.owedEnteredSubmissions.length > 0
     // Only the person's send lifts a Stop or restart hold; pending mail cannot hide the bar.
     const lifting = (pause: DerivedQueuePause) =>
@@ -283,7 +287,6 @@ export async function readQueuePublication(
       pause && pause.reason !== 'cleared' && !lifting(pause) ? { reason: pause.reason } : null
     const queuePause = shown(resumable)
     // Cards follow the whole pause, the limit's own included; only the bar leaves the limit out.
-    const holding = visibleResumableQueuePause(pauses, cardRows)
     const held = !queuePause && shown(holding) ? { ...memo, list: markLimitHeld(memo.list) } : memo
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const batchBlock = !record

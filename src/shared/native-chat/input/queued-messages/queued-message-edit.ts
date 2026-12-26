@@ -13,6 +13,8 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { readAutomationRunMessage } from '../../../automations/automation-run-message'
+import { readTookOverNotice } from '../../took-over-notice'
 import { sentImagePromptMarkers } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 
 export type QueuedMessageImageBlock = Extract<
@@ -32,13 +34,33 @@ export type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
+const ORCA_ORIGINS = ['bot-created', 'card-answer', 'took-over'] as const
+export const ORCA_SENDER = 'Orca'
+/** Orca's own message, which only it may drop: a card offers Send, never Edit or Delete. */
+export type OrcaQueuedMessage = { origin: (typeof ORCA_ORIGINS)[number]; workspace?: string }
+
+/** What a card shows in place of text the person never wrote; the message itself is unchanged. */
+export function queuedMessageStandIn(body: AgentJournalMessageItem): {
+  text?: string
+  automationRun?: true
+  orca?: OrcaQueuedMessage
+} {
+  if (body.origin === 'automation-run') {
+    const name = readAutomationRunMessage(body.automationRun)?.automation.name
+    return { text: name ?? '', automationRun: true }
+  }
+  const origin = ORCA_ORIGINS.find((candidate) => candidate === body.origin)
+  const workspace = readTookOverNotice(body.tookOver)?.workspace
+  return origin ? { text: '', orca: { origin, ...(workspace ? { workspace } : {}) } } : {}
+}
+
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
  *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
-  // An automation's run is its saved prompt and Orca's record of the event, not the person's words.
+  // An automation's run and Orca's own messages are not the person's words.
   if (
     body.command ||
-    body.origin === 'automation-run' ||
+    queuedMessageStandIn(body).text !== undefined ||
     body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
   ) {
     return null

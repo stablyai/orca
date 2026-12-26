@@ -129,8 +129,10 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Match the cards the published pause or limit covers.
-  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
+  // The published pause or limit; read only for a card it alone would show.
+  let paused: boolean | undefined
+  const queuePaused = (): boolean =>
+    (paused ??= visibleResumableQueuePause(pauses, liveCards) !== null)
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {
@@ -143,8 +145,9 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
-      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
+      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId)) &&
+      (showsCard(message, false) ||
+        ((isPersonalCard(card) || !!queuePauseHolding(pauses, card)) && queuePaused()))
     )
   })
   if (

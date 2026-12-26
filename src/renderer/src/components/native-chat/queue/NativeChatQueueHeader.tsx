@@ -36,7 +36,7 @@ export function NativeChatQueueHeader({
   /** Its reset is still ahead, so Resume would be refused. */
   limitHeld: boolean
   queuePending: QueuedMessagesPendingAction | null
-  /** The queue holds more than other agents' messages, which Clear all leaves alone. */
+  /** Held here, with something Clear all takes. */
   clearable: boolean
   clearCapable: boolean
   expanded: boolean
@@ -141,7 +141,7 @@ export function NativeChatQueueHeader({
             {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
           </Button>
         ) : null}
-        {clearable && (pause || limit) ? (
+        {clearable ? (
           // Each greys during the other: a Resume would send the cards a Clear is deleting.
           <Button
             type="button"

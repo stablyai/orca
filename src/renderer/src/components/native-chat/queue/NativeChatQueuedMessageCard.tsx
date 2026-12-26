@@ -19,6 +19,7 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { ORCA_SENDER } from '../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
 import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
@@ -136,7 +137,17 @@ export function NativeChatQueuedMessageCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
-  const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const orcaWords =
+    card.orca?.origin === 'bot-created'
+      ? t('components.native-chat.botCreated.unnamed', 'Bot created')
+      : card.orca?.workspace
+        ? t('components.native-chat.tookOver', 'Took over {{workspace}}', {
+            workspace: card.orca.workspace
+          })
+        : undefined
+  const cardText = card.orca
+    ? (orcaWords ?? ORCA_SENDER)
+    : queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
   const replyQuote = nativeChatReplyQuoteOf(cardText)
@@ -154,10 +165,13 @@ export function NativeChatQueuedMessageCard({
   const [quoteClipped, measureQuote] = useNativeChatClippedLine(false)
   const textId = useId()
   const typist = useOtherPersonTypist(card.typist)
-  const sender =
-    card.from || card.automationRun || card.itemOwner || typist ? (
-      <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+  const sender = card.orca ? (
+    orcaWords ? (
+      <div className="text-xs text-chat-foreground-faint">{ORCA_SENDER}</div>
     ) : null
+  ) : card.from || card.automationRun || card.itemOwner || typist ? (
+    <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+  ) : null
   if (editor) {
     return (
       // The editor fills the row, so a drop anywhere on the card reaches it.
@@ -225,11 +239,13 @@ export function NativeChatQueuedMessageCard({
           className={cn(
             'min-w-0 flex-1',
             // The line fades out under the revealed tools; shown while acting, so a pressed tool never vanishes.
-            expanded
-              ? '[padding-right:var(--queued-tools-width)]'
-              : busy
-                ? '[mask-image:var(--queued-tools-mask)]'
-                : 'group-hover/queued:[mask-image:var(--queued-tools-mask)] group-has-[:focus-visible]/queued:[mask-image:var(--queued-tools-mask)] [@media(hover:none)]:group-focus-within/queued:[mask-image:var(--queued-tools-mask)]'
+            card.orca
+              ? null
+              : expanded
+                ? '[padding-right:var(--queued-tools-width)]'
+                : busy
+                  ? '[mask-image:var(--queued-tools-mask)]'
+                  : 'group-hover/queued:[mask-image:var(--queued-tools-mask)] group-has-[:focus-visible]/queued:[mask-image:var(--queued-tools-mask)] [@media(hover:none)]:group-focus-within/queued:[mask-image:var(--queued-tools-mask)]'
           )}
           style={queuedRowToolsStyle(toolCount)}
         >
@@ -278,13 +294,15 @@ export function NativeChatQueuedMessageCard({
             rhythm. A 1px seam separates every target, the hover-revealed tools included: at a fractional x
             the browser hit-tests a point up to 1px left of a box, so flush targets each lose a sliver. */}
         <div className={cn('relative flex shrink-0 items-center gap-px', QUEUED_ROW_INSET_VAR)}>
-          <QueuedMessageRowTools
-            busy={busy}
-            deleting={pending === 'delete'}
-            editDisabled={editDisabled}
-            onEdit={editable ? onEdit : undefined}
-            onDelete={onDelete}
-          />
+          {card.orca ? null : (
+            <QueuedMessageRowTools
+              busy={busy}
+              deleting={pending === 'delete'}
+              editDisabled={editDisabled}
+              onEdit={editable ? onEdit : undefined}
+              onDelete={onDelete}
+            />
+          )}
           {card.images ? (
             <QueuedMessageImageCount
               images={card.images}

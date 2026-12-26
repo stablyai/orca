@@ -26,7 +26,13 @@ import {
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import { queueBatchOffer } from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  createQueueBatchCardSource,
+  queueBatchOffer,
+  queueClearIds
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 
@@ -235,7 +241,7 @@ function queueActions({ current, fence, host, journal }: Relaunched) {
         mail = false,
         origin,
         agent
-      }: { mail?: boolean; origin?: 'automation-run' | 'card-answer'; agent?: 'claude' } = {}
+      }: { mail?: boolean; origin?: AgentJournalMessageItem['origin']; agent?: 'claude' } = {}
     ) => {
       const messageId = hostTestOperationId()
       const from = { kind: 'agent' as const, senders: [], orchestration: null }
@@ -434,6 +440,94 @@ it('shows every Orca message the limit holds and never offers a Send all that is
   const before = current.dispatch.mock.calls.length
   expect(await actions.sendAll()).toBe('A queued message must be delivered separately.')
   expect(current.dispatch.mock.calls).toHaveLength(before)
+})
+
+it('sends every shown card after the reset once no automation run is among them', async () => {
+  const chat = await relaunchedChat()
+  const { dispatch } = chat.current
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('first')
+  const run = await actions.queue('nightly run', { origin: 'automation-run' })
+  await actions.queue('second')
+  await chat.pass(60_000, null)
+  await chat.journal.queuedMessages.withdraw([run])
+  const before = dispatch.mock.calls.length
+  expect(await actions.sendAll()).toBe('done')
+  await eventually(() => expect(dispatch.mock.calls).toHaveLength(before + 1))
+  const sent = JSON.stringify(dispatch.mock.calls[before]![0].body.blocks)
+  expect(sent).toContain('first')
+  expect(sent).toContain('second')
+})
+
+it.each(['bot-created', 'card-answer', 'took-over'] as const)(
+  'never shows, edits or clears the text of a held %s message, and still sends it whole',
+  async (origin) => {
+    const chat = await relaunchedChat()
+    const { current, host, pass } = chat
+    const actions = queueActions(chat)
+    chat.setEnabled(false)
+    const mine = await actions.queue('mine')
+    const mail = await actions.queue('agent mail', { mail: true })
+    const orcas = await actions.queue('INTERNAL', { origin })
+    const run = await actions.queue('INTERNAL', { origin: 'automation-run' })
+    await pass(60_000, null)
+    const { cards, messages, shown } = await publishedQueue(host)
+    expect(shown).toEqual([mine, mail, orcas, run])
+    // A Stop shows them without the limit's mark.
+    const stopped = messages.map((message) => ({ ...message, limitHeld: undefined }))
+    for (const drawn of [cards, projectQueuedMessageCards(stopped, [], { queuePaused: true })]) {
+      expect(JSON.stringify(drawn)).not.toContain('INTERNAL')
+      expect(drawn.map(({ orca }) => orca?.origin)).toEqual([
+        undefined,
+        undefined,
+        origin,
+        undefined
+      ])
+      expect(drawn.map(({ notEditable }) => notEditable === true)).toEqual([
+        false,
+        false,
+        true,
+        true
+      ])
+      expect(queueClearIds(drawn)).toEqual([mine, run])
+    }
+    const { body } = messages.find(({ messageId }) => messageId === orcas)!
+    expect(queuedMessageWithEdit(body, { text: 'edited' })).toEqual({
+      ok: false,
+      reason: 'not-editable'
+    })
+
+    const before = current.dispatch.mock.calls.length
+    expect(await actions.send(orcas)).toBe('done')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.dispatch.mock.calls[before]![0].body).toMatchObject({
+      origin,
+      blocks: hostTestMessage('INTERNAL').blocks
+    })
+  }
+)
+
+it('redraws a held run when the limit’s mark comes or goes under an unchanged queue', () => {
+  const queue = (limit: { limitHeld?: true }): AgentSessionQueuedMessage[] =>
+    ['mine', 'run', 'too'].map((messageId, position) => ({
+      messageId,
+      position,
+      state: 'waiting',
+      queuePaused: true,
+      ...limit,
+      ...(position === 0 ? { batchRevision: 'same' } : {}),
+      body: {
+        ...hostTestMessage(messageId),
+        ...(position === 1 ? { origin: 'automation-run' as const } : {})
+      }
+    }))
+  const source = createQueueBatchCardSource()
+  const shown = (messages: AgentSessionQueuedMessage[]) =>
+    projectQueuedMessageCards(source(messages), [], {}).map(({ messageId }) => messageId)
+  expect(shown(queue({}))).toEqual(['mine', 'too'])
+  expect(shown(queue({ limitHeld: true }))).toEqual(['mine', 'run', 'too'])
+  expect(shown(queue({}))).toEqual(['mine', 'too'])
 })
 
 it('keeps Orca messages a Clear holds out of the cards, also at a limit', async () => {

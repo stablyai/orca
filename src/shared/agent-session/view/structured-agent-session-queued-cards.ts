@@ -3,8 +3,11 @@
 import { acpSteerCommandText } from '../requests/acp-command-text'
 import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
-import { readAutomationRunMessage } from '../../automations/automation-run-message'
-import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
+import {
+  queuedMessageEditableText,
+  queuedMessageStandIn,
+  type OrcaQueuedMessage
+} from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -69,6 +72,8 @@ export type QueuedMessageCard = Pick<
   from?: AgentMessageSource
   /** An automation's run, never the viewer's own message. */
   automationRun?: true
+  /** Orca's own message: clients name it and offer Send only. */
+  orca?: OrcaQueuedMessage
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
@@ -180,22 +185,18 @@ export function projectQueuedMessageCards(
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
-    // A queued automation run reads as its automation, never as the owner's prompt.
-    const run =
-      message.body.origin === 'automation-run'
-        ? readAutomationRunMessage(message.body.automationRun)
-        : undefined
+    const standIn = queuedMessageStandIn(message.body)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
       position: message.position,
       ...content,
+      ...standIn,
       // Waiting agent mail may go straight to the transcript without rendering a queue card.
       get displayText() {
-        return (
-          run?.automation.name ??
-          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? content.text) : undefined)
-        )
+        return from && standIn.text === undefined
+          ? (agentMessageDisplayText(message.body.blocks, from) ?? undefined)
+          : undefined
       },
       state: message.state,
       hold,
@@ -218,7 +219,6 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })

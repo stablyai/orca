@@ -3,6 +3,7 @@ import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { nativeChatNoticeCopy } from '../../transcript/notices/native-chat-notice-copy'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -20,11 +21,14 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { ORCA_SENDER } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 // The shared projection decides each card's hold; this layer words it for the phone.
 
 export type MobileQueuedMessageCard = QueuedMessageCard & {
   /** The text, or for a card of images alone, the image's name or their count. */
   line: string
+  /** Orca or an automation, above the line; with no words to show, the line itself names it. */
+  sender?: string
   needsAttention: boolean
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
@@ -85,6 +89,26 @@ function queuedMessageCardCaption(
   }
 }
 
+function queuedMessageCardWords(
+  card: QueuedMessageCard,
+  t: Translate
+): Pick<MobileQueuedMessageCard, 'line' | 'sender'> {
+  const sender = card.orca
+    ? ORCA_SENDER
+    : card.automationRun && t('session.queuedMessageCardRow.automation', 'Automation')
+  const words =
+    card.orca?.origin === 'bot-created'
+      ? nativeChatNoticeCopy(t).botCreated
+      : queuedMessageCardLine({
+          ...card,
+          displayText: stripSentImagePromptMarkers(
+            card.displayText ?? card.text,
+            card.images?.length ?? 0
+          )
+        })
+  return sender ? { line: words || sender, ...(words ? { sender } : {}) } : { line: words }
+}
+
 export function mobileQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
   submissions: readonly AgentJournalSubmission[],
@@ -102,13 +126,7 @@ export function mobileQueuedMessageCards(
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
     ...card,
-    line: queuedMessageCardLine({
-      ...card,
-      displayText: stripSentImagePromptMarkers(
-        card.displayText ?? card.text,
-        card.images?.length ?? 0
-      )
-    }),
+    ...queuedMessageCardWords(card, t),
     needsAttention: queuedMessageCardNeedsAttention(card),
     caption: queuedMessageCardCaption(
       card,

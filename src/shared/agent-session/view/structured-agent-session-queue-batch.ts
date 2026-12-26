@@ -53,9 +53,16 @@ export function markLimitHeld(list: AgentSessionQueuedMessage[]): AgentSessionQu
   return marked
 }
 
+/** Clear all takes only the person's cards and automation runs, never another agent's or Orca's. */
+export const queueClearIds = (cards: readonly QueuedMessageCard[]): string[] =>
+  cards.flatMap((card) =>
+    card.hold === 'sending' || card.from || card.orca ? [] : [card.messageId]
+  )
+
 /** A blocker update has the same card revision and does not invalidate card projections; a limit
  *  that starts or ends does, as it changes which messages show. */
 export function createQueueBatchCardSource() {
+  let latest: readonly AgentSessionQueuedMessage[] | null = null
   let source: readonly AgentSessionQueuedMessage[] | null = null
   return (cards: readonly AgentSessionQueuedMessage[] | null) => {
     const revision = cards?.[0]?.batchRevision
@@ -63,10 +70,13 @@ export function createQueueBatchCardSource() {
       revision &&
       source?.[0]?.batchRevision === revision &&
       source.length === cards?.length &&
-      source.every((card, index) => card.limitHeld === cards[index]?.limitHeld)
+      (cards === latest ||
+        source.every((card, index) => card.limitHeld === cards[index]?.limitHeld))
     ) {
+      latest = cards
       return source
     }
+    latest = cards
     source = revision ? cards : null
     return cards
   }

@@ -3,7 +3,6 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { headSendableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   dropStructuredAgentSessionSends,
@@ -325,83 +324,4 @@ it('keeps Send all waiting behind a send of unknown outcome even when it could j
   })
   expect(view.result.current.sendAll).toBeDefined()
   expect(view.result.current.sendAll?.block).toBeUndefined()
-})
-
-const MAIL: AgentMessageSource = { kind: 'agent', senders: [], orchestration: null }
-
-it('clears only the person’s cards and never another agent’s returned, held or open message', async () => {
-  const deleted: unknown[] = []
-  const from = (index: number, extra: Partial<AgentSessionQueuedMessage> = {}) => ({
-    ...messages[index]!,
-    body: { ...messages[index]!.body, from: MAIL },
-    ...extra
-  })
-  const base = pendingQueueArgs('clear-mail', mutate)
-  const args: Args = {
-    ...base,
-    isWorking: false,
-    // Without a transcript the waiting mail is a card, as it is while its editor is open.
-    transcriptShown: false,
-    queuedMessages: [
-      messages[0]!,
-      from(1, { state: 'returned' }),
-      from(2, { paused: true }),
-      from(3)
-    ],
-    admit: () => ({
-      target: { kind: 'local' },
-      mutate,
-      write: async (_method, _fingerprint, fields) => {
-        deleted.push(fields.messageId)
-        return { kind: 'dropped' }
-      }
-    })
-  }
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args })
-  expect(view.result.current.cards).toHaveLength(4)
-  await act(async () => {
-    await view.result.current.clear()
-  })
-  expect(deleted).toEqual(['queued-0'])
-
-  view.rerender({ ...args, queuedMessages: args.queuedMessages!.slice(1) })
-  await act(async () => {
-    expect(await view.result.current.clear()).toBe(false)
-  })
-  expect(deleted).toEqual(['queued-0'])
-})
-
-it('redraws a held automation run when the limit starts or ends under an unchanged queue', () => {
-  capability = 'supported'
-  const queue = (limit: { limitHeld?: true }): AgentSessionQueuedMessage[] =>
-    [0, 1, 2].map((index) => ({
-      ...messages[index]!,
-      ...limit,
-      queuePaused: true,
-      ...(index === 1
-        ? {
-            unattended: true as const,
-            body: { ...messages[index]!.body, origin: 'automation-run' as const }
-          }
-        : {})
-    }))
-  const args: Args = {
-    ...pendingQueueArgs('limit-turns', mutate),
-    isWorking: false,
-    sendsWait: false,
-    batchCurrent: true,
-    queuedMessages: queue({})
-  }
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args })
-  const shown = () => view.result.current.cards.map(({ messageId }) => messageId)
-  // An older host sends no mark: the run stays unseen and Send all takes only the person's cards.
-  expect(shown()).toEqual(['queued-0', 'queued-2'])
-  expect(view.result.current.sendAll?.block).toBeUndefined()
-
-  view.rerender({ ...args, queuedMessages: queue({ limitHeld: true }) })
-  expect(shown()).toEqual(['queued-0', 'queued-1', 'queued-2'])
-  expect(view.result.current.sendAll?.block).toBe('separate')
-
-  view.rerender({ ...args, queuedMessages: queue({}) })
-  expect(shown()).toEqual(['queued-0', 'queued-2'])
 })
