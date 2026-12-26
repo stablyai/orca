@@ -63,7 +63,7 @@ export function createStructuredChatProviderNamer(
   // Spares a chat already named by its agent the reads on every later turn.
   const firstMessageNames = new Map<string, { context: string | null; name: string | null }>()
 
-  // A generated name can equal the first message, so the text alone can't tell a finished run from a failed one.
+  // Names made on the chat's model. The text alone can't tell one from a stand-in, and it stays once the switch is off.
   const generatedNames = new Map<string, { context: string | null; name: string | undefined }>()
 
   const isGeneratedName = (record: AgentSessionRecord): boolean => {
@@ -91,7 +91,6 @@ export function createStructuredChatProviderNamer(
   ): boolean =>
     record.conversationName !== undefined &&
     !isNaming(record.sessionId) &&
-    !isGeneratedName(record) &&
     runsOnChatModel(settings, record)
 
   const isFirstMessageName = async (sessionId: string, name: string): Promise<boolean> =>
@@ -127,7 +126,7 @@ export function createStructuredChatProviderNamer(
         return false
       }
       const settings = deps.getSettings()
-      if (isDisallowed(settings, record, normalized)) {
+      if (isDisallowed(settings, record, normalized) || isGeneratedName(record)) {
         return false
       }
       const context = contextId(record)
@@ -151,7 +150,7 @@ export function createStructuredChatProviderNamer(
         ) {
           return (await applyName(store, record, normalized, conversationName)) !== null
         }
-        if (record.conversationName === undefined) {
+        if (conversationName === undefined || runsOnChatModel(settings, record)) {
           rememberBounded(
             deferredTitles,
             sessionId,
@@ -177,6 +176,7 @@ export function createStructuredChatProviderNamer(
           current.conversationName === conversationName &&
           contextId(current) === context &&
           !isDisallowed(settings, current, title) &&
+          !isGeneratedName(current) &&
           (!keepsAutomaticGeneration(settings, current) ||
             chatModelNamingIsOver(settings, current)) &&
           !hasExplicitRequest(sessionId)
@@ -191,9 +191,12 @@ export function createStructuredChatProviderNamer(
       ) {
         return
       }
-      // A title refused while naming ran is only on the record. A fork's may be its source's.
+      // A title refused while naming ran is kept here, then on the record. A fork's may be its source's.
+      const ownTitle = await deps.readOwnTitle?.(sessionId)
+      const deferred = deferredTitles.get(sessionId)
       const title =
-        normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId)) ??
+        normalizeAgentSessionConversationName(ownTitle) ??
+        (deferred?.context === context ? deferred.name : null) ??
         (record.forkedFrom ? null : persistedProviderTitle(record))
       if (title === null || title === conversationName) {
         return

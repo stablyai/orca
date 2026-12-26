@@ -84,7 +84,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
-        await setName(store, request.record, name)
+        const named = await setName(store, request.record, name)
+        if (named && onChatModel) {
+          providerNamer.keepGeneratedName(named)
+        }
       } else if (onChatModel) {
         endedUnnamed.add(sessionId)
       }
@@ -171,9 +174,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (named) {
       forget(record.sessionId)
       providerNamer.clearAutomaticFallback(record.sessionId)
-      providerNamer.keepGeneratedName(named)
       refresh(named.location.workspaceId, named.sessionId)
     }
+    return named
   }
   const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
     const current = store.getRecord(record.sessionId)
