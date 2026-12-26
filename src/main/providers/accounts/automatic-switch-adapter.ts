@@ -204,6 +204,8 @@ export type AutomaticAccountSwitchResult =
     })
   | {
       reasons: readonly AutomaticAccountSwitchSkip[]
+      /** Resolves false if the host stopped before the batch drained. */
+      afterMoves?: Promise<boolean>
       cooldownRoom?: AutomaticAccountSwitchCooldownRoom
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]

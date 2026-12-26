@@ -1,5 +1,4 @@
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
-import { watchSelectionReceipts } from './manual-switch-offer'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
@@ -182,81 +181,6 @@ it('lists again when the selected home no longer overrides the login', async () 
     writeFileSync(join(home, '.env'), '')
     expect(await list(pick.manualSwitchId!)).toMatchObject({ action: 'offer', count: 1 })
   } finally {
-    rmSync(home, { recursive: true, force: true })
-  }
-})
-
-it('does not start a row under a queued pick and retries a raced commit after the batch', async () => {
-  const { home, queue, runtime, store, select, list, answer } = await fixture(false, 'b')
-  const checking = Promise.withResolvers<void>()
-  const inspected = Promise.withResolvers<void>()
-  const done = Promise.withResolvers<void>()
-  const events: string[] = []
-  try {
-    watchSelectionReceipts(runtime, store, async (_, batch, counted) => {
-      if (counted) {
-        batch.release = done.resolve
-      }
-      batch.rows.set(id, async () => {
-        if (counted) {
-          checking.resolve()
-          await inspected.promise
-        }
-        return { key: id, live: true, run: async () => events.push('move') }
-      })
-    })
-    const offer = await list((await select('b')).manualSwitchId!)
-    assert(offer.action === 'offer')
-    const pick = queue.automaticSwitchIfIdle(async (current) => {
-      await checking.promise
-      inspected.resolve()
-      const allowed = current()
-      events.push(allowed ? 'commit' : 'blocked')
-      await done.promise
-      if (!allowed) {
-        throw new Error('superseded')
-      }
-      return true
-    })
-    await answer(offer.offerId)
-    expect(await pick).toBe(true)
-    expect(events).toEqual(['blocked', 'commit'])
-  } finally {
-    inspected.resolve()
-    done.resolve()
-    rmSync(home, { recursive: true, force: true })
-  }
-})
-
-it('keeps a cancelled move protected while its limit handoff can still read the account', async () => {
-  const { home, queue, runtime, store, select, list, answer } = await fixture(false, 'b')
-  const entered = Promise.withResolvers<boolean>()
-  const finish = Promise.withResolvers<void>()
-  const events: string[] = []
-  try {
-    watchSelectionReceipts(runtime, store, async (pick, batch) => {
-      batch.rows.set(id, async () => ({
-        key: id,
-        live: false,
-        run: async () => {
-          entered.resolve(pick.adapter?.idle() === true)
-          await finish.promise
-          events.push('settled')
-        }
-      }))
-    })
-    const offer = await list((await select('b')).manualSwitchId!)
-    assert(offer.action === 'offer')
-    await answer(offer.offerId)
-    expect(await entered.promise).toBe(true)
-    await select(null)
-    const pick = queue.automaticSwitchIfIdle(async () => events.push('automatic'))
-    expect(queue.idle()).toBe(true)
-    finish.resolve()
-    await pick
-    expect(events).toEqual(['settled', 'automatic'])
-  } finally {
-    finish.resolve()
     rmSync(home, { recursive: true, force: true })
   }
 })

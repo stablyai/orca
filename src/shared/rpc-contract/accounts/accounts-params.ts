@@ -241,7 +241,11 @@ const wholeSelection = () =>
     accountId: z.string().min(1).nullable()
   })
 export const UsageLimitedAgentsParams = lazyZodSchema(() =>
-  z.union([LimitedSelection, wholeSelection().extend({ manualSwitchId: z.uuid() })])
+  z.union([
+    LimitedSelection,
+    wholeSelection().extend({ manualSwitchId: z.uuid() }),
+    wholeSelection().extend({ statusId: z.uuid() })
+  ])
 )
 export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
   z.union([

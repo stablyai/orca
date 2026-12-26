@@ -100,6 +100,13 @@ export async function desktopSelection<T extends SelectionReply>(
   return manualSwitchId ? { ...result, manualSwitchId } : result
 }
 
+export class AccountMovesPending extends Error {
+  constructor(readonly drained: Promise<boolean>) {
+    super('Account moves in progress')
+    this.name = 'AccountMovesPending'
+  }
+}
+
 const KEY = 'accounts'
 
 /** Serializes one provider's account changes and keeps a person's apart from the automatic switch's. */
@@ -118,12 +125,33 @@ export class HostAccountMutationQueue {
 
   readonly idle = (): boolean => !this.queue.has(KEY)
 
-  readonly batches = new Set<Promise<void>>()
+  private activeBatches = 0
+  private drain?: PromiseWithResolvers<boolean>
 
-  runMoves(run: () => Promise<void>) {
-    const batch = Promise.resolve().then(run)
-    this.batches.add(batch)
-    return batch.finally(() => this.batches.delete(batch))
+  get movesFinished() {
+    return this.drain?.promise
+  }
+
+  async runMoves(run: () => Promise<void>, running = () => true) {
+    this.activeBatches++
+    const drain = (this.drain ??= Promise.withResolvers<boolean>())
+    try {
+      await run()
+    } finally {
+      if (--this.activeBatches === 0) {
+        this.drain = undefined
+        drain.resolve(running())
+      }
+    }
+  }
+
+  async waitForIdle(deadline: number) {
+    for (let tail = this.queue.get(KEY); tail; tail = this.queue.get(KEY)) {
+      if (!(await awaitWithinDeadline(tail, deadline, Date.now)).ok) {
+        return false
+      }
+    }
+    return true
   }
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
@@ -187,26 +215,25 @@ export class HostAccountMutationQueue {
 
   /** The automatic switch's select: skipped while a change is queued, and it leaves earlier stops
    *  in place so one already open on the destination still chains on. */
-  async automaticSwitchIfIdle<T>(
-    select: (stillIdle: () => boolean) => Promise<T>,
-    deadline = Date.now() + 30_000
+  automaticSwitchIfIdle<T>(
+    select: (stillIdle: () => boolean) => Promise<T>
   ): Promise<T | undefined> {
-    while (this.batches.size) {
-      if (!(await awaitWithinDeadline(Promise.allSettled(this.batches), deadline, Date.now)).ok) {
-        return
-      }
+    if (this.drain) {
+      return Promise.reject(new AccountMovesPending(this.drain.promise))
     }
     if (!this.idle()) {
-      return
+      return Promise.resolve(undefined)
     }
-    let blocked = false
     const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
+      let blocked: Promise<boolean> | undefined
       try {
         return await select(() => {
-          blocked = this.batches.size > 0
+          blocked = this.movesFinished
           return !blocked && this.queue.get(KEY) === tail
         })
+      } catch (error) {
+        throw blocked ? new AccountMovesPending(blocked) : error
       } finally {
         const after = hostSelectionId(this.provider, this.store.getSettings())
         if (after !== before) {
@@ -216,15 +243,7 @@ export class HostAccountMutationQueue {
       }
     })
     const tail = this.queue.get(KEY)
-    try {
-      return await selected
-    } catch (error) {
-      if (!blocked || Date.now() >= deadline) {
-        throw error
-      }
-      await tail
-      return this.automaticSwitchIfIdle(select, deadline)
-    }
+    return selected
   }
 
   /** Persists each host account change so a later unexpected switch can be traced to its cause. */

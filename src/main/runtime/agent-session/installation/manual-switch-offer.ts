@@ -1,3 +1,4 @@
+import { beginProgress, progress, moveFailure } from './manual-switch-progress'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
@@ -11,8 +12,12 @@ import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orches
 type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { manualSwitchId: string }
   | { offerId: string }
+  | { statusId: string }
 )
-type Answer = Awaited<ReturnType<typeof inspect>> | { action: 'admitted' }
+type Answer =
+  | Awaited<ReturnType<typeof inspect>>
+  | { action: 'admitted' }
+  | ReturnType<typeof progress>
 type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
 const none = { action: 'none' } as const
 type Receipt = {
@@ -74,39 +79,77 @@ export function watchSelectionReceipts(
   })
 }
 
-async function execute(receipt: Receipt, batch: Batch, keys: Map<string, string>) {
+type Tracking = ReturnType<typeof beginProgress>
+async function execute(
+  receipt: Receipt,
+  batch: Batch,
+  keys: Map<string, string>,
+  tracking: Tracking
+) {
   const { pick, slots, queue } = receipt
-  await Promise.allSettled(
+  await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
-      await batch.prepare?.(id)
-      for (const retry of [false, true]) {
-        const release = await slots.acquire(0, pick.signal)
-        try {
-          const row = pick.current() && (await check(true).catch(() => null))
-          if (!retry && (row === null || (row && row.wait))) {
+      try {
+        await batch.prepare?.(id)
+        let idleDeadline: number | undefined
+        let retried = false
+        while (!pick.signal.aborted) {
+          const release = await slots.acquire(0, pick.signal)
+          try {
+            pick.signal.throwIfAborted()
+            const read = await withTimeoutResult(check(true), 30_000)
+            const row = read.ok ? read.value : undefined
+            if (!queue.idle()) {
+              release()
+              idleDeadline ??= Date.now() + 30_000
+              if (!(await queue.waitForIdle(idleDeadline))) {
+                return tracking.checked('account-busy')
+              }
+              continue
+            }
+            if (!pick.current()) {
+              break
+            }
+            if (!retried && (!read.ok || row?.wait)) {
+              retried = true
+              release()
+              if (row?.wait && !(await withTimeoutResult(row.wait(), 155_000)).ok) {
+                return tracking.checked('busy')
+              }
+              continue
+            }
+            if (!read.ok) {
+              return tracking.checked('read-failed')
+            }
+            if (!row || row.key !== keys.get(id)) {
+              break
+            }
+            if (!row.run) {
+              return tracking.checked('busy')
+            }
+            const result = await row.run()
+            tracking.checked(moveFailure(result))
+            return
+          } finally {
             release()
-            await row?.wait?.()
-            continue
           }
-          if (row && row.run && row.key === keys.get(id) && pick.current() && queue.idle()) {
-            console.info('[accounts] Session move result', await row.run())
-          }
-          return
-        } finally {
-          release()
         }
+        tracking.checked('changed')
+      } catch {
+        tracking.checked(pick.signal.aborted ? 'changed' : 'failed')
       }
     })
   )
 }
 
-async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
+async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) {
   const { pick, sessions, queue } = receipt
   const { runtime } = pick
   const batch: Batch = { rows: new Map() }
   try {
-    if (!admitted && queue.batches.size) {
-      await withTimeoutResult(Promise.allSettled(queue.batches), 30_000)
+    const pending = queue.movesFinished
+    if (!admitted && pending) {
+      await withTimeoutResult(pending, 30_000)
     }
     pick.signal.throwIfAborted()
     if (!runtime.parts.orchestration.openedDb) {
@@ -118,14 +161,15 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
     }
     await sessions(pick, batch, previous?.keys)
     if (admitted && previous) {
-      await queue.runMoves(() => execute(receipt, batch, previous.keys))
+      await queue.runMoves(() => execute(receipt, batch, previous.keys, admitted), pick.running)
       return none
     }
     const keys = new Map<string, string>()
     let liveCount = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
-      const row = await check()
+      const read = await withTimeoutResult(check(), 30_000)
+      const row = read.ok && read.value
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
         liveCount += Number(row.live)
@@ -153,6 +197,9 @@ export async function manualSwitch(
   owner: string | undefined,
   params: Request
 ): Promise<Answer> {
+  if ('statusId' in params) {
+    return progress(runtime, owner, params, params.statusId)
+  }
   const receipt = selections.get(runtime)?.get(params.provider)
   if (
     !owner ||
@@ -183,9 +230,13 @@ export async function manualSwitch(
   }
   clearTimeout(receipt.timer)
   receipt.expires = 0
+  const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size)
   void Promise.resolve()
-    .then(() => inspect(receipt, offer, true))
+    .then(() => inspect(receipt, offer, tracking))
     .catch((error) => console.warn('[accounts] Session move failed', error))
-    .finally(receipt.remove)
+    .finally(() => {
+      tracking.finish()
+      receipt.remove()
+    })
   return { action: 'admitted' }
 }

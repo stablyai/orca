@@ -19,12 +19,7 @@ import {
   UNSENT_INPUT,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
-import {
-  buildTerminalSwitchCut,
-  isTerminalAccountSpent,
-  type TerminalLimitSwitchOutcome,
-  type TerminalUsageLimitDeps
-} from './terminal-usage-limit-detect'
+import * as limits from './terminal-usage-limit-detect'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export type PendingTerminalOnward = {
@@ -144,7 +139,7 @@ export function maybeRememberTerminalOnward(
   pty: { ptyId: string; incarnationId?: string | null },
   source: string | null,
   cut: AutomaticAccountSwitchCut['cut'],
-  outcome: TerminalLimitSwitchOutcome,
+  outcome: limits.TerminalLimitSwitchOutcome,
   latestStamp: number | undefined,
   startStamp: number,
   originalId: string
@@ -223,17 +218,20 @@ export async function moveLimitedTerminalPane(args: {
   limit: AutomaticSwitchTerminalLimit
   worker?: PaneRestartWorker
   mover: AutomaticPaneMover
-  deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
+  deps: Pick<limits.TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-}): Promise<TerminalLimitSwitchOutcome> {
+}): Promise<limits.TerminalLimitSwitchOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
   const now = deps.now()
   const cooldowns = deps.readCooldowns(adapter.provider, now)
-  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
+  if (
+    target === account ||
+    limits.isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)
+  ) {
     return { outcome: 'unmoved' }
   }
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
@@ -284,14 +282,14 @@ export async function runTerminalSwitch(args: {
   onward: TerminalSwitchOnward | undefined
   onwardAccount: string | undefined
   sourceProof?: AutomaticAccountSwitchSourceProof
-  hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
+  hostLaunchHome: limits.TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
   const home = await args.hostLaunchHome(args.adapter.provider)
   if (!home || !args.isCurrent()) {
     return undefined
   }
-  const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
+  const base = limits.buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
   const cut = withTerminalOnwardCut(
     args.sourceProof ? { ...base, sourceProof: args.sourceProof } : base,
     args.onward?.originalCut ?? base.cut,
@@ -307,5 +305,7 @@ export async function runTerminalSwitch(args: {
       commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
     })
   )
-  return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
+  return answer && 'deferred' in answer && !answer.afterMoves && !answer.reasons.length
+    ? undefined
+    : answer
 }
