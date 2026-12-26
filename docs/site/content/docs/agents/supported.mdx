@@ -94,7 +94,7 @@ A write already sent to the guest can finish after you disable hooks. Files alon
 
 1. Disable Polytoken hooks, save your work and quit Orca. Let the affected distro stop normally. Don't force it to stop while other work is running.
 2. In PowerShell, run `wsl.exe --list --verbose`. Wait until that distro shows **Stopped**. The previous guest process can no longer publish files.
-3. With Orca still closed, reopen the distro in a standalone terminal. In the affected profile's `hooks.json`, note the script path and remove only the `orca-managed-polytoken-*` entries. Delete the corresponding `~/.orca/agent-hooks/polytoken-<profile-id>-hook.sh` if present. Leave other profiles and third-party hooks intact.
+3. With Orca still closed, reopen the distro in a standalone terminal. In the affected profile's `hooks.json`, remove only entries whose handler calls `~/.orca/agent-hooks/polytoken-<profile-id>-hook.sh` (or the older `polytoken-hook.sh`). Delete that profile's `polytoken-<profile-id>-hook.sh` and merge template `polytoken-<profile-id>-hooks.json` in `~/.orca/agent-hooks/` if present. Leave other profiles and custom hooks intact.
 
 If you already have hooks:
 
