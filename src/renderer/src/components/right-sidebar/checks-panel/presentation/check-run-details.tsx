@@ -3,7 +3,10 @@ import { LoaderCircle, PanelRight, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type {
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '../../../../../../shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
@@ -17,7 +20,7 @@ import { appStoreActions } from '@/store/actions'
 import { CheckRunAnnotationsSection } from './check-run-annotations-section'
 import { CheckRunJobsSection } from './check-run-jobs-section'
 import { CheckRunMetadata } from './check-run-metadata'
-import { CheckRunOutputSection } from './check-run-output-section'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 
 function ViewFullCheckDetailsButton({
   onClick,
@@ -171,6 +174,32 @@ export function CheckRunDetails({
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+function CheckRunOutputSection({
+  details: { title, summary, text }
+}: {
+  details: Pick<PRCheckRunDetails, 'title' | 'summary' | 'text'>
+}): React.JSX.Element {
+  return (
+    <div className="min-w-0">
+      {title && <div className="mb-1 text-xs font-medium text-foreground">{title}</div>}
+      {summary && (
+        <CommentMarkdown
+          content={summary}
+          variant="document"
+          className="min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+        />
+      )}
+      {text && (
+        <CommentMarkdown
+          content={text}
+          variant="document"
+          className="mt-2 min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+        />
       )}
     </div>
   )
