@@ -39,17 +39,20 @@ async function createTextFile(filePath: string, bytes: Buffer, mode?: number): P
   return true
 }
 
-async function writeSomeAt(
+async function writeRange(
   handle: FileHandle,
   bytes: Buffer,
   from: number,
   to: number
-): Promise<number> {
-  const { bytesWritten } = await handle.write(bytes, from, to - from, from)
-  if (bytesWritten === 0) {
-    throw new Error('Text file write made no progress')
+): Promise<void> {
+  let position = from
+  while (position < to) {
+    const { bytesWritten } = await handle.write(bytes, position, to - position, position)
+    if (bytesWritten === 0) {
+      throw new Error('Text file write made no progress')
+    }
+    position += bytesWritten
   }
-  return bytesWritten
 }
 
 // What a mount answers when it takes only whole-file writes; Windows reports an unsupported call as EISDIR.
@@ -74,8 +77,8 @@ async function flush(handle: FileHandle): Promise<void> {
   }
 }
 
-// A full disk can still report a little free space.
-const FREE_SPACE_MARGIN_BYTES = 16 * 1024 * 1024
+// A full APFS disk can still report almost 40 MB free.
+const FREE_SPACE_MARGIN_BYTES = 128 * 1024 * 1024
 
 /** A disk that copies on write can take overwritten text and refuse it only at the flush. */
 async function isNearlyFull(filePath: string, byteLength: number): Promise<boolean> {
@@ -99,19 +102,13 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
   try {
     const { size } = await handle.stat()
     let oldText: Buffer = Buffer.alloc(0)
-    let added = 0
-    let replaced = 0
     let shortened = false
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
       // The part most likely to hit a full disk goes before the old text is touched.
-      while (oldText.length + added < bytes.length) {
-        added += await writeSomeAt(handle, bytes, oldText.length + added, bytes.length)
-      }
+      await writeRange(handle, bytes, oldText.length, bytes.length)
       const flushesFirst = size > bytes.length && (await isNearlyFull(filePath, bytes.length))
-      while (replaced < oldText.length) {
-        replaced += await writeSomeAt(handle, bytes, replaced, oldText.length)
-      }
+      await writeRange(handle, bytes, 0, oldText.length)
       if (size > bytes.length) {
         // Any wait here lets file watchers read the new text with the old end.
         if (flushesFirst) {
@@ -128,7 +125,7 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       if (shortened) {
         throw error
       }
-      const intact = await restoreOldText(handle, oldText.subarray(0, replaced), added, size)
+      const intact = await restoreOldText(handle, oldText, size, bytes.length)
       if (intact && NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
         return false
       }
@@ -144,19 +141,21 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
 /** False when the disk refuses the old text, so nothing may empty the file. */
 async function restoreOldText(
   handle: FileHandle,
-  replacedText: Buffer,
-  added: number,
-  size: number
+  oldText: Buffer,
+  size: number,
+  newSize: number
 ): Promise<boolean> {
+  // APFS can refuse a write and still change the text, so only reading it tells.
+  const hasOldText = async (): Promise<boolean> =>
+    (await readFileHandleBytes(handle, 0, oldText.length)).equals(oldText)
   try {
-    let restored = 0
-    while (restored < replacedText.length) {
-      restored += await writeSomeAt(handle, replacedText, restored, replacedText.length)
+    if (!(await hasOldText())) {
+      await writeRange(handle, oldText, 0, oldText.length).catch(() => {})
     }
-    if (added > 0) {
+    if (newSize > size && (await handle.stat()).size > size) {
       await handle.truncate(size)
     }
-    return true
+    return await hasOldText()
   } catch {
     return false
   }
