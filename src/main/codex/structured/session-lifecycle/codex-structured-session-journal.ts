@@ -8,6 +8,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type {
   CodexAcquisitionAttempt,
+  CodexSession,
   CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import {
@@ -18,6 +19,7 @@ import {
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
+  session: () => CodexSession | undefined
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -35,6 +37,12 @@ export function createCodexSessionJournalTranslator(input: {
     ? createCodexJournalTranslator({
         sink,
         account,
+        model: () => {
+          const session = input.session()
+          return session && session.connection === input.connection()
+            ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
+            : undefined
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,

@@ -79,7 +79,7 @@ export class StructuredCommandDetailSlots {
           child,
           !resolution.ambiguous && !resolution.existing && resolution.highestGeneration === null
         )
-        // §P: only an unseen occurrence learns retirement; a seen one is resolving its own record.
+        // Only an unseen occurrence learns retirement; a seen one is resolving its own record.
         if (
           occurrence &&
           !occurrence.seen &&

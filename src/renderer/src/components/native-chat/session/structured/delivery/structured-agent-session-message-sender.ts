@@ -8,11 +8,11 @@ import {
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { dispatchStructuredAgentSessionSend } from './structured-agent-session-send-dispatch'
-import { resetStructuredAgentSessionReadOwnersForTests } from '../read/structured-agent-session-read-owner-registry'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import {
   forgetStructuredAgentSessionFence,
   resetStructuredAgentSessionFencesForTests
-} from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import {
   applyStructuredAgentSessionSendDelivery,
   prepareStructuredAgentSessionSendSlot,
@@ -29,7 +29,7 @@ import {
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   claimStructuredAgentSessionSendChain,
   clearStructuredAgentSessionSendChain,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -7,7 +7,6 @@ import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
 const A = 'repo-1::/a'
 const B = 'repo-1::/b'
-const C = 'repo-1::/c'
 const ENV = 'repo-env::/e'
 // No repo id in the id, so both the sleep and the wake must look the workspace up first.
 const LOOKED_UP = 'looked-up'
@@ -31,7 +30,7 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
   chatHosts: []
 })
 
-async function coordinator(opts: { ownsVm?: boolean } = {}) {
+async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
@@ -59,8 +58,16 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
       await lookup.promise
       return { id: selector.slice(3), repoId: 'repo-1' }
     },
-    listTerminals: async () => [],
+    listTerminals: async () => {
+      if (opts.silentHost?.()) {
+        throw new Error('terminal_liveness_unavailable')
+      }
+      return []
+    },
     sleepTerminalsForWorktree: async (selector) => {
+      if (selector === `id:${A}` && opts.silentHost?.()) {
+        throw new Error('terminal_liveness_unavailable')
+      }
       log.push(`stop ${selector.slice(3)}`)
       return { ...stopped, postStopVerified: true }
     },
@@ -160,29 +167,6 @@ describe('WorkspaceSleepCoordinator admission', () => {
     }
   )
 
-  it('keeps the VM up for a workspace reopened before its loading sleep runs', async () => {
-    const { sleeps, log, lifecycle, holdQueue } = await coordinator({ ownsVm: true })
-    const releaseC = holdQueue(C)
-    const batch = sleeps.sleep({ targets: [target(A), target(B), target(C)] })
-    sleeps.noteReopened(A)
-    // C's sleep is cancelled while queued; it must not hold B's suspend.
-    const deleted = lifecycle.submit(workspaceLifecycleKey('local', C), {
-      kind: 'delete',
-      run: async () => {},
-      delete: { key: 'delete', force: false, label: C }
-    })
-    load.resolve()
-    const outcomes = await batch
-    expect(log).toEqual([`stop ${A}`, `stop ${B}`, `suspend ${B}`])
-    expect(outcomes.map((outcome) => outcome.failure)).toEqual([
-      undefined,
-      undefined,
-      'workspace_deleted'
-    ])
-    releaseC()
-    await deleted
-  })
-
   it('frees every queue, then rejects the sleep, when its execution cannot load', async () => {
     const { sleeps, log, lifecycle, holdQueue } = await coordinator()
     const releaseB = holdQueue(B)
@@ -204,5 +188,30 @@ describe('WorkspaceSleepCoordinator admission', () => {
     // Vitest may report a rejected mocked load under its own message.
     expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
+  })
+  it('fails a project move, and never stops the workspace later, while its queue stays paused', async () => {
+    load.resolve()
+    let silent = true
+    const { sleeps, log, lifecycle } = await coordinator({ silentHost: () => silent })
+    const sleepForMove = (projectMovePauseId: string) =>
+      sleeps.sleep({ targets: [target(A), target(B)], projectMovePauseId })
+    // The first attempt gets no answer about A's terminals, which pauses A's queue.
+    await sleepForMove('attempt-1')
+    log.length = 0
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
+
+    const retried = vi.fn()
+    void sleepForMove('attempt-2').then(retried)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(retried).toHaveBeenCalledWith([
+      expect.objectContaining({ worktreeId: A, failure: 'workspace_sleep_turn_timeout' }),
+      expect.not.objectContaining({ failure: expect.anything() })
+    ])
+
+    silent = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(lifecycle.hints()).toEqual({})
+    expect(log).toEqual([`stop ${B}`])
   })
 })

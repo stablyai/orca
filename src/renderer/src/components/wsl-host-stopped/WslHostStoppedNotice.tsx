@@ -9,7 +9,7 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 
 /**
  * "<distro> is stopped" with Start, where a surface would otherwise show a read error. Only the click
- * boots (E9). `connecting` swaps in "Connecting to <distro>…" while it boots, so the stale error never shows.
+ * boots. `connecting` swaps in "Connecting to <distro>…" while it boots, so the stale error never shows.
  */
 export function WslHostStoppedNotice({
   environmentId,
