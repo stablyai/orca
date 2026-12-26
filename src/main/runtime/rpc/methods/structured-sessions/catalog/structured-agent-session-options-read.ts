@@ -6,7 +6,7 @@ import {
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
 import { defineMethod } from '../../../core'
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
@@ -82,6 +82,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.continuationContext',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ContinuationContextParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).continuationContext(params)
@@ -90,6 +91,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.handoffStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HandoffStatusParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).handoffStatus(params.sessionId)
@@ -98,6 +100,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.commands',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CommandsParams,
     handler: async ({ sessionId, pickedAgent }, ctx) => {
       // A pick this client can't run gets no list; a refusal would only be retried.
@@ -107,7 +110,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const reply =
         pickedAgent === undefined
-          ? await host.readCommands(sessionId, clientRequestsCommands(ctx))
+          ? await host.reads.readCommands(sessionId, clientRequestsCommands(ctx))
           : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
       return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
     }
@@ -116,11 +119,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.options',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async (params, ctx) => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const options = await host.readOptions(params.sessionId, { readsWithoutModel })
+      const options = await host.mutations.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
       const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
       if (result.current.model === undefined && !readsWithoutModel) {
@@ -140,6 +144,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.modelCatalog',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async ({ worktree, ...params }, ctx) => {
@@ -210,7 +215,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
         const result = host
-          ? await host.readModelCatalog(request)
+          ? await host.reads.readModelCatalog(request)
           : demands
             ? await catalog.demandAndRead(request)
             : await catalog.read(request)

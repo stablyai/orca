@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encodeAccountCooldownKey as enc } from '../../../shared/agent-accounts/account-cooldown-codec'
-import { agyCooldownUntil } from '../../antigravity/agy-quota-group'
+import { indexAccountUsageObservations as idxObs } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { createCodexAccountRecord } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { createHostAccountRecovery } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { agyCooldownUntil } from '../../antigravity/accounts/agy-quota-group'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
+import { limitProjector } from '../../runtime/terminal/recovery/terminal-limit-eligibility'
 import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchSettings as S } from './automatic-account-switch'
+import { makeReading } from './automatic-switch.test-fixture'
 // Perf contract (PR #71670): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
 const NOW = 1_800_000_000_000
 const track = (cd: Record<string, number>, c = { ownKeys: 0, gets: 0 }) => ({
@@ -57,7 +62,81 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       }
       return [off, cold, warm, agy.c.ownKeys, agy.c.gets, claude.c.ownKeys, claude.c.gets]
     }
-    expect(run(10)).toEqual([[0, 0, 0], [1, 9, 0], [1, 9, 0], 1, 50, 1, 21])
-    expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 1, 201])
+    expect(run(10)).toEqual([[0, 0, 0], [1, 9, 0], [1, 9, 0], 1, 50, 1, 20])
+    expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 1, 200])
+  })
+
+  it('shares one filtered result per usage revision, mark map and clock direction', () => {
+    const run = (n: number) => {
+      const u = NOW + 3_600_000
+      const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
+      let [rev, indexes] = [1, 0]
+      const at = { session: [70, u] as const, updatedAt: NOW }
+      const rows = ids.map((id) => ({ accountId: id, rateLimits: makeReading('codex', id, at) }))
+      const service = {
+        cachedUsageRevision: () => rev,
+        cachedAccountUsage: () => ((indexes += 1), idxObs(null, rows)),
+        cachedAntigravityAccounts: () => [],
+        onStateChange: () => () => {},
+        onUsageChange: () => () => {}
+      }
+      const marks = (bucket: string, names = ids) =>
+        track(Object.fromEntries(names.map((id) => [`v1:m:${id}:${bucket}`, u])))
+      const settings = (codex: Record<string, number>): Partial<S> => ({
+        automaticAccountSwitching: true,
+        codexManagedAccounts: ids.map((id) => createCodexAccountRecord(id, id, id, `/h/${id}`)),
+        activeCodexManagedAccountId: ids[0],
+        accountCooldowns: { codex }
+      })
+      let tracked = marks('x.w.300')
+      let s = settings(tracked.proxy)
+      const [getS, getRl] = [() => s, () => service]
+      const recovery = createHostAccountRecovery(getS, () => ({}), {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the RateLimitService methods used by createHostAccountRecovery.
+        usageRateLimits: () => service as never,
+        onRateLimits: new Set()
+      })
+      const hold = switchTargetHold('codex', getS, getRl)
+      const deps = usageLimitAutoContinueSwitchDeps(getS, getRl)
+      const cost = (read: () => void) => {
+        const before = [indexes, tracked.c.ownKeys]
+        read()
+        return [indexes - before[0], tracked.c.ownKeys - before[1]]
+      }
+      const active = (at: number, count: number) => () =>
+        expect(recovery.activeCooldownKeys('codex', at)).toHaveLength(count)
+      const [expiredIndexes] = cost(active(u, 0))
+      const unchanged = cost(() => {
+        for (const id of ids) {
+          expect(hold(id, undefined, NOW)).toBe(u)
+          expect(recovery.readCooldowns('codex', NOW)).toBeDefined()
+        }
+        active(NOW + 10_000, n)()
+      })
+      const [, resetPasses] = cost(() => {
+        for (const accountId of ids) {
+          const stopped = { provider: 'codex', launchedAccount: { accountId } }
+          expect(deps.earliestSwitchResetAt(stopped, NOW)).toBe(u)
+        }
+      })
+      rev += 1
+      const newRevision = cost(active(NOW, n))
+      tracked = marks('x.w.300', [...ids, 'extra'])
+      s = settings(tracked.proxy)
+      const newMark = cost(active(NOW, n + 1))
+      const clockBack = cost(active(NOW - 1, n + 1))
+      tracked = marks('all')
+      const projector = cost(() => {
+        const project = limitProjector(settings(tracked.proxy), service, NOW)
+        const [idle, stateKey] = [() => true, () => '']
+        const adapter = { label: 'codex', after: () => 0, idle, stateKey }
+        project('codex', { provider: 'codex', ...adapter, switch: async () => undefined })
+      })
+      return [expiredIndexes, resetPasses, unchanged, newRevision, newMark, clockBack, projector]
+    }
+    const once = [1, 1]
+    const expected = [0, 0, once, once, once, once, once]
+    expect(run(10)).toEqual(expected)
+    expect(run(100)).toEqual(expected)
   })
 })

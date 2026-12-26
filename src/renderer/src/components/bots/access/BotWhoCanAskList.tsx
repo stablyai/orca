@@ -8,20 +8,20 @@ import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../../shared/connector-bot-slack-contract'
-import type { BotPeopleFound } from '../../../../../shared/bots/bot-people-found'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { botSharedApproves } from '../../../../../shared/bots/bot-access-grant'
+import type { BotPeopleFound } from '../../../../../shared/bots/access/bot-people-found'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { botSharedApproves } from '../../../../../shared/bots/access/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from '../connectors/bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
 import type {
   BotAccessApprovers,
   BotAccessConnector
-} from '../../../../../shared/bots/bot-access-reach'
-import { AttentionDot } from '../AttentionDot'
+} from '../../../../../shared/bots/access/bot-access-reach'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
-import { accessRequestPerson } from '../../../../../shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
@@ -208,7 +208,12 @@ export function BotWhoCanAskList({
           {t('bots.whoCanAsk.add', 'Add')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align={compact ? 'end' : 'start'} className="w-80">
+      <PopoverContent
+        align={compact ? 'end' : 'start'}
+        collisionPadding={8}
+        wheelScroll
+        className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
+      >
         {pickerOpen ? (
           <BotWhoCanAskPicker
             bot={bot}

@@ -116,18 +116,16 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     setUpApp: (args: SlackSetUpArgs) =>
       call<ConnectorBotSlackViaOrcaResponse>(hostId, 'bots.slack.setUpApp', args),
     setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
-      callRuntimeRpc<BotSlackResult<ConnectorBotSlackViaOrcaResponse>>(
-        botHostTarget(hostId),
-        BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
-        args
-      ).catch((error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
-        ok: false,
-        error:
-          error instanceof RuntimeRpcCallError &&
-          (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
-            ? CONNECT_ACCOUNT_CHANGED
-            : BOT_SLACK_DESKTOP_ERRORS.failed
-      })),
+      callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(
+        (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
+          ok: false,
+          error:
+            error instanceof RuntimeRpcCallError &&
+            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+              ? CONNECT_ACCOUNT_CHANGED
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     /** A one-time code this desktop's own Orca account redeems to create the bot's app. */
     handOff: (args: { botId: string; teamId: string }) =>
       call<ConnectorBotSlackHandOffResponse>(hostId, 'bots.slack.handOff', args),
@@ -182,16 +180,15 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
   return {
     /** A server too old to have Discord reads as needing an update, not a plain failure. */
     state: () =>
-      callRuntimeRpc<BotSlackResult<ConnectorDiscordState>>(
-        botHostTarget(hostId),
-        'bots.discord.state'
-      ).catch((error: unknown): BotSlackResult<ConnectorDiscordState> => ({
-        ok: false,
-        error:
-          error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-            ? CONNECT_UPDATE_HOST
-            : BOT_SLACK_DESKTOP_ERRORS.failed
-      })),
+      callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
+        (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
+          ok: false,
+          error:
+            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+              ? CONNECT_UPDATE_HOST
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     install: () => call<ConnectorDiscordInstallResponse>(hostId, 'bots.discord.install'),
     guilds: () => call<ConnectorDiscordGuildsResponse>(hostId, 'bots.discord.guilds'),
     join: (args: { guildId: string }) =>

@@ -5,7 +5,6 @@ import {
   canReuseCachedScope,
   createRestoreFenceDeadline,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   workspaceScopesOverlap,
@@ -17,10 +16,8 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
-  workspaceScopesOverlap,
   WorkspaceRestoreWaitTimeoutError,
   type WorkspaceScope
 }

@@ -7,7 +7,7 @@ import type { MarkdownTabDiskRuntime } from './markdown-tab-disk-host'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type MobileMarkdownTabsHost = {
-  resolveWorktreeId(worktreeSelector: string, tabId: string): Promise<string>
+  resolveWorktreeId(worktreeSelector: string): Promise<string>
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   disk: MarkdownTabDiskRuntime
 }
@@ -19,7 +19,7 @@ export class MobileMarkdownTabs {
   async read(worktreeSelector: string, tabId: string): Promise<RuntimeMarkdownReadTabResult> {
     const [worktreeId, { readMarkdownTabFromDisk }, { createMarkdownTabDiskHost }] =
       await Promise.all([
-        this.host.resolveWorktreeId(worktreeSelector, tabId),
+        this.resolveWorktreeListing(worktreeSelector, tabId),
         import('./markdown-tab-disk-documents'),
         import('./markdown-tab-disk-host')
       ])
@@ -38,7 +38,7 @@ export class MobileMarkdownTabs {
   ): Promise<RuntimeMarkdownSaveTabResult> {
     const [worktreeId, { saveMarkdownTabToDisk }, { createMarkdownTabDiskHost }] =
       await Promise.all([
-        this.host.resolveWorktreeId(worktreeSelector, tabId),
+        this.resolveWorktreeListing(worktreeSelector, tabId),
         import('./markdown-tab-disk-documents'),
         import('./markdown-tab-disk-host')
       ])
@@ -49,6 +49,12 @@ export class MobileMarkdownTabs {
       baseVersion,
       content
     )
+  }
+
+  private async resolveWorktreeListing(worktreeSelector: string, tabId: string): Promise<string> {
+    const worktreeId = await this.host.resolveWorktreeId(worktreeSelector)
+    this.listedMarkdownTab(worktreeId, tabId)
+    return worktreeId
   }
 
   private listedMarkdownTab(worktreeId: string, tabId: string): ListedMarkdownTab {

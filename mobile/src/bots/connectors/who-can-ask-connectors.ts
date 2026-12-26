@@ -11,10 +11,10 @@ import {
   slackMembersOf,
   type BotMember
 } from '../../../../src/shared/bot-types'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import type { BotPeopleFound } from '../../../../src/shared/bots/bot-people-found'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import type { BotPeopleFound } from '../../../../src/shared/bots/access/bot-people-found'
 import { chatAppConnectors, searchError, type ChatAppReads } from './who-can-ask-chat-apps'
-import type { BotAccessConnector } from '../../../../src/shared/bots/bot-access-reach'
+import type { BotAccessConnector } from '../../../../src/shared/bots/access/bot-access-reach'
 import {
   gitHubLinkedAccounts,
   type ConnectorGitHubState

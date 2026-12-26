@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
 
-export const CELL_ADMISSION_STATES = [
-  'existing-only',
-  'migration-only',
-  'general'
-] as const
+export const CELL_ADMISSION_STATES = ['existing-only', 'migration-only', 'general'] as const
 
 export type CellAdmissionState = (typeof CELL_ADMISSION_STATES)[number]
 
@@ -83,10 +79,9 @@ export async function cellAdmissionState(
   cellId: string
 ): Promise<CellAdmissionState> {
   const row = (
-    await database.query(
-      `SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`,
-      [cellId]
-    )
+    await database.query(`SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`, [
+      cellId
+    ])
   )[0]
   if (!row) throw new Error('cell_admission_missing')
   return admissionState(row)
@@ -224,11 +219,7 @@ export class RelayCellAdmissionSelector {
         for (const cellId of cellIds) {
           // Update stamp atomically with state: named isolates preserve prior stamp, leaving migration-only clears it, unnamed migration-only preserves it.
           const marker =
-            state === 'migration-only'
-              ? rollIsolated.has(cellId)
-                ? 'stamp'
-                : 'keep'
-              : 'clear'
+            state === 'migration-only' ? (rollIsolated.has(cellId) ? 'stamp' : 'keep') : 'clear'
           await transaction.query(
             `UPDATE relay_cell_admission
              SET updated_at = CASE WHEN admission_state <> ? THEN ? ELSE updated_at END,
@@ -254,14 +245,7 @@ export class RelayCellAdmissionSelector {
         `UPDATE relay_admission_selectors
          SET generation = ?, attempt_id = ?, membership_json = ?, updated_at = ?
          WHERE selector_id = ? AND generation = ?`,
-        [
-          intendedGeneration,
-          input.attemptId,
-          encoded,
-          now,
-          SELECTOR_ID,
-          input.expectedGeneration
-        ]
+        [intendedGeneration, input.attemptId, encoded, now, SELECTOR_ID, input.expectedGeneration]
       )
       if (integer(updated[0]!, 'changes') !== 1) {
         throw new Error('admission_selector_generation_mismatch')
@@ -393,14 +377,11 @@ function membershipSha256(encoded: string): string {
   return createHash('sha256').update(encoded).digest('hex')
 }
 
-export async function lockedSelector(
-  transaction: RelayDatabase
-): Promise<CellAdmissionSelector> {
+export async function lockedSelector(transaction: RelayDatabase): Promise<CellAdmissionSelector> {
   let row = (
-    await transaction.queryLocked(
-      `SELECT * FROM relay_admission_selectors WHERE selector_id = ?`,
-      [SELECTOR_ID]
-    )
+    await transaction.queryLocked(`SELECT * FROM relay_admission_selectors WHERE selector_id = ?`, [
+      SELECTOR_ID
+    ])
   )[0]
   if (!row) {
     const membership = await currentMembership(transaction)
@@ -451,9 +432,7 @@ export async function requireSelectorMatchesAdmission(
   }
 }
 
-export function normalizeMembership(
-  input: CellAdmissionMembership
-): CellAdmissionMembership {
+export function normalizeMembership(input: CellAdmissionMembership): CellAdmissionMembership {
   const membership = {
     existingOnly: [...input.existingOnly].sort(),
     migrationOnly: [...input.migrationOnly].sort(),
@@ -476,9 +455,7 @@ function requireExactMembership(rows: SqlRow[], membership: CellAdmissionMembers
   }
 }
 
-function membershipEntries(
-  membership: CellAdmissionMembership
-): [CellAdmissionState, string[]][] {
+function membershipEntries(membership: CellAdmissionMembership): [CellAdmissionState, string[]][] {
   return [
     ['existing-only', membership.existingOnly],
     ['migration-only', membership.migrationOnly],

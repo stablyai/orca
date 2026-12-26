@@ -29,8 +29,8 @@ import { BotPrWaker } from '../bots/automations/bot-pr-events'
 import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
-} from '../bots/bot-item-answer-admission'
-import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
+} from '../bots/items/bot-item-answer-admission'
+import { installRuntimeBotItemSlackDrain } from '../bots/items/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -44,8 +44,14 @@ const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
   ExternalConversationLinkStore &
-  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged' | 'flushPendingOrThrowAsync'> &
-  Required<Pick<RuntimeStore, 'listAutomations' | 'listAutomationRuns'>>
+  Pick<
+    RuntimeStore,
+    | 'getSettings'
+    | 'onSettingsChanged'
+    | 'flushPendingOrThrowAsync'
+    | 'listAutomations'
+    | 'listAutomationRuns'
+  >
 
 export type ConnectorCloudHost = {
   runtime: OrcaRuntimeService

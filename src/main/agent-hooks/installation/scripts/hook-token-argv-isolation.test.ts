@@ -27,7 +27,7 @@ import {
   AGENT_HOOK_CURL_CONFIG_FILE_NAME,
   writeEndpointFile
 } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
-import { getManagedScript as getAntigravityScript } from '../../../antigravity/hook-script'
+import { getManagedScript as getAntigravityScript } from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getManagedScript as getCodexScript } from '../../../codex/hooks/definitions/codex-hook-script'

@@ -1,3 +1,4 @@
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { AppState } from '../../../types'
 import type {
   DetectedWorktree,
@@ -65,14 +66,6 @@ export type DetectedWorktreeRefreshOutcome =
       directSshAuthority?: DirectSshAuthority
     }
 
-export type WorktreeWithLineage = Worktree & {
-  parentWorktreeId?: string | null
-  childWorktreeIds?: string[]
-  lineage?: WorktreeLineage | null
-  /** worktree.show/set: the host's workspace record; older hosts omit it. */
-  workspaceLineage?: WorkspaceLineage | null
-}
-
 export type WorktreeHostMatchOptions = {
   unhostedWorktreesMatchHost?: boolean
 }
@@ -92,8 +85,9 @@ export type WorktreeLineageUpdateResult = {
   updatedRemoteWorktree?: WorktreeWithLineage
 }
 
-export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
   pushTarget?: GitPushTarget | null
+  baseRef?: string | null
 }
 
 export type FencedWorktreeMergeArgs = {

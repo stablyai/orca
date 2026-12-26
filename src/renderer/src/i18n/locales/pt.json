@@ -28,7 +28,8 @@
     "delete": "Excluir",
     "close": "Fechar",
     "save": "Salvar",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "deleteNamed": "Excluir “{{name}}”?"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -458,6 +459,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Texto não salvo de {{workspace}} recuperado",
+      "openedIn": "Aberto em {{target}}: {{files}}",
+      "show": "Mostrar",
+      "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
+      "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
+      "openHere": "Abrir aqui",
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+    },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
       "openAnyway": "Abrir assim mesmo"
@@ -626,6 +636,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
+      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -634,6 +645,7 @@
       "renameBotPage": "A página de um bot ou grupo não é um worktree. Para renomeá-lo, use Renomear no menu da linha.",
       "renameUnlisted": "Este espaço de trabalho não aparece na barra lateral agora, então não pode ser renomeado lá."
     },
+    "workspaceChangeNotSaved": "Não foi possível salvar a alteração. Tente novamente.",
     "startupWorktreeRefresh": {
       "loading": "Descobrindo espaços de trabalho…"
     },
@@ -1449,6 +1461,8 @@
     "title": "Agentes",
     "total": "{{count}} no total",
     "close": "Fechar painel",
+    "overWorkspace": "Sobreposto ao seu espaço de trabalho",
+    "escClose": "Fechar",
     "settings": {
       "showIdle": "Mostrar agentes inativos",
       "showIdleCopy": "Inclui agentes que ficaram inativos por 30 minutos sem relatar conclusão. Ocultos por padrão."
@@ -2197,8 +2211,7 @@
       "appearance": "Aparência",
       "notifications": "Notificações",
       "keyboardShortcuts": "Atalhos de teclado",
-      "privacySecurity": "Privacidade e segurança",
-      "usageAccounts": "Uso e contas"
+      "privacySecurity": "Privacidade e segurança"
     },
     "appearance": {
       "language": {
@@ -3086,6 +3099,7 @@
     },
     "general": {
       "settingsFile": {
+        "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
         "unreadable": "O Orca não consegue ler este arquivo e continua usando as configurações anteriores.",
         "unwritable": "O Orca não consegue salvar as alterações neste arquivo.",
@@ -3483,8 +3497,6 @@
         "undoTip": "Restaura o MEMORY.md como era antes desta arrumação. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
         "undoAction": "Desfazer",
         "showAll": "Mostrar tudo ({{count}})",
-        "everyDayAfterLine": "Todos os dias após {{time}}",
-        "everySevenDaysAfterLine": "A cada 7 dias após {{time}}",
         "everyDay": "Todos os dias",
         "everySevenDays": "A cada 7 dias",
         "subtitle": "Organiza a memória quando há novos chats.",
@@ -4200,7 +4212,11 @@
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de skills de {{host}}.",
       "hostUnsupported": "{{host}} precisa de uma versão mais recente do Orca para compartilhar skills. Atualize o Orca em {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(opcional)"
+    },
     "linkedAccounts": {
+      "description": "Permite que os bots compartilhados com você saibam que é você em cada serviço.",
       "unlink": "Desvincular",
       "linkAccount": "Vincular conta",
       "anotherAccount": "Outra conta",
@@ -5090,21 +5106,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Falha ao resolver a base do PR.",
-        "3db83fc58a": "Nenhum caminho de projeto está disponível neste host para anexos.",
         "ba6cb77082": "Falha ao conectar ao projeto.",
         "chooseOrAddProjectBeforeWorkspace": "Escolha ou adicione um projeto antes de criar um espaço de trabalho.",
         "folderWorkspaceCreateFailedTitle": "Falha ao criar o espaço de trabalho de pasta",
         "folderWorkspaceCreateFailedMessage": "Não foi possível criar o espaço de trabalho de pasta. Verifique os detalhes do erro acima e tente novamente.",
         "setupAgentStartupPolicySaveFailed": "Falha ao salvar o comportamento de inicialização da configuração.",
         "5f3d2c8a1b": "Falha ao resolver a base do MR.",
-        "dropPartiallyAttached_one": "{{failureCount}} de {{count}} item não pôde ser anexado.",
-        "dropPartiallyAttached_other": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
-        "dropPartiallyAttached_many": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
         "githubLinkUnresolvedForProject": "Não foi possível carregar {{repository}}#{{number}}. Verifique se ele existe, se você tem acesso e se pertence ao repositório origin ou upstream do projeto selecionado.",
         "githubItemUnresolved": "Não foi possível resolver o item do GitHub antes de criar o espaço de trabalho.",
-        "dropPartiallyAttached": "Não foi possível anexar {{failureCount}} de {{count}} itens.",
         "folderSetupSupportCheckFailed": "Não foi possível confirmar se este host executa scripts de configuração de pasta. Tente novamente.",
-        "addAttachmentFailed": "Falha ao adicionar anexo.",
         "sparseError": {
           "emptyDirectories": "Insira pelo menos um diretório relativo ao repositório.",
           "invalidDirectories": "Use diretórios relativos ao repositório, não caminhos raiz ou superiores.",
@@ -5125,6 +5135,7 @@
         "nativeDropPathsTooLargeDescription": "Solte menos arquivos ou use uma lista de caminhos mais curta.",
         "nativeDropPathsTooLarge": "A lista de caminhos da soltura é muito grande.",
         "ownerChanged": "Não foi possível verificar qual host possui este espaço de trabalho. Tente novamente após ele se reconectar.",
+        "osDropOpenFailed": "Não foi possível abrir {{fileName}}. Verifique se o arquivo ainda existe e se o host está conectado. Depois, solte o arquivo novamente.",
         "nativeDropUnresolvedPathsDescription": "Salve-os no disco primeiro e depois solte os arquivos salvos.",
         "nativeDropUnresolvedPaths": "O Orca não conseguiu ler um caminho para os arquivos soltos.",
         "nativeDropTempCopyFailed_one": "O Orca não conseguiu copiar {{count}} arquivo arrastado.",
@@ -5237,9 +5248,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Não mostrar novamente",
-        "titleOne": "O macOS acabou de mostrar um aviso de arquivo",
+        "fileAccessTitle": "O macOS solicitou acesso a arquivos",
         "titleMany": "O macOS mostrou {{count}} avisos de arquivo",
-        "subtitle": "O Acesso Total ao Disco interrompe esses avisos.",
+        "subtitle": "O Acesso Total ao Disco pode reduzir esses avisos.",
         "enable": "Ativar Acesso Total ao Disco",
         "close": "Fechar"
       },
@@ -5340,7 +5351,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Emulador Mobile"
+            "372d21d428": "Emulador Mobile",
+            "shuttingDown": "Encerrando…"
           }
         }
       },
@@ -6741,6 +6753,7 @@
             "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
             "resetsIn": "Redefinição em {{duration}}",
+            "resetAt": "Redefinido: {{time}}",
             "refreshProvider": "Atualizar uso de {{provider}}",
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6935,6 +6948,7 @@
             "accounts": "Contas"
           },
           "InlineUsageBars": {
+            "resetAt": "redefinido: {{time}}",
             "resetsIn": "redefinição em {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -7552,6 +7566,7 @@
           "apiKeySelectedEndpoint": "Cole a chave de API do seu console do MiniMax → API keys. Armazenada localmente e enviada ao endpoint do MiniMax selecionado para atualizações de uso. A chave de API tem prioridade sobre o cookie.",
           "apiKeyInstructions": "Copie a chave de MiniMax → Chaves de API. Ela substitui o cookie até você selecionar Esquecer chave.",
           "62ab430f94": "Cole o cabeçalho Cookie completo de DevTools → Network → qualquer solicitação a opencode.ai no seu navegador, incluindo __Host-console_session (por exemplo,",
+          "d5267cce63": "). O cookie de autenticação antigo sozinho não é suficiente. A autenticação do OpenCode Go é baseada na web e compartilhada entre os terminais do Windows e do WSL.",
           "0335bd31d5": "Cole o cabeçalho Cookie completo de opencode.ai, incluindo __Host-console_session, para consultar os limites de uso.",
           "opencodeGo": {
             "apiKey": {
@@ -7873,7 +7888,6 @@
             "883aad2801": "Detalhes de exibição específicos do projeto para a barra lateral e as abas.",
             "keepForkUpToDate": "Manter o Fork Atualizado",
             "keepForkUpToDateDescription": "Faz fast-forward seguro deste fork a partir do upstream.",
-            "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
             "githubAccountDescription": "Vincula um login gh do keyring para as chamadas de API do GitHub deste projeto.",
             "githubAccountKeyword": "conta do github",
             "ghAccount": "conta gh",
@@ -8424,7 +8438,6 @@
           "hostSetupCheckingCapability": "Verificando capacidades do host",
           "cloneFromUrl": "Clonar a partir de URL",
           "existingFolder": "Pasta existente",
-          "projectRuntimeDescription": "Escolha se este projeto é executado no Windows ou no WSL.",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "externalWorktrees": "Worktrees externas",
           "externalWorktreesDescription": "Substitui se as worktrees criadas fora do Orca aparecem para este projeto.",
@@ -8713,7 +8726,6 @@
             "8a17fd6026": "estável",
             "a79d266f71": "sessão",
             "afbf35be68": "sessão estável",
-            "agentRuntimeDescription": "Escolha Windows ou WSL para detectar e iniciar agentes.",
             "runtime": "runtime",
             "agentLocation": "local do agente",
             "installedAgentsWsl": "agentes instalados no wsl",
@@ -8975,7 +8987,7 @@
             "1d2fae1fa2": "nome de usuário do git",
             "f83c8937c4": "nomenclatura de branch",
             "5ecd91c5ef": "Prefixo adicionado aos nomes de branch ao criar worktrees.",
-            "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+            "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
             "groupOrder": "ordem dos grupos",
             "changesFirst": "alterações primeiro",
             "stagedFirst": "stage primeiro",
@@ -9444,7 +9456,7 @@
           "aefa1ecb59": "Nenhum nome de usuário do git configurado",
           "3d172725cc": "Nenhum",
           "1f32ba27a6": "Personalizado",
-          "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+          "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
           "changesFirst": "Alterações primeiro",
           "stagedFirst": "Stage primeiro",
           "compareAgainstUpstreamDescription": "Compare commits com a branch padrão do repositório ou com o upstream da branch. Sem upstream, use o padrão do repositório. Personalize por worktree em Git. Os destinos de PR e rebase são mantidos.",
@@ -10430,11 +10442,11 @@
           "reportingDisclosure": "A visualização Dispositivos mostra a versão do Orca, o canal de versão, o nome do dispositivo, a plataforma, o status da atualização, os plugins obrigatórios que o Orca não conseguiu instalar e quando o dispositivo enviou o último relatório.",
           "benefitsTitle": "Incluído na sua conta",
           "artifactsTitle": "Compartilhamento de Artefatos",
-          "artifactsDescription": "Publique arquivos HTML e Markdown e depois gerencie todos os links compartilhados a partir do Orca.",
+          "artifactsDescription": "Publique arquivos HTML e Markdown como links que qualquer pessoa pode abrir.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Conecte o Orca Mobile a este desktop por rede celular ou qualquer Wi-Fi.",
+          "relayDescription": "Acesse este desktop pelo celular em qualquer rede.",
           "skillsTitle": "Compartilhamento de Skills",
-          "skillsDescription": "Compartilhe skills por um link não listado e instale-as em outros dispositivos.",
+          "skillsDescription": "Envie skills por link e instale-as em outros dispositivos.",
           "keywordAccount": "conta",
           "keywordLogin": "login",
           "keywordLogout": "logout",
@@ -11905,8 +11917,8 @@
           "setUpRecipes": "Configurar receitas"
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Parar a limpeza?",
-          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar a limpeza novamente depois.",
+          "title": "Parar a limpeza de {{name}}?",
+          "description": "A VM pode continuar em execução e gerar cobranças. Você pode tentar novamente depois.",
           "cancel": "Continuar limpando",
           "stopping": "Interrompendo…",
           "confirm": "Parar limpeza"
@@ -12371,6 +12383,7 @@
           "automationsLeftDisabled_one": "O servidor do Orca deste host assumiu {{count}} automação, mas não conseguiu reativá-la. Ative-a em Automações.",
           "automationsLeftDisabled_other": "O servidor do Orca deste host assumiu {{count}} automações, mas não conseguiu reativá-las. Ative-as em Automações.",
           "automationsLeftDisabled_many": "O servidor do Orca deste host assumiu {{count}} automações, mas não conseguiu reativá-las. Ative-as em Automações.",
+          "unsavedEditsAfterRestart": "Suas alterações não salvas nos projetos movidos aparecerão depois que você reiniciar o Orca.",
           "windowsBuildUnsupported": "Este host executa uma versão do Windows anterior ao Windows 10 e ao Windows Server 2016, então não consegue executar o servidor do Orca. Use um host com uma versão mais recente do Windows, ou um host Linux ou macOS.",
           "windowsNoExtractor": "Este host Windows não tem tar.exe nem o Expand-Archive do PowerShell, então o Orca não consegue descompactar o servidor nele. Instale o Windows PowerShell 5.1 no host e conecte novamente.",
           "setupFreeHostSpace": "Este host não tem espaço livre em disco suficiente para que o Orca mantenha um backup dos dados do servidor ao iniciá-lo. Libere espaço no host e conecte-se novamente.",
@@ -12450,6 +12463,7 @@
           "nothingNew": "Nada novo para adicionar.",
           "notReflected": "Alterado ou removido na versão anterior; o servidor mantém sua própria cópia",
           "cancel": "Cancelar",
+          "pathConflict": "Nada foi movido: {{path}} já está no servidor Orca deste host como um projeto diferente. Para usar o projeto do servidor, feche esta janela e escolha “Manter a versão do servidor…” no menu do host.",
           "confirm": "Mover novos projetos",
           "kind": {
             "repository": "Repositório {{name}}",
@@ -12497,6 +12511,7 @@
           "forceUpdate": "Forçar atualização",
           "chip": "WSL",
           "notStartedAsWslHost": "Um host SSH iniciou este servidor, então os projetos não podem ser movidos para cá. Reinicie-o como host WSL para corrigir isso.",
+          "distroIdUnproven": "Este servidor foi iniciado sem o ID que o Windows atribui a esta distro, então os projetos não podem ser movidos para cá. Reinicie-o para corrigir isso.",
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "Reiniciar como host WSL?",
@@ -12603,7 +12618,11 @@
           "title": "Restaurar hosts removidos?",
           "description": "Restaure hosts removidos de ~/.ssh/config nas Configurações e em todos os seletores de host.",
           "none": "Nenhum host removido de ~/.ssh/config.",
-          "confirm": "Restaurar"
+          "confirm": "Restaurar",
+          "showHosts": "Mostrar hosts",
+          "titleCount_one": "Restaurar {{count}} host removido?",
+          "titleCount_many": "Restaurar {{count}} hosts removidos?",
+          "titleCount_other": "Restaurar {{count}} hosts removidos?"
         },
         "SshTargetList": {
           "addedInOrca": "Adicionado no Orca",
@@ -14187,9 +14206,15 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} linhas adicionadas, {{value1}} linhas excluídas",
                       "8a9b97b666": "{{value0}} linhas adicionadas",
                       "52c366d88d": "{{value0}} linhas excluídas",
+                      "additions_one": "{{count}} adição",
+                      "additions_other": "{{count}} adições",
+                      "additions_many": "{{count}} adições",
+                      "deletions_one": "{{count}} exclusão",
+                      "deletions_other": "{{count}} exclusões",
+                      "deletions_many": "{{count}} exclusões",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — código de teste: {{value1}} linhas adicionadas, {{value2}} linhas excluídas",
                       "6b2d0f14a7": "Testes",
                       "9e4a3c5081": "Não teste",
@@ -14522,6 +14547,8 @@
             "allScope": "Todos",
             "viewOptionsAriaLabel": "Opções de exibição do Histórico de Sessões",
             "viewOptions": "Opções de exibição",
+            "viewOptionsChangedAriaLabel": "Opções de exibição do Histórico de Sessões (alteradas em relação ao padrão: {{count}})",
+            "viewOptionsChanged": "Opções de exibição (alteradas: {{count}})",
             "agents": "Agentes",
             "selectAllAgents": "Selecionar todos",
             "clearAgents": "Limpar",
@@ -15679,7 +15706,10 @@
           "hostKeepsWorkspaces_many": "Remove {{host}} e suas credenciais deste computador. Seus {{count}} espaços de trabalho permanecem no Orca — os arquivos remotos não são alterados.",
           "alsoRemoveWorkspaces_one": "Também remover este espaço de trabalho do Orca",
           "alsoRemoveWorkspaces_other": "Também remover estes {{count}} espaços de trabalho do Orca",
-          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca"
+          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca",
+          "automationsStop_one": "{{count}} automação deixará de ser executada.",
+          "automationsStop_other": "{{count}} automações deixarão de ser executadas.",
+          "automationsStop_many": "{{count}} automações deixarão de ser executadas."
         },
         "AddRepoSteps": {
           "569326d9cc": "Escolher pasta",
@@ -15820,11 +15850,7 @@
           "55f75628c0": "As pastas de projeto no disco não são excluídas.",
           "removeContainedProjects_one": "Remover {{count}} projeto contido no grupo",
           "removeContainedProjects_other": "Remover {{count}} projetos contidos no grupo",
-          "removeContainedProjects_many": "Remover {{count}} projetos contidos no grupo",
-          "deleteGroupDescription": "Excluir <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} a mais",
-          "moreProjects_other": "+{{count}} a mais",
-          "moreProjects_many": "+{{count}} a mais"
+          "removeContainedProjects_many": "Remover {{count}} projetos contidos no grupo"
         },
         "HostSectionHeaderMenu": {
           "5b8b4b6a01": "Atualização do servidor necessária",
@@ -16526,6 +16552,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Essa pasta está em {{value0}}, não em {{value1}}.",
           "outsideDistro": "Escolha uma pasta dentro de {{value0}}.",
+          "typedPath": "Insira um caminho do Linux ou um caminho em \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host só pode adicionar pastas em \\\\wsl.localhost\\{{value0}}."
         },
         "RemoteFileBrowserEntryList": {
@@ -16945,6 +16972,8 @@
           "94756f08ba": "Mudar para diff inline",
           "c98ce191da": "Este diff não tem um arquivo do lado modificado para abrir",
           "9b80bbe1de": "Abrir aba do arquivo",
+          "executableAdded": "Bit de execução adicionado",
+          "executableRemoved": "Bit de execução removido",
           "f0fd4174b5": "Abra a aba do arquivo para usar a edição rica de markdown",
           "a10d9b8337": "Abrir arquivo",
           "2076ecfc9c": "Alteração anterior",
@@ -17961,7 +17990,7 @@
           "copy": "Copiar"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Substituir pela cópia do Orca (mantém um backup)"
+          "replaceWithOrca": "Substituir pela cópia desta versão do Orca (mantém um backup)"
         },
         "SkillCard": {
           "d25a1b8ae6": "Compartilhar skill",
@@ -17984,6 +18013,7 @@
           "sharedAgent": "Compartilhado (.agents)"
         },
         "SkillSharedLinksView": {
+          "refreshFailed": "Não foi possível atualizar os links",
           "loading": "Carregando links compartilhados…",
           "noMatches": "Nenhum link corresponde a esta busca."
         },
@@ -18085,7 +18115,6 @@
           "2faecab10b": "Executar Agora",
           "13118faadf": "Projeto desconhecido",
           "73f630b49d": "Cancelar",
-          "1e2e41392f": "Não perguntar novamente",
           "19a6e30eae": "Atualizar automações",
           "77c2778945": "Automações",
           "e1bf9b1512": "O espaço de trabalho não está disponível.",
@@ -18108,8 +18137,6 @@
           "2430fecf53": "Escolha um local de execução e digite um prompt antes de salvar.",
           "376631ef2b": "Retomar",
           "b457436d6a": "Pausar",
-          "8500baacb4": "origem externa",
-          "36f71740a7": "Espaço de trabalho selecionado",
           "cd8397cc32": "Novo espaço de trabalho em cada execução",
           "paused": "Pausada",
           "missingWorkspace": "Espaço de trabalho faltando",
@@ -18127,8 +18154,8 @@
           "rowActions": "Ações da automação",
           "tableLastRun": "Última execução",
           "ownerChanged": "Esta automação mudou de host. Atualize e tente novamente.",
-          "deleteAutomationDescription": "Excluir <name/> e seu histórico de execuções. Os espaços de trabalho criados por execuções anteriores não serão excluídos.",
-          "deleteExternalAutomationDescription": "Excluir <name/> de <provider/> em <host/>.",
+          "deleteAutomationDescription": "Também exclui o histórico de execuções. Os espaços de trabalho são mantidos.",
+          "deleteExternalAutomationDescription": "De {{provider}} em {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens",
@@ -18648,7 +18675,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "O host de execução salvo não corresponde mais a esta configuração do projeto.",
-          "projectSetupNotReady": "A configuração do projeto no host de automação selecionado está {{setupState}}."
+          "projectSetupNotReady": "A configuração do projeto no host de automação selecionado está {{setupState}}.",
+          "missingProject": "O projeto de destino não está mais disponível.",
+          "missingWorkspace": "O espaço de trabalho de destino não está mais disponível.",
+          "connectSshHost": "Conecte-se a este host SSH antes de executar manualmente.",
+          "sshHostConnecting": "Este host SSH ainda está se conectando.",
+          "checkingRemoteServer": "Verificando o servidor remoto selecionado antes da execução manual.",
+          "reconnectRemoteServer": "Reconecte-se a este servidor remoto antes de executar manualmente.",
+          "remoteServerNotReady": "O servidor remoto selecionado ainda não está pronto para executar automações."
         },
         "launchSettings": {
           "needsFreshSession": "As configurações de inicialização do agente exigem uma nova sessão a cada execução."
@@ -20432,6 +20466,7 @@
             "e4aa243f8c": "Reiniciar daemon",
             "retry": "Tentar novamente",
             "retrying": "Tentando novamente…",
+            "wslStartRetryHint": "O WSL demorou demais para responder. Quando o WSL estiver pronto, Tentar novamente inicia este terminal de novo e executa qualquer comando ainda pendente.",
             "retryUnavailable": "Não foi possível reconectar ainda. Tente novamente em breve.",
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
@@ -20514,7 +20549,8 @@
             "failedTitle": "O terminal foi encerrado",
             "endedDetail": "O terminal não está mais em execução.",
             "close": "Fechar",
-            "restart": "Reiniciar"
+            "restart": "Reiniciar",
+            "inputClosedRestart": "Reiniciar"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
@@ -20523,12 +20559,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fechar aba fixada?",
-            "0d1963f4a6": "Esta aba está fixada. Tem certeza de que quer fechá-la?",
-            "dont_ask_again": "Não perguntar novamente para abas fixadas",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Fechar",
             "unsent_notes_title": "Descartar notas não enviadas?",
-            "unsent_notes_description": "Esta aba tem notas que você não enviou. Fechá-la descarta essas notas."
+            "unsent_notes_discard": "Descartar"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
             "disconnectedTitle": "Runtime remoto desconectado",
@@ -20965,6 +20999,7 @@
         }
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request adicionado à fila de merge",
         "closeTitle": "Fechar o PR #{{number}}?",
         "mergeLabel": "Criar commit de merge",
         "mergeTitle": "Fazer merge do PR #{{number}} com um commit de merge?",
@@ -21974,6 +22009,7 @@
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
             "projectDetail": "Projeto",
+            "hostsConfigured": "{{count}} hosts configurados",
             "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {
@@ -23536,6 +23572,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "Abrindo {{agent}} no terminal",
+            "queueInChat": "Coloque mensagens na fila enquanto espera.",
+            "switchToChat": "Mudar para chat",
             "dabd226118": "Descartar",
             "34dd5ee38b": "Tentar novamente",
             "ed2a664f8b": "Não foi possível criar a worktree",
@@ -24122,58 +24161,32 @@
         "resuming_one": "Retomando {{count}} agente…",
         "resuming_other": "Retomando {{count}} agentes…",
         "resuming_many": "Retomando {{count}} agentes…",
-        "stoppedOn_one": "{{count}} agente parado em {{machine}}.",
-        "stoppedOn_other": "{{count}} agentes parados em {{machine}}.",
-        "stoppedOn_many": "{{count}} agentes parados em {{machine}}.",
-        "stoppedUpdate_one": "{{count}} agente parado na atualização do Orca.",
-        "stoppedUpdate_other": "{{count}} agentes parados na atualização do Orca.",
-        "stoppedUpdate_many": "{{count}} agentes parados na atualização do Orca.",
-        "stoppedRestart_one": "{{count}} agente parado ao fechar o Orca.",
-        "stoppedRestart_other": "{{count}} agentes parados ao fechar o Orca.",
-        "stoppedRestart_many": "{{count}} agentes parados ao fechar o Orca.",
-        "promptsNotResent": "Retomar não reenviará seus prompts.",
         "resume": "Retomar",
-        "details": "Detalhes",
         "close": "Fechar",
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
-        "resumedAutomatically": "Retomado automaticamente.",
-        "changeInSettings": "Configurações",
         "dismissAll": "Descartar tudo",
-        "open": "Abrir",
-        "dismiss": "Descartar",
         "retry": "Tentar novamente",
-        "stateResumed": "Retomado",
-        "stateNeedsYou": "Precisa de você",
-        "stateResuming": "Retomando",
         "stateStopped": "Parado",
         "resumingOne": "Retomando {{name}}…",
         "failedOne": "Não foi possível retomar {{name}}",
-        "failedSome_one": "Falha: {{count}}/{{total}}",
-        "failedSome_other": "Falha: {{count}}/{{total}}",
-        "failedSome_many": "Falha: {{count}}/{{total}}",
         "resumedOne": "Retomado: {{name}}",
-        "resumedMany_one": "Retomado: {{count}} agente",
-        "resumedMany_other": "Retomados: {{count}} agentes",
-        "resumedMany_many": "Retomados: {{count}} agentes",
         "needYou_one": "{{count}} aguarda você",
         "needYou_other": "{{count}} aguardam você",
         "needYou_many": "{{count}} aguardam você",
-        "resumedCount_one": "Retomado: {{count}}",
-        "resumedCount_other": "Retomados: {{count}}",
-        "resumedCount_many": "Retomados: {{count}}",
-        "groupNeedsYou_one": "Precisa de você · {{count}}",
-        "groupNeedsYou_many": "Precisam de você · {{count}}",
-        "groupNeedsYou_other": "Precisam de você · {{count}}",
-        "groupResuming_one": "Retomando · {{count}}",
-        "groupResuming_many": "Retomando · {{count}}",
-        "groupResuming_other": "Retomando · {{count}}",
-        "groupStopped_one": "Parado · {{count}}",
-        "groupStopped_many": "Parados · {{count}}",
-        "groupStopped_other": "Parados · {{count}}",
-        "didntResumeOn_one": "{{count}} agente não foi retomado em {{machine}}.",
-        "didntResumeOn_many": "{{count}} agentes não foram retomados em {{machine}}.",
-        "didntResumeOn_other": "{{count}} agentes não foram retomados em {{machine}}."
+        "stopped_one": "{{count}} agente parado",
+        "stopped_other": "{{count}} agentes parados",
+        "stopped_many": "{{count}} agentes parados",
+        "agentsResumed_one": "{{count}} agente retomado",
+        "agentsResumed_other": "{{count}} agentes retomados",
+        "agentsResumed_many": "{{count}} agentes retomados",
+        "showAll": "Mostrar todos ({{total}})",
+        "waitingApproval_one": "{{count}} aguardando aprovação",
+        "waitingApproval_other": "{{count}} aguardando aprovação",
+        "waitingApproval_many": "{{count}} aguardando aprovação",
+        "failedCount_one": "{{count}} não retomado",
+        "failedCount_other": "{{count}} não retomados",
+        "failedCount_many": "{{count}} não retomados"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Nenhuma distribuição WSL encontrada",
@@ -24460,6 +24473,7 @@
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
         "forkedFromUnknown": "Ramificado de outro chat",
+        "forkedFromSchedules": "As tarefas agendadas ficaram no chat original.",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "de {{before}} tokens",
         "compactionTokensAfter": "agora {{after}} tokens",
@@ -24486,7 +24500,7 @@
         "alternateQueueHint": "{{shortcut}} para colocar na fila",
         "noPty": "Nenhum terminal ativo — alterne de volta para reconectar.",
         "locked": "A entrada está retida por outro dispositivo.",
-        "placeholder": "Enviar uma mensagem…",
+        "placeholder": "Pergunte qualquer coisa, @ para mencionar arquivos, / para comandos",
         "attach": "Anexar arquivo",
         "startDictation": "Iniciar ditado",
         "stopDictation": "Parar ditado",
@@ -25073,7 +25087,6 @@
         "prompt": "Prompt",
         "result": "Resultado",
         "close": "Fechar",
-        "needsYou": "Precisa de você",
         "agentNeedsYou": "{{name}} precisa de você",
         "mainNeedsYou": "O agente principal precisa de você",
         "show": "Mostrar",
@@ -25082,7 +25095,9 @@
         },
         "loadingSteps": "Carregando as etapas…",
         "earlierSteps": "As etapas anteriores não são exibidas",
-        "stepsUnread": "Não foi possível ler as etapas"
+        "stepsUnread": "Não foi possível ler as etapas",
+        "readOnly": "Somente leitura",
+        "readOnlyReason": "Não é possível enviar mensagens a um subagente"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -25481,7 +25496,8 @@
         "unverifiable": "Não foi possível verificar {{value0}}: {{value1}}",
         "unresolved": "Não foi possível localizar {{value0}} neste espaço de trabalho",
         "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}",
-        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca"
+        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca",
+        "movedProjectUnavailable": "{{project}} foi movido para {{distro}}, mas o Orca não o encontra lá."
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
@@ -25600,6 +25616,7 @@
         "connecting": "Conectando a {{distro}}…",
         "unverifiable": "O Orca não conseguiu verificar se {{distro}} está em execução",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para carregar",
         "startDistro": "Iniciar {{distro}}",
         "startFailed": "Não foi possível iniciar {{distro}}. Verifique em Configurações → Servidores Orca Remotos."
       },
@@ -26997,6 +27014,7 @@
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
+          "wslNotRunning": "{{distro}} não está em execução, por isso o estado do Git não foi verificado.",
           "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível."
         },
         "group": {
@@ -27068,6 +27086,9 @@
           "discarded_one": "As alterações não salvas em {{count}} arquivo serão descartadas:",
           "discarded_other": "As alterações não salvas em {{count}} arquivos serão descartadas:",
           "discarded_many": "As alterações não salvas em {{count}} arquivos serão descartadas:",
+          "discardedWithServer_one": "As alterações não salvas em {{count}} arquivo neste host serão descartadas.",
+          "discardedWithServer_many": "As alterações não salvas em {{count}} arquivos neste host serão descartadas.",
+          "discardedWithServer_other": "As alterações não salvas em {{count}} arquivos neste host serão descartadas.",
           "moreFiles": "e mais {{value}}",
           "blocked_one": "Primeiro, salve ou feche {{count}} arquivo não salvo em {{name}}",
           "blocked_other": "Primeiro, salve ou feche {{count}} arquivos não salvos em {{name}}",
@@ -27077,6 +27098,9 @@
           "closedToast_many": "{{count}} arquivos com alterações não salvas de {{workspace}} foram fechados",
           "reopen": "Reabrir",
           "reopenFailed": "Não foi possível reabrir alguns arquivos. Abra um espaço de trabalho e tente Reabrir novamente.",
+          "tooLargeToKeep_one": "{{count}} arquivo é grande demais para ser mantido depois que esta mensagem for fechada. Reabra-o agora.",
+          "tooLargeToKeep_other": "{{count}} arquivos são grandes demais para serem mantidos depois que esta mensagem for fechada. Reabra-os agora.",
+          "tooLargeToKeep_many": "{{count}} arquivos são grandes demais para serem mantidos depois que esta mensagem for fechada. Reabra-os agora.",
           "line_one": "As edições não salvas em {{count}} arquivo serão descartadas: {{files}}",
           "line_other": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}",
           "line_many": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}"
@@ -27151,6 +27175,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copiar ID",
         "copySessionId": "Copiar ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",
@@ -27687,6 +27712,7 @@
           "unpushedCommits": "Commits não enviados",
           "ignoredFiles": "Arquivos ignorados",
           "gitUnknown": "Não foi possível ler o status do Git",
+          "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
           "archiveScript": "Tem um script de arquivamento",
           "removing": "Já está sendo removido",
@@ -28956,7 +28982,8 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
-      "nextLaunch": "{{value0}} → {{value1}}. O próximo Claude que você iniciar usará essa conta. Sessões em execução mantêm suas contas.",
+      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
+      "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
       "systemDefaultNamed": "Padrão do sistema: {{value0}}",
@@ -29485,6 +29512,9 @@
     "unavailable": "Não foi possível reproduzir este arquivo de mídia. O arquivo pode estar indisponível ou usar um codec incompatível."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Não foi possível pesquisar em {{value0}}."
+    },
     "branchChoice": {
       "title": "Branch para esta árvore de trabalho",
       "existing": "Branch existente",
@@ -29853,6 +29883,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "pasta",
     "table": {
       "lastActive": "Última atividade",
       "actions": "Ações"
@@ -29885,7 +29916,8 @@
       "moreErrors": "Mais {{value0}} erros de verificação"
     },
     "status": {
-      "notManaged": "Não gerenciado"
+      "notManaged": "Não gerenciado",
+      "keepFolder": "Manter: pasta"
     },
     "chart": {
       "folderSizes": "Tamanhos das pastas",
@@ -29912,6 +29944,7 @@
     "delete": {
       "pending": "A exclusão está em andamento.",
       "main": "A worktree principal está protegida.",
+      "folder": "Os projetos de pasta estão protegidos.",
       "unmanaged": "Este espaço de trabalho não é mais gerenciado pelo Orca.",
       "unavailable": "Este espaço de trabalho está protegido ou indisponível."
     },
@@ -30690,8 +30723,27 @@
     "surfaceTerminal": "Terminal"
   },
   "wslMove": {
+    "leftOut": {
+      "remove": "Remover deste computador",
+      "nowOnHost": "A pasta deste projeto agora é um projeto no host {{distro}}.",
+      "nowInHostProject": "No host {{distro}}, a pasta deste projeto é aberta no projeto em {{path}}.",
+      "removeFolderConfirm": "Isso só remove {{name}} do Orca neste computador. Os arquivos continuam onde estão e o script de arquivamento do grupo não é executado.",
+      "adding": "Adicionando…",
+      "openChats_one": "{{count}} chat aberto neste projeto será fechado.",
+      "openChats_many": "{{count}} chats abertos neste projeto serão fechados.",
+      "openChats_other": "{{count}} chats abertos neste projeto serão fechados.",
+      "openTerminals_one": "{{count}} terminal aberto neste projeto será fechado.",
+      "openTerminals_many": "{{count}} terminais abertos neste projeto serão fechados.",
+      "openTerminals_other": "{{count}} terminais abertos neste projeto serão fechados.",
+      "addConfirm": "Isso abre a mesma pasta como um novo projeto no host {{distro}} e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la, mas não pode mais ser movida para o host.",
+      "addFolderConfirm": "Isso abre a mesma pasta como um novo projeto de pasta no host {{distro}}, fora do grupo local, e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la.",
+      "removeFailed": "Não foi possível remover {{name}} do Orca",
+      "removeLeavesHistory": "Nada muda no host {{distro}}. As abas e o histórico do terminal desta cópia são removidos do Orca, e os chats dela deixam de aparecer em um projeto. As automações continuam na lista, mas deixam de ser executadas. Nada disso vai para o host.",
+      "outsideFoldersStay": "As pastas deste projeto que ficam fora de {{distro}} também não vão para o host. O Orca não as altera no disco."
+    },
     "entry": {
       "hostRow": "Mover projetos desta distro…",
+      "seeWhyNot": "Ver por que não pode ser movido…",
       "projectMenu": "Mover para o host {{distro}}…",
       "hostRowOfferMove": "Mover projetos…",
       "hostRowOffer_one": "{{count}} projeto abre arquivos desta distro pelo Windows.",
@@ -30768,6 +30820,7 @@
       "automationsPendingMany": "{{n}} automações estão desativadas no host por enquanto. O Orca continua pedindo ao host para reativá-las.",
       "reset": "A movimentação parou e tudo foi restaurado. Os projetos funcionam neste computador como antes; os terminais pausados reiniciam quando você os abre.",
       "resetReason": "Por que parou: {{detail}}",
+      "resetHostNotProven": "O servidor do Orca em {{distro}} não conseguiu confirmar que está em execução nesta distro. Feche e reabra o Orca e conecte o host {{distro}} nas Configurações. Se o host oferecer Reiniciar como host WSL, escolha essa opção. Depois, tente novamente.",
       "waiting": "A movimentação pode ter chegado ao host {{distro}}, mas o host não está respondendo. Estes projetos ficam somente leitura aqui até ele responder. Conecte o host em Configurações, abra esta caixa de diálogo novamente e inicie uma movimentação: o Orca conclui ou desfaz esta primeiro.",
       "reloading": "Recarregando…",
       "reload": "Recarregar agora",
@@ -30816,13 +30869,17 @@
       "unknownTerminalService": "Nada foi movido porque o Orca não consegue determinar se outra versão do seu serviço de terminais ainda está em execução. Tente novamente em um minuto. Se isso continuar acontecendo, reinicie o computador.",
       "scopeChanged": "Um projeto mudou enquanto a movimentação era preparada, então nada foi movido. Confira os projetos e tente novamente.",
       "cancelled": "Movimentação cancelada. Nada foi movido.",
+      "earlierMoveWaitsForText": "Esta movimentação não foi iniciada. O Orca ainda está concluindo uma movimentação anterior para {{distro}}, que aguarda as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações. Reiniciar o Orca também conclui a movimentação anterior, mas pode descartar essas alterações.",
+      "cancelledAfterPause": "Movimentação cancelada. Nada foi movido. Os terminais pausados reiniciam quando você os abre.",
       "finishedEarlierMove": "O Orca concluiu primeiro uma movimentação anterior para {{distro}}. Recarregue a janela e inicie esta movimentação novamente.",
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
+      "hostDistroIdUnproven": "O servidor do Orca em {{distro}} foi iniciado sem o ID que o Windows atribui a esta distro, então ele não pode receber estes projetos. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
       "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
-      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas destes arquivos. Salve-os ou feche-os e tente novamente:",
-      "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente."
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações. Reiniciar o Orca também permite iniciar a movimentação, mas pode descartar essas alterações.",
+      "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente.",
+      "windowNotPaused": "Nada foi movido, porque o Orca não conseguiu pausar a janela “{{window}}”. Tente novamente. Se isso continuar acontecendo, feche essa janela primeiro."
     },
     "step": {
       "preparing": "Preparando",
@@ -30861,7 +30918,30 @@
       "wait": "Aguarde até que termine e verifique novamente.",
       "scrollbackTooLarge": "Limpe a saída desses terminais e verifique novamente."
     },
+    "outside": {
+      "worktreeLocation": "{{folder}} (configuração Local da Worktree deste projeto)",
+      "more": "e mais {{count}}",
+      "changeSettingToo": "Não basta alterar Local da Worktree. As outras pastas deste projeto listadas acima também ficam fora de {{distro}}.",
+      "changeSetting": "Nas configurações do projeto, altere Local da Worktree para uma pasta dentro de {{distro}} ou limpe o campo. Depois, verifique novamente.",
+      "openSettings": "Abrir configurações do projeto"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Algumas abas e alterações não salvas estão guardadas neste computador. Elas voltarão quando esta pasta estiver disponível.",
+      "folderMissing": "Algumas abas estão guardadas neste computador. Elas voltarão quando esta pasta estiver disponível.",
+      "hostOutdated": "Algumas abas ficam guardadas neste computador até que o host {{distro}} seja atualizado.",
+      "notTaken": "Algumas abas estão guardadas neste computador.",
+      "textAtNextStart": "As alterações não salvas neste espaço de trabalho serão abertas na próxima vez que o Orca iniciar.",
+      "outputKept": "As abas de terminal deste espaço de trabalho abrem com um novo shell. A saída anterior dos terminais fica neste computador.",
+      "chatsKept": "Os chats deste espaço de trabalho estão na barra lateral, em Movidos para hosts WSL.",
+      "close": "Fechar",
+      "hostHasTabs": "Algumas abas ficam guardadas neste computador porque este espaço de trabalho já tem suas próprias abas. Para trazer as abas de terminal e do navegador, feche todas as abas aqui e reinicie o Orca."
+    },
     "scopeRefused": {
+      "savedStateBlocked": "O Orca ainda não consegue mover parte dos dados salvos deste projeto, por isso ele fica neste computador.",
+      "sharedAutomationBlocked": "Este projeto compartilha uma automação com outro projeto e o Orca ainda não consegue mover parte dos dados salvos de ambos. Por isso, os dois ficam neste computador.",
+      "savedStateClash": "Os dados salvos deste projeto entram em conflito com os de outro projeto nesta movimentação, por isso ele fica neste computador.",
+      "outsideWorkspaceTabsMore": "Há abas abertas em pastas que esta distro não consegue acessar ({{paths}} e mais {{more}}). Monte as unidades dessas pastas no WSL ou feche os terminais, os arquivos e as abas do navegador nesses espaços de trabalho. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
+      "outsideWorkspaceTabs": "Há abas abertas em locais que esta distro não consegue acessar ({{paths}}). Para cada pasta indicada, monte a unidade correspondente no WSL ou feche os terminais, os arquivos e as abas do navegador dessa pasta. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
       "windowsDrive": "A pasta dele está em uma unidade do Windows, então ele fica neste computador.",
       "mixedLocations": "Algumas das pastas dele estão fora desta distro, então ele fica neste computador.",
       "notLocal": "Ele já é executado em outro host.",
@@ -30871,12 +30951,23 @@
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”.",
       "hostPathConflict": "A pasta já pertence a outro projeto no host WSL, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
-      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente."
+      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
+      "folderNotInDistro": "A pasta dele não está nesta distro, então ele fica neste computador."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Nada foi movido. Confira as alterações não salvas em todas as janelas e guarde uma cópia de cada versão antes de tentar novamente com Mover para o host.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} projeto ficou neste computador porque o Orca ainda não consegue mover parte dos dados salvos dele: {{names}}. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} projetos ficaram neste computador porque o Orca ainda não consegue mover parte dos dados salvos deles: {{names}}. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projetos ficaram neste computador porque o Orca ainda não consegue mover parte dos dados salvos deles: {{names}}. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeBlocked_one": "{{count}} projeto ficou neste computador porque o Orca ainda não consegue mover parte dos dados salvos dele. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeBlocked_many": "{{count}} projetos ficaram neste computador porque o Orca ainda não consegue mover parte dos dados salvos deles. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeBlocked_other": "{{count}} projetos ficaram neste computador porque o Orca ainda não consegue mover parte dos dados salvos deles. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeUnlisted_one": "Mais {{count}} projeto ficou neste computador. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeUnlisted_many": "Mais {{count}} projetos ficaram neste computador. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
+      "autoMovedNoticeUnlisted_other": "Mais {{count}} projetos ficaram neste computador. Para saber o motivo, escolha Mover projetos no host {{distro}} em Configurações.",
       "chatNotOpened": "O Orca não conseguiu abrir esse chat. Verifique novamente para atualizar.",
       "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
@@ -30886,7 +30977,6 @@
       "moveToHost": "Mover para o host",
       "removeHost": "Remover host…",
       "distroGone": "{{distro}} não está mais instalado, então os projetos movidos para o host dele não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
-      "distroReplaced": "{{distro}} foi substituído ou restaurado depois que seus projetos foram movidos para ele. Mova-os para o host dele ou remova o host do Orca. Nada na distribuição é apagado.",
       "distroReplacedConnectFailed": "Não foi possível conectar ao host de {{distro}}: {{error}}",
       "distroReplacedUnreachable": "Não foi possível acessar {{distro}}. Inicie-o e escolha \"Mover para o host\" novamente.",
       "notFoundOne": "1 projeto não foi encontrado na nova {{distro}}: {{names}}",
@@ -30905,6 +30995,8 @@
       "waitingConnectFailed": "Sua movimentação para o host {{distro}} está aguardando porque o Orca não conseguiu se conectar a ele.",
       "waitingConnectOnLaunchOff": "Sua movimentação para o host {{distro}} está aguardando porque Conectar ao iniciar está desativado. Escolha Verificar novamente para continuar.",
       "waitingTryFailed": "A última tentativa de mover para o host {{distro}} não funcionou. Escolha Verificar novamente para tentar outra vez.",
+      "earlierMoveWaitsForText": "Uma movimentação anterior para o host {{distro}} aguarda alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
+      "unsavedTextNotKept": "Nada foi movido porque não foi possível manter algumas alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",
@@ -30917,6 +31009,10 @@
         "manifestTooLarge": "há mais estado salvo do que uma movimentação comporta",
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
+      },
+      "pausedStep": {
+        "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
+        "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
       },
       "finishPending": "Uma movimentação anterior para o host {{distro}} já foi concluída lá. O Orca a conclui aqui quando reiniciar, ou agora com Verificar novamente.",
       "pathConflict": "A movimentação de projetos para o host {{distro}} está pausada: {{path}} já está no host como um projeto diferente. Remova um deles e escolha Verificar novamente.",
@@ -30970,11 +31066,16 @@
       "folderWhy": "O Orca não abre mais pastas do WSL pelo Windows. Mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "folderDriveWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL. Abra estes espaços de trabalho de pasta em {{drivePath}} para continuar usando, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova este projeto para o host, ou remova-o do Orca.",
+      "wsl1CannotMove": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois abra este menu novamente para ver como usar este projeto no host, ou remova-o do Orca.",
+      "cannotMoveWhy": "O Orca não abre mais projetos do WSL pelo Windows, e este projeto não pode ser movido para o host {{distro}} do jeito que está. Veja por que e o que você pode fazer, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "triesFailed": "As últimas tentativas de mover projetos para o host {{distro}} falharam.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
       "remove": "Remover do Orca…",
-      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "noLongerOpens": "O Orca não abre mais projetos do WSL pelo Windows. Seus arquivos continuam onde estão.",
+      "finishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e depois mova este projeto.",
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "driveProjectRefusal": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. Remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
@@ -30997,6 +31098,23 @@
       "title": "Concluindo a movimentação do projeto…",
       "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
       "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
+    },
+    "keptEdits": {
+      "answerNotSaved": "O Orca não conseguiu salvar sua escolha, então este aviso continua aqui. Tente novamente.",
+      "openFailed": "Não foi possível abrir algumas edições. Abra um espaço de trabalho e tente novamente.",
+      "label": "Edições não salvas de antes de uma mudança para o WSL",
+      "title_one": "{{count}} edição não salva encontrada",
+      "title_many": "{{count}} de edições não salvas encontradas",
+      "title_other": "{{count}} edições não salvas encontradas",
+      "fromProjects": "De antes da mudança para o WSL: {{projects}}. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "fromMove": "De antes da mudança para o WSL. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "openSome": "Abrir {{n}}",
+      "open": "Abrir",
+      "later": "Mais tarde",
+      "hide": "Não mostrar novamente",
+      "handedOver_one": "{{count}} edição agora está no próprio espaço de trabalho no host WSL. Se ela não aparecer lá, reinicie o Orca.",
+      "handedOver_many": "{{count}} de edições agora estão no próprio espaço de trabalho no host WSL. Se elas não aparecerem lá, reinicie o Orca.",
+      "handedOver_other": "{{count}} edições agora estão no próprio espaço de trabalho no host WSL. Se elas não aparecerem lá, reinicie o Orca."
     }
   },
   "automations": {
@@ -31029,7 +31147,7 @@
       "agentInterrupted": "O agente foi interrompido antes de terminar esta execução.",
       "watchTimedOut": "O Orca parou de monitorar esta execução após 6 horas sem um sinal de conclusão.",
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
-      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "projectSetupState": {
         "notSetUp": "O projeto não está configurado no host selecionado para a automação.",
@@ -32906,6 +33024,9 @@
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
+        "readFailed": "Não foi possível ler este item.",
+        "activityFailed": "Não foi possível ler.",
         "place": "{{index}} / {{total}}",
         "deleted": "Este item foi excluído.",
         "moreLinks": "Mais {{count}} links"
@@ -33483,7 +33604,7 @@
       "running": "Em execução",
       "deleting": "Excluindo…",
       "deleteFailed": "Não foi possível excluir {{name}}",
-      "deleteDescription": "Excluir <name/> e seu histórico de execuções.",
+      "deleteDescription": "Também exclui o histórico de execuções.",
       "pause": "Pausar {{name}}",
       "resume": "Retomar {{name}}",
       "new": "Nova automação",
@@ -34829,6 +34950,7 @@
       "signInFailure": {
         "unsupported": "Este app ainda não é compatível.",
         "unavailable": "Não foi possível alcançar este app. Verifique o endereço e tente novamente.",
+        "privateSignInServer": "O servidor de login deste app, {{origin}}, usa um endereço privado. O Orca bloqueia essa conexão quando o app usa um endereço público.",
         "noTool": "Este bot não tem mais essa ferramenta.",
         "desktopOnly": "Faça login pelo Orca em {{host}}.",
         "denied": "O acesso não foi permitido.",
@@ -35341,6 +35463,7 @@
         "step2Title": "Adicionar ao Discord",
         "step2Desc": "Instale o aplicativo do Orca em um servidor ou compartilhe um convite de uso único com um administrador do servidor.",
         "existingServers": "Já instalado em",
+        "newServers": "Novos desde o seu convite",
         "addToServer": "Adicionar",
         "step2InviteHint": "O convite só instala o aplicativo do Orca e não vincula nenhuma conta do Discord. Aprove a instalação ou envie este convite de uso único a um administrador do servidor.",
         "preparingLink": "Preparando o link de convite…",
@@ -35789,6 +35912,7 @@
     },
     "homeAgentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
+      "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
       "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
@@ -35809,16 +35933,23 @@
       "usePrevious": "Usar opção anterior",
       "keepNew": "Manter novo padrão"
     },
+    "pins": {
+      "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
+      "removed": "Fixação de {{name}} removida",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisão pendente"
+    },
     "folders": {
       "none": "Sem pasta",
       "invalid": "Pasta de bots inválida",
       "new": "Nova pasta",
       "rename": "Renomear pasta",
       "icon": "Alterar ícone",
+      "hiddenByHost": "O filtro Hosts oculta {{name}}.",
       "add": "Adicionar bots ou chats em grupo",
+      "addTo": "Adicionar a “{{name}}”",
       "delete": "Excluir pasta",
       "keep": "Excluir “{{name}}”? Os bots e chats em grupo voltam ao nível superior. Todas as conversas são mantidas.",
-      "destination": "Mover para",
       "moveInto": "Mova os itens selecionados para “{{name}}”.",
       "moveCount": "Mova a seleção para uma nova pasta ({{count}}).",
       "explain": "Mantenha bots e chats em grupo relacionados juntos na barra lateral.",
@@ -35827,6 +35958,7 @@
       "stale": "Não foi possível aplicar a alteração. Reabra a pasta e tente novamente.",
       "moveSelected": "Mover ({{count}})",
       "moveEmpty": "Mover",
+      "fromFolder": "Da pasta “{{name}}”",
       "create": "Criar pasta",
       "noColor": "Sem cor",
       "missing": "A pasta de destino não existe mais.",
@@ -35838,7 +35970,6 @@
       "imageError": "Não foi possível carregar esta imagem. Tente outro arquivo.",
       "formats": "PNG, JPEG ou WebP, até 10 MB",
       "local": "Este computador",
-      "find": "Buscar bots e chats em grupo",
       "noMore": "Não há outros bots nem chats em grupo disponíveis.",
       "move": "Mover para pasta",
       "up": "Mover para cima",
@@ -35924,7 +36055,6 @@
     "global": {
       "title": "Executar no Windows os novos projetos em unidades do Windows",
       "why": "Novos projetos que você adiciona em uma unidade do Windows (como C:\\) são executados no WSL por padrão. O Orca vai encerrar esse suporte, então Usar Windows faz com que novos projetos em unidades do Windows sejam executados no Windows, onde os agentes podem precisar que você entre novamente.",
-      "unaffected": "Projetos existentes mantêm o ambiente de execução atual. Projetos dentro do WSL (\\\\wsl.localhost) não são afetados.",
       "useWindows": "Usar Windows",
       "dontAskAgain": "Não perguntar novamente",
       "movedWorkspace": "Os agentes do espaço de trabalho de {{name}} em {{from}} passarão a iniciar com a configuração de {{to}}; os terminais continuam iniciando em {{from}}.",
@@ -36446,7 +36576,7 @@
     "accessRequest": "{{name}} pediu acesso",
     "accessContext": "Solicitação de acesso · {{source}}",
     "caughtUp": "Tudo em dia",
-    "caughtUpDetail": "Agentes esperando por você, bots com tarefas para você e trabalho concluído aparecem aqui. Agentes em execução permanecem nos cartões de espaço de trabalho.",
+    "caughtUpDetail": "Notificações de agentes aparecem aqui.",
     "itemNeedsYou": "Precisa de você",
     "itemNoLongerNeedsYou": "Não precisa mais de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
@@ -36752,6 +36882,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicie o Orca para abrir uma janela. Se você escolher “Depois”, o Orca continuará em execução sem abrir uma janela.",
     "title": "O Orca foi atualizado no disco",
     "message": "O Orca foi atualizado neste computador enquanto estava em execução.",
     "detailWithVersions": "A versão {{installedVersion}} está instalada agora, mas esta janela ainda executa {{runningVersion}}. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
@@ -37006,12 +37137,21 @@
     "turnOff": "Desativar",
     "gotIt": "Entendi"
   },
+  "links": {
+    "openRequestFailed": "O Orca não conseguiu abrir isso. Tente novamente."
+  },
   "repoClone": {
     "guidance": {
       "runsOnTargetHost": "A clonagem é executada sem interação (BatchMode=yes) na máquina onde o repositório será armazenado, usando as chaves SSH e o agente dessa máquina em vez dos deste computador.",
       "sshPassphrase": "Uma chave protegida por frase secreta não pode solicitar sua digitação nessa máquina. Carregue-a em um agente nessa máquina (ssh-add) e tente novamente.",
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
+      "destinationNotEmpty": "O destino já existe e não está vazio. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
+      "destinationNotEmptyAtPath": "O destino já existe e não está vazio: {{path}}. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}}: valor padrão restaurado",
+    "undo": "Desfazer"
   }
 }

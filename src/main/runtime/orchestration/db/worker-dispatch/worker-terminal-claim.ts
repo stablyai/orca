@@ -90,7 +90,7 @@ function findWorkerTerminalClaim(
 ): TerminalClaim | undefined {
   const paneKey = knownPaneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
   const local =
-    db.findActiveDispatchForAssignee(handle, paneKey) ??
+    db.dispatchLookup.findActiveDispatchForAssignee(handle, paneKey) ??
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection matches the Dispatch row.
     (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.getRuntimeId(), handle) as
       | DispatchContextRow
@@ -103,7 +103,7 @@ function findWorkerTerminalClaim(
       followUpOf: local.follow_up_of_dispatch_id
     }
   }
-  const attached = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+  const attached = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (attached) {
     return {
       dispatchId: attached.dispatch_id,
@@ -138,7 +138,7 @@ function terminalBusyError(
       data
     )
   }
-  const task = db.getTask(claim.taskId)
+  const task = db.tasks.getTask(claim.taskId)
   const title =
     task?.task_title ?? (task ? sliceAtCodeUnitLimit(task.spec.split('\n')[0], 80) : undefined)
   const followUp = claim.followUpOf ? `, the follow-up of Dispatch ${claim.followUpOf}` : ''

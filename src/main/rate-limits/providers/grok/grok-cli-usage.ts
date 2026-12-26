@@ -5,7 +5,6 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,
-  resetGrokBinaryCacheForTests,
   resolveGrokBinary,
   runGrokSubprocess,
   type GrokCliCommandOptions
@@ -31,13 +30,6 @@ type RunSlot<T> = { current: SharedRun<T> | null }
 const usageRunSlot: RunSlot<GrokCliUsageOutcome> = { current: null }
 const refreshRunSlot: RunSlot<boolean> = { current: null }
 const refreshCooldownUntil = new Map<string, number>()
-
-export function resetGrokCliUsageCachesForTests(): void {
-  resetGrokBinaryCacheForTests()
-  usageRunSlot.current = null
-  refreshRunSlot.current = null
-  refreshCooldownUntil.clear()
-}
 
 async function joinSharedRun<T>(
   slotRef: RunSlot<T>,

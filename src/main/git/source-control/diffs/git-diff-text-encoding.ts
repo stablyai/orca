@@ -1,10 +1,12 @@
-import { isUtf8 } from 'node:buffer'
+import { isAscii, isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
 
 // Combined diffs guess several sides on the same runtime thread.
 const ENCODING_SAMPLE_BYTES = 8 * 1024
+// Without some plain text before it, a lone accent reads as Cyrillic.
+const LATE_SAMPLE_LEAD_BYTES = 1024
 // ICU/chardet scores 0-100: multi-byte matches hit 100, short SBCS sentences score ~55+, and weak guesses <= 25.
 const MINIMUM_GUESS_CONFIDENCE = 50
 const DECODE_CHUNK_BYTES = 256 * 1024
@@ -130,17 +132,49 @@ export async function decodeLegacyGitDiffText(
     return undefined
   }
 
+  const head = bytes.subarray(0, ENCODING_SAMPLE_BYTES)
+  const lateSample = isAscii(head) ? sampleAroundFirstNonAscii(bytes) : undefined
+  if (lateSample && isMostlyUtf8(lateSample)) {
+    return undefined
+  }
+  const lateEncoding = lateSample && (await guessEncoding(lateSample))
+  // Short French and Portuguese score as ISO-8859-2, so Latin text keeps the guess from the file's start.
+  if (lateEncoding && lateEncoding !== 'iso88592') {
+    const decoded = await decodeWithEncoding(bytes, lateEncoding)
+    if (decoded !== undefined) {
+      return decoded
+    }
+  }
+
+  const encoding = await guessEncoding(head)
+  return encoding && !encoding.startsWith('utf') ? decodeWithEncoding(bytes, encoding) : undefined
+}
+
+function sampleAroundFirstNonAscii(bytes: Buffer): Buffer {
+  let page = ENCODING_SAMPLE_BYTES
+  while (isAscii(bytes.subarray(page, page + ENCODING_SAMPLE_BYTES))) {
+    page += ENCODING_SAMPLE_BYTES
+  }
+  const first = page + bytes.subarray(page).findIndex((byte) => byte > 0x7f)
+  const start = first - LATE_SAMPLE_LEAD_BYTES
+  return bytes.subarray(start, start + ENCODING_SAMPLE_BYTES)
+}
+
+// A few bad bytes in UTF-8 text would otherwise score as a legacy encoding and garble the rest.
+function isMostlyUtf8(sample: Buffer): boolean {
+  const nonAscii = sample.toString('utf8').match(/[^\p{ASCII}]/gu) ?? []
+  const invalid = nonAscii.filter((char) => char === '\uFFFD').length
+  return nonAscii.length > invalid * 2
+}
+
+async function guessEncoding(sample: Buffer): Promise<string | undefined> {
   const { analyse } = await import('chardet')
-  const match = analyse(bytes.subarray(0, ENCODING_SAMPLE_BYTES))[0]
+  const match = analyse(sample)[0]
   if (!match || match.confidence < MINIMUM_GUESS_CONFIDENCE) {
     return undefined
   }
   const detected = match.name.toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (!detected || detected === 'ascii' || detected.startsWith('utf')) {
-    return undefined
-  }
-
-  return decodeWithEncoding(bytes, detected)
+  return detected === 'ascii' ? undefined : detected
 }
 
 async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<string | undefined> {

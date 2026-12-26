@@ -77,10 +77,12 @@ describe('revoking a paired client', () => {
       }
 
       const offerStarted = Promise.withResolvers<void>()
-      const exposure = vi.spyOn(server, 'ensureNetworkExposure').mockImplementation(async () => {
-        offerStarted.resolve()
-        await offerCanFinish.promise
-      })
+      const exposure = vi
+        .spyOn(server['parts'].listener, 'ensureNetworkExposure')
+        .mockImplementation(async () => {
+          offerStarted.resolve()
+          await offerCanFinish.promise
+        })
       const terminalHandle = 'pairing-revoke-test-terminal'
       runWithActiveRpcCaller({ kind: 'paired-device', deviceId: minted.deviceId }, () =>
         noteCallerOpenedTerminal(terminalHandle)

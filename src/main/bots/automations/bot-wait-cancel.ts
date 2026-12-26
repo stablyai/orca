@@ -9,7 +9,7 @@ import {
 import type { AutomationOwnerPrecondition } from '../../../shared/automations/ownership/automation-owner-precondition'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { BotCancelledWait } from '../../../shared/bots/bot-cancelled-waits'
+import type { BotCancelledWait } from '../../../shared/bots/automations/bot-cancelled-waits'
 import { deleteWithdrawsRunPrompt } from '../../runtime/integrations/automations/runtime-automation-delete'
 
 /** The runtime calls a cancel makes. */

@@ -20,7 +20,6 @@ type IndexedTaskFolderRoot = string | typeof AMBIGUOUS_TASK_FOLDER_ROOT
 type TaskFolderRootIndex = {
   byKey: Map<string, IndexedTaskFolderRoot>
   anyByIdentity: Set<string>
-  scannedHosts: Set<ExecutionHostId>
 }
 
 export type StoreWorkspaceDirectoryReader = {
@@ -57,8 +56,6 @@ export function createStoreWorkspaceDirectoryReader(
   initialStore: RuntimeStore | null | undefined,
   scopedReads: ScopedWorktreeReads
 ): StoreWorkspaceDirectoryReader {
-  const getRepoRegistrations = initialStore?.getRepoRegistrations?.bind(initialStore)
-  const getRepoForHost = initialStore?.getRepoForHost?.bind(initialStore)
   let taskFolderIndex: TaskFolderRootIndex | undefined
   let legacyMetaSnapshot: Record<string, WorktreeMeta> | undefined
 
@@ -66,8 +63,8 @@ export function createStoreWorkspaceDirectoryReader(
     (legacyMetaSnapshot ??= store.getAllWorktreeMeta() ?? {})
 
   const getRepoRowsFor = (store: RuntimeStore, repoId: string): readonly Repo[] => {
-    if (getRepoRegistrations && getRepoForHost && store === initialStore) {
-      const registrations = getRepoRegistrations(repoId)
+    if (store === initialStore) {
+      const registrations = store.getRepoRegistrations(repoId)
       const seenHosts = new Set<ExecutionHostId>()
       const rows: Repo[] = []
       for (const registration of registrations) {
@@ -76,7 +73,7 @@ export function createStoreWorkspaceDirectoryReader(
           throw new Error('worktree_execution_host_unresolved')
         }
         seenHosts.add(hostId)
-        const repo = getRepoForHost(repoId, hostId)
+        const repo = store.getRepoForHost(repoId, hostId)
         if (!repo) {
           throw new Error('worktree_execution_host_unresolved')
         }
@@ -93,61 +90,20 @@ export function createStoreWorkspaceDirectoryReader(
     return rows
   }
 
-  const getTaskFolderIndex = (
-    store: RuntimeStore,
-    hostId?: ExecutionHostId
-  ): TaskFolderRootIndex => {
+  const getTaskFolderIndex = (store: RuntimeStore): TaskFolderRootIndex => {
     if (!taskFolderIndex) {
-      taskFolderIndex = { byKey: new Map(), anyByIdentity: new Set(), scannedHosts: new Set() }
+      taskFolderIndex = { byKey: new Map(), anyByIdentity: new Set() }
       const legacyMeta = getLegacyMeta(store)
-      if (store.listAllWorktreeMetaEntries) {
-        for (const entry of store.listAllWorktreeMetaEntries()) {
-          const root = entry.meta?.taskFolderRoot?.trim()
-          if (!root) {
-            continue
-          }
-          const identity = worktreeIdentityKey(entry.worktreeId)
-          // Legacy hostless rows receive a synthetic local hostId in listAllWorktreeMetaEntries; keep them hostless.
-          const isUnhostedLegacy = !entry.meta.hostId && legacyMeta[entry.worktreeId] === entry.meta
-          const key = isUnhostedLegacy ? `\0${identity}` : `${entry.hostId}\0${identity}`
-          recordTaskFolderRoot(taskFolderIndex, key, identity, root)
-        }
-      } else {
-        for (const entryWorktreeId in legacyMeta) {
-          if (!Object.hasOwn(legacyMeta, entryWorktreeId)) {
-            continue
-          }
-          const meta = legacyMeta[entryWorktreeId]
-          const root = meta?.taskFolderRoot?.trim()
-          if (!root) {
-            continue
-          }
-          const identity = worktreeIdentityKey(entryWorktreeId)
-          const key = meta.hostId ? `${meta.hostId}\0${identity}` : `\0${identity}`
-          recordTaskFolderRoot(taskFolderIndex, key, identity, root)
-        }
-      }
-    }
-    if (
-      hostId &&
-      !store.listAllWorktreeMetaEntries &&
-      store.getAllWorktreeMetaForHost &&
-      !taskFolderIndex.scannedHosts.has(hostId)
-    ) {
-      taskFolderIndex.scannedHosts.add(hostId)
-      const legacyMeta = getLegacyMeta(store)
-      const hostMeta = store.getAllWorktreeMetaForHost(hostId)
-      for (const entryWorktreeId in hostMeta) {
-        if (!Object.hasOwn(hostMeta, entryWorktreeId)) {
+      for (const entry of store.listAllWorktreeMetaEntries()) {
+        const root = entry.meta?.taskFolderRoot?.trim()
+        if (!root) {
           continue
         }
-        const meta = hostMeta[entryWorktreeId]
-        const root = meta?.taskFolderRoot?.trim()
-        if (!root || (!meta.hostId && legacyMeta[entryWorktreeId] === meta)) {
-          continue
-        }
-        const identity = worktreeIdentityKey(entryWorktreeId)
-        recordTaskFolderRoot(taskFolderIndex, `${hostId}\0${identity}`, identity, root)
+        const identity = worktreeIdentityKey(entry.worktreeId)
+        // Legacy hostless rows receive a synthetic local hostId in listAllWorktreeMetaEntries; keep them hostless.
+        const isUnhostedLegacy = !entry.meta.hostId && legacyMeta[entry.worktreeId] === entry.meta
+        const key = isUnhostedLegacy ? `\0${identity}` : `${entry.hostId}\0${identity}`
+        recordTaskFolderRoot(taskFolderIndex, key, identity, root)
       }
     }
     return taskFolderIndex
@@ -160,34 +116,21 @@ export function createStoreWorkspaceDirectoryReader(
     hostId: ExecutionHostId,
     ownerCount: number
   ): WorktreeMeta | undefined => {
-    if (store.peekWorktreeMetaForHost) {
-      const peeked = store.peekWorktreeMetaForHost(workspaceId, hostId)
-      if (!peeked) {
-        return undefined
-      }
-      if (ownerCount === 1 || peeked.hostId === hostId) {
-        return peeked
-      }
-      // On multi-host twins, peekWorktreeMetaForHost returns hostless legacy rows for every host; reject them here.
-      if (!peeked.hostId && getLegacyMeta(store)[workspaceId] === peeked) {
-        if (peeked.taskFolderRoot?.trim()) {
-          throw new Error('worktree_execution_host_unresolved')
-        }
-        return undefined
-      }
-      return peeked
-    }
-    const row = store.getWorktreeMeta(workspaceId)
-    if (!row) {
+    const peeked = store.peekWorktreeMetaForHost(workspaceId, hostId)
+    if (!peeked) {
       return undefined
     }
-    if (ownerCount === 1 || row.hostId === hostId) {
-      return row
+    if (ownerCount === 1 || peeked.hostId === hostId) {
+      return peeked
     }
-    if (!row.hostId && row.taskFolderRoot?.trim()) {
-      throw new Error('worktree_execution_host_unresolved')
+    // On multi-host twins, peekWorktreeMetaForHost returns hostless legacy rows for every host; reject them here.
+    if (!peeked.hostId && getLegacyMeta(store)[workspaceId] === peeked) {
+      if (peeked.taskFolderRoot?.trim()) {
+        throw new Error('worktree_execution_host_unresolved')
+      }
+      return undefined
     }
-    return undefined
+    return peeked
   }
 
   const readTaskFolderRoot = (
@@ -201,7 +144,7 @@ export function createStoreWorkspaceDirectoryReader(
     if (exactRoot) {
       return exactRoot
     }
-    const index = getTaskFolderIndex(store, hostId)
+    const index = getTaskFolderIndex(store)
     if (index.byKey.size === 0) {
       return null
     }

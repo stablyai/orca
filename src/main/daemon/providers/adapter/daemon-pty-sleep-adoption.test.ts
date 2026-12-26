@@ -24,7 +24,9 @@ class SurvivorRuntime extends OrcaRuntimeService {
       getSize: () => grid,
       serializeProviderBuffer: (ptyId, opts) => harness.adapter.getBufferSnapshot(ptyId, opts)
     })
-    return this.issuePtyHandle(this.recordPtyWorktree(id, 'folder:example', { connected: true }))
+    return this.parts.records.issuePtyHandle(
+      this.parts.registry.recordPtyWorktree(id, 'folder:example', { connected: true })
+    )
   }
 }
 

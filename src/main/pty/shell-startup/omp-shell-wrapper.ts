@@ -58,18 +58,28 @@ __orca_omp_cwd_is_usable() {
     [[ -d "$__orca_physical_cwd" && "$__orca_physical_cwd" -ef . ]]
   fi
 }
+__orca_omp_exec() {
+  if [[ "\${OSTYPE:-}" == darwin* ]]; then
+    # Why only omp: macOS gives it Orca's Dock icon, but Claude Code needs the ID to recognize its terminal (#21768).
+    # Why exec: macOS bash would stay the foreground process instead of omp. The last command keeps
+    # the shell's own not-found message, which automations read; an alias would hide that omp is missing.
+    ( unset -f omp; unalias omp 2>/dev/null || :; unset __CFBundleIdentifier; command -v omp >/dev/null && exec omp "$@"; command omp "$@" )
+  else
+    command omp "$@"
+  fi
+}
 __orca_omp_invoke() {
   local __orca_use_extension="$1"
   shift
   if [[ $__orca_use_extension -eq 1 && -n "\${ORCA_OMP_STATUS_EXTENSION:-}" && -f "\${ORCA_OMP_STATUS_EXTENSION}" ]]; then
     if [[ "\${1:-}" == "launch" ]]; then
       shift
-      command omp launch --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
+      __orca_omp_exec launch --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
     else
-      command omp --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
+      __orca_omp_exec --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
     fi
   else
-    command omp "$@"
+    __orca_omp_exec "$@"
   fi
 }
 __orca_omp() {
@@ -130,9 +140,8 @@ if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
                 }
                 $argv = @($js) + $argv
             }
-            $argv = @(__OrcaEscapeNativeArgs $exe $argv)
         }
-        if ($exe) { & $exe @argv } else {
+        if ($exe) { $argv = @(__OrcaEscapeNativeArgs $exe $argv); & $exe @argv } else {
             $global:LASTEXITCODE = 127
             Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }

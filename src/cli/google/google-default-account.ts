@@ -1,5 +1,5 @@
 // `orca google default`: the account Google commands and automation rules use when they name none.
-import type { GoogleStatusView } from '../../shared/google/google-connect-types'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'

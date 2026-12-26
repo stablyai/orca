@@ -17,6 +17,7 @@ import {
   partitionMobileRelayHostRoutingState,
   waitForMobileRelayOverlayMutations
 } from './mobile-relay-host-overlay-store'
+import { seedUserDisconnectedHosts } from './host-user-disconnect'
 
 const orphanedRelayCleanupsInFlight = new Set<string>()
 
@@ -70,6 +71,7 @@ export async function loadHostListSnapshotData(args: {
   if (!storedHosts) {
     return { catalog: [], profiles: [] }
   }
+  seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
     overlays,
     new Set(storedHosts.map(({ id }) => id))

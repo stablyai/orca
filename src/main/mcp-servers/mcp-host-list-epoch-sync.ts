@@ -1,4 +1,4 @@
-import { advanceBotToolsEpoch } from '../bots/bot-tools-revision'
+import { advanceBotToolsEpoch } from '../bots/tools/bot-tools-revision'
 import { onMcpHostListSignInChanged } from './mcp-host-list-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 

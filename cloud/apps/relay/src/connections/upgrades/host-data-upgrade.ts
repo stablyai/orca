@@ -33,7 +33,9 @@ type HostDataUpgradeDependencies = {
 }
 
 // Returns a map from request to the extra headers its upgrade response carries.
-export function hostDataResponseHeaders(server: WebSocketServer): WeakMap<IncomingMessage, string[]> {
+export function hostDataResponseHeaders(
+  server: WebSocketServer
+): WeakMap<IncomingMessage, string[]> {
   const responseHeaders = new WeakMap<IncomingMessage, string[]>()
   server.on('headers', (headers, request) => {
     const extra = responseHeaders.get(request)

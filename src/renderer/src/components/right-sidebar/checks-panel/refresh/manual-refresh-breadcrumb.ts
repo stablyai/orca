@@ -1,17 +1,18 @@
 import { useAppStore } from '@/store/index'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { recordChecksPanelPRRefreshBreadcrumb } from './checks-panel-pr-refresh-breadcrumb'
-import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function recordManualRefreshBreadcrumb(
-  model: ChecksPanelManualRefreshInput,
+  { workspace, review }: Pick<ChecksPanelGroups, 'workspace' | 'review'>,
   repoId: string,
   provider: HostedReviewProvider,
   progress:
     | { event: 'start' }
     | { event: 'done'; outcome: string; durationMs: number; currentRequest: boolean }
 ): void {
-  const { activeGitLabReview, activeWorktreeId, branch, pr, prCacheKey, prNumber } = model
+  const { activeWorktreeId, branch } = workspace
+  const { activeGitLabReview, pr, prCacheKey, prNumber } = review
   recordChecksPanelPRRefreshBreadcrumb({
     provider,
     repoId,

@@ -18,7 +18,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { calendarTarget, callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, downloadFromGoogle, googleCallParams } from './google-call'
 import {
   formatCalendarEvent,
   formatCalendarList,
@@ -50,19 +50,19 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     if (download) {
       refuseForwardedShell()
       const out = getPresentStringFlag(flags, 'out')
-      const result = await callGoogle<GmailAttachment & { data: string }>(
+      const { reply, data } = await downloadFromGoogle<GmailAttachment>(
         client,
         'google.gmail.attachment',
         { ...googleCallParams(flags), ref: download }
       )
-      const { data: _data, ...file } = result.result
+      const file = reply.result
       const savedTo = await saveDownload(cwd, out, {
         id: file.ref.replaceAll(':', '-'),
         name: file.name,
-        data: result.result.data
+        data
       })
       printResult(
-        { ...result, result: { ...file, savedTo } },
+        { ...reply, result: { ...file, savedTo } },
         json,
         () => `Saved ${file.name} to ${savedTo}`
       )

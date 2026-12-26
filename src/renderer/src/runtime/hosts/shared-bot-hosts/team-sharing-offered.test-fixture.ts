@@ -1,5 +1,5 @@
 // Sharing on for this window, as main says it for an account that has it, through the real catalog.
-import type { SharedBotHostsState } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { installSharedBotHostCatalog, sharedBotHostsAnswered } from './shared-bot-host-catalog'
 
 /** Says sharing is on (or `state`); returns the uninstall, which says nothing is known again. */

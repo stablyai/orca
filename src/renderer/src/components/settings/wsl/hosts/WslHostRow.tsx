@@ -1,7 +1,8 @@
 import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE,
+  isWslHostRestartDeferral,
   type WslHostConnectIntent,
   type WslHostPastLiveTerminals,
   type WslHostStatus
@@ -19,8 +20,8 @@ import {
   getWslHostStatusLabel,
   isUnansweredRuntimeHostEntry,
   wslHostStatusForDisplay
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
-import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/wsl-host-failure-text'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
+import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
@@ -41,7 +42,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
-import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { openWslMoveDialogFor, useWslMoveMovableCount } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
@@ -139,10 +140,9 @@ export function WslHostRow({
     useRuntimeHostStatusSelector(environment.id, isUnansweredRuntimeHostEntry)
   )
   const deferred = unavailableLabel ? null : status?.deferredUpdate
-  // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
-  const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
-  // A server an SSH host started can't take moved projects, so the row offers no move.
-  const offersMove = !unavailableLabel && acceptsNewWork && !notWslHost
+  // A restart, not an update, lets this server take moved projects; until then the row offers no move.
+  const offersRestart = isWslHostRestartDeferral(deferred?.code)
+  const offersMove = !unavailableLabel && acceptsNewWork && !offersRestart
   const updateAction = wslHostDeferredUpdateAction(deferred)
   // A refreshed status must not swap in a different risk while confirmation is open.
   const confirmationId =
@@ -163,6 +163,7 @@ export function WslHostRow({
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const hasMovableProjects = useWslMoveMovableCount(distro) > 0
   const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
   // Its set-aside steps need the whole text.
   const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
@@ -174,7 +175,8 @@ export function WslHostRow({
         : 'off',
     connectOnLaunch,
     // The set-aside steps stay in the row's own line.
-    failure: leftoverServerFiles ? null : (detail ?? undefined)
+    failure: leftoverServerFiles ? null : (detail ?? undefined),
+    hasMovableProjects
   }
   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
   const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
@@ -217,6 +219,7 @@ export function WslHostRow({
       meta={
         <span
           className={
+            offersRestart ||
             leftoverServerFiles ||
             shown !== status ||
             (deferred && isOrcadUpdateChatsDeferral(deferred.code))
@@ -224,16 +227,21 @@ export function WslHostRow({
               : 'truncate'
           }
         >
-          {notWslHost
+          {deferred?.code === ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE
             ? t(
-                'auto.components.settings.wslHosts.notStartedAsWslHost',
-                "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this."
+                'auto.components.settings.wslHosts.distroIdUnproven',
+                "This server started without the ID Windows gives this distro, so projects can't move here. Restart it to fix this."
               )
-            : deferred && !leftoverServerFiles && (shown === status || confirmingUpdate)
-              ? wslHostDeferredUpdateLine(deferred, t, confirmingUpdate)
-              : `${unavailableLabel ?? getWslHostRowDetail(shown, t)}${
-                  !unavailableLabel && detail && !moveSaysWhy ? ` — ${detail}` : ''
-                }`}
+            : offersRestart
+              ? t(
+                  'auto.components.settings.wslHosts.notStartedAsWslHost',
+                  "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this."
+                )
+              : deferred && !leftoverServerFiles && (shown === status || confirmingUpdate)
+                ? wslHostDeferredUpdateLine(deferred, t, confirmingUpdate)
+                : `${unavailableLabel ?? getWslHostRowDetail(shown, t)}${
+                    !unavailableLabel && detail && !moveSaysWhy ? ` — ${detail}` : ''
+                  }`}
         </span>
       }
       status={getWslHostRowStatus(shown, unavailableLabel !== null, t)}
@@ -253,9 +261,9 @@ export function WslHostRow({
           {extraFooter ?? (offersMove ? <WslMoveHostRowOffer distro={distro} /> : null)}
         </>
       }
-      stackPrimaryActionOnNarrow={notWslHost || leftoverServerFiles}
+      stackPrimaryActionOnNarrow={offersRestart || leftoverServerFiles}
       primaryAction={
-        notWslHost ? (
+        offersRestart ? (
           <Button
             type="button"
             size="xs"

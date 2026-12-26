@@ -78,7 +78,6 @@ export type ActivePtyWindowHolderBridges = {
     options?: MovePtyToWindowOptions
   ) => boolean
   clearHolder: (ptyId: string) => void
-  setDefaultWindow: (window: PtyRendererDelivery | null | undefined) => void
   dispose: () => void
 }
 
@@ -92,9 +91,6 @@ let movePtyToWindowImpl:
     ) => boolean)
   | null = null
 let clearPtyWindowHolderImpl: ((ptyId: string) => void) | null = null
-let setDefaultPtyHolderWindowImpl:
-  | ((window: PtyRendererDelivery | null | undefined) => void)
-  | null = null
 let disposeActivePtyWindowHoldersImpl: (() => void) | null = null
 
 export function setActivePtyWindowHolderBridges(
@@ -103,7 +99,6 @@ export function setActivePtyWindowHolderBridges(
   resolvePtyHolderWindowImpl = bridges?.resolveHolderWindow ?? null
   movePtyToWindowImpl = bridges?.movePtyToWindow ?? null
   clearPtyWindowHolderImpl = bridges?.clearHolder ?? null
-  setDefaultPtyHolderWindowImpl = bridges?.setDefaultWindow ?? null
   disposeActivePtyWindowHoldersImpl = bridges?.dispose ?? null
 }
 
@@ -127,8 +122,4 @@ export function movePtyToWindow(
 
 export function clearPtyWindowHolder(ptyId: string): void {
   clearPtyWindowHolderImpl?.(ptyId)
-}
-
-export function setDefaultPtyHolderWindow(window: PtyRendererDelivery | null | undefined): void {
-  setDefaultPtyHolderWindowImpl?.(window)
 }

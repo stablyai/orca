@@ -18,7 +18,7 @@ import {
 } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { IpcHandleRegistrar } from '../../../src/main/ipc/lazy-ipc-handle-group'
 import { registerWorktreeRemovalHandlers } from '../../../src/main/ipc/worktrees/removal/register-worktree-removal-handlers'
-import { createWorktreeRemovalRegistry } from '../../../src/main/ipc/worktrees/worktree-ipc-context'
+import { createWorktreeRemovalRegistry } from '../../../src/main/workspaces/removal/execution/worktree-removal-coordinator'
 import { createSenderScopedRequestCancellations } from '../../../src/main/ipc/renderer-requests/sender-scoped-request-cancellation'
 import { deleteLostContact } from '../../../src/main/runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { LiveChildWorkerRemovalRefusalError } from '../../../src/main/runtime/workspaces/removal/live-child-worker-refusal'
@@ -219,7 +219,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     // Unreadable/throwing orchestration DB fails open with a warning (never "Could not verify"),
     // and childless removals skip opening or querying the orchestration DB altogether.
     const childless = addWorktree('childless-no-db')
-    const getDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const getDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect((await runRm(`id:${childless.id}`)).result.removed).toBe(true)
     expect(getDbSpy).not.toHaveBeenCalled()
     getDbSpy.mockRestore()
@@ -234,7 +234,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     runtime.registerPty('pty-db-err-child', dbErrChild.id)
     await runtime.listTerminals(`id:${dbErrChild.id}`, 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(runtime, 'getExistingOrchestrationDb').mockImplementation(() => {
+    vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
     })
     expect((await runRm(`id:${dbErrParent.id}`)).result.removed).toBe(true)
@@ -311,7 +311,7 @@ it('refuses removing a parent while a child worker runs in a renderer-adopted vi
     const tabId = '11111111-1111-4111-8111-111111111111'
     const leafId = '22222222-2222-4222-8222-222222222222'
     runtime.registerPty('pty-tab-child', child.id)
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [{ tabId, worktreeId: child.id, title: 'Codex', activeLeafId: leafId, layout: null }],
       leaves: [{ tabId, worktreeId: child.id, leafId, paneRuntimeId: 1, ptyId: 'pty-tab-child' }]
     })
@@ -364,7 +364,9 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
       { path: outer.path, head: outer.head, branch: outer.branch }
     ]
     await expect(
-      runtime.removeManagedWorktreeWithNested(`id:${outer.id}`, approved, { force: true })
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(`id:${outer.id}`, approved, {
+        force: true
+      })
     ).rejects.toThrow(
       'Cannot remove nested-b: child workspace nested-c has a running worker (task task-nested).'
     )
@@ -580,7 +582,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
     // Unrelated Windows workers with minted handles trigger zero orchestration DB requests on a childless target.
-    const unrelatedDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const unrelatedDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect(() =>
       runtime.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
     ).not.toThrow()
@@ -629,7 +631,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       incarnationId: 'inc-rebind',
       terminalHandle: originalHandle
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
         {
           tabId: 'tab-rebind',
