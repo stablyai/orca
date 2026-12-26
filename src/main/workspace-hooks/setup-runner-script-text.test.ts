@@ -16,7 +16,7 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script).replace('set "_orca_caret=^x"\r\n', '')
+  const runner = buildWindowsRunnerScript(script).replace('set ",orca_caret=^x"\r\n', '')
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
@@ -222,7 +222,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a ^ inside quotes',
       'echo "q ^\necho after',
-      ['call echo "q %%_orca_caret:x=%%', CHECK, 'call echo after', CHECK]
+      ['call echo "q %%,orca_caret:x=%%', CHECK, 'call echo after', CHECK]
     ],
     [
       'a for set over several lines',
@@ -371,7 +371,19 @@ describe('buildWindowsRunnerScript', () => {
     [
       'npm i "a@^4.1" 100%% && for %%f in (b) do findstr "^K=" %%f',
       [
-        'call npm i "a@%%_orca_caret:x=4%%.1" 100%%%% && for %%f in (b) do call findstr "%%_orca_caret:x=K%%=" %%f',
+        'call npm i "a@%%,orca_caret:x=4.1%%" 100%%%% && for %%f in (b) do call findstr "%%,orca_caret:x=K=%%" %%f',
+        CHECK
+      ]
+    ],
+    [
+      'if 1==1 (\n  for %%f in (a) do echo %%f\n  echo 100%%\n)',
+      [
+        'if 1==1 (',
+        'for %%f in (a) do call echo %%f',
+        CHECK,
+        'call echo 100%%%%',
+        CHECK,
+        ')',
         CHECK
       ]
     ],

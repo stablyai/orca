@@ -33,8 +33,9 @@ const UTF8_CODE_PAGE_ENTRY =
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
 // call doubles a quoted ^ and drops one level of %%. It doubles before it expands %, so a ^ read from
-// this variable stays single; replacing the x with the text after the ^ keeps a for body from reading %f there.
-const CARET_VARIABLE = '_orca_caret'
+// this variable stays single. In a for body its two % must not match a loop variable: cmd refuses `,` as one,
+// and replacing the x with the text after the ^ leaves only ", % or ^ behind the closing %.
+const CARET_VARIABLE = ',orca_caret'
 const CARET_ENTRY = `set "${CARET_VARIABLE}=^x"\r\n`
 
 // Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
@@ -65,7 +66,7 @@ function windowsScriptBody(script: string, failFast: boolean): string {
   let state: CmdParseState = {
     blockDepth: 0,
     inForSet: false,
-    inForBody: false,
+    forBodyDepth: -1,
     scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
   }
   let continuedCommand = ''
@@ -104,7 +105,8 @@ function windowsScriptBody(script: string, failFast: boolean): string {
 type CmdParseState = {
   blockDepth: number
   inForSet: boolean
-  inForBody: boolean
+  /** Block depth where the outermost for body starts, or -1 outside one. */
+  forBodyDepth: number
   scopedExit: boolean
 }
 
@@ -149,7 +151,7 @@ function callEachCommand(
   isComment: boolean
   opensBlock: boolean
 } {
-  let { blockDepth, inForSet, inForBody } = state
+  let { blockDepth, inForSet, forBodyDepth } = state
   let text = ''
   let copied = 0
   let index = 0
@@ -183,6 +185,9 @@ function callEachCommand(
       }
       if (line[index] === ')') {
         blockDepth--
+        if (blockDepth < forBodyDepth) {
+          forBodyDepth = -1
+        }
         const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
         atCommandStart = elseEnd !== -1
         index = atCommandStart ? elseEnd : index + 1
@@ -216,7 +221,7 @@ function callEachCommand(
         break
       }
       inForSet = true
-      inForBody = true
+      forBodyDepth = forBodyDepth === -1 ? blockDepth : forBodyDepth
       index = setStart + 1
       continue
     }
@@ -238,7 +243,7 @@ function callEachCommand(
       const end = commandEnd(line, index, blockDepth)
       // cmd re-parses a piped command in a child shell, where these escapes would not survive.
       if (line[end] !== '|' || line[end + 1] === '|') {
-        text += escapeForCall(line.slice(copied, end), inForBody)
+        text += escapeForCall(line.slice(copied, end), forBodyDepth !== -1)
         copied = end
       }
     }
@@ -249,7 +254,8 @@ function callEachCommand(
     state: {
       blockDepth,
       inForSet,
-      inForBody: inForBody && (blockDepth > 0 || inForSet),
+      // A body with no open block ends with its line; nested bodies end inside the outermost one.
+      forBodyDepth: inForSet || blockDepth > forBodyDepth ? forBodyDepth : -1,
       scopedExit: state.scopedExit
     },
     isComment,
@@ -278,7 +284,7 @@ function escapeForCall(command: string, inForBody: boolean): string {
     if (part[0] !== '"') {
       return part
     }
-    return part.replace(/%%|%[^%]+%|\^([a-z0-9]*)/gi, (inner, afterCaret: string | undefined) => {
+    return part.replace(/%%|%[^%]+%|\^([^"%^]*)/g, (inner, afterCaret: string | undefined) => {
       if (inner === '%%') {
         return percent
       }
