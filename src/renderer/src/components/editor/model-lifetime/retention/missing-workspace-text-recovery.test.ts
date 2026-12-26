@@ -207,6 +207,17 @@ it('keeps no copy of a text that the notice reopened', async () => {
   expect(created).toEqual([main.id])
 })
 
+it('opens a text once when its workspace returns while Reopen still runs', async () => {
+  open('typed')
+  scan([main])
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  const reopen = Object.assign({ onClick: () => {} }, notice!.action).onClick
+  Reflect.apply(reopen, undefined, [{ preventDefault() {} }])
+  scan([main, away])
+  await settled()
+  expect(created).toHaveLength(1)
+})
+
 it('drops the text when the workspace was removed here, before or after it went missing', async () => {
   open('typed')
   scan([main], { removedInOrca: [away.id] })

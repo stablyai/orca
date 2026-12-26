@@ -37,6 +37,8 @@ export default defineConfig({
       'src/browser/Terminal2.test.ts',
       // Reads 11 MB of upstream's sample images.
       'addons/addon-image/src/IIPMetrics.test.ts',
+      // Reads 800 KB of upstream's sample fonts.
+      'addons/addon-ligatures/src/fontLigatures/index.test.ts',
       // Needs jsdom's computed styles.
       'src/browser/services/MouseCoordsService.test.ts',
       // Its stub elements predate Orca's composition rewrite, which src/renderer tests cover.

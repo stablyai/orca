@@ -1,6 +1,5 @@
 import {
   httpLinkActionDestinationsFor,
-  httpLinkDirectClickDestination,
   type HttpLinkActionDestinations,
   type HttpLinkDestination
 } from '@/lib/browser/navigation/http-link-destinations'
@@ -37,8 +36,9 @@ export function htmlPageDestination(
   if (deps.explicitDestination === 'orca-browser') {
     return 'orca'
   }
-  return (
-    deps.browserDestination ??
-    httpLinkDirectClickDestination(localHtmlFileDestinations(), route.openWithSystemDefault)
-  )
+  if (deps.browserDestination) {
+    return deps.browserDestination
+  }
+  const { primary, alternate } = localHtmlFileDestinations()
+  return route.openWithSystemDefault && alternate ? alternate : primary
 }
