@@ -202,6 +202,15 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'a tab-nested task and text left of its parent task text',
+      '- [ ] a\n\t- [ ] b\n\n tail',
+      [
+        'taskList>taskItem>paragraph: a',
+        'taskList>taskItem>taskList>taskItem>paragraph: b',
+        'taskList>taskItem>paragraph: tail'
+      ]
+    ],
+    [
       'numbers beside a nested bullet',
       '1. a\n   - b\n   1. c',
       [
