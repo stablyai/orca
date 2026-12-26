@@ -3,26 +3,41 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
 export type GlabApiResponse = {
   body: string
   headers: Record<string, string>
+  status?: number
 }
+
+const HTTP_STATUS_LINE_RE = /^HTTP\/\d+(?:\.\d+)?\s+(\d{3})(?:[ \t][^\r\n]*)?(?:\r?\n|$)/i
 
 /** @internal - exported for tests through gl-utils. */
 export function parseGlabApiResponse(stdout: string): GlabApiResponse {
-  // HTTP headers end at the first blank line, accepting either CRLF or LF.
-  const separator = findHeaderBodySeparator(stdout)
-  if (!separator) {
-    return { body: stdout, headers: {} }
-  }
-  const headerBlock = stdout.slice(0, separator.index)
-  const body = stdout.slice(separator.bodyStart)
-  const headers: Record<string, string> = {}
-  const lines = headerBlock.split(/\r?\n/)
-  for (const line of lines) {
-    const m = line.match(/^([A-Za-z][A-Za-z0-9-]*):\s*(.*)$/)
-    if (m) {
-      headers[m[1].toLowerCase()] = m[2].trim()
+  // Advance past proxy CONNECT, 1xx, and redirect header blocks so headers, status, and body match the final response.
+  let cursor = 0
+  let headers: Record<string, string> = {}
+  let status: number | undefined
+  while (cursor < stdout.length) {
+    const statusMatch = HTTP_STATUS_LINE_RE.exec(stdout.slice(cursor))
+    if (!statusMatch) {
+      break
     }
+    const separator = findHeaderBodySeparator(stdout, cursor)
+    if (!separator) {
+      break
+    }
+    const nextHeaders: Record<string, string> = {}
+    const lines = stdout.slice(cursor, separator.index).split(/\r?\n/)
+    for (const line of lines.slice(1)) {
+      const m = line.match(/^([A-Za-z][A-Za-z0-9-]*):\s*(.*)$/)
+      if (m) {
+        nextHeaders[m[1].toLowerCase()] = m[2].trim()
+      }
+    }
+    headers = nextHeaders
+    status = Number(statusMatch[1])
+    cursor = separator.bodyStart
   }
-  return { body, headers }
+  return status === undefined
+    ? { body: stdout, headers }
+    : { body: stdout.slice(cursor), headers, status }
 }
 
 /** A GitLab pagination header, or undefined when absent, unparseable, or below `minimum`. */
@@ -74,9 +89,12 @@ function gitlabErrorText(parsed: unknown): string | null {
   return null
 }
 
-function findHeaderBodySeparator(stdout: string): { index: number; bodyStart: number } | null {
-  let lineStart = 0
-  for (let index = 0; index < stdout.length; index++) {
+function findHeaderBodySeparator(
+  stdout: string,
+  startIndex = 0
+): { index: number; bodyStart: number } | null {
+  let lineStart = startIndex
+  for (let index = startIndex; index < stdout.length; index++) {
     const code = stdout.charCodeAt(index)
     if (code !== 10 && code !== 13) {
       continue

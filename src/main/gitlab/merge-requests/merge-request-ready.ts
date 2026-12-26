@@ -4,8 +4,8 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import { isRecord } from '#shared/validation/record'
 
 function parseDraftResponse(stdout: string): { body: string; status?: number } {
-  const status = /^HTTP\/\d+(?:\.\d+)?\s+(\d{3})(?:\s|$)/.exec(stdout)?.[1]
-  return { body: parseGlabApiResponse(stdout).body, status: status ? Number(status) : undefined }
+  const { body, status } = parseGlabApiResponse(stdout)
+  return { body, status }
 }
 
 function isUnsupportedDraftMutation(stdout: string, stderr: string): boolean {
