@@ -750,6 +750,7 @@
     "tests/e2e/.cross-version-checkouts",
     "**/src/packages/xterm/src/**",
     "**/src/packages/xterm/addons/**",
+    "mobile/packages/a2ui-react-native/**",
     "**/src/packages/xterm/typings/**"
   ]
 }

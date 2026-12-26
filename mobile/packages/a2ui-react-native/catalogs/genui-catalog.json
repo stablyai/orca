@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:genui:a2ui:catalog:demo:v1",
+  "title": "GenUI React Native Catalog",
+  "description": "The model-facing A2UI v0.9 catalog supported by the GenUI React Native renderer.",
+  "version": "v0.9",
+  "catalogId": "urn:genui:a2ui:catalog:demo:v1",
+  "transport": { "toolResultKey": "a2ui_operations" },
+  "components": {
+    "Text": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Text" },
+    "Image": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Image" },
+    "Icon": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Icon" },
+    "Row": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Row" },
+    "Column": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Column" },
+    "List": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/List" },
+    "Card": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Card" },
+    "Tabs": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Tabs" },
+    "Divider": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Divider" },
+    "Modal": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Modal" },
+    "Button": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Button" },
+    "TextField": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/TextField" },
+    "CheckBox": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/CheckBox" },
+    "ChoicePicker": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/ChoicePicker" },
+    "Slider": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/Slider" },
+    "DateTimeInput": { "$ref": "https://a2ui.org/specification/v0_9/basic_catalog.json#/components/DateTimeInput" },
+    "Leaderboard": {
+      "type": "object",
+      "description": "A native mobile leaderboard for rankings, standings, scoreboards, and ordered comparisons.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "component": { "const": "Leaderboard" },
+        "title": { "$ref": "#/$defs/dynamicValue" },
+        "subtitle": { "$ref": "#/$defs/dynamicValue" },
+        "rows": { "$ref": "#/$defs/dynamicValue" }
+      },
+      "required": ["id", "component", "title", "rows"],
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "dynamicValue": {
+      "oneOf": [
+        { "type": ["string", "number", "boolean", "null"] },
+        { "type": "array" },
+        {
+          "type": "object",
+          "properties": { "path": { "type": "string", "minLength": 1 } },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

@@ -2,6 +2,8 @@
   "extends": "expo/tsconfig.base.json",
   "compilerOptions": {
     "strict": true,
+    // The vendored A2UI catalog's className props ride uniwind's react-native augmentation.
+    "types": ["uniwind/types"],
     "paths": {
       "@/*": ["./src/*"],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],

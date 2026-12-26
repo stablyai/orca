@@ -6,7 +6,8 @@
     "src/terminal/document/terminal-webview-engine.generated.ts",
     "src/terminal/document/terminal-bundled-font-css.generated.ts",
     "src/components/mermaid/mermaid-page-engine.generated.ts",
-    "src/components/markdown/math/katex-page-style.generated.ts"
+    "src/components/markdown/math/katex-page-style.generated.ts",
+    "packages/a2ui-react-native/**"
   ],
   "rules": {
     "react-hooks/exhaustive-deps": "off",

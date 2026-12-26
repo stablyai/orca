@@ -1,0 +1,42 @@
+{
+  "name": "@genui/a2ui-react-native",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "homepage": "https://github.com/akshayjadhav4/react-native-a2ui",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akshayjadhav4/react-native-a2ui.git",
+    "directory": "packages/a2ui-react-native"
+  },
+  "vendoredFrom": {
+    "commit": "1638d5a53f5e86735effb68691e301d6348eecd4",
+    "date": "2026-07-13",
+    "note": "Peers relaxed to the mobile workspace's resolutions (react, react-native, @a2ui/web_core); source otherwise unchanged."
+  },
+  "main": "./src/index.ts",
+  "react-native": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "react-native": "./src/index.ts",
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./catalog": "./catalogs/genui-catalog.json"
+  },
+  "dependencies": {
+    "zod-to-json-schema": "3.25.2"
+  },
+  "peerDependencies": {
+    "@a2ui/web_core": ">=0.9.0",
+    "@expo/ui": "~56.0.12",
+    "expo-image": "~56.0.8",
+    "expo-symbols": "~56.0.5",
+    "expo-web-browser": "~56.0.5",
+    "react": "^19.2.3",
+    "react-native": ">=0.85.3",
+    "uniwind": "^1.7.0",
+    "zod": "^3.25.76"
+  }
+}

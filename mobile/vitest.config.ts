@@ -45,6 +45,14 @@ export default defineConfig({
         find: /^@tiptap\/(core|pm)(.*)$/,
         replacement: fileURLToPath(new URL('./node_modules/@tiptap/$1$2', import.meta.url))
       },
+      // The vendored A2UI package is TS-source with platform-split files and mocked peers; resolving
+      // it as source keeps Vite's graph (extensions + mocks) over Node's externalization.
+      {
+        find: '@genui/a2ui-react-native',
+        replacement: fileURLToPath(
+          new URL('./packages/a2ui-react-native/src/index.ts', import.meta.url)
+        )
+      },
       // Phone/host contract tests import original sources at runtime; only their Node type check reads declarations.
       { find: '@orca/test-mobile', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       { find: '@orca/test-host', replacement: fileURLToPath(new URL('../src', import.meta.url)) }

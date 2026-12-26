@@ -9,7 +9,17 @@ pnpmfile: ../config/pnpmfile.cjs
 # Link @types/<peer> beside peer dependents (e.g. React/Expo) for global-virtual-store resolution.
 addMissingPeerTypes: true
 
+# The vendored A2UI package's peers resolve from its TS source under the mobile typecheck.
+publicHoistPattern:
+  - uniwind
+  - expo-image
+  - expo-symbols
+  - '@expo/ui'
+
 minimumReleaseAge: 4320
+# @a2ui/web_core 0.19.1 published 2026-12-24 falls inside the window; mirrors the root's exclude.
+minimumReleaseAgeExclude:
+  - '@a2ui/web_core'
 
 overrides:
   sprintf-js@<1.1.3: 1.1.3
