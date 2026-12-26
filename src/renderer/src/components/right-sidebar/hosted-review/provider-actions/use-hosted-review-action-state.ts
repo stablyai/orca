@@ -4,6 +4,7 @@ import { useStateByKey } from '@/hooks/use-state-by-key'
 export function useHostedReviewActionState(reviewActionKey: string) {
   const [merging, setMerging] = useStateByKey<boolean>(reviewActionKey, false)
   const [readying, setReadying] = useStateByKey<boolean>(reviewActionKey, false)
+  const [approving, setApproving] = useStateByKey<boolean>(reviewActionKey, false)
   const [stateUpdating, setStateUpdating] = useStateByKey<'open' | 'closed' | null>(
     reviewActionKey,
     null
@@ -14,6 +15,8 @@ export function useHostedReviewActionState(reviewActionKey: string) {
     setMerging,
     readying,
     setReadying,
+    approving,
+    setApproving,
     stateUpdating,
     setStateUpdating,
     actionError,

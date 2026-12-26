@@ -9,6 +9,7 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
 import { withProjectRef } from './merge-request-project-resolution'
+import { refreshGitLabApprovals } from './mr-approval-batch'
 import { tryMarkMRReady } from './merge-request-ready'
 import {
   codeHostFailure,
@@ -33,6 +34,7 @@ export async function updateMR(
     projectRef,
     async (projectRef) => {
       if (
+        !updates.approval &&
         !updates.readyForReview &&
         updates.title === undefined &&
         updates.body === undefined &&
@@ -49,6 +51,32 @@ export async function updateMR(
         }
 
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+        if (updates.approval) {
+          if (
+            updates.readyForReview ||
+            updates.title !== undefined ||
+            updates.body !== undefined ||
+            (updates.addLabels ?? []).length > 0 ||
+            (updates.removeLabels ?? []).length > 0
+          ) {
+            return {
+              ok: false,
+              error: 'Approval cannot be combined with other merge request updates'
+            }
+          }
+          // Why: explicit -X POST keeps this out of glab's transient-retry path (gh-idempotency.ts).
+          await glabExecFileAsync(
+            [
+              'api',
+              ...glabHostnameArgs(projectRef, connectionId),
+              '-X',
+              'POST',
+              `${endpoint}/${updates.approval}`
+            ],
+            glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          )
+          return { ok: true }
+        }
         let title = updates.title?.trim()
         const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: false }) { mergeRequest { iid } errors } }`
         if (updates.readyForReview) {
@@ -136,6 +164,9 @@ export async function updateMR(
         release()
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
+        if (updates.approval) {
+          await refreshGitLabApprovals(repoPath)
+        }
       }
     },
     codeHostFailure('gitlab.projectUnresolved'),

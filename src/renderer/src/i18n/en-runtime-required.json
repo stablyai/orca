@@ -2310,6 +2310,7 @@
         "unexpectedResponse": "Unexpected response from GitHub"
       },
       "gitlab": {
+        "approvalUpdateRequired": "Approving a merge request requires a newer Orca server. Update the server and try again.",
         "commentBodyRequired": "Comment body is required",
         "discussionIdRequired": "Discussion id is required",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",

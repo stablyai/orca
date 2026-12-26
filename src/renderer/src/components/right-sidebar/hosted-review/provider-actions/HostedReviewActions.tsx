@@ -27,6 +27,7 @@ import {
 import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { presentGitLabMRMergeState } from './gitlab-mr-merge-state'
+import { GitLabApprovalButton, GitLabApprovalProgress } from './GitLabApprovalAction'
 import {
   ClosedReviewActions,
   DraftReviewActions,
@@ -155,11 +156,12 @@ export default function HostedReviewActions({
     () => resolveGitHubPRMergeMethods(isGitLab ? null : (githubPR?.mergeMethodSettings ?? null)),
     [githubPR?.mergeMethodSettings, isGitLab]
   )
-  const { merging, readying, stateUpdating, actionError } = actionState
+  const { merging, readying, approving, stateUpdating, actionError } = actionState
   const {
     handleMerge,
     handleAutoMerge,
     handleMarkReadyForReview,
+    handleApproval,
     handleCloseReview,
     handleReopenReview
   } = useHostedReviewActions({
@@ -175,13 +177,10 @@ export default function HostedReviewActions({
     onRefreshReview
   })
   const isUpdatingReviewState = stateUpdating !== null
+  const menuDisabled = approving || merging || isUpdatingReviewState
   const primaryMergeDisabled =
-    merging ||
-    isUpdatingReviewState ||
-    (!mergePresentation.directMergeAvailable && !mergePresentation.autoMergeAction)
-  const directMergeDisabled =
-    merging || isUpdatingReviewState || !mergePresentation.directMergeAvailable
-  const menuDisabled = merging || isUpdatingReviewState
+    menuDisabled || (!mergePresentation.directMergeAvailable && !mergePresentation.autoMergeAction)
+  const directMergeDisabled = menuDisabled || !mergePresentation.directMergeAvailable
 
   const handleDeleteWorktree = useCallback(() => {
     // Share the delete funnel so skip-confirm, main-worktree, and child-workspace safeguards cannot drift.
@@ -340,8 +339,15 @@ export default function HostedReviewActions({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <GitLabApprovalButton
+              approval={review.approval}
+              disabled={menuDisabled}
+              pending={approving}
+              onApprovalChange={(change) => void handleApproval(change)}
+            />
           </div>
         </TooltipProvider>
+        <GitLabApprovalProgress approval={review.approval} />
         <HostedReviewActionError message={actionError} />
       </div>
     )
