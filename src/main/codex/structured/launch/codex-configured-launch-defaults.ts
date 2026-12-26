@@ -19,6 +19,7 @@ type CodexConfiguredLaunchDefaults = {
   effort: string | null
   personality?: string
   serviceTier?: string
+  daybreak?: boolean
   hostCredentials?: boolean
   authCredentialStore?: string
   usesLocalModelCatalog?: true
@@ -114,6 +115,8 @@ export async function readCodexConfiguredLaunchDefaults(
     }
     const personality = 'personality' in config ? configuredText(config.personality) : null
     const serviceTier = 'service_tier' in config ? configuredText(config.service_tier) : null
+    const daybreak =
+      'daybreak' in config && typeof config.daybreak === 'boolean' ? config.daybreak : undefined
     const authCredentialStore =
       'cli_auth_credentials_store' in config
         ? configuredText(config.cli_auth_credentials_store)
@@ -127,6 +130,7 @@ export async function readCodexConfiguredLaunchDefaults(
         hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file'),
       ...(personality ? { personality } : {}),
       ...(serviceTier ? { serviceTier } : {}),
+      ...(daybreak !== undefined ? { daybreak } : {}),
       ...(authCredentialStore ? { authCredentialStore } : {}),
       ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,

@@ -4,12 +4,17 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
+import {
+  effectiveCyberAccessProgram,
+  STANDARD_CYBER_ACCESS_PROGRAM
+} from './reconciliation/structured-agent-session-effective-cyber-access-program'
 import { KNOWN_EFFORT_LEVELS, strongestEffortLevelUpTo } from './view/effort-level-order'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
   'effort',
   'serviceTier',
+  'cyberAccessProgram',
   'personality',
   'interactionMode'
 ] as const
@@ -23,12 +28,16 @@ export type CodexMessageCompilerInputs = {
     id: string
     serviceTiers?: readonly string[]
     fastServiceTier?: string
+    /** Authorized non-standard cyber access programs; empty means standard-only, absent means unknown. */
+    cyberAccessPrograms?: readonly string[]
     /** Absent when the model's efforts are unknown. An empty list keeps the pick too, as in Codex. */
     efforts?: readonly string[]
     defaultEffort?: string
   }[]
   listedServiceTiers: readonly string[]
   reportedServiceTier?: string | null
+  /** True when Codex config enables Daybreak globally, requiring explicit `standard` on models without Daybreak. */
+  configuredDaybreak?: boolean
 }
 
 export type StructuredMessageSteeringInputs =
@@ -99,6 +108,20 @@ export function normalizeCodexMessageOptions(
       options.effort = effort
     }
   }
+  const cyberProgram = options.cyberAccessProgram
+  if (cyberProgram && model?.cyberAccessPrograms !== undefined) {
+    options.cyberAccessProgram = effectiveCyberAccessProgram({
+      program: cyberProgram,
+      modelPrograms: model.cyberAccessPrograms
+    })
+  } else if (
+    cyberProgram === undefined &&
+    input.configuredDaybreak === true &&
+    model?.cyberAccessPrograms !== undefined &&
+    model.cyberAccessPrograms.length === 0
+  ) {
+    options.cyberAccessProgram = STANDARD_CYBER_ACCESS_PROGRAM
+  }
   return options
 }
 
@@ -127,7 +150,14 @@ export function codexMessageInputOptions(
   applied: Readonly<Record<string, string>> = {}
 ): Readonly<Record<string, string>> {
   const next = { ...inherited }
-  for (const key of ['model', 'effort', 'personality', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of [
+    'model',
+    'effort',
+    'personality',
+    'serviceTier',
+    'cyberAccessProgram',
+    'interactionMode'
+  ] as const) {
     if (choices[key] !== undefined) {
       next[key] = choices[key]
     }

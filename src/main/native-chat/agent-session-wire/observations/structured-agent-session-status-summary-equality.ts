@@ -27,6 +27,7 @@ const PLAIN_FIELDS = [
   'effort',
   'fastMode',
   'serviceTier',
+  'cyberAccessProgram',
   'interactionMode',
   'toolName',
   'toolInput',

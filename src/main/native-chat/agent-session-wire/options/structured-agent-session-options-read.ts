@@ -145,7 +145,10 @@ export async function readStructuredAgentSessionOptions(
       current
     }
     const projected =
-      live && (saved.serviceTier !== undefined || saved.fastMode !== undefined)
+      live &&
+      (saved.serviceTier !== undefined ||
+        saved.fastMode !== undefined ||
+        saved.cyberAccessProgram !== undefined)
         ? adapter.projectOptions?.(sessionId, {
             ...saved,
             ...(model ? { model } : {})
@@ -153,6 +156,9 @@ export async function readStructuredAgentSessionOptions(
         : undefined
     if (projected?.options.serviceTier !== undefined) {
       current.serviceTier = projected.options.serviceTier
+    }
+    if (projected?.options.cyberAccessProgram !== undefined) {
+      current.cyberAccessProgram = projected.options.cyberAccessProgram
     }
   }
   return {

@@ -76,6 +76,7 @@ export function structuredAgentSessionStatusSummary({
   const effort = record?.options?.effort
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
+  const cyberAccessProgram = record?.options?.cyberAccessProgram
   const interactionMode = record?.options?.interactionMode
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
@@ -126,6 +127,7 @@ export function structuredAgentSessionStatusSummary({
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record?.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }
@@ -213,6 +215,7 @@ export function renamedStructuredStatusSummary(
     effort: prevEffort,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
+    cyberAccessProgram: prevCyberAccessProgram,
     interactionMode: prevInteractionMode,
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
@@ -223,6 +226,7 @@ export function renamedStructuredStatusSummary(
   const effort = record ? record.options?.effort : prevEffort
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const cyberAccessProgram = record ? record.options?.cyberAccessProgram : prevCyberAccessProgram
   const interactionMode = record
     ? isAgentSessionInteractionMode(record.options?.interactionMode)
       ? record.options.interactionMode
@@ -237,6 +241,7 @@ export function renamedStructuredStatusSummary(
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
     ...(interactionMode ? { interactionMode } : {}),
     ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }

@@ -1,4 +1,5 @@
 import {
+  isDefaultCyberAccessProgram,
   isDefaultServiceTier,
   type SessionOptionDescriptor,
   type SessionOptionDisabledReason,
@@ -11,6 +12,11 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   effort: 'Effort',
   fastMode: 'Fast mode',
   speed: 'Speed',
+  cyberAccessProgram: 'Daybreak',
+  daybreakBlue: 'Daybreak Blue',
+  daybreakRed: 'Daybreak Red',
+  daybreakBlueShort: 'Blue',
+  daybreakRedShort: 'Red',
   thinking: 'Thinking',
   standard: 'Standard',
   none: 'None',
@@ -106,6 +112,8 @@ export function nativeChatSessionOptionLabel(
       return say('fastMode')
     case 'serviceTier':
       return say('speed')
+    case 'cyberAccessProgram':
+      return say('cyberAccessProgram')
     case 'thinking':
       return say('thinking')
     default:
@@ -122,6 +130,17 @@ export function nativeChatSessionChoiceLabel(
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
   }
+  if (optionId === 'cyberAccessProgram') {
+    if (choice.value === 'standard') {
+      return say('standard')
+    }
+    if (choice.value === 'daybreakBlue') {
+      return say('daybreakBlue')
+    }
+    if (choice.value === 'daybreakRed') {
+      return say('daybreakRed')
+    }
+  }
   // Only an effort level is Persistent; a model may use the same value with its own name.
   if (optionId === 'effort' && choice.value === 'persistent') {
     return say('persistent')
@@ -137,6 +156,14 @@ export function nativeChatSessionChoiceShortLabel(
 ): string {
   if (choice.shortLabel) {
     return choice.shortLabel
+  }
+  if (optionId === 'cyberAccessProgram') {
+    if (choice.value === 'daybreakBlue') {
+      return say('daybreakBlueShort')
+    }
+    if (choice.value === 'daybreakRed') {
+      return say('daybreakRedShort')
+    }
   }
   const id = levelId(SHORT_LEVEL_IDS, choice.value)
   return id ? say(id) : nativeChatSessionChoiceLabel(choice, say, optionId)
@@ -209,7 +236,11 @@ export function nativeChatOptionValuesLabel(
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
-    if (descriptor.valueSource === 'unknown' || isDefaultServiceTier(descriptor)) {
+    if (
+      descriptor.valueSource === 'unknown' ||
+      isDefaultServiceTier(descriptor) ||
+      isDefaultCyberAccessProgram(descriptor)
+    ) {
       continue
     }
     const choice = selectedNativeChatChoice(descriptor)

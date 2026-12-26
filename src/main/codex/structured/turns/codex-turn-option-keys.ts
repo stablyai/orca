@@ -4,6 +4,7 @@ const CODEX_TURN_OPTION_KEYS = new Set([
   'effort',
   'personality',
   'serviceTier',
+  'cyberAccessProgram',
   'interactionMode'
 ])
 

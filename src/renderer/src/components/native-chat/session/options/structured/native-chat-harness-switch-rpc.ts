@@ -45,13 +45,14 @@ export async function setStructuredSessionStagedTarget(args: {
 export function pickedSwitchSummary(
   picked: NativeChatComposerTargetSelection
 ): NativeChatComposerPickedSwitch {
-  const { model, effort, fastMode, serviceTier } = picked.options ?? {}
+  const { model, effort, fastMode, serviceTier, cyberAccessProgram } = picked.options ?? {}
   return {
     agent: picked.agent,
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
-    ...(serviceTier ? { serviceTier } : {})
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {})
   }
 }
 

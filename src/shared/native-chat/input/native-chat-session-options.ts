@@ -101,6 +101,17 @@ export function isDefaultServiceTier(
   )
 }
 
+/** Standard cyber treatment adds nothing to a summary pill; non-standard Daybreak selections do. */
+export function isDefaultCyberAccessProgram(
+  descriptor: Pick<SessionOptionDescriptor, 'id' | 'kind'>
+): boolean {
+  return (
+    descriptor.id === 'cyberAccessProgram' &&
+    descriptor.kind.type === 'select' &&
+    descriptor.kind.currentValue === 'standard'
+  )
+}
+
 export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
 }

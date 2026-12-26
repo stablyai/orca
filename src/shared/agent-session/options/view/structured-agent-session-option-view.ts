@@ -239,6 +239,7 @@ const MESSAGE_SELECTION_OPTION_IDS = [
   'effort',
   'fastMode',
   'serviceTier',
+  'cyberAccessProgram',
   'interactionMode'
 ] as const
 

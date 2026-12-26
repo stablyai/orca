@@ -238,11 +238,11 @@ export type AgentSessionStatusSummary = {
   fallbackModel?: string
   /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
   steering?: 'inject' | 'queue'
-  /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
-   *  client re-reads options. Absent from older hosts. */
+  /** The chat's saved option picks, encoded so another device's pick moves clients' option stamps. */
   effort?: string
   fastMode?: string
   serviceTier?: string
+  cyberAccessProgram?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
@@ -416,16 +416,11 @@ export type AgentSessionTargetSelectionResult = {
   stagedTargetSelection: StructuredAgentSessionStagedTargetSelection | null
 }
 
-export type AgentSessionOptionChoice = {
-  value: string
-  label: string
-  description?: string
-}
-
 export type {
   AgentSessionFastModeState,
   AgentSessionFastModeSupport,
-  AgentSessionModelCatalogResult
+  AgentSessionModelCatalogResult,
+  AgentSessionOptionChoice
 } from './agent-session-model-catalog-wire'
 
 /** Provider slash menu excludes terminal-only commands; skill names came from loaded skills rather than built-ins. */
