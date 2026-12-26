@@ -26,7 +26,7 @@ const autoTriedTurns = new Set<string>()
 const autoContinuesByChat = new Map<string, number>()
 
 export type NativeChatNetworkContinue = {
-  /** The error row that gets Continue, when the latest turn ended on a lost connection. */
+  /** The error row that gets Continue, while the latest turn ended on a lost connection and Continue can send. */
   rowItemId: string | null
   continueNow: (hadFocus?: boolean) => void
   /** Orca is waiting for the API to answer, then continues by itself. */
@@ -146,7 +146,7 @@ export function useNativeChatNetworkContinue(input: {
     }
   }, [turnItemId])
   return {
-    rowItemId: cut?.rowItemId ?? null,
+    rowItemId: turnItemId !== null ? (cut?.rowItemId ?? null) : null,
     continueNow: continueFromRow,
     autoWaiting: autoAllowed,
     cancelAuto,
