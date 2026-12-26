@@ -24,12 +24,12 @@ export type HelpMenuController = {
   handleMenuOpenChange: (open: boolean) => void
 }
 
-/** `grouped`: links in one group, then updates + restart (the rail's account menu, which has its own groups above). */
-export type HelpMenuDividers = 'default' | 'grouped'
+/** `app`: only the rows that act on Orca itself (the rail's account menu lists feedback and links on its own). */
+export type HelpMenuScope = 'all' | 'app'
 
 export function useHelpMenuController(
   milestones: SetupMilestones | null,
-  dividers: HelpMenuDividers = 'default'
+  scope: HelpMenuScope = 'all'
 ): HelpMenuController {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   // Retain the mounted dialog through its closing animation.
@@ -67,7 +67,7 @@ export function useHelpMenuController(
   return {
     itemProps: {
       milestones,
-      dividers,
+      scope,
       isRestartingOrca,
       onRestartOrca: handleRestartOrca,
       onOpenFeedback: handleOpenFeedback,
