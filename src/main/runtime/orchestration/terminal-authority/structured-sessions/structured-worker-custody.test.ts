@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { structuredWorkerOwesWork } from './structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from './structured-worker-incarnation'
@@ -19,6 +19,7 @@ type Rest = {
   presence: 'working' | 'resting' | 'prompt' | 'gone'
   /** Decided: reported, or no news. Undecided: held back, still owed. */
   decided: boolean
+  workerState?: 'stopping'
 }
 
 describe('structuredWorkerOwesWork', () => {
@@ -33,12 +34,12 @@ describe('structuredWorkerOwesWork', () => {
   function worker(dispatches: readonly (Rest | null)[]): OrchestrationDb {
     db?.close()
     db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'objective',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
     const incarnation = structuredWorkerProcessIncarnation(SESSION)
     dispatches.forEach((rest, index) => {
       const dispatchId = `dispatch_${index}`
@@ -48,6 +49,9 @@ describe('structuredWorkerOwesWork', () => {
            VALUES (?, ?, ?, ?, 'dispatched')`
         )
         .run(dispatchId, run.id, task.id, incarnation)
+      db!.db
+        .prepare('INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, ?)')
+        .run(dispatchId, rest?.workerState ?? 'ready')
       if (rest) {
         db!.db
           .prepare(
@@ -73,9 +77,9 @@ describe('structuredWorkerOwesWork', () => {
     return db
   }
 
-  it('lets a worker whose rests are all decided go, and holds every other open task', () => {
+  it('past decided rests, lets a worker whose rests are all decided go, and holds every other open task', () => {
     const owes = (...dispatches: (Rest | null)[]) =>
-      structuredWorkerOwesWork(worker(dispatches), RECORD)
+      structuredWorkerOwesWork(worker(dispatches), RECORD, true)
 
     expect(owes({ presence: 'resting', decided: true })).toBe(false)
     expect(owes({ presence: 'gone', decided: true })).toBe(false)
@@ -84,13 +88,19 @@ describe('structuredWorkerOwesWork', () => {
       owes({ presence: 'resting', decided: true }, { presence: 'resting', decided: true })
     ).toBe(false)
 
-    // Never observed, at work, awaiting a person, or a rest still held back.
+    // Never observed, at work, awaiting a person, a rest still held back, or a stop in doubt.
     expect(owes(null)).toBe(true)
     expect(owes({ presence: 'working', decided: true })).toBe(true)
     expect(owes({ presence: 'prompt', decided: true })).toBe(true)
     expect(owes({ presence: 'resting', decided: false })).toBe(true)
     expect(owes({ presence: 'gone', decided: false })).toBe(true)
+    expect(owes({ presence: 'resting', decided: true, workerState: 'stopping' })).toBe(true)
     // One task decided does not release a later one still open.
     expect(owes({ presence: 'resting', decided: true }, null)).toBe(true)
+  })
+
+  it('counts every open task for chat deletion, cleanup, sleep and account switches', () => {
+    const db = worker([{ presence: 'resting', decided: true }])
+    expect(structuredWorkerOwesWork(db, RECORD)).toBe(true)
   })
 })

@@ -153,10 +153,11 @@ export function structuredWorkerAddressable(
 }
 
 /** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest.
- *  A task its coordinator left open after the worker's rest was decided (reported, or no news) owes nothing until mail wakes it. */
+ *  `pastDecidedRests` skips a task whose worker rests and whose coordinator was told, or had no news to hear: mail starts its agent again. */
 export function structuredWorkerOwesWork(
   db: OrchestrationDb | null,
-  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>,
+  pastDecidedRests = false
 ): boolean {
   const incarnation = db && ownedWorkerIncarnation(db, record)
   return (
@@ -166,16 +167,18 @@ export function structuredWorkerOwesWork(
       .prepare(
         `SELECT 1 FROM dispatch_contexts dispatch
           WHERE dispatch.process_incarnation = ? AND dispatch.status IN ('pending', 'dispatched')
-            AND NOT EXISTS (
+            AND NOT (? AND EXISTS (
               SELECT 1 FROM worker_presence rest
+                JOIN worker_dispatches worker ON worker.dispatch_id = rest.dispatch_id
                WHERE rest.dispatch_id = dispatch.id
+                 AND worker.state = 'ready'
                  AND rest.presence IN ('resting', 'gone')
                  AND rest.report IS NULL
                  AND rest.reported_generation >= rest.generation
-            )
+            ))
           LIMIT 1`
       )
-      .get(incarnation) !== undefined
+      .get(incarnation, pastDecidedRests ? 1 : 0) !== undefined
   )
 }
 
