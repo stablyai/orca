@@ -169,9 +169,9 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
   })
 }
 
-function createRestartResume({ window, host, workers }: WorkerRecoveryDeps) {
+function createRestartResume({ window, host, mobileTerminals, workers }: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
-    ...reopenedWorkerTerminals(host.service),
+    ...reopenedWorkerTerminals(host.service, mobileTerminals),
     resumeWorkOnRestart: () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
     reportResting: (paneKey) => workers.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
