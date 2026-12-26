@@ -39,6 +39,12 @@ it('tells a distro by the id of every move and of the saved host', async () => {
   expect(await checkWslMovedDistro('/unused', 'Ubuntu', null)).toBe('replaced')
 })
 
+it('also compares the ids of earlier finished moves', async () => {
+  const earlier = [{ migrationId: 'm1', distroGuid: 'old' }]
+  const finished = { migrationId: 'm2', distroGuid: 'new', earlier }
+  expect(await checkWslMovedDistro('/unused', 'Ubuntu', finished)).toBe('replaced')
+})
+
 it('takes the name for another distro even while the old one goes on under a new name', async () => {
   registrations.mockResolvedValue([newUbuntu, { id: 'old', distro: 'Ubuntu-old', version: 2 }])
   expect(await check('old')).toBe('replaced')

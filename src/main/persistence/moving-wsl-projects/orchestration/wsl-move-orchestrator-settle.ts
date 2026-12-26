@@ -71,10 +71,9 @@ export async function endsWithNothingToMove(
 /** A record read at startup, made true to what survived and to whether Orca's own moves are on. */
 export function adoptWslMoveRecord(
   ports: WslMoveOrchestratorPorts,
-  record: WslMoveOrchestratorRecord,
-  hasFinishedMove: boolean
+  record: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
-  const settled = settleWslMoveOrchestratorRecord(record, ports.now(), hasFinishedMove)
+  const settled = settleWslMoveOrchestratorRecord(record, ports.now())
   return turnOnDroppedWslMoveRetake(ports, record, withWslMoveOwnWaitDropped(ports, settled))
 }
 

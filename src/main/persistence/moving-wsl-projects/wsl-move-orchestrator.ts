@@ -20,7 +20,6 @@ import {
   sameWslMoveOrchestratorRecord,
   wslMoveStepRecordChanged
 } from './orchestration/wsl-move-orchestrator-record-compare'
-import { readWslMoveFinishedMove } from './orchestration/wsl-move-orchestrator-finished-move'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
 import { adoptWslMoveRecord } from './orchestration/wsl-move-orchestrator-settle'
 import {
@@ -69,10 +68,8 @@ export class WslMoveOrchestrator {
 
   /** Merges the sidecar in once it is readable; false while it is not. */
   private adopt(): boolean {
-    // An unreadable journal says nothing about whether a move is finished: keep the record.
-    const finished = (distro: string) => readWslMoveFinishedMove(this.ports, distro) !== null
     const adopted = this.sidecar.tryAdopt(this.records, (record) =>
-      adoptWslMoveRecord(this.ports, record, finished(record.distro))
+      adoptWslMoveRecord(this.ports, record)
     )
     // Every record, not only the file's: a timer that fired while held must run again.
     for (const [key, record] of adopted ? this.records : []) {
@@ -147,7 +144,7 @@ export class WslMoveOrchestrator {
         // A step that threw before settling its move leaves it pending, never running.
         const stuck = this.records.get(key)
         if (stuck?.state.kind === 'moving') {
-          this.commit(key, trigger, settleWslMoveOrchestratorRecord(stuck, this.ports.now(), true))
+          this.commit(key, trigger, settleWslMoveOrchestratorRecord(stuck, this.ports.now()))
         }
         // In `finally`, so a step that throws never strands the wake queued behind it.
         await this.replayQueued(key)

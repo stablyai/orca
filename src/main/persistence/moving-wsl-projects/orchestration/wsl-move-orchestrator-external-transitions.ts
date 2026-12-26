@@ -315,21 +315,16 @@ function withOlderBackoffExhausted(
 /** A record read at startup, made true to what survived the last process. */
 export function settleWslMoveOrchestratorRecord(
   record: WslMoveOrchestratorRecord,
-  now: number,
-  hasFinishedMove: boolean
+  now: number
 ): WslMoveOrchestratorRecord {
   // The driver's own startup recovery resumes or resets the journal; the next trigger previews.
   // A finish left for this start ran in the startup pass before the window opened.
   const resumed =
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
-  // An older build's Restore released the move before the app quit: the user brought it back.
-  const restored = record.state.kind === 'distro-replaced' && !hasFinishedMove
   const settled = resumed
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
-    : restored
-      ? applyWslMoveReleasedByUser(record, now, 'released-here')
-      : withOlderBackoffExhausted(record, now)
+    : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }
