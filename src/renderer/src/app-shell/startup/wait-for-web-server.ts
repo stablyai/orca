@@ -1,7 +1,8 @@
 import { isWebClientLocation } from '../platform/web-client-location'
 
 const CHECK_INTERVAL_MS = 3_000
-const CHECK_TIMEOUT_MS = 5_000
+// A slow answer is still an answer. A stopped server refuses at once, so this only bounds a silent one.
+const CHECK_TIMEOUT_MS = 30_000
 
 let pendingReturn: Promise<void> | null = null
 
