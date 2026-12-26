@@ -52,7 +52,7 @@ export function buildSettingsNavigationMetadata(
     defaultWorktreeHostAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
-    showLocalNotifications = !isWebClient,
+    showLocalNotifications = true,
     showLocalBrowserSettings = !isWebClient,
     showUpdateDelay = true,
     showSettingsFile = false,

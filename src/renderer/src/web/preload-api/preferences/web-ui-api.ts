@@ -39,6 +39,8 @@ import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
+import * as webRouting from './web-ui-routing-events'
+
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   setPersistedUIWithAck: (
     updates: UIUpdates,
@@ -270,7 +272,7 @@ export function createWebUiApi(): WebUiApi {
     onToggleStatusBar: () => noopUnsubscribe,
     onMoveActiveTabToNewWindow: () => noopUnsubscribe,
     onDictationKeyDown: () => noopUnsubscribe,
-    onActivateWorktree: () => noopUnsubscribe,
+    onActivateWorktree: webRouting.subscribeWebActivateWorktree,
     onCreateTerminal: () => noopUnsubscribe,
     onRequestTerminalCreate: () => noopUnsubscribe,
     onRequestTerminalTabMount: () => noopUnsubscribe,
@@ -288,8 +290,8 @@ export function createWebUiApi(): WebUiApi {
     onRenameTerminal: () => noopUnsubscribe,
     onSetPaneTitle: () => noopUnsubscribe,
     onDismissWorkspaceOverlays: () => noopUnsubscribe,
-    onFocusTerminal: () => noopUnsubscribe,
-    onFocusEditorTab: () => noopUnsubscribe,
+    onFocusTerminal: webRouting.subscribeWebFocusTerminal,
+    onFocusEditorTab: webRouting.subscribeWebFocusEditorTab,
     onCloseSessionTab: () => noopUnsubscribe,
     onSessionTabCloseRequest: () => noopUnsubscribe,
     respondSessionTabClose: () => {},

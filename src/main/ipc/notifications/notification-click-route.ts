@@ -1,8 +1,10 @@
 import type { BrowserWindow } from 'electron'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
+import {
+  resolveChatNoticeClickRoute,
+  resolveNotificationClickRoute,
+  type NotificationClickRoute
+} from '#shared/notifications/notification-click-route'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
@@ -10,42 +12,8 @@ import { botItemUidOfPaneKey } from '../../../shared/bots/chats/bot-notification
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 
-export type NotificationClickRoute = {
-  worktreeId: string
-  repoId: string | null
-  paneKey: string | undefined
-  paneTarget: ReturnType<typeof parsePaneKey>
-  /** Structured chat keys have synthetic leaves; reveal their unified tab instead of a nonexistent PTY pane. */
-  isChat: boolean
-}
-
-/** Where a notification click lands; null when it has nowhere to go. */
-export function resolveNotificationClickRoute(
-  worktreeId: string | undefined,
-  paneKey: string | undefined,
-  isChat: boolean
-): NotificationClickRoute | null {
-  if (!worktreeId) {
-    return null
-  }
-  const paneTarget = paneKey ? parsePaneKey(paneKey) : null
-  // Repo-less folder/floating workspaces still bind clicks through their pane target.
-  const repoId = worktreeId.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : null
-  if (repoId === null && !paneTarget) {
-    return null
-  }
-  return { worktreeId, repoId, paneKey, paneTarget, isChat }
-}
-
-/** Only chat targets: an item's `bot-item:` key also parses as a pane key but names no tab. */
-export function resolveChatNoticeClickRoute(
-  worktreeId: string | undefined,
-  paneKey: string | undefined
-): NotificationClickRoute | null {
-  return paneKey && chatPaneKeySessionId(paneKey)
-    ? resolveNotificationClickRoute(worktreeId, paneKey, true)
-    : null
-}
+export { resolveChatNoticeClickRoute, resolveNotificationClickRoute }
+export type { NotificationClickRoute }
 
 /** An owner-notice click opens its chat, or its bot's item or home through the bot-open path. */
 export type OwnerNoticeClickTarget =

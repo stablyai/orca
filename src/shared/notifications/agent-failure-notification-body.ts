@@ -1,14 +1,14 @@
-import { readWholeAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { readWholeAgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_FAILURE_COPY,
   sayAgentSessionFailureEnglish,
   type AgentSessionFailureCopyId,
   type AgentSessionFailureSay
-} from '../../shared/agent-session/failures/agent-session-failure-copy'
-import { agentSessionFailureSentence } from '../../shared/agent-session/failures/agent-session-failure-words'
-import { formatUsageLimitResetClock } from '../../shared/agent-session/failures/agent-session-usage-limit'
-import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+} from '../agent-session/failures/agent-session-failure-copy'
+import { agentSessionFailureSentence } from '../agent-session/failures/agent-session-failure-words'
+import { formatUsageLimitResetClock } from '../agent-session/failures/agent-session-usage-limit'
+import { formatAgentTypeLabel } from '../agent-status/presentation/agent-type-label'
+import type { NotificationDispatchRequest } from './notification-settings-types'
 
 export type NotificationTranslator = (key: string, fallback: string) => string
 

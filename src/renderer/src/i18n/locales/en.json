@@ -2784,6 +2784,18 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "webPermission": {
+        "insecureTitle": "Browser notifications need HTTPS or localhost",
+        "insecureDescription": "Open Orca over HTTPS or on localhost to allow browser notifications.",
+        "unsupportedTitle": "This browser does not support notifications",
+        "unsupportedDescription": "Use a browser with notification support over HTTPS or localhost.",
+        "grantedDescription": "Your browser will alert you when agents finish or terminals need attention.",
+        "deniedTitle": "Your browser is blocking Orca notifications",
+        "deniedDescription": "Allow notifications for this site in your browser’s site settings, then reload Orca.",
+        "defaultTitle": "Allow browser notifications for Orca",
+        "defaultDescription": "Grant this site permission to show Orca notifications while the tab is in the background.",
+        "allow": "Allow notifications"
       }
     },
     "automaticUpdates": {
@@ -4425,7 +4437,9 @@
       "blocked": {
         "notification": {
           "fallback": {
-            "de50bef680": "macOS is blocking Orca notifications"
+            "de50bef680": "macOS is blocking Orca notifications",
+            "webTitle": "Your browser is blocking Orca notifications",
+            "webDescription": "Allow notifications for this site in your browser’s site settings."
           }
         }
       },
@@ -5037,7 +5051,8 @@
         "automationsTitle": "Automations",
         "automationsDescription": "Schedule agent work and choose whether Automations appears in the sidebar.",
         "shareSkillsTitle": "Share Skills",
-        "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them."
+        "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them.",
+        "notificationsWebDescription": "Browser notifications for agent and terminal events."
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "Paste is too large."
@@ -11653,7 +11668,15 @@
           "f5b0498e1f": "Send test notification",
           "b3c7207c8f": "Notification sound",
           "38e3bbeb25": "Choose custom file",
-          "05f5c5ab50": "Agent needs input"
+          "05f5c5ab50": "Agent needs input",
+          "webUnsupportedTitle": "Browser notifications are unavailable",
+          "webUnsupportedDescription": "Open Orca over HTTPS or on localhost in a browser that supports notifications.",
+          "webBlockedTitle": "Your browser is blocking Orca notifications",
+          "webBlockedDescription": "Allow notifications for this site in your browser’s site settings.",
+          "webNotShownTitle": "Browser did not show the notification",
+          "webNotShownDescription": "Allow notifications for this site in your browser, then try again.",
+          "webNotDelivered": "Browser did not deliver the test notification",
+          "webDescription": "Browser notifications for background events."
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.",
@@ -12179,7 +12202,8 @@
           "742ca66ea6": "Privacy & telemetry",
           "c2bb9fc528": "Floating workspace",
           "f1fddf7764": "Input & editing",
-          "d60b7f0e58": "Quick commands"
+          "d60b7f0e58": "Quick commands",
+          "notificationsWebDescription": "Browser notifications for agent activity and terminal events."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",
@@ -13963,7 +13987,10 @@
             "8517a2dd51": "Notification sound",
             "209323590a": "Terminal bell",
             "db32fed5aa": "Agent task complete",
-            "8eeee85a4f": "Mute while focused"
+            "8eeee85a4f": "Mute while focused",
+            "webTestDescription": "Trigger a sample browser notification using your browser’s notification permission.",
+            "webBrowser": "browser",
+            "webMasterDescription": "Master switch for Orca browser notifications."
           }
         },
         "orchestration": {

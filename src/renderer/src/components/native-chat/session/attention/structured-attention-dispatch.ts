@@ -204,7 +204,7 @@ function dispatchStructuredAttention(
     },
     requestDelivery: (request) => {
       // Unread writes can synchronously cause a genuine read before delivery.
-      if (readPrompt().read) {
+      if (readFrontiers?.()?.suppressDelivery || readPrompt().read) {
         return
       }
       // Per-worktree mute keeps the unread writes above but drops the interruption.
