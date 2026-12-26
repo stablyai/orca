@@ -123,6 +123,17 @@ it.each(['question', 'error'])('ignores a late %s of an older pick', async (late
   expect(toast.error).not.toHaveBeenCalled()
 })
 
+it('does not confirm an older pick whose question could not be loaded', async () => {
+  const first = Promise.withResolvers<never>()
+  vi.mocked(callRuntimeRpc)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(partial({ action: 'none' }))
+  const older = pick('host', 'first')
+  await pick('host', 'second')
+  first.reject(new Error('timeout'))
+  expect(await older).toBe('handled')
+})
+
 it('still says what a move left behind when a WSL pick follows it', async () => {
   vi.mocked(callRuntimeRpc)
     .mockResolvedValueOnce(partial(offer('one')))

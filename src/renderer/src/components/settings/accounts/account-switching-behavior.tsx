@@ -21,6 +21,7 @@ import {
   claudeAccountSwitchCopy,
   antigravityAccountSwitchCopy
 } from '@/lib/provider-accounts/account-switch-copy'
+import { hasUsableWslAccounts } from './accounts-claude-search'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
@@ -73,6 +74,8 @@ export function ProviderSettings({
   const claude = provider === 'claude' && !isRemoteAccountScope
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
+  const claudeTerminals =
+    claude && hasUsableWslAccounts({ ...model, shownWslDistro: accountRuntime.wslDistro })
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
@@ -106,7 +109,7 @@ export function ProviderSettings({
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {((claude && model.wslSupportedPlatform) || agy) && (
+      {(claudeTerminals || agy) && (
         <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
       )}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
@@ -155,7 +158,7 @@ export function ProviderSettings({
           )}
           {claude && (
             <>
-              {model.wslSupportedPlatform && (
+              {claudeTerminals && (
                 <RunningSessionSwitchSetting
                   copy={claudeAccountSwitchCopy(t)}
                   value={settings.claudeAccountSwitchRunningSessions}
