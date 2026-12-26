@@ -6,7 +6,7 @@ import {
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 export type ShareableFileContentType = ArtifactWriteRequest['contentType']
 

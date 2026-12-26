@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'

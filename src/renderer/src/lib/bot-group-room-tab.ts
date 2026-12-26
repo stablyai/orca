@@ -1,4 +1,4 @@
-import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/groups/bot-group'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '../store/types'

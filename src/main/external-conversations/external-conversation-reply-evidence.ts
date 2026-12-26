@@ -24,7 +24,7 @@ import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { rejectedSendVerdict } from './external-conversation-failure'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { claimReportCut } from './external-conversation-report-claim'
 import {
   heldAnswer,

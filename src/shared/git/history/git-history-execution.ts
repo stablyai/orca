@@ -176,7 +176,10 @@ export async function loadGitHistoryFromExecutor(
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
   const [remoteRef, namedBaseRef] = await Promise.all([
-    resolveUpstreamRef(git, cwd, branchName),
+    // The branch list shows no upstream state, so skip its Git commands.
+    options.branchOnly && options.branchListOnly
+      ? undefined
+      : resolveUpstreamRef(git, cwd, branchName),
     resolveNamedRef(git, cwd, options.baseRef)
   ])
 
@@ -239,7 +242,13 @@ export async function loadGitHistoryFromExecutor(
   const skip = clampHistorySkip(options.skip)
 
   let mergeBase: string | undefined
-  if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
+  // Git Graph (the only sender of refs) colours lanes by remoteRef and never reads the merge base.
+  if (
+    options.refs === undefined &&
+    remoteRef?.revision &&
+    currentRef?.revision &&
+    remoteRef.revision !== currentRef.revision
+  ) {
     try {
       const { stdout } = await git(['merge-base', currentRef?.revision, remoteRef.revision], cwd)
       mergeBase = stdout.trim() || undefined

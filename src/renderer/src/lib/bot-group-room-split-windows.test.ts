@@ -3,7 +3,7 @@
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 import {
@@ -19,7 +19,7 @@ import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/wor
 import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 import { endTeammateView, viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
-import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
+import { applyBotOpenRequest } from '@/app-shell/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'

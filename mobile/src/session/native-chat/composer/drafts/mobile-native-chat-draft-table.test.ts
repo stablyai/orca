@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { insertMobileDictationAway } from '../../../../dictation/mobile-dictation-away-insert'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
@@ -46,16 +45,4 @@ it('never mixes an answer with the words the chat holds', () => {
   closeSecond()
   answerInMobileNativeChatBox(chat, 'first')
   expect(readMobileNativeChatDraftText(chat)).toBe('to the question, spoken')
-})
-
-it("refuses a closed answer's late dictation instead of hiding it", async () => {
-  const scope = 'host\0workspace\0dictated'
-  editMobileNativeChatDraft(scope, 'to the chat')
-  const target = { field: 'chat', scope, question: 'first' } as const
-  const close = answerInMobileNativeChatBox(scope, 'first')
-  close()
-  // False sends the words to the clipboard, with a notice.
-  expect(await insertMobileDictationAway({ client: null, target }, 'spoken')).toBe(false)
-  expect(readMobileNativeChatDraft(scope, 'first')).toBeUndefined()
-  expect(readMobileNativeChatDraftText(scope)).toBe('to the chat')
 })

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 
 /** A room whose home can't open; a blocked path has already shown its own notice. */
 export class BotGroupRoomUnavailableError extends Error {

@@ -7,7 +7,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentMarkIcon } from './AgentMarkIcon'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
@@ -16,7 +16,8 @@ import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
-import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
+import { summarizeAgentStates } from './worktree-card-agent-summary'
+import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
 
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
 

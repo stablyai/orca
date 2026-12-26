@@ -39,7 +39,7 @@ export type RuntimeGitLabQueryCommandsDeps = {
 export class RuntimeGitLabQueryCommands {
   constructor(private readonly deps: RuntimeGitLabQueryCommandsDeps) {}
 
-  // Web and phones reload lists on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+  // Web and phones reload lists on their own; glab in WSL would boot it, so only an explicit wake may.
   private readListUnlessWslStopped<T>(
     repo: Repo,
     wakeWslDistro: boolean,
@@ -159,7 +159,7 @@ export class RuntimeGitLabQueryCommands {
   ): Promise<Awaited<ReturnType<typeof listTodos>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitArgs = this.deps.getLocalGitArgs(repo)
-    // Phones and web reload todos on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+    // Phones and web reload todos on their own; glab in WSL would boot it, so only an explicit wake may.
     return guardWslUncPathAccess(
       repo.path,
       () => listTodos(repo.path, getRepoRoutingConnectionId(repo), ...localGitArgs),
@@ -219,7 +219,7 @@ export class RuntimeGitLabQueryCommands {
   ): Promise<Awaited<ReturnType<typeof getWorkItemDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
-    // The checks panel and phones poll this; glab in WSL would boot it, so only an explicit wake may (E9).
+    // The checks panel and phones poll this; glab in WSL would boot it, so only an explicit wake may.
     return guardWslUncPathAccess(
       repo.path,
       () =>

@@ -172,7 +172,7 @@ export function writeCodexHookInstallEffects(
     writeCodexHookApprovalsBeforeEntries(
       tomlPath,
       managedTrustEntries,
-      () => writeCodexHooksJson(configPath, nextHooks),
+      () => writeCodexHooksJson(configPath, nextHooks, { managedHome: true }),
       configPath
     )
   } catch (error) {

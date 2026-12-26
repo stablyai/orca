@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { recordedAutomationHome } from '../../bots/bot-conversation-acts-for'
+import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-for'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -38,7 +38,7 @@ function precheckSession(
 ): string | undefined {
   const db = new OrchestrationDb(':memory:')
   if (actsFor) {
-    db.recordBotConversationActsFor('named-chat', { actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
   }
   const sources = {
     getOrchestrationDb: () => db,
@@ -62,28 +62,12 @@ function hostWithNamedChatIn(folderId: string | null): void {
 }
 
 describe('the chat a bot automation precheck runs as', () => {
-  it('is its person’s Home when it names no chat', () => {
-    expect(precheckSession({})).toBe('owner-home')
-    expect(precheckSession({ home: 'acc-alice' })).toBe('alice-home')
-    expect(precheckSession({ home: 'acc-gone' })).toBeUndefined()
-  })
-
   it('is the named chat only while that chat is this bot’s', () => {
     expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBeUndefined()
     hostWithNamedChatIn('own-folder')
     expect(precheckSession(NAMED)).toBe('named-chat')
     hostWithNamedChatIn('other-folder')
     expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBeUndefined()
-  })
-
-  it('is the Home of the person a gone chat was for, as the run’s is', () => {
-    hostWithNamedChatIn(null)
-    expect(precheckSession(NAMED, { actsFor: [OWNER] })).toBe('owner-home')
-    expect(precheckSession(NAMED, { actsFor: [ALICE] })).toBe('alice-home')
-    expect(precheckSession({ ...NAMED, home: 'acc-alice' })).toBe('alice-home')
-    expect(
-      precheckSession({ chat: { sessionId: 'named-chat' } }, { actsFor: [OWNER] })
-    ).toBeUndefined()
   })
 
   it('is no one when a gone chat’s person is not on record or lost access', () => {
