@@ -46,11 +46,27 @@ const StatusBarUsageMenuPanel = lazyWithPreload(
   { reloadKey: 'status-bar-usage-menu', canRecover: () => false }
 )
 
+function UsageNotices(p: {
+  off: boolean
+  hasMeters: boolean
+  children: React.ReactNode
+}): React.ReactNode {
+  return p.off ? (
+    p.children
+  ) : (
+    <StatusBarUsageChangeNotices hasVisibleUsageMeters={p.hasMeters}>
+      {p.children}
+    </StatusBarUsageChangeNotices>
+  )
+}
+
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
-  controller
+  controller,
+  preview = false
 }: {
   controller: StatusBarController
+  preview?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
@@ -124,7 +140,7 @@ export function StatusBarUsageArea({
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
         ) : usageSurface === 'menu' ? (
-          <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
+          <UsageNotices off={preview} hasMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
               onOpenChange={handleUsageMenuOpenChange}
@@ -234,7 +250,7 @@ export function StatusBarUsageArea({
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
             </DropdownMenu>
-          </StatusBarUsageChangeNotices>
+          </UsageNotices>
         ) : null}
         {anyVisible && !isEmptyUsageState && (
           <Tooltip>

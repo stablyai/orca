@@ -16938,6 +16938,9 @@
           "claudeSignInFailed": "Claude sign-in failed. Please try again.",
           "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
+        "AppearanceStatusBarSetting": {
+          "noUsageYet": "No usage yet: {{providers}}"
+        },
         "StatusBarUsageFormatSetting": {
           "reset": "Reset",
           "previewLabel": "Preview",
