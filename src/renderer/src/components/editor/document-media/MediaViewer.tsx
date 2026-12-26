@@ -3,7 +3,7 @@ import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import {
   isNoteInFlight,
   subscribeToNotesInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,7 +16,7 @@ import {
   mediaPlaybackStateCache,
   mediaVolumePreference,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import { readVideoTabNotes, saveVideoTabNotes } from './video-tab-notes'
 
 const VideoNotesViewer = lazy(async () => ({

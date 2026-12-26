@@ -20,17 +20,17 @@ export function getAgentGeneratedTabTitlesDescription(t: Translate = translate):
 
 export function getAgentGeneratedTabTitlesSearchKeywords(): string[] {
   return searchKeywords([
-    { key: 'auto.components.settings.agents.search.96ba2373b6', fallback: 'agent' },
-    { key: 'auto.components.settings.agents.search.be7ea3553b', fallback: 'tab' },
-    { key: 'auto.components.settings.agents.search.6956646a1e', fallback: 'title' },
-    { key: 'auto.components.settings.agents.search.32836788b0', fallback: 'generated title' },
-    { key: 'auto.components.settings.agents.search.966890236d', fallback: 'name' },
-    { key: 'auto.components.settings.agents.search.848dcae8d3', fallback: 'generated' },
-    { key: 'auto.components.settings.agents.search.52115d0d7c', fallback: 'auto' },
-    { key: 'auto.components.settings.agents.search.c64059f50d', fallback: 'prompt' },
-    { key: 'auto.components.settings.agents.search.5784ae8c43', fallback: 'rename' },
-    { key: 'auto.components.settings.agents.search.8a17fd6026', fallback: 'stable' },
-    { key: 'auto.components.settings.agents.search.a79d266f71', fallback: 'session' },
-    { key: 'auto.components.settings.agents.search.afbf35be68', fallback: 'stable session' }
+    ['auto.components.settings.agents.search.96ba2373b6', 'agent'],
+    ['auto.components.settings.agents.search.be7ea3553b', 'tab'],
+    ['auto.components.settings.agents.search.6956646a1e', 'title'],
+    ['auto.components.settings.agents.search.32836788b0', 'generated title'],
+    ['auto.components.settings.agents.search.966890236d', 'name'],
+    ['auto.components.settings.agents.search.848dcae8d3', 'generated'],
+    ['auto.components.settings.agents.search.52115d0d7c', 'auto'],
+    ['auto.components.settings.agents.search.c64059f50d', 'prompt'],
+    ['auto.components.settings.agents.search.5784ae8c43', 'rename'],
+    ['auto.components.settings.agents.search.8a17fd6026', 'stable'],
+    ['auto.components.settings.agents.search.a79d266f71', 'session'],
+    ['auto.components.settings.agents.search.afbf35be68', 'stable session']
   ])
 }

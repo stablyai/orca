@@ -7,17 +7,14 @@ import {
   type SessionRestoredBannerDismissEvent,
   type SessionRestoredBannerReason
 } from './session-restored-banner-pane-state'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useRestoredSessionBannerActions({
-  setSessionRestoredBannerPaneIds,
-  managerRef,
-  sessionRestoredBannerPaneIds,
-  containerRef
-}: Pick<
-  TerminalPaneStoreController,
-  'setSessionRestoredBannerPaneIds' | 'managerRef' | 'sessionRestoredBannerPaneIds' | 'containerRef'
->) {
+  paneHost,
+  restoredBanner
+}: Pick<TerminalPaneGroups, 'paneHost' | 'restoredBanner'>) {
+  const { managerRef, containerRef } = paneHost
+  const { setSessionRestoredBannerPaneIds, sessionRestoredBannerPaneIds } = restoredBanner
   const clearSessionRestoredBannerForPane = useCallback(
     (paneId: number): void => {
       setSessionRestoredBannerPaneIds((previous) => {

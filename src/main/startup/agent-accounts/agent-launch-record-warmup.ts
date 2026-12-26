@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import { mainProcessState as state } from '../main-process-state'
-import { isHostShuttingDown, onHostShutdown } from '../quit/host-shutdown-state'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 
 // Defer synchronous disk work (95-280ms measured under load) past first-load renderer startup.
 export const AGENT_LAUNCH_RECORD_WARMUP_DELAY_MS = 1_500

@@ -23,6 +23,12 @@ import { readdPendingWslHost } from './wsl-host-removal'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslConnectingStatus } from '../orcad/wsl-orcad-connection-status'
 
+export type WslHostAddRequest = {
+  distro: string
+  startIfStopped?: boolean
+  setAsideLeftovers?: boolean
+}
+
 /** What registration reads from and reports to the service that owns the hosts. */
 export type WslHostRegistrationContext = {
   deps: WslHostServiceDependencies
@@ -41,7 +47,7 @@ export type WslHostRegistrationContext = {
 
 export async function registerWslHost(
   context: WslHostRegistrationContext,
-  args: { distro: string; startIfStopped?: boolean }
+  args: WslHostAddRequest
 ): Promise<WslHostAddResult> {
   const refusal = wslHostNewWorkRefusal(context.deps)
   if (refusal) {
@@ -79,10 +85,15 @@ export async function registerWslHost(
     return sharing
   }
   const environmentId = defaultWslOrcadEnvironmentId(distro.name)
-  const connected = await connectForWslHostAdd(context.wsl(), distro.name, () =>
-    generation === context.disableGeneration()
-      ? wslHostNewWorkRefusal(context.deps)
-      : wslHostAddRefusal('disabled', 'turnedOff')
+  const connected = await connectForWslHostAdd(
+    context.wsl(),
+    distro.name,
+    () =>
+      generation === context.disableGeneration()
+        ? wslHostNewWorkRefusal(context.deps)
+        : wslHostAddRefusal('disabled', 'turnedOff'),
+    // Strict: the request crossed from the renderer.
+    args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}
   )
   if (!('connection' in connected)) {
     return connected
@@ -145,7 +156,7 @@ function pinnedUser(connection: WslOrcadConnection): { linuxUser?: string } {
 /** An Add of a distro whose Remove didn't finish keeps that host (withdrawing the Remove) instead. */
 export async function addOrKeepWslHost(
   context: WslHostRegistrationContext & { keep: (environmentId: string) => Promise<void> },
-  args: { distro: string; startIfStopped?: boolean }
+  args: WslHostAddRequest
 ): Promise<WslHostAddResult> {
   const unfinishedRemoval = await context.recordForDistro(args.distro)
   if (unfinishedRemoval?.pendingStop) {

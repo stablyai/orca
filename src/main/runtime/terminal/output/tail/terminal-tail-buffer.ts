@@ -9,6 +9,8 @@ import {
 import {
   applyTerminalLineControls,
   consumeTerminalTailCompleteSegments,
+  isDefaultTailCursor,
+  retainPartialLineBlanks,
   splitRetainedTerminalTailSegments,
   trimTerminalLineRight
 } from './terminal-tail-line-controls'
@@ -92,7 +94,7 @@ export function appendNormalizedToTailBuffer(
     )
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
-  const nextPartialLine = trimTerminalLineRight(partialResult.text)
+  const nextPartialLine = retainPartialLineBlanks(partialResult.text)
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
@@ -104,7 +106,7 @@ export function appendNormalizedToTailBuffer(
   // character cap, and re-checking it would evict on a tail that has not changed size.
   const charCapPartialChars =
     newCompleteLines > 0 || retainedPartialLine.length > previousPartialLine.length
-      ? retainedPartialLine.length
+      ? trimTerminalLineRight(retainedPartialLine).length
       : null
 
   let nextLines = targetLines
@@ -147,7 +149,7 @@ export function appendNormalizedToTailBuffer(
     builtTruncated
 
   const redrawCursor =
-    !partialResult.hadControl || partialResult.cursorColumn === nextPartialLine.length
+    !partialResult.hadControl || isDefaultTailCursor(nextPartialLine, partialResult.cursorColumn)
       ? null
       : {
           rowFromEnd: 0,
@@ -234,7 +236,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        windowed.partialLine.length
+        trimTerminalLineRight(windowed.partialLine).length
       )
   return {
     lines: nextLines,

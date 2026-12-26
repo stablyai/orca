@@ -3,6 +3,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
+import { codexTurnRequestOptions } from './codex-structured-service-tier'
 
 /** Work that starts without turn/start must install the picked model and effort itself. */
 export async function installCodexRequestedSettings(
@@ -14,10 +15,11 @@ export async function installCodexRequestedSettings(
 ): ReturnType<CodexAppliedSettings['install']> {
   const generation = session.acquisitionGeneration
   const { model, effort } = input.executionOptions ?? {}
-  const requested = {
+  const picked = {
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {})
   }
+  const requested = codexTurnRequestOptions(session, picked)
   let previousApplied = session.appliedTurnOptions
   let previousInput = session.appliedTurnInputOptions
   let invalidatedApplied: CodexSession['appliedTurnOptions']
@@ -43,7 +45,7 @@ export async function installCodexRequestedSettings(
           session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
         }
         if (session.appliedTurnInputOptions === invalidatedInput) {
-          session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
+          session.appliedTurnInputOptions = { ...invalidatedInput, ...picked }
         }
       },
       () => {
@@ -66,7 +68,7 @@ export async function installCodexRequestedSettings(
           if (requested[key] !== undefined && requested[key] !== known[key]) {
             delete known[key]
           }
-          if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
+          if (picked[key] !== undefined && picked[key] !== knownInput[key]) {
             delete knownInput[key]
           }
         }

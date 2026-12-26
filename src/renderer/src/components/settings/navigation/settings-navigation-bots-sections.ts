@@ -1,8 +1,8 @@
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId

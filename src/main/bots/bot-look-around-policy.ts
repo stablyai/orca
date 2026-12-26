@@ -1,10 +1,9 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '../../shared/cli/cli-argument-boundary'
 import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
 import {
-  BOT_CLI_PREFIX,
   chainParts,
   characterRefusal,
   type LookAroundShell,
@@ -15,9 +14,8 @@ import {
   unwrapShell,
   windowsLauncherWordRefusal,
   words
-} from './bot-look-around-shell-syntax'
-
-export type { LookAroundShell } from './bot-look-around-shell-syntax'
+} from './look-around/bot-look-around-shell-syntax'
+import { withBareOrcaName } from './turns/bot-orca-cli-command'
 
 export const LOOK_AROUND_REFUSAL =
   'Looking around can only read. Suggest this as a next step instead.'
@@ -121,26 +119,6 @@ function notARead(what: string): string {
   return `Looking around can only read: ${what}. Suggest this as a next step instead.`
 }
 
-/** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
- *  the next word as its value, so `--bot open` names a bot while `--json open` is still `open`. */
-function cliPositionalWords(args: readonly string[]): string[] {
-  const positional: string[] = []
-  for (let index = 0; index < args.length; index++) {
-    const word = args[index]
-    if (!word.startsWith('--')) {
-      positional.push(word)
-    } else if (
-      !word.includes('=') &&
-      !CLI_BOOLEAN_FLAGS.has(word.slice(2)) &&
-      index + 1 < args.length &&
-      !args[index + 1].startsWith('--')
-    ) {
-      index++
-    }
-  }
-  return positional
-}
-
 function readCommands(program: string): readonly (readonly string[])[] | undefined {
   return Object.hasOwn(READ_COMMANDS, program) ? READ_COMMANDS[program] : undefined
 }
@@ -183,10 +161,7 @@ function unparsedCommandRefusal(command: string): string {
 /** Why one part of a chain is not a read the run may make, or null when it is. */
 function partRefusal(part: string, shell: LookAroundShell): string | null {
   const read = part.replace(TRAILING_REDIRECT[shell], '')
-  const inner =
-    shell === 'bash' && read.startsWith(BOT_CLI_PREFIX)
-      ? `orca ${read.slice(BOT_CLI_PREFIX.length)}`
-      : read
+  const inner = shell === 'bash' ? withBareOrcaName(read) : read
   const parsed = words(inner)
   if (!parsed) {
     return unparsedCommandRefusal(inner)
@@ -218,8 +193,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
     const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
     return notARead(`"${label}" makes "${name}" more than a read`)
   }
-  if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
-    return notARead('"orca bot chats open" changes which tabs are open')
+  if (name === 'orca bot chats' && cliPositionalWords(args).some((w) => /^(open|close)$/.test(w))) {
+    return notARead('"orca bot chats open" or "close" changes which tabs are open')
   }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)

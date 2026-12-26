@@ -1,9 +1,13 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
+import {
+  consumeBrowserFindQuery,
+  saveBrowserFindQuery
+} from '@/lib/browser/navigation/browser-find-session'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
 import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
@@ -29,6 +33,7 @@ export default function BrowserFind({
   const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(isOpen)
+  const queryRef = useRef('')
   const activeFindRef = useRef<{
     query: string
     guestGeneration: number | null
@@ -47,6 +52,18 @@ export default function BrowserFind({
     result?.query === requestQuery && result.guestGeneration === guestGeneration ? result : null
   const activeMatch = currentResult?.activeMatch ?? 0
   const totalMatches = currentResult?.totalMatches ?? 0
+
+  useLayoutEffect(() => {
+    const restoredQuery = consumeBrowserFindQuery(browserPageId)
+    if (restoredQuery) {
+      setQuery(restoredQuery)
+    }
+    return () => saveBrowserFindQuery(browserPageId, queryRef.current)
+  }, [browserPageId])
+
+  useEffect(() => {
+    queryRef.current = query
+  }, [query])
 
   const safeFindInPage = useCallback(
     (text: string, opts?: { forward?: boolean; findNext?: boolean }): void => {

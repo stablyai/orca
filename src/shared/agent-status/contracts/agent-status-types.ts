@@ -126,6 +126,10 @@ export type AgentStatusEntry = {
   interrupted?: boolean
   /** True when this `done` is a session boundary, not a completed turn. See AgentStatusPayload. */
   sessionBoundary?: boolean
+  /** See AgentStatusPayload. */
+  hasEarlierTurns?: true
+  /** See AgentStatusPayload. */
+  permissionSettled?: true
   /** Dispatch hierarchy belongs to panes, not worktrees: workers can share the coordinator's worktree. */
   orchestration?: AgentStatusOrchestrationContext
   /** Live in-process subagents/teammates of this pane's session. Absent when
@@ -185,6 +189,8 @@ export type AgentStatusPayload = {
   interrupted?: boolean
   /** done session boundaries (connect/resume/clear) are not turn completions; notifications/automations/badges/end clocks must ignore them (STA-3386). */
   sessionBoundary?: boolean
+  /** This boundary reopened or compacted a conversation. Absent for a new one, older hosts, and agents that do not say. */
+  hasEarlierTurns?: true
   /** Wall-clock ms when the lead turn ended while Claude background inventory kept the pane `working`.
    *  `stateStartedAt` stays pinned for that whole working run, so this is the per-turn identity.
    *  Present on the gated `working` row and that turn's later all-clear `done`. Event-only — not stored on AgentStatusEntry. */
@@ -198,6 +204,13 @@ export type AgentStatusPayload = {
   mainAgent?: AgentMainAgentStatus
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+  /** Whether the agent's input box holds unsent text, as the agent itself reports it (Pi); absent when
+   *  unreported. Host-local: mail delivery reads it; it is not published to paired clients. */
+  composerDraft?: boolean
+  /** The permission request this `working` run followed ended itself. Absent when another agent's
+   *  event moved the row while the request may still wait, and from older hosts. A relay sets it on every
+   *  `working` row with no request open; the receiving host keeps it only after a wait. */
+  permissionSettled?: true
 }
 
 /** Parsing always supplies prompt (empty if omitted); optional tool/assistant fields distinguish no update from explicit clearing. */
@@ -225,13 +238,15 @@ export function pickParsedAgentStatusPayload(
       : {}),
     ...(row.interrupted !== undefined ? { interrupted: row.interrupted } : {}),
     ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
+    ...(row.hasEarlierTurns ? { hasEarlierTurns: row.hasEarlierTurns } : {}),
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
-      : {})
+      : {}),
+    ...(row.permissionSettled ? { permissionSettled: row.permissionSettled } : {})
   }
 }
 
@@ -318,6 +333,7 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }
 }
@@ -362,6 +378,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     // Why: only meaningful on `done`; coerce to undefined elsewhere so it can't leak stale truth across transitions.
     interrupted: obj.interrupted === true && state === 'done' ? true : undefined,
     sessionBoundary: obj.sessionBoundary === true && state === 'done' ? true : undefined,
+    ...(obj.hasEarlierTurns === true && obj.sessionBoundary === true && state === 'done'
+      ? { hasEarlierTurns: true as const }
+      : {}),
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
     subagents: normalizeAgentSubagentsField(obj.subagents),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
@@ -371,6 +390,10 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     (obj.claudeTaskWakeupPending === 'notification' ||
       obj.claudeTaskWakeupPending === 'finishing-turn')
       ? { claudeTaskWakeupPending: obj.claudeTaskWakeupPending }
+      : {}),
+    ...(typeof obj.composerDraft === 'boolean' ? { composerDraft: obj.composerDraft } : {}),
+    ...(obj.permissionSettled === true && state === 'working'
+      ? { permissionSettled: true as const }
       : {})
   }
 }

@@ -6,7 +6,7 @@ import {
   COMPUTER_ERROR_CODES,
   COMPUTER_SCREEN_LOCKED_MESSAGE
 } from '../../../shared/computer/computer-use-runtime-types'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { readMacosBundleId, resetMacosTccPermission } from '../../macos-permissions/macos-tcc-reset'
 import { resolveMacOSComputerUseAppPath } from '../macos-native/macos-native-provider-paths'
 import { resolveComputerUseHelperUnavailableReason } from './macos-computer-use-permission-status'

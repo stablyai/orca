@@ -1,15 +1,11 @@
 import { useAppStore } from '@/store/index'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // The shortcut can arrive before the lazy palette mounts. Only that opening can consume it.
 const pending = new WeakMap<object, number>()
 
-export function subscribeCmdJRowIndexJump(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeCmdJRowIndexJump = listeners.subscribe
 
 function cancelPendingJump(): void {
   consumeCmdJRowIndex(useAppStore.getState().modalData)
@@ -22,13 +18,7 @@ export function emitCmdJRowIndexJump(index: number): void {
   }
   pending.set(modalData, index)
   window.addEventListener('blur', cancelPendingJump, { once: true })
-  notify()
-}
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function pendingCmdJRowIndex(session: object | null): number | undefined {
@@ -40,6 +30,6 @@ export function consumeCmdJRowIndex(session: object): boolean {
     return false
   }
   window.removeEventListener('blur', cancelPendingJump)
-  notify()
+  listeners.notify()
   return true
 }

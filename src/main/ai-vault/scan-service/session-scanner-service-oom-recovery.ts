@@ -3,6 +3,7 @@ import {
   rejectAiVaultServiceCall,
   type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
+import { markBunAotHelperExited } from '../../bun-runtime/bun-aot-helper-session-health'
 import { recordAiVaultServiceExit } from './session-scanner-service-exit'
 
 /** Holds a faulted child's scans until its exit says whether it ran out of heap, then reruns them once. */
@@ -41,6 +42,9 @@ export class AiVaultServiceOutOfMemoryRecovery {
     const verdict = retire ? null : Promise.withResolvers<void>()
     this.exitVerdict = verdict ?? this.exitVerdict
     recordAiVaultServiceExit(child, error, (outOfMemory) => {
+      if (!retire && (child.exitCode !== null || child.signalCode !== null)) {
+        markBunAotHelperExited(child)
+      }
       this.ranOutOfMemory ||= outOfMemory
       if (verdict) {
         if (this.exitVerdict === verdict) {

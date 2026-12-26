@@ -11,6 +11,7 @@ import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from '../lark/lark-message-text'
+import type { LarkStateStore } from '../lark/lark-state-store'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId
@@ -46,6 +47,16 @@ export function isLarkGroupThread({ source, externalId }: ThreadKey): boolean {
   return Boolean(
     p && !p.containerId.startsWith('oc_') && parseLarkOwnerOpenIdContainer(p.containerId) === null
   )
+}
+
+/** A topic in a DM is an `omt_...` too, so only a topic saved as a group's counts. */
+export function isKnownLarkGroupThread(
+  key: ThreadKey,
+  topics: Pick<LarkStateStore, 'findThread'> | undefined
+): boolean {
+  const p = isLarkGroupThread(key) ? parseLarkConversationExternalId(key.externalId) : null
+  const topic = p && topics?.findThread(p.appId, { threadId: p.containerId })
+  return Boolean(topic && !topic.direct)
 }
 
 /** True for a Telegram group forum topic or reply chain (never a DM or private topic). */

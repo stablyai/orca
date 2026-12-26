@@ -4,6 +4,10 @@ import {
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
+import {
+  landsOnlyInMain,
+  windowReleaseDestinations
+} from '../../../shared/window-ownership/window-release-destinations'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   canMoveWorkspaceToNewWindowFromFocused,
@@ -21,6 +25,7 @@ import {
   type AppWindowEntry
 } from '../../window/app-window-registry'
 import { sendToFocusedFullWindow, sendToSenderWindow } from '../../window/app-window-routing'
+import { localBotGroupsForOwnership } from '../../runtime/construction/lazy-bot-runtime-hosts'
 import { mainProcessState as state } from '../main-process-state'
 
 export type WindowMenuSecondaryRow = {
@@ -83,13 +88,21 @@ function resolveWindowMenuOwnership(): WindowMenuOwnership | undefined {
           sendToSenderWindow(currentFocused.window.webContents, channel, payload)
         }
       }
+      const runtime = state.core.runtime
       void executeMoveWorkspaceToNewWindowFromMenu({
         ownership,
         focusedWindowKey: currentFocused?.windowKey ?? null,
         focusedWindowKind: currentFocused?.kind ?? null,
         resolveBotForWorkspace: (ref) =>
           ref.hostId === LOCAL_EXECUTION_HOST_ID
-            ? resolveLocalBotForWorkspaceRef(state.store?.getBots(), ref, folderWorkspaceKey)
+            ? (resolveLocalBotForWorkspaceRef(state.store?.getBots(), ref, folderWorkspaceKey) ??
+              (runtime
+                ? resolveLocalBotForWorkspaceRef(
+                    localBotGroupsForOwnership(runtime),
+                    ref,
+                    folderWorkspaceKey
+                  )
+                : null))
             : null,
         onRemoteFolderWorkspace: (ref) =>
           sendToFocused('ownership:moveRemoteFolderToNewWindow', ref),
@@ -121,6 +134,16 @@ export function canMoveFocusedWindowBackToMain(): boolean {
   const focusedFull = focusedFullWindow()
   return (
     ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
+  )
+}
+
+export function focusedWindowMovesBackOnlyToMain(): boolean {
+  const ownership = resolveWindowMenuOwnership()
+  const focusedKey = focusedFullWindow()?.windowKey
+  return (
+    !ownership ||
+    focusedKey === undefined ||
+    landsOnlyInMain(windowReleaseDestinations(focusedKey, ownership.claimsSnapshot()))
   )
 }
 
@@ -170,6 +193,7 @@ export function buildWindowMenuState(): AppWindowMenuState {
       sendToFocusedFullWindow('ui:moveActiveTabToNewWindow')
     },
     canMoveBackToMainWindow,
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain(),
     onMoveBackToMainWindow: () => {
       const currentOwnership = resolveWindowMenuOwnership()
       const currentFocused = focusedFullWindow()

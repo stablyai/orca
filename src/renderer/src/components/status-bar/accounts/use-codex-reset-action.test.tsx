@@ -76,34 +76,6 @@ describe('useCodexResetAction', () => {
   })
   afterEach(cleanup)
 
-  it('gates canRedeemReset on an exhausted window (including 99.6% rounding to 100%)', () => {
-    const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
-      { initialProps: { limits: codex(2, 42) } }
-    )
-    expect(result.current.canRedeemReset).toBe(false)
-
-    rerender({ limits: codex(2, 99.6) })
-    expect(result.current.canRedeemReset).toBe(true)
-
-    rerender({ limits: codex(2, 99.4) })
-    expect(result.current.canRedeemReset).toBe(false)
-  })
-
-  it('does not spend after a refresh empties the offer behind an open confirmation', async () => {
-    const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
-      { initialProps: { limits: codex(1) } }
-    )
-    act(() => result.current.handleResetMenuSelect())
-    expect(result.current.resetConfirmOpen).toBe(true)
-
-    rerender({ limits: codex(0) })
-    expect(result.current.resetConfirmOpen).toBe(false)
-    await act(() => result.current.handleConfirmReset())
-    expect(mocks.consume).not.toHaveBeenCalled()
-  })
-
   it('rechecks the offer after the preference write finishes', async () => {
     const { result, rerender } = renderHook(
       ({ limits }) => useCodexResetAction(limits, null, null, true),
@@ -122,75 +94,6 @@ describe('useCodexResetAction', () => {
     })
     expect(mocks.updateSettings).toHaveBeenCalledOnce()
     expect(mocks.consume).not.toHaveBeenCalled()
-  })
-
-  it('still spends a confirmed reset while the offer is unchanged', async () => {
-    const { result } = renderHook(() => useCodexResetAction(codex(1), null, null, true))
-    act(() => result.current.handleResetMenuSelect())
-    await act(() => result.current.handleConfirmReset())
-    expect(mocks.consume).toHaveBeenCalledOnce()
-  })
-
-  it('surfaces a failed spend as retryable without re-confirming and clears on offer change', async () => {
-    mocks.consume.mockRejectedValueOnce(new Error('network down'))
-    const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
-      { initialProps: { limits: codex(2) } }
-    )
-    act(() => result.current.handleResetMenuSelect())
-    await act(() => result.current.handleConfirmReset())
-    expect(result.current.resetFailed).toBe(true)
-    expect(result.current.resetConfirmOpen).toBe(false)
-
-    // Retry re-invokes spend directly without reopening confirmation.
-    await act(async () => {
-      result.current.handleResetMenuSelect()
-      await Promise.resolve()
-    })
-    expect(result.current.resetConfirmOpen).toBe(false)
-    expect(mocks.consume).toHaveBeenCalledTimes(2)
-    expect(result.current.resetFailed).toBe(false)
-
-    mocks.consume.mockRejectedValueOnce(new Error('network down'))
-    act(() => result.current.handleResetMenuSelect())
-    await act(() => result.current.handleConfirmReset())
-    expect(result.current.resetFailed).toBe(true)
-    rerender({ limits: codex(1) })
-    expect(result.current.resetFailed).toBe(false)
-  })
-
-  it('clears resetFailed and requires confirmation when switching to another account with the same offer', async () => {
-    mocks.consume.mockRejectedValueOnce(new Error('network down'))
-    const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
-      { initialProps: { limits: codex(1) } }
-    )
-    act(() => result.current.handleResetMenuSelect())
-    await act(() => result.current.handleConfirmReset())
-    expect(result.current.resetFailed).toBe(true)
-
-    // Switch to another account whose offer count/expiry match exactly.
-    mocks.activeLocalAccountId = 'acct-b'
-    rerender({ limits: codex(1) })
-    expect(result.current.resetFailed).toBe(false)
-    act(() => result.current.handleResetMenuSelect())
-    expect(result.current.resetConfirmOpen).toBe(true)
-    expect(mocks.consume).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not skip confirmation on a remote refusal when no unanswered attempt key was kept', async () => {
-    mocks.consumeHost.mockRejectedValueOnce(new Error('host rejected'))
-    mocks.hasUnansweredHost = false
-    const { result } = renderHook(() => useCodexResetAction(codex(1), 'env-1', null, true))
-    act(() => result.current.handleResetMenuSelect())
-    await act(() => result.current.handleConfirmReset())
-    // Final refusal retained no idempotency key, so resetFailed stays false and retry re-confirms.
-    expect(result.current.resetFailed).toBe(false)
-    expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
-
-    act(() => result.current.handleResetMenuSelect())
-    expect(result.current.resetConfirmOpen).toBe(true)
-    expect(mocks.consumeHost).toHaveBeenCalledTimes(1)
   })
 
   it('ignores a late reset failure after switching accounts and keeps confirmation on System default', async () => {

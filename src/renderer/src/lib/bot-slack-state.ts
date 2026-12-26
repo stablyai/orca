@@ -8,6 +8,7 @@ import {
 } from '../../../shared/connector-bot-slack-contract'
 import { botSlackApps } from '../../../shared/bot-types'
 import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
 import {
@@ -75,7 +76,7 @@ const latestRequest = new Map<string, number>()
 const lastAsked = new Map<string, number>()
 /** What the last answer said, and when it was asked for. */
 const answers = new Map<string, ConnectionAnswer>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 /** Per bot and account, so one account's answer never shows as another's. */
 const readKey = (bot: BotRef): string => `${hostConnectorAccount(bot.hostId)} ${botRefKey(bot)}`
@@ -150,15 +151,10 @@ async function askBotSlack(
     answers.set(key, { ...stamp, setup: setupOf(view, bot) })
     if (!keepsLast) {
       views.set(key, view)
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
   }
   return readBotSlack(bot)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 // One sequential poll per bot however many surfaces follow it, so slow answers are never all superseded.
@@ -251,7 +247,7 @@ export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
 
 function useShownBotSlack(ref: BotRef | null): BotSlackView {
   const account = useHostConnectorAccount(ref?.hostId)
-  const view = useSyncExternalStore(subscribe, () => (ref ? readBotSlack(ref) : LOADING))
+  const view = useSyncExternalStore(listeners.subscribe, () => (ref ? readBotSlack(ref) : LOADING))
   useEffect(() => {
     if (!ref) {
       return

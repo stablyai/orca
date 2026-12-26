@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
@@ -15,13 +15,13 @@ import type {
 } from '../../../../../shared/connector-imessage-contract'
 import type { IMessageManagement } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { connectorDiagnosticsAction } from '../connector-card-actions'
-import { BotConnectorRowFrame } from '../BotConnectorRow'
-import { BotConnectorNotice } from '../BotConnectorNotice'
-import { BotConnectorSection } from '../bot-connector-people'
+import { connectorDiagnosticsAction } from '../connectors/connector-card-actions'
+import { BotConnectorRowFrame } from '../connectors/BotConnectorRow'
+import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { WhoCanAskInset } from '../BotWhoCanAskInsetList'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { WhoCanAskInset } from '../access/BotWhoCanAskInsetList'
 
 type Operation = IMessageManagement['operation']
 function pauseDetail(t: Translate, card: IMessageCard, name: string) {
@@ -234,12 +234,10 @@ async function manage(
       throw new Error('unavailable')
     }
     const access = response.value
-    if (operation === 'allow' && access) {
-      if (!access.readable || access.automation === 'denied') {
-        await window.api.developerPermissions.openSettings({
-          id: access.readable ? 'automation' : 'full-disk-access'
-        })
-      }
+    if (operation === 'allow' && access && (!access.readable || access.automation === 'denied')) {
+      await window.api.developerPermissions.openSettings({
+        id: access.readable ? 'automation' : 'full-disk-access'
+      })
     }
   } finally {
     await imessageState.refresh(hostId)

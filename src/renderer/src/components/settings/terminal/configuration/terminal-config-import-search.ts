@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getTerminalConfigImportSearchEntries = createLocalizedCatalog(() => [
@@ -13,10 +13,12 @@ export const getTerminalConfigImportSearchEntries = createLocalizedCatalog(() =>
       // Keep product names searchable without translation.
       'Ghostty',
       'ghostty',
-      ...translateSearchKeyword('auto.components.settings.terminal.search.fd752b3cac', 'import'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.2ade3ea490', 'config'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.10f9fb6fea', 'settings')
+      ...searchKeywords([
+        ['auto.components.settings.terminal.search.fd752b3cac', 'import'],
+        ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+        ['auto.components.settings.terminal.search.2ade3ea490', 'config'],
+        ['auto.components.settings.terminal.search.10f9fb6fea', 'settings']
+      ])
     ]
   },
   {
@@ -30,8 +32,10 @@ export const getTerminalConfigImportSearchEntries = createLocalizedCatalog(() =>
       'Kitty',
       'kitty',
       'kitty.conf',
-      ...translateSearchKeyword('auto.components.settings.terminal.search.fd752b3cac', 'import'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.2ade3ea490', 'config')
+      ...searchKeywords([
+        ['auto.components.settings.terminal.search.fd752b3cac', 'import'],
+        ['auto.components.settings.terminal.search.2ade3ea490', 'config']
+      ])
     ]
   }
 ])

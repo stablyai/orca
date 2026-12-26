@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
-import type { ProjectSectionCatalog } from '../../worktree/workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import type { HostScreenState } from '../use-host-screen-state'
 
 /** The legacy list's Project catalog, naming the servers whose rows list under their own pairing. */

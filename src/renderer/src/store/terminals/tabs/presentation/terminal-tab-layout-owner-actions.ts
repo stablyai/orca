@@ -1,9 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet } from '../../../types'
 import { getTabIdFromPaneKey, type GeneratedTabTitleUpdate } from './terminal-tab-title-batch'
 import { getTerminalTabOwnerWorktreeId } from '../../ownership/terminal-tab-owner-index'
-import type { TerminalSlice, TerminalStoreGet } from '../../terminal-state'
+import type { TerminalSlice } from '../../terminal-state'
 import {
   sendRenamableTabChangeToLayoutOwner,
   sendTabChangeToLayoutOwner,
@@ -35,7 +35,7 @@ function terminalTab(state: AppState, tabId: string) {
 /** Route every tab change through main’s copy/frame; run window action only when main is unasked or paired server owns the tab. */
 export function routeTerminalTabChangesThroughLayoutOwner(
   actions: RoutedActions,
-  get: TerminalStoreGet
+  get: AppStoreGet
 ): RoutedActions {
   const route = (
     tabId: string,

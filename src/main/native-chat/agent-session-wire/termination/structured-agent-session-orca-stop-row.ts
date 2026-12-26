@@ -12,7 +12,7 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orcaShutdownRowClientMessageId } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 type OrcaStopRowJournal = Pick<AgentSessionJournal, 'appendShutdownCut'>
@@ -32,6 +32,20 @@ export function orcaStopRowBody(
     ...(isAgentSessionOrcaStopCause(orcaEnd)
       ? { presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION, orcaStop: { cause: orcaEnd } }
       : {})
+  }
+}
+
+/** The exit row could not be saved on the full disk; settling it later still names the disk. */
+export function hostDiskFullStopRowBody(
+  context: AgentSessionFailureWordsContext | undefined
+): AgentJournalStatusItem {
+  return {
+    kind: 'status',
+    ...agentSessionFailureWords(agentSessionFailureFact('hostDiskFull'), {
+      ...context,
+      surface: 'row'
+    }),
+    tone: 'error'
   }
 }
 

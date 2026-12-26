@@ -1,13 +1,14 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
 // Why a cap: Esc posts no hook, so with no screen to read a dismissed dialog's row can outlive it;
-// a draft can be abandoned.
+// a draft can be misread or Orca's own.
 export const USER_INPUT_HOLD_CAP_MS = 10 * 60_000
 // A dialog is painted at the bottom of the screen; older rows are scrollback.
 const DIALOG_REGION_LINES = 14
 const AGENT_DIALOG_FOOTER_RE = /[Ee]nter to select|Esc to cancel/
 const CLAUDE_DIALOG_FOOTER_RE = /[Ee]nter to select|[Ee]sc to cancel/
-const CLAUDE_QUESTION_FOOTER_RE = /[Ee]nter to select.*[Ee]sc to cancel/
+// The free-text row says "enter to submit"; the end anchor keeps the footer the last painted text.
+const CLAUDE_QUESTION_FOOTER_RE = /[Ee]nter to (?:select|submit)\b.*[Ee]sc to cancel$/
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
 const CURSORED_OPTION_RE = new RegExp(String.raw`^\s*\u276F \d+\. `)
 const OPTION_RE = /^\s+\d+\. /
@@ -53,16 +54,25 @@ function dialogRegion(lines: readonly string[]): readonly string[] {
   return lines.filter((line) => line.trim() !== '').slice(-DIALOG_REGION_LINES)
 }
 
+/** A narrow pane wraps the footer mid-phrase ("esc to" / "cancel"), so read the last rows as one. */
+function joinedFooter(region: readonly string[]): string {
+  return region.slice(-3).join(' ').replace(/\s+/g, ' ').trim()
+}
+
 export function showsClaudeDialog(lines: readonly string[]): boolean {
   const region = dialogRegion(lines)
-  return region.some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) || hasCursoredOptionList(region)
+  return (
+    region.some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) ||
+    CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(region)) ||
+    hasCursoredOptionList(region)
+  )
 }
 
 /** Without a hook, require both the active option list and the question's keyboard footer. */
 export function showsClaudeQuestion(lines: readonly string[]): boolean {
   const region = dialogRegion(lines)
   return (
-    CLAUDE_QUESTION_FOOTER_RE.test(region.at(-1) ?? '') &&
+    CLAUDE_QUESTION_FOOTER_RE.test(joinedFooter(region)) &&
     region.some((line) => CURSORED_OPTION_RE.test(line)) &&
     region.some((line) => OPTION_RE.test(line))
   )

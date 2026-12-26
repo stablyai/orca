@@ -1,9 +1,12 @@
 import { app } from 'electron'
 import { dirname, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { applyBackgroundActivationPolicy } from './foreground-activation-policy'
+import {
+  applyBackgroundActivationPolicy,
+  isOrcadSidecarLaunch
+} from './foreground-activation-policy'
 
-/** macOS 27 LaunchServices routes opens to the first registered bundle instance, even an SSH-started sidecar. Hand them to a fresh desktop instance instead of revealing the sidecar profile. */
+/** macOS 27 LaunchServices routes opens to the first registered bundle instance, even an SSH-started sidecar or a server on its own profile. Hand them to a fresh desktop instance instead of revealing that profile. */
 export function handOffToDesktopApp(
   args: readonly string[],
   options: {
@@ -20,11 +23,11 @@ export function handOffToDesktopApp(
   if (!isAutomatedLaunch(options.env ?? process.env)) {
     launchDesktopInstance(args, options.executablePath)
   }
-  // Handling an open promotes the sidecar into the Dock; restore its background policy afterward.
+  // Handling an open promotes this process into the Dock; restore its background policy afterward.
   if (options.reapplyActivationPolicy) {
     options.reapplyActivationPolicy()
   } else {
-    applyBackgroundActivationPolicy({ warn: console.warn })
+    applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
   }
 }
 
@@ -45,14 +48,16 @@ function launchDesktopInstance(args: readonly string[], executablePath: string |
 }
 
 function isAutomatedLaunch(env: Readonly<Record<string, string | undefined>>): boolean {
+  // Users also run `orca serve` with ORCA_BACKGROUND_LAUNCH=1; it hands off only user opens.
   return (
-    env.ORCA_BACKGROUND_LAUNCH === '1' ||
+    (env.ORCA_BACKGROUND_LAUNCH === '1' && isOrcadSidecarLaunch(env)) ||
     Object.keys(env).some((key) => key.startsWith('ORCA_E2E_') && Boolean(env[key]))
   )
 }
 
 /** Batch AppKit open-file events into one desktop launch; one launch per file would create duplicate processes. */
 export function createDesktopHandoff(options: {
+  canHandOff: () => boolean
   drainArguments: () => string[]
   handOff?: (args: readonly string[]) => void
 }): () => void {
@@ -65,12 +70,14 @@ export function createDesktopHandoff(options: {
     scheduled = true
     setImmediate(() => {
       scheduled = false
-      handOff(options.drainArguments())
+      if (options.canHandOff()) {
+        handOff(options.drainArguments())
+      }
     })
   }
 }
 
-/** Drains what the sidecar buffered from an open into the desktop app's launch arguments. */
+/** Drains what this process buffered from an open into the desktop app's launch arguments. */
 export function desktopHandoffArguments(pending: {
   deepLinks: { drainArguments: () => string[] }
   pluginInstallLinks: { consume: () => string | null }

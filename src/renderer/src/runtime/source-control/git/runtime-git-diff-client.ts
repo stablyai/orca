@@ -7,6 +7,7 @@ import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   getGitDiffEncodingOptions,
@@ -89,7 +90,7 @@ export async function getRuntimeGitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.diff',
       {
@@ -99,7 +100,7 @@ export async function getRuntimeGitDiff(
         ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
-    )
+    ).then(fromRemoteGitDiffReply)
   )
 }
 
@@ -117,7 +118,7 @@ export async function getRuntimeGitBranchCompare(
       admissionTier
     })
   }
-  return callRuntimeRpc<GitBranchCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.branchCompare',
     {
@@ -141,7 +142,7 @@ export async function getRuntimeGitCommitCompare(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.commitCompare',
     // Only opening a commit asks, a user act; the local twin is ungated.
@@ -174,7 +175,7 @@ export async function getRuntimeGitBranchDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.branchDiff',
       {
@@ -214,7 +215,7 @@ export async function getRuntimeGitCommitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.commitDiff',
       {

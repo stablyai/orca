@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -29,6 +30,7 @@ import {
 } from '../session-list/AiVaultSessionListBar'
 import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
+import { useFloatingSessionOwnerWorkspace } from '../session-list/use-floating-session-owner-workspace'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
@@ -63,6 +65,7 @@ export default function AiVaultPanel({
   initialQuery = '',
   initialAgents,
   headerAction,
+  insetGroupScrollbar,
   onSessionOpened,
   resumeHere
 }: AiVaultPanelProps): React.JSX.Element {
@@ -75,11 +78,16 @@ export default function AiVaultPanel({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const floatingOwner = useFloatingSessionOwnerWorkspace()
+  // `/resume` continues a session in its own chat, so only a floating chat may resolve to floating.
+  const floatingWorkspace =
+    !resumeHere || isFloatingWorkspaceId(resumeHere.workspaceId) ? floatingOwner : null
   const resumeTargetState = useAppStore(
     useShallow((state) => ({
       projects: state.projects,
       settings: state.settings,
       folderWorkspaces: selectFolderWorkspaces(state),
+      floatingWorkspace,
       projectGroups: state.projectGroups,
       repos: state.repos,
       worktreesByRepo: selectWorktreesByRepo(state)
@@ -357,6 +365,7 @@ export default function AiVaultPanel({
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
             groups={groups}
+            insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}

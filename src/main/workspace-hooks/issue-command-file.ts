@@ -1,9 +1,10 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
-import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
-import { loadHooks, loadHooksAsync } from './hooks'
+import { loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
@@ -25,11 +26,7 @@ export function getIssueCommandFilePath(repoPath: string): string {
   return join(repoPath, ORCA_DIR, ISSUE_COMMAND_FILENAME)
 }
 
-export function getSharedIssueCommand(repoPath: string): string | null {
-  return loadHooks(repoPath)?.issueCommand?.trim() || null
-}
-
-export type ResolvedIssueCommand = {
+type ResolvedIssueCommand = {
   localContent: string | null
   sharedContent: string | null
   effectiveContent: string | null
@@ -74,31 +71,6 @@ async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
   }
 }
 
-export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
-  const filePath = getIssueCommandFilePath(repoPath)
-  let localContent: string | null = null
-
-  if (existsSync(filePath)) {
-    try {
-      const content = readFileSync(filePath, 'utf-8').trim()
-      localContent = content || null
-    } catch {
-      localContent = null
-    }
-  }
-
-  const sharedContent = getSharedIssueCommand(repoPath)
-  const effectiveContent = localContent ?? sharedContent
-
-  return {
-    localContent,
-    sharedContent,
-    effectiveContent,
-    localFilePath: filePath,
-    source: localContent ? 'local' : sharedContent ? 'shared' : 'none'
-  }
-}
-
 async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCommand> {
   const filePath = getIssueCommandFilePath(repoPath)
   const [localContent, sharedHooks] = await Promise.all([
@@ -121,7 +93,7 @@ async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCom
 }
 
 /**
- * `readIssueCommand` that never starts a stopped WSL distro for a background read (E9): its
+ * Reads the issue command but never starts a stopped WSL distro for a background read: its
  * `\\wsl.localhost` touch is refused with the unreachable result. `wakeWslDistro` is a launch, a
  * user act that may start it.
  */
@@ -210,7 +182,7 @@ export async function writeIssueCommand(
       mkdirSync(orcaDir, { recursive: true })
     }
     if (!(await isIssueCommandIgnoredByGit(repoPath, options))) {
-      ensureOrcaDirIgnored(repoPath)
+      await ensureOrcaDirIgnored(repoPath)
     }
     // A partial in-place write would leave a truncated override; swap a complete temp file in instead.
     const written = await replaceLocalFileBytesIfUnchanged(
@@ -272,18 +244,28 @@ async function isIssueCommandIgnoredByGit(
   }
 }
 
-function ensureOrcaDirIgnored(repoPath: string): void {
+async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
   const gitignorePath = join(repoPath, '.gitignore')
   try {
-    if (existsSync(gitignorePath)) {
-      const content = readFileSync(gitignorePath, 'utf-8')
-      if (/^\.orca\/?$/m.test(content)) {
-        return
+    const current = await readFile(gitignorePath).catch(() => Buffer.alloc(0))
+    const content = current.toString('utf8')
+    if (/^\.orca\/?$/m.test(content)) {
+      return
+    }
+    const separator = current.length > 0 && !content.endsWith('\n') ? '\n' : ''
+    // Git patterns can contain non-UTF-8 bytes. Encode only the new rule.
+    const updated = Buffer.concat([current, Buffer.from(`${separator}.orca\n`)])
+    // A partial in-place write would truncate the repo's .gitignore; swap a complete temp file in instead.
+    const written = await replaceLocalFileBytesIfUnchanged(
+      gitignorePath,
+      (tempPath, createOptions) => writeFile(tempPath, updated, createOptions),
+      {
+        expectedSha256: createHash('sha256').update(current).digest('hex'),
+        allowMissing: true
       }
-      const separator = content.endsWith('\n') ? '' : '\n'
-      writeFileSync(gitignorePath, `${content}${separator}.orca\n`, 'utf-8')
-    } else {
-      writeFileSync(gitignorePath, '.orca\n', 'utf-8')
+    )
+    if (!written.ok) {
+      throw new Error('.gitignore changed while adding the .orca rule')
     }
   } catch {
     console.warn('[hooks] Could not update .gitignore to exclude .orca')

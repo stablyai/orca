@@ -8,8 +8,10 @@ const MAX_DESTINATION_LENGTH = 2048
 const ESCAPABLE_PUNCTUATION = /^[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]$/
 const MARKDOWN_ESCAPE = /\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g
 const NON_ESCAPE_BACKSLASH = /\\(?![!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/
+// Same relative roots chat reads as Windows paths (`windows-path-text.ts`): `.\`, `..\`, `~\`, `%VAR%\`, `$VAR\`.
+const WINDOWS_RELATIVE_ROOT = /^(?:\.{1,2}|~|%\w+(?:\([Xx]86\))?%|\$(?:env:)?[A-Za-z_]\w*)\\/
 
-type MarkdownDestination = { start: number; end: number; closingIndex: number }
+type MarkdownDestination = { start: number; end: number; closingIndex: number; angle: boolean }
 
 function skipWhitespace(text: string, index: number, limit: number): number {
   while (index < limit && /\s/.test(text[index])) {
@@ -62,7 +64,9 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
     }
     if (angle ? char === '>' : depth === 0 && (char === ')' || /\s/.test(char))) {
       const closingIndex = findClosingIndex(text, angle ? cursor + 1 : cursor, limit)
-      return closingIndex !== null && cursor > start ? { start, end: cursor, closingIndex } : null
+      return closingIndex !== null && cursor > start
+        ? { start, end: cursor, closingIndex, angle }
+        : null
     }
     if (!angle) {
       if (char === '(') {
@@ -76,11 +80,12 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
   return null
 }
 
-// Why: Windows destinations use backslash as a separator, so `C:\me\.config` is not an escape.
+// Why: Windows destinations use backslash as a separator (`C:\me\.config`, `src\.config`), not an escape.
 function unescapeMarkdownDestination(destination: string): string {
   if (
     isWindowsAbsolutePathLike(destination) ||
-    !destination.includes('/') ||
+    (!destination.includes('/') &&
+      (!/\\[)\]#]/.test(destination) || WINDOWS_RELATIVE_ROOT.test(destination))) ||
     NON_ESCAPE_BACKSLASH.test(destination)
   ) {
     return destination
@@ -89,10 +94,11 @@ function unescapeMarkdownDestination(destination: string): string {
 }
 
 export function parseTerminalMarkdownFileHref(
-  href: string
+  href: string,
+  { allowUnencodedSpaces = false }: { allowUnencodedSpaces?: boolean } = {}
 ): Pick<ParsedTerminalFileLink, 'pathText' | 'line' | 'column'> | null {
   if (/^file:/i.test(href)) {
-    return parseTerminalFileUriDestination(href)
+    return parseTerminalFileUriDestination(href, { allowUnencodedSpaces })
   }
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
@@ -114,7 +120,9 @@ function toMarkdownFileLink(
   destination: MarkdownDestination
 ): ParsedTerminalFileLink | null {
   const displayText = text.slice(destination.start, destination.end)
-  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText))
+  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText), {
+    allowUnencodedSpaces: destination.angle
+  })
   if (!target) {
     return null
   }
@@ -134,23 +142,27 @@ export function detectTerminalMarkdownFileLinks(text: string): {
   if (!text.includes('](')) {
     return { links, remainingText: text }
   }
-  const openings: number[] = []
-  const parts: string[] = []
-  let unclaimedStart = 0
+  const openings: { start: number; isImage: boolean }[] = []
+  const maskedRanges: [start: number, end: number][] = []
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
     if (char === '\\' && ESCAPABLE_PUNCTUATION.test(text[index + 1] ?? '')) {
       index += 1
       continue
     }
-    if (char === '[') {
-      openings.push(index)
+    if (char === '[' || (char === '!' && text[index + 1] === '[')) {
+      const isImage = char === '!'
+      if (isImage) {
+        index += 1
+      }
+      openings.push({ start: index, isImage })
+      continue
     }
     if (char !== ']') {
       continue
     }
     const opening = openings.pop()
-    if (opening === undefined || text[index + 1] !== '(' || /[\\/]/.test(text[opening - 1] ?? '')) {
+    if (!opening || text[index + 1] !== '(' || /[\\/]/.test(text[opening.start - 1] ?? '')) {
       continue
     }
     const destination = readDestination(text, index + 1)
@@ -161,14 +173,23 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     if (link) {
       links.push(link)
     }
-    // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
-    parts.push(
-      text.slice(unclaimedStart, opening),
-      ' '.repeat(destination.closingIndex + 1 - opening)
-    )
-    unclaimedStart = destination.closingIndex + 1
+    // An enclosing link already covers the image ranges it contains.
+    // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView has no Array#at
+    while (maskedRanges.length > 0 && maskedRanges[maskedRanges.length - 1][0] >= opening.start) {
+      maskedRanges.pop()
+    }
+    maskedRanges.push([opening.start, destination.closingIndex + 1])
     index = destination.closingIndex
-    openings.length = 0
+    if (!opening.isImage) {
+      openings.length = 0
+    }
+  }
+  // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
+  const parts: string[] = []
+  let unclaimedStart = 0
+  for (const [start, end] of maskedRanges) {
+    parts.push(text.slice(unclaimedStart, start), ' '.repeat(end - start))
+    unclaimedStart = end
   }
   parts.push(text.slice(unclaimedStart))
   return { links, remainingText: parts.join('') }

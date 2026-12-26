@@ -6,7 +6,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { exportJWK, generateKeyPair, type KeyLike } from 'jose'
 import WebSocket from 'ws'
 import { RELAY_PHONE_AUTH_HEADER, encodeRelayPhoneAuthHeader } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
@@ -92,8 +93,8 @@ async function deadSockets(key: KeyLike): Promise<void> {
   const { host, desktop, ack, dial: dialAs } = await pairedHost(key, ['a', 'b', 'c'])
   const dead = await dialAs('a')
   const others: Phone[] = []
-  for (let i = 0; i < 7; i++) { others.push(await dialAs('b')) }
-  record('S1 eight splices admitted', [dead, ...others].every((p) => p.outcome === 'admitted'), [dead, ...others].map((p) => p.outcome).join())
+  for (let i = 0; i < 31; i++) { others.push(await dialAs('b')) }
+  record('S1 32 splices admitted', [dead, ...others].every((p) => p.outcome === 'admitted'), [dead, ...others].map((p) => p.outcome).join())
   goDark(dead)
   const tooSoon = await dialAs('a')
   record('S1 a device whose socket just died is refused 4429 at the cap', tooSoon.outcome === 4429, String(tooSoon.outcome))
@@ -141,14 +142,17 @@ async function rollback(key: KeyLike, oldApp: string, restart: (old: boolean) =>
   const before = await h.dial('a')
   record('S4 new version: admitted', before.outcome === 'admitted' && (await before.echo()))
   for (const [name, old] of [['rolled back', true], ['rolled forward', false]] as const) {
+    const app = old ? oldApp : new URL('..', import.meta.url).pathname
+    const { RELAY_PROTOCOL_LIMITS } = (await import(pathToFileURL(resolve(app, '../../packages/relay-contract/src/protocol-limits.ts')).href)) as { RELAY_PROTOCOL_LIMITS: { maxConnectionsPerHost: number } }
+    const cap = RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
     await restart(old)
     const desktop = control(h.host, await mint(key, h.host.relayHostId))
     desktop.attach((await desktop.client.connect()).generation)
     const phones: Phone[] = []
-    for (let i = 0; i < 8; i++) { phones.push(await h.dial('a')) }
+    for (let i = 0; i < cap; i++) { phones.push(await h.dial('a')) }
     const forwards = await Promise.all(phones.map((p) => p.echo()))
-    const ninth = await h.dial('a')
-    record(`S4 ${name} (${old ? oldApp : 'this version'}) on the same storage: eight admitted and forwarding, the ninth 4429`, forwards.every(Boolean) && ninth.outcome === 4429, `${phones.map((p) => p.outcome).join()} ninth=${ninth.outcome}`)
+    const over = await h.dial('a')
+    record(`S4 ${name} (${old ? oldApp : 'this version'}) on the same storage: ${cap} admitted and forwarding, the next 4429`, forwards.every(Boolean) && over.outcome === 4429, `${phones.map((p) => p.outcome).join()} over=${over.outcome}`)
     for (const p of phones) { p.ws.terminate() }
     desktop.client.closeNow()
   }

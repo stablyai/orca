@@ -23,6 +23,7 @@ import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-
 import { grantClientPageUploadReads } from './client-page-upload-reads'
 import { downloadClientPageToPath } from './client-page-download-to-path'
 import { browserClientPageDesktopDataRefusal } from '../../../browser/client-pages/execution/browser-client-page-desktop-data-refusal'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClientHostedBrowserRpcRoute = { handled: false } | { handled: true; result: unknown }
 
@@ -44,7 +45,7 @@ export async function routeRuntimeBrowserClientAutomation(
   options: ClientAutomationRoute
 ): Promise<ClientHostedBrowserRpcRoute> {
   const method = BrowserClientAutomationMethod.safeParse(options.method)
-  if (!method.success || !isRecord(options.params)) {
+  if (!method.success || !isPlainRecord(options.params)) {
     return { handled: false }
   }
   const page = await resolveTargetPage(
@@ -227,8 +228,4 @@ function absoluteUploadPaths(params: Record<string, unknown>): string[] {
     (file): file is string =>
       typeof file === 'string' && (file.startsWith('/') || isWindowsAbsolutePathLike(file))
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }

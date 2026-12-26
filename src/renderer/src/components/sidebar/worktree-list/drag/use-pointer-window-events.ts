@@ -5,6 +5,9 @@ import type {
   WorktreeStatusDropAtIndexArgs
 } from './drop-commit-context'
 import { commitWorktreePointerDrop } from './pointer-commit'
+import { waitForDragRelease } from './drag-release-wait'
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
+import { workspaceDropHighlightSource } from './sidebar-window-drop'
 import type { WorktreePointerDrag } from './row-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import {
@@ -31,7 +34,31 @@ export function useWorktreePointerDragWindowEvents(args: {
     onWorkspaceBoardDragPreviewCommit,
     onDropWorktreesOnWorkspaceBoard
   } = args
-  const { worktreePointerDragRef, clearWorktreeDrag } = args.runtime
+  const {
+    worktreePointerDragRef,
+    dropHighlight,
+    cancelWorktreePointerAutoscroll,
+    clearWorktreeDrag,
+    followWindowEdge,
+    settleWindowDrop
+  } = args.runtime
+
+  // Its own effect, so a new `ctx` in between can't drop the wait.
+  useEffect(() => {
+    const release = waitForDragRelease({
+      getSession: () => worktreePointerDragRef.current,
+      onWait: () => {
+        cancelWorktreePointerAutoscroll()
+        const drag = worktreePointerDragRef.current
+        if (drag && drag.frameId !== null) {
+          window.cancelAnimationFrame(drag.frameId)
+          drag.frameId = null
+        }
+      },
+      onLost: clearWorktreeDrag
+    })
+    return release.stop
+  }, [cancelWorktreePointerAutoscroll, clearWorktreeDrag, worktreePointerDragRef])
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
@@ -41,15 +68,19 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
+      drag.heldTarget = null
       if (!drag.active) {
         const distance = Math.hypot(drag.currentX - drag.startX, drag.currentY - drag.startY)
         if (distance < SIDEBAR_POINTER_DRAG_THRESHOLD_PX) {
           return
         }
+        settleWindowDrop()
         beginWorktreePointerDrag(drag)
       }
+      followWindowEdge(drag)
       event.preventDefault()
       event.stopPropagation()
+      dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies), drag.lifted)
       scheduleWorktreePointerDragFrame(drag)
     }
 
@@ -57,6 +88,9 @@ export function useWorktreePointerDragWindowEvents(args: {
       const drag = worktreePointerDragRef.current
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
+      }
+      if (drag.currentX !== event.clientX || drag.currentY !== event.clientY) {
+        drag.heldTarget = null
       }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
@@ -66,6 +100,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      followWindowEdge(drag)
       commitWorktreePointerDrop({
         event,
         drag,
@@ -80,6 +115,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
       }
+      endWindowDrag('pointercancel')
       clearWorktreeDrag()
     }
 
@@ -89,7 +125,17 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      endWindowDrag('escape')
       clearWorktreeDrag()
+    }
+
+    const handleBlur = (): void => {
+      endWindowDrag('blur')
+      if (worktreePointerDragRef.current) {
+        clearWorktreeDrag()
+      } else {
+        dropHighlight.clear()
+      }
     }
 
     addAppKeyListener('keydown', handleKeyDown)
@@ -99,20 +145,25 @@ export function useWorktreePointerDragWindowEvents(args: {
     window.addEventListener('pointermove', handlePointerMove, { capture: true })
     window.addEventListener('pointerup', handlePointerUp, { capture: true })
     window.addEventListener('pointercancel', handlePointerCancel, { capture: true })
+    window.addEventListener('blur', handleBlur)
     return () => {
       removeAppKeyListener('keydown', handleKeyDown)
       stopTrackingPenContacts()
       window.removeEventListener('pointermove', handlePointerMove, { capture: true })
       window.removeEventListener('pointerup', handlePointerUp, { capture: true })
       window.removeEventListener('pointercancel', handlePointerCancel, { capture: true })
+      window.removeEventListener('blur', handleBlur)
     }
   }, [
     beginWorktreePointerDrag,
     clearWorktreeDrag,
     ctx,
+    dropHighlight,
+    followWindowEdge,
     onDropWorktreesOnWorkspaceBoard,
     onWorkspaceBoardDragPreviewCommit,
     scheduleWorktreePointerDragFrame,
+    settleWindowDrop,
     worktreePointerDragRef
   ])
 }

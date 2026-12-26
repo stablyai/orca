@@ -1,14 +1,14 @@
 export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'cookie import': {
-    from: '--from <family>        Source browser id or name from `orca cookie sources` (e.g. chrome)',
+  'browser cookie import': {
+    from: '--from <family>        Source browser id or name from `orca browser cookie sources` (e.g. chrome)',
     'browser-profile':
-      '--browser-profile <dir> Source browser profile directory from `orca cookie sources` (e.g. Default)',
+      '--browser-profile <dir> Source browser profile directory from `orca browser cookie sources` (e.g. Default)',
     domain: '--domain <site>        Site domain to import cookies for; repeat for up to 10 sites'
   },
-  'cookie refresh': {
+  'browser cookie refresh': {
     'include-changed': '--include-changed      Also refresh sites whose cookies changed in Orca'
   },
-  snapshot: {
+  'browser snapshot': {
     interactive:
       '--interactive          Only interactive elements (buttons, inputs, links); no page text',
     compact: '--compact              Drop empty structural nodes',
@@ -18,15 +18,15 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
     delta: '--delta                Return only what changed since the last --delta snapshot',
     full: '--full                 Return the whole tree and reset the --delta baseline'
   },
-  screenshot: {
+  'browser screenshot': {
     'if-changed':
       '--if-changed           Skip saving when the page looks the same as the last capture',
     annotate: '--annotate             Label interactive elements; label [N] is ref @eN'
   },
-  exec: {
+  'browser exec': {
     command: '--command <text>       agent-browser command and arguments, e.g. "get text @e3"'
   },
-  wait: {
+  'browser wait': {
     selector: '--selector <sel>       Wait for an element by ref or CSS selector',
     timeout: '--timeout <ms>         How long to wait for the condition, or a plain pause',
     text: '--text <text>          Wait until this text appears on the page',
@@ -35,28 +35,28 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
     fn: '--fn <js>              Wait until this JavaScript expression is truthy',
     state: '--state <state>        With --selector, wait for hidden or visible'
   },
-  download: {
+  'browser download': {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'
   },
-  highlight: {
+  'browser highlight': {
     selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
   },
-  'mouse click': {
+  'browser mouse click': {
     x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
     y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
     button: '--button <btn>         Mouse button: left (default), right, or middle'
   },
-  'mouse move': {
+  'browser mouse move': {
     x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
     y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
   },
-  'mouse down': {
+  'browser mouse down': {
     x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
     button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   },
-  'mouse up': {
+  'browser mouse up': {
     x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
     button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'

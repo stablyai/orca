@@ -17,7 +17,7 @@ fn main() {
         return;
     }
 
-    // Set by config/scripts/build-windows-cli-launcher.mjs from package.json, so
+    // Set by config/scripts/native-build/windows/build-windows-cli-launcher.mjs from package.json, so
     // the launcher always reports the release it shipped in.
     let version = env::var("ORCA_LAUNCHER_VERSION")
         .expect("ORCA_LAUNCHER_VERSION must be set; build through build-windows-cli-launcher.mjs");

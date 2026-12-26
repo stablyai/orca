@@ -4,17 +4,14 @@ import {
   journalDatabasePath,
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
-
-function isNotFoundError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 async function statFileBytes(filePath: string): Promise<number | null> {
   try {
     const info = await stat(filePath)
     return info.isFile() ? info.size : null
   } catch (error) {
-    if (isNotFoundError(error)) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error

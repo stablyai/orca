@@ -6,7 +6,7 @@ import {
   buildQueuedWorkspaceCleanupGitEvidenceTargets,
   hasWorkspaceCleanupGitEvidence,
   type QueuedWorkspaceCleanupGitEvidenceTarget
-} from './workspace-cleanup-git-evidence'
+} from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {
   type WorkspaceCleanupCandidate,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT as WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS

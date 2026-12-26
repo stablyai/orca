@@ -4,7 +4,7 @@ import {
   HISTORY_SWIPE_AVAILABILITY_CHANNEL,
   type HistorySwipeAvailability,
   type HistorySwipeIndicatorState
-} from '../../../shared/history-swipe/history-swipe-gesture'
+} from '#shared/history-swipe/history-swipe-gesture'
 
 export type HistorySwipeUiApi = {
   /** Two-finger history swipe progress for the back/forward indicator; null hides it. */

@@ -57,6 +57,8 @@ export type PullRequestLookupData = {
 export type PullRequestLookupPolicy = {
   accepts: (data: PullRequestLookupData, prRepo: OwnerRepo | null) => Promise<boolean>
   isRejected: (prRepo: OwnerRepo, number: number) => boolean
+  /** Records a PR refused outside `accepts`, so a remembered number cannot bring it back. */
+  reject: (data: PullRequestLookupData, prRepo: OwnerRepo) => void
   rejectedPRUrls: ReadonlySet<string>
 }
 
@@ -232,6 +234,18 @@ export function isMergedImplicitPR(
 ): boolean {
   // Historical merged branch matches alone do not establish current review context.
   return typeof linkedPRNumber !== 'number' && mapPRState(data.state, data.isDraft) === 'merged'
+}
+
+/** With a repository unread, the remembered PR may still be open there. */
+export function isSettledPROtherThanRemembered(
+  data: PullRequestLookupData,
+  rememberedPRNumber?: number | null
+): boolean {
+  return (
+    typeof rememberedPRNumber === 'number' &&
+    data.number !== rememberedPRNumber &&
+    mapPRState(data.state) !== 'open'
+  )
 }
 
 export function shouldHideMergedImplicitPR(

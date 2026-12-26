@@ -1,6 +1,7 @@
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { AcpAgentError, AcpCompactionExitUnprovenError } from '../transport/acp-errors'
 import type { AcpEarlierPromptAnswer } from './acp-structured-turn-settlement'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Tracks a side-channel compaction's abort handle, exit proof, and retryable close across Stop and teardown. */
 export class AcpSideChannelCompaction {
@@ -74,7 +75,7 @@ export class AcpSideChannelCompaction {
           }
           throw error instanceof AcpAgentError
             ? error
-            : new AcpAgentError(-32603, error instanceof Error ? error.message : String(error))
+            : new AcpAgentError(-32603, errorMessage(error))
         } finally {
           // Clear before handing off to turn settlement so a newly started prompt is never targeted here.
           if (this.controller === controller) {

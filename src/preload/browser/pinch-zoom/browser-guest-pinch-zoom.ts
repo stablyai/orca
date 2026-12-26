@@ -3,8 +3,12 @@ import {
   BROWSER_PINCH_ZOOM_CHANNEL,
   isTrackpadPinch,
   type BrowserPinchZoomCommand
-} from '../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
-import { isVerticalScroller, ownsHorizontalScroll } from '../../history-swipe/history-swipe-wheel'
+} from '#shared/browser/guest-lifecycle/browser-pinch-zoom'
+import {
+  isVerticalScroller,
+  isViewportScrollLocked,
+  ownsHorizontalScroll
+} from '../../history-swipe/history-swipe-wheel'
 
 // Chromium's own limits for a page's scale.
 const MAX_SCALE = process.platform === 'darwin' ? 3 : 4
@@ -42,9 +46,14 @@ export function installBrowserGuestPinchZoom(
 
   const show = (nextScale: number, nextLeft: number, nextTop: number): void => {
     const wasZoomed = scale > 1
+    const clampedLeft = Math.max(0, Math.min(nextLeft, nextScale - 1))
+    const clampedTop = Math.max(0, Math.min(nextTop, nextScale - 1))
+    if (nextScale === scale && clampedLeft === left && clampedTop === top) {
+      return
+    }
     scale = nextScale
-    left = Math.max(0, Math.min(nextLeft, scale - 1))
-    top = Math.max(0, Math.min(nextTop, scale - 1))
+    left = clampedLeft
+    top = clampedTop
     ipc.sendToHost(BROWSER_PINCH_ZOOM_CHANNEL, scale, left, top)
     if (scale > 1 === wasZoomed) {
       return
@@ -76,10 +85,12 @@ export function installBrowserGuestPinchZoom(
     const wantedLeft = left + event.deltaX / innerWidth
     const wantedTop = top + event.deltaY / innerHeight
     show(scale, wantedLeft, wantedTop)
-    // What the view cannot take scrolls the page.
+    const restLeft = wantedLeft - left
+    const restTop = wantedTop - top
+    // What the view cannot take scrolls the page, where the user could.
     scrollBy({
-      left: ((wantedLeft - left) * innerWidth) / scale,
-      top: ((wantedTop - top) * innerHeight) / scale,
+      left: restLeft && !isViewportScrollLocked('overflowX') ? (restLeft * innerWidth) / scale : 0,
+      top: restTop && !isViewportScrollLocked('overflowY') ? (restTop * innerHeight) / scale : 0,
       behavior: 'instant'
     })
   }

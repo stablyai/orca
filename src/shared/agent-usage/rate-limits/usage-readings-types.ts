@@ -2,6 +2,7 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-
 import { clampUsedPercent } from '../display/usage-percentage-display'
 import { getUsageWindowSections } from '../display/usage-provider-windows'
 import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export const USAGE_READINGS_VERSION = 1 as const
 export const USAGE_READINGS_RETENTION_DAYS = 14
@@ -171,10 +172,6 @@ export function extractUsageReadingWindows(
     result.push({ windowKey, window: section.window })
   }
   return result
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {

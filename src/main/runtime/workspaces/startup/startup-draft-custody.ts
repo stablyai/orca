@@ -6,7 +6,7 @@ import {
 import { normalizeTerminalPasteLineEndings } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import type { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { holdTerminalInputCustody } from '../../terminal/wait/terminal-input-custody'
 import {

@@ -45,17 +45,18 @@ pnpm start
 
 `pnpm start` serves the production build on port 3004. Paths:
 
-| Path                | Purpose                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `/`                 | Redirects to `/docs`                                                                                     |
-| `/robots.txt`       | Blocks crawling on standalone `*.vercel.app` origins (`orca.dev/robots.txt` stays on the marketing zone) |
-| `/docs`             | Docs index                                                                                               |
-| `/docs/...`         | Nested doc pages from `content/docs`                                                                     |
-| `/docs/api/search`  | CDN-cached Fumadocs search index                                                                         |
-| `/docs/og/...`      | Per-page Open Graph PNG image route (1200×630)                                                           |
-| `/docs/sitemap.xml` | XML sitemap with per-page `lastModified` timestamps                                                      |
-| `/docs/llms.txt`    | Structured AI/LLM documentation index                                                                    |
-| `/docs/raw/...`     | Clean raw Markdown per page (`X-Robots-Tag: noindex, follow`)                                            |
+| Path                      | Purpose                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/`                       | Redirects to `/docs`                                                                                     |
+| `/robots.txt`             | Blocks crawling on standalone `*.vercel.app` origins (`orca.dev/robots.txt` stays on the marketing zone) |
+| `/docs`                   | Docs index                                                                                               |
+| `/docs/...`               | Nested doc pages from `content/docs`                                                                     |
+| `/docs/search-index.json` | Static index for the in-browser docs search                                                              |
+| `/docs/og/...`            | Per-page Open Graph PNG image route (1200×630)                                                           |
+| `/docs/sitemap.xml`       | XML sitemap with per-page `lastModified` timestamps                                                      |
+| `/docs/llms.txt`          | Structured AI/LLM documentation index                                                                    |
+| `/docs/<page>.md`         | Clean Markdown per page (`X-Robots-Tag: noindex, follow`); the docs home is `/docs/index.md`             |
+| `/docs/raw/...`           | Backing route for the `.md` URLs                                                                         |
 
 ## Layout
 
@@ -153,7 +154,9 @@ deployment needs `basePath`, first move the route tree to an unprefixed
    checks out the tag's exact commit. Remove the old marketing docs routes in a
    follow-up after the proxy is stable.
 
-`.github/workflows/docs.yml` runs credential-free checks for every pull request.
+`.github/workflows/docs.yml` runs credential-free checks for non-draft pull
+requests (including forks) that change `docs/site/**` or the workflow file
+itself. For matching drafts, checks run when the PR is marked ready for review.
 It intentionally does not deploy PR previews: a PR-controlled build must not
 receive Vercel credentials. A maintainer can add a separate trusted preview
 workflow later. Production deploys only from an authorized stable desktop release: an exact

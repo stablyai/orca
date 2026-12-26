@@ -31,11 +31,11 @@ import {
   turnVerdictOf
 } from './external-conversation-reply-evidence'
 
-// Design item 125 §3: rows a live turn end didn't fill. Boot fills them from the journal, and a
+// Rows a live turn end didn't fill. Boot fills them from the journal, and a
 // watch on each such chat settles the rest as its journal moves (withdrawn cards fill in their own
 // transaction; it only wakes the sender).
 
-// Chats opened at once by the boot scan (O15).
+// Chats opened at once by the boot scan.
 const OPEN_AT_ONCE = 2
 // A watched chat's journal moves with every streamed token; it is settled once it pauses.
 const SETTLE_AFTER_MS = 2_000
@@ -189,7 +189,7 @@ export class ConnectorReplyRecovery {
     )
     const { snapshot } = view
     const turns = view.turns()
-    // Requests a turn with no verdict yet claims: owed and watched until it has one (O3). Requests
+    // Requests a turn with no verdict yet claims: owed and watched until it has one. Requests
     // a cut turn claims: owed to a continuation until this start's own continuations settled.
     const unresolved: AgentJournalConnectorDelivery[] = []
     const cut: AgentJournalConnectorDelivery[] = []
@@ -266,7 +266,7 @@ export class ConnectorReplyRecovery {
     this.deps.filled()
   }
 
-  /** A continuation about to be sent for a cut of this chat (Phase 1 §1.4): claimCut. */
+  /** A continuation about to be sent for a cut of this chat: claimCut. */
   async claimFor(
     sessionId: string,
     cut: JournalConnectorReplyCut,

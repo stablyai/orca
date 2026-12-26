@@ -29,20 +29,20 @@ export async function collectSessionTabsInventory(
   const { runtime, pairedDeviceId, signal } = context
   // Census failure reuses its scan without authority, never collecting twice.
   if (!includeChangeSequence) {
-    const inventory = runtime.supportsAuthoritativeSessionTabsInventory()
+    const inventory = runtime.sessionTabsInventory.supportsAuthority()
       ? options
-        ? await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal, options)
-        : await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal)
+        ? await runtime.sessionTabsInventory.listInventory(pairedDeviceId, signal, options)
+        : await runtime.sessionTabsInventory.listInventory(pairedDeviceId, signal)
       : {
           snapshots: options
-            ? await runtime.listAllMobileSessionTabs(pairedDeviceId, options)
-            : await runtime.listAllMobileSessionTabs(pairedDeviceId)
+            ? await runtime.sessionTabsInventory.listAll(pairedDeviceId, options)
+            : await runtime.sessionTabsInventory.listAll(pairedDeviceId)
         }
     return { inventory, changeSequence: 0 }
   }
-  const collected = runtime.supportsAuthoritativeSessionTabsInventory()
-    ? await runtime.listAllMobileSessionTabsInventoryWithChangeSequence(pairedDeviceId, signal)
-    : await runtime.listAllMobileSessionTabsWithChangeSequence(pairedDeviceId)
+  const collected = runtime.sessionTabsInventory.supportsAuthority()
+    ? await runtime.sessionTabsInventory.listInventoryWithChangeSequence(pairedDeviceId, signal)
+    : await runtime.sessionTabsInventory.listAllWithChangeSequence(pairedDeviceId)
   return {
     inventory: collected,
     changeSequence: collected.changeSequence

@@ -1,7 +1,6 @@
 import { rename } from 'node:fs/promises'
 
 // Windows AV/indexer rename locks need asynchronous backoff; the existing retry primitive is synchronous (#1507).
-
 const WINDOWS_RENAME_RETRY_DELAYS_MS = [50, 100, 150, 200, 250]
 
 export async function renameWithWindowsRetry(source: string, target: string): Promise<void> {

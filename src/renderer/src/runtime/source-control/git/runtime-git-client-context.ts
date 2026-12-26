@@ -16,24 +16,6 @@ import type { HostedReviewProvider } from '../../../../../shared/source-control/
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TextGenerationFailureFields } from '../../../../../shared/text-generation/text-generation-failure-copy'
-
-export type RuntimeGenerateCommitMessageResult =
-  | { success: true; message: string; agentLabel?: string }
-  | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
-
-export type RuntimeGeneratePullRequestFieldsResult =
-  | {
-      success: true
-      fields: { base: string; title: string; body: string; draft: boolean }
-      agentLabel?: string
-      branchChangedByPreparation?: boolean
-    }
-  | ({
-      success: false
-      canceled?: boolean
-      branchChangedByPreparation?: boolean
-    } & TextGenerationFailureFields)
 
 export type RuntimePullRequestGenerationInput = {
   base: string

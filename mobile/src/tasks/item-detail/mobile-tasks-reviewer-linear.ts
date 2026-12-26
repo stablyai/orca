@@ -114,7 +114,7 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate,
@@ -149,16 +149,6 @@ export function getLinearIssueGroup(
     label: t('tasks.reviewerLinear.issues', 'Issues'),
     color: colors.accentBlue
   }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy,
-  t: Translate,
-  colors: MobilePalette
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy, t, colors)
 }
 
 export function groupSortedLinearIssues(

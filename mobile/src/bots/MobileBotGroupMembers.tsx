@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './bot-failure-message'
+import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -10,14 +10,15 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListGroup, ListRow } from '../components/list/ListGroup'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { TextField } from '../components/composer-input/TextField'
-import { MobileBotAvatar } from './MobileBotAvatar'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
-import { useBotPurposes } from './use-bot-purposes'
+import { sendBotCreate } from './core/send-bot-create'
+import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
@@ -25,7 +26,7 @@ import {
   botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
-} from '../../../src/shared/bots/bot-group-pick'
+} from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -114,7 +115,11 @@ export function MobileBotGroupMembers({
               botIds
             })
           )
-        : groupCreate.interpret(await groupCreate.request(client, { name: name.trim(), botIds }))
+        : groupCreate.interpret(
+            await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
+              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+            )
+          )
       onSaved(result.group)
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
@@ -123,14 +128,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer
-      visible
-      onClose={() => {
-        if (!busy) {
-          onClose()
-        }
-      }}
-    >
+    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
       <SheetHeader
         title={
           group

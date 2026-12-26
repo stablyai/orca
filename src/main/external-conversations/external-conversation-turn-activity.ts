@@ -13,6 +13,7 @@ import {
   nativeChatTaskListTool,
   type NativeChatTaskList
 } from '../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConversationPane } from './external-conversation-types'
 
@@ -48,13 +49,12 @@ function stepsOf(list: NativeChatTaskList | null): ConnectorTurnActivityStep[] |
  * What each told turn is doing now, told to its conversation as the status row changes: at once
  * when the last word is old enough, else once the gap has passed, as whatever the row says then.
  * A turn that ended is no longer told, so a word still waiting for its gap never goes. Its plan is
- * read when the row shows the agent writing it, and told with every word after.
+ * read when the agent writes it, and told with every word after.
  */
 export class ConversationTurnActivity {
   private readonly told = new Map<string, Told>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
-  // The plan-tool call each chat's plan was last read for, so one call is one read.
-  private readonly planRead = new Map<string, string>()
+  private readonly planRead = new Map<string, { key: string; running: boolean }>()
   // Each chat's newest plan read, numbered across the teller's whole life (a cleared teller is
   // watched again): one that answers after a later one began is out of date.
   private readonly planReads = new Map<string, number>()
@@ -69,14 +69,21 @@ export class ConversationTurnActivity {
       linkedFor: (paneKey: string) => ActivityLink | null
       /** The command the row's tool runs; the row holds only its preview. */
       turnCommand?: (sessionId: string) => ConnectorTurnCommand | undefined
+      planWrite?: (sessionId: string) => { revision: string; running: boolean } | undefined
       /** The plan the chat's running turn last wrote (its todo list); null with none. */
       turnPlan?: (sessionId: string) => Promise<NativeChatTaskList | null>
       now?: () => number
     }
   ) {}
 
-  observe(paneKey: string): void {
+  observe(paneKey: string, planRevision?: string): void {
     const turnId = this.deps.toldTurn(paneKey)
+    if (
+      planRevision &&
+      (turnId === null || this.planRead.get(paneKey)?.key === `${turnId}:${planRevision}`)
+    ) {
+      return
+    }
     const linked = turnId === null ? null : this.deps.linkedFor(paneKey)
     if (turnId === null || !linked) {
       this.forget(paneKey)
@@ -88,11 +95,13 @@ export class ConversationTurnActivity {
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
     const command = this.deps.turnCommand?.(linked.link.sessionId)
-    const text = connectorTurnActivityLine(row.toolName, row.toolInput, command)
+    const { text, own } = connectorTurnActivityLine(row.toolName, row.toolInput, command) ?? {}
+    // By name too: a call's input can arrive after its name, and must not read as a new step.
+    const isCommand = command !== undefined || isCommandToolName(row.toolName ?? '')
     const last = this.told.get(paneKey)
     const sameTurn = last?.turnId === turnId
     const steps = sameTurn ? last.steps : undefined
-    const said = JSON.stringify([text, steps])
+    const said = JSON.stringify([text, isCommand, own, steps])
     if (sameTurn ? last.said === said : text === undefined) {
       return
     }
@@ -118,34 +127,43 @@ export class ConversationTurnActivity {
       paneKey: linked.link.paneKey,
       turnId,
       ...(text === undefined ? {} : { text }),
-      ...(command ? { command: true } : {}),
+      ...(isCommand ? { command: true } : {}),
+      ...(own ? { own } : {}),
       ...(steps ? { steps } : {})
     })
   }
 
-  /** The row shows the agent writing its plan: the journal has it whole, the row only a preview. */
+  /** The shown tool may have changed before the last plan write settled. */
   private readPlan(paneKey: string, turnId: number, sessionId: string, row: ActivityRow): void {
-    if (!nativeChatTaskListTool(row.toolName ?? '')) {
-      // Another tool since: the next plan call is a new one, whatever its preview reads.
+    const { turnPlan } = this.deps
+    if (!turnPlan) {
+      return
+    }
+    const previous = this.planRead.get(paneKey)
+    const write = this.deps.planWrite?.(sessionId)
+    if (write || nativeChatTaskListTool(row.toolName ?? '')) {
+      const key = `${turnId}:${write?.revision ?? row.toolInput ?? ''}`
+      if (previous?.key === key) {
+        return
+      }
+      this.planRead.set(paneKey, { key, running: write?.running === true })
+    } else {
       this.planRead.delete(paneKey)
-      return
+      // A write can settle in the same journal update that starts the next tool.
+      if (!previous?.running || !previous.key.startsWith(`${turnId}:`)) {
+        return
+      }
     }
-    const call = `${turnId}:${row.toolInput ?? ''}`
-    if (this.planRead.get(paneKey) === call) {
-      return
-    }
-    this.planRead.set(paneKey, call)
     const read = ++this.planReadCount
     this.planReads.set(paneKey, read)
-    void this.deps
-      .turnPlan?.(sessionId)
+    const current = () =>
+      this.planReads.get(paneKey) === read && this.deps.toldTurn(paneKey) === turnId
+    void turnPlan(sessionId)
+      // A transient read failure need not wait for another plan write. Retry only once.
+      .catch(() => (current() ? turnPlan(sessionId) : null))
       .then((list) => {
         const last = this.told.get(paneKey)
-        if (
-          list === null ||
-          this.planReads.get(paneKey) !== read ||
-          this.deps.toldTurn(paneKey) !== turnId
-        ) {
+        if (list === null || !current()) {
           return
         }
         // Held on the turn's last word (one never said yet waits as nothing said), then told. A

@@ -14,6 +14,7 @@ import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
   defineOrchestrationMethod({
@@ -24,14 +25,15 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OrchestrationWorkerSubjectParams,
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
-      return {
-        autoClose: paneKey
-          ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
-          : null
-      }
+      const autoClose = paneKey
+        ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
+        : undefined
+      const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
+      return { autoClose: autoClose ?? null, worker }
     }
   }),
   defineOrchestrationMethod({
@@ -42,6 +44,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OrchestrationWorkerKeepOpenParams,
     handler: (params, { runtime }) => {
       const paneKey = resolveWorkerPaneKey(runtime, params)
@@ -52,11 +55,11 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
-        db.allowWorkerTerminalAutoClose(paneKey, (resource) =>
+        db.terminalListing.allowWorkerTerminalAutoClose(paneKey, (resource) =>
           runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
-      return { autoClose: paneAutoCloseState(db, runtime, paneKey) }
+      return { autoClose: paneAutoCloseState(db, runtime, paneKey) ?? null }
     }
   }),
   defineOrchestrationMethod({
@@ -67,6 +70,8 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OrchestrationWorkerSubjectParams,
     // Older clients still report typing; only Keep open keeps a worker now, so this records nothing.
     handler: () => ({ changed: 0 })
@@ -79,6 +84,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OrchestrationWorkerSubjectParams,
     // Older clients still report viewing; answered like typing, without `pending`, so they stop retrying.
     handler: () => ({ changed: 0 })
@@ -110,7 +116,7 @@ export async function refuseFederatedStopWhileKeptOpen(
     }
     throw new OrchestrationError(
       'remote_runtime_unavailable',
-      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${error instanceof Error ? error.message : String(error)})`
+      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${errorMessage(error)})`
     )
   })
   if (shown.keptOpen === true) {

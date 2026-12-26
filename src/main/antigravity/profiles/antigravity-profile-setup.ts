@@ -3,11 +3,17 @@ import { basename, dirname, join, sep } from 'node:path'
 import { openDirectory } from '../../../shared/open-directory'
 import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { AGY_HOME_SKILL_FOLDERS } from '../antigravity-chat-user-skills'
-import { openPinnedSubdirectory, readBoundedUserFile } from '../antigravity-orca-home-config-sync'
-import { getAntigravityManagedCommand, getAntigravityManagedScriptPath } from '../hook-command'
-import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
-import { getAntigravityDefaultTimeoutSeconds } from '../hook-timeout-policy'
+import { AGY_HOME_SKILL_FOLDERS } from '../chat/antigravity-chat-user-skills'
+import {
+  openPinnedSubdirectory,
+  readBoundedUserFile
+} from '../orca-home/antigravity-orca-home-config-sync'
+import {
+  getAntigravityManagedCommand,
+  getAntigravityManagedScriptPath
+} from '../hooks/hook-command'
+import { refreshAntigravityHookEntries } from '../hooks/hook-entry-refresh'
+import { getAntigravityDefaultTimeoutSeconds } from '../hooks/hook-timeout-policy'
 import { ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME as CLI } from './antigravity-profile-paths'
 
 const configFiles = ['skills.json', 'mcp_config.json', 'config.json', 'hooks.json'].map((name) =>

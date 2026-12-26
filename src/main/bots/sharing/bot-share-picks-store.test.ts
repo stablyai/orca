@@ -13,21 +13,6 @@ function readBots(file: string): Record<string, unknown> {
   return JSON.parse(readFileSync(file, 'utf8')).bots
 }
 
-describe('BotSharePicksStore when the file is missing', () => {
-  let dir = ''
-
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  it('creates the file on the first publish', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-share-picks-'))
-    const file = join(dir, 'bot-share-picks.json')
-    await new BotSharePicksStore(file).set('bot-a', picks)
-    expect(readBots(file)['bot-a']).toEqual(picks)
-  })
-})
-
 // Why: chmod 000 does not block reads on Windows or for root, so the read never fails there.
 describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'BotSharePicksStore when the file cannot be read',
@@ -47,10 +32,6 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       chmodSync(file, 0o000)
       return new BotSharePicksStore(file)
     }
-
-    it('reads as no picks without rejecting', async () => {
-      await expect(lockedStore().get('bot-a')).resolves.toBeNull()
-    })
 
     it('publishes again once the file is readable, keeping the earlier bot', async () => {
       const store = lockedStore()

@@ -4,38 +4,13 @@ import {
   agentAttentionTurnAt,
   isAgentTurnUnacknowledged
 } from '@/attention/agent-attention-acknowledgement'
-
-export type PetAgentBaseAnimation = 'idle' | 'running' | 'waiting' | 'review'
-
-export type PetAnimationName = PetAgentBaseAnimation | 'jumping' | 'running-right' | 'running-left'
-
-export type PetDragAnimation = 'running-right' | 'running-left' | null
-
-// Advance horizontal hysteresis only after accepted travel so slow diagonal drags accumulate.
-export function nextPetDragAnimation(
-  current: PetDragAnimation,
-  deltaX: number
-): { animation: PetDragAnimation; accepted: boolean } {
-  if (deltaX >= 4) {
-    return { animation: 'running-right', accepted: true }
-  }
-  if (deltaX <= -4) {
-    return { animation: 'running-left', accepted: true }
-  }
-  return { animation: current, accepted: false }
-}
+import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
 
 export type PetAgentBaseAnimationInput = {
   entries: Iterable<AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   now: number
   staleAfterMs: number
-}
-
-export type PetAnimationInput = PetAgentBaseAnimationInput & {
-  dragging: boolean
-  dragAnimation: PetDragAnimation
-  hovering: boolean
 }
 
 export function selectPetAgentBaseAnimation({
@@ -75,46 +50,6 @@ export function selectPetAgentBaseAnimation({
     return 'review'
   }
   return 'idle'
-}
-
-export function resolvePetAnimationName(
-  base: PetAgentBaseAnimation,
-  {
-    dragging,
-    dragAnimation,
-    hovering
-  }: {
-    dragging: boolean
-    dragAnimation: PetDragAnimation
-    hovering: boolean
-  }
-): PetAnimationName {
-  // Horizontal drags run toward the pointer; stationary grabs retain live agent state, and plain hover jumps.
-  if (dragging) {
-    return dragAnimation ?? base
-  }
-  if (hovering) {
-    return 'jumping'
-  }
-  return base
-}
-
-export function selectPetAnimationName({
-  entries,
-  acknowledgedAgentsByPaneKey,
-  dragging,
-  dragAnimation,
-  hovering,
-  now,
-  staleAfterMs
-}: PetAnimationInput): PetAnimationName {
-  const base = selectPetAgentBaseAnimation({
-    entries,
-    acknowledgedAgentsByPaneKey,
-    now,
-    staleAfterMs
-  })
-  return resolvePetAnimationName(base, { dragging, dragAnimation, hovering })
 }
 
 export type PetBaseAnimationStoreSlice = {

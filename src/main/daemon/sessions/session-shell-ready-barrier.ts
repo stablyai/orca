@@ -11,6 +11,11 @@ import {
   scanShellStartupOutput,
   type ShellStartupOutputScanState
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import { LaunchPromptCommandMarks } from '../../pty/shell-startup/launch-prompt-command-marks'
+import {
+  createShellPromptReadinessProbe,
+  type ShellPromptReadinessProbe
+} from '../../pty/shell-startup/shell-prompt-readiness-probe'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { basename } from 'node:path'
@@ -57,9 +62,13 @@ export type SessionShellReadyBarrierDeps = {
 export class SessionShellReadyBarrier {
   private _state: ShellReadyState
   private scanState: ShellStartupOutputScanState | null = null
+  private shellStartupPid: number | null = null
+  private kiroRelayPromptProbe: ShellPromptReadinessProbe | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
   private preReadyStdinQueue: string[] = []
+  private readonly promptMarks = new LaunchPromptCommandMarks()
+  private readonly markerFromLineEditor: boolean
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
 
@@ -74,25 +83,41 @@ export class SessionShellReadyBarrier {
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
         parser: responderParser,
-        response: STARTUP_DA1_RESPONSE,
+        response: () => STARTUP_DA1_RESPONSE,
         reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
       this.readyTimer = setTimeout(() => {
         this.onShellReadyTimeout()
       }, deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS)
+      // Kiro's relay replaces the wrapped shell, so its inner shell never prints Orca's marker.
+      this.kiroRelayPromptProbe = createShellPromptReadinessProbe({
+        slavePath: deps.subprocess.slavePath,
+        shellPath: deps.subprocess.shellPath,
+        shellCwd: deps.subprocess.shellCwd,
+        shellPathEnv: deps.subprocess.shellPathEnv,
+        getShellPid: () => this.shellStartupPid,
+        onPromptReady: () => this.onKiroRelayPromptReady(),
+        kiroRelayOnly: true
+      })
     } else {
       this._state = 'unsupported'
     }
 
+    this.markerFromLineEditor = shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
     this.postReadyFlushGate = new PostReadyFlushGate(
       () => this.flushPreReadyQueue(),
-      shellReadyMarkerComesFromLineEditor(deps.subprocess.shellPath ?? '')
+      this.markerFromLineEditor
     )
   }
 
   get state(): ShellReadyState {
     return this._state
+  }
+
+  /** The PID the shell printed while starting; null when it printed none. */
+  get startupShellPid(): number | null {
+    return this.shellStartupPid
   }
 
   /** Keep startup commands queued through the post-marker flush window. */
@@ -111,6 +136,7 @@ export class SessionShellReadyBarrier {
       return false
     }
     this.preReadyStdinQueue.push(data)
+    this.promptMarks.launchQueued()
     return true
   }
 
@@ -124,9 +150,11 @@ export class SessionShellReadyBarrier {
 
   ingestSubprocessData(data: string): void {
     let releaseStartupDeviceAttributes = false
+    data = this.promptMarks.strip(data)
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
       data = scanned.output
+      this.shellStartupPid ??= scanned.shellPid
       if (scanned.ready) {
         this.transitionToReady(scanned.postMarkerBytesObserved)
         releaseStartupDeviceAttributes = true
@@ -136,17 +164,22 @@ export class SessionShellReadyBarrier {
     }
 
     this.deps.acceptStartupIngress(data)
+    if (this._state === 'pending') {
+      this.kiroRelayPromptProbe?.notifyOutput(data)
+    }
     if (releaseStartupDeviceAttributes) {
       this.releaseDeviceAttributes()
     }
   }
 
   releaseHeldBytes(): string {
-    if (!this.scanState) {
+    const heldBytes =
+      (this.scanState ? drainShellStartupOutputScanState(this.scanState) : '') +
+      this.promptMarks.drain()
+    this.scanState = null
+    if (!heldBytes) {
       return ''
     }
-    const heldBytes = drainShellStartupOutputScanState(this.scanState)
-    this.scanState = null
     // Preserve an incomplete marker prefix when timeout or exit ends scanning.
     this.deps.acceptStartupIngress(heldBytes)
     return heldBytes
@@ -159,11 +192,14 @@ export class SessionShellReadyBarrier {
     this.deps.releaseDeviceAttributesFilter()
   }
 
+  /** Stop waiting for readiness: the deadline and the relay prompt probe end together. */
   clearReadyTimer(): void {
     if (this.readyTimer) {
       clearTimeout(this.readyTimer)
       this.readyTimer = null
     }
+    this.kiroRelayPromptProbe?.dispose()
+    this.kiroRelayPromptProbe = null
   }
 
   clearPendingWrites(): void {
@@ -234,8 +270,18 @@ export class SessionShellReadyBarrier {
     }
   }
 
+  private onKiroRelayPromptReady(): void {
+    if (this._state !== 'pending') {
+      return
+    }
+    this.reportReadiness('shell-ready-wrapper-replaced', {})
+    this.releaseHeldBytes()
+    this.transitionToReady(true)
+    this.releaseDeviceAttributes()
+  }
+
   private onShellReadyTimeout(): void {
-    this.readyTimer = null
+    this.clearReadyTimer()
     if (this._state !== 'pending') {
       return
     }
@@ -256,6 +302,7 @@ export class SessionShellReadyBarrier {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false
+    this.promptMarks.launchTyped(this._state === 'ready' && this.markerFromLineEditor)
     for (const data of queued) {
       this.deps.noteQueuedInputWritten?.()
       this.deps.subprocess.write(data)

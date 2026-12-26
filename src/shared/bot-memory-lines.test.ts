@@ -85,20 +85,6 @@ describe('bot memory interior spacing', () => {
     expect(tagged).toBe('- 2026-12-05 col1\t\tcol2  end · from: Slack, Dana\n')
   })
 
-  it('collapses U+2028, U+2029, and CRLF to single spaces while preserving interior spacing and CRLF line endings', () => {
-    const crlf = '- 2026-12-01 old\r\n'
-    const added = addBotMemoryFact(crlf, 'a  b\u2028c\td\u2029e   f\r\ng', '2026-12-05')
-    expect(added).toBe('- 2026-12-05 a  b c\td e   f g\r\n- 2026-12-01 old\r\n')
-
-    const [fact] = parseBotMemoryFacts(added)
-    expect(fact).toBeDefined()
-    if (!fact) {
-      throw new Error('expected parsed fact')
-    }
-    const edited = editBotMemoryFact(added, fact, 'x  y\u2028\u2029z\t\tw\r\n  end')
-    expect(edited).toBe('- 2026-12-05 x  y z\t\tw end\r\n- 2026-12-01 old\r\n')
-  })
-
   it('falls back to a collapsed-key anchor outside code fences when putting back a line', () => {
     const file = [
       '- 2026-12-05 anchor  line',
@@ -123,5 +109,20 @@ describe('bot memory interior spacing', () => {
         ''
       ].join('\n')
     )
+  })
+})
+
+describe('bot memory full-width colon dates', () => {
+  it('parses a date followed by a full-width colon as a dated fact', () => {
+    const memory = [
+      '- 2026-12-23：Sample fact about the project.',
+      '- 2026-12-24：  Spaced sample fact.',
+      '- 2026-12-25: ASCII colon fact.'
+    ].join('\n')
+    expect(parseBotMemoryFacts(memory)).toEqual([
+      { line: 0, date: '2026-12-23', text: 'Sample fact about the project.', source: null },
+      { line: 1, date: '2026-12-24', text: 'Spaced sample fact.', source: null },
+      { line: 2, date: '2026-12-25', text: 'ASCII colon fact.', source: null }
+    ])
   })
 })

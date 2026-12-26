@@ -1,3 +1,5 @@
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-account-verification'
+import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   nativeChatNoticeBlock,
@@ -50,4 +52,25 @@ export function mobileNativeChatNoticeDrawsBoundary(
     )
   }
   return BOUNDARY_LOOKS.has(kind)
+}
+
+/** Whether a system row's notice draws as one line, with nothing on it to press. */
+export function mobileNativeChatNoticeDrawsLine(
+  blocks: readonly NativeChatBlock[],
+  messageId: string
+): boolean {
+  const notice = nativeChatNoticeBlock(blocks)
+  if (!notice || nativeChatBotCardOf(notice)) {
+    return false
+  }
+  if (notice.automationResult) {
+    return true
+  }
+  // These have a fix to press: Sign in, Continue, Switch account, Verify.
+  const card =
+    readWholeAgentSessionFailureFact(notice.failure)?.kind === 'notSignedIn' ||
+    notice.usageLimitTurnItemId !== undefined ||
+    notice.orcaStop !== undefined ||
+    notice.text === ANTIGRAVITY_VERIFICATION_REQUIRED
+  return !card && nativeChatNoticeLook(notice, messageId).kind === 'line'
 }

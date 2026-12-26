@@ -147,7 +147,10 @@ export function GitLabItemDialogView({
             </header>
 
             <Tabs defaultValue="description" className="flex min-h-0 flex-1 flex-col">
-              <TabsList className="mx-5 mt-3 self-start">
+              <TabsList
+                className="mx-5 mt-3 self-start"
+                aria-label={t('auto.components.GitLabItemDialog.3a051b8ade', 'Work item')}
+              >
                 <TabsTrigger value="description">
                   {t('auto.components.GitLabItemDialog.908d8d2a73', 'Description')}
                 </TabsTrigger>

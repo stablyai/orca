@@ -12,6 +12,7 @@ import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initiali
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../shared/errors/error-message'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
@@ -32,8 +33,9 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { startDesktopBrowserHub } from './browser-hub-startup'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -131,7 +133,7 @@ export async function initializeReadyFoundation(): Promise<void> {
           state.managedWslCliReconciliationStatus = 'failed'
           console.warn(
             '[wsl-cli] Managed registration reconciliation discovery failed:',
-            error instanceof Error ? error.message : String(error)
+            errorMessage(error)
           )
         })
     const { createWslCliReconciliationStartupBarrier } =
@@ -163,7 +165,11 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, state.isServeMode)
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, {
+    serveMode: state.isServeMode,
+    phoneHoldsMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath)
+  })
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
@@ -218,7 +224,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   void state.initialProxyApplicationReady.then(async () => {
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =
-        await import('../runtime/bun-aot-runtime-early-safety')
+        await import('../bun-runtime/bun-aot-runtime-early-safety')
       scheduleBunAotPolicyLiveUpdates({
         store,
         appVersion: app.getVersion(),
@@ -258,7 +264,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   if (process.platform === 'win32') {
     const { createWindowsShellPathHydration } =
-      await import('./shell-environment/windows-shell-path-hydration')
+      await import('../shell-environment/windows-shell-path-hydration')
     const windowsShellPathHydration = createWindowsShellPathHydration()
     state.windowsShellPathHydration = windowsShellPathHydration
     configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)
@@ -304,7 +310,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   registerLazyDocPreviewGrantHandlers()
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+    enabled:
+      nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+      !isTeamBrowserExtensionsBlocked(),
     savedBrowserTabs: store
   })
   await startDesktopBrowserHub({

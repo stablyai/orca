@@ -16,7 +16,7 @@ import type {
 } from './orcad-migration-scrollback'
 import type { OrcadMigrationBlobUploadState } from './orcad-migration-blob-transfer'
 
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** The relay-era SSH source: on the wire it never carries `kind` (see orcad-migration-source-kind). */
 export type OrcadMigrationSshManifestSource = {
@@ -183,7 +183,7 @@ function canonicalizeJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(canonicalizeJsonValue)
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return value
   }
   return Object.fromEntries(

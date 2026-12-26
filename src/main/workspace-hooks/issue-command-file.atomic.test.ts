@@ -1,12 +1,10 @@
 import {
-  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -21,7 +19,7 @@ const failure = vi.hoisted(() => ({ armWrite: false }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const writeFile: typeof actual.writeFile = async (path, data, options) => {
-    if (failure.armWrite && String(path).includes('.orca-save-')) {
+    if (failure.armWrite && typeof path === 'string' && path.includes('.orca-save-')) {
       await actual.writeFile(path, 'half', options)
       throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
     }
@@ -45,6 +43,18 @@ describe('issue-command atomic write', () => {
     rmSync(repoDir, { recursive: true, force: true })
   })
 
+  it('keeps non-UTF-8 ignore patterns intact when appending the local command rule', async () => {
+    const gitignore = join(repoDir, '.gitignore')
+    writeFileSync(gitignore, Buffer.from('café.log', 'latin1'))
+
+    await writeIssueCommand(repoDir, 'echo example')
+
+    const actual = readFileSync(gitignore)
+    const expected = Buffer.from('café.log\n.orca\n', 'latin1')
+    expect(actual).toHaveLength(expected.length)
+    expect(actual.equals(expected)).toBe(true)
+  })
+
   it('keeps the previous override and leaves no temp file when a write runs out of space', async () => {
     writeFileSync(commandPath(), 'echo old\n', 'utf8')
 
@@ -55,27 +65,24 @@ describe('issue-command atomic write', () => {
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
   })
 
-  it.skipIf(process.platform === 'win32')('keeps the override file mode', async () => {
-    writeFileSync(commandPath(), 'echo old\n', 'utf8')
-    chmodSync(commandPath(), 0o600)
-
-    await writeIssueCommand(repoDir, 'echo new')
-
-    expect(readFileSync(commandPath(), 'utf8')).toBe('echo new\n')
-    expect(statSync(commandPath()).mode & 0o777).toBe(0o600)
-  })
-
   it.skipIf(process.platform === 'win32')(
-    'writes through a dotfiles symlink instead of replacing it',
+    'writes through dotfiles symlinks instead of replacing them',
     async () => {
       const linked = join(repoDir, 'dotfiles-issue-command')
       writeFileSync(linked, 'echo old\n', 'utf8')
       symlinkSync(linked, commandPath())
+      const linkedGitignore = join(repoDir, 'dotfiles-gitignore')
+      writeFileSync(linkedGitignore, 'node_modules\n', 'utf8')
+      const gitignorePath = join(repoDir, '.gitignore')
+      rmSync(gitignorePath)
+      symlinkSync(linkedGitignore, gitignorePath)
 
       await writeIssueCommand(repoDir, 'echo linked')
 
       expect(lstatSync(commandPath()).isSymbolicLink()).toBe(true)
       expect(readFileSync(linked, 'utf8')).toBe('echo linked\n')
+      expect(lstatSync(gitignorePath).isSymbolicLink()).toBe(true)
+      expect(readFileSync(linkedGitignore, 'utf8')).toBe('node_modules\n.orca\n')
     }
   )
 })

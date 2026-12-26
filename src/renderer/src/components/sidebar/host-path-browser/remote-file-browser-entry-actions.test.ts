@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterEntries, parsePathInput } from './remote-file-browser-entry-actions'
+import { parsePathInput, resolveSegmentStep } from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -44,13 +44,28 @@ describe('parsePathInput', () => {
   })
 })
 
-describe('filterEntries', () => {
-  it('finds a decomposed remote name from composed text and keeps its spelling', () => {
-    const entries = [
-      { name: '한글폴더'.normalize('NFD'), isDirectory: true },
-      { name: 'Docs', isDirectory: true }
-    ]
-    expect(filterEntries(entries, ' 글폴 '.normalize('NFC'))).toEqual([entries[0]])
-    expect(filterEntries(entries, 'doc')).toEqual([entries[1]])
+describe('resolveSegmentStep', () => {
+  it('opens the folder in the typed Unicode spelling when only case differs', () => {
+    const composed = { name: 'caf\u00e9', isDirectory: true }
+    const decomposed = { name: 'cafe\u0301', isDirectory: true }
+
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed, composed])).toEqual({
+      type: 'descend',
+      name: 'caf\u00e9'
+    })
+    expect(resolveSegmentStep('CAFE\u0301', '/srv', [composed, decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(
+      resolveSegmentStep('CAF\u00c9', '/srv', [{ ...composed, isDirectory: false }, decomposed])
+    ).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
   })
 })

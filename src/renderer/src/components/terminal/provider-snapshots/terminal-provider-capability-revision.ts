@@ -1,19 +1,15 @@
 import { invalidateTerminalParkingPtyInputs } from '@/store/terminals/parking/terminal-parking-input-owner'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 let capabilityRevision = 0
-const capabilityRevisionListeners = new Set<() => void>()
+const capabilityRevisionListeners = createListenerSet()
 
 export function publishTerminalProviderCapabilityChange(ptyIds?: Iterable<string>): void {
   invalidateTerminalParkingPtyInputs(ptyIds)
   capabilityRevision += 1
-  for (const listener of capabilityRevisionListeners) {
-    listener()
-  }
+  capabilityRevisionListeners.notify()
 }
 
-export function subscribeTerminalProviderSnapshotCapability(listener: () => void): () => void {
-  capabilityRevisionListeners.add(listener)
-  return () => capabilityRevisionListeners.delete(listener)
-}
+export const subscribeTerminalProviderSnapshotCapability = capabilityRevisionListeners.subscribe
 
 export function getTerminalProviderSnapshotCapabilityRevision(): number {
   return capabilityRevision

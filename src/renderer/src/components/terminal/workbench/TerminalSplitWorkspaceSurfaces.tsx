@@ -3,7 +3,7 @@ import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/rete
 import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
 import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
-import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
+import { hasPendingBackgroundMounts } from '@/store/terminals/mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalSplitWorkspaceSurfaces({

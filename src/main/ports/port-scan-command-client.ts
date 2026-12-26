@@ -16,21 +16,22 @@ import {
   type PortScanCommandRequest,
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // libuv spawns block their calling thread; keep probes off Electron main via the shared lazy FIFO worker (#11161).
 
 // Backstop stalled workers within the 30s user-blocking scan budget; spawn stalls are measured in the worker.
-export const WORKER_STALL_GRACE_MS = 26_000
-export const CALL_DEADLINE_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WORKER_STALL_GRACE_MS
+const WORKER_STALL_GRACE_MS = 26_000
+const CALL_DEADLINE_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WORKER_STALL_GRACE_MS
 // Outlast visible polling: 30s focused, stretched 4x to 120s while visible-but-unfocused
 // (UNFOCUSED_POLL_SLOWDOWN); hidden windows stop polling and let this teardown expire.
-export const IDLE_TEARDOWN_MS = 150_000
-export const MAX_CONSECUTIVE_DEATHS = 3
+const IDLE_TEARDOWN_MS = 150_000
+const MAX_CONSECUTIVE_DEATHS = 3
 // One scan issues at most three commands; anything beyond this is pile-up.
-export const MAX_QUEUED_CALLS = 8
+const MAX_QUEUED_CALLS = 8
 
-export type PortScanCommandResult = { stdout: string; spawnMs: number }
-export type PortScanWorkerFactory = WorkerThreadFactory
+type PortScanCommandResult = { stdout: string; spawnMs: number }
+type PortScanWorkerFactory = WorkerThreadFactory
 
 // Worker-unavailable errors must remain distinct from command timeouts and their backoff.
 class PortScanWorkerUnavailableError extends Error {}
@@ -40,7 +41,7 @@ export function isPortScanWorkerUnavailableError(error: unknown): boolean {
 }
 
 /** Fail closed if the worker cannot start; never move process creation back onto main. */
-export class PortScanCommandClient {
+class PortScanCommandClient {
   private readonly requests: WorkerThreadRequestQueue<
     PortScanCommandRequest,
     PortScanCommandResponse
@@ -97,15 +98,9 @@ export class PortScanCommandClient {
   }
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 const WORKER_ENTRY_FILENAME = 'port-scan-command-worker-entry.js'
 
-export type { WorkerEntryLayout }
-
-export function resolveWorkerEntryPath(layout: WorkerEntryLayout): string {
+function resolveWorkerEntryPath(layout: WorkerEntryLayout): string {
   return resolveWorkerThreadEntryPath(layout, WORKER_ENTRY_FILENAME)
 }
 

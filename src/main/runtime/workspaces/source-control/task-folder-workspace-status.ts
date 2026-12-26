@@ -14,7 +14,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
-import { noteWslDistrosRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
@@ -26,7 +26,7 @@ export type MultiRepoStatusRequest = {
   discoverNested?: boolean
   maxDepth?: number
   ignoreRelativePaths?: string[]
-  /** The user's Refresh: it may start the stopped WSL distros the root and members live in (E9). */
+  /** The user's Refresh: it may start the stopped WSL distros the root and members live in. */
   wakeWslDistro?: boolean
 }
 
@@ -66,21 +66,24 @@ export async function collectAuthorizedMultiRepoStatus(
   const members =
     statusMembers(meta?.taskFolderMembers, args.memberRootPath) ??
     (meta ? [] : (args.explicitMembers ?? []))
-  // An offline bridge project is never started, and its distro must not be either (E9).
+  // An offline bridge project is never started, and its distro must not be either.
   const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
     (entry): entry is string => !!entry && !wslBridgeOfflineSubjectOfPath(entry)
   )
   await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
+  const actStartedAt = performance.now()
   const snapshot = await runAsWslUserAct(
     paths.flatMap((entry) => wslDistrosForPath(entry)),
     () => collectStatus(store, args)
   )
   // The act's settle already ends the stopped holds; work deferred until these distros run is not drained by it.
-  noteWslDistrosRunning(
-    [root, ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)].flatMap(
-      (readPath) => (readPath ? wslDistrosForPath(readPath) : [])
-    )
-  )
+  const readDistros = [
+    root,
+    ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)
+  ].flatMap((readPath) => (readPath ? wslDistrosForPath(readPath) : []))
+  for (const distro of new Set(readDistros)) {
+    releaseWslDistroWorkAfterAct(distro, actStartedAt)
+  }
   return snapshot
 }
 
@@ -88,13 +91,12 @@ async function collectStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const { getAllowedRoots } =
-    await import('../../../ipc/filesystem/access/filesystem-allowed-roots')
+  const { getAllowedRoots } = await import('../../../filesystem/access/filesystem-allowed-roots')
   const allowedRoots = await getAllowedRoots(store)
   const canonicalRoots = (
     await Promise.all(
       allowedRoots.map(async (root) =>
-        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it (E9).
+        // A root in a stopped WSL distro stays as written: resolving it over 9P would start it.
         (await blockedWslDistroForPath(root)) ? root : fs.realpath(root).catch(() => null)
       )
     )
@@ -104,7 +106,7 @@ async function collectStatus(
     candidate: string,
     options?: AuthorizeOptions
   ): Promise<string | null> => {
-    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched (E9).
+    // A status poll is no user act: a workspace root in a stopped WSL distro is refused untouched.
     await assertWslUncPathRunning(candidate)
     const stat = await fs.lstat(candidate).catch(() => null)
     if (!stat) {
@@ -133,7 +135,7 @@ async function collectStatus(
     return real
   }
 
-  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them (E9).
+  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them.
   const refusedMembers = new Map<string, Error>()
   const authorizeMembers = async (
     members: readonly TaskFolderMemberCheckout[] | undefined

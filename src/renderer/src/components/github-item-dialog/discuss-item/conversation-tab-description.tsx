@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
@@ -28,7 +29,9 @@ export function ConversationTabDescription({
   resolvedBodyDraft,
   markdownGitHubRepo,
   setBodyDraft,
-  setBodyEditing,
+  bodyEditStartedHere,
+  onStartEdit,
+  onCancelEdit,
   onSaveBody
 }: {
   imageUploadAddress?: () => GitHubImageUploadAddress
@@ -47,15 +50,18 @@ export function ConversationTabDescription({
   resolvedBodyDraft: string
   markdownGitHubRepo: GitHubOwnerRepo | null
   setBodyDraft: (value: string) => void
-  setBodyEditing: (value: boolean) => void
-  onSaveBody: () => void
+  bodyEditStartedHere: boolean
+  onStartEdit: () => void
+  onCancelEdit: () => void
+  onSaveBody: (readDraft: (original: string) => string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [uploading, setUploading] = useState(false)
+  const mergedMarkdownRef = useRef<(original: string) => string>(null)
   const save = () => {
     if (!uploading) {
-      onSaveBody()
+      onSaveBody((original) => mergedMarkdownRef.current?.(original) ?? resolvedBodyDraft)
     }
   }
   return (
@@ -76,10 +82,7 @@ export function ConversationTabDescription({
                 size="xs"
                 className="gap-1.5"
                 disabled={bodySaving}
-                onClick={() => {
-                  setBodyDraft(body)
-                  setBodyEditing(false)
-                }}
+                onClick={onCancelEdit}
               >
                 <X className="size-3.5" />
                 {t('auto.components.GitHubItemDialog.675bc0d638', 'Cancel')}
@@ -107,10 +110,7 @@ export function ConversationTabDescription({
                   variant="ghost"
                   size="icon-xs"
                   className="ml-auto size-7"
-                  onClick={() => {
-                    setBodyDraft(body)
-                    setBodyEditing(true)
-                  }}
+                  onClick={onStartEdit}
                   aria-label={t('auto.components.GitHubItemDialog.4d555d3796', 'Edit description')}
                 >
                   <Pencil className="size-3.5" />
@@ -138,9 +138,11 @@ export function ConversationTabDescription({
             onChange={setBodyDraft}
             placeholder={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
             disabled={bodySaving}
-            autoFocus
+            // Restored text must not take focus from the tab the user picked.
+            autoFocus={bodyEditStartedHere}
             minHeightClassName="min-h-64"
             onSubmitShortcut={save}
+            mergedMarkdownRef={mergedMarkdownRef}
           />
         ) : body.trim() ? (
           <CommentMarkdown
@@ -148,6 +150,7 @@ export function ConversationTabDescription({
             bodyImageUrls={bodyImageUrls}
             variant="document"
             githubRepo={markdownGitHubRepo}
+            extension={gitHubEmojiMarkdown}
             className="min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
           />
         ) : (

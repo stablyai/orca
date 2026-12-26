@@ -1,17 +1,15 @@
 import { chmod, link, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { CheckpointDiskSpaceError, gitObjectsBytes } from './git-checkpoint-disk-space'
 
-async function exists(filePath: string): Promise<boolean> {
+export async function exists(filePath: string): Promise<boolean> {
   try {
     await stat(filePath)
     return true
   } catch {
     return false
   }
-}
-
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -24,7 +22,7 @@ async function linkObjectFile(from: string, to: string): Promise<void> {
   try {
     await link(from, to)
   } catch (error) {
-    if (errorCode(error) === 'EEXIST') {
+    if (hasErrorCode(error, 'EEXIST')) {
       return
     }
     if (await exists(to)) {
@@ -38,8 +36,12 @@ async function linkObjectFile(from: string, to: string): Promise<void> {
 export async function publishPrivateGitObjects(
   privateObjects: string,
   sharedObjects: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  mayStore?: (bytes: number) => boolean
 ): Promise<void> {
+  if (mayStore && !mayStore(await gitObjectsBytes(privateObjects, signal))) {
+    throw new CheckpointDiskSpaceError('background passes stored too much for this workspace')
+  }
   throwIfAborted(signal)
   const directories = (await readdir(privateObjects)).filter(
     (entry) => entry === 'pack' || /^[0-9a-f]{2}$/.test(entry)
@@ -54,7 +56,7 @@ export async function publishPrivateGitObjects(
         const sourceStat = await stat(source)
         await chmod(destination, sourceStat.mode & 0o7777).catch(() => {})
       } catch (error) {
-        if (errorCode(error) !== 'EEXIST') {
+        if (!hasErrorCode(error, 'EEXIST')) {
           throw error
         }
       }

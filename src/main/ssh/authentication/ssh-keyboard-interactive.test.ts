@@ -1,8 +1,9 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Server, utils, type KeyboardAuthContext } from 'ssh2'
+import { Server, type KeyboardAuthContext } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SshConnection } from '../connection/ssh-connection'
 
@@ -11,7 +12,12 @@ vi.mock(import('../config/ssh-g-config-resolution'), async (importOriginal) => (
   resolveWithSshG: async () => null
 }))
 
-const hostKey = utils.generateKeyPairSync('ed25519').private
+// ssh2's own ed25519 generator sometimes writes a key that ssh2 cannot parse.
+const { privateKey: hostKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
+})
 
 describe('keyboard-interactive password handling', () => {
   let home: string
@@ -137,16 +143,24 @@ describe('keyboard-interactive password handling', () => {
   })
 
   it.each([
-    'Verify your account password: ',
-    'Login incorrect. Re-enter password: ',
-    'New York password: ',
-    'To set a new password visit https://example.test\nPassword: '
-  ])('replays the login password for %j', async (prompt) => {
-    signIn = async (ask) => (await ask(prompt)) === 'old'
+    'New password: ',
+    'Enter new password. Minimum 8 characters: ',
+    'New password required. New UNIX password: ',
+    'New password required. Confirm password: '
+  ])('never answers %j with the saved password', async (prompt) => {
+    signIn = async (ask) => (await ask('Password: ')) === 'old'
     userAnswers = ['old']
     await connection.connect()
+
+    prompts = []
+    const received: string[] = []
+    signIn = async (ask) => {
+      received.push(await ask(prompt))
+      return true
+    }
+    userAnswers = ['new']
     await connection.reconnect()
-    expect(connection.getState().status).toBe('connected')
-    expect(prompts).toEqual(['login password'])
+    expect(received).toEqual(['new'])
+    expect(prompts).toEqual([prompt.trim()])
   })
 })

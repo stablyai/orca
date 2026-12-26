@@ -19,10 +19,11 @@ import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
+} from '../../../pty/host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
+import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
@@ -132,7 +133,7 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ) => Promise<void> | void
+  ) => Promise<PtyStartAdmission> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,

@@ -21,49 +21,37 @@ it.each([
 })
 
 it.each([
-  ['an image alt', '![alt &amp;lt;](https://x.y/a.png)', 'img', 'alt', 'alt &lt;'],
-  [
-    'an image source',
-    '![a](https://x.y/a.png?q=&amp;lt;)',
-    'img',
-    'src',
-    'https://x.y/a.png?q=&lt;'
-  ],
-  ['a link target', '[a](https://x.y/?q=&amp;lt;)', 'a', 'href', 'https://x.y/?q=&lt;']
-])(
-  'keeps a character reference spelled out in %s through saves',
-  (_where, markdown, tag, attribute, shown) => {
-    const first = surface(markdown)
-    expect(first.editor.querySelector(tag)!.getAttribute(attribute)).toBe(shown)
-    const saved = currentMarkdown(first.scope)
-
-    const reopened = surface(saved)
-    expect(reopened.editor.querySelector(tag)!.getAttribute(attribute)).toBe(shown)
-    expect(currentMarkdown(reopened.scope)).toBe(saved)
-  }
-)
-
-it('keeps a character reference spelled out in a bare text node through saves', () => {
-  const first = surface('')
-  first.editor.replaceChildren(document.createTextNode('Write &lt; here'))
-  const saved = currentMarkdown(first.scope)
-
-  const reopened = surface(saved)
-  expect(reopened.editor.textContent).toBe('Write &lt; here')
-  expect(currentMarkdown(reopened.scope)).toBe(saved)
+  ['tag name', 'Use the &lt;Button&gt; component.'],
+  ['placeholder', 'Set the header to &lt;your-api-key&gt;'],
+  ['HTML tag at a line start', '&lt;div align="center"&gt; centers the logo'],
+  ['HTML comment', 'Write &lt;!-- note --&gt; to hide a line'],
+  ['email address', 'Ask the maintainers &lt;team@example.com&gt;'],
+  ['tag in numeric references', 'Press &#60;kbd&#x3E; keys'],
+  ['link address', 'Clone &lt;https://github.com/o/r.git&gt;.'],
+  ['named reference', 'Write &amp;copy; for the copyright sign'],
+  ['numeric ampersand before a name', 'Write &#38;nbsp; and **&amp;mdash;**'],
+  ['placeholder in a URL', 'curl https://x.com/users/&lt;user-id&gt;']
+])('keeps an escaped %s escaped through saves', (_what, markdown) => {
+  expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
 })
 
-it('saves a bare ampersand without encoding it', () => {
-  expect(currentMarkdown(surface('a & b').scope)).toBe('a & b')
+it.each([
+  ['text before an escaped bracket', 'Use ', 'the <', 'Button> here', 'Use the &lt;Button> here'],
+  ['backticks around an escaped tag', 'Use `', '<', 'Button>` here', 'Use `<Button>` here']
+])('keeps the tag name visible after typing %s', (_what, before, bracket, after, saved) => {
+  const { editor, scope } = surface('Use &lt;Button> here')
+  const span = editor.querySelector('span')!
+  span.previousSibling!.textContent = before
+  span.firstChild!.textContent = bracket
+  span.nextSibling!.textContent = after
+  expect(currentMarkdown(scope)).toBe(saved)
 })
 
-it('keeps a typed code span as written through saves', () => {
-  const first = surface('')
-  first.editor.replaceChildren(document.createTextNode('use `&lt;` here'))
-  const saved = currentMarkdown(first.scope)
-  expect(saved).toBe('use `&lt;` here')
-
-  const reopened = surface(saved)
-  expect(reopened.editor.querySelector('code')!.textContent).toBe('&lt;')
-  expect(currentMarkdown(reopened.scope)).toBe(saved)
+it('keeps a tag name visible after its bracket is made bold apart from the rest', () => {
+  const { editor, scope } = surface('- the &lt;br> tag')
+  const span = editor.querySelector('span')!
+  span.innerHTML = '<b>&lt;</b>'
+  span.nextSibling!.textContent = ' tag'
+  span.insertAdjacentHTML('afterend', '<b>br&gt;</b>')
+  expect(currentMarkdown(scope)).toBe('- the **&lt;br>** tag')
 })

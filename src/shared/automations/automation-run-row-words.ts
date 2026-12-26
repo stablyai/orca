@@ -91,11 +91,6 @@ function eventWord(event: AutomationRunMessageEvent, say: SayAutomationRun): str
   return event.replayed ? lowerFirst(word) : word
 }
 
-/** "#41812" from "stablyai/orca#41812"; any other place as it is. */
-function shortPlace(place: string): string {
-  return /#\d+$/.exec(place)?.[0] ?? place
-}
-
 function eventPhrase(
   event: AutomationRunMessageEvent,
   where: string | undefined,
@@ -137,34 +132,6 @@ export type AutomationRunWording = {
   say: SayAutomationRun
   formatTime: (at: number) => string
   schedule: string
-}
-
-/** Why it ran, in a few words; its own slot, so it survives when the name truncates. */
-export function automationRunReason(
-  run: AutomationRunMessage,
-  state: AutomationRunRowState,
-  ranAt: number | null,
-  { say, formatTime, schedule }: AutomationRunWording
-): string {
-  if (state === 'not-started') {
-    return say('couldNotStart')
-  }
-  if (state === 'queued') {
-    return say('queued')
-  }
-  if (run.wait?.kind === 'deadline') {
-    return say('deadlineReached')
-  }
-  if (run.event) {
-    const phrase = eventPhrase(
-      run.event,
-      run.event.place && shortPlace(run.event.place),
-      say,
-      'reason'
-    )
-    return run.event.replayed ? say('reused', { what: phrase }) : phrase
-  }
-  return ranLate(run, ranAt) ? say('due', { time: formatTime(run.scheduledFor) }) : schedule
 }
 
 /** Orca's own line about what happened, where and when. */
@@ -265,20 +232,4 @@ export function automationRunEventCopyText(
     ...(event.textShortened ? [say('shortened')] : []),
     ...(access ? [access] : [])
   ].join('\n')
-}
-
-/** The row's accessible name, built for the run rather than a heading. */
-export function automationRunAccessibleName(
-  input: { label: string; name: string; reason: string; time: string | null },
-  say: SayAutomationRun
-): string {
-  const { label, name, reason, time } = input
-  if (reason) {
-    return time
-      ? say('accessibleNameAt', { label, name, reason, time })
-      : say('accessibleName', { label, name, reason })
-  }
-  return time
-    ? say('accessibleNameNoReasonAt', { label, name, time })
-    : say('accessibleNameNoReason', { label, name })
 }

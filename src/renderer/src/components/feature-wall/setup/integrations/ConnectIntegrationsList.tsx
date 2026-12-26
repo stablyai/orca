@@ -31,7 +31,7 @@ import {
 import {
   resolveSettingsHostScope,
   type SettingsHostScope
-} from '@/components/settings/host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker

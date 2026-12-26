@@ -13,6 +13,8 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
     name: MOBILE_PROJECT_SECTIONS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // The desktop window publishes these, so only the desktop can answer.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
     handler: async (_params, { runtime, mobileRelayHosts }) => {
@@ -20,7 +22,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return {
           catalog: readSidebarProjectCatalog(
             runtime.requireStore(),
-            requireSwitchedOn(runtime.pairedServerRows).catalogs()
+            requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).catalogs()
           )
         }
       }

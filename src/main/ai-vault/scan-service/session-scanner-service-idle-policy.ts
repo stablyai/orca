@@ -128,7 +128,11 @@ export class AiVaultServiceSessionSearchHold {
     this.clearBackgroundReconcile()
   }
 
-  scheduleBackgroundReconcile(intervalMs: number, wake: () => void): void {
+  scheduleBackgroundReconcile(
+    intervalMs: number,
+    wake: () => void,
+    canWake: () => boolean = () => true
+  ): void {
     this.backgroundWake = false
     if (!this.enabled || !this.settled || this.reconcileTimer || intervalMs <= 0) {
       return
@@ -136,6 +140,12 @@ export class AiVaultServiceSessionSearchHold {
     this.reconcileTimer = setTimeout(() => {
       this.reconcileTimer = null
       if (!this.enabled) {
+        return
+      }
+      if (!canWake()) {
+        // Expire the status so the next status request starts the scanner instead of repeating it.
+        this.lastSettledStatus = null
+        this.scheduleBackgroundReconcile(intervalMs, wake, canWake)
         return
       }
       this.settled = false

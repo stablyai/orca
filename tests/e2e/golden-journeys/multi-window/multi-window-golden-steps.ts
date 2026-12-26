@@ -80,6 +80,17 @@ export async function attachGitRepo(
   return { repoId, primaryWorktreeId: primary.id, worktreeIds: worktrees.map((wt) => wt.id) }
 }
 
+/**
+ * Windows show a close or move back before main has saved it, and until then main refuses the next move
+ * with `busy`. Releasing nothing from main joins the same queue, so it answers once those have finished.
+ */
+async function waitForEarlierMovesToFinish(page: Page): Promise<void> {
+  const settled = await page.evaluate(() =>
+    window.api.runtime.call({ method: 'window.release', params: { windowKey: 'main' } })
+  )
+  expect(settled, 'earlier window moves never finished').toMatchObject({ result: { ok: true } })
+}
+
 export async function claimNewWindow(
   page: Page,
   item:
@@ -88,6 +99,7 @@ export async function claimNewWindow(
     | { kind: 'bot'; hostId: 'local'; homeWorkspaceKey: string; botId: string }
     | { kind: 'tab'; hostId: 'local'; workspaceKey: string; tabId: string }
 ): Promise<string> {
+  await waitForEarlierMovesToFinish(page)
   const result = await page.evaluate(async (claimItem) => {
     const response = await window.api.runtime.call({
       method: 'window.claim',
@@ -250,6 +262,10 @@ export async function closeMainAndLastPopoutThenVerifyRestore(args: {
         }
       }
     })
+    // closeFile drops a file only once the main process has closed its tab.
+    await args.mainPage.waitForFunction(
+      () => !window.__store!.getState().openFiles.some((file) => file.isDirty)
+    )
     await closeWindowByKey(activeApp, 'main')
     await assertNothingShownTwice(activeApp, 1, 'after closing main window with pop-out still open')
 

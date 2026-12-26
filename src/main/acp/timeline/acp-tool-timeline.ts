@@ -1,30 +1,29 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  boundToolInput,
-  JOURNAL_RUNNING_PREVIEW_LIMITS,
-  journalPayload,
-  journalToolPayload
-} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
-import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
+import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
 } from './acp-tool-background-handoff'
+import {
+  toolCallExitCode,
+  toolCallInput,
+  toolCallOutput,
+  toolCallState,
+  type ToolSnapshot
+} from './acp-tool-call-body'
+import { toolCompanionEvents } from './acp-tool-companion-events'
 import { acpToolImagePaths } from './acp-tool-images'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
-const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
 
 function outputText(update: ToolCallUpdate): string | undefined {
   const text = update.content?.flatMap((block) =>
@@ -46,15 +45,6 @@ function outputText(update: ToolCallUpdate): string | undefined {
       .join('\n')
   }
   return JSON.stringify(update.rawOutput) ?? ''
-}
-
-// A pending call is waiting to start, often on a person's approval.
-type ToolSnapshot = {
-  body: AgentJournalToolCallItem
-  turn?: string
-  pending?: true
-  execute?: true
-  startedAt?: number
 }
 
 // Keep partial-update context until completion or the owning turn ends.
@@ -91,8 +81,7 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name })) ||
-        options?.excludeCallId === callId
+        (options?.include && !options.include({ name: snapshot.body.name }))
       ) {
         continue
       }
@@ -170,15 +159,7 @@ export class AcpToolTimeline {
     const input = update.rawInput === undefined ? held?.input : update.rawInput
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
-    const exitCode = rawExitCodeSchema.safeParse(update.rawOutput).data?.exitCode
-    const state =
-      update.status === 'completed'
-        ? 'completed'
-        : update.status === 'failed'
-          ? 'failed'
-          : update.status === 'pending' || update.status === 'in_progress'
-            ? 'running'
-            : (previous?.body.state ?? 'running')
+    const state = toolCallState(update.status, previous)
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })
     } else {
@@ -194,38 +175,20 @@ export class AcpToolTimeline {
         update.title ??
         update.kind ??
         'tool',
-      input:
-        input === undefined
-          ? (previous?.body.input ?? null)
-          : state === 'running'
-            ? update.rawInput === undefined && previous
-              ? previous.body.input
-              : boundToolInput(input, JOURNAL_RUNNING_PREVIEW_LIMITS)
-            : input,
+      input: toolCallInput(input, update.rawInput !== undefined, state, previous),
       state,
-      ...(exitCode === undefined ? {} : { exitCode }),
-      ...(output === undefined
-        ? previous?.body.output
-          ? { output: previous.body.output }
-          : {}
-        : {
-            output:
-              state === 'running' && suppliedOutput === undefined && previous?.body.output
-                ? previous.body.output
-                : journalToolPayload(output, state === 'running')
-          })
+      ...toolCallExitCode(update.rawOutput),
+      ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
-    // A read's file already previews by its path.
+    // A read's image is saved too: its file may be on the agent's own machine, or deleted later.
     const imagePaths =
       update.content == null
-        ? previous?.body.outputImagePaths
-        : this.storeImages && nativeChatToolImageReadPath(body) === null
+        ? (previous?.body.readImagePaths ?? previous?.body.outputImagePaths)
+        : this.storeImages
           ? acpToolImagePaths(update.content)
           : undefined
-    if (imagePaths?.length) {
-      body.outputImagePaths = imagePaths
-    }
+    Object.assign(body, nativeChatToolSavedImages(body, imagePaths))
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
@@ -253,46 +216,16 @@ export class AcpToolTimeline {
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
-    const events: ProviderTimelineEvent[] = [
+    return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
         ...(unseen ? { keepsSavedCall: true as const } : {})
-      }
+      },
+      ...toolCompanionEvents(update, body, dialect, join)
     ]
-    const diffCount = update.content?.filter((content) => content.type === 'diff').length ?? 0
-    const diffRepeatsCall = diffCount > 0 && dialect.diffRepeatsCall?.(body, diffCount)
-    for (const content of update.content ?? []) {
-      if (content.type === 'diff' && diffRepeatsCall) {
-        continue
-      }
-      if (content.type === 'diff') {
-        const oldText = content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : '')
-        events.push({
-          type: 'item.update',
-          item: acpCompanionDiffKey(update.toolCallId, content.path),
-          body: {
-            kind: 'diff',
-            path: content.path,
-            patch: journalPayload(boundedPatch(content.path, oldText, content.newText))
-          },
-          join
-        })
-      } else if (
-        content.type === 'terminal' ||
-        (content.content.type !== 'text' && content.content.type !== 'image')
-      ) {
-        events.push({
-          type: 'provider.frame',
-          frameKind: `tool-content:${content.type}`,
-          payload: content,
-          join
-        })
-      }
-    }
-    return events
   }
 
   callState = (

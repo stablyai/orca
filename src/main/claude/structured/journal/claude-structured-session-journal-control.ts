@@ -56,6 +56,14 @@ export function createClaudeSessionJournalTranslator(
           const session = currentSession()
           return session ? claimClaudeFullAccessRefusalNotice(session) : null
         },
+        takeAccountOverrideNotice: () => {
+          const session = currentSession()
+          const notice = session?.accountOverrideNotice ?? null
+          if (session && notice) {
+            session.accountOverrideNotice = null
+          }
+          return notice
+        },
         steerAwaitingEcho: () =>
           currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false,
         mcpApps: new ClaudeMcpAppCapture(() => {

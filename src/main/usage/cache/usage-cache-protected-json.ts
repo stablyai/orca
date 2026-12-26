@@ -24,7 +24,7 @@ export function protectedUsageCacheJson(
   const prefix = `{"usageIntegrity":"${digest}",`
   return {
     bytes: bytes + (sealed ? Buffer.byteLength(prefix) - 1 : 0),
-    encode: function* () {
+    *encode() {
       let first = true
       for (const text of encodeUsageCacheJson(value)) {
         if (first && sealed) {

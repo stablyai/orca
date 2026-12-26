@@ -165,7 +165,7 @@ const SidebarNav = React.memo(function SidebarNav({
                 })
               : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
           </span>
-          <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex">
+          <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-visible:flex">
             {worktreePaletteShortcutCombos.map((combo) => (
               <ShortcutKeyCombo
                 key={combo.keys.join('-')}

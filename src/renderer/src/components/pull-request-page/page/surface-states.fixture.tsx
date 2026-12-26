@@ -7,6 +7,7 @@ import type {
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
 
@@ -82,6 +83,7 @@ type Scenario = {
   files?: GitHubPRFile[]
   checks?: PRCheckDetail[]
   filesUnavailable?: boolean
+  viewerReview?: GitHubPRViewerReview
 }
 
 function seedGitHub(scenario: Scenario): () => void {
@@ -96,6 +98,7 @@ function seedGitHub(scenario: Scenario): () => void {
       headSha: 'a41c9e2',
       baseSha: '31ff0a8',
       pullRequestId: 'fixture-pr-node',
+      viewerReview: scenario.viewerReview ?? { didAuthor: false, approved: false },
       checks: scenario.checks ?? passingChecks,
       files: scenario.files ?? sampleFiles,
       filesUnavailable: scenario.filesUnavailable,
@@ -197,7 +200,12 @@ const scenarios = {
     }))
   },
   loadFailure: { files: [], filesUnavailable: true },
-  empty: { files: [] }
+  empty: { files: [] },
+  autoMerge: {
+    item: { mergeStateStatus: 'BLOCKED', autoMergeAllowed: true }
+  },
+  ownPR: { viewerReview: { didAuthor: true, approved: false } },
+  approved: { viewerReview: { didAuthor: false, approved: true } }
 } satisfies Record<string, Scenario>
 
 function at(width: number, scenario: Scenario, tab?: ItemDialogTab, repoPath?: string | null) {
@@ -229,3 +237,26 @@ export const noLocalRepoNarrow = at(420, scenarios.open, 'files', null)
 export const openXL = at(1600, scenarios.open)
 export const longXL = at(1600, scenarios.long)
 export const failingXL = at(1600, scenarios.failing)
+
+async function clickButton(frame: HTMLElement, name: string): Promise<void> {
+  // The page enables these once its stubbed details arrive.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const button = [...frame.querySelectorAll('button')].find(
+    (candidate) => (candidate.getAttribute('aria-label') ?? candidate.textContent?.trim()) === name
+  )
+  button?.click()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+export const autoMergeWide = at(900, scenarios.autoMerge)
+export const failingMedium = at(700, scenarios.failing)
+export const ownPRWide = at(900, scenarios.ownPR)
+export const approvedWide = at(900, scenarios.approved)
+export const approveOpenWide = {
+  ...at(900, scenarios.autoMerge),
+  interact: (frame: HTMLElement) => clickButton(frame, 'Approve')
+}
+export const ownPRReviewOpenWide = {
+  ...at(900, scenarios.ownPR),
+  interact: (frame: HTMLElement) => clickButton(frame, 'Submit a review')
+}

@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
 import {
-  providerRelayStopFlags,
   ProviderRelayDetachedCap,
   RELAY_DETACHED_CAP_MS,
-  RELAY_UNCLAIMED_MS,
+  RELAY_JOB_RECHECK_MS,
   type CappableRelay
 } from '../provider-relay-detached-cap'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
@@ -21,7 +20,13 @@ function relay(
     relayId: id,
     live: true,
     attachedClientId: null,
-    idleStopPolicy: { finished: false, unaccounted: false, onlyWaiting: false, ...state },
+    idleStopPolicy: {
+      finished: false,
+      unaccounted: false,
+      onlyWaiting: false,
+      detachedJobs: async () => 'none',
+      ...state
+    },
     stoppedBy: null,
     close: vi.fn(async () => {})
   }
@@ -30,32 +35,6 @@ function relay(
 describe('a detached agent with output no app took', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
-
-  it('is never idle-stopped while that output is unread', async () => {
-    const stop = vi.fn()
-    const unread = { value: true }
-    const idle = new ProviderRelayIdleStop({
-      attached: () => false,
-      live: () => true,
-      pendingCount: () => 0,
-      unacked: () => [],
-      unread: () => unread.value,
-      stop
-    })
-    const policy = readProviderRelayDetachPolicy({
-      idleStopMs: IDLE_MS,
-      markers: CODEX_RELAY_WORK_MARKERS.markers,
-      open: {}
-    })
-    expect(policy).not.toBeNull()
-    idle.arm(policy)
-    await vi.advanceTimersByTimeAsync(IDLE_MS * 4)
-    expect(stop).not.toHaveBeenCalled()
-    // Read (an app took it, then let go again): the idle rule applies as usual.
-    unread.value = false
-    idle.check()
-    expect(stop).toHaveBeenCalledTimes(1)
-  })
 
   it('caps an agent whose turn is only waiting on an approval, never one running a command or an unblocked turn', async () => {
     const approvals = { count: 1, items: new Set(['cmd-asked']) }
@@ -121,6 +100,30 @@ describe('a detached agent with output no app took', () => {
     cap.stop()
   })
 
+  it('is kept past the cap while a job it left behind runs, and stopped once that ends', async () => {
+    let now = 0
+    const cap = new ProviderRelayDetachedCap(
+      () => {},
+      () => now
+    )
+    const advance = async (ms: number) => {
+      now += ms
+      await vi.advanceTimersByTimeAsync(ms)
+    }
+    let jobs: 'running' | 'none' = 'running'
+    const held = relay('held', { tracking: true, unread: true, finished: true })
+    held.idleStopPolicy.detachedJobs = async () => jobs
+    cap.detached(held)
+    cap.idleUnread(held)
+    await advance(RELAY_DETACHED_CAP_MS)
+    expect(held.close).not.toHaveBeenCalled()
+    jobs = 'none'
+    await advance(RELAY_JOB_RECHECK_MS)
+    expect(held.stoppedBy).toBe('cap-finished')
+    expect(held.close).toHaveBeenCalledTimes(1)
+    cap.stop()
+  })
+
   it('is stopped 24 h after its detach once idle with unread output or with work unknown, on one timer; busy work never', async () => {
     let now = 0
     const cap = new ProviderRelayDetachedCap(
@@ -166,42 +169,6 @@ describe('a detached agent with output no app took', () => {
     now += RELAY_DETACHED_CAP_MS * 2
     await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS * 2)
     expect(back.close).not.toHaveBeenCalled()
-    cap.stop()
-  })
-
-  it('reports a cap stop whose work had all ended as finished, so its chat gets no restart offer', async () => {
-    let now = 0
-    const cap = new ProviderRelayDetachedCap(
-      () => {},
-      () => now
-    )
-    const done = relay('done', { tracking: true, unread: true, finished: true })
-    const working = relay('working', { tracking: false, unread: true })
-    cap.detached(done)
-    cap.idleUnread(done)
-    cap.detached(working)
-    now = RELAY_DETACHED_CAP_MS
-    await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS)
-    expect(providerRelayStopFlags(done.stoppedBy)).toEqual({ idleStopped: true, capStopped: true })
-    expect(providerRelayStopFlags(working.stoppedBy)).toEqual({ capStopped: true })
-    cap.stop()
-  })
-
-  it('ends a spawned agent no app attached soon after, its spawn reply lost', async () => {
-    let now = 0
-    const cap = new ProviderRelayDetachedCap(
-      () => {},
-      () => now
-    )
-    const lost = relay('lost', { tracking: false, unread: false })
-    const claimed = relay('claimed', { tracking: false, unread: false })
-    cap.spawned(lost)
-    cap.spawned(claimed)
-    cap.forget(claimed)
-    now = RELAY_UNCLAIMED_MS
-    await vi.advanceTimersByTimeAsync(RELAY_UNCLAIMED_MS)
-    expect(lost.close).toHaveBeenCalledTimes(1)
-    expect(claimed.close).not.toHaveBeenCalled()
     cap.stop()
   })
 })

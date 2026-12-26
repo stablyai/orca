@@ -19,6 +19,14 @@ export function matchesPendingEditorFocusRequest(
   )
 }
 
+/** An explicit view switch replaces the open's focus handoff; views that never claim it leave it pending. */
+export function retirePendingEditorFocusRequest(fileId: string): void {
+  const { pendingEditorFocusRequest, consumeEditorFocusRequest } = useAppStore.getState()
+  if (pendingEditorFocusRequest?.fileId === fileId) {
+    consumeEditorFocusRequest(pendingEditorFocusRequest.token)
+  }
+}
+
 /**
  * Retires matching pending open focus requests on already-mounted editors so tokens cannot linger
  * and interfere with a later remount after expiry.

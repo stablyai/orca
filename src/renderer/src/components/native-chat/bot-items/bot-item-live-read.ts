@@ -2,14 +2,14 @@
 // notices; transcript folding passively tracks resolved asks without eagerly reading historical ones.
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
-import { botItemLastRead } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { botItemLastRead } from '@/components/bots/items/list/use-bot-items'
+import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
+import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
-} from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import {
   getLiveItem,
   hasResolvedAsk,
@@ -19,8 +19,7 @@ import {
   subscribeLiveReadCache,
   watchLegacyItems
 } from './bot-item-live-cache'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Null until the host's own read lands: a list read carries no waiting ask, so it cannot stand in. */
 export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | null {

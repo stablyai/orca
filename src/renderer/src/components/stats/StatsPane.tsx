@@ -29,7 +29,6 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-export { getStatsPaneSearchEntries } from './stats-search'
 
 function formatDuration(ms: number, intlLocale: string): string {
   const narrow = (value: number, unit: 'day' | 'hour' | 'minute'): string =>

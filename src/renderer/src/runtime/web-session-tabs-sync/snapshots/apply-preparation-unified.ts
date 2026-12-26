@@ -1,6 +1,6 @@
 import type { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-browser'
+import { resolveHostActiveTabs } from './apply-preparation-host-active'
 import { buildTerminalUnifiedTab } from '../tab-projection/tab-builders'
-import { isAgentSessionTab } from '../tab-projection/terminal-surfaces'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   resolveWebSessionSiblingVisibleTabId,
@@ -17,16 +17,106 @@ import {
   resolveMergedVisibleUnifiedTabId
 } from '../tab-projection/mirrored-browser-tab-dedupe'
 
-export function prepareWebSessionTabsSnapshotUnified(
-  base: ReturnType<typeof prepareWebSessionTabsSnapshotBrowser>
+type BrowserPreparation = ReturnType<typeof prepareWebSessionTabsSnapshotBrowser>
+
+/** The mirror of the tab this client asked to open, in the slot of its kind. */
+function resolveNavigationIntentMirrors({
+  navigationIntentTab: intent,
+  mirroredBrowserTabs,
+  mirroredEditorTabs,
+  mirroredAgentTabs
+}: BrowserPreparation) {
+  return {
+    intentMirroredTerminalId:
+      intent?.type === 'terminal' ? toWebTerminalSurfaceTabId(intent.parentTabId) : null,
+    intentMirroredBrowser:
+      intent?.type === 'browser'
+        ? (mirroredBrowserTabs.find(
+            (entry) => entry.hostTabId === intent.id || entry.remotePageId === intent.browserPageId
+          ) ?? null)
+        : null,
+    intentMirroredEditor:
+      intent?.type === 'markdown' || intent?.type === 'file'
+        ? (mirroredEditorTabs.find((entry) => entry.hostTabId === intent.id) ?? null)
+        : null,
+    intentMirroredAgent:
+      intent?.type === 'agent-session'
+        ? (mirroredAgentTabs.find((entry) => entry.hostTabId === intent.id) ?? null)
+        : null
+  }
+}
+
+/** Caller intent targets the requested tab even when an older host leaves its own active tab unchanged. */
+function resolveHonoredIntentTabs(
+  { honorSnapshotActiveFocus }: BrowserPreparation,
+  mirrors: ReturnType<typeof resolveNavigationIntentMirrors>
 ) {
+  if (!honorSnapshotActiveFocus) {
+    return {
+      intentTerminalId: null,
+      intentBrowserWorkspaceId: null,
+      intentEditorFileId: null,
+      intentUnifiedTabId: null
+    }
+  }
+  const { intentMirroredBrowser, intentMirroredEditor, intentMirroredAgent } = mirrors
+  const intentTerminalId = mirrors.intentMirroredTerminalId
+  return {
+    intentTerminalId,
+    intentBrowserWorkspaceId: intentMirroredBrowser?.workspace.id ?? null,
+    intentEditorFileId: intentMirroredEditor?.file.id ?? null,
+    // The intent names one tab, so at most one of these is set.
+    intentUnifiedTabId:
+      intentMirroredBrowser?.unifiedTab.id ??
+      intentTerminalId ??
+      intentMirroredAgent?.unifiedTab.id ??
+      intentMirroredEditor?.unifiedTab.id ??
+      null
+  }
+}
+
+/** The tab an empty view opens on: the host's active one, else the first of the kind it shows. */
+function resolveHostVisibleTabId(
+  base: BrowserPreparation,
+  hostActive: ReturnType<typeof resolveHostActiveTabs>,
+  nextActiveTerminalId: string | null
+): string | null {
+  const { state, snapshot, worktreeId } = base
+  switch (snapshot.activeTabType) {
+    case 'agent-session':
+      return (
+        hostActive.activeMirroredAgentTabId ??
+        base.mirroredAgentTabs[0]?.unifiedTab.id ??
+        nextActiveTerminalId
+      )
+    case 'browser':
+      return (
+        hostActive.activeMirroredBrowserTabId ??
+        base.mirroredBrowserTabs[0]?.unifiedTab.id ??
+        state.activeTabIdByWorktree[worktreeId] ??
+        nextActiveTerminalId
+      )
+    case 'markdown':
+    case 'file':
+      return (
+        hostActive.activeMirroredEditorTabId ??
+        base.mirroredEditorTabs[0]?.unifiedTab.id ??
+        state.activeTabIdByWorktree[worktreeId] ??
+        nextActiveTerminalId
+      )
+    case 'terminal':
+    case null:
+      break
+  }
+  return nextActiveTerminalId
+}
+
+export function prepareWebSessionTabsSnapshotUnified(base: BrowserPreparation) {
   const {
     state,
     snapshot,
     environmentId,
     worktreeId,
-    navigationIntentTab,
-    honorSnapshotActiveFocus,
     terminalSurfaceTabs,
     mirroredTerminalTabs,
     mirroredTerminalTabEntries,
@@ -36,8 +126,6 @@ export function prepareWebSessionTabsSnapshotUnified(
     currentUnifiedTabs,
     mirroredEditorTabs,
     mirroredAgentTabs,
-    readyBrowserTabs,
-    readyEditorTabs,
     nextBrowserTabs,
     nextWorktreeOpenFileIds,
     retainedUnifiedTabs,
@@ -74,81 +162,19 @@ export function prepareWebSessionTabsSnapshotUnified(
       ? [...retainedUnifiedTabs, ...mirroredUnifiedTabs]
       : null
   const validUnifiedTabIds = new Set(nextUnifiedTabs?.map((tab) => tab.id) ?? [])
-  const activeHostTerminalId =
-    terminalSurfaceTabs.find((tab) => tab.id === snapshot.activeTabId)?.id ??
-    terminalSurfaceTabs.find((tab) => tab.isActive)?.id ??
-    null
-  const activeHostTerminalParentId =
-    terminalSurfaceTabs.find((tab) => tab.id === activeHostTerminalId)?.parentTabId ??
-    terminalSurfaceTabs.find((tab) => tab.isActive)?.parentTabId ??
-    null
-  const activeMirroredTerminalId = activeHostTerminalId
-    ? toWebTerminalSurfaceTabId(activeHostTerminalParentId ?? activeHostTerminalId)
-    : null
-  const activeHostBrowser =
-    readyBrowserTabs.find((tab) => tab.id === snapshot.activeTabId) ??
-    readyBrowserTabs.find((tab) => tab.isActive) ??
-    null
-  const activeMirroredBrowser = activeHostBrowser
-    ? (mirroredBrowserTabs.find(
-        (entry) => entry.remotePageId === activeHostBrowser.browserPageId
-      ) ?? null)
-    : null
-  const activeMirroredBrowserTabId = activeMirroredBrowser?.unifiedTab.id ?? null
-  const activeMirroredBrowserWorkspaceId = activeMirroredBrowser?.workspace.id ?? null
-  const activeHostEditor =
-    readyEditorTabs.find((tab) => tab.id === snapshot.activeTabId) ??
-    readyEditorTabs.find((tab) => tab.isActive) ??
-    null
-  const activeMirroredEditor = activeHostEditor
-    ? (mirroredEditorTabs.find((entry) => entry.hostTabId === activeHostEditor.id) ?? null)
-    : null
-  const activeMirroredEditorFileId = activeMirroredEditor?.file.id ?? null
-  const activeMirroredEditorTabId = activeMirroredEditor?.unifiedTab.id ?? null
-  const activeHostAgent =
-    snapshot.tabs
-      .filter(isAgentSessionTab)
-      .find((tab) => tab.id === snapshot.activeTabId || tab.isActive) ?? null
-  const activeMirroredAgentTabId = activeHostAgent
-    ? (mirroredAgentTabs.find((entry) => entry.hostTabId === activeHostAgent.id)?.unifiedTab.id ??
-      null)
-    : null
-  const intentMirroredTerminalId =
-    navigationIntentTab?.type === 'terminal'
-      ? toWebTerminalSurfaceTabId(navigationIntentTab.parentTabId)
-      : null
-  const intentMirroredBrowser =
-    navigationIntentTab?.type === 'browser'
-      ? (mirroredBrowserTabs.find(
-          (entry) =>
-            entry.hostTabId === navigationIntentTab.id ||
-            entry.remotePageId === navigationIntentTab.browserPageId
-        ) ?? null)
-      : null
-  const intentMirroredEditor =
-    navigationIntentTab?.type === 'markdown' || navigationIntentTab?.type === 'file'
-      ? (mirroredEditorTabs.find((entry) => entry.hostTabId === navigationIntentTab.id) ?? null)
-      : null
-  const intentMirroredAgent =
-    navigationIntentTab?.type === 'agent-session'
-      ? (mirroredAgentTabs.find((entry) => entry.hostTabId === navigationIntentTab.id) ?? null)
-      : null
+  const hostActive = resolveHostActiveTabs(base)
+  const intentMirrors = resolveNavigationIntentMirrors(base)
+  const honoredIntent = resolveHonoredIntentTabs(base, intentMirrors)
   const currentActiveTerminalStillExists =
     state.activeTabIdByWorktree[worktreeId] &&
     (nextTerminalTabs ?? []).some((tab) => tab.id === state.activeTabIdByWorktree[worktreeId])
       ? state.activeTabIdByWorktree[worktreeId]
       : null
-  // Why: caller intent targets the requested tab even when an older host leaves its own active tab unchanged.
-  const intentTerminalId =
-    honorSnapshotActiveFocus && navigationIntentTab?.type === 'terminal'
-      ? intentMirroredTerminalId
-      : null
   const nextActiveTerminalId =
-    intentTerminalId ??
+    honoredIntent.intentTerminalId ??
     currentActiveTerminalStillExists ??
-    (snapshot.activeTabType === 'terminal'
-      ? (activeMirroredTerminalId ?? mirroredTerminalTabEntries[0]?.id)
-      : mirroredTerminalTabEntries[0]?.id) ??
+    (snapshot.activeTabType === 'terminal' ? hostActive.activeMirroredTerminalId : null) ??
+    mirroredTerminalTabEntries[0]?.id ??
     // Another runtime's terminals can outlive this frame's own (#31983).
     nextTerminalTabs?.[0]?.id ??
     null
@@ -161,31 +187,24 @@ export function prepareWebSessionTabsSnapshotUnified(
     mergedBrowserWorkspaceToMirrored,
     nextBrowserTabs
   )
-  const intentBrowserWorkspaceId =
-    honorSnapshotActiveFocus && navigationIntentTab?.type === 'browser'
-      ? (intentMirroredBrowser?.workspace.id ?? null)
-      : null
   const nextActiveBrowserWorkspaceId =
-    intentBrowserWorkspaceId ??
+    honoredIntent.intentBrowserWorkspaceId ??
     currentActiveBrowserStillExists ??
-    (snapshot.activeTabType === 'browser'
-      ? (activeMirroredBrowserWorkspaceId ?? mirroredBrowserTabs[0]?.workspace.id)
-      : mirroredBrowserTabs[0]?.workspace.id) ??
+    (snapshot.activeTabType === 'browser' ? hostActive.activeMirroredBrowserWorkspaceId : null) ??
+    mirroredBrowserTabs[0]?.workspace.id ??
     null
   const activeEditorFileIdForWorktree = state.activeFileIdByWorktree[worktreeId]
   const currentActiveEditorStillExists =
     activeEditorFileIdForWorktree && nextWorktreeOpenFileIds.has(activeEditorFileIdForWorktree)
       ? activeEditorFileIdForWorktree
       : null
-  const intentEditorFileId = honorSnapshotActiveFocus
-    ? (intentMirroredEditor?.file.id ?? null)
-    : null
   const nextActiveEditorFileId =
-    intentEditorFileId ??
+    honoredIntent.intentEditorFileId ??
     currentActiveEditorStillExists ??
     (snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
-      ? (activeMirroredEditorFileId ?? mirroredEditorTabs[0]?.file.id)
-      : mirroredEditorTabs[0]?.file.id) ??
+      ? hostActive.activeMirroredEditorFileId
+      : null) ??
+    mirroredEditorTabs[0]?.file.id ??
     null
   const currentVisibleUnifiedTabId = resolveMergedVisibleUnifiedTabId(
     resolveWebSessionVisibleTabId(state, worktreeId, nextUnifiedTabs ?? []),
@@ -209,34 +228,11 @@ export function prepareWebSessionTabsSnapshotUnified(
       ? resolveWebSessionSiblingVisibleTabId(state, worktreeId, nextUnifiedTabs ?? [])
       : null
   // Why: a client-initiated activation also drives the visible unified tab, overriding the sticky current-visible tab.
-  const intentUnifiedTabId = honorSnapshotActiveFocus
-    ? navigationIntentTab?.type === 'browser'
-      ? (intentMirroredBrowser?.unifiedTab.id ?? null)
-      : navigationIntentTab?.type === 'terminal'
-        ? intentTerminalId
-        : navigationIntentTab?.type === 'agent-session'
-          ? (intentMirroredAgent?.unifiedTab.id ?? null)
-          : navigationIntentTab?.type === 'markdown' || navigationIntentTab?.type === 'file'
-            ? (intentMirroredEditor?.unifiedTab.id ?? null)
-            : null
-    : null
   const nextActiveUnifiedTabId =
-    intentUnifiedTabId ??
+    honoredIntent.intentUnifiedTabId ??
     currentVisibleUnifiedTabId ??
     reservedEmptyPreviewFallbackTabId ??
-    (snapshot.activeTabType === 'agent-session'
-      ? (activeMirroredAgentTabId ?? mirroredAgentUnifiedTabs[0]?.id ?? nextActiveTerminalId)
-      : snapshot.activeTabType === 'browser'
-        ? (activeMirroredBrowserTabId ??
-          mirroredBrowserTabs[0]?.unifiedTab.id ??
-          state.activeTabIdByWorktree[worktreeId] ??
-          nextActiveTerminalId)
-        : snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
-          ? (activeMirroredEditorTabId ??
-            mirroredEditorTabs[0]?.unifiedTab.id ??
-            state.activeTabIdByWorktree[worktreeId] ??
-            nextActiveTerminalId)
-          : nextActiveTerminalId)
+    resolveHostVisibleTabId(base, hostActive, nextActiveTerminalId)
   const mirroredUnifiedIds = new Set(mirroredUnifiedTabs.map((tab) => tab.id))
   const hostToLocalTabId = buildHostToLocalTabIdMap({
     terminalSurfaces: terminalSurfaceTabs,
@@ -258,6 +254,9 @@ export function prepareWebSessionTabsSnapshotUnified(
 
   return {
     ...base,
+    ...hostActive,
+    ...intentMirrors,
+    ...honoredIntent,
     adoptsInitialHostGroups,
     mirroredTerminalUnifiedTabs,
     mirroredBrowserUnifiedTabs,
@@ -266,35 +265,15 @@ export function prepareWebSessionTabsSnapshotUnified(
     mirroredUnifiedTabs,
     nextUnifiedTabs,
     validUnifiedTabIds,
-    activeHostTerminalId,
-    activeMirroredTerminalId,
-    activeHostBrowser,
-    activeMirroredBrowser,
-    activeMirroredBrowserTabId,
-    activeMirroredBrowserWorkspaceId,
-    activeHostEditor,
-    activeMirroredEditor,
-    activeMirroredEditorFileId,
-    activeMirroredEditorTabId,
-    activeHostAgent,
-    activeMirroredAgentTabId,
-    intentMirroredTerminalId,
-    intentMirroredBrowser,
-    intentMirroredEditor,
-    intentMirroredAgent,
     currentActiveTerminalStillExists,
-    intentTerminalId,
     nextActiveTerminalId,
     currentActiveBrowserStillExists,
-    intentBrowserWorkspaceId,
     nextActiveBrowserWorkspaceId,
     currentActiveEditorStillExists,
-    intentEditorFileId,
     nextActiveEditorFileId,
     currentVisibleUnifiedTabId,
     currentVisibleStructuredTabId,
     reservedEmptyPreviewFallbackTabId,
-    intentUnifiedTabId,
     nextActiveUnifiedTabId,
     mirroredUnifiedIds,
     mergedBrowserUnifiedTabIds,

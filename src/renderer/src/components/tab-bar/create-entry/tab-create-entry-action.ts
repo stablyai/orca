@@ -26,12 +26,12 @@ import {
   needsLocalDomainFileCheck
 } from './tab-create-entry-url-classification'
 import { openAbsoluteTabEntryFile } from './tab-create-entry-absolute-file'
+import { createTabEntryFile } from './tab-create-entry-new-file'
 import {
   TabEntrySelectionRequired,
   getTabEntryCannotOpenDirectoryMessage,
   getTabEntryFileNoLongerExistsMessage,
-  getTabEntryNoActiveWorktreeMessage,
-  getTabEntryParentNotDirectoryMessage
+  getTabEntryNoActiveWorktreeMessage
 } from './tab-create-entry-copy'
 import {
   type TabEntryFileContext,
@@ -69,7 +69,7 @@ export type TabEntryOperations = {
   openHtmlFilePreview: typeof openHtmlFilePreview
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: { preview?: boolean; targetGroupId?: string }
+    options?: { preview?: boolean; targetGroupId?: string; newlyCreated?: boolean }
   ) => void
   statRuntimePath: typeof statRuntimePath
   statUserOpenedPath: typeof statUserOpenedPath
@@ -85,40 +85,10 @@ type OpenTabEntryWithOperationsArgs = TabCreateEntryArgs & {
   operations: TabEntryOperations
 }
 
-function isExistsError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /\bEEXIST\b|already exists|file exists/i.test(message)
-}
-
-async function createParentDirectoriesForNewFile(args: {
-  context: RuntimeFileOperationArgs
-  operations: TabEntryOperations
-  relativePath: string
-  worktreePath: string
-}): Promise<void> {
-  const directorySegments = args.relativePath.split('/').slice(0, -1)
-  let currentPath = args.worktreePath
-
-  for (const segment of directorySegments) {
-    currentPath = joinPath(currentPath, segment)
-    try {
-      // Authorize each parent before creating the next nested directory.
-      await args.operations.createRuntimePath(args.context, currentPath, 'directory')
-    } catch (error) {
-      if (!isExistsError(error)) {
-        throw error
-      }
-      const stat = await args.operations.statRuntimePath(args.context, currentPath)
-      if (!stat.isDirectory) {
-        throw new Error(getTabEntryParentNotDirectoryMessage(currentPath))
-      }
-    }
-  }
-}
-
 async function openExistingFile(args: {
   assertCurrent: () => void
   implicitLocalPath: boolean
+  newlyCreated: boolean
   isCurrent?: () => boolean
   context: RuntimeFileOperationArgs
   groupId: string
@@ -153,7 +123,7 @@ async function openExistingFile(args: {
       language: detectLanguage(args.relativePath),
       mode: 'edit'
     },
-    { preview: false, targetGroupId: args.groupId }
+    { preview: false, targetGroupId: args.groupId, newlyCreated: args.newlyCreated }
   )
 }
 
@@ -241,25 +211,18 @@ export async function openTabEntryWithOperations({
     return
   }
 
-  if (classification.kind === 'new-file') {
-    const filePath = joinPath(worktreePath, classification.relativePath)
-    try {
-      await createParentDirectoriesForNewFile({
-        context: runtimeContext,
-        operations,
-        relativePath: classification.relativePath,
-        worktreePath
-      })
-      await operations.createRuntimePath(runtimeContext, filePath, 'file')
-    } catch (error) {
-      if (!isExistsError(error)) {
-        throw error
-      }
-    }
-  }
+  const newlyCreated =
+    classification.kind === 'new-file' &&
+    (await createTabEntryFile({
+      context: runtimeContext,
+      operations,
+      relativePath: classification.relativePath,
+      worktreePath
+    }))
   await openExistingFile({
     assertCurrent,
     implicitLocalPath,
+    newlyCreated,
     // An accepted create may already have changed the workspace.
     isCurrent: classification.kind === 'new-file' ? undefined : isCurrent,
     context: runtimeContext,

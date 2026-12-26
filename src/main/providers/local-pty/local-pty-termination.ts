@@ -1,6 +1,7 @@
 import type * as pty from 'node-pty'
 import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
+import { excludeCodexManagedDaemons } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { terminateShutdownDescendants } from '../../daemon/sessions/terminal-descendant-shutdown'
 import { forceKillPosixPtyProcessGroupsSync } from '../../pty/process-retirement/posix-pty-process-groups'
 import { shouldHangUpPosixPtyRoot } from '../../pty/process-retirement/posix-pty-root-hangup'
@@ -20,8 +21,10 @@ import {
   ptyPhysicalExits,
   ptyProcesses,
   ptyReportsChildExitStatus,
+  ptyOrphanSweeps,
   ptyShutdownOperations,
   ptyTerminationMode,
+  restoreTerminationMode,
   ptyLoadGeneration,
   runPtyCleanup,
   type PtyShutdownOperation
@@ -110,7 +113,7 @@ function armLocalPtyForceKill(
 }
 
 export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
-  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
+  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd; on Windows destroy() is itself kill().
   if (process.platform === 'win32' && options.alreadyKilled && !isRustPtyHost(proc)) {
     return
   }
@@ -129,23 +132,6 @@ function requestPtyTermination(id: string, proc: pty.IPty): void {
   disposePtyListeners(id)
   // A pending deadline sweep owns escalation until it settles; a rejected one hands it back here.
   groupSweepFor(proc).afterSettled(() => finishPtyTermination(id, proc))
-}
-
-function restoreTerminationMode(
-  id: string,
-  proc: pty.IPty,
-  expectedMode: 'graceful' | 'force',
-  previousMode: 'graceful' | 'force' | undefined
-): boolean {
-  if (ptyProcesses.get(id) !== proc || ptyTerminationMode.get(id) !== expectedMode) {
-    return false
-  }
-  if (previousMode) {
-    ptyTerminationMode.set(id, previousMode)
-  } else {
-    ptyTerminationMode.delete(id)
-  }
-  return true
 }
 
 function finishPtyTermination(id: string, proc: pty.IPty): void {
@@ -193,6 +179,8 @@ function requestTrackedPtyShutdown(
   if (previousMode && (requestedMode !== 'force' || previousMode === 'force')) {
     return
   }
+  // Asked for now, whatever an earlier sweep that failed to land wanted.
+  ptyOrphanSweeps.delete(id)
   ptyTerminationMode.set(id, requestedMode)
   const revert = (error: unknown): never => {
     if (
@@ -243,9 +231,11 @@ async function shutdownTrackedPty(
       ownsRoot: () => ptyProcesses.get(id) === proc,
       terminateOwnedTree: () => terminatePtyJob(proc),
       terminateDescendants: (snapshot) =>
-        terminateShutdownDescendants(snapshot, shellIsRootChild).then((verdict) => {
-          hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
-        }),
+        excludeCodexManagedDaemons(snapshot)
+          .then((owned) => terminateShutdownDescendants(owned, shellIsRootChild))
+          .then((verdict) => {
+            hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
+          }),
       // Group SIGKILL must wait out the SIGTERM grace so agents can run exit hooks (Claude SessionEnd).
       awaitEscalation: () => operation.immediate
     })
@@ -300,6 +290,9 @@ export function killOrphanedLocalPtys(
   const killed: { id: string }[] = []
   for (const [id, proc] of ptyProcesses) {
     if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration && canSweep(id)) {
+      if (!ptyTerminationMode.has(id) && !ptyShutdownOperations.has(id)) {
+        ptyOrphanSweeps.add(id)
+      }
       requestPtyTermination(id, proc)
       killed.push({ id })
     }

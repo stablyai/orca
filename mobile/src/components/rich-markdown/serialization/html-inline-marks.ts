@@ -2,9 +2,10 @@ import * as delim from './html-emphasis-delimiter'
 import * as inline from './html-inline-elements'
 import type { InlineLineBreaks } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
-import { protectCodeBackticks } from './markdown-code-span-boundaries'
+import { protectCodeBackticks, type BacktickRuns } from './markdown-code-span-boundaries'
 import { encodeInlineText } from './markdown-escaping'
 import { createFollowingBacktickRuns, hasMarkContent } from './markdown-following-backticks'
+import { joinInlineLinks } from './markdown-inline-url-ends'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -17,19 +18,20 @@ const M_STRONG = 1
 const M_PRESERVED = 2
 const M_BLOCKED = 4
 
-// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = all unmatched plain backticks, bit 8 = inside link.
+// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = all unmatched plain backticks, bit 8 = inside link, bit 16 = code label.
 export function runInline(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks,
   flags = 0,
-  extraRuns: ReadonlySet<number> | null = null,
-  sharedProbe: ((node: Node) => ReadonlySet<number> | null) | null = null
+  extraRuns: BacktickRuns | null = null,
+  sharedProbe: ((node: Node) => BacktickRuns | null) | null = null
 ): string {
   const encodeAll = (flags & 4) !== 0
-  const checkPlain = encodeAll || breaks !== 'newline' || Boolean(extraRuns?.size)
+  const checkPlain = encodeAll || breaks !== 'newline' || extraRuns !== null
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
+  let paths: Map<number, number> | null = null
   let markKind: 'strong' | 'em' | 'strike' | null = null
   let code = '',
     text = '',
@@ -48,8 +50,7 @@ export function runInline(
     firstIdx = -1,
     lastIdx = -1
   let runsProbe = sharedProbe
-  const getProbe = () =>
-    (runsProbe ??= createFollowingBacktickRuns(extraRuns, nodes, breaks === 'item'))
+  const getProbe = () => (runsProbe ??= createFollowingBacktickRuns(extraRuns, nodes, breaks))
 
   const pushChunk = (chunk: string, kind: number) => {
     if (!chunk) {
@@ -59,20 +60,16 @@ export function runInline(
     parts.push(chunk)
     kinds.push(kind)
     if (kind !== PART_OPEN_DELIM && kind !== PART_CLOSE_DELIM) {
-      if (firstIdx === -1) {
-        firstIdx = idx
-      }
+      firstIdx = firstIdx === -1 ? idx : firstIdx
       lastIdx = idx
     }
   }
 
   const emitChunk = (md: string, block: boolean, endsBreak: boolean, kind: number) => {
-    if (block || prevBlock) {
-      if (emitted && !prevBreak) {
-        pushChunk(inline.LINE_BREAK_TAG, PART_BREAK)
-      }
-    } else if (ws) {
+    if (!block && !prevBlock) {
       pushChunk(ws, PART_PLAIN)
+    } else if (emitted && !prevBreak) {
+      pushChunk(inline.LINE_BREAK_TAG, PART_BREAK)
     }
     ws = ''
     hasPlainBacktick ||= kind === PART_PLAIN && md.includes('`')
@@ -97,7 +94,7 @@ export function runInline(
     }
     const raw = text.replace(/\u00a0/g, ' ')
     text = ''
-    if (breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
+    if (breaks !== 'newline' && /^[ \t\r\n]*$/.test(raw)) {
       ws += inline.oneLine(raw)
       return
     }
@@ -242,39 +239,37 @@ export function runInline(
     prevBreak = breaks === 'item' && delim.endsBreak(el)
   }
 
-  const visit = (list: Iterable<Node>) => {
+  const visit = (list: Iterable<Node>, inCode = false) => {
     for (const child of list) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        if (child.textContent) {
-          flushCode()
-          text += inline.textAfterBareUrl(child, parts)
-        }
+      if (inCode && (child.nodeType === Node.TEXT_NODE || child.nodeName === 'BR')) {
+        code += inline.textContent(child).replace(/\r\n?|\n/g, ' ')
         continue
+      }
+      if (child.nodeType === Node.TEXT_NODE && child.textContent) {
+        flushCode()
+        text += inline.holdSpelledAngle(child, inline.textAfterBareUrl(child, parts))
       }
       if (!(child instanceof Element)) {
         continue
       }
       const tag = child.tagName.toLowerCase()
-      if (tag === 'code' && child.parentElement && !/^pre$/i.test(child.parentElement.tagName)) {
+      const keepCode = inCode && tag !== 'img' && (tag !== 'a' || delim.isBareUrl(child))
+      if (keepCode || (tag === 'code' && child.parentElement?.localName !== 'pre')) {
         flushText()
-        code += inline.textContent(child).replace(/\r\n?|\n/g, ' ')
+        visit(child.childNodes, true)
       } else if (tag === 'br') {
         flushPending()
-        const wrap = breaks === 'item' && delim.isWrapBreak(child)
-        emitChunk(
-          breaks === 'newline' || wrap ? '\n' : inline.LINE_BREAK_TAG,
-          false,
-          breaks === 'item' && !wrap,
-          PART_BREAK
-        )
+        const newline = breaks === 'newline' || (breaks === 'item' && delim.isWrapBreak(child))
+        emitChunk(newline ? '\n' : inline.LINE_BREAK_TAG, false, !newline, PART_BREAK)
       } else if (tag === 'img') {
         flushPending()
         emitChunk(inline.imgMd(child, (flags & 2) !== 0), false, false, PART_OTHER)
       } else if (tag === 'a') {
         flushPending()
-        const [md, resetBsAt] = inline.anchorMd(
+        const [md, resetBsAt, addressSize] = inline.anchorMd(
           child,
-          (labelFlags, runs) => runInline(child.childNodes, breaks, labelFlags | 8, runs),
+          (labelFlags, runs) =>
+            runInline(child.childNodes, breaks, labelFlags | 8 | (inCode ? 16 : 0), runs),
           breaks !== 'newline',
           () => getProbe()(child),
           parts,
@@ -284,6 +279,16 @@ export function runInline(
         )
         bsIdx = resetBsAt === -1 ? bsIdx : Math.min(bsIdx, resetBsAt)
         emitChunk(md, false, false, PART_OTHER)
+        if (addressSize) {
+          ;(paths ??= new Map()).set(parts.length - 1, addressSize)
+        }
+      } else if (breaks === 'cell' && (tag === 'li' || tag === 'th' || tag === 'td')) {
+        // Keep code spans and literal backticks in one pass across nested cell boundaries.
+        flushPending()
+        prevBlock = true
+        visit(child.childNodes)
+        flushPending()
+        prevBlock = true
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
         const probe = encodeAll ? null : getProbe()
         const runs = probe ? probe(child) : extraRuns
@@ -303,12 +308,12 @@ export function runInline(
     }
   }
 
-  visit(nodes)
+  visit(nodes, (flags & 16) !== 0)
   flushPending()
   pushChunk(prevBlock ? '' : ws, PART_PLAIN)
-  finalizeMarks(parts, kinds, marks, hasPreservedUnder)
+  finalizeMarks(parts, kinds, marks, hasPreservedUnder, (flags & 8) === 0)
   if (hasPlainBacktick && (checkPlain || marks !== null || hasBoundary)) {
     protectCodeBackticks(parts, kinds, extraRuns, flags, breaks !== 'newline')
   }
-  return parts.join('')
+  return joinInlineLinks(parts, kinds, paths)
 }

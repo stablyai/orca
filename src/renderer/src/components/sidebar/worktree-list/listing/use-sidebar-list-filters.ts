@@ -1,7 +1,6 @@
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow,
+  isSecondaryAppWindow,
   isTabWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -9,12 +8,12 @@ import {
   SIDEBAR_FILTER_KEYS,
   selectSidebarFilterState,
   sidebarHasActiveFilters
-} from '../controls/sidebar-filter-actions'
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { clearSidebarFiltersKeepingActiveRow } from '../controls/sleeping-workspaces-visibility'
 
 export function useSidebarListFilters() {
   const tabWindow = isTabWindow()
-  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const projectScoped = isSecondaryAppWindow()
   const ignorePoppedOut = !canHidePoppedOut()
   const filterState = useAppStoreFields(SIDEBAR_FILTER_KEYS, selectSidebarFilterState)
 

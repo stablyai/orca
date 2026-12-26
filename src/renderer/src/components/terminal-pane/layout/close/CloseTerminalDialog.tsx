@@ -12,9 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
-
-export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
 const NO_PENDING_TABS: readonly React.ReactElement[] = []
 
@@ -40,6 +39,7 @@ export default function CloseTerminalDialog({
   workspaceName,
   agentName,
   pendingTabs = NO_PENDING_TABS,
+  targetInFront = true,
   onCancel,
   onConfirm
 }: {
@@ -49,6 +49,8 @@ export default function CloseTerminalDialog({
   workspaceName?: string
   agentName?: string
   pendingTabs?: readonly React.ReactElement[]
+  /** The closing tab is the one the user is looking at, so the title alone identifies it. */
+  targetInFront?: boolean
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
@@ -63,10 +65,11 @@ export default function CloseTerminalDialog({
     rearmReturnFocus()
     onCancel()
   }
-  // Single agent prompts are title-only; only queued tabs or a command's workspace need the list.
+  // The front agent's prompt is title-only; other single targets must be named.
   const showList =
     pendingTabs.length > 1 ||
-    (pendingTabs.length > 0 && copyKind === 'command' && Boolean(workspaceName))
+    (pendingTabs.length > 0 &&
+      (!targetInFront || (copyKind === 'command' && Boolean(workspaceName))))
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)

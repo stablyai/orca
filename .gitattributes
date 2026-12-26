@@ -19,9 +19,12 @@
 /config/patches/*.patch -text
 # CRLF patches fail pnpm parsing on Windows.
 /mobile/patches/*.patch -text
-# Review xterm-src/ instead of generated bundle hunks.
-/config/patches/@xterm__xterm@*.patch -diff
-/config/patches/xterm-src/*.patch text eol=lf
+# git apply needs LF, and the bundles must build to the same bytes on every OS.
+/src/packages/xterm/** text=auto eol=lf
+/src/packages/xterm/src/** linguist-vendored
+/src/packages/xterm/addons/** linguist-vendored
+/src/packages/xterm/typings/** linguist-vendored
+/src/packages/xterm/css/** linguist-vendored
 # pnpm parses these unified diffs during Windows installs; keep checkout bytes stable.
 /mobile/patches/*.patch -text
 # Collapse generated wrappers but keep diffs available; tests compare LF bytes.
@@ -37,6 +40,8 @@
 /src/shared/plugins/languages/protected-copy-keys.json linguist-generated=true text eol=lf
 # verify:rpc-params-catalog compares LF bytes.
 /src/shared/rpc-contract/rpc-params-catalog.generated.ts linguist-generated=true text eol=lf
+# Not linguist-generated: a change to who may call a method must show in review.
+/src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts text eol=lf
 # RPC recording goldens must match rpc:record's LF output.
 /mobile/rpc-foundation/goldens/*.json text eol=lf
 # Mobile build IDs hash source bytes; checkout line endings must match across hosts.

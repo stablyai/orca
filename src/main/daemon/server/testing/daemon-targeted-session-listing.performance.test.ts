@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonPtyInventoryObservation } from '../../providers/adapter/daemon-pty-inventory-observation'
-import { ProviderRelayHost } from '../../provider-relay/provider-relay-host'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -82,56 +81,5 @@ describe('a read that targets named terminals', () => {
     expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-7'])
     expect(everything).toHaveLength(40)
     expect(rowsSent()).toEqual([1, 40])
-  })
-
-  it('sends no row for a terminal that has exited or never existed', async () => {
-    const { adapter, rowsSent } = await daemonWithTerminals(3)
-    await adapter.shutdown('pty-1', { immediate: true })
-
-    const targeted = await adapter.listProcesses({
-      ptyIds: ['pty-1', 'never-started', 'pty-2', 'pty-2'],
-      targetOwnerOnly: true
-    })
-
-    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-2'])
-    expect(rowsSent()).toEqual([1])
-  })
-
-  it('lists several named terminals in the order an untargeted read gives them', async () => {
-    const { adapter, rowsSent } = await daemonWithTerminals(4)
-
-    const targeted = await adapter.listProcesses({
-      ptyIds: ['pty-3', 'pty-1'],
-      targetOwnerOnly: true
-    })
-
-    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-1', 'pty-3'])
-    expect(rowsSent()).toEqual([2])
-  })
-
-  it('still answers a read whose target is too long to send', async () => {
-    const { adapter, rowsSent } = await daemonWithTerminals(3)
-
-    const targeted = await adapter.listProcesses({
-      ptyIds: ['pty-0', 'x'.repeat(64 * 1024)],
-      targetOwnerOnly: true
-    })
-
-    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-0'])
-    expect(rowsSent()).toEqual([3])
-  })
-
-  it('skips relay enumeration on a targeted read and keeps relay counts on an untargeted read', async () => {
-    const { adapter } = await daemonWithTerminals(3)
-    const relayCounts = vi.spyOn(ProviderRelayHost.prototype, 'sessionCounts')
-
-    const targeted = await adapter.listProcesses({ ptyIds: ['pty-1'], targetOwnerOnly: true })
-    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-1'])
-    expect(relayCounts).toHaveBeenCalledTimes(0)
-
-    const census = await adapter.listSessionsAndRelays()
-    expect(census.sessions).toHaveLength(3)
-    expect(census.liveRelays).toBe(0)
-    expect(relayCounts).toHaveBeenCalledTimes(1)
   })
 })

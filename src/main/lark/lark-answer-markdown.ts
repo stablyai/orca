@@ -1,7 +1,8 @@
 // Rewrites the Markdown Lark refuses a whole card over: images it does not host and a sixth table.
 import type { Nodes } from 'mdast'
 import { loadMarkdownParser } from '../../shared/markdown/blank-markdown'
-import { LARK_CARD_MAX_BYTES } from './lark-progress-cards'
+import type { LarkMentionText } from './lark-mentions'
+import { escapeCardMarkdown, LARK_CARD_MAX_BYTES } from './lark-progress-cards'
 
 const LARK_CARD_MAX_TABLES = 5
 
@@ -58,4 +59,40 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
     return markdown
   }
   return parts.join('') + markdown.slice(cursor)
+}
+
+async function quoteInlineCode(text: string, escape = (code: string) => code): Promise<string> {
+  const parts: string[] = []
+  let cursor = 0
+  const visit = (node: Nodes, inTable: boolean): void => {
+    if (node.type === 'inlineCode') {
+      // A mark stands for every backtick, so what was apart can't join into a tag, heading or list.
+      const code = escape(node.value.replaceAll('`', "'").replace(/[\r\n]+/g, ' '))
+      const shown = inTable ? code.replaceAll('|', '\\|') : code
+      parts.push(text.slice(cursor, node.position?.start.offset), `\u201c${shown}\u201d`)
+      cursor = node.position?.end.offset ?? cursor
+    } else if ('children' in node) {
+      node.children.forEach((child) => visit(child, inTable || node.type === 'table'))
+    }
+  }
+  visit((await loadMarkdownParser()).parse(text), false)
+  return parts.join('') + text.slice(cursor)
+}
+
+const mentionTags = (text: string): string => String(text.match(/<at\b[^<>]*/gi))
+
+/** `answer` with inline code in quotation marks; null when it has none, or would mention others. */
+export async function withoutInlineCode(answer: LarkMentionText): Promise<LarkMentionText | null> {
+  try {
+    const markdown = await quoteInlineCode(answer.markdown, escapeCardMarkdown)
+    const message = await quoteInlineCode(answer.message)
+    const file = await quoteInlineCode(answer.file, escapeCardMarkdown)
+    const sameMentions =
+      mentionTags(`${markdown}>${message}`) === mentionTags(`${answer.markdown}>${answer.message}`)
+    return markdown !== answer.markdown && sameMentions
+      ? { ...answer, markdown, message, file }
+      : null
+  } catch {
+    return null
+  }
 }

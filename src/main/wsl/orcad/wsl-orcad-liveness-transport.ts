@@ -1,7 +1,7 @@
 /**
  * Liveness reads (identity, watch probe) are background work on a distro last seen running. Each
  * re-proves it runs past any stop heard since the supervisor's running read, then makes its one
- * wsl.exe under a stop fence, so a terminate heard meanwhile cannot have it boot the distro (E9).
+ * wsl.exe under a stop fence, so a terminate heard meanwhile cannot have it boot the distro.
  */
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {

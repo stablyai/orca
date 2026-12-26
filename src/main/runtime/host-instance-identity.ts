@@ -15,6 +15,8 @@ import {
 } from './rpc/server/pairing/mobile-pairing-files'
 import { HOST_INSTALLATION_FILENAME } from './hosts/platform-probe/host-descriptor'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '../../shared/errors/errno-code'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const HOST_INSTANCE_FILENAME = 'orca-host-instance.json'
 export const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'
@@ -57,7 +59,7 @@ export type HostIdentityWrite = (path: string, value: unknown) => boolean
 export class HostIdentityRotationNotStartedError extends Error {
   constructor(cause: unknown) {
     super(
-      `Could not write the new pairing identity; the current one is unchanged: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Could not write the new pairing identity; the current one is unchanged: ${errorMessage(cause)}`,
       { cause }
     )
     this.name = 'HostIdentityRotationNotStartedError'
@@ -69,10 +71,6 @@ export function hostInstanceIdFromEnv(env: NodeJS.ProcessEnv = process.env): str
   return raw ? createHash('sha256').update(`orca-host-instance\0${raw}`).digest('hex') : null
 }
 
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** `malformed` means a file exists but its contents could not be trusted. */
 function readMarkerFile(markerPath: string): {
   marker: HostInstanceMarker | null
@@ -82,7 +80,7 @@ function readMarkerFile(markerPath: string): {
   try {
     raw = readFileSync(markerPath, 'utf8')
   } catch (error) {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return { marker: null, malformed: false }
     }
     throw error
@@ -189,7 +187,7 @@ function publishStagedIdentity(
     try {
       renameSync(staged, live)
     } catch (error) {
-      if (!isMissing(error)) {
+      if (!isFileMissing(error)) {
         throw error
       }
     }

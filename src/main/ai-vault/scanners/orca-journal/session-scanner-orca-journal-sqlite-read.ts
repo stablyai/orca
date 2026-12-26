@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -36,6 +36,7 @@ export type OrcaJournalReadArgs = {
   platform: NodeJS.Platform
   fullFirstUserPrompt?: boolean
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   onSnapshot?: (durationMs: number) => void
 }
 
@@ -66,7 +67,7 @@ function decodedTextParts(message: DecodedSessionMessage): string[] {
 
 function readOrcaJournalHeader(
   db: SyncDatabase,
-  args: Pick<OrcaJournalReadArgs, 'orcaSessionId' | 'folderWorkspacePathsById' | 'onSnapshot'>
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalHeader | null {
   if (
     !tableExists(db, 'agent_session_records') ||
@@ -124,7 +125,8 @@ function readOrcaJournalHeader(
       extractString(parsedRecord.launchDirectory),
       location ? extractString(location.workspaceId) : null,
       location ? extractString(location.workspaceKind) : null,
-      args.folderWorkspacePathsById
+      args.folderWorkspacePathsById,
+      args.taskFolderRootsByWorkspaceId
     ),
     model: options ? extractString(options.model) : null,
     conversationName: extractString(parsedRecord.conversationName),
@@ -145,7 +147,7 @@ export type OrcaJournalVisibleMessages = {
 /** Visible messages after the latest /clear; null when the chat has none. */
 export function readOrcaJournalVisibleMessages(
   db: SyncDatabase,
-  args: Pick<OrcaJournalReadArgs, 'orcaSessionId' | 'folderWorkspacePathsById' | 'onSnapshot'>
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalVisibleMessages | null {
   const header = readOrcaJournalHeader(db, args)
   if (!header) {

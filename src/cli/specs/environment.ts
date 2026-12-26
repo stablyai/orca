@@ -17,6 +17,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['host', 'list'],
     summary: 'List every machine this Orca host can target, and how to name each one',
+    rootHelp: { section: 'Hosts', summary: 'List targetable machines and how to name each one' },
     usage: 'orca host list [--include-wsl] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'include-wsl'],
     booleanFlags: ['include-wsl'],
@@ -38,6 +39,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['host', 'rm'],
     destructive: true,
     summary: 'Remove one saved SSH target from this Orca host',
+    rootHelp: { section: 'Hosts', summary: 'Remove a saved SSH target' },
     usage: 'orca host rm --host ssh:<target-id> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host'],
     notes: [
@@ -53,6 +55,10 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'add'],
     summary: 'Save a remote Orca runtime environment from a pairing code',
+    rootHelp: {
+      section: 'Environments',
+      summary: 'Save a remote Orca runtime from a pairing code'
+    },
     usage: 'orca environment add --name <name> --pairing-code <code> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'pairing-code', 'name'],
     notes: [
@@ -63,6 +69,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'list'],
     summary: 'List saved Orca runtime environments',
+    rootHelp: { section: 'Environments', summary: 'List saved remote Orca runtimes' },
     usage: 'orca environment list [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
@@ -72,6 +79,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'show'],
     summary: 'Show one saved Orca runtime environment',
+    rootHelp: { section: 'Environments', summary: 'Show one saved remote Orca runtime' },
     usage: 'orca environment show --environment <selector> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   },
@@ -79,6 +87,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['environment', 'rm'],
     destructive: true,
     summary: 'Remove one saved Orca runtime environment',
+    rootHelp: { section: 'Environments', summary: 'Remove a saved remote Orca runtime' },
     usage: 'orca environment rm --environment <selector> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment']
   }

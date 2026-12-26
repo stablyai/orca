@@ -136,6 +136,7 @@ export async function runCreatePrIntentReviewStep({
               )
   })
   const remoteResult = await runRemoteAction(remoteStep, {
+    memberProof: snapshot.memberProof,
     target: operationTarget,
     baseRef: token.baseRef
   })

@@ -1,10 +1,10 @@
 import { View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
-import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import {
   botGroupPeerLine,
   type BotGroupPeerLine
-} from '../../../src/shared/bots/bot-group-peer-line'
+} from '../../../src/shared/bots/groups/bot-group-peer-line'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {

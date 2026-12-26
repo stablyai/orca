@@ -120,7 +120,8 @@ export function WorktreeCardTitlePills({
   resolveTargets
 }: {
   exceptions: readonly SlotException[]
-  resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
+  /** Null: the pills only say it. */
+  resolveTargets: ((kind: SlotException['kind']) => SlotTarget[]) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const pills = exceptions.filter(
@@ -129,6 +130,15 @@ export function WorktreeCardTitlePills({
   )
   if (pills.length === 0) {
     return null
+  }
+  if (!resolveTargets) {
+    return (
+      <>
+        {pills.map((pill) => (
+          <WorktreeCardStatusPill key={pill.kind} signal={pill} />
+        ))}
+      </>
+    )
   }
   return (
     <>

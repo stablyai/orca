@@ -2,6 +2,7 @@ import {
   deferUntilWslDistroRunning,
   isWslDistroRunningForBackgroundWork
 } from '../../wsl/discovery/wsl-background-distro-gate'
+import { wslStopWindowKey } from '../../wsl/discovery/wsl-distro-stop-window'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
@@ -41,7 +42,7 @@ const MAX_TRANSACTION_JOURNAL_BYTES = 4 * 1024 * 1024
 export type SkillTransactionStartupRecoveryReport = {
   scanned: number
   recovered: number
-  /** Journals kept for a stopped WSL distro (E9); recovery runs again once it runs. */
+  /** Journals kept for a stopped WSL distro; recovery runs again once it runs. */
   deferred: number
   orphanedExtractionsRecovered: number
   orphanedLocksReclaimed: number
@@ -179,19 +180,21 @@ async function recoverPendingSkillTransactionsUnobserved(
       const deleteJournal = pendingTransaction.delete
         ? await readSkillDeleteRecoveryJournal(stateDirectory, pendingTransaction.canonicalPath)
         : null
-      const distros = new Set(
+      const distros = new Map(
         [
           installJournal?.receipt.wslDistro,
           removalJournal?.receipt.wslDistro,
           placementJournal?.wslDistro,
           deleteJournal?.wslDistro
-        ].filter((distro): distro is string => Boolean(distro))
+        ]
+          .filter((distro): distro is string => Boolean(distro))
+          .map((distro): [string, string] => [wslStopWindowKey(distro), distro])
       )
       if (distros.size > 1 || (distros.size && process.platform !== 'win32')) {
         throw new Error('skill-transaction-wsl-recovery-unavailable')
       }
-      const distro = [...distros][0]
-      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
+      const [distro] = distros.values()
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
       if (distro && !(await isWslDistroRunningForBackgroundWork(distro))) {
         deferred.add(distro, 'canonicalPaths', pendingTransaction.canonicalPath)
         report.deferred += 1
@@ -224,16 +227,17 @@ async function recoverPendingSkillTransactionsUnobserved(
         )
         report.recovered += 1
       }
-      if (placementJournal) {
-        await recoverSkillPlacementTransaction(
+      // Placement needs the delete's outcome: a restored skill to place, or nothing left to do.
+      if (deleteJournal) {
+        await recoverSkillDeleteTransaction(
           stateDirectory,
           pendingTransaction.canonicalPath,
           filesystem
         )
         report.recovered += 1
       }
-      if (deleteJournal) {
-        await recoverSkillDeleteTransaction(
+      if (placementJournal) {
+        await recoverSkillPlacementTransaction(
           stateDirectory,
           pendingTransaction.canonicalPath,
           filesystem

@@ -1,0 +1,37 @@
+# `hint` rules gate added lines only (scanAddedLineRules), so open pull requests cannot break main.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-inline-error-message-added
+language: typescript
+severity: hint
+message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
+files:
+  - src/main/**
+  - src/renderer/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+  - '**/test-support/**'
+  # Injected into pages as source text, so it cannot call an import.
+  - src/main/browser/extensions/api-runtime/browser-extension-content-scripts.ts
+rule:
+  pattern: '$X instanceof Error ? $X.message : String($X)'
+constraints:
+  X: { kind: identifier }
+---
+id: no-inline-error-message-added-tsx
+language: tsx
+severity: hint
+message: Call errorMessage(x) from src/shared/errors/error-message instead of spelling out the conditional.
+files:
+  - src/main/**
+  - src/renderer/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+  - '**/test-support/**'
+  # Injected into pages as source text, so it cannot call an import.
+  - src/main/browser/extensions/api-runtime/browser-extension-content-scripts.ts
+rule:
+  pattern: '$X instanceof Error ? $X.message : String($X)'
+constraints:
+  X: { kind: identifier }

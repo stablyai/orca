@@ -33,6 +33,11 @@ export function expiresAgentModelListing(agent: string): boolean {
   )
 }
 
+/** Its CLI listing says which models the asking workspace's own config leaves out (OMP's enabledModels). */
+export function scopesListedModelsByWorkspace(agent: string): boolean {
+  return agent === 'omp'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||

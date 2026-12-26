@@ -1,16 +1,11 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 // A blank tab made from + opens with its address field focused, once; revisiting it later doesn't.
 // Marked when the create reply lands, which can be after the tab's pane has already mounted.
 const MAX_AWAITING_FOCUS = 16
 const awaitingFocus = new Set<string>()
-const listeners = new Set<() => void>()
-
-function changed(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
+const listeners = createListenerSet()
 
 export function markNewBrowserTabForAddressFocus(browserPageId: string): void {
   awaitingFocus.delete(browserPageId)
@@ -22,7 +17,7 @@ export function markNewBrowserTabForAddressFocus(browserPageId: string): void {
     }
     awaitingFocus.delete(oldest)
   }
-  changed()
+  listeners.notify()
 }
 
 /** Whether this tab's address field still owes its first focus; `done` settles it. */
@@ -31,17 +26,14 @@ export function useNewBrowserTabAddressFocus(browserPageId: string | null | unde
   done: () => void
 } {
   const pending = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    listeners.subscribe,
     () => browserPageId != null && awaitingFocus.has(browserPageId)
   )
   return {
     pending,
     done: () => {
       if (browserPageId != null && awaitingFocus.delete(browserPageId)) {
-        changed()
+        listeners.notify()
       }
     }
   }

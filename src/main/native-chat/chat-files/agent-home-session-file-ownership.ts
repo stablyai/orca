@@ -87,10 +87,11 @@ export async function isRemovableOrcaSessionFile(
     return false
   }
   // Any bot session file (closed stub or crash leftover) keeps its 7-day refusal window.
-  if (record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {
-    if (nowMs - file.mtimeMs < CLOSED_BOT_MARK_MS || Object.keys(record).length === 1) {
-      return nowMs - file.mtimeMs >= CLOSED_BOT_MARK_MS
-    }
+  if (
+    record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1' &&
+    (nowMs - file.mtimeMs < CLOSED_BOT_MARK_MS || Object.keys(record).length === 1)
+  ) {
+    return nowMs - file.mtimeMs >= CLOSED_BOT_MARK_MS
   }
   const fileUserData = record.ORCA_USER_DATA_PATH
   const rawToken = record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]

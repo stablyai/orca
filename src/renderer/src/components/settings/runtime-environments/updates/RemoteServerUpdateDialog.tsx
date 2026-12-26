@@ -178,6 +178,11 @@ export function getRemoteServerBatchState(entries: readonly RemoteServerUpdateEn
   }
 }
 
+function isUpdateWorkRunning(): boolean {
+  const { remoteServerUpdatesChecking, remoteServerUpdatesRunning } = useAppStore.getState()
+  return remoteServerUpdatesChecking || remoteServerUpdatesRunning
+}
+
 function lockHeightToContent(content: HTMLElement): void {
   content.style.height = ''
   content.style.height = `${content.offsetHeight}px`
@@ -227,20 +232,19 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const [failedIn, setFailedIn] = useState<number | null>(null)
   // The store clears `checking` before this dialog receives the check its refresh returned, so the
   // dialog tracks its own refresh until it settles; otherwise that gap starts another check.
-  const [refreshingIn, setRefreshingIn] = useState<number | null>(null)
+  // A ref, so StrictMode's second run of the opening effect sees it too.
+  const refreshingIn = useRef<number | null>(null)
   const refreshFailed = failedIn === openingId
   const currentCheck =
     owned?.openingId === openingId && owned.check.revision === revision ? owned.check : null
   const runRefresh = useCallback((): void => {
-    const store = useAppStore.getState()
-    // Skip when the store would skip: a refresh that returns no check keeps the marker set, so
-    // this opening would not re-check once the running check or update ends.
-    if (store.remoteServerUpdatesChecking || store.remoteServerUpdatesRunning) {
+    // Skip when the store would skip, so this opening re-checks once the running work ends.
+    const startedIn = useAppStore.getState().remoteServerUpdateDialogOpeningId
+    if (isUpdateWorkRunning() || refreshingIn.current === startedIn) {
       return
     }
-    const startedIn = store.remoteServerUpdateDialogOpeningId
+    refreshingIn.current = startedIn
     setFailedIn(null)
-    setRefreshingIn(startedIn)
     // A check that settles after a close or reopen belongs to an earlier opening and must not
     // replace or fail the current one's.
     const stillCurrent = (): boolean =>
@@ -249,28 +253,23 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
       openingCheckOptions?.openingId === startedIn ? openingCheckOptions.options : undefined
     void refresh(options).then(
       (check) => {
-        // Clearing the marker without a check would re-arm the effect and refresh in a loop.
-        if (check && stillCurrent()) {
-          setRefreshingIn(null)
-          setOwned({ check, openingId: startedIn })
+        // A check queued ahead while the run code loaded makes the store skip this one: re-check once
+        // it ends. Clearing the marker while idle would refresh in a loop.
+        if (stillCurrent() && (check || isUpdateWorkRunning())) {
+          refreshingIn.current = null
+          setOwned(check ? { check, openingId: startedIn } : null)
         }
       },
       () => {
         if (stillCurrent()) {
-          setRefreshingIn(null)
+          refreshingIn.current = null
           setFailedIn(startedIn)
         }
       }
     )
   }, [refresh])
   // Each opening gets its own check, so the opening id is a dependency too.
-  const needsCheck =
-    open &&
-    currentCheck === null &&
-    !refreshFailed &&
-    refreshingIn !== openingId &&
-    !checking &&
-    !running
+  const needsCheck = open && currentCheck === null && !refreshFailed && !checking && !running
   useEffect(() => {
     if (needsCheck) {
       runRefresh()

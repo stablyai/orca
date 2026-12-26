@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
-import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { isWslMoveChatTabChangeRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
@@ -23,7 +23,6 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
-  resolveVisibleActiveGroupId,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -38,15 +37,15 @@ import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-part
 export function filterRestorableStartupChatTabChanges(
   store: Pick<
     RuntimeStore,
-    'getLoadValidRepoIds' | 'getRepos' | 'getRepo' | 'getFolderWorkspace' | 'getWorkspaceSession'
+    'parts' | 'getRepos' | 'getRepo' | 'getFolderWorkspace' | 'getWorkspaceSession'
   > | null,
   changes: ReadonlyMap<string, readonly ChatTabChange[]>
 ): { worktreeId: string; changes: readonly ChatTabChange[] }[] {
   if (changes.size === 0) {
     return []
   }
-  const localUnified = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs
-  const loadValidRepoIds = store?.getLoadValidRepoIds?.()
+  const localUnified = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs
+  const loadValidRepoIds = store?.parts.layoutCommands?.getLoadValidRepoIds?.()
   const registeredRepoIds =
     loadValidRepoIds ?? (store?.getRepos ? new Set(store.getRepos().map((repo) => repo.id)) : null)
   const canRestoreOpen = (worktreeId: string): boolean => {
@@ -104,7 +103,7 @@ export function buildPartitionChatTabBatches(
   for (const queued of changes) {
     const { worktreeId, change, eligible } = queued
     const kind = 'open' in change ? 'openAgentSessionTab' : 'closeTabs'
-    if (isWslMoveWorkspaceSessionFrozen(worktreeId)) {
+    if (isWslMoveChatTabChangeRefused(worktreeId, 'close' in change)) {
       console.warn(`[agent-session-tabs] ${kind} refused:`, 'wsl_move_in_progress')
       continue
     }
@@ -138,13 +137,13 @@ export function buildPartitionChatTabBatches(
         if (eligible && !eligible()) {
           return null
         }
-        const effectiveActiveGroupId = resolveVisibleActiveGroupId(
+        return chatTabLayoutCommand(
+          workspace,
           activeGroupId,
           worktreeId,
           change,
           routing.ownerPlacementVisibilityFor
         )
-        return chatTabLayoutCommand(workspace, effectiveActiveGroupId, worktreeId, change)
       },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
@@ -170,11 +169,11 @@ export function buildPartitionChatTabBatches(
   return [...byHost].map(([hostId, steps]) => ({ hostId, steps }))
 }
 
-/** Commit queued chat-tab changes across partitions via `store.applyChatTabBatch`; returns false when unavailable. */
+/** Commit queued chat-tab changes across partitions in one saved batch; returns false when unavailable. */
 export async function applyQueuedChatTabBatch(
   changes: readonly QueuedChatTabChange[],
   host: {
-    store: Pick<RuntimeStore, 'applyChatTabBatch'> | null
+    store: Pick<RuntimeStore, 'parts'> | null
     hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]
     tryHostIdForWorktree: (worktreeId: string) => WorkspaceSessionPartitionId | null
     ownerPlacementVisibilityFor?: (
@@ -185,19 +184,20 @@ export async function applyQueuedChatTabBatch(
     ) => Promise<T & { frameSeq: number }>
   }
 ): Promise<boolean> {
-  const applyBatch = host.store?.applyChatTabBatch
-  if (typeof applyBatch !== 'function') {
+  const layouts = host.store?.parts.layoutCommands
+  if (typeof layouts?.applyChatTabBatch !== 'function') {
     return false
   }
   const batches = buildPartitionChatTabBatches(changes, host)
   if (batches.length > 0) {
-    const outcome = await host.answerLayoutWrite(() => applyBatch.call(host.store, batches))
+    const { applyChatTabBatch } = layouts
+    const outcome = await host.answerLayoutWrite(() => applyChatTabBatch.call(layouts, batches))
     outcome.refused.forEach((r) => console.warn(`[agent-session-tabs] ${r.type} refused:`, r.code))
   }
   return true
 }
 
-/** Queue main-owned chat-tab entries together, or apply them directly on windowless hosts with the switch off. */
+/** Queue every entry's chat-tab changes together. */
 export function applyWindowlessChatTabEntries(
   entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
   eligible: ((change: ChatTabChange) => boolean) | undefined,
@@ -226,9 +226,7 @@ export function applyWindowlessChatTabEntries(
 
 /** Build the runtime's serialized chat-tab layout queue with batched partition commits. */
 export function createRuntimeChatTabLayoutQueue(host: {
-  store: () =>
-    | (Pick<RuntimeStore, 'applyChatTabBatch' | 'getHeldLayouts'> & SavedPartitionCacheOwner)
-    | null
+  store: () => (Pick<RuntimeStore, 'parts' | 'getHeldLayouts'> & SavedPartitionCacheOwner) | null
   sessionOf: (worktreeId: string) => WorkspaceSessionState | null
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]

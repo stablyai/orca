@@ -5,10 +5,7 @@ import {
   type VirtualizedScrollAnchor
 } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { MarkdownPreviewBlock } from '../document-worker/markdown-preview-document-types'
 import {
   findMarkdownReadingPosition,

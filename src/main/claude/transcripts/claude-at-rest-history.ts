@@ -46,7 +46,7 @@ export type ClaudeAtRestHistoryReconciler = {
   readonly cacheSize: number
 }
 
-const isSafeClaudeSessionId = (id: string): boolean =>
+export const isSafeClaudeSessionId = (id: string): boolean =>
   id.length > 0 && id !== '.' && id !== '..' && !/[/\\\0]/.test(id)
 
 /** At-rest catch-up stages only complete turns; an in-progress external turn stays dirty to retry. */
@@ -255,7 +255,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           claudeConfigDir: admittedHome,
           transcriptPath: proof.transcriptPath,
           ...(cwd ? { cwd } : {}),
-          sink: createAtRestHistorySink(journal, record.currentFence, async () => {
+          sink: createAtRestHistorySink(input, async () => {
             sourceChangedBeforeCommit = !(await current())
             return !sourceChangedBeforeCommit
           }),

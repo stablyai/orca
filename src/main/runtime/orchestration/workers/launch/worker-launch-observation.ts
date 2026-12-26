@@ -115,7 +115,7 @@ export function recordWorkerLaunchObservation(
   observation: unknown
 ): void {
   try {
-    db.retainWorkerLaunchObservation(dispatchId, observation)
+    db.workerDispatches.retainWorkerLaunchObservation(dispatchId, observation)
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
   }

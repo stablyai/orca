@@ -15,7 +15,7 @@ import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { CodexUsagePersistedState } from './types'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
-import { dailyRowsFrom } from '../usage/reporting/range-query/usage-scope-filters'
+import { dailyRowsOn } from '../usage/reporting/range-query/usage-scope-filters'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import { CODEX_USAGE_SCHEMA_VERSION, codexUsageProvider } from './codex-usage-provider'
 import { resolveCodexAutomationRunUsage } from './codex-automation-run-attribution'
@@ -118,7 +118,7 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
       return null
     }
     const day = formatLocalDay(new Date())
-    const rows = dailyRowsFrom(this.state.dailyAggregates, day)
+    const rows = dailyRowsOn(this.state.dailyAggregates, day)
     const tokens = rows.reduce((sum, row) => sum + row.totalTokens, 0)
     return { day, tokens, ...priceCodexDailyRows(rows) }
   }

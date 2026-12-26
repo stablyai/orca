@@ -5,7 +5,7 @@ import {
   BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL,
   BROWSER_PASSKEY_REQUEST_LIST_CHANNEL,
   type BrowserPasskeyRequestChangedEvent
-} from '../../../shared/browser/prompts/browser-passkey-request'
+} from '#shared/browser/prompts/browser-passkey-request'
 import type { PreloadApi } from '../../api-types'
 
 export const browserPasskeyRequestsApi = {

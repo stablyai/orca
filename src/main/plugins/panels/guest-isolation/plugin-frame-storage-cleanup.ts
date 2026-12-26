@@ -2,34 +2,27 @@ import { access, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { pluginFrameKey } from '../../../../shared/plugins/frames/plugin-frame-guest'
-
-let refusingProxyPort: Promise<number> | null = null
+import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 /** A loopback listener that drops every connection: the proxy for traffic webRequest cannot see. */
-export function startPluginFrameRefusingProxy(): Promise<number> {
-  refusingProxyPort ??= new Promise<number>((resolve, reject) => {
-    const server: Server = createServer((socket: Socket) => socket.destroy())
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        reject(new Error('refusing proxy has no port'))
-        return
-      }
-      // Never keep the app alive for a listener that only ever says no.
-      server.unref()
-      resolve(address.port)
+export const startPluginFrameRefusingProxy = memoizeSuccessfulLoad(
+  (): Promise<number> =>
+    new Promise<number>((resolve, reject) => {
+      const server: Server = createServer((socket: Socket) => socket.destroy())
+      server.once('error', reject)
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address()
+        if (!address || typeof address === 'string') {
+          reject(new Error('refusing proxy has no port'))
+          return
+        }
+        // Never keep the app alive for a listener that only ever says no.
+        server.unref()
+        resolve(address.port)
+      })
     })
-  }).catch((error: unknown) => {
-    refusingProxyPort = null
-    throw error
-  })
-  return refusingProxyPort
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
+)
 
 function partitionsDir(userDataPath: string): string {
   return join(userDataPath, 'Partitions')
@@ -48,7 +41,7 @@ export async function hasPersistedFramePartition(
     await access(join(partitionsDir(userDataPath), `orca-plugin-${frameKey}`))
     return true
   } catch (error) {
-    if (isEnoentError(error)) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -84,7 +77,7 @@ export async function hasPendingFrameClearMarker(
     await access(pendingClearMarkerPath(userDataPath, frameKey))
     return true
   } catch (error) {
-    if (isEnoentError(error)) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -98,7 +91,7 @@ export async function clearPendingFrameClearMarker(
   try {
     await unlink(pendingClearMarkerPath(userDataPath, frameKey))
   } catch (error) {
-    if (!isEnoentError(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }

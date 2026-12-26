@@ -1,4 +1,4 @@
-/* Scoped under .mobile-page-root; mobile/orca-mobile-sidebar-mock-v3.html is the 1:1 design spec. */
+/* Scoped under .mobile-page-root; ports the mobile sidebar mock 1:1. */
 
 .mobile-page-root .mp-page-toolbar {
   position: absolute;

@@ -18,6 +18,7 @@ type TerminalQuickCommandAdvancedSectionProps = {
   selectedRepo: Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'> | null
   selectedRepoId: string
   selectedRepoMissing: boolean
+  selectedFolderName: string | undefined
   lastRepoScopeIdRef: MutableRefObject<string | null>
   setAdvancedOpen: Dispatch<SetStateAction<boolean>>
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
@@ -56,6 +57,7 @@ export function TerminalQuickCommandAdvancedSection({
   selectedRepo,
   selectedRepoId,
   selectedRepoMissing,
+  selectedFolderName,
   lastRepoScopeIdRef,
   setAdvancedOpen,
   setDraft
@@ -116,6 +118,7 @@ export function TerminalQuickCommandAdvancedSection({
               selectedScope={selectedScope}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeId={lastRepoScopeIdRef.current}
               rememberRepoScopeId={(repoId) => {
                 lastRepoScopeIdRef.current = repoId
