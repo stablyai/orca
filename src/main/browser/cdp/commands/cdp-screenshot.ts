@@ -14,6 +14,7 @@ import {
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
 import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
+import { isRecord } from '#shared/validation/record'
 
 export { withTimeout }
 
@@ -93,10 +94,6 @@ function encodeNativeImageScreenshot(
   const quality = normalizeQuality(params?.quality)
   const buffer = format === 'jpeg' ? clippedImage.toJPEG(quality ?? 90) : clippedImage.toPNG()
   return { data: buffer.toString('base64') }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function normalizeQuality(value: unknown): number | undefined {

@@ -8,13 +8,13 @@ import {
   BotItemsListReadSchema,
   type BotItemShowRead,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import type {
   BotItem,
   BotItemCommentSkill,
   BotItemStatus
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusFields } from '../../../../src/shared/bots/bot-item-status-fields'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusFields } from '../../../../src/shared/bots/items/bot-item-status-fields'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'

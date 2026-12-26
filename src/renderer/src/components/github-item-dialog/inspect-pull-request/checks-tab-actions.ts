@@ -89,7 +89,7 @@ export async function refreshGitHubChecksTab(
       ctx.onOwnerUpdated?.(observation.owner)
     }
     const nextChecks = await (ctx.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
           'github.prChecks',
           {
@@ -165,7 +165,7 @@ export async function rerunGitHubChecksTab(
   ctx.setRerunningOwner(rerunContextOwner)
   try {
     const result = ctx.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+      ? await callRuntimeRpc(
           { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
           'github.rerunPRChecks',
           {

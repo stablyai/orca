@@ -93,3 +93,13 @@ export function agentSessionInteractionCommand(
   const parsed = parseAgentSessionInteractionCommand(agent, draft)
   return parsed !== null && parsed.prompt === '' ? parsed.mode : null
 }
+
+/** A staged cross-agent switch keeps the running session's interaction mode off the composer until handoff. */
+export function structuredAgentSessionComposerSnapshot(
+  snapshot: SessionOptionDescriptor[],
+  switchingAgent: boolean
+): SessionOptionDescriptor[] {
+  return switchingAgent && snapshot.some((entry) => entry.id === 'interactionMode')
+    ? snapshot.filter((entry) => entry.id !== 'interactionMode')
+    : snapshot
+}

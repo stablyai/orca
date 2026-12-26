@@ -6,7 +6,7 @@ import {
   onSparseCheckoutStateChanged
 } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 
 let activeStore: Store | undefined
 

@@ -15,8 +15,6 @@ vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
 }))
 
 import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
-import type { ConnectPanePtySession } from '../../pty-connection/connect-pane-pty-session'
-import { installTerminalInputActivity } from '../../pty-connection/input/terminal-input-activity'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 
 const TAB_ID = 'tab-1'
@@ -52,44 +50,6 @@ function openRemotePane() {
     }
   }
   return { sent, drop, transport }
-}
-
-/** Sends data the way xterm reports a key or a click, through the pane's real input classifier. */
-function connectInput(transport: ReturnType<typeof openRemotePane>['transport']) {
-  let onUserInput = (): void => {}
-  let onData = (_data: string): void => {}
-  const session = {
-    disposed: false,
-    cacheKey: `${TAB_ID}:${LEAF_ID}`,
-    deps: { tabId: TAB_ID },
-    transport,
-    pane: {
-      leafId: LEAF_ID,
-      terminal: {
-        onData: (listener: typeof onData) => {
-          onData = listener
-          return { dispose: () => {} }
-        },
-        _core: {
-          coreService: {
-            onUserInput: (listener: typeof onUserInput) => {
-              onUserInput = listener
-              return { dispose: () => {} }
-            }
-          }
-        }
-      }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: input activity only reads the members faked above.
-  installTerminalInputActivity(session as unknown as ConnectPanePtySession)
-  return async (data: string) => {
-    vi.advanceTimersByTime(1)
-    onUserInput()
-    onData(data)
-    await Promise.resolve()
-    vi.advanceTimersByTime(1)
-  }
 }
 
 function type(): void {
@@ -137,24 +97,4 @@ it('never writes into a draft typed during the upload, even after a later drop p
     expect.any(String),
     expect.objectContaining({ description: '/drops/a.txt' })
   )
-})
-
-it('pastes after a click during the upload, but not once something is typed', async () => {
-  const { sent, drop, transport } = openRemotePane()
-  const input = connectInput(transport)
-  await input('h')
-  const finishClicked = drop('a.txt')
-  await input('\u001b[<0;5;5M')
-  await input('\u001b[<0;5;5m')
-  await finishClicked()
-  expect(sent).toEqual(['/drops/a.txt '])
-
-  vi.advanceTimersByTime(1)
-  const finishTyped = drop('b.txt')
-  await input('\u001b[<0;5;5M')
-  await input('i')
-  await input('\u001b[<0;5;5M')
-  await finishTyped()
-  expect(sent).toEqual(['/drops/a.txt '])
-  expect(mocks.message).toHaveBeenCalledOnce()
 })

@@ -25,8 +25,9 @@ import {
 import { wslMoveTabTitle } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
 
 export async function proveWslMoveExitedInApp(
-  store: Pick<Store, 'getWorkspaceSession' | 'getFolderWorkspaces'>,
+  store: Pick<Store, 'getFolderWorkspaces'>,
   scope: WslMoveExitProofScope,
+  terminalName: (sessionId: string) => string | null,
   isScopeFenced: () => boolean
 ): Promise<WslMoveExitProof> {
   if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
@@ -41,7 +42,7 @@ export async function proveWslMoveExitedInApp(
       folderPath: (key) =>
         store.getFolderWorkspaces().find(({ id }) => folderWorkspaceKey(id) === key)?.folderPath ??
         null,
-      terminalName: (sessionId) => terminalTabTitle(store.getWorkspaceSession(), sessionId),
+      terminalName,
       isScopeFenced
     },
     scope
@@ -68,7 +69,12 @@ async function savedTerminalFolders(
   }
 }
 
-function terminalTabTitle(session: WorkspaceSessionState, sessionId: string): string | null {
+/** The terminal's tab, and in brackets the window it is in unless that is the main one. */
+export function wslMoveTerminalName(
+  session: WorkspaceSessionState,
+  sessionId: string,
+  secondWindowTitle: (worktreeId: string, tabId: string) => string | undefined
+): string | null {
   const isBound = (ptyId: string | null | undefined): boolean =>
     Boolean(ptyId) && decodeSavedLocalPtyId(ptyId ?? '') === sessionId
   const tab = Object.values(session.tabsByWorktree ?? {})
@@ -78,5 +84,7 @@ function terminalTabTitle(session: WorkspaceSessionState, sessionId: string): st
         isBound(ptyId) ||
         Object.values(session.terminalLayoutsByTabId?.[id]?.ptyIdsByLeafId ?? {}).some(isBound)
     )
-  return tab ? wslMoveTabTitle(session, tab.id) : null
+  const title = tab ? wslMoveTabTitle(session, tab.id) : null
+  const window = tab && title ? secondWindowTitle(tab.worktreeId, tab.id) : undefined
+  return window ? `${title} (${window})` : title
 }
