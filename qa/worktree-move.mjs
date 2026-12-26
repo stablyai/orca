@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { logHistories } from './history.mjs'
 import * as q from './lib.mjs'
 import { asPrerelease } from './released.mjs'
+import { audit, probe, probes, records as processRecords } from './relaunch.mjs'
 import { app } from './repoint.mjs'
 import { drafts, noParent, toSecondWindow, watchRestart } from './restart-watch.mjs'
 import { savedTexts } from './saved-paths.mjs'
@@ -256,9 +257,10 @@ const part = async (title, work) => { if (wantedParts && !wantedParts.test(title
 const orcas = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? { $_.CommandLine -notmatch '--type=' } | % { "$($_.ProcessId)@$($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss'))" }`).split(/\s+/).filter(Boolean)
 /** after the answer "restarting": does the old Orca end, does a new one come up without help, does its window show */
 async function comesBack(name) {
+  const born = Date.now()
   const was = String(readFileSync(join(q.tmp, 'app.pid'), 'utf8')).trim(), t = Date.now(), clicked = new Date(t).toISOString().slice(11, 19), seen = []; let fresh = null, looked = false
   while (Date.now() - t < 90000) { const l = orcas(), x = J(l); if (x !== seen.at(-1)?.[1]) seen.push([Date.now() - t, x]); fresh = l.find((row) => !row.startsWith(was + '@') && row.split('@')[1] > clicked) ?? fresh; if (!looked && Date.now() - t > 10000) { looked = true; await q.openAfterQuit(10) } if (fresh && Date.now() - t > 45000) break; await sleep(1500) }
-  const stays = fresh ? orcas().includes(fresh) : false; log(`RESULT restart after the move of ${name}: old Orca ${was} ${orcas().some((row) => row.startsWith(was + '@')) ? 'STILL RUNS' : 'ended'}; a new Orca ${fresh ? `came up by itself (${fresh}), still running ${stays}` : 'DID NOT COME UP by itself in 90 s'}; main processes over time [ms, list] ${J(seen)}; page answers ${J(await js('return document.title').catch((e) => String(e).slice(0, 80)))}; journal ${journalOf(name)?.phase}`)
+  const stays = fresh ? orcas().includes(fresh) : false; log(`RESULT restart after the move of ${name}: old Orca ${was} ${orcas().some((row) => row.startsWith(was + '@')) ? 'STILL RUNS' : 'ended'}; a new Orca ${fresh ? `came up by itself (${fresh}), still running ${stays}` : 'DID NOT COME UP by itself in 90 s'}; main processes over time [ms, list] ${J(seen)}; page answers ${J(await js('return document.title').catch((e) => String(e).slice(0, 80)))}; journal ${journalOf(name)?.phase}`); if (globalThis.QA_PROBE) { processRecords(born - 5000); probes() }
 }
 /** a terminal the user opens now, not a restored one */
 async function newTerminal(title, folder) {
@@ -320,7 +322,7 @@ export async function runText({ offline = true, stop = true, quit = false } = {}
   app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
   try {
     await prepare(); await terminal(oldFolder(name, 'a')); log('TEXT before the quit ' + J(await allLines(), 1500)); const before = await look(name); await saved(); if (quit) log('quit normally ' + String(await q.quitApp().catch(String)).slice(0, 80)); else await kill(); logHistories('after the end of Orca', TAG, 'MARK-' + name)
-    asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: offline ? 'on' : 'off' }; await start('start again'); const now = await js('return g().wslBridgeOffline===true'); log('PROOF wslBridgeOffline=' + now); if (now !== offline) setup('the offline switch is not as asked')
+    asPrerelease(); if (globalThis.QA_PROBE) audit(); OFF = { ...OFF, ...(globalThis.QA_PROBE ? { ...probe(), ...globalThis.QA_PROBE } : {}), ORCA_QA_WSL_BRIDGE_OFFLINE: offline ? 'on' : 'off' }; await start('start again'); const now = await js('return g().wslBridgeOffline===true'); log('PROOF wslBridgeOffline=' + now); if (now !== offline) setup('the offline switch is not as asked')
     await open(oldFolder(name, 'a')); await sleep(4000); log('TEXT after the start ' + J(await allLines(), 1500)); await q.shot('after-the-start'); logHistories('after it was opened', TAG, 'MARK-' + name)
     if (stop) { log('stop ' + await q.stopDistro('qarun')); await sleep(20000); log('TEXT distro stopped ' + J(await allLines(), 1500)); q.hold('qarun') }
     const { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('move not accepted ' + J(answer)); await comesBack(name); log(killAll()); await sleep(4000); logHistories('after the move, before the start', TAG, 'MARK-' + name); await start('start after the move'); await finished(name); await sleep(10000)
