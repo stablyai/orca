@@ -222,5 +222,8 @@ export type TerminalPaneController = Pick<
 > &
   Pick<TerminalPaneGroups['paneHost'], 'paneTransportsRef'> &
   Pick<TerminalPaneGroups['errors'], 'setTerminalError' | 'setTerminalErrorsByPaneId'> &
-  Pick<TerminalPaneGroups['paneProcess'], 'ptyRecoveryStatesByPaneId'> &
+  Pick<
+    TerminalPaneGroups['paneProcess'],
+    'ptyRecoveryStatesByPaneId' | 'wslStartWaitingPaneIds' | 'setWslStartWaitingPaneIds'
+  > &
   Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'>
