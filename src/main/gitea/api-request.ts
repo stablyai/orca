@@ -88,7 +88,23 @@ export async function requestJsonAtBase<T>(
   return response ? response.data : null
 }
 
-/** `hasMore` is undefined when the server sent no Link header. */
+function hasNextPage(link: string | null): boolean | undefined {
+  // Gateways may unquote `rel="next"`; URLs and quoted values match whole so text inside them is ignored.
+  const tokens = (link ?? '').matchAll(
+    /<[^<>]*>|(?<![^\s;,>"])rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))|"(?:\\.|[^"\\])*"/gi
+  )
+  const relations = [...tokens].flatMap((match) =>
+    (match[1] ?? match[2] ?? '').toLowerCase().split(/\s+/)
+  )
+  if (relations.includes('next')) {
+    return true
+  }
+  return relations.some((relation) => ['first', 'prev', 'previous', 'last'].includes(relation))
+    ? false
+    : undefined
+}
+
+/** `hasMore` is undefined when the server sent no pagination links. */
 export async function requestJsonPageAtBase<T>(
   baseUrl: string,
   path: string,
@@ -99,7 +115,7 @@ export async function requestJsonPageAtBase<T>(
   return (
     response && {
       list: response.data,
-      hasMore: response.headers.get('link')?.includes('rel="next"')
+      hasMore: hasNextPage(response.headers.get('link'))
     }
   )
 }

@@ -7,6 +7,7 @@ import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
 import { PausedAccountBadge } from './paused-account-badge'
+import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
 const TAG_VARIANTS = {
   runtime: 'accountRuntimeTag',
@@ -62,6 +63,7 @@ export function AccountCard({
   label,
   orderHandle,
   tags,
+  stateLabel,
   active = false,
   paused = false,
   editing = false,
@@ -81,6 +83,8 @@ export function AccountCard({
   label?: string
   orderHandle?: React.ReactNode
   tags?: React.ReactNode
+  /** The state shown in `tags`, for the details button's accessible name. */
+  stateLabel?: string
   active?: boolean
   paused?: boolean
   editing?: boolean
@@ -152,7 +156,13 @@ export function AccountCard({
                     size="inlineInherit"
                     data-account-card-primary=""
                     className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
-                    aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
+                    aria-label={joinAccountDetails([
+                      t('accounts.directory.details', 'Details'),
+                      identity,
+                      active ? currentText : null,
+                      stateLabel,
+                      typeof attention === 'string' ? attention : null
+                    ])}
                   >
                     {name}
                   </Button>
