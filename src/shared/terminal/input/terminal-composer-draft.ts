@@ -10,6 +10,9 @@ export type TerminalCursorContext = {
   typedRowsBelow: string[]
   rowsBelowWrapped?: boolean[]
   rowsBelowCustomForeground?: boolean[]
+  /** Rows on a background fill, as Codex paints its composer but not its footer. */
+  rowsBelowFilled?: boolean[]
+  cursorRowFilled?: boolean
   beforeCursor: string
   afterCursor: string
   /** Every glyph of `afterCursor` has a set, non-bold foreground, as an undimmed placeholder is painted. */
@@ -41,7 +44,11 @@ const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2
 const CODEX_SCROLL_INDICATOR_END = /[\u2191\u2193]\s*$/
 
 function endsInCodexScrollIndicator(row = '', typedRow = ''): boolean {
-  return CODEX_SCROLL_INDICATOR_END.test(row) && !CODEX_SCROLL_INDICATOR_END.test(typedRow)
+  // Only the arrow is dim: the draft's own line may end in one too.
+  return (
+    CODEX_SCROLL_INDICATOR_END.test(row) &&
+    row.replace(CODEX_SCROLL_INDICATOR_END, '').trimEnd() === typedRow.trimEnd()
+  )
 }
 
 function isCodexPrompt(
@@ -54,14 +61,11 @@ function isCodexPrompt(
   if (context.cursorHidden || context.promptGlyphBoldRows[index] !== true) {
     return false
   }
-  const [lastRow, lastTypedRow] =
-    belowIndex > 0
-      ? [context.rowsBelow[belowIndex - 1], context.typedRowsBelow[belowIndex - 1]]
-      : [context.rows.at(-1), context.typedRows.at(-1)]
   // A tall draft shows only in part and can displace the footer, so typed reads stay null (#51750).
   if (
     endsInCodexScrollIndicator(context.rows[index], context.typedRows[index]) ||
-    endsInCodexScrollIndicator(lastRow, lastTypedRow)
+    endsInCodexScrollIndicator(context.rows.at(-1), context.typedRows.at(-1)) ||
+    context.rowsBelow.some((row, at) => endsInCodexScrollIndicator(row, context.typedRowsBelow[at]))
   ) {
     return !typedOnly
   }
@@ -69,7 +73,11 @@ function isCodexPrompt(
     footerIndex !== -1 ||
     (COMPOSER_FRAME_LINE.test(context.rows[index - 1] ?? '') &&
       // Blank rows here are the draft's own trailing newlines.
-      COMPOSER_FRAME_LINE.test(context.rowsBelow.slice(belowIndex).find((row) => row.trim()) ?? ''))
+      COMPOSER_FRAME_LINE.test(
+        context.rowsBelow.slice(belowIndex).find((row) => row.trim()) ?? ''
+      )) ||
+    // A filled box without its footer has no proven end.
+    (!typedOnly && context.cursorRowFilled === true)
   )
 }
 
@@ -118,6 +126,9 @@ function hasFooterGap(context: TerminalCursorContext, index: number): boolean {
 }
 
 function isCodexFooterRow(context: TerminalCursorContext, index: number): boolean {
+  if (context.rowsBelowFilled?.[index]) {
+    return false
+  }
   const row = context.rowsBelow[index] ?? ''
   const undimmed = context.typedRowsBelow[index] ?? ''
   const gap = hasFooterGap(context, index)

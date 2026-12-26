@@ -133,7 +133,13 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     [
       'codex-ruled-tall',
       'codex',
-      `${CODEX_RULE}\r\n${CODEX_PROMPT}first line\x1b7\r\n  second line\x1b[100G\x1b[2m↓\x1b[0m\r\n${CODEX_RULE}\x1b8`
+      `${CODEX_RULE}\r\n${CODEX_PROMPT}first line\x1b7\r\n  second ↓\x1b[100G\x1b[2m↓\x1b[0m\r\n${CODEX_RULE}\x1b8`
+    ],
+    // Filled to the pane's end, with no footer: the model-like line is the person's.
+    [
+      'codex-filled-full',
+      'codex',
+      '\x1b[48;5;236m\x1b[K\x1b[1m›\x1b[22m retain it\x1b7\r\n\x1b[K\r\n\x1b[K  gpt-5.4 high · note\r\n\x1b[K\x1b8'
     ],
     [
       'codex-shell',
@@ -152,13 +158,18 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'codex-ruled',
     'codex-ruled-newline',
     'codex-ruled-tall',
+    'codex-filled-full',
     'codex-shell',
     'codex-tall-draft',
     'agy-draft'
   ])
   expect(panes.parts.screens.readCaughtUpComposerTypedText('codex-shell')).toBe('!ls -la')
-  // Part of a scrolled draft must not pass for the whole.
-  expect(panes.parts.screens.readCaughtUpComposerTypedText('codex-ruled-tall')).toBeNull()
+  // Part of a draft must not pass for the whole.
+  const partial = ['codex-ruled-tall', 'codex-filled-full']
+  expect(partial.map((ptyId) => panes.parts.screens.readCaughtUpComposerTypedText(ptyId))).toEqual([
+    null,
+    null
+  ])
 })
 
 it('keeps text typed while a terminal waits for the host to restart it, unless a person chose to', async () => {
