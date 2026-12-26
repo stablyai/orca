@@ -59,14 +59,14 @@ async function listTakenBranchNames(
     throw new Error('Could not list the remotes to check for taken branch names')
   }
   const canFilter = prefix !== '' && !/[*?[\]\\]/.test(prefix)
-  const patterns = (root: string, filter: boolean): string[] =>
-    filter ? [`${root}${prefix}*`, `${root}${prefix}*/**`] : [root]
+  const matching = (root: string): string[] => [`${root}${prefix}*`, `${root}${prefix}*/**`]
+  const remotePatterns = canFilter ? matching('refs/remotes/**/') : ['refs/remotes/']
   const { stdout } = await exec([
     'for-each-ref',
     '--format=%(refname)',
     ...(caseInsensitive ? ['--ignore-case'] : []),
-    ...patterns('refs/heads/', canFilter && !caseInsensitive),
-    ...remoteNames.flatMap((remote) => patterns(`refs/remotes/${remote}/`, canFilter))
+    ...(canFilter && !caseInsensitive ? matching('refs/heads/') : ['refs/heads/']),
+    ...(remoteNames.length > 0 ? remotePatterns : [])
   ])
   return stdout.split(/\r?\n/).flatMap((line) => {
     const ref = line.trim()
@@ -77,9 +77,13 @@ async function listTakenBranchNames(
   })
 }
 
-/** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
+/**
+ * Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch.
+ * An unreadable companion never blocks the name; an unreadable `exec` throws when 'publishable'.
+ */
 export async function resolveUniqueBranchName(
-  execs: readonly GitExec[],
+  exec: GitExec,
+  companionExecs: readonly GitExec[],
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
@@ -94,11 +98,15 @@ export async function resolveUniqueBranchName(
   const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
   const second = compute(`${leaf}-2`)
   const prefix = sharedPrefix(first, second)
-  const listTaken = (exec: GitExec): Promise<string[]> => {
-    const names = listTakenBranchNames(exec, prefix, caseInsensitive, scope)
-    return scope === 'local' ? names.catch(() => []) : names
-  }
-  const existing = new Set((await Promise.all(execs.map(listTaken))).flat().map(normalize))
+  const listTaken = (repoExec: GitExec): Promise<string[]> =>
+    listTakenBranchNames(repoExec, prefix, caseInsensitive, scope)
+  const listTakenIfReadable = (repoExec: GitExec): Promise<string[]> =>
+    listTaken(repoExec).catch(() => [])
+  const taken = await Promise.all([
+    scope === 'local' ? listTakenIfReadable(exec) : listTaken(exec),
+    ...companionExecs.map(listTakenIfReadable)
+  ])
+  const existing = new Set(taken.flat().map(normalize))
   if (!existing.has(normalize(first))) {
     return first
   }

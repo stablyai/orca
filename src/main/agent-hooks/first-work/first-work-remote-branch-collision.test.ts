@@ -172,7 +172,8 @@ describe('first-work branch rename against fetched remote branches', () => {
 
     await expect(
       resolveUniqueBranchName(
-        [exec],
+        exec,
+        [],
         'fix-login-redirect',
         (leaf) => leaf,
         'nautilus',
