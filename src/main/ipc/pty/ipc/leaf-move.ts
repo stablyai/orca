@@ -19,7 +19,12 @@ export async function commitLeafMoveAndRekey(
   request: TerminalLeafMoveRequest
 ): Promise<TerminalLeafMoveResult> {
   const { worktreeId, sourceTabId, leafId } = request
-  const pending = deps.runtime?.pendingPaneMove(worktreeId, sourceTabId, leafId, request.ptyId)
+  const pending = deps.runtime?.parts.restarts.pendingPaneMove(
+    worktreeId,
+    sourceTabId,
+    leafId,
+    request.ptyId
+  )
   if (pending) {
     const ptyId = await pending
     if (!ptyId) {
@@ -27,7 +32,7 @@ export async function commitLeafMoveAndRekey(
     }
     request = { ...request, ptyId }
   }
-  const admit = () => !deps.runtime?.isPaneReplacing(worktreeId, sourceTabId, leafId)
+  const admit = () => !deps.runtime?.parts.restarts.isPaneReplacing(worktreeId, sourceTabId, leafId)
   const result = (await deps.store?.parts?.ptyBindings?.moveTerminalLeafToNewTab?.(
     request,
     admit
@@ -41,7 +46,7 @@ export async function commitLeafMoveAndRekey(
   if (result.status !== 'moved') {
     return result
   }
-  rekeyMovedPaneOwners(deps.runtime, { ...request, ptyId: result.ptyId })
+  rekeyMovedPaneOwners(deps.runtime?.parts, { ...request, ptyId: result.ptyId })
   return result
 }
 
