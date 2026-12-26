@@ -37,6 +37,7 @@ import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RawMessageHandler } from './server/runtime-binary-message-router'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
+import type { DeclaresCallers } from './callers/rpc-method-callers'
 import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
@@ -291,7 +292,7 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
 export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(
-  spec: RpcTypedMethod<TName, TSchema, TResult>
+  spec: RpcTypedMethod<TName, TSchema, TResult> & DeclaresCallers<TName>
 ): RpcTypedMethod<TName, TSchema, TResult> {
   return spec
 }
@@ -312,7 +313,7 @@ export type RpcTypedStreamingMethod<TName extends string, TSchema extends ZodTyp
 }
 
 export function defineStreamingMethod<TName extends string, TSchema extends ZodType | null>(
-  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'>
+  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'> & DeclaresCallers<TName>
 ): RpcTypedStreamingMethod<TName, TSchema> {
   return { ...spec, stream: true }
 }
