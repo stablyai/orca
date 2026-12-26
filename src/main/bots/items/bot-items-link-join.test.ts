@@ -283,6 +283,79 @@ describe('item worker links', () => {
     }
   }
 
+  // PR #84442: waking every lane for a single free slot made registrations quadratic.
+  it.each([
+    [10, 72],
+    [100, 792]
+  ])('queues each blocked checkout once across %i concurrent owner reads', async (count, limit) => {
+    const join = newJoin()
+    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
+      states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
+      keep: () => {},
+      stale: async () => false
+    }))
+    const waiting = join['detail']['waiting']
+    let registrations = 0
+    vi.spyOn(waiting, 'add').mockImplementation((waiter) => {
+      registrations++
+      return Set.prototype.add.call(waiting, waiter)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settle each checkout on a separate turn.
+    const target = join as unknown as { workerPr: () => Promise<null> }
+    vi.spyOn(target, 'workerPr').mockImplementation(
+      () => new Promise((resolve) => setImmediate(resolve, null))
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const reads = await Promise.all(
+      Array.from({ length: count }, (_, item) => {
+        const refs = Array.from({ length: 8 }, (_, i) => `${item}-${i}`)
+        return join.readLinkedWorkers(refs, { ownerDetail: true })
+      })
+    )
+    expect(reads.every((read) => read.size === 8)).toBe(true)
+    expect(waiting.size).toBe(0)
+    expect(registrations).toBeLessThanOrEqual(limit)
+  })
+
+  it('passes freed slots through expired, throwing and duplicate checkout waiters', async () => {
+    const detail = newJoin()['detail']
+    const budget = { cancel: new Set<() => void>(), isExpired: () => false }
+    const slots = Array.from({ length: 8 }, () => Promise.withResolvers<null>())
+    const running = slots.map((slot, i) => detail.probe(String(i), () => slot.promise, budget))
+    let expired = false
+    const unexpected = (): never => {
+      throw new Error('unexpected start')
+    }
+    const head = detail.probe('expired', unexpected, { ...budget, isExpired: () => expired })
+    const failed = detail.probe(
+      'throws',
+      () => {
+        throw new Error('start failed')
+      },
+      budget
+    )
+    const shared = Promise.withResolvers<null>()
+    const first = detail.probe('shared', () => shared.promise, budget)
+    const duplicate = detail.probe('shared', unexpected, budget)
+    const tail = detail.probe('tail', async () => null, budget)
+
+    expired = true
+    slots[0].reject(new Error('probe failed'))
+    await expect(running[0]).rejects.toThrow('probe failed')
+    await expect(head).resolves.toBeUndefined()
+    await expect(failed).rejects.toThrow('start failed')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(detail['waiting'].size).toBe(2)
+    slots[1].resolve(null)
+    await expect(tail).resolves.toBeNull()
+    shared.resolve(null)
+    for (const slot of slots.slice(2)) {
+      slot.resolve(null)
+    }
+    await Promise.all([first, duplicate, ...running.slice(1)])
+    expect(budget.cancel.size).toBe(0)
+  })
+
   it('shares a stalled checkout across refreshes while other items keep returning workers', async () => {
     const join = newJoin()
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({

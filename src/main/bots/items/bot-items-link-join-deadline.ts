@@ -124,24 +124,36 @@ export class OwnerDetailWork {
     while (!budget.isExpired()) {
       const existing = this.probes.get(key)
       if (existing) {
+        this.wakeNext()
         return subscribe(existing, budget)
       }
       if (this.probes.size < OWNER_DETAIL_PR_CONCURRENCY) {
-        const probe = start()
         const subscribers: Subscribers<Pr> = new Set()
         this.probes.set(key, subscribers)
         const result = subscribe(subscribers, budget)
-        void this.track(key, probe, subscribers)
+        void this.track(key, start, subscribers)
         return result
       }
       await subscribe(this.waiting, budget)
     }
+    this.wakeNext()
     return undefined
   }
 
-  private async track(key: string, probe: Promise<Pr>, subscribers: Subscribers<Pr>) {
+  private wakeNext(): void {
+    if (this.probes.size >= OWNER_DETAIL_PR_CONCURRENCY) {
+      return
+    }
+    const waiter = this.waiting.values().next().value
+    if (waiter) {
+      this.waiting.delete(waiter)
+      waiter.resolve()
+    }
+  }
+
+  private async track(key: string, start: () => Promise<Pr>, subscribers: Subscribers<Pr>) {
     try {
-      const pr = await probe
+      const pr = await start()
       for (const subscriber of subscribers) {
         subscriber.resolve(pr)
       }
@@ -151,9 +163,7 @@ export class OwnerDetailWork {
       }
     } finally {
       this.probes.delete(key)
-      for (const waiter of this.waiting) {
-        waiter.resolve()
-      }
+      this.wakeNext()
     }
   }
 }
