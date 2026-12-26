@@ -26,6 +26,24 @@ export class RemoteRuntimeClientError extends Error {
   }
 }
 
+/** Marks a RemoteRuntimeClientError as unsent while preserving its metadata and any existing object data. */
+export function withRemoteRuntimeRequestUnsent(error: Error): Error {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return error
+  }
+  const data =
+    error.data === undefined
+      ? { requestSent: false }
+      : error.data !== null && typeof error.data === 'object' && !Array.isArray(error.data)
+        ? { ...error.data, requestSent: false }
+        : error.data
+  return new RemoteRuntimeClientError(error.code, error.message, {
+    pairingStage: error.pairingStage,
+    closeCode: error.closeCode,
+    data
+  })
+}
+
 /** Drops transport-level `requestSent` custody when an error crosses a boundary that already ran or received the call. */
 export function stripRequestSentData(data: unknown): unknown {
   if (!data || typeof data !== 'object' || Array.isArray(data) || !('requestSent' in data)) {

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { E2EEChannel } from './e2ee-channel'
 import { mapRuntimeError } from '../../responses/rpc-response'
 import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { HOST_KEY_MISMATCH_REASON } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
@@ -26,6 +27,8 @@ type HostMode =
   | 'close-auth'
   | 'close-preflight'
   | 'silent-preflight'
+  | 'bad-preflight-reply'
+  | 'bad-reply'
   | 'close-reply'
   | 'lose-reply'
   | 'respond'
@@ -85,8 +88,14 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
         if (mode === 'silent-preflight') {
           return
         }
+        if (mode === 'bad-preflight-reply') {
+          reply('{not-json')
+          return
+        }
         const capabilities = mode === 'old-runtime' ? [] : ['orchestration.replay-only-retry.v1']
         reply(JSON.stringify({ ...meta, ok: true, result: { capabilities } }))
+      } else if (mode === 'bad-reply') {
+        reply('{not-json')
       } else if (mode === 'close-reply') {
         ws.close(1011, 'reply closed')
       } else if (mode === 'respond') {
@@ -417,5 +426,66 @@ describe('a paired request whose connection closes or errors before vs after sen
       data: { server: 'srv-1', reason: 'dial_refused' }
     })
     expect(mappedWithOtherFields.error.data).not.toHaveProperty('requestSent')
+  })
+
+  it('marks pre-send router errors unsent while preserving host_key_mismatch reason and keeping post-send invalid replies post-send', async () => {
+    const mismatchHost = await startHost('respond')
+    const wrongKey = Buffer.from(nacl.box.keyPair().publicKey).toString('base64')
+    const mismatchError = await sendRemoteRuntimeRequestOnSocket(
+      { ...mismatchHost.connection, hostPublicKeyB64: wrongKey },
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 }
+    ).catch((failure: unknown) => failure)
+
+    expect(mismatchError).toMatchObject({
+      code: 'invalid_runtime_response',
+      pairingStage: 'host-identity',
+      data: { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
+    })
+    const mappedMismatch = mapRuntimeError('req-mismatch', { runtimeId: 'local' }, mismatchError)
+    expect(mappedMismatch.error).toMatchObject({
+      code: 'invalid_runtime_response',
+      data: { reason: HOST_KEY_MISMATCH_REASON }
+    })
+    expect(mappedMismatch.error.data).not.toHaveProperty('requestSent')
+
+    const preflightBadHost = await startHost('bad-preflight-reply')
+    const preflightBadError = await sendRemoteRuntimeRequestOnSocket(
+      preflightBadHost.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 },
+      () => {}
+    ).catch((failure: unknown) => failure)
+
+    expect(preflightBadError).toMatchObject({
+      code: 'invalid_runtime_response',
+      pairingStage: 'runtime',
+      data: { requestSent: false }
+    })
+    expect(preflightBadHost.frames.map((frame) => frame.method)).toEqual(['status.get'])
+
+    const postSendBadHost = await startHost('bad-reply')
+    const postSendBadError = await sendRemoteRuntimeRequestOnSocket(
+      postSendBadHost.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      { ...envelope, orchestrationContractVersion: 1 },
+      () => {}
+    ).catch((failure: unknown) => failure)
+
+    expect(postSendBadError).toMatchObject({
+      code: 'invalid_runtime_response',
+      pairingStage: 'runtime'
+    })
+    expect(postSendBadError).not.toHaveProperty('data.requestSent')
+    expect(postSendBadHost.frames.map((frame) => frame.method)).toEqual([
+      'status.get',
+      'orchestration.send'
+    ])
   })
 })

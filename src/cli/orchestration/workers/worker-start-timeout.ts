@@ -26,7 +26,7 @@ export async function reconcileWorkerStartTimeout(
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
   // Forwarded with --on: this Orca answered that it lost the server, which may still be starting the worker.
-  // Keep !isRequestUnsent here: a client-side preflight failure can still attach requestSent: false to RuntimeRpcFailureError.
+  // Keep !isRequestUnsent as defense-in-depth against any pre-send RuntimeRpcFailureError.
   const serverLost =
     error instanceof RuntimeRpcFailureError &&
     error.code === 'remote_runtime_unavailable' &&

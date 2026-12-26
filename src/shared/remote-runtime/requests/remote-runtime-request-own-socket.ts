@@ -11,7 +11,10 @@ import {
   withRemoteRuntimeFramingFallback,
   type RemoteRuntimeClientHandshake
 } from '../remote-runtime-client-framing'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  withRemoteRuntimeRequestUnsent
+} from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
@@ -228,7 +231,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         send: (frame) => ws?.send(frame),
         sendRequestedRpc,
         refreshTimeout,
-        finishError,
+        finishError: (error) =>
+          finishError(requestSent ? error : withRemoteRuntimeRequestUnsent(error)),
         finishResponse
       })
 
