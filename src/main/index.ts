@@ -58,6 +58,7 @@ import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
 import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
+import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-openssh-posix-fd-state-env'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
@@ -79,6 +80,8 @@ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emit
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
+// `orca serve` over Windows SSH inherits sshd's fd state, which hangs Git's ssh.exe.
+removeWin32OpenSshPosixFdStateEnv(process.env)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.

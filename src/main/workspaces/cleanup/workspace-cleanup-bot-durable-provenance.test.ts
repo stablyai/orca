@@ -32,8 +32,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 
 const [DAY, NOW, INST] = [86_400_000, 1_800_000_000_000, 'inst-local']
