@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -28,15 +28,15 @@ export function isHiddenTrackedFile(record: string): boolean {
 // Fail closed only when Git selects a configured filter. Other files can still normalize CRLF.
 async function cleanFilterOverrides(execution: GitExecOptions): Promise<string[]> {
   // A final command-line key distinguishes no drivers from a redirected or incomplete config read.
-  const probe = 'orca.removalprobe'
+  const probe = `removalprobe-${randomUUID()}`
   const { stdout } = await gitExecFileAsync(
     [
       '-c',
-      probe,
+      `orca.${probe}`,
       'config',
       '-z',
       '--get-regexp',
-      '^(filter\\..*\\.(clean|process)|orca\\.removalprobe)$'
+      `^(filter\\..*\\.(clean|process)|orca\\.${probe})$`
     ],
     {
       ...execution,
@@ -47,7 +47,7 @@ async function cleanFilterOverrides(execution: GitExecOptions): Promise<string[]
     }
   )
   const records = stdout.split('\0')
-  if (records.pop() !== '' || records.pop() !== probe) {
+  if (records.pop() !== '' || records.pop() !== `orca.${probe}`) {
     throw new Error('Incomplete filter configuration during removal')
   }
   const drivers = new Map<string, { clean?: boolean; process?: boolean }>()
