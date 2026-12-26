@@ -257,7 +257,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
   registerLazyNativeChatFrameCaptureHandler()
-  const disposeDesktopActions = registerBackendDesktopActions(state.backend)
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
   ipcMain.handle('app:restart', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
       throw new Error('Unauthorized app:restart sender')
