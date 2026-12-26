@@ -36,13 +36,14 @@ class AppMatchTest(unittest.TestCase):
     # An agent types and clicks in the app this returns, so a title that mentions another app must not win.
     def test_an_app_name_beats_a_window_title_that_mentions_it(self):
         service = node("budget-sync", 5)
-        browser = node("Example Browser", 10, ["Notes release - Example Browser", "Old budget copy"])
+        browser = node("Example Browser", 10, ["Notes release - Example Browser", "Old budget copy", "Player"])
         notes = node("Notes", 20, ["shopping list"])
         sheets = node("Sheets", 30, ["Budget"])
+        player = node("Player", 40)
 
         with patch.multiple(
             runtime,
-            desktop_apps=lambda: iter([service, browser, notes, sheets]),
+            desktop_apps=lambda: iter([service, browser, notes, sheets, player]),
             name_of=lambda item: item.name,
             pid_of=lambda item: item.pid,
             windows_for=lambda app: list(enumerate(app.windows)),
@@ -50,6 +51,8 @@ class AppMatchTest(unittest.TestCase):
             self.assertIs(runtime.find_app("notes"), notes)
             self.assertIs(runtime.find_app("budget"), sheets)
             self.assertIs(runtime.find_app("notes release"), browser)
+            # Its last window closed: an error is safe, the browser is not.
+            self.assertIs(runtime.find_app("player"), player)
             self.assertIs(runtime.find_app("pid:10"), browser)
             with self.assertRaises(RuntimeError):
                 runtime.find_app("pid:99")

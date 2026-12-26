@@ -530,11 +530,12 @@ def match_rank(app, needle):
     """How well an app fits a name query: lower is better, None is no match."""
     name = name_of(app).lower()
     titles = [name_of(window).lower() for _, window in windows_for(app)]
-    # Why: any window title can mention another app, so names go first; an app without windows can't be acted on.
+    # Why: any window title can mention another app, so an exact name always wins; other names need a window to act on.
     steps = (
         name == needle and titles,
+        name == needle,
         needle in titles,
-        needle in name and (titles or name == needle),
+        needle in name and titles,
         any(needle in title for title in titles),
         needle in name,
     )
