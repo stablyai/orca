@@ -8,10 +8,14 @@ const WAY_OUT = 'upward-import-ok:'
 const LAYERS = [
   {
     lower: /^src\/renderer\/src\/(?:lib|store|hooks|runtime)\//,
+    // Folders not finished yet; delete one once it no longer imports up. Every other folder may not start.
+    unfinished:
+      /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync)|store\/(?:folder-workspaces|index\.ts|plugins\/updates|projects|slices\/(?:editor|ui|worktrees)|terminals))(?:\/|$)/,
     // components/ui holds the primitives every layer may use.
-    upper: /^src\/renderer\/src\/components\/(?!ui\/)/,
+    upper:
+      /^src\/renderer\/src\/(?:components\/(?!ui\/)|app-shell\/(?:app-commands|ipc-events|window-ownership)\/)/,
     advice:
-      'Renderer lib/, store/, hooks/ and runtime/ sit below components/. Move what you need down into the lower layer and import it from the component.'
+      'Renderer lib/, store/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
   },
   {
     lower: /^src\/main\/runtime\//,
@@ -49,6 +53,7 @@ function upwardImports(file, source, { lower, upper }) {
 /**
  * Imports of modules above that no changed file of the layer imported before, when they outnumber the ones dropped.
  * So an import may move to another file, as in a split, or follow a renamed module.
+ * Outside a layer's `unfinished` folders, every upward import counts.
  */
 export function scanUpwardImportGrowth(changes) {
   return LAYERS.flatMap((layer) => {
@@ -58,11 +63,10 @@ export function scanUpwardImportGrowth(changes) {
     )
     const targetsNow = new Set(now.map(({ target }) => target))
     const targetsBefore = new Set(before.map(({ target }) => target))
-    if (targetsNow.size <= targetsBefore.size) {
-      return []
-    }
+    const grew = targetsNow.size > targetsBefore.size
+    const isFinished = (file) => layer.unfinished?.test(file) === false
     return now
-      .filter(({ target }) => !targetsBefore.has(target))
+      .filter(({ file, target }) => isFinished(file) || (grew && !targetsBefore.has(target)))
       .map(({ file, specifier, line }) => ({
         filename: file,
         code: 'upward-import',

@@ -138,30 +138,32 @@ class TestRuntime extends OrcaRuntimeService {
 
   constructor(store: Store) {
     super(store)
-    vi.spyOn(this.worktreeCatalog, 'isFresh').mockImplementation(() => this.freshCache)
-    vi.spyOn(this.worktreeCatalog, 'resolveScopedId').mockImplementation(async () => this.scopedHit)
+    vi.spyOn(this.parts.catalog.worktreeCatalog, 'isFresh').mockImplementation(
+      () => this.freshCache
+    )
+    vi.spyOn(this.parts.catalog.worktreeCatalog, 'resolveScopedId').mockImplementation(
+      async () => this.scopedHit
+    )
+    vi.spyOn(this.parts.catalog, 'listResolvedWorktrees').mockImplementation(async () => {
+      await this.onListResolvedWorktrees?.()
+      return this.rows
+    })
+    vi.spyOn(this.parts.host, 'openAgentSessionRecordStore').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only exercises workspaceAttentionReads.
+      {
+        workspaceAttentionReads: async () => []
+      } as unknown as Awaited<ReturnType<typeof this.parts.host.openAgentSessionRecordStore>>
+    )
   }
 
   async warmCache(rows: ResolvedWorktree[]): Promise<void> {
     this.rows = rows
     this.freshCache = true
-    await this.resolvedWorktrees.getSnapshot(
+    await this.parts.catalog.resolvedWorktrees.getSnapshot(
       async () => ({ worktrees: rows, platformByRepoId: new Map() }),
       60_000,
       0
     )
-  }
-
-  protected override async listResolvedWorktrees(): Promise<ResolvedWorktree[]> {
-    await this.onListResolvedWorktrees?.()
-    return this.rows
-  }
-
-  override async openAgentSessionRecordStore() {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only exercises workspaceAttentionReads.
-    return {
-      workspaceAttentionReads: async () => []
-    } as unknown as ReturnType<OrcaRuntimeService['openAgentSessionRecordStore']>
   }
 }
 

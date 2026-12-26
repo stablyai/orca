@@ -14,13 +14,16 @@ import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profil
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { createWindowOwnershipMoveInRehydrator } from '@/runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
 import {
   claimHostCatalogFence,
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { reopenClosedUnsavedFiles, showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
+import {
+  reopenClosedUnsavedFiles,
+  showClosedUnsavedFilesToast
+} from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -401,6 +404,43 @@ it('leaves the text to the window that took the workspace, and once it is back o
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
+})
+
+it('opens no copy of a text that the tab of its file shows by now', async () => {
+  // Set aside at start; then the server's layout brought the tab with the same stored text.
+  const text = draft('server', 'server')
+  connect()
+  useAppStore.setState({
+    openFiles: [{ ...text, id: 'tab', worktreeId: 'there::/srv', mode: 'edit', isDirty: true }],
+    editorDrafts: { tab: 'server' },
+    strandedEditorDrafts: { 'there::/srv': [text, draft('another', 'server')] }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  const { openFiles, editorDrafts } = useAppStore.getState()
+  expect(openFiles.map((file) => editorDrafts[file.id])).toEqual(['server', 'another'])
+})
+
+it.each([
+  ['another file', { filePath: '/old/b.ts', relativePath: 'b.ts' }],
+  ['the file in another workspace', { worktreeId: 'here::/other' }],
+  ['a read-only file', { readOnly: true }],
+  ['a diff', { mode: 'diff' as const, diffSource: 'unstaged' as const }],
+  ['a file without unsaved edits', { isDirty: false }]
+])('opens the copy when the tab with the same text is of %s', async (_, tab) => {
+  const text = draft('server', 'server')
+  connect()
+  useAppStore.setState({
+    openFiles: [
+      { ...text, id: 'tab', worktreeId: 'there::/srv', mode: 'edit', isDirty: true, ...tab }
+    ],
+    editorDrafts: { tab: 'server' },
+    strandedEditorDrafts: { 'there::/srv': [text] }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  const { openFiles, editorDrafts } = useAppStore.getState()
+  expect(openFiles.slice(1).map((file) => editorDrafts[file.id])).toEqual(['server'])
 })
 
 it('opens a text once when its list is read again while it opens', async () => {

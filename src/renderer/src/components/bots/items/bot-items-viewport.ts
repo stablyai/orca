@@ -7,7 +7,7 @@ import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import {
   isDocumentVisibilityProvenStale,
   registerStaleDocumentVisibilityRecovery
-} from '../../terminal-pane/viewport/visibility/stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 
 /** Marks the scroller an Items list windows against, so the list finds it as it mounts. */
 export const BOT_ITEMS_SCROLLER_ATTR = 'data-bot-items-scroller'
