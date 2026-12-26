@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { createAgentChildWorkAdmission } from '#shared/agent-status/child-work/agent-status-child-work-admission'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { reconcileAgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-reconciliation'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
+import { createAgentStatusStore } from '#shared/agent-status/store/agent-status-store'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { OMP_ACP_DIALECT } from './omp-dialect'
 
@@ -35,35 +39,43 @@ function replay(fixture: string): string[] {
     }
     evidence.push(...lane.subagents.drainEvidence())
   })
-  // Each subagent's last word: its final live description or its ending.
-  const last = new Map<string, string>()
-  for (const edge of evidence) {
-    if (edge.type === 'live') {
-      const tokens = edge.child.totalTokens === undefined ? '' : ` ${edge.child.totalTokens}`
-      last.set(edge.child.handle.id, `working ${edge.child.description}${tokens}`)
-    } else if (edge.type === 'ended') {
-      last.set(
-        edge.handle.id,
-        `${edge.outcome} ${edge.totalTokens} ${edge.lastMessage ?? ''}`.trim()
-      )
-    }
-  }
-  return [...last].map(([id, state]) => `${id}: ${state}`)
+  return hostRecords(evidence)
+}
+
+/** Each subagent as the host keeps it: outcome, tokens and reply. */
+function hostRecords(evidence: AgentChildWorkEvidence[]): string[] {
+  const parent = makeStructuredAgentStatusSubject(
+    { executionHostId: 'local', wslDistro: null, workspaceId: '/w', workspaceKind: 'folder' },
+    '11111111-1111-4111-8111-111111111111'
+  )
+  const store = createAgentStatusStore({ epoch: 'omp-subagents', mode: 'authority' })
+  store.applyMutation({ parent: { subject: parent } })
+  let minted = 0
+  const admission = createAgentChildWorkAdmission(store, {
+    mintChildWorkId: () => `child-${++minted}`
+  })
+  reconcileAgentChildWorkEvidence({ store, admission, parent, provider: 'omp', evidence })
+  return store
+    .getChildren(parent)
+    .map(
+      ({ description, outcome, totalTokens, lastMessage }) =>
+        `${description}: ${outcome} ${totalTokens} ${lastMessage}`
+    )
 }
 
 describe('OMP task subagents', () => {
   it('ends each subagent of a blocking task call with its reply and tokens', () => {
     expect(replay('omp-v19-task-subagents.jsonl')).toEqual([
-      'Count: succeeded 13008 1',
+      'Count files in the current directory: succeeded 13008 1',
       'Ping: succeeded 11244 PONG',
-      'Refuse: succeeded 11393 Status: aborted\nError: refused on purpose'
+      'Refuse: succeeded 11393 Status: aborted Error: refused on purpose'
     ])
   })
 
-  it('ends background subagents from the progress their call keeps reporting', () => {
+  it('ends background subagents from task progress and takes their reply from wait', () => {
     expect(replay('omp-v19-task-subagents-async.jsonl')).toEqual([
-      'Ping: succeeded 6745',
-      'Count: succeeded 7636'
+      'Ping: succeeded 6745 PONG',
+      'Count: succeeded 7636 1'
     ])
   })
 })
