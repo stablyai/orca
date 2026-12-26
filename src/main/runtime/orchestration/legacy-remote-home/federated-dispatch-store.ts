@@ -78,11 +78,13 @@ export class FederatedDispatchStore extends OrchestrationStore {
   findNextTerminalFederatedDispatchPendingAcknowledgment(
     afterRowId: number
   ): { dispatchId: string; rowId: number } | undefined {
+    // CROSS JOIN: this table is usually empty and so has no statistics, and SQLite would scan every worker dispatch.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row holds a TEXT primary key and its integer rowid.
     return this.db
       .prepare(
         `SELECT fd.dispatch_id AS dispatchId, fd.rowid AS rowId
        FROM federated_dispatches fd
-       INNER JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id
+       CROSS JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id
        WHERE wd.state NOT IN ('starting', 'ready', 'stopping', 'start_unknown', 'stop_unknown')
          AND fd.to_home_acknowledged_sequence < fd.to_home_imported_sequence
          AND fd.rowid > ?

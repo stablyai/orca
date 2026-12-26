@@ -227,7 +227,7 @@ export function addCommittedMoveDrafts(
 }
 
 /** The unsaved texts a saved session holds for a draft's file, as one record of it. */
-function savedDraftOf(
+export function savedDraftOf(
   saved: WorkspaceSessionState | null | undefined,
   { worktreeId, filePath, runtimeEnvironmentId }: PersistedOpenFile
 ): PersistedOpenFile | undefined {
