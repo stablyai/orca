@@ -255,6 +255,8 @@ it('waits for a busy host to finish the final screen, and only for a bounded tim
   expect(events).not.toContainEqual(END)
   screen.resolve({ data: 'FINAL SCREEN', cols: 100, rows: 24 })
   await vi.advanceTimersByTimeAsync(1_000)
+  // CAN first, or the client would run a control string the exit cut off.
+  expect(events.at(-2)).toEqual([1, expect.stringContaining('\x18\x1b[?2026l')])
   expect(events.at(-2)).toEqual([1, expect.stringContaining('FINAL SCREEN')])
   expect(events.at(-1)).toEqual(END)
 

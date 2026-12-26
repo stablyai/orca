@@ -1,4 +1,5 @@
 import {
+  ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue,
   RESET_AFTER_BYTE_GAP
 } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
@@ -86,7 +87,7 @@ function finalScreenRepaint(screen: HeadlessTerminalBuffer): string {
     paneOnAlternateScreen: !targetAlternateScreen,
     keepScrollback: true
   })
-  return prologue + screen.data
+  return ABORT_TRUNCATED_CONTROL_STRING + prologue + screen.data
 }
 
 function queueUnsequencedText(stream: TerminalMultiplexStream, text: string): void {
