@@ -57,6 +57,7 @@ export function useMobileBotGroupFileOpener({
       if (!bot) {
         return
       }
+      const generation = client.getGeneration?.()
       target.current = bot
       openBotItemFile({
         path,
@@ -69,7 +70,7 @@ export function useMobileBotGroupFileOpener({
         allowHostFiles: !bot.shareViewer,
         t,
         toast: onError,
-        current: () => target.current === bot
+        current: () => target.current === bot && client.getGeneration?.() === generation
       })
     }
   }, [bots, client, executionHost, active, hostId, router, t, onError])
