@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, LoaderCircle, X } from 'lucide-react'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,11 +23,13 @@ export function JiraIssueWorkspaceHeader({
   displayed,
   issueLoading,
   onUse,
+  hasReachableBot,
   onClose
 }: {
   displayed: JiraIssue
   issueLoading: boolean
   onUse: (issue: JiraIssue) => void
+  hasReachableBot: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -47,14 +51,25 @@ export function JiraIssueWorkspaceHeader({
             {displayed.title}
           </h2>
         </div>
-        <Button
-          onClick={() => onUse(displayed)}
-          className="hidden shrink-0 gap-2 sm:inline-flex"
-          size="sm"
+        <TaskStartSplit
+          size="icon-sm"
+          groupClassName="hidden shrink-0 sm:flex"
+          menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+          menu={
+            hasReachableBot ? (
+              <SendToBotMenuItem target={jiraSendTarget(displayed, 'detail')} />
+            ) : null
+          }
         >
-          {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
-          <ArrowRight className="size-4" />
-        </Button>
+          <Button
+            onClick={() => onUse(displayed)}
+            className="hidden shrink-0 gap-2 sm:inline-flex"
+            size="sm"
+          >
+            {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+            <ArrowRight className="size-4" />
+          </Button>
+        </TaskStartSplit>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
