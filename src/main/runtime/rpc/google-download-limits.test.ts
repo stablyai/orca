@@ -22,7 +22,7 @@ const EMAIL = 'reader@example.com'
 const DRIVE_ID = '1AbCdefghijklmnopqrstuvwx'
 const IN_PARTS = { inParts: true } as const
 
-function apiHolding(file: Buffer) {
+function apiHolding(file: Buffer, { reportsSize = true } = {}) {
   return googleApi(EMAIL, {
     now: () => NOW,
     http: async (input) => {
@@ -53,7 +53,7 @@ function apiHolding(file: Buffer) {
                 partId: '1',
                 mimeType: 'application/pdf',
                 filename: 'deck.pdf',
-                body: { attachmentId: 'a1', size: file.length }
+                body: { attachmentId: 'a1', ...(reportsSize ? { size: file.length } : {}) }
               }
             }
           : { id: DRIVE_ID, name: 'deck.pdf', mimeType: 'application/pdf' }
@@ -105,7 +105,10 @@ it('hands a file up to 25 MB to its caller in parts, and 2.9 MB to one that read
   const note = await downloadDrive(await apiHolding(Buffer.from('note')), DRIVE_ID, oneReply)
   expect(googleDownloadReply({}, note)).toMatchObject({ data: 'bm90ZQ==' })
 
-  const huge = await apiHolding(Buffer.alloc(25_000_001))
+  const oversized = Buffer.alloc(25_000_001)
+  const huge = await apiHolding(oversized)
   await expect(downloadGmailAttachment(huge, 'gmail:att:m1:1', limits)).rejects.toThrow('25 MB')
+  const unsized = await apiHolding(oversized, { reportsSize: false })
+  await expect(downloadGmailAttachment(unsized, 'gmail:att:m1:1', limits)).rejects.toThrow('25 MB')
   await expect(downloadDrive(huge, DRIVE_ID, limits)).rejects.toThrow('25 MB')
 })

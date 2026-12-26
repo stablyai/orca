@@ -257,13 +257,19 @@ export async function downloadGmailAttachment(
     throw new GoogleToolError('That message has no such attachment.')
   }
   const { attachment, body } = found
-  if ((attachment.size ?? 0) > maxBytes) {
-    throw new GoogleToolError(
-      `${attachment.name} is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once; open it in Gmail.`
-    )
+  const assertFits = (size: number): void => {
+    if (size > maxBytes) {
+      throw new GoogleToolError(
+        `${attachment.name} is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once; open it in Gmail.`
+      )
+    }
   }
+  // Gmail may leave the size out, so the decoded bytes are checked too.
+  assertFits(attachment.size ?? 0)
   if (!body.attachmentId) {
-    return { ...attachment, bytes: Buffer.from(body.data ?? '', 'base64url') }
+    const inline = Buffer.from(body.data ?? '', 'base64url')
+    assertFits(inline.length)
+    return { ...attachment, bytes: inline }
   }
   const answer = await api.bytes('gmail', attachmentUrl(messageId, body.attachmentId), {
     maxBytes,
@@ -274,5 +280,6 @@ export async function downloadGmailAttachment(
   if (!bytes) {
     throw new GoogleToolError('Google answered in a shape Orca does not understand.')
   }
+  assertFits(bytes.length)
   return { ...attachment, bytes }
 }
