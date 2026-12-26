@@ -271,7 +271,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: MobileAutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine',
+  name: 'agent' | 'missingCommandLine' | 'distro',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]
