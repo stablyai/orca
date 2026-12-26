@@ -61,6 +61,7 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
 export async function findSourceControlAgentBinary(
   input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
     signal?: AbortSignal
+    skipWindowsAppExecutionAliases?: boolean
   }
 ): Promise<string | null> {
   const sourceEnv = input.env ?? processEnvWithoutAgentSession()
@@ -69,6 +70,7 @@ export async function findSourceControlAgentBinary(
   }
   const found = await resolveGuestNativeProgramAsync(input.binary, {
     ...nativeAgentLookupOptions(input, sourceEnv),
+    skipWindowsAppExecutionAliases: input.skipWindowsAppExecutionAliases,
     signal: input.signal
   })
   return found !== null && isAbsolute(found) ? found : null

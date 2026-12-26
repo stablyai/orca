@@ -13,6 +13,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../pty/environment/windows-app-path'
+import { findSourceControlAgentBinary } from './source-control-agent-launch'
 import type { LocalGenerationTarget } from '../source-control-text-generation-types'
 
 /** The user's own resolved executable, else Orca's installed copy; null keeps the planned command.
@@ -52,4 +53,36 @@ export async function managedGenerationBinary(
       : own
   }
   return managedAgentCommand(agentId)
+}
+
+/** What the generation spawn should run, found before it so the spawn never walks PATH on the main
+ *  thread; null keeps the planned command. An override never runs Orca's copy. */
+export async function resolveGenerationBinary(input: {
+  agentId: string
+  agentCommandOverride?: string
+  plan: { binary: string; env?: Record<string, string> }
+  target: LocalGenerationTarget
+  useCwdForNative: boolean
+  signal?: AbortSignal
+}): Promise<string | null> {
+  const { agentId, plan, target, useCwdForNative, signal } = input
+  const managed = input.agentCommandOverride?.trim()
+    ? null
+    : await managedGenerationBinary(agentId, plan, target, useCwdForNative, signal)
+  if (
+    managed !== null ||
+    /[\\/]/.test(plan.binary) ||
+    wslDistroForCommand(target.cwd, target.wslDistro)
+  ) {
+    return managed
+  }
+  return findSourceControlAgentBinary({
+    binary: plan.binary,
+    cwd: target.cwd,
+    env: mergeCommandEnvironment(target.env, plan.env, process.platform),
+    useCwdForNative,
+    // Keep the spawn's own precedence: a Store alias must not shadow a CLI later on PATH.
+    skipWindowsAppExecutionAliases: true,
+    signal
+  })
 }

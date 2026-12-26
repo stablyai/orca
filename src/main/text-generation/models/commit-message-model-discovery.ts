@@ -23,7 +23,7 @@ import {
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
-import { managedGenerationBinary } from '../execution/managed-generation-binary'
+import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import {
   agentHostFailure,
   formatAgentCliFailureMessage
@@ -74,22 +74,21 @@ export async function discoverModelsLocal(
     return { success: false, error: planned.error }
   }
   // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
-  const managed = input.agentCommandOverride?.trim()
-    ? null
-    : await managedGenerationBinary(
-        input.agentId,
-        planned.plan,
-        {
-          kind: 'local',
-          cwd: input.options.cwd ?? '',
-          env: input.env,
-          wslDistro: input.options.wslDistro
-        },
-        // Discovery spawns with useCwdForNative: false and its host cache shares native results
-        // across workspaces; resolution must not depend on the workspace either.
-        false
-      )
-  const probe = managed === null ? input : { ...input, binary: managed }
+  const resolved = await resolveGenerationBinary({
+    agentId: input.agentId,
+    agentCommandOverride: input.agentCommandOverride,
+    plan: planned.plan,
+    target: {
+      kind: 'local',
+      cwd: input.options.cwd ?? '',
+      env: input.env,
+      wslDistro: input.options.wslDistro
+    },
+    // Discovery spawns with useCwdForNative: false and its host cache shares native results
+    // across workspaces; resolution must not depend on the workspace either.
+    useCwdForNative: false
+  })
+  const probe = resolved === null ? input : { ...input, binary: resolved }
   const env = mergeCommandEnvironment(
     input.env,
     planned.plan.env,

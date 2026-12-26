@@ -24,7 +24,7 @@ import { withClaudeAccountOverrideReason } from './failures/claude-account-overr
 import { mergeCommandEnvironment } from '../../shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
-import { managedGenerationBinary } from './execution/managed-generation-binary'
+import { resolveGenerationBinary } from './execution/managed-generation-binary'
 import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
 import { cleanAgentAnswer, emptyResultFailure } from './failures/source-control-agent-failure'
@@ -71,27 +71,33 @@ export async function runGenerationRequest(input: {
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
-  const lookupTarget = local && !params.agentCommandOverride?.trim() ? local : null
   const lookupStartedAt = Date.now()
-  const managedBinary = lookupTarget
+  const resolvedBinary = local
     ? await runCancelableLocalGeneration(
         input.operation,
-        lookupTarget.cwd,
+        local.cwd,
         (_isCanceled, signal) =>
-          managedGenerationBinary(params.agentId, planned.plan, lookupTarget, true, signal),
-        lookupTarget.laneId,
+          resolveGenerationBinary({
+            agentId: params.agentId,
+            agentCommandOverride: params.agentCommandOverride,
+            plan: planned.plan,
+            target: local,
+            useCwdForNative: true,
+            signal
+          }),
+        local.laneId,
         SOURCE_CONTROL_GENERATION_TIMEOUT_MS
       )
     : null
-  if (managedBinary !== null && typeof managedBinary !== 'string') {
-    return managedBinary
+  if (resolvedBinary !== null && typeof resolvedBinary !== 'string') {
+    return resolvedBinary
   }
   // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
   const timedOut = {
     success: false as const,
     ...textGenerationFailure('timedOut', { seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000 })
   }
-  const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
+  const lookupElapsedMs = local ? Math.max(0, Date.now() - lookupStartedAt) : 0
   if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
     return timedOut
   }
@@ -99,7 +105,7 @@ export async function runGenerationRequest(input: {
     lookupElapsedMs > 0 ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS - lookupElapsedMs : undefined
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
-      ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
+      ? { ...result.plan, args: result.localArgs, binary: resolvedBinary ?? result.plan.binary }
       : result.plan
   const plainPlan = (plan: CommitMessagePlan<GenerationArgument>): CommitMessagePlan => ({
     ...plan,
