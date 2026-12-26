@@ -16,7 +16,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsTmuxCompat,
     handler: async (params, { runtime, signal }) => ({
-      tmux: await runtime.claudeTeamLeads.handleTmuxCompat(params, signal)
+      tmux: await runtime.parts.crew.claudeTeamLeads.handleTmuxCompat(params, signal)
     })
   }),
   defineMethod({
@@ -28,7 +28,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
-        const launch = runtime.getTerminalLaunchResult(ptyId)
+        const launch = runtime.parts.launches.getTerminalLaunchResult(ptyId)
         const saved =
           token && token === launch?.launchToken ? launch.savedResumeDecision : undefined
         // The shell can outlive its original admission. Check the same saved session again.
@@ -67,7 +67,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         )
       }
       return {
-        launch: await runtime.claudeTeamLeads.prepareLeader({
+        launch: await runtime.parts.crew.claudeTeamLeads.prepareLeader({
           paneKey,
           baseEnv: env,
           prepareAuth,

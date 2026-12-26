@@ -68,7 +68,7 @@ async function createPairedApprovalRig() {
 
   let currentScreen: readonly string[] = DIALOG_SCREEN
   const remoteRuntime = new OrcaRuntimeService()
-  remoteRuntime.setOrchestrationDb(remoteDb)
+  remoteRuntime.parts.crew.setOrchestrationDb(remoteDb)
   vi.spyOn(remoteRuntime.parts.host, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
   vi.spyOn(remoteRuntime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation(
     (paneKey) => (paneKey === WORKER_PANE ? WORKER_HANDLE : null)
@@ -160,7 +160,7 @@ async function createPairedApprovalRig() {
   const localRuntime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: transport
   })
-  localRuntime.setOrchestrationDb(localDb)
+  localRuntime.parts.crew.setOrchestrationDb(localDb)
   vi.spyOn(localRuntime.parts.host, 'readMachineName').mockReturnValue('Local Desktop')
   vi.spyOn(localRuntime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
 
@@ -200,7 +200,7 @@ async function createPairedApprovalRig() {
     })
   }
   const unsubscribe = subscribeOrchestrationWorkerApprovals(
-    localRuntime,
+    localRuntime.parts.crew,
     CHAT_PARTY,
     (frame: OrchestrationWorkerApprovalsFrame) => {
       if (frame.type === 'begin') {

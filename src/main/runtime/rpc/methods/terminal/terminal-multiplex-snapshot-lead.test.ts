@@ -42,7 +42,7 @@ async function attachWithSnapshotAhead(covered: string) {
     })
   })
   markHiddenRendererPty(PTY_ID)
-  runtime.synchronizePtyOutputSequenceFromProvider(PTY_ID, {
+  runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(PTY_ID, {
     value: ATTACHED_AT,
     generation: 'continued'
   })

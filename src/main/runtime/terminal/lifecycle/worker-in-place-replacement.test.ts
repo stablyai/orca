@@ -162,7 +162,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       runtime.observeWorkerAgentExit(PANE_KEY)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
-      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       settleFirst(true)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
       expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).not.toBe('restart_resumed')
@@ -195,7 +197,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         'replaced-resume',
         'incarnation-1'
       )
-      await runtime.onPtyExit('pty-replacement-1', 0, 'incarnation-1', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit('pty-replacement-1', 0, 'incarnation-1', {
+        hostExitConfirmed: true
+      })
       settleSecond(true)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
@@ -235,7 +239,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           reportResumedAgent(runtime)
           await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
         }
-        await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+        await runtime.parts.exits.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
         expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
         reportResumedAgent(runtime)
@@ -271,7 +275,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       mutations.forEach((mutated) => mutated({ before, after: row }))
 
       const sendPrompt = stopForMainRestart(runtime)
-      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
       reportResumedAgent(runtime)
       if (row.state === 'working') {
@@ -314,7 +320,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           incarnationId
         )
         takeOverPaneHandle(runtime)
-        await runtime.onPtyExit(PTY_ID, 0, incarnationId ?? undefined, { hostExitConfirmed: true })
+        await runtime.parts.exits.onPtyExit(PTY_ID, 0, incarnationId ?? undefined, {
+          hostExitConfirmed: true
+        })
         expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
       } finally {
         db.close()
@@ -332,7 +340,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         'replaced-resume',
         'mailbox-incarnation'
       )
-      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       settle(true)
 
       db.dispatchCompletion.completeDispatch(dispatchId)
@@ -359,7 +369,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         'replaced-resume',
         'mailbox-incarnation'
       )
-      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       settle(true)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 

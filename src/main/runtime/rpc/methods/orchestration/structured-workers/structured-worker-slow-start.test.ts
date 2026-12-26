@@ -127,7 +127,7 @@ it('counts a slow worker as started once its agent takes the brief', async () =>
   const db = new OrchestrationDb(':memory:')
   try {
     const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     const run = db.runs.createRun({
       objective: 'o',
       coordinatorHandle: 'term_coord',

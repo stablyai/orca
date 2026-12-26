@@ -97,7 +97,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
-    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)

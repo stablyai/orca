@@ -195,7 +195,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const noop = () => {}
     const onPtyExit = vi.fn()
     const pDeps = {
-      runtime: { onPtyExit, markPtyLivenessUnverifiable: noop },
+      runtime: { parts: { exits: { onPtyExit } }, markPtyLivenessUnverifiable: noop },
       rememberSyntheticKillExit: noop,
       sendPtyExitToRenderer: noop
     }

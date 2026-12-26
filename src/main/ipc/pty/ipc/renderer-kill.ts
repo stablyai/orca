@@ -263,11 +263,11 @@ async function stopFencedRendererPty(
         )
       )
       if (result.outcome === 'already_exited') {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId, {
           hostExitConfirmed: true
         })
       } else {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId)
       }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({

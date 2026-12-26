@@ -24,10 +24,15 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
         .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
       await (workspace && runtime.checkFreshTerminalStart
-        ? runtime.checkFreshTerminalStart(workspace, params.cwd || workspace.path, undefined, {
-            command: params.command,
-            shellOverride: params.shell
-          })
+        ? runtime.parts.launches.checkFreshTerminalStart(
+            workspace,
+            params.cwd || workspace.path,
+            undefined,
+            {
+              command: params.command,
+              shellOverride: params.shell
+            }
+          )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
             runtime.ensureStructuredAgentSessionHost()
           ))

@@ -53,7 +53,8 @@ export async function inspectRemoteAttachment(
   }
   // Transport loss clears connected on every remote PTY; only its execution host can prove exit.
   const agentWait = terminal.agentWait
-  const verdict = runtime.getTerminalLivenessVerdict?.(attachment.terminal_handle) ?? null
+  const verdict =
+    runtime.parts.registry.getTerminalLivenessVerdict(attachment.terminal_handle) ?? null
   if (verdict?.status === 'unverifiable') {
     return { terminal, exact, status: 'unverifiable', reason: verdict.reason, agentWait }
   }

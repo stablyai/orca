@@ -61,7 +61,7 @@ async function setupRuntimeApprovalWorker(options: {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const database = new OrchestrationDb(':memory:')
   db = database
-  runtime.setOrchestrationDb(database)
+  runtime.parts.crew.setOrchestrationDb(database)
 
   const ptyId = 'pty-agy-sec'
   const worktreeId = 'repo::/wt-agy'
@@ -134,7 +134,7 @@ async function setupRuntimeApprovalWorker(options: {
     pushScreen,
     cleanup: async () => {
       detach()
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   }
 }

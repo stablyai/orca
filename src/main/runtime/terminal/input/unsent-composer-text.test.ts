@@ -38,7 +38,7 @@ class ComposerRuntime extends OrcaRuntimeService {
   }
 
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
-    this.registerPty(ptyId, 'wt-1')
+    this.parts.registry.registerPty(ptyId, 'wt-1')
     this.parts.records.ptysById.get(ptyId)!.launchAgent = agent
     this.parts.ingestion.onPtyData(ptyId, screen, 1)
     await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
@@ -98,7 +98,7 @@ async function runtimeShowing(panes: [ptyId: string, agent: TuiAgent, screen: st
 
 afterEach(() => {
   for (const ptyId of shown.splice(0)) {
-    runtime.onPtyExit(ptyId, 0)
+    runtime.parts.exits.onPtyExit(ptyId, 0)
   }
 })
 

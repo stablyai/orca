@@ -193,7 +193,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       undefined
     )
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return { db, runtime }
   }
 

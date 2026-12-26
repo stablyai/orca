@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
 
 export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
@@ -15,7 +16,6 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'getTerminalPaneKey'
     | 'getTerminalHandleForPaneKey'
     | 'getTerminalProcessIncarnation'
-    | 'getTerminalLivenessVerdict'
     | 'checkTerminalAgentPresence'
     | 'getOrchestrationDispatchAuthority'
     | 'ensureStructuredAgentSessionHost'
@@ -26,7 +26,7 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'readTerminal'
     | 'notifyMessageArrived'
     | 'isWorkerAgentInTurn'
-  > &
+  > & { parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> } } &
   // Lower runtime layers declare neither; without them a release closes its chat.
   Partial<
     Pick<

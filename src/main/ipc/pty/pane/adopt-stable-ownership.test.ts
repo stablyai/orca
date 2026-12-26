@@ -60,7 +60,7 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
       })
     },
     runtime: {
-      onPtyExit: () => {},
+      parts: { exits: { onPtyExit: () => {} } },
       windowOwnership: {
         hasPtyBinding: ownership.hasPtyBinding,
         unbindPty: ownership.unbindPty,

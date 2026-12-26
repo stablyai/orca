@@ -321,7 +321,7 @@ export class WorkspaceCleanupRunner {
       this.runGate.reportedRunning = false
       if (shouldNotify) {
         const { rows: _rows, ...summary } = run
-        this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+        this.deps.runtime.parts.events.notifyWorkspaceCleanupRunFinished(summary)
       }
     }
     return run
