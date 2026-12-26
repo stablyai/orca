@@ -59,7 +59,7 @@ function isSettled(db: OrchestrationDb, conversationId: string, messageId: strin
 
 /** Why an ask was settled without delivery, as its asker reads it; plain "Declined" when no reason helps it. */
 export type PairedServerDeclineReason =
-  | { kind: 'declined' }
+  | { kind: 'declined'; message?: string }
   | { kind: 'no_active_bot' }
   | { kind: 'unpaired' }
 
@@ -70,7 +70,7 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
     case 'unpaired':
       return `${machine} was unpaired from this computer.`
     case 'declined':
-      return `Declined on ${machine}.`
+      return reason.message ?? `Declined on ${machine}.`
   }
 }
 
@@ -217,7 +217,8 @@ function decideAsk(
       reason
     )
   const access = getPairedServerAccess(db, asks.serverKey)?.state
-  if (!bot || bot.paused || !runtime.bots.enabled()) {
+  // A bot in a move is paused but still answers its counterpart: its move rule decides at admission.
+  if (!bot || (bot.paused && !bot.move) || !runtime.bots.enabled()) {
     decline({ kind: 'no_active_bot' })
   } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
