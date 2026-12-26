@@ -163,13 +163,15 @@ function scheduleAccountRepair(): void {
     managedRepair = managedRepair
       .then(async () => {
         const status = await current.prepareManagedHome?.(home.path)
-        if (status?.state === 'installed' && current.isEnabled()) {
+        if (process.platform === 'win32' && status?.state === 'installed' && current.isEnabled()) {
           const placeIfFound = (answer: CodexHookAnswer | null): void => {
             if (answer?.kind === 'hashes' && current.isEnabled()) {
               void placeWindowsHookPostProgram(() => current.isEnabled())
             }
           }
-          placeIfFound(await findCodexAnswer(false, placeIfFound).catch(() => null))
+          void findCodexAnswer(false, placeIfFound)
+            .then(placeIfFound)
+            .catch(() => {})
         }
         return failureIn(home, status)
       })

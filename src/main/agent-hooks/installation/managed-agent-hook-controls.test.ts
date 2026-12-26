@@ -753,6 +753,24 @@ describe('managed hook selection', () => {
     }
   })
 
+  const startManagedAccount = (home: string) => {
+    const settings = { ...allSelected, agentStatusHooksEnabled: true }
+    startDesktopAgentHooks({
+      store: {
+        profileBornThisLoad: false,
+        getSettings: () => settings,
+        updateSettingsAndFlush: async () => {}
+      },
+      providerMaintenanceReady: Promise.resolve(),
+      isPackaged: false,
+      installManagedHooks: false,
+      isQuitting: () => false,
+      resolveCodexAccountHomes: () => [home],
+      resolveCodexLaunchHome: () => home
+    })
+    return reconciliation.settledForTesting()
+  }
+
   it('places nothing for a stopped WSL distro or missing Codex, and places for a found Codex with a managed account', async () => {
     const candidate = Buffer.from('codex-managed-candidate')
     const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
@@ -776,7 +794,6 @@ describe('managed hook selection', () => {
       expect(existsSync(targetPath)).toBe(false)
 
       // Missing Codex with a managed account must never trigger placement.
-      const settings = { ...allSelected, agentStatusHooksEnabled: true }
       const answerSpy = vi
         .spyOn(hashes, 'resolveCodexHookAnswer')
         .mockResolvedValue({ kind: 'pending', failure: 'codex missing', codexMissing: true })
@@ -784,20 +801,7 @@ describe('managed hook selection', () => {
         hashes.CODEX_ANSWER_AWAITED
       )
       vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
-      startDesktopAgentHooks({
-        store: {
-          profileBornThisLoad: false,
-          getSettings: () => settings,
-          updateSettingsAndFlush: async () => {}
-        },
-        providerMaintenanceReady: Promise.resolve(),
-        isPackaged: false,
-        installManagedHooks: false,
-        isQuitting: () => false,
-        resolveCodexAccountHomes: () => [runtimeHomePath],
-        resolveCodexLaunchHome: () => runtimeHomePath
-      })
-      await reconciliation.settledForTesting()
+      await startManagedAccount(runtimeHomePath)
       await Promise.resolve()
       expect(probes).toBe(0)
       expect(existsSync(targetPath)).toBe(false)
@@ -809,25 +813,50 @@ describe('managed hook selection', () => {
         codexVersion: 'codex-cli 0.129.0',
         hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
       })
-      startDesktopAgentHooks({
-        store: {
-          profileBornThisLoad: false,
-          getSettings: () => settings,
-          updateSettingsAndFlush: async () => {}
-        },
-        providerMaintenanceReady: Promise.resolve(),
-        isPackaged: false,
-        installManagedHooks: false,
-        isQuitting: () => false,
-        resolveCodexAccountHomes: () => [runtimeHomePath],
-        resolveCodexLaunchHome: () => runtimeHomePath
-      })
-      await reconciliation.settledForTesting()
+      await startManagedAccount(runtimeHomePath)
       await probed.promise
       await placeWindowsHookPostProgram()
       expect(probes).toBe(1)
       expect(readFileSync(targetPath).equals(candidate)).toBe(true)
     } finally {
+      restore()
+    }
+  })
+
+  it('does not wait for a slow Codex answer before returning managed-account repair', async () => {
+    const candidate = Buffer.from('slow-answer-candidate')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    const { runtimeHomePath } = codexHomes()
+    const pathGate = Promise.withResolvers<string>()
+    const answerGate =
+      Promise.withResolvers<Awaited<ReturnType<typeof hashes.resolveCodexHookAnswer>>>()
+    const probed = Promise.withResolvers<void>()
+    runProcessOverride = async () => {
+      probed.resolve()
+      return processOut({ code: 17 })
+    }
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockReturnValue(pathGate.promise)
+    vi.spyOn(hashes, 'resolveCodexHookAnswer').mockReturnValue(answerGate.promise)
+    vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
+      hashes.CODEX_ANSWER_AWAITED
+    )
+    try {
+      // Repair settles while both path lookup and Codex answer are still pending.
+      await startManagedAccount(runtimeHomePath)
+      expect(existsSync(targetPath)).toBe(false)
+
+      pathGate.resolve(join(testHome, 'bin', 'codex'))
+      answerGate.resolve({
+        kind: 'hashes',
+        codexVersion: 'codex-cli 0.129.0',
+        hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
+      })
+      await probed.promise
+      await placeWindowsHookPostProgram()
+      expect(readFileSync(targetPath).equals(candidate)).toBe(true)
+    } finally {
+      pathGate.resolve(join(testHome, 'bin', 'codex'))
+      answerGate.resolve(hashes.CODEX_ANSWER_AWAITED)
       restore()
     }
   })
