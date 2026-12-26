@@ -2858,14 +2858,20 @@
     },
     "filePreviewShare": {
       "preparing": "Preparing file to share…",
-      "retry": "Retry share"
+      "retry": "Retry share",
+      "savingVideo": "Saving video…",
+      "saveVideoFailed": "Couldn't save video",
+      "videoTooLarge": "Videos over 256 MB can’t be saved to the phone",
+      "videoHostOutdated": "Update Orca where this workspace runs to save videos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },
     "filePreviewActions": {
       "openInSession": "Open in session",
-      "saveFirst": "Save your changes first"
+      "saveFirst": "Save your changes first",
+      "saveVideo": "Save video",
+      "videoSaved": "Video saved"
     },
     "filePreviewScreen": {
       "fileActions": "More file actions",

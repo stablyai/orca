@@ -121,8 +121,9 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    if (args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))) {
-      throw new WorkspaceCleanupHold('git-unknown')
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
