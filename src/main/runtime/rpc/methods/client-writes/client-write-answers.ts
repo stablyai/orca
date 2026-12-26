@@ -70,6 +70,11 @@ export function rememberClientWrite<T>(
   answers.set(key, answer)
   const settle = () => {
     answer.settledAt = performance.now()
+    // A slow action may have started first but just become available to the phone.
+    if (pool && answers.get(key) === answer) {
+      answers.delete(key)
+      answers.set(key, answer)
+    }
   }
   result.then(settle, settle)
   return result
