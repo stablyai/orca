@@ -16,7 +16,12 @@ import {
   type CommittedMoveDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
-import { handedOverTextIds, newOlderSessionDrafts } from './remote-server-older-session-drafts'
+import {
+  holdsTextsTypedSince,
+  newOlderSessionDrafts,
+  foundTextIds,
+  movedTextIds
+} from './remote-server-older-session-drafts'
 import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
 
 export class MovedDraftHandOver {
@@ -51,7 +56,7 @@ export class MovedDraftHandOver {
     const { file, hooks } = this.overlay
     const entry = file.entries.get(environmentId) ?? newOverlayEntry()
     const added = addCommittedMoveDrafts(entry, {
-      textIds: handedOverTextIds(moved.drafts),
+      textIds: movedTextIds(moved),
       ...moved
     })
     if (!added) {
@@ -64,10 +69,25 @@ export class MovedDraftHandOver {
     }
   }
 
-  /** What an older Orca typed in a moved project's old session. On disk when this returns; throws otherwise. */
-  addFromOlderSession(environmentId: string, drafts: CommittedMoveDrafts['drafts']): void {
+  /**
+   * What an older Orca typed in a moved project's old session. On disk when this returns; throws otherwise.
+   * `wasUsed`: it surely was opened there. Otherwise the texts can be the moved ones, long saved or discarded.
+   */
+  addFromOlderSession(
+    environmentId: string,
+    old: Pick<CommittedMoveDrafts, 'migrationId' | 'drafts'> & { wasUsed: boolean }
+  ): void {
     const entry = this.overlay.file.entries.get(environmentId) ?? newOverlayEntry()
-    const added = newOlderSessionDrafts(entry, drafts)
+    if (!old.wasUsed && !holdsTextsTypedSince(entry, old)) {
+      this.addCommitted(environmentId, {
+        migrationId: `older-session:${old.migrationId}`,
+        drafts: {},
+        hiddenFromWindows: true,
+        textIds: foundTextIds(old)
+      })
+      return
+    }
+    const added = newOlderSessionDrafts(entry, old.drafts, old.wasUsed)
     if (added) {
       this.addCommitted(environmentId, {
         migrationId: `older-session:${added.textIds[0]}`,
