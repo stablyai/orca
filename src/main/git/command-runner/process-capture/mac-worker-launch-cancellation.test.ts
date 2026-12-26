@@ -242,24 +242,27 @@ describe.skipIf(process.platform === 'win32')('macOS worker launch cancellation'
   })
 })
 
-it('spawns synchronously after the canStart check without yielding', async () => {
-  const events: string[] = []
-  setSpawnObserver(() => {
-    events.push('spawn')
-  })
-  try {
-    await execFileCaptureToTermination(process.execPath, ['-e', '0'], {
-      canStart: () => {
-        events.push('check')
-        queueMicrotask(() => events.push('revoked'))
-        return true
-      },
-      onChildTerminated: () => {},
-      terminationBarrier: true,
-      timeout: 5_000
+it.skipIf(process.platform === 'win32')(
+  'spawns synchronously after the canStart check without yielding',
+  async () => {
+    const events: string[] = []
+    setSpawnObserver(() => {
+      events.push('spawn')
     })
-  } finally {
-    setSpawnObserver(null)
+    try {
+      await execFileCaptureToTermination(process.execPath, ['-e', '0'], {
+        canStart: () => {
+          events.push('check')
+          queueMicrotask(() => events.push('revoked'))
+          return true
+        },
+        onChildTerminated: () => {},
+        terminationBarrier: true,
+        timeout: 5_000
+      })
+    } finally {
+      setSpawnObserver(null)
+    }
+    expect(events.slice(0, 2)).toEqual(['check', 'spawn'])
   }
-  expect(events.slice(0, 2)).toEqual(['check', 'spawn'])
-})
+)
