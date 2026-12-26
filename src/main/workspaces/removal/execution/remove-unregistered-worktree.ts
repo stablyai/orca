@@ -39,7 +39,7 @@ import { invalidateAuthorizedRootsCache } from '../../authorized-roots/registere
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import {
-  removeDeletedCheckoutMetadataAndTransientState,
+  removeWorktreeMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from '../worktree-removal-filesystem'
@@ -100,17 +100,19 @@ export async function removeUnregisteredWorktree(
     return { replacementCheckoutAtPath: true }
   }
   if (pathMissing) {
-    if (
-      isUnforcedDeleteWithoutRow(removal) &&
-      !(await canFinishDeleteWithoutRow(
-        context.store,
-        args.worktreeId,
-        removalHostId,
-        registeredWorktrees
-      ))
-    ) {
-      // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
-      throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
+    if (isUnforcedDeleteWithoutRow(removal)) {
+      if (
+        !(await canFinishDeleteWithoutRow(
+          context.store,
+          args.worktreeId,
+          removalHostId,
+          registeredWorktrees
+        ))
+      ) {
+        // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
+        throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
+      }
+      await dropProvenGoneCheckoutTrust(removal)
     }
     if (args.requireMissingCheckout) {
       await stopWorktreePtys(removal)
@@ -141,6 +143,15 @@ export async function removeUnregisteredWorktree(
 
 function isUnforcedDeleteWithoutRow({ args, removedMeta }: UnregisteredRemoval): boolean {
   return !args.force && !removedMeta
+}
+
+/** Runs before the last checkout check, so a replacement never inherits this trust, even if that check throws. */
+async function dropProvenGoneCheckoutTrust(removal: UnregisteredRemoval): Promise<void> {
+  const { context, args, removalHostId } = removal
+  const rowHostId = context.store.getWorktreeMeta(args.worktreeId)?.hostId
+  if (!rowHostId || rowHostId === removalHostId) {
+    await dropOrcaCreatedAgentTrustForRemovedWorktree(args.worktreeId)
+  }
 }
 
 function isDangerousRemoval({ worktreePath, repo, removalHome }: UnregisteredRemoval): boolean {
@@ -255,20 +266,17 @@ async function forgetRemovedWorktree(
     (!(await isCheckoutRootAbsent(removal)) ||
       orcaStillListsWorktree(store, repoId, args.worktreeId))
   ) {
-    const rowHostId = store.getWorktreeMeta(args.worktreeId)?.hostId
-    if (!rowHostId || rowHostId === removalHostId) {
-      // The new checkout must not inherit the old approval. Records name only the path, so its own fresh grant goes too.
-      await dropOrcaCreatedAgentTrustForRemovedWorktree(args.worktreeId)
-    }
     return { replacementCheckoutAtPath: true }
   }
   runtime.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)
-  await removeDeletedCheckoutMetadataAndTransientState(
+  await removeWorktreeMetadataAndTransientState(
     { store, runtime },
     args.worktreeId,
     removalHostId,
-    args.snapshotPruneBatchId
+    args.snapshotPruneBatchId,
+    // Already dropped after the proof; a second drop could take a new checkout's grant.
+    { dropAgentTrust: !isUnforcedDeleteWithoutRow(removal) }
   )
   preservedBranchCleanupByScope.delete(
     preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
