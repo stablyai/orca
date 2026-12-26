@@ -137,7 +137,9 @@ function assertResumeSupported(capabilities: readonly string[] | null): void {
   if (!capabilities?.includes(AGENT_LAUNCH_RESUME_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca host cannot resume a session as a chat. Update Orca on the execution host, or omit --resume.'
+      'This Orca host cannot resume a session as a chat. Update Orca on the execution host, or omit --resume.',
+      // Says that nothing was sent, so the launch is not reported as one that may be running.
+      { requestSent: false, effectsApplied: false }
     )
   }
 }
@@ -211,7 +213,7 @@ export async function callAgentLaunch(
         ? withMemberSelectionCheck(request.target.create, params)
         : launch.resumeFrom
           ? {
-              // Checked again on the connection that sends it: an older host would start a fresh chat.
+              // Checked again as it is sent: an older host would start a fresh chat.
               requestSelection: {
                 paramsForStatus(raw) {
                   assertResumeSupported(readStatusCapabilities(raw))
