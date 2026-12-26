@@ -125,10 +125,16 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
     },
     [openModal, repos]
   )
+  const handleUseGitLabItem = useCallback(
+    (item: GitLabWorkItem): void => {
+      useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
+      openComposerForGitLabItem(item)
+    },
+    [openComposerForGitLabItem]
+  )
   const handleOpenOrUseGitLabItem = useCallback(
     (item: GitLabWorkItem): void => {
       const state = useAppStore.getState()
-      state.recordFeatureInteraction('gitlab-tasks')
       const workspaces = withWorkspaceActivityStamps(
         [...state.allWorktrees(), ...selectFolderWorkspaces(state).map(folderWorkspaceToWorktree)],
         state
@@ -139,7 +145,7 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
         getWorkItemRepo(repos, item)
       )
       if (!attached) {
-        openComposerForGitLabItem(item)
+        handleUseGitLabItem(item)
         return
       }
       const outcome = activateAndRevealWorkspaceWithOutcome(attached.id, {
@@ -150,10 +156,17 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
           : attached.hostId
       })
       if ('refused' in outcome && !outcome.refused.failureNotified) {
-        openComposerForGitLabItem(item)
+        handleUseGitLabItem(item)
+        return
       }
+      state.recordFeatureInteraction('gitlab-tasks')
     },
-    [openComposerForGitLabItem, repos]
+    [handleUseGitLabItem, repos]
   )
-  return { handleUseWorkItem, handleOpenOrUseGitHubWorkItem, handleOpenOrUseGitLabItem }
+  return {
+    handleUseWorkItem,
+    handleOpenOrUseGitHubWorkItem,
+    handleUseGitLabItem,
+    handleOpenOrUseGitLabItem
+  }
 }
