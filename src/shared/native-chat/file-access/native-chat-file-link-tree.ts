@@ -132,13 +132,20 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
+// Prose only links paths with a separator. Inline code can still name a bare file.
+const PROSE_OPTIONS = { skipBareFilenames: true }
+
 function appendTextSegment(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
   out: MarkdownNode[]
 ): void {
-  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
+  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(
+    value,
+    windowsHost,
+    PROSE_OPTIONS
+  )
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
       .filter((link) => !hasPartialPathBoundary(value, link))

@@ -10,6 +10,7 @@ export const JIRA_ATTACHMENT_IMAGE_METHODS = [
     name: 'jira.attachmentImage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AttachmentImage,
     handler: async ({ reference, transferId }, { sendBinary, signal }, emit) => {
       if (!sendBinary) {

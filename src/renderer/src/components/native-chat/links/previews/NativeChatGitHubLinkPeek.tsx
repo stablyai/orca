@@ -42,8 +42,8 @@ import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
 import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
 
 function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
@@ -117,7 +117,7 @@ function useGitHubPeekLookup(
     [source, link, routeRepos]
   )
   const routedRepo = useSyncExternalStore(
-    route?.subscribe ?? subscribeNothing,
+    route?.subscribe ?? subscribeToNothing,
     route?.read ?? readNoRepo
   )
   return useMemo(() => {
@@ -149,7 +149,7 @@ export function useGitHubLinkPeekPrState(
   const peek = useContext(NativeChatLinkPeekContext)
   const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
   const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
+  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeToNothing, () => {
     const item = lookup?.read()
     return item?.type === 'pr' ? item.state : null
   })

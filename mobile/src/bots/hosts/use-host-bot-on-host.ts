@@ -1,8 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { hostKeyOfBot, readHostBotById, subscribeHostBots } from '../core/host-bot-store'
-
-const subscribeToNothing = () => () => {}
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 /** One bot on a single host, skipping status/othersWork ticks and keeping the cached snapshot while `same` holds. */
 export function useHostBotOnHost(
