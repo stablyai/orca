@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
@@ -61,6 +62,7 @@ export function useNativeChatPickerCompletion(args: {
   autocomplete: ComposerAutocomplete
   disabledRef: RefObject<boolean>
   skillOriginRef: RefObject<string | null>
+  skillWslDistro?: string
   onSkillOriginChange?: (skillOrigin: string | null) => void
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
@@ -81,6 +83,7 @@ export function useNativeChatPickerCompletion(args: {
     autocomplete,
     disabledRef,
     skillOriginRef,
+    skillWslDistro,
     onSkillOriginChange,
     textareaRef,
     isComposing,
@@ -104,7 +107,20 @@ export function useNativeChatPickerCompletion(args: {
       const result = applyPickerSuggestion(text, at, item)
       const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
+        // A disk scan can locate a skill for preview, but only the agent can select it by path.
+        const source =
+          item.path ?? (item.sources.length === 1 ? item.sources[0].skillFilePath : undefined)
+        const previewPath =
+          skillWslDistro && source?.startsWith('/') && !source.startsWith('//')
+            ? toWindowsWslPath(source, skillWslDistro)
+            : source
+        textareaRef.current.insertSkill(
+          from,
+          result.replacedEnd,
+          result.insertedToken,
+          item.path,
+          previewPath === item.path ? undefined : previewPath
+        )
       }
       commitCompletion({
         textareaRef,
@@ -140,6 +156,7 @@ export function useNativeChatPickerCompletion(args: {
       setCaret,
       setDraft,
       skillOriginRef,
+      skillWslDistro,
       onSkillOriginChange,
       textareaRef
     ]

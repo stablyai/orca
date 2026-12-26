@@ -22,6 +22,7 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
@@ -141,6 +142,11 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    // Portal buttons own their keys except Escape, which still cancels a reply.
+    const pillKey = event.target instanceof HTMLButtonElement && event.key !== 'Escape'
+    if (pillKey || !isNativeChatPromptTarget(event.target)) {
+      return
+    }
     noteComposerKey(event)
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -300,7 +306,10 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
+            <div
+              className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}
+              onKeyDownCapture={editorKeyDownCapture}
+            >
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -311,7 +320,6 @@ export function NativeChatComposerField({
                 disabled={disabled}
                 sideChat={sideChat}
                 onChange={editorChange}
-                onKeyDownCapture={editorKeyDownCapture}
                 onBlur={editorBlur}
                 onCompositionStart={editorCompositionStart}
                 onCompositionEnd={editorCompositionEnd}
