@@ -31003,6 +31003,7 @@
       "voiceDictation": "Начать диктовку",
       "workspaceCreate": "Создать рабочее дерево",
       "workspaceRename": "Переименовать рабочее дерево",
+      "workspaceToggleUnread": "Переключить статус прочтения рабочего пространства",
       "worktreeNavigateDown": "Перейти к следующему рабочему дереву",
       "worktreeNavigateUp": "Перейти к предыдущему рабочему дереву",
       "worktreePalette": "Искать везде",

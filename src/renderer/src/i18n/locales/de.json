@@ -30179,6 +30179,7 @@
       "worktreeNavigateDown": "Zum nächsten Worktree wechseln",
       "workspaceCreate": "Worktree erstellen",
       "workspaceRename": "Worktree umbenennen",
+      "workspaceToggleUnread": "Arbeitsbereich als gelesen oder ungelesen markieren",
       "voiceDictation": "Diktieren",
       "sidebarExplorerToggle": "Datei-Explorer anzeigen",
       "sidebarFocusWorktreeList": "Worktree-Liste fokussieren",

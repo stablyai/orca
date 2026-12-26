@@ -85,6 +85,23 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'workspace.toggleUnread',
+    title: 'Toggle workspace read status',
+    group: 'Global',
+    scope: 'global',
+    conflictGroup: 'workspace-shell',
+    searchKeywords: [
+      'shortcut',
+      'global',
+      'workspace',
+      'worktree',
+      'mark read',
+      'mark unread',
+      'sidebar'
+    ],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'workspace.delete',
     title: 'Delete Selected Workspace',
     group: 'Global',

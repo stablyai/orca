@@ -30263,6 +30263,7 @@
       "worktreeNavigateDown": "Worktree siguiente",
       "workspaceCreate": "Crear worktree",
       "workspaceRename": "Renombrar worktree",
+      "workspaceToggleUnread": "Marcar el espacio de trabajo como leído o no leído",
       "voiceDictation": "Dictado",
       "sidebarExplorerToggle": "Mostrar explorador",
       "sidebarFocusWorktreeList": "Enfocar la lista de worktrees",

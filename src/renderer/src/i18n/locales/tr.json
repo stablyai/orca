@@ -29620,6 +29620,7 @@
       "worktreeNavigateDown": "Sonraki worktree",
       "workspaceCreate": "Worktree oluştur",
       "workspaceRename": "Worktree'yi yeniden adlandır",
+      "workspaceToggleUnread": "Çalışma alanının okunma durumunu değiştir",
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",
