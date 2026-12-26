@@ -144,8 +144,8 @@ export class PaneManager {
     )
   }
 
-  closePane(paneId: number): void {
-    closePaneOnManager(this.host, paneId)
+  closePane(paneId: number, closedByUser?: boolean): void {
+    closePaneOnManager(this.host, paneId, closedByUser)
   }
 
   detachPaneForExternalMove(paneId: number): boolean {

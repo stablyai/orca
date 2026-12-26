@@ -60,6 +60,7 @@ it('keeps one retry timer for every waiting chat on every unreachable start, and
       record: (id) => records.get(id) ?? null,
       fence: () => 1,
       settle: async () => {},
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     expect(vi.getTimerCount()).toBe(0)
@@ -95,6 +96,7 @@ it('shares one five-minute retry cadence across staggered daemon starts', async 
     },
     fence: () => 1,
     settle: async () => {},
+    reattachKept: async () => 'attached',
     logger: { warn: () => {} }
   })
   try {

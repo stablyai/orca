@@ -25,6 +25,10 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'ci.yml',
     ' runs'
   ])
+  expect(drawn('[a](C:\\one two three four five six\\.orca\\a.png)')).toEqual([
+    'C:\\one two three four five six\\.orca\\a.png',
+    'a'
+  ])
   expect(drawn('See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.')).toEqual([
     'See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.'
   ])

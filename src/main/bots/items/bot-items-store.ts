@@ -139,6 +139,7 @@ export class BotItemsStore {
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
   viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
   showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
+  ownerShowRows: BotItemsReads['ownerShowRows'] = (...args) => this.reads.ownerShowRows(...args)
   latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
@@ -188,6 +189,8 @@ export class BotItemsStore {
   markMailSent: BotItemMailOutbox['markMailSent'] = (...args) => this.mail.markMailSent(...args)
   owedCommentAttachmentUploads: BotItemMailOutbox['owedCommentAttachmentUploads'] = (...args) =>
     this.mail.owedCommentAttachmentUploads(...args)
+  commentAttachmentUploads: BotItemMailOutbox['commentAttachmentUploads'] = (...args) =>
+    this.mail.commentAttachmentUploads(...args)
 
   // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)

@@ -86,7 +86,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write, mutate }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write, mutate }),
     capturePresentation: () => () => false,
     mutate
   }
@@ -170,7 +170,7 @@ function pendingQueueArgs(
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write: dropped, mutate: mutateFn }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write: dropped, mutate: mutateFn }),
     capturePresentation: () => () => true,
     mutate: mutateFn
   }

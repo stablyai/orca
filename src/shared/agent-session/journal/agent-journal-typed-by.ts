@@ -2,7 +2,8 @@
  *  paired device (a phone or another desktop), or by the orca CLI an agent runs. Absent on host-made
  *  messages and ones from before it was kept. A device's `account` is the Orca account name it
  *  claimed when the message was sent: unverified, shown by name only. `accountId` is that claim's
- *  id; `own` compares it with the host's account at send (absent when either side had none);
+ *  id; `own` compares it with the host's account at send (absent when either side had none, but true
+ *  for a paired device on the owner's view of a teammate's workspace);
  *  `computer` names the computer the claim came from, and `phone` the relayed phone it was typed on.
  *  An agent's orca CLI on a paired device keeps that device and its `own` the same way. */
 export type AgentJournalTypedBy =

@@ -16,7 +16,10 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script)
+  const escapeVariables = 'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n'
+  const text = buildWindowsRunnerScript(script)
+  const runner = text.replace(escapeVariables, '')
+  expect(text.includes(escapeVariables)).toBe(runner.includes('%%,orca_'))
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
@@ -222,7 +225,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a ^ inside quotes',
       'echo "q ^\necho after',
-      ['call echo "q ^', CHECK, 'call echo after', CHECK]
+      ['call echo "q %%,orca_caret:x=%%', CHECK, 'call echo after', CHECK]
     ],
     [
       'a for set over several lines',
@@ -368,6 +371,78 @@ describe('buildWindowsRunnerScript', () => {
     ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
+    [
+      'npm i "a@^4.1" 100%% && for %%f in (b) do findstr "^K=" %%f',
+      [
+        'call npm i "a@%%,orca_caret:x=4.1%%" 100%%,orca_percent%% && for %%f in (b) do call findstr "%%,orca_caret:x=K=%%" %%f',
+        CHECK
+      ]
+    ],
+    [
+      'if 1==1 (\n  for %%f in (a) do echo %%f\n  echo 100%%\n)',
+      [
+        'if 1==1 (',
+        'for %%f in (a) do call echo %%f',
+        CHECK,
+        'call echo 100%%,orca_percent%%',
+        CHECK,
+        ')',
+        CHECK
+      ]
+    ],
+    [
+      'echo "^a" > "o^1%%.txt" "b^"\nsort <r%%s.txt',
+      [
+        'call echo "%%,orca_caret:x=a%%" > "o^1%%.txt" "b%%,orca_caret:x=%%"',
+        CHECK,
+        'call sort <r%%s.txt',
+        CHECK
+      ]
+    ],
+    [
+      'echo 50% & git log "HEAD^"\nif "%CI:~0,1%"=="t" git log "HEAD^"\nfor %%f in (a) do git log --format=%%H "%%f^"',
+      [
+        'call echo 50% & call git log "HEAD^"',
+        CHECK,
+        'if "%CI:~0,1%"=="t" call git log "HEAD^"',
+        CHECK,
+        'for %%f in (a) do call git log --format=%%H "%%f^"',
+        CHECK
+      ]
+    ],
+    [
+      'if (%M%)==() for %%f in (a) do (\n  mkdir pkg-%%f\n)\ngit log "HEAD^"',
+      [
+        'if (%M%)==() for %%f in (a) do (',
+        CHECK,
+        'call mkdir pkg-%%f',
+        CHECK,
+        ')',
+        CHECK,
+        'call git log "HEAD%%,orca_caret:x=%%"',
+        CHECK
+      ]
+    ],
+    [
+      'if (%M%)==(1) (echo a && echo "^b") else findstr "^K=" .env',
+      ['if (%M%)==(1) (echo a && call echo "%%,orca_caret:x=b%%") else findstr "^K=" .env', CHECK]
+    ],
+    [
+      'for %%f in (a) do (\n  if %%f==b (npm ci) 2>nul else (\n    npm i\n  )\n  mkdir %%f\n)',
+      [
+        'for %%f in (a) do (',
+        'if %%f==b (call npm ci) 2>nul else (',
+        CHECK,
+        'call npm i',
+        CHECK,
+        ')',
+        CHECK,
+        'call mkdir %%f',
+        CHECK,
+        ')',
+        CHECK
+      ]
+    ],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)

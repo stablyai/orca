@@ -11,6 +11,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { applyHostHookOrcaCliEnv } from '../../workspace-hooks/hook-orca-cli-env'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
   decodeShellOutputTail,
@@ -147,12 +148,14 @@ function spawnLocalPrecheck(
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
 
+    const childEnv = { ...process.env, ...env }
+    applyHostHookOrcaCliEnv(childEnv)
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: env ? { ...process.env, ...env } : process.env,
+      env: childEnv,
       shell: true,
       windowsHide: true
     })
@@ -229,16 +232,17 @@ function runSshChannelPrecheck(args: {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let exitCode: number | null = null
-    let timedOut = false
     let settled = false
 
-    const settle = (exitCode: number | null, error: string | null): void => {
+    const settle = (exitCode: number | null, error: string | null, timedOut = false): void => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timeout)
       signal?.removeEventListener('abort', onAbort)
+      channel.off('data', stdout.write)
+      channel.stderr.off('data', stderr.write)
       resolve(
         createPrecheckResult({
           precheck,
@@ -257,7 +261,8 @@ function runSshChannelPrecheck(args: {
       channel.close()
     }
     const timeout = setTimeout(() => {
-      timedOut = true
+      // A stalled SSH peer may never acknowledge the close.
+      settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`, true)
       channel.close()
     }, timeoutMs)
 
@@ -273,7 +278,7 @@ function runSshChannelPrecheck(args: {
       if (typeof code === 'number') {
         exitCode = code
       }
-      settle(exitCode, timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null)
+      settle(exitCode, null)
     })
     if (signal?.aborted) {
       onAbort()

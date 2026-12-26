@@ -30,15 +30,12 @@ import { isAgentChildWorkLifecycleLegal } from './agent-status-child-work-legali
 import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 const CHILD_WORK_KIND_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_KINDS)
 const CHILD_WORK_STATE_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_STATES)
 const CHILD_WORK_MEMBERSHIP_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_MEMBERSHIPS)
 const CHILD_WORK_OUTCOME_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_OUTCOMES)
-
-function isRevision(value: unknown): value is number {
-  return Number.isSafeInteger(value) && typeof value === 'number' && value >= 0
-}
 
 function isKind(value: unknown): value is AgentChildWorkKind {
   return typeof value === 'string' && CHILD_WORK_KIND_SET.has(value)
@@ -63,7 +60,7 @@ export function parseAgentChildWorkInvocationFence(
     !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['invocationId', 'generation']) ||
     !isBoundedString(value.invocationId) ||
-    !isRevision(value.generation)
+    !isNonNegativeSafeInteger(value.generation)
   ) {
     return null
   }
@@ -294,7 +291,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
 }
 
 export function parseAgentChildWorkRecord(value: unknown): AgentChildWorkRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }

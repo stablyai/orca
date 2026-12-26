@@ -9,6 +9,7 @@ import {
 } from '../../validation/zod-salvage'
 import {
   BOT_ITEM_STATUSES,
+  parseBotItemEventId,
   type BotItem,
   type BotItemActor,
   type BotItemAssignee,
@@ -231,6 +232,7 @@ export type BotItemShowRead = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  workersTimedOut?: true
 }
 
 export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZodSchema(() =>
@@ -238,8 +240,38 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     item: BotItemSchema,
     events: salvagingArray(BotItemEventSchema),
     nextCursor: salvagedOptional('nextCursor', z.string()),
-    earlierCursor: salvagedOptional('earlierCursor', z.string())
+    earlierCursor: salvagedOptional('earlierCursor', z.string()),
+    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
   })
+)
+
+/** An events-only continuation can include a change made after the item was read. */
+export function botItemRefreshCursor(item: BotItem, added: readonly BotItemEvent[]): string | null {
+  const newest = added.at(-1)?.id
+  if (!newest) {
+    return null
+  }
+  const eventId = parseBotItemEventId(newest)
+  const snapshotId = parseBotItemEventId(item.lastEventId)
+  return eventId !== null && snapshotId !== null && eventId > snapshotId ? newest : null
+}
+
+export type BotItemShowEventsRead = {
+  item?: BotItem
+  events: BotItemEvent[]
+  nextCursor?: string
+  earlierCursor?: string
+}
+
+/** Parses an `eventsOnly: true` show reply and accepts legacy hosts that ignore `eventsOnly` and include `item`. */
+export const BotItemShowEventsReadSchema: z.ZodType<BotItemShowEventsRead, unknown> = lazyZodSchema(
+  () =>
+    z.looseObject({
+      item: salvagedOptional('item', BotItemSchema),
+      events: salvagingArray(BotItemEventSchema),
+      nextCursor: salvagedOptional('nextCursor', z.string()),
+      earlierCursor: salvagedOptional('earlierCursor', z.string())
+    })
 )
 
 export function botItemEventAssignee(v: unknown): BotItemAssignee | null {

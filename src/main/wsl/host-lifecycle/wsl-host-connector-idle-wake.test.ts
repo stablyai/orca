@@ -20,12 +20,14 @@ vi.mock('../orcad/wsl-orcad-connection', () => ({
     isConnecting = manager.isConnecting
     constructor(deps: WslOrcadConnectionDependencies) {
       wired.listen = deps.listen
+      wired.recordedDistroId = deps.recordedDistroId
     }
   }
 }))
 const wired = vi.hoisted(
   (): {
     listen?: WslOrcadConnectionDependencies['listen']
+    recordedDistroId?: WslOrcadConnectionDependencies['recordedDistroId']
     bridge?: WslOrcadStdioBridgeOptions
   } => ({})
 )
@@ -33,6 +35,10 @@ vi.mock('../orcad/wsl-orcad-stdio-bridge', () => ({
   listenWslOrcadStdioBridge: (_transport: unknown, options: WslOrcadStdioBridgeOptions) => {
     wired.bridge = options
   }
+}))
+vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+  findWslHostDeployment: async (_path: string, id: string) =>
+    id === 'wsl:ubuntu' ? { distroId: 'saved-id' } : null
 }))
 const liveness = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -93,6 +99,12 @@ describe('concurrent connects to an idle-stopped WSL host', () => {
     expect(liveness.connect).toHaveBeenCalledOnce()
     expect(manager.ensure).not.toHaveBeenCalled()
   })
+})
+
+// Without it every connect would skip the check for a replaced distro.
+it("gives a connect the host's saved distro id", async () => {
+  connector()
+  expect(await wired.recordedDistroId?.('wsl:ubuntu')).toBe('saved-id')
 })
 
 it("tells the distro's liveness check about a refused bridge", () => {

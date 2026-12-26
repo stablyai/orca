@@ -8,6 +8,7 @@ import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-ru
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -172,7 +173,9 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
+    if (!result.queued) {
+      args.applyStatePatch('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
@@ -185,7 +188,11 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
-    args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    if (result.queued) {
+      toast.success(getPullRequestQueuedMessage())
+    } else {
+      args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    }
   } catch (err) {
     toast.error(
       readIpcErrorDetail(err) ??

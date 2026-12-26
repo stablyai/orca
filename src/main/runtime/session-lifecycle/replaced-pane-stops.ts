@@ -1,6 +1,6 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { refusesPaneResume } from '../../agent-hooks/server/panes/pane-agent-identity'
-import { canMoveReplacementCodexAccount } from '../../ipc/pty/host-env/codex-restart-runtime'
+import { canMoveReplacementCodexAccount } from '../../pty/host-env/codex-restart-runtime'
 import { launchStatement } from '../terminal/launch/launch-evidence'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'

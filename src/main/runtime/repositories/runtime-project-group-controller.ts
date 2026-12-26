@@ -216,6 +216,9 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
+    const { refuseGroupFolderWindowsOnlyAgent } =
+      await import('../workspaces/creation/group-folder-agent-refusal')
+    await refuseGroupFolderWindowsOnlyAgent(input, group, folderPath, store.getSettings())
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
     const { createFolderWorkspaceWithPluginHooks } =
       await import('../../plugins/hooks/workspace-create-plugin-hook')

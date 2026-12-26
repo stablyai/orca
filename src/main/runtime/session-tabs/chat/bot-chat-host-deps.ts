@@ -43,7 +43,7 @@ export function botChatHostDeps(
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>
       noteBotPermissionPicked(bots.bots, sessionId, callerKey, (id) =>
-        loadedBotGroupMemberBotId(host.service, id)
+        loadedBotGroupMemberBotId(host.key, id)
       ),
     teammateListsChat: (sessionId: string, workspaceId: string) =>
       chats().teammateListsChat(sessionId, workspaceId),
@@ -74,7 +74,7 @@ function wireBotSessions(
     unansweredQuestionNote: (...args) => bots.botSessions.unansweredQuestionNote(...args),
     botChats: (bot, sessionId) => bots.botSessions.chatsOf(bot, sessionId),
     pairedBotRosters: bots.pairedBotRosters.read,
-    clientName: (installationId) => listeningClients(host.service, installationId)[0]?.name ?? null,
+    clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()

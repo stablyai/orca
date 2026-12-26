@@ -51,7 +51,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
     resolveRuntimeFileTarget: (selector) => commands().resolveRuntimeFileTarget(selector),
     getCommitMessageAgentEnvironmentResolvers: () =>
       host.accounts.getCommitMessageAgentEnvironment(),
-    getOrchestrationDbIfAvailable: () => orchestration.getOrchestrationDbIfAvailable(),
+    openedDb: () => orchestration.openedDb,
     getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
     withOrchestrationDb: (write) => orchestration.withOrchestrationDb(write),
     readWorkerDockSource: (source) => orchestration.openedDb?.workerDockSources.read(source),
