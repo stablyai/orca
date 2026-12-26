@@ -36,7 +36,7 @@
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
     "hasMetaRow": "!vars.hasWindowMarker && (vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive)",
     "metaRowTrailing": "vars.v2 && vars.hasMetaRow",
-    "tightMetaRow": "vars.projectNameInMeta && vars.hostBadge && host.kind != 'local'",
+    "tightMetaRow": "(vars.projectNameInMeta || (vars.line2Agents && vars.line2Children)) && vars.hostBadge && host.kind != 'local'",
     "star": "!vars.hasWindowMarker && vars.compact && ws.isMain && !vars.folder",
     "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact && !place.compactLine",
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
