@@ -3,6 +3,7 @@
 // drain listener per direction, bounded client inspection, and zero-copy raw passthrough whenever
 // no `tools/list` request is in flight.
 import type { Readable, Writable } from 'node:stream'
+import { OversizedMcpFrameSample } from '#shared/mcp-servers/node-mcp-frame-sample'
 import {
   normalizeMcpToolsListMessage,
   retireSampledRpcIds,
@@ -15,15 +16,6 @@ const MAX_SERVER_LINE_BYTES = 16 * 1024 * 1024
 /** Client `tools/list` and `notifications/cancelled` lines are tiny; skip buffering larger calls. */
 const MAX_CLIENT_INSPECT_BYTES = 16 * 1024
 const MAX_PENDING_IDS = 1_024
-const OVERSIZED_SAMPLE_BYTES = 512
-
-const appendTailSample = (prev: Buffer, chunk: Buffer): Buffer =>
-  Buffer.from(
-    (chunk.length >= OVERSIZED_SAMPLE_BYTES || prev.length === 0
-      ? chunk
-      : Buffer.concat([prev, chunk])
-    ).subarray(-OVERSIZED_SAMPLE_BYTES)
-  )
 
 type LineFrameHandlers = {
   onLine: (line: Buffer, newline: Buffer) => void
@@ -37,14 +29,12 @@ type LineFrameHandlers = {
 class RawLineFramer {
   private buf: Buffer | null = null
   private len = 0
-  private oversized = false
-  private oversizedHead: Buffer = Buffer.alloc(0)
-  private oversizedTail: Buffer = Buffer.alloc(0)
+  private oversized?: OversizedMcpFrameSample
 
   constructor(private readonly maxLineBytes: number) {}
 
   get hasPending(): boolean {
-    return this.len > 0 || this.oversized
+    return this.len > 0 || this.oversized !== undefined
   }
 
   private append(part: Buffer): void {
@@ -66,8 +56,7 @@ class RawLineFramer {
 
   private beginOversized(extra: Buffer, onOversized?: (raw: Buffer) => void): void {
     const buffered = this.buf && this.len > 0 ? this.buf.subarray(0, this.len) : null
-    this.oversizedHead = Buffer.from((buffered ?? extra).subarray(0, OVERSIZED_SAMPLE_BYTES))
-    this.oversizedTail = appendTailSample(Buffer.alloc(0), extra)
+    this.oversized = new OversizedMcpFrameSample(buffered ? [buffered, extra] : [extra])
     if (buffered) {
       onOversized?.(buffered)
     }
@@ -77,9 +66,10 @@ class RawLineFramer {
   }
 
   private finishOversized(onOversizedLineEnd?: (head: Buffer, tail: Buffer) => void): void {
-    onOversizedLineEnd?.(this.oversizedHead, this.oversizedTail)
-    this.oversizedHead = Buffer.alloc(0)
-    this.oversizedTail = Buffer.alloc(0)
+    if (this.oversized) {
+      onOversizedLineEnd?.(this.oversized.head, this.oversized.tail)
+      this.oversized = undefined
+    }
   }
 
   push(chunk: Buffer, handlers: LineFrameHandlers): void {
@@ -91,12 +81,11 @@ class RawLineFramer {
       if (nl === -1) {
         const tail = chunk.subarray(cursor)
         if (this.oversized) {
-          this.oversizedTail = appendTailSample(this.oversizedTail, tail)
+          this.oversized.append(tail)
           onOversized?.(tail)
         } else if (this.len === 0 && shouldBufferTail && !shouldBufferTail()) {
           onPassthroughTail?.(tail)
         } else if (this.len + tail.length > this.maxLineBytes) {
-          this.oversized = true
           this.beginOversized(tail, onOversized)
         } else {
           this.append(tail)
@@ -108,9 +97,8 @@ class RawLineFramer {
       const newline = chunk.subarray(nl, nl + 1)
       cursor = nl + 1
       if (this.oversized) {
-        this.oversized = false
         const segWithNl = chunk.subarray(lineStart, cursor)
-        this.oversizedTail = appendTailSample(this.oversizedTail, segWithNl)
+        this.oversized.append(segWithNl)
         onOversized?.(segWithNl)
         this.finishOversized(onOversizedLineEnd)
       } else if (this.len + segment.length > this.maxLineBytes) {
@@ -141,9 +129,7 @@ class RawLineFramer {
   clear(): void {
     this.buf = null
     this.len = 0
-    this.oversized = false
-    this.oversizedHead = Buffer.alloc(0)
-    this.oversizedTail = Buffer.alloc(0)
+    this.oversized = undefined
   }
 }
 

@@ -154,21 +154,12 @@ export async function writeChunk(
     : once(res, 'drain', { signal }))
 }
 
-export const OVERSIZED_SAMPLE_BYTES = 512
 export type SseScanState = {
   afterCr: boolean
   lineEnded: boolean
   // Event ended on a chunk-final CR; a leading LF in the next chunk belongs to it.
   pendingTrailingLf: boolean
 }
-
-export const appendSampleTail = (prev: Buffer, chunk: Buffer): Buffer =>
-  Buffer.from(
-    (chunk.length >= OVERSIZED_SAMPLE_BYTES || prev.length === 0
-      ? chunk
-      : Buffer.concat([prev, chunk])
-    ).subarray(-OVERSIZED_SAMPLE_BYTES)
-  )
 
 /** Pre-parse gate: skips `JSON.parse` when a buffer has no `array` token (any case), `pattern` key or `\u` escape. */
 export function mayNeedSchemaNormalization(raw: Buffer): boolean {

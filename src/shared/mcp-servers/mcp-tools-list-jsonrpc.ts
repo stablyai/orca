@@ -5,7 +5,8 @@ import {
   normalizeMcpToolsListResultAsync
 } from './mcp-antigravity-schema'
 
-const TOP_LEVEL_ID_RE = /(?:^|[{,])\s*"id"\s*:\s*(?:"((?:\\.|[^"\\])*)"|(-?\d+))(?=\s*[,}])/g
+// Keep escapes and complete ID fields atomic so the same tokens work in either direction.
+const SAMPLE_TOKEN_RE = /\\.|"id"\s*:\s*("(?:\\.|[^"\\])*"|-?\d+)(?=\s*[,}])|"method"\s*:|[{}"]/g
 
 function matchesResponseEntry(
   entry: unknown,
@@ -114,31 +115,64 @@ export function takeMatchedResponseIds(
   return matched
 }
 
-/** Retires only positively matched complete JSON-RPC `"id"` tokens from oversized head/tail samples. */
+/** Walk from the intact edge: a tail sample can start inside a string or a nested object. */
+function scanSample(text: string, fromEnd: boolean, pendingIds: Set<string | number>) {
+  const tokens = [...text.matchAll(SAMPLE_TOKEN_RE)]
+  if (fromEnd) {
+    tokens.reverse()
+  }
+  const open = fromEnd ? '}' : '{'
+  const close = fromEnd ? '{' : '}'
+  let depth = 0
+  let quoted = false
+  let id: string | number | undefined
+  let request = false
+  for (const [token, rawId] of tokens) {
+    if (token === '"') {
+      quoted = !quoted
+      continue
+    }
+    if (quoted) {
+      continue
+    }
+    if (token === open) {
+      depth++
+    } else if (token === close) {
+      depth--
+      if (depth === 0) {
+        if (id !== undefined && !request) {
+          pendingIds.delete(id)
+        }
+        id = undefined
+        request = false
+      }
+    } else if (depth === 1 && token.startsWith('"method"')) {
+      request = true
+    } else if (depth === 1 && rawId !== undefined) {
+      try {
+        id = JSON.parse(rawId)
+      } catch {
+        // Leave malformed IDs pending.
+      }
+    }
+  }
+  return { id, request }
+}
+
 export function retireSampledRpcIds(
-  samples: readonly string[],
+  [head, tail]: readonly [string, string],
   pendingIds: Set<string | number>
 ): void {
   if (pendingIds.size === 0) {
     return
   }
-  for (const text of samples) {
-    if (text.length === 0) {
-      continue
-    }
-    TOP_LEVEL_ID_RE.lastIndex = 0
-    for (let m = TOP_LEVEL_ID_RE.exec(text); m; m = TOP_LEVEL_ID_RE.exec(text)) {
-      if (m[2] !== undefined) {
-        pendingIds.delete(Number(m[2]))
-      } else if (m[1] !== undefined) {
-        try {
-          const decoded: unknown = JSON.parse(`"${m[1]}"`)
-          if (typeof decoded === 'string') {
-            pendingIds.delete(decoded)
-          }
-        } catch {
-          // Truncated string literal in bounded sample; leave pending.
-        }
+  const first = scanSample(head, false, pendingIds)
+  const last = scanSample(tail, true, pendingIds)
+  // The two incomplete objects may be the same server request with a large params value.
+  if (!first.request && !last.request) {
+    for (const { id } of [first, last]) {
+      if (id !== undefined) {
+        pendingIds.delete(id)
       }
     }
   }

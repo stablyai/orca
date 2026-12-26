@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeAntigravitySchema, normalizeMcpToolsListResult } from './mcp-antigravity-schema'
-import { normalizeMcpToolsListMessage, toolsListRequestIds } from './mcp-tools-list-jsonrpc'
+import {
+  normalizeMcpToolsListMessage,
+  retireSampledRpcIds,
+  toolsListRequestIds
+} from './mcp-tools-list-jsonrpc'
 
 describe('normalizeAntigravitySchema', () => {
   it('fills items on array parameters missing items across nested schema keywords', () => {
@@ -205,6 +209,27 @@ describe('normalizeAntigravitySchema', () => {
 })
 
 describe('MCP tools/list message helpers', () => {
+  it('retires only envelope IDs at either edge of a sampled batch', () => {
+    const pending = new Set([0, 2, '3', 'list'])
+    retireSampledRpcIds(
+      [
+        '[{"jsonrpc":"2.0","id":0,"result":{}},{"jsonrpc":"2.0","result":{"text":"}","id":2,"body":"ab',
+        'cd","id":"3","text":"{"},"id":"li\\u0073t"}]'
+      ],
+      pending
+    )
+    expect([...pending]).toEqual([2, '3'])
+  })
+
+  it('keeps a request pending when the server uses the same ID before a large params value', () => {
+    const pending = new Set([2])
+    retireSampledRpcIds(
+      ['{"jsonrpc":"2.0","id":2,"params":{"message":"ab', 'cd"},"method":"elicitation/create"}'],
+      pending
+    )
+    expect([...pending]).toEqual([2])
+  })
+
   it('normalizes matching single and batch tools/list responses including id 0', () => {
     const ids = toolsListRequestIds([
       { jsonrpc: '2.0', id: 0, method: 'tools/list' },
