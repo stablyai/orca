@@ -6864,6 +6864,7 @@
             "e4aa243f8c": "Arka plan sürecini yeniden başlat",
             "retry": "Yeniden dene",
             "retrying": "Yeniden deneniyor…",
+            "wslStartRetryHint": "WSL'nin yanıt vermesi çok uzun sürdü. WSL hazır olduğunda, Yeniden dene bu terminali yeniden başlatır ve hâlâ bekleyen komutu çalıştırır.",
             "retryUnavailable": "Yeniden deneme henüz bağlanamadı. Kısa süre sonra tekrar deneyin.",
             "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Orca ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Orca'dan çıkıp yeniden açın.",
             "retryStillHeld": "Hâlâ bekletiliyor. Orca'dan çıkıp yeniden açın.",
@@ -6892,7 +6893,8 @@
             "failedTitle": "Terminal sonlandı",
             "endedDetail": "Terminal artık çalışmıyor.",
             "close": "Kapat",
-            "restart": "Yeniden Başlat"
+            "restart": "Yeniden Başlat",
+            "inputClosedRestart": "Yeniden Başlat"
           },
           "TerminalPane": {
             "ac112e9036": "Başlığı kaldır",
@@ -10006,7 +10008,9 @@
           "hostKeepsWorkspaces_other": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
           "hostKeepsWorkspaces_one": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
           "alsoRemoveWorkspaces_other": "Bu {{count}} çalışma alanını da Orca'dan kaldır",
-          "alsoRemoveWorkspaces_one": "Bu çalışma alanını da Orca'dan kaldır"
+          "alsoRemoveWorkspaces_one": "Bu çalışma alanını da Orca'dan kaldır",
+          "automationsStop_one": "{{count}} otomasyon artık çalışmayacak.",
+          "automationsStop_other": "{{count}} otomasyon artık çalışmayacak."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Host'u yeniden adlandır",
@@ -25706,6 +25710,7 @@
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
           "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslNotRunning": "{{distro}} çalışmadığı için Git durumu kontrol edilmedi.",
           "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
@@ -26401,6 +26406,7 @@
           "unpushedCommits": "Push edilmemiş commit'ler",
           "ignoredFiles": "Yok sayılan dosyalar",
           "gitUnknown": "Git durumu okunamadı",
+          "wslStopped": "WSL dağıtımı çalışmıyor",
           "archiveUnavailable": "Arşivleme kullanılamıyor",
           "archiveScript": "Arşivleme betiği var",
           "removing": "Kaldırma işlemi zaten sürüyor",
@@ -30370,7 +30376,9 @@
       "move": "{{distro}} ana bilgisayarına taşı…",
       "openOnDrive": "{{drivePath}} konumundan aç…",
       "remove": "Orca'dan kaldır…",
-      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "noLongerOpens": "Orca artık WSL projelerini Windows'tan açmıyor. Dosyalarınız olduğu yerde kalır.",
+      "finishRemoval": "Orca, {{distro}} ana bilgisayarını kaldırmayı tamamlayamadı. WSL ana bilgisayarı ayarlarından yeniden kaldırın, ardından bu projeyi taşıyın.",
+      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu dönüştürün: {{command}}",
       "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
       "hostRefusal": "{{distro}} ana bilgisayarda çevrimdışıyken oradaki Orca bu çalışma alanını açamaz. Onu o bilgisayardaki Orca'dan kaldırın.",
@@ -30440,7 +30448,7 @@
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "watchTimedOut": "Orca, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
-      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "projectSetupState": {
         "notSetUp": "Proje seçili otomasyon sunucusunda kurulu değil.",
