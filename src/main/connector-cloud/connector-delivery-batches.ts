@@ -39,7 +39,9 @@ function isThreadDelivery(delivery: ConnectorDelivery): delivery is ThreadDelive
  *  as one turn. Anything else, and a send that is its own bare mention, goes on its own. */
 export type DeliveryUnit = { raw: unknown } | { batch: [RequestDelivery, ...SendDelivery[]] }
 
-const askerOf = (delivery: RequestDelivery) => delivery.asker?.userId ?? null
+// Words a person's bot wrote for them are not theirs, so they never join that person's own.
+const askerOf = (delivery: RequestDelivery) =>
+  delivery.asker ? `${delivery.asker.userId}:${delivery.asker.via ? 'via' : 'own'}` : null
 
 /**
  * Groups a poll's deliveries, keeping each conversation's order: a start or send takes the sends

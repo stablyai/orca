@@ -181,6 +181,7 @@ const ORCA_READS: readonly (readonly string[])[] = [
   ['bot', 'list'],
   ['bot', 'chats'],
   ['bot', 'asks'],
+  ['bot', 'asker'],
   ['bot', 'item', 'list'],
   ['bot', 'item', 'show'],
   ['bot', 'work', 'list'],

@@ -1309,6 +1309,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'connector.slackMirror.post': { phone: 'execution-host', teammate: 'refused' },
   'connector.slackMirror.set': { phone: 'execution-host', teammate: 'refused' },
   'connector.slackMirror.status': { phone: 'execution-host', teammate: 'refused' },
+  'connector.turnAsker': { phone: 'refused', teammate: 'refused' },
   'connector.wakeReplyPlace': { phone: 'refused', teammate: 'refused' },
   'desktop.openMobilePairing': { phone: 'refused', teammate: 'refused' },
   'desktop.openWindowInBackground': { phone: 'refused', teammate: 'refused' },

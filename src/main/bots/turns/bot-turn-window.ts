@@ -10,6 +10,8 @@ import {
   type BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
 import { runActsFor } from '../../../shared/bots/chats/bot-home-of'
+import { isBotItemMailSource } from '../../../shared/bots/items/bot-item-owner'
+import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
 import type {
   BotActingTurn,
   BotActingTurnLookups,
@@ -113,6 +115,38 @@ function stampedAsker(
   }
 }
 
+/** Who sent each of a turn's messages, by Orca's stamps alone: anything it can't name is unknown,
+ *  never the owner or whom the conversation acts for. Worker mail sends for no one. */
+function turnSentBy(
+  readings: readonly { item: AgentJournalRenderItem; reading: ItemReading }[],
+  workspaceId: string | null,
+  sends: PersonSends
+): BotRequestAsker[] {
+  const unknown: BotRequestAsker = { kind: 'unknown' }
+  // Words another Orca bot wrote for them, or another app's, are no person's own.
+  const own = (asker: ConnectorMessageAsker | null | undefined): BotRequestAsker =>
+    asker && !asker.via && !asker.app ? stampedPerson(asker, workspaceId) : unknown
+  return distinctAskers(
+    readings.flatMap(({ item, reading }): BotRequestAsker[] => {
+      const body = item.body.kind === 'message' ? item.body : null
+      const carried = (body?.carriedAskers ?? []).map(own)
+      if (reading.kind === 'agent') {
+        // A person's item comment comes as mail from no session.
+        return isBotItemMailSource(body?.from) ? [unknown, ...carried] : carried
+      }
+      if (reading.kind === 'asker') {
+        return [body?.asker ? own(body.asker) : reading.asker, ...carried]
+      }
+      // Another bot's request records whom its turn acted for, not who sent it.
+      const sender =
+        reading.kind === 'conversation' && typedInOrcaByOwner(item, sends)
+          ? OWNER_ACTS_FOR[0]!
+          : unknown
+      return [sender, ...carried]
+    })
+  )
+}
+
 /** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when
  *  no message in it opened a turn, such as a turn only a worker's report woke. */
 export function readTurnWindow(
@@ -158,6 +192,7 @@ export function readTurnWindow(
     )
     return {
       rootItemId: first.item.itemId,
+      sentBy: turnSentBy(readings, lookups.conversationWorkspaceId, sends),
       askers: distinctAskers([
         ...lookups.conversationActsFor,
         ...fromRequests,
@@ -224,6 +259,7 @@ export function readTurnWindow(
     )
     return {
       rootItemId: opener.item.itemId,
+      sentBy: turnSentBy(readings, lookups.conversationWorkspaceId, sends),
       // Every opener's people at once, so a mixed turn is held to the least trusted.
       askers: distinctAskers([
         ...(conversational.length > 0 ? conversational : lookups.conversationActsFor),
