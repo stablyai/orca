@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { hostSettingsChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { keptAccountsChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { KEPT_ACCOUNT_SETTINGS } from '../../../../../shared/agent-accounts/kept-account-settings'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type {
@@ -52,29 +53,21 @@ function useKeepsAccounts(target: RuntimeClientTarget, agent: string): boolean {
   return offered && (kept || !local)
 }
 
-/** Changes with the chat host's Claude accounts, so a sign-in anywhere is seen. */
+/** Changes with the chat host's Claude accounts; an accounts stream would make it read usage. */
 function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): string {
+  const host = target.kind === 'local' ? null : toRuntimeExecutionHostId(target.environmentId)
   const local = useAppStoreKeyWhen(
-    watching && target.kind === 'local',
+    watching && !host,
     'settings',
-    (s) =>
-      JSON.stringify([
-        s?.claudeManagedAccounts,
-        s?.activeClaudeManagedAccountIdsByRuntime,
-        s?.managedAccountDisplayNames
-      ]),
+    (settings) => JSON.stringify(KEPT_ACCOUNT_SETTINGS.map((key) => settings?.[key])),
     ''
   )
   const [remote, setRemote] = useState(0)
   useEffect(() => {
-    if (!watching || target.kind === 'local') {
-      return
-    }
-    // Its accounts stream would make it read usage.
-    const host = toRuntimeExecutionHostId(target.environmentId)
-    return hostSettingsChanged.on(() => setRemote((changes) => changes + 1), host)
-  }, [watching, target])
-  return target.kind === 'local' ? local : String(remote)
+    const changed = (): void => setRemote((count) => count + 1)
+    return watching && host ? keptAccountsChanged.on(changed, host) : undefined
+  }, [watching, host])
+  return host ? String(remote) : local
 }
 
 type Subject = RpcSendParams<'accounts.keptChat'>
