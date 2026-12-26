@@ -1,12 +1,12 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
@@ -137,13 +137,13 @@ export function SlackConfigTokenForm({
       }}
       onCopyLink={() => {
         cancelClipboardRead()
-        void window.api.ui.writeClipboardText(SLACK_APPS_URL).then(
-          () => toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied')),
-          () =>
-            toast.error(
-              t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', { url: SLACK_APPS_URL })
-            )
-        )
+        void copyClipboardText({
+          text: SLACK_APPS_URL,
+          failureMessage: t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', {
+            url: SLACK_APPS_URL
+          }),
+          successMessage: t('bots.slack.token.linkCopied', 'Slack app settings link copied')
+        })
       }}
     />
   )
