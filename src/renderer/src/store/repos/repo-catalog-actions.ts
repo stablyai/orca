@@ -1,11 +1,14 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { reconcileCatalogRows } from '../../../../shared/collections/catalog-row-reconcile'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { mergeSshRepoReadoptions, reconcileReadoptedSshRepoRows } from './superseded-ssh-repo-rows'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetForOwnerEnvironment
+} from '../../runtime/rpc/targets/runtime-client-target'
 import { filterSetupScriptPromptDismissalsToValidRepos } from '@/runtime/repo-hooks/setup-script-prompt'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
@@ -40,6 +43,11 @@ import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
 } from './wsl-moved-repo-ui-retention'
+import {
+  orderFetchedCatalogRepos,
+  persistAdoptedRepoOrder,
+  readRuntimeHostOrderEpoch
+} from './runtime-host-repo-order'
 
 export function createRepoCatalogActions(
   set: AppStoreSet,
@@ -99,6 +107,7 @@ export function createRepoCatalogActions(
       // Why: overlapping repos:changed fetches can resolve out of order; a stale one must not overwrite a newer result and resurrect deleted projects (#7020).
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const fence = claimHostCatalogFence(get, 'repos', target)
+      const orderEpoch = readRuntimeHostOrderEpoch(get, getRuntimeTargetHostId(target))
       try {
         const catalog = await fetchRepoCatalogForTarget(
           target,
@@ -110,6 +119,7 @@ export function createRepoCatalogActions(
           return
         }
         let finalizedHostRepos: Repo[] = []
+        let adoptedRepoOrder: ManualRepoOrderEntry[] | undefined
         set((s) => {
           // Why: an in-flight fetch for a just-removed env would re-add purged repos and stick; skip only when the env was tombstoned, not merely unhydrated (#8881).
           if (isRemovedRuntimeHostId(catalog.hostId, s.removedRuntimeEnvironmentIds)) {
@@ -118,7 +128,15 @@ export function createRepoCatalogActions(
           // Why: re-adoption leaves a stale row on the old SSH target id (a ghost that fails "SSH target not found"); drop rows a live-host sibling supersedes.
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
-          const prunedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
+          const ordered = orderFetchedCatalogRepos({
+            get,
+            catalog,
+            repos: reconciliation.repos,
+            manualRepoOrder: s.manualRepoOrder,
+            orderEpochAtRequest: orderEpoch
+          })
+          const prunedRepos = ordered.repos
+          adoptedRepoOrder = ordered.manualRepoOrder
           const validRepoIds = new Set(prunedRepos.map((repo) => repo.id))
           const validRepoHostIdentities = new Set(prunedRepos.map(getRepoHostIdentity))
           const mergedProjectCompatibility = mergeFetchedHostProjectCatalog({
@@ -144,6 +162,7 @@ export function createRepoCatalogActions(
           )
           return {
             repos: prunedRepos,
+            ...(ordered.manualRepoOrder ? { manualRepoOrder: ordered.manualRepoOrder } : {}),
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
@@ -172,6 +191,7 @@ export function createRepoCatalogActions(
             )
           }
         })
+        persistAdoptedRepoOrder(adoptedRepoOrder)
         scheduleSafeAutoForkSync(finalizedHostRepos)
       } catch (err) {
         localCatalogOutcome = { status: 'rejected', reason: err }

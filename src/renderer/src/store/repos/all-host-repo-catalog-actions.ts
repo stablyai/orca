@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/settings/worktree-visibility-owner-settings'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -40,6 +40,11 @@ import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
 } from './wsl-moved-repo-ui-retention'
+import {
+  orderFetchedCatalogRepos,
+  persistAdoptedRepoOrder,
+  readRuntimeHostOrderEpoch
+} from './runtime-host-repo-order'
 
 export function createAllHostRepoCatalogActions(
   set: AppStoreSet,
@@ -63,12 +68,17 @@ export function createAllHostRepoCatalogActions(
           latestAllHostRepoCatalogGenerationByStore.get(get) === generation) &&
         isHostCatalogFenceCurrent(get, fence)
       // Load local/all runtime catalogs fail-soft or all-host sidebars lose projects from unfocused hosts.
-      const applyCatalog = (catalog: FetchedRepoCatalog, fence: HostCatalogFence): boolean => {
+      const applyCatalog = (
+        catalog: FetchedRepoCatalog,
+        fence: HostCatalogFence,
+        orderEpoch?: number
+      ): boolean => {
         // Why: a concurrent refresh or a replaced connection must not let an older catalog resurrect a migrated SSH owner.
         if (!isCurrent(fence)) {
           return false
         }
         let hostRepos: Repo[] = []
+        let adoptedRepoOrder: ManualRepoOrderEntry[] | undefined
         set((s) => {
           // Why: skip a catalog whose env was tombstoned mid-load (removed), not one merely absent from the not-yet-hydrated saved list (#8881).
           if (isRemovedRuntimeHostId(catalog.hostId, s.removedRuntimeEnvironmentIds)) {
@@ -76,7 +86,15 @@ export function createAllHostRepoCatalogActions(
           }
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
-          const finalizedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
+          const ordered = orderFetchedCatalogRepos({
+            get,
+            catalog,
+            repos: reconciliation.repos,
+            manualRepoOrder: s.manualRepoOrder,
+            orderEpochAtRequest: orderEpoch
+          })
+          const finalizedRepos = ordered.repos
+          adoptedRepoOrder = ordered.manualRepoOrder
           const mergedProjectCompatibility = mergeFetchedHostProjectCatalog({
             previous: {
               projects: s.projects,
@@ -100,6 +118,7 @@ export function createAllHostRepoCatalogActions(
           )
           return {
             repos: finalizedRepos,
+            ...(ordered.manualRepoOrder ? { manualRepoOrder: ordered.manualRepoOrder } : {}),
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
@@ -117,6 +136,7 @@ export function createAllHostRepoCatalogActions(
             setupScriptPromptDismissedRepoIds: s.setupScriptPromptDismissedRepoIds
           }
         })
+        persistAdoptedRepoOrder(adoptedRepoOrder)
         noteLiveRepoCatalogApplied(get, catalog.hostId)
         dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         // Why: keep the safe-auto fork sync (as fetchRepos does) so cold-start, which now routes here, still updates safe-auto forks.
@@ -202,6 +222,8 @@ export function createAllHostRepoCatalogActions(
         get,
         'repos',
         async (target, fence) => {
+          const hostId = getRuntimeTargetHostId(target)
+          const orderEpoch = readRuntimeHostOrderEpoch(get, hostId)
           const settleCatalog = startRuntimeRepoCatalogFetch(get, target.environmentId)
           try {
             const [catalogResult, visibilitySnapshot] = await Promise.all([
@@ -212,7 +234,6 @@ export function createAllHostRepoCatalogActions(
               readRuntimeWorktreeVisibilitySnapshot(target.environmentId)
             ])
             const visibilityDefaults = visibilitySnapshot.defaults
-            const hostId = getRuntimeTargetHostId(target)
             if (visibilityDefaults !== undefined && isCurrent(fence)) {
               set((state) =>
                 isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)
@@ -235,7 +256,7 @@ export function createAllHostRepoCatalogActions(
               )
             }
             if (catalogResult.ok) {
-              if (!applyCatalog(catalogResult.catalog, fence)) {
+              if (!applyCatalog(catalogResult.catalog, fence, orderEpoch)) {
                 failed = true
               }
             } else {

@@ -4,7 +4,9 @@ import { getManualRepoOrder } from '../../../../shared/repository/manual-repo-or
 import { splitRepoReorderByHost } from './repo-reorder-host-split'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import type { RepoSlice } from './repo-state'
+import { beginRuntimeHostReorder } from './runtime-host-repo-order'
 
 export function createRepoOrderingActions(
   set: AppStoreSet,
@@ -57,17 +59,26 @@ export function createRepoOrderingActions(
                 parsed?.kind === 'runtime'
                   ? ({ kind: 'environment', environmentId: parsed.environmentId } as const)
                   : ({ kind: 'local' } as const)
-              return target.kind === 'local'
-                ? window.api.repos.reorderForHost({
-                    hostId: group.hostId,
-                    orderedIds: group.orderedIds
-                  })
-                : callRuntimeRpc(
-                    target,
-                    'repo.reorder',
-                    { orderedIds: group.orderedIds },
-                    { timeoutMs: 15_000 }
-                  )
+              if (target.kind === 'local') {
+                return window.api.repos.reorderForHost({
+                  hostId: group.hostId,
+                  orderedIds: group.orderedIds
+                })
+              }
+              // Why: until this server answers, its lists still carry the old order and must not undo the drag.
+              const endReorder = beginRuntimeHostReorder(get, getRuntimeTargetHostId(target))
+              try {
+                return await callRuntimeRpc(
+                  target,
+                  'repo.reorder',
+                  { orderedIds: group.orderedIds },
+                  { timeoutMs: 15_000 }
+                )
+              } finally {
+                if (endReorder()) {
+                  void get().fetchRuntimeEnvironmentRepos(target.environmentId)
+                }
+              }
             })
           ),
           // Why: servers only persist local permutations; the desktop profile owns cross-host order after a cold load.

@@ -1,8 +1,8 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/settings/worktree-visibility-owner-settings'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -38,6 +38,11 @@ import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
 } from './wsl-moved-repo-ui-retention'
+import {
+  orderFetchedCatalogRepos,
+  persistAdoptedRepoOrder,
+  readRuntimeHostOrderEpoch
+} from './runtime-host-repo-order'
 
 export function createRuntimeRepoCatalogActions(
   set: AppStoreSet,
@@ -49,9 +54,11 @@ export function createRuntimeRepoCatalogActions(
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
+      const orderEpoch = readRuntimeHostOrderEpoch(get, targetHostId)
       const settleCatalog = startRuntimeRepoCatalogFetch(get, environmentId)
       let finalizedHostRepos: Repo[] = []
       let pendingIcons: PendingIcons | undefined
+      let adoptedRepoOrder: ManualRepoOrderEntry[] | undefined
       try {
         const [catalog, visibilitySnapshot] = await Promise.all([
           fetchRepoCatalogForTarget(
@@ -74,7 +81,15 @@ export function createRuntimeRepoCatalogActions(
           const collectIcons = prepareCatalogIcons(catalog, s)
           const result = mergeFetchedRepoCatalog(catalog, s.repos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
-          const finalizedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
+          const ordered = orderFetchedCatalogRepos({
+            get,
+            catalog,
+            repos: reconciliation.repos,
+            manualRepoOrder: s.manualRepoOrder,
+            orderEpochAtRequest: orderEpoch
+          })
+          const finalizedRepos = ordered.repos
+          adoptedRepoOrder = ordered.manualRepoOrder
           const validRepoIds = new Set(finalizedRepos.map((repo) => repo.id))
           const validRepoHostIdentities = new Set(finalizedRepos.map(getRepoHostIdentity))
           const mergedProjectCompatibility = mergeFetchedHostProjectCatalog({
@@ -104,6 +119,7 @@ export function createRuntimeRepoCatalogActions(
           )
           return {
             repos: finalizedRepos,
+            ...(ordered.manualRepoOrder ? { manualRepoOrder: ordered.manualRepoOrder } : {}),
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             ...(visibilityDefaults === undefined
               ? {}
@@ -160,6 +176,7 @@ export function createRuntimeRepoCatalogActions(
             )
           }
         })
+        persistAdoptedRepoOrder(adoptedRepoOrder)
         if (isHostCatalogFenceCurrent(get, fence)) {
           noteLiveRepoCatalogApplied(get, targetHostId)
           dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
