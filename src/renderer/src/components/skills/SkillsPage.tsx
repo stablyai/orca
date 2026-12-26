@@ -4,7 +4,10 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
+import {
+  useActiveSkillDiscoveryOwnerKey,
+  useActiveSkillDiscoveryRuntimeTarget
+} from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -179,7 +182,8 @@ export default function SkillsPage(): React.JSX.Element {
     setSelectedSkillIds(new Set())
   }, [])
 
-  const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
+  const targetKey = useActiveSkillDiscoveryOwnerKey()
+  const deleteFlow = useSkillDeleteFlow(runtimeTarget, targetKey, hostLabel, () => {
     exitSelection()
     // Refresh this page explicitly and notify other consumers separately to avoid a duplicate host scan.
     void loadSkills(true)

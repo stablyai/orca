@@ -4,10 +4,10 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 
-/** Use install’s single-focused-runtime resolver so scan and install target the same proven host; ambiguous runtime ownership must not show misleading client-scan negatives (#6789). */
-export function useActiveSkillDiscoveryRuntimeTarget(enabled = true): RuntimeClientTarget | null {
+/** Names the active target by value; null is the local host, undefined is not yet resolved. */
+export function useActiveSkillDiscoveryOwnerKey(enabled = true): string | null | undefined {
   // Select resolved ID rather than input arrays so equal host refreshes cannot restart discovery scans.
-  const ownerKey = useAppStoreFieldsWhen(
+  return useAppStoreFieldsWhen(
     enabled,
     ['runtimeEnvironmentCatalogSettled', 'runtimeEnvironments', 'settings'],
     (state) => {
@@ -25,6 +25,11 @@ export function useActiveSkillDiscoveryRuntimeTarget(enabled = true): RuntimeCli
     },
     undefined
   )
+}
+
+/** Use install’s single-focused-runtime resolver so scan and install target the same proven host; ambiguous runtime ownership must not show misleading client-scan negatives (#6789). */
+export function useActiveSkillDiscoveryRuntimeTarget(enabled = true): RuntimeClientTarget | null {
+  const ownerKey = useActiveSkillDiscoveryOwnerKey(enabled)
   return useMemo(
     () =>
       ownerKey === undefined ? null : runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey)),
