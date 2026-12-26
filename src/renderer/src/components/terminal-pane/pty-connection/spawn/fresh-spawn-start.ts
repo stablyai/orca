@@ -93,7 +93,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     const cleanupUnbound = (): void => {
       starts.releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
-      session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+      session.reattachDeferral.finish(false, outputCallbacks.generation)
       if (session.paneStartup?.launchConfig || coldRestoreOverride) {
         session.clearRegisteredStartupLaunchConfig(activeStartup)
       }
@@ -146,7 +146,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return restoreKept(keptReplacedPtyId)
         }
         if (outputCallbacks.generation !== session.transportStreamGeneration) {
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           clearPreSignaledSerializer()
           return null
         }
@@ -165,7 +165,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (deferral) {
           // Why before the launch-config cleanup below: a deferred launch is postponed, not dead.
           clearPreSignaledSerializer()
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           session.enterSpawnDeferredSleep(deferral, startupOverride, options, visibleAtSpawn)
           return null
         }
@@ -189,7 +189,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
             outputCallbacks.generation,
             outputCallbacks.launchContext
           )
-          session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+          session.reattachDeferral.finish(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
           if (accepted && resolvedPtyId && typeof gen === 'number') {
             void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -263,7 +263,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (typeof gen === 'number') {
           void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
         }
-        session.finishReattachLiveDataDeferral(true, outputCallbacks.generation)
+        session.reattachDeferral.finish(true, outputCallbacks.generation)
         return resolvedPtyId
       })
       .catch(async (error: unknown) => {
