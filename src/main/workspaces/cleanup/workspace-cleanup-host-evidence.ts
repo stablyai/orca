@@ -136,7 +136,7 @@ export function withCleanupHostBlockers(
     savedAgentTurnAt ?? 0,
     ...summary.agents.map((agent) => agent.stateStartedAt)
   )
-  return { ...input, blockers, lastActivityAt }
+  return { ...input, blockers, lastActivityAt, createdAt: summary.createdAt }
 }
 
 /** The evaluator's verdict once a live check adds its blocker; it still ranks the causes. */

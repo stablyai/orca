@@ -53,11 +53,38 @@ export type BotItemsCleanupHolds =
   | {
       status: 'ok'
       dispatches: ReadonlySet<string>
+      owedMailDispatches: ReadonlySet<string>
       prsLower: ReadonlySet<string>
       automations: ReadonlySet<string>
       heldWorktreePaths: ReadonlySet<string>
       filePaths: readonly string[]
     }
+
+/** Worktree IDs reuse paths, so a checkout made after the creating worker started is a replacement, not its own. */
+function isCheckoutCreatedByWorker(
+  orch: BotOrchestrationWorktreeEvidence,
+  createdAt: number | undefined
+): boolean {
+  const startedAt = orch.createdWorkerStartedAt
+  return startedAt !== null && createdAt !== undefined && createdAt < startedAt + 1000
+}
+
+/** An open item's dispatch link holds a worker-created checkout until every worker here is settled and released; reused or replacement checkouts and owed mail keep holding. */
+export function isHeldByItemDispatch(
+  holds: Pick<Extract<BotItemsCleanupHolds, { status: 'ok' }>, 'dispatches' | 'owedMailDispatches'>,
+  orch: BotOrchestrationWorktreeEvidence | undefined,
+  createdAt: number | undefined
+): boolean {
+  return (
+    orch?.dispatchIds.some(
+      (id) =>
+        holds.dispatches.has(id) &&
+        (!orch.settled ||
+          !isCheckoutCreatedByWorker(orch, createdAt) ||
+          holds.owedMailDispatches.has(id))
+    ) ?? false
+  )
+}
 
 export type BotWorkspaceEvaluationResult = {
   /** Blockers ALWAYS applied (including when a workspace is in a shared folder or under general rules). */
@@ -241,7 +268,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
   const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
   if (botItemsHolds.status === 'ok') {
-    const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
+    const heldByDispatch = isHeldByItemDispatch(botItemsHolds, orch, summary.createdAt)
     const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
     const heldByAutomation =
       provenance !== undefined && botItemsHolds.automations.has(provenance.automationId)
@@ -279,9 +306,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   const createdByLocalBotWorker =
     orch !== undefined &&
     !orch.hasRemoteCoordinatorDispatch &&
-    orch.createdWorkerStartedAt !== null &&
-    summary.createdAt !== undefined &&
-    summary.createdAt < orch.createdWorkerStartedAt + 1000 &&
+    isCheckoutCreatedByWorker(orch, summary.createdAt) &&
     (underBotHome || orch.botOwnedDispatch) &&
     orch.settled
   const hasCrossStoreNonBotParent =
