@@ -1,6 +1,6 @@
 import type { SshPendingPtyKill } from './ssh-pending-pty-kill'
 import type { OrcadSshProvisioningIntent } from '../orcad-lifecycle/orcad-ssh-provisioning'
-import type { NodeDistMirrorAttempt } from '../../node-runtime/node-dist-mirror'
+import type { SshManagedServerNodeDownloadBlocked } from '../../node-runtime/node-dist-mirror'
 
 export const MIN_SSH_RELAY_GRACE_PERIOD_SECONDS = 60
 export const MAX_SSH_RELAY_GRACE_PERIOD_SECONDS = 7 * 24 * 60 * 60
@@ -351,8 +351,7 @@ export type SshManagedServerStatus =
       bridged?: true
     }
 
-/** `mirror`: whether that download went through a mirror; admission drops an unknown value. */
-export type SshManagedServerNodeDownloadBlocked = { mirror: NodeDistMirrorAttempt }
+export type { SshManagedServerNodeDownloadBlocked }
 
 /** Plain SSH terminals and SFTP browsing only; `reason` is the ladder's classified cause. */
 export type SshPlainSshMode = {

@@ -36,7 +36,14 @@ function nodeDownloadBlocked(
 ): { nodeDownloadBlocked?: SshManagedServerNodeDownloadBlocked } {
   if (failure instanceof Error && failure.name === 'NodeRuntimeUnreachableError') {
     const mirror = 'mirror' in failure ? failure.mirror : undefined
-    return { nodeDownloadBlocked: { mirror: isNodeDistMirrorAttempt(mirror) ? mirror : 'tried' } }
+    const hostDownloadSkipped =
+      'hostDownloadSkipped' in failure && failure.hostDownloadSkipped === true
+    return {
+      nodeDownloadBlocked: {
+        mirror: isNodeDistMirrorAttempt(mirror) ? mirror : 'tried',
+        ...(hostDownloadSkipped ? { hostDownloadSkipped: true as const } : {})
+      }
+    }
   }
   return depth < 4 && failure instanceof Error ? nodeDownloadBlocked(failure.cause, depth + 1) : {}
 }

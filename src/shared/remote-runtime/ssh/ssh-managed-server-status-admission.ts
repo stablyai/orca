@@ -108,7 +108,12 @@ function admitNodeDownloadBlocked(value: unknown): SshManagedServerNodeDownloadB
     typeof value === 'object' &&
     'mirror' in value &&
     isNodeDistMirrorAttempt(value.mirror)
-    ? { mirror: value.mirror }
+    ? {
+        mirror: value.mirror,
+        ...('hostDownloadSkipped' in value && value.hostDownloadSkipped === true
+          ? { hostDownloadSkipped: true as const }
+          : {})
+      }
     : undefined
 }
 

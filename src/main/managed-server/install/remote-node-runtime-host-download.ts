@@ -3,6 +3,7 @@ import { copyFile, link, mkdtemp } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   nodeDistMirrorUrl,
+  normalizeNodeDistMirrorUrl,
   type NodeDistMirrorAttempt
 } from '../../../shared/node-runtime/node-dist-mirror'
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { configuredNodeDistMirror } from '../../node-runtime/node-dist-mirror-setting'
 import { DesktopDownloadUnreachableError } from '../../node-runtime/pinned-runtime-materializer'
+import { ReleaseMismatchError } from '../../node-runtime/runtime-archive-download'
 import { remoteSha256Command } from './remote-sha256-command'
 
 export const HOST_NODE_DOWNLOAD_OK = 'ORCA_NODE_HOST_DOWNLOAD_OK'
@@ -44,6 +46,33 @@ export function hostNodeRuntimeUrl(target: NodeRuntimeTarget): string {
   return nodeRuntimeReleaseUrl(asset.source, asset.archive)
 }
 
+function distinctDesktopMirrorUrl(
+  target: NodeRuntimeTarget,
+  mirror: string | null | undefined
+): string | null {
+  const asset = pinnedNodeRuntimeAsset(target)
+  // Mirrors carry only the official tree; unofficial builds have one fixed source.
+  if (asset.source !== 'official' || !mirror) {
+    return null
+  }
+  const normalized = normalizeNodeDistMirrorUrl(mirror)
+  if (!normalized.ok || !normalized.value) {
+    return null
+  }
+  const url = nodeDistMirrorUrl(normalized.value, NODE_RUNTIME_PIN.version, asset.archive)
+  return url === hostNodeRuntimeUrl(target) ? null : url
+}
+
+function nodeDistMirrorAttempt(
+  target: NodeRuntimeTarget,
+  mirror: string | null | undefined
+): NodeDistMirrorAttempt {
+  if (pinnedNodeRuntimeAsset(target).source !== 'official') {
+    return 'unsupported'
+  }
+  return distinctDesktopMirrorUrl(target, mirror) ? 'tried' : 'unset'
+}
+
 /** Accept only a pinned archive; exit 0 with a status marker even when downloading fails. */
 export function hostDownloadNodeRuntimeCommand(
   host: RemoteHostPlatform,
@@ -58,17 +87,13 @@ export function hostDownloadNodeRuntimeCommand(
   const connectTimeout = args.connectTimeoutSeconds ?? HOST_DOWNLOAD_CONNECT_TIMEOUT_SECONDS
   const asset = pinnedNodeRuntimeAsset(args.target)
   const file = quotePosixShell(joinRemotePath(host, args.stageDir, asset.archive))
-  // Mirrors carry only the official tree; unofficial builds have one fixed source.
-  const official = asset.source === 'official'
-  const desktopMirror =
-    official && args.mirror
-      ? nodeDistMirrorUrl(args.mirror, NODE_RUNTIME_PIN.version, asset.archive)
-      : null
+  const officialUrl = hostNodeRuntimeUrl(args.target)
+  const desktopMirror = distinctDesktopMirrorUrl(args.target, args.mirror)
   const sources = [
     desktopMirror
       ? `orca_dl_get 'the mirror set on this computer' ${quotePosixShell(desktopMirror)}`
       : null,
-    `orca_dl_get ${quotePosixShell(new URL(hostNodeRuntimeUrl(args.target)).host)} ${quotePosixShell(hostNodeRuntimeUrl(args.target))}`
+    `orca_dl_get ${quotePosixShell(new URL(officialUrl).host)} ${quotePosixShell(officialUrl)}`
   ].filter((line): line is string => line !== null)
   const min = HOST_DOWNLOAD_MIN_ATTEMPT_SECONDS
   // Bound endless mirror/proxy responses so they cannot fill the host disk.
@@ -135,7 +160,9 @@ export class NodeRuntimeUnreachableError extends Error {
     readonly offlineArchivePath: string | undefined,
     cause: unknown,
     /** Mirror-attempt metadata for setup failures; do not infer it from error text. */
-    readonly mirror: NodeDistMirrorAttempt = 'unset'
+    readonly mirror: NodeDistMirrorAttempt = 'unset',
+    /** True when the host cannot fall back to downloading Node itself (e.g. Windows SSH). */
+    readonly hostDownloadSkipped = false
   ) {
     const desktop =
       cause instanceof DesktopDownloadUnreachableError ? cause.reason : errorMessage(cause)
@@ -148,14 +175,24 @@ export class NodeRuntimeUnreachableError extends Error {
     const offline = offlineArchivePath
       ? `, or download that file on another machine and copy it to ${offlineArchivePath} on this computer.`
       : '.'
-    super(
-      `Neither this computer nor the host could download Node from ${url}. ` +
+    const message = hostDownloadSkipped
+      ? `This computer couldn't download Node from ${url}: ${desktop}. ` +
+        `Check this computer's network or proxy and connect again${mirrorAdvice}${offline}`
+      : `Neither this computer nor the host could download Node from ${url}. ` +
         `This computer: ${desktop}. The host: ${hostReport}. ` +
-        `Check the network or proxy on either machine and connect again${mirrorAdvice}${offline}`,
-      { cause }
-    )
+        `Check the network or proxy on either machine and connect again${mirrorAdvice}${offline}`
+    super(message, { cause })
     this.name = 'NodeRuntimeUnreachableError'
   }
+}
+
+function offlineArchivePathForDesktopError(
+  desktopError: unknown,
+  fallback: string | undefined
+): string | undefined {
+  return desktopError instanceof DesktopDownloadUnreachableError
+    ? (desktopError.cachePath ?? fallback)
+    : fallback
 }
 
 async function downloadNodeRuntimeOnHost(args: {
@@ -184,13 +221,9 @@ async function downloadNodeRuntimeOnHost(args: {
     throw new NodeRuntimeUnreachableError(
       hostNodeRuntimeUrl(args.target),
       result.report,
-      args.offlineArchivePath,
+      offlineArchivePathForDesktopError(args.desktopError, args.offlineArchivePath),
       args.desktopError,
-      pinnedNodeRuntimeAsset(args.target).source !== 'official'
-        ? 'unsupported'
-        : mirror
-          ? 'tried'
-          : 'unset'
+      nodeDistMirrorAttempt(args.target, mirror)
     )
   }
   console.warn(
@@ -213,12 +246,29 @@ export async function stageNodeRuntimeArchive(args: {
   onLocalStage: (localDir: string) => void
   signal?: AbortSignal
 }): Promise<{ archive: string }> {
+  const desktopMirror = configuredNodeDistMirror()
   let archivePath: string
   try {
     archivePath = await args.archivePath()
   } catch (desktopError) {
     // Hash failures can be proxy block pages, so allow host download after any acquisition failure.
-    if (isWindowsRemoteHost(args.host) || args.signal?.aborted) {
+    if (args.signal?.aborted) {
+      throw desktopError
+    }
+    if (isWindowsRemoteHost(args.host)) {
+      if (
+        desktopError instanceof DesktopDownloadUnreachableError ||
+        desktopError instanceof ReleaseMismatchError
+      ) {
+        throw new NodeRuntimeUnreachableError(
+          hostNodeRuntimeUrl(args.target),
+          '',
+          offlineArchivePathForDesktopError(desktopError, args.offlineArchivePath),
+          desktopError,
+          nodeDistMirrorAttempt(args.target, desktopMirror),
+          true
+        )
+      }
       throw desktopError
     }
     return {

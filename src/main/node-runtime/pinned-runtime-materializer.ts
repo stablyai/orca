@@ -94,6 +94,9 @@ export async function materializeVerifiedRuntimeArchive(
   }
 }
 
+const isCodedError = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string'
+
 /** Attribute download failures to this computer and expose the hash-verified offline cache path. */
 function unreachableArchiveError(
   archive: PinnedRuntimeArchive,
@@ -101,8 +104,7 @@ function unreachableArchiveError(
   error: unknown,
   signal: AbortSignal | undefined
 ): unknown {
-  const localFailure = error instanceof Error && 'code' in error && typeof error.code === 'string'
-  if (signal?.aborted || error instanceof ReleaseMismatchError || localFailure) {
+  if (signal?.aborted || error instanceof ReleaseMismatchError || isCodedError(error)) {
     return error
   }
   const cause = errorMessage(error)
@@ -114,7 +116,8 @@ function unreachableArchiveError(
       `Network > Node.js download mirror, or download that file on another machine ` +
       `and copy it to ${cachePath}`,
     `${archive.url}: ${cause}`,
-    error
+    error,
+    cachePath
   )
 }
 
@@ -122,7 +125,8 @@ export class DesktopDownloadUnreachableError extends Error {
   constructor(
     message: string,
     readonly reason: string,
-    cause: unknown
+    cause: unknown,
+    readonly cachePath?: string
   ) {
     super(message, { cause })
     this.name = 'DesktopDownloadUnreachableError'
@@ -205,28 +209,23 @@ async function publishVerified(
   await verifyFileSha256(destination, sha256, label)
 }
 
-function nodeRuntimeArchive(target: NodeRuntimeTarget): PinnedRuntimeArchive {
-  const asset = pinnedNodeRuntimeAsset(target)
-  return {
-    label: 'Node',
-    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
-    archiveSha256: asset.archiveSha256
-  }
-}
-
 async function withNodeDistMirror<T>(
   target: NodeRuntimeTarget,
   options: PinnedRuntimeMaterializeOptions,
   run: (archive: PinnedRuntimeArchive, options: PinnedRuntimeMaterializeOptions) => Promise<T>
 ): Promise<T> {
-  const archive = nodeRuntimeArchive(target)
   const asset = pinnedNodeRuntimeAsset(target)
+  const archive: PinnedRuntimeArchive = {
+    label: 'Node',
+    url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
+    archiveSha256: asset.archiveSha256
+  }
   // Mirrors host only the official tree; unofficial builds have one source URL.
   const mirror = asset.source === 'official' ? configuredNodeDistMirror() : null
-  if (!mirror) {
+  const mirrorUrl = mirror && nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
+  if (!mirrorUrl || mirrorUrl === archive.url) {
     return run(archive, options)
   }
-  const mirrorUrl = nodeDistMirrorUrl(mirror, NODE_RUNTIME_PIN.version, asset.archive)
   try {
     // Do not delay official fallback with mirror retries.
     return await run({ ...archive, url: mirrorUrl }, { ...options, retryDelaysMs: [] })
@@ -236,7 +235,14 @@ async function withNodeDistMirror<T>(
     }
     return run(archive, options).catch((error: unknown) => {
       // Combine network failures only; cancellation/local errors retain their own identity.
-      if (options.signal?.aborted || !(error instanceof DesktopDownloadUnreachableError)) {
+      const unreachable = error instanceof DesktopDownloadUnreachableError
+      if (options.signal?.aborted || (!unreachable && !(error instanceof ReleaseMismatchError))) {
+        throw error
+      }
+      if (!(mirrorError instanceof DesktopDownloadUnreachableError) && isCodedError(mirrorError)) {
+        throw mirrorError
+      }
+      if (!unreachable) {
         throw error
       }
       const mirrorReason =
@@ -245,15 +251,12 @@ async function withNodeDistMirror<T>(
           : `${mirrorUrl}: ${errorMessage(mirrorError)}`
       throw new DesktopDownloadUnreachableError(
         `${errorMessage(error)} (the mirror ${mirrorReason} failed too)`,
-        `${mirrorReason}; ${errorReason(error)}`,
-        error
+        `${mirrorReason}; ${error.reason}`,
+        error,
+        error.cachePath
       )
     })
   }
-}
-
-function errorReason(error: unknown): string {
-  return error instanceof DesktopDownloadUnreachableError ? error.reason : errorMessage(error)
 }
 
 export function materializeNodeRuntimeArchive(
@@ -262,16 +265,12 @@ export function materializeNodeRuntimeArchive(
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
   return withNodeDistMirror(target, options, (archive, download) =>
-    materializeVerifiedRuntimeArchive(archive, nodeRuntimeArchiveDir(cacheRoot), download)
+    materializeVerifiedRuntimeArchive(archive, join(cacheRoot, 'node', 'archives'), download)
   )
 }
 
 export function nodeRuntimeArchiveCachePath(target: NodeRuntimeTarget, cacheRoot: string): string {
-  return join(nodeRuntimeArchiveDir(cacheRoot), pinnedNodeRuntimeAsset(target).archive)
-}
-
-function nodeRuntimeArchiveDir(cacheRoot: string): string {
-  return join(cacheRoot, 'node', 'archives')
+  return join(cacheRoot, 'node', 'archives', pinnedNodeRuntimeAsset(target).archive)
 }
 
 /** Content-keyed executable cache for hosts unable to extract archives, e.g. Windows SSH vault reads. */
@@ -282,6 +281,7 @@ export function materializeCachedNodeRuntime(
 ): Promise<string> {
   const asset = pinnedNodeRuntimeAsset(target)
   const executableName = basename(orcadNodeRuntimeExecutable(target))
+  const cacheDir = join(cacheRoot, 'node', asset.executableSha256)
   return withNodeDistMirror(target, options, (archive, download) =>
     materializeCachedRuntimeExecutable(
       {
@@ -290,12 +290,7 @@ export function materializeCachedNodeRuntime(
         member: nodeRuntimeExecutablePath(target, asset.archive),
         isWindows: target.startsWith('win32-'),
         cachePath: (attempt) =>
-          join(
-            cacheRoot,
-            'node',
-            asset.executableSha256,
-            `${attempt ? `repair-${attempt}-` : ''}${executableName}`
-          )
+          join(cacheDir, `${attempt ? `repair-${attempt}-` : ''}${executableName}`)
       },
       download
     )

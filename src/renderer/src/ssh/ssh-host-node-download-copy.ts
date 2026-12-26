@@ -42,6 +42,25 @@ export function nodeDownloadBlockedText(
   blocked: SshManagedServerNodeDownloadBlocked,
   t: Translate = translate
 ): string {
+  if (blocked.hostDownloadSkipped) {
+    switch (blocked.mirror) {
+      case 'unset':
+        return t(
+          'auto.components.settings.sshHostServer.nodeDownloadBlockedDesktopOnly',
+          'This computer couldn’t download Node.js, which Orca’s server needs on this host. Use a Node.js mirror, or check this computer’s network.'
+        )
+      case 'unsupported':
+        return t(
+          'auto.components.settings.sshHostServer.nodeDownloadBlockedDesktopOnlyNoMirror',
+          'This computer couldn’t download Node.js, which Orca’s server needs on this host. Check this computer’s network or proxy, then connect again.'
+        )
+      case 'tried':
+        return t(
+          'auto.components.settings.sshHostServer.nodeDownloadBlockedDesktopOnlyMirrorTried',
+          'This computer couldn’t download Node.js, including from the Node.js download mirror. Check the mirror setting, then connect again.'
+        )
+    }
+  }
   switch (blocked.mirror) {
     case 'unset':
       return t(
