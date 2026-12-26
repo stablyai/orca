@@ -1,8 +1,8 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
-import { sameOpenCodeStatusAgent } from '../../../../shared/agent-status/identity/agent-status-identity'
+import { sameOpenCodeStatusAgent } from '#shared/agent-status/identity/agent-status-identity'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
