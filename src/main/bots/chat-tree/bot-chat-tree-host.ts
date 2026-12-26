@@ -1,4 +1,5 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { handedAgentRows } from '../../../shared/bots/work/bot-activity-handed-agents'
 import type {
   BotChatTreeWorker,
@@ -49,6 +50,9 @@ import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
 import type { BotNewChatOptions } from '../chats/bot-start-options'
+
+/** How long a read waits for worker rows' items; well inside the recent-chats budget. */
+const ITEMS_READ_TIMEOUT_MS = 500
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -262,18 +266,23 @@ export async function readBotChatTreeParts(
       }
     : built
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
-  // An unreadable items file costs the rows their numbers, never the tree.
-  const items = page
-    ? undefined
-    : await host
-        .itemsOfDispatches?.(
-          bot.id,
-          placed.map((entry) => entry.dispatch.id)
+  // An unreadable or slow items file costs the rows their numbers, never the tree.
+  const items =
+    page || !host.itemsOfDispatches
+      ? undefined
+      : await withTimeout(
+          host
+            .itemsOfDispatches(
+              bot.id,
+              placed.map((entry) => entry.dispatch.id)
+            )
+            .catch((error: unknown) => {
+              console.error('[bots] failed to read items for the chats tree:', error)
+              return undefined
+            }),
+          ITEMS_READ_TIMEOUT_MS,
+          undefined
         )
-        .catch((error: unknown) => {
-          console.error('[bots] failed to read items for the chats tree:', error)
-          return undefined
-        })
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: folded

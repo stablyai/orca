@@ -116,8 +116,7 @@ export type TrackedBotItems = {
 /** The store `open` makes, tracking newly linked Dispatch refs in memory without full-table reloads. */
 export function trackDispatchLinks(
   open: (around: BotItemsCallWrap) => BotItemsRemote,
-  writes?: BotItemWriteRevisions,
-  linked?: () => void
+  writes?: BotItemWriteRevisions
 ): TrackedBotItems {
   let cached: Set<string> | null = null
   let inFlightLoad: Promise<ReadonlySet<string>> | null = null
@@ -141,14 +140,7 @@ export function trackDispatchLinks(
       writes?.bump()
       if (behavior !== 'write') {
         // Record before awaiting so a concurrent flush sees the ref; a rejected write costs one indexed `linksTo`.
-        const added = extractAddedDispatchRefs(behavior, args)
-        recordDispatchRefs(added)
-        if (added.length > 0 && linked) {
-          return run().then((result) => {
-            linked()
-            return result
-          })
-        }
+        recordDispatchRefs(extractAddedDispatchRefs(behavior, args))
       }
     }
     return run()

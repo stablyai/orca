@@ -16,7 +16,7 @@ describe('trackDispatchLinks', () => {
   afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
 
   /** The real client, queue, handler and store on a real file. */
-  function openTracked(linked?: () => void): TrackedBotItems {
+  function openTracked(): TrackedBotItems {
     const dir = mkdtempSync(join(tmpdir(), 'bot-item-dispatch-link-refs-'))
     const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
     cleanups.push(() => {
@@ -24,11 +24,7 @@ describe('trackDispatchLinks', () => {
       closeBotsDbStores()
       rmSync(dir, { recursive: true, force: true })
     })
-    return trackDispatchLinks(
-      (around) => client.items(join(dir, 'bot-items.sqlite'), around),
-      undefined,
-      linked
-    )
+    return trackDispatchLinks((around) => client.items(join(dir, 'bot-items.sqlite'), around))
   }
 
   async function addItem(tracked: TrackedBotItems, dispatchRefs: string[]): Promise<string> {
@@ -56,13 +52,10 @@ describe('trackDispatchLinks', () => {
     expect([...(await load)].sort()).toEqual(['d-concurrent', 'd-stored'])
   })
 
-  it('tells of a new link once it is written, and names it to its own bot only', async () => {
-    let told = 0
-    const tracked = openTracked(() => void told++)
+  it('names a linked Dispatch to its own bot only', async () => {
+    const tracked = openTracked()
     await addItem(tracked, ['d1'])
-    await tracked.remote.linksTo('dispatch', ['d1'])
 
-    expect(told).toBe(1)
     expect(await readBotItemsOfDispatches(tracked, 'b1', ['d1', 'd2'])).toEqual(
       new Map([['d1', { number: 1, title: 'Ship it' }]])
     )

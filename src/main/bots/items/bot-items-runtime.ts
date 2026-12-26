@@ -115,12 +115,7 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks(
-        (around) => this.deps.db.items(path, around),
-        this.itemWrites,
-        // Worker rows name their item; a link written after their last read must re-read them.
-        () => this.deps.notify({ kinds: ['workers'] })
-      )
+      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
