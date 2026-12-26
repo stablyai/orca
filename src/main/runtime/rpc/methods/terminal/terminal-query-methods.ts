@@ -109,9 +109,8 @@ export const TERMINAL_QUERY_METHODS = [
       const id = await agentHookServer.resolvePaneAgentId(
         params.paneKey,
         () =>
-          runtime.getWorkspaceSessionForWorktree(list)?.sleepingAgentSessionsByPaneKey?.[
-            params.paneKey
-          ]
+          runtime.parts.sessions.getWorkspaceSessionForWorktree(list)
+            ?.sleepingAgentSessionsByPaneKey?.[params.paneKey]
       )
       return { orcaSessionId: id ? formatOrcaSessionAddress(id) : null }
     }

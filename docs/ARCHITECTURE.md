@@ -93,9 +93,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 - [`runtime-part-list.ts`](../src/main/runtime/parts/runtime-part-list.ts) lists every part with its one job. Start here to find where something lives.
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
-- A contract has two lists. Its type is what other parts may call. Its `_API` list is what callers outside the runtime get on the service. A method only they use needs just the `_API` list.
+- A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers every part's `_API` list.
+- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -107,7 +107,7 @@ To let a part use another one:
 
 A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
 
-To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
+To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, and add it to `runtime-part-list.ts`. Callers outside the runtime reach it as `runtime.parts.<part>`; a function that needs only one part takes that part, not the runtime.
 
 A test that replaces a method must do it on the part (`runtime.parts.mail`), because the other parts call it there, not on the service.
 
