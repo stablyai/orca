@@ -3859,7 +3859,7 @@
       "unlinkButton": "Verknüpfung aufheben",
       "mergeMrConfirmTitle": "Merge Request mergen?",
       "closeMrConfirmTitle": "Merge Request schließen?",
-      "closeMrConfirmMessage": "!{{number}} wird geschlossen, ohne zu mergen.",
+      "closeMrConfirmMessage": "!{{number}} wird ohne Merge geschlossen.",
       "reopenMrConfirmTitle": "Merge Request wieder öffnen?",
       "reopenMrConfirmMessage": "!{{number}} wird wieder geöffnet."
     },
@@ -4030,7 +4030,7 @@
       "filterComments": "Kommentare filtern",
       "unresolved": "Ungelöst",
       "all": "Alle",
-      "resolved": "Gelöst",
+      "resolved": "Erledigt",
       "commentsSubtitleUnresolved": "#{{number}} · {{count}} ungelöst",
       "commentsSubtitleAll": "#{{number}} · {{count}} insgesamt",
       "comment": "Kommentar",
@@ -4156,9 +4156,9 @@
       "draftHint": "Dieser Merge Request ist noch ein Entwurf",
       "conflictsHint": "GitLab meldet Merge-Konflikte",
       "approvalRequiredHint": "GitLab erfordert eine Genehmigung, bevor dieser MR gemergt werden kann",
-      "changesRequestedHint": "Ein Reviewer hat Änderungen an diesem Merge Request angefordert",
+      "changesRequestedHint": "Ein Prüfer hat Änderungen an diesem Merge Request angefordert",
       "unresolvedThreadsLabel": "Ungelöste Threads",
-      "unresolvedThreadsHint": "GitLab erfordert, dass ungelöste Diskussionen vor dem Merge geklärt werden",
+      "unresolvedThreadsHint": "GitLab erfordert, dass ungelöste Diskussionen vor dem Merge als erledigt markiert werden",
       "checksMustPassLabel": "Checks müssen bestehen",
       "checksMustPassHint": "GitLab erfordert eine erfolgreiche Pipeline, bevor dieser MR gemergt werden kann",
       "checksRunningHint": "Die Pipeline läuft noch",
@@ -4171,7 +4171,7 @@
       "mergeConfirmMessage": "Dadurch wird !{{number}} in den Basis-Branch gemergt."
     },
     "gitlabActions": {
-      "reviewerIdMissing": "GitLab-Benutzer-ID des Reviewers konnte nicht ermittelt werden.",
+      "reviewerIdMissing": "GitLab-Benutzer-ID des Prüfers konnte nicht ermittelt werden.",
       "autoMergeUnsupported": "Auto-Merge ist für GitLab Merge Requests nicht verfügbar.",
       "markDraftUnsupported": "Als Entwurf markieren wird für GitLab Merge Requests nicht unterstützt.",
       "noRetryableJobs": "Keine wiederholbaren fehlgeschlagenen GitLab-Jobs gefunden.",
@@ -5569,7 +5569,7 @@
       "reconnectingToComputer": "Verbindung wird wiederhergestellt…",
       "noChanges": "Keine Änderungen",
       "regenerateHint": "Nachricht leeren, um sie neu zu generieren.",
-      "stageAllNeedsNewerOrca": "Zum Stagen aller Änderungen ist eine neuere Version nötig. Nichts wurde gestagt."
+      "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt."
     },
     "createPrAction": {
       "checkingStatus": "Review-Status wird geprüft…",
@@ -5650,7 +5650,7 @@
       "close": "Quellcodeverwaltung schließen",
       "openNumberedPrWeb": "Pull Request #{{number}} im Web öffnen",
       "openPrWeb": "Pull Request im Web öffnen",
-      "refresh": "Quellcodeverwaltung aktualisieren",
+      "refresh": "Aktualisieren",
       "title": "Quellcodeverwaltung",
       "moreActions": "Weitere Aktionen der Quellcodeverwaltung"
     },
@@ -6104,8 +6104,8 @@
       "reopenIssue": "Issue wieder öffnen",
       "reopenMergeRequest": "Merge Request wieder öffnen",
       "reopenPullRequest": "Pull Request wieder öffnen",
-      "resolvedReview": "Abgeschlossenes Review",
-      "resolvedReviewThread": "Abgeschlossener Review-Thread",
+      "resolvedReview": "Erledigtes Review",
+      "resolvedReviewThread": "Erledigter Review-Thread",
       "review": "Review",
       "reviewThread": "Review-Thread",
       "topLevelComment": "Hauptkommentar"
@@ -6253,7 +6253,7 @@
       "refreshChecksFailed": "Checks konnten nicht aktualisiert werden",
       "reopenThreadFailed": "Thread konnte nicht wieder geöffnet werden",
       "replyFailed": "Antwort fehlgeschlagen",
-      "requestReviewersFailed": "Reviewer konnten nicht angefragt werden",
+      "requestReviewersFailed": "Prüfer konnten nicht angefordert werden",
       "rerunChecksFailed": "Checks konnten nicht erneut ausgeführt werden",
       "resolveThreadFailed": "Thread konnte nicht als erledigt markiert werden",
       "syncViewedStateFailed": "Gelesen-Status konnte nicht mit GitHub synchronisiert werden.",
@@ -6681,7 +6681,7 @@
     },
     "hostedReview": {
       "priorityUrgent": "Dringend",
-      "noReviewers": "Keine Reviewer",
+      "noReviewers": "Keine Prüfer",
       "closePullRequestTitle": "Pull Request schließen",
       "closePrConfirm": "PR #{{number}} schließen?",
       "closePrLabel": "PR schließen",
@@ -10688,7 +10688,7 @@
       "lowQuality": "Kommentar von {{author}} als minderwertig markiert",
       "offTopic": "Kommentar von {{author}} als themenfremd markiert",
       "outdated": "Kommentar von {{author}} als veraltet markiert",
-      "resolved": "Kommentar von {{author}} als gelöst markiert",
+      "resolved": "Kommentar von {{author}} als erledigt markiert",
       "spam": "Kommentar von {{author}} als Spam markiert",
       "hidden": "Ausgeblendeter Kommentar von {{author}}"
     }
