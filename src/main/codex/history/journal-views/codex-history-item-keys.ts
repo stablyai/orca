@@ -19,12 +19,12 @@ import { readCodexJournalRecord } from '../../structured/journal/codex-structure
 type CodexHistorySource = {
   sessionId: string
   threadId: string
-  unfinishedImports?: ReadonlySet<string>
+  unfinishedImport?: string
 }
 
 export function historyTurnIdentity(input: CodexHistorySource, turnId: string) {
   return codexTurnLifecycleIdentity(
-    input.unfinishedImports?.has(turnId) ? input.threadId : input.sessionId,
+    input.unfinishedImport === turnId ? input.threadId : input.sessionId,
     turnId
   )
 }
@@ -83,7 +83,7 @@ export async function readCodexHistoryItems(
     if (!item) {
       continue
     }
-    if (input.unfinishedImports?.has(turnId)) {
+    if (input.unfinishedImport === turnId) {
       if (item.type === 'agentMessage') {
         keys.add(agentJournalItemKey(importedMessageIdentity(input.threadId, item.id)))
       }

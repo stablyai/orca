@@ -111,8 +111,7 @@ export function projectCodexHistoryItem(
   saved: AgentJournalRenderItem | null = null,
   interrupted = false,
   helperName?: CodexHelperName,
-  turnId?: string,
-  unfinishedImport = false
+  turnId?: string
 ): AgentJournalItemBody | null {
   if (item.type === 'subAgentActivity') {
     return null
@@ -133,13 +132,6 @@ export function projectCodexHistoryItem(
     prior.codexHelperTurnId !== turnId
   if (!reused) {
     body = preserveSavedHistoryPayload(item, body, saved)
-  }
-  if (
-    body.kind === 'message' &&
-    item.type === 'agentMessage' &&
-    (prior ? prior.kind === 'message' && prior.recoveredTurnReply : unfinishedImport)
-  ) {
-    body.recoveredTurnReply = true
   }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {
     body = interruptedAgentJournalToolCall(body)

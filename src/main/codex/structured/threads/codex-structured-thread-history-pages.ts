@@ -115,7 +115,7 @@ export function selectCodexHistoryTurn(
     if (typeof turn.startedAt !== 'number' || !Number.isFinite(turn.startedAt)) {
       throw new Error('undated-turn')
     }
-    return anchor.unfinishedImports?.has(turnId(turn))
+    return anchor.unfinishedImport === turnId(turn)
       ? terminalHistoryStatus(turn.status)
       : turn.startedAt * 1000 > anchor.importedAt
   }
@@ -189,7 +189,7 @@ export async function discoverCodexHistory(
         settled &&
         !missingAnswer &&
         !anchor.openTools?.has(id) &&
-        !anchor.unfinishedImports?.has(id)
+        anchor.unfinishedImport !== id
       ) {
         if (anchor.spawns?.has(id)) {
           saved.push(id)

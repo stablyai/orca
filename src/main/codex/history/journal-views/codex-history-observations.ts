@@ -35,7 +35,7 @@ import { readCodexJournalRecord } from '../../structured/journal/codex-structure
 export function createCodexHistoryObservations(input: {
   sessionId: string
   threadId: string
-  unfinishedImports?: ReadonlySet<string>
+  unfinishedImport?: string
   journal: JournalHistoryItems
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   check: () => void
@@ -80,7 +80,7 @@ export function createCodexHistoryObservations(input: {
         throw new Error('invalid-thread')
       }
       const turnKey = agentJournalItemKey(historyTurnIdentity(input, turnId))
-      const imported = input.unfinishedImports?.has(turnId)
+      const imported = input.unfinishedImport === turnId
       if (!group) {
         group = {
           id: turnId,

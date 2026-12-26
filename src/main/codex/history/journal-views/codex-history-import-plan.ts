@@ -37,7 +37,7 @@ import {
 export function createCodexHistoryImportPlan(input: {
   sessionId: string
   threadId: string
-  unfinishedImports?: ReadonlySet<string>
+  unfinishedImport?: string
   epoch: string
   signal?: AbortSignal
   reads: Pick<JournalSqlReads, 'historyItems' | 'codexReplies'>
@@ -90,7 +90,7 @@ export function createCodexHistoryImportPlan(input: {
     const spawned = helper ? null : new Set<string>()
     let compacted = false
     const outside =
-      !input.unfinishedImports?.has(turn.id) &&
+      input.unfinishedImport !== turn.id &&
       (![...turn.items.values()].some(({ native }) => native) ||
         [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native))
     const append = (
@@ -239,8 +239,7 @@ export function createCodexHistoryImportPlan(input: {
           saved,
           false,
           (id) => helpers.label(id) ?? input.subagentExecutions?.label(id) ?? null,
-          turn.id,
-          input.unfinishedImports?.has(turn.id)
+          turn.id
         )
       }
       if (helper && translated?.kind === 'tool-call' && translated.state === 'running') {

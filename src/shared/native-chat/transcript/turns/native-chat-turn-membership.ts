@@ -269,12 +269,8 @@ export function nativeChatTurnMembership(
   const runningKey = running.kind === 'turn' ? anchors.get(running.turnItemId) : undefined
   const anchoring = new Set(anchors.values())
   const byItem = new Map<string, AgentJournalRenderItem['turnScope']>()
-  const recovered = new Set<string>()
   journal.items.forEach((item) => {
     byItem.set(item.itemId, item.turnScope)
-    if (item.body.kind === 'message' && item.body.recoveredTurnReply) {
-      recovered.add(item.itemId)
-    }
   })
   const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
   const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
@@ -302,7 +298,7 @@ export function nativeChatTurnMembership(
       runningKey ??
       nativeChatOpeningTurnKey(messages, turnKeys, journal) ??
       newestNativeChatUserTurnKey(messages, turnKeys),
-    drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring, recovered),
+    drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring),
     ...(runningKey !== undefined && !runningRecordLoaded ? { partialTurnKey: runningKey } : {})
   }
 }

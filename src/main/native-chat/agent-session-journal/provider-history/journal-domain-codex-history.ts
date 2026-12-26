@@ -102,7 +102,7 @@ export function readJournalDomainCodexHistory(
   const openScopes = new Set<string>()
   const refreshTurns = new Set<string>()
   const turnOfRow = new Map<string, string>()
-  const unfinishedImports = new Set<string>()
+  let unfinishedImport: string | undefined
   let latest: string | null = null
   let latestPosition: AgentJournalPosition | null = null
   let outsidePos: AgentJournalPosition | null = null
@@ -197,7 +197,7 @@ export function readJournalDomainCodexHistory(
         typeof row.unended_opener === 'string' &&
         isImportedTurn(threadId, itemId, turnId, row.unended_opener)
       ) {
-        unfinishedImports.add(turnId)
+        unfinishedImport = turnId
       }
       if (!helper && recovery && typeof row.spawned === 'string') {
         const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
@@ -324,7 +324,8 @@ export function readJournalDomainCodexHistory(
     latestPosition,
     hasRows,
     importedAt,
-    ...(importedAt === null ? {} : { unfinishedImports }),
+    // Only the newest turn: a reply saved behind later turns would read as the newest answer.
+    ...(importedAt !== null && unfinishedImport === latest ? { unfinishedImport } : {}),
     endedOutside:
       outsidePos !== null &&
       (nativePos === null || compareAgentJournalPositions(outsidePos, nativePos) > 0),
