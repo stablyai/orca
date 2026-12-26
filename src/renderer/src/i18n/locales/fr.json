@@ -21238,7 +21238,6 @@
           "2faecab10b": "Exécuter maintenant",
           "13118faadf": "Projet inconnu",
           "73f630b49d": "Annuler",
-          "1e2e41392f": "Ne plus demander",
           "19a6e30eae": "Actualiser les automatisations",
           "77c2778945": "Automatisations",
           "e1bf9b1512": "L'espace de travail n'est pas disponible.",
@@ -21258,8 +21257,6 @@
           "2430fecf53": "Choisissez un lieu d'exécution et saisissez un prompt avant d'enregistrer.",
           "376631ef2b": "Reprendre",
           "b457436d6a": "Pause",
-          "8500baacb4": "source externe",
-          "36f71740a7": "Espace de travail sélectionné",
           "cd8397cc32": "Nouvel espace de travail à chaque exécution",
           "paused": "En pause",
           "missingWorkspace": "Espace de travail manquant",
@@ -21281,8 +21278,8 @@
           "tableHost": "Hôte",
           "ownerChanged": "Cette automatisation a changé d'hôtes. Actualisez et réessayez.",
           "setupSkippedChanged": "La configuration n'a pas été exécutée : la branche de cette exécution a des commandes de configuration orca.yaml différentes de celles approuvées lors de l'enregistrement de l'automatisation. Enregistrez à nouveau l'automatisation pour vérifier les commandes actuelles.",
-          "deleteAutomationDescription": "Supprimer <name/> et son historique d’exécution. Les espaces de travail créés par les exécutions précédentes ne seront pas supprimés.",
-          "deleteExternalAutomationDescription": "Supprimer <name/> de <provider/> sur <host/>.",
+          "deleteAutomationDescription": "Supprime aussi son historique d’exécution. Les espaces de travail sont conservés.",
+          "deleteExternalAutomationDescription": "De {{provider}} sur {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens"
@@ -28519,7 +28516,8 @@
     "delete": "Supprimer",
     "close": "Fermer",
     "save": "Enregistrer",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "deleteNamed": "Supprimer « {{name}} » ?"
   },
   "fileExplorer": {
     "root": {
@@ -33629,7 +33627,7 @@
       "resumeShort": "Reprendre",
       "deleting": "Suppression…",
       "deleteFailed": "Impossible de supprimer {{name}}",
-      "deleteDescription": "Supprimer <name/> et son historique d’exécution.",
+      "deleteDescription": "Supprime aussi son historique d’exécution.",
       "on": {
         "slackMentioned": "Quand vous êtes mentionné dans Slack",
         "slackMessage": "À chaque message Slack",
