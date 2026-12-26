@@ -1,11 +1,16 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
+import { createHash, randomUUID } from 'node:crypto'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
+import { resolveLarkCardMentions } from './lark-action-refs'
+import { extractLarkCardText, isOriginalLarkCard2, larkTextWithAddress } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
-import type { LarkMessageMention } from './lark-ws-events'
+import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
+import type { LarkInboundMessageEvent, LarkMessageMention } from './lark-ws-events'
 
-/** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
- *  so the agent receives the address the label hides, without duplicating an already-visible URL.
+export { extractLarkCardText }
+
+/** A post node's text, with the address a link hides.
  *  An at node yields its mention key ("@_user_1"), as a text message's text does, or nothing for the bot. */
 function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<string>): string {
   if (record?.tag === 'at') {
@@ -13,12 +18,7 @@ function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<
     return botMentionKeys.has(key) ? '' : key
   }
   const text = asLarkString(record?.text) ?? ''
-  const href = record?.tag === 'a' ? asLarkString(record.href) : undefined
-  const label = text.trimEnd()
-  if (!href || label === href) {
-    return text
-  }
-  return label ? `${label} (${href})${text.slice(label.length)}` : href
+  return record?.tag === 'a' ? larkTextWithAddress(text, record.href) : text
 }
 
 /** Joins a post row, keeping a mention key from running into a word or key the next node starts with. */
@@ -113,6 +113,24 @@ export function parseLarkConversationExternalId(
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
 }
 
+/** The tracked thread a group message belongs to; none when it would open its own. */
+export function findLarkGroupThread(
+  stateStore: Pick<LarkStateStore, 'findThread' | 'listThreadsForApp'>,
+  { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
+): LarkThreadRecord | null {
+  const thread = threadId ? stateStore.findThread(appId, { threadId }) : null
+  if (thread || !rootId) {
+    return thread
+  }
+  // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+  const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
+  return byRoot?.threadId.startsWith('omt_')
+    ? (stateStore
+        .listThreadsForApp(appId)
+        .find((t) => t.rootMessageId === rootId && !t.threadId.startsWith('omt_')) ?? null)
+    : byRoot
+}
+
 // These message types carry only resource keys and metadata, never readable text.
 export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'image',
@@ -121,6 +139,8 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'media',
   'sticker'
 ])
+
+const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
@@ -200,6 +220,9 @@ export function extractLarkMessageText(
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
+    } else if (msgType === 'interactive') {
+      // Its tags hold the sender's ids; the key each one carries names this app's mention.
+      rawText = extractLarkCardText(content).replace(CARD_MENTION, '$1 ')
     } else if (msgType === 'post') {
       const title = asLarkString(parsed?.title)
       if (!title && !Array.isArray(parsed?.content)) {
@@ -219,4 +242,70 @@ export function extractLarkMessageText(
   }
   const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
+}
+
+/** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */
+export function formatLarkListedMessage(
+  msg: {
+    msgType: string
+    bodyContent?: string
+    deleted?: boolean
+    mentions?: readonly LarkMessageMention[]
+  },
+  options?: {
+    botOpenId?: string
+    localCardText?: string
+    mentionNames?: ReadonlyMap<string, string>
+    placeholder?: boolean
+  }
+): string | null {
+  if (msg.deleted) {
+    return options?.placeholder ? '[deleted message]' : null
+  }
+  if (msg.msgType === 'interactive') {
+    const people = (msg.mentions ?? [])
+      .filter((mention) => !isLarkBroadcastMention(mention))
+      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
+    return resolveLarkCardMentions(
+      // Only Lark's normal form holds mention keys; an original can say "@_user_1" in its own words.
+      isOriginalLarkCard2(msg.bodyContent) ? text : replaceLarkMentionPlaceholders(text, people),
+      people,
+      options?.mentionNames
+    )
+  }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
+  }
+  if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
+    return `[${msg.msgType}]`
+  }
+  const mentions = msg.mentions ?? []
+  const extracted = extractLarkMessageText(
+    msg.msgType,
+    msg.bodyContent ?? '',
+    mentions,
+    options?.botOpenId
+  )
+  if (!extracted) {
+    return options?.placeholder ? `[${msg.msgType}]` : null
+  }
+  const text = extracted.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
+  return text || (options?.placeholder ? `[${msg.msgType}]` : null)
+}
+
+const LARK_UUID_MAX_CHARS = 50
+
+/** Lark's im/v1 message APIs reject `uuid` longer than 50 chars (code 99992402). */
+export function larkIdempotencyUuid(uuid?: string): string {
+  if (!uuid) {
+    return randomUUID()
+  }
+  if (uuid.length <= LARK_UUID_MAX_CHARS) {
+    return uuid
+  }
+  return `h:${createHash('sha256')
+    .update(uuid)
+    .digest('hex')
+    .slice(0, LARK_UUID_MAX_CHARS - 2)}`
 }

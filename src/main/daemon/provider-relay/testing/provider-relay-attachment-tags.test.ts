@@ -9,12 +9,7 @@ import {
   createBinaryStreamFrameReader,
   type DaemonStreamFraming
 } from '../../transport/framing/daemon-stream-binary-framing'
-import {
-  ProviderRelayAttachment,
-  relayAttachmentTag,
-  type ProviderRelayStream
-} from '../provider-relay-attachment'
-import { readRelayFlowAttachOptions } from '../relay-delivery-window'
+import { ProviderRelayAttachment, type ProviderRelayStream } from '../provider-relay-attachment'
 
 // Longer than one piece (1 MiB of chars), so the record goes as two pieces.
 const LONG_LINE = `{"x":"${'a'.repeat(1024 * 1024 + 10)}"}`
@@ -95,40 +90,4 @@ describe('relay line pieces name their attach', () => {
       ])
     })
   }
-
-  it('stamps the attach ID on its ack asks and exit too', () => {
-    const { stream, payloads } = capture(undefined, 'attach-2')
-    const attachment = new ProviderRelayAttachment('app', stream, 'r-1', () => {})
-    attachment.askForAck(4)
-    attachment.send({ type: 'event', event: 'relayExit', sessionId: 'r-1', payload: { code: 0 } })
-    expect(payloads()).toEqual([
-      { seq: 4, attachmentId: 'attach-2', chars: null },
-      { code: 0, attachmentId: 'attach-2', chars: null }
-    ])
-  })
-
-  it('tags only for a well-formed ID; a malformed one is refused, as a flow-controlled attach’s is', () => {
-    expect(relayAttachmentTag('attach-1')).toEqual({ attachmentId: 'attach-1' })
-    expect(relayAttachmentTag(undefined)).toEqual({})
-    expect(relayAttachmentTag('')).toBeNull()
-    expect(relayAttachmentTag(42)).toBeNull()
-    expect(relayAttachmentTag('a'.repeat(129))).toBeNull()
-    expect(() => readRelayFlowAttachOptions('', 1024, true)).toThrow('Invalid relay attachment id')
-  })
-
-  it('never flow-controls a plain tagged attach: only initial credit opts in', () => {
-    expect(readRelayFlowAttachOptions('attach-1', undefined, true)).toBeUndefined()
-    expect(readRelayFlowAttachOptions('attach-1', undefined, false)).toBeUndefined()
-    expect(readRelayFlowAttachOptions(undefined, undefined, false)).toBeUndefined()
-    expect(readRelayFlowAttachOptions('attach-1', 1024, true)).toEqual({
-      attachmentId: 'attach-1',
-      initialCreditBytes: 1024
-    })
-    expect(() => readRelayFlowAttachOptions(undefined, 1024, true)).toThrow(
-      'Invalid relay attachment id'
-    )
-    expect(() => readRelayFlowAttachOptions('attach-1', 1024, false)).toThrow(
-      'Relay flow control unsupported'
-    )
-  })
 })

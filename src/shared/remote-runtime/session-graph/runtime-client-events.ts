@@ -1,4 +1,4 @@
-import type { BotChangeScope } from '../../bots/bot-change-scope'
+import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
 import type {
@@ -31,8 +31,10 @@ export type RuntimeClientEvent =
   | { type: 'gitStatusChanged'; repoId: string; worktreeIds?: string[] }
   /** Top-level settings whose values changed; a phone re-reads only the settings it shows. */
   | { type: 'settingsChanged'; keys: string[] }
-  /** The desktop Agents list's verdicts changed; worktree.ps carries them. */
-  | { type: 'agentListChanged' }
+  /** The desktop Agents list's verdicts changed; worktree.ps carries them.
+   *  `botIds`: bots whose chats' unread marks may have moved (empty when no bot chat changed;
+   *  absent from older hosts or on a whole-list reset, meaning any bot). */
+  | { type: 'agentListChanged'; botIds?: string[] }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -92,6 +94,8 @@ export type RuntimeClientEvent =
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
   | { type: 'mcpServersChanged' }
+  /** This host freed Codex history outside a cleanup run; a client showing its size re-reads. Old clients drop it. */
+  | { type: 'codexHistorySizeChanged' }
   // Old clients drop the unknown type; the report RPC has the same run.
   | WorkspaceCleanupRunFinishedEvent
   | {

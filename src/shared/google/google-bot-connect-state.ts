@@ -5,7 +5,7 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../shell/launch/shell-argumen
 import type { GoogleAccountView } from './google-connect-types'
 import { botGoogleAccess, botMayUseGoogleAccount } from './google-bot-accounts'
 import { googleSetupRunActive, type GoogleSetupRun } from './google-setup-run'
-import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../bots/connector-offer-directions'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../bots/connectors/connector-offer-directions'
 
 export type GoogleHostConnect = 'no-app' | 'signed-out' | 'reconnect' | 'connected'
 

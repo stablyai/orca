@@ -226,10 +226,12 @@ export function resolveQualifiedFolderWorkspaceResult<W extends FolderHostWorksp
   state: QualifiedFolderHostState<W>,
   folderWorkspaceId: string,
   requiredHostId?: ExecutionHostId,
-  index?: FolderHostGroupIndex
+  index?: FolderHostGroupIndex,
+  foldersById?: ReadonlyMap<string, readonly W[]>
 ): QualifiedFolderWorkspaceResult<W> {
-  const rows =
-    state.folderWorkspaces?.filter((workspace) => workspace.id === folderWorkspaceId) ?? []
+  const rows = foldersById
+    ? (foldersById.get(folderWorkspaceId) ?? [])
+    : (state.folderWorkspaces?.filter((workspace) => workspace.id === folderWorkspaceId) ?? [])
   let underivable = false
   const matches = rows.flatMap((workspace) => {
     const direct = index && (index.byId.get(workspace.projectGroupId) ?? [])
@@ -302,9 +304,11 @@ export function findLocalFolderWorkspaceRuntimeRepo(
   folderWorkspaceId: string,
   selectedFolder?: FolderWorkspace
 ): Repo | undefined {
+  // Why named fields: renderer callers pass the whole store, too costly to spread per pane.
   const scoped = {
-    ...state,
-    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces
+    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces,
+    projectGroups: state.projectGroups,
+    repos: state.repos
   }
   const result = resolveQualifiedFolderWorkspaceResult(scoped, folderWorkspaceId)
   if (result.kind !== 'selected' || result.value.hostId !== LOCAL_EXECUTION_HOST_ID) {

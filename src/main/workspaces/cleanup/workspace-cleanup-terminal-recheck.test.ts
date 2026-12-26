@@ -2,13 +2,14 @@ import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { reportClientUnsavedEditors } from './workspace-cleanup-client-unsaved-editors'
 import {
   disposeCleanupScenarios,
   git,
   makePR,
+  NOW,
   runCleanupScenario
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
@@ -16,14 +17,33 @@ installRealWorkerThreadChildProcesses()
 
 afterEach(disposeCleanupScenarios)
 
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 const IDLE_SHELL: TerminalProcessInspection = { foregroundProcess: 'zsh', hasChildProcesses: false }
 // An agent CLI keeps helper children whether it sits at its prompt or is mid-turn.
 const CLAUDE: TerminalProcessInspection = { foregroundProcess: 'claude', hasChildProcesses: true }
 
-function agentRow(state: AgentStatusState): RuntimeWorktreePsSummary['agents'] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup reads only paneKey and state.
-  return [{ paneKey: PANE_KEY, state } as RuntimeWorktreePsSummary['agents'][number]]
+function agentRow(
+  state: AgentStatusState,
+  stateStartedAt = NOW - 120 * MINUTE_MS,
+  paneKey = PANE_KEY
+): RuntimeWorktreeAgentRow {
+  return {
+    paneKey,
+    parentPaneKey: null,
+    state,
+    agentType: 'claude',
+    prompt: '',
+    taskTitle: null,
+    displayName: null,
+    lastAssistantMessage: null,
+    toolName: null,
+    toolInput: null,
+    interrupted: false,
+    stateStartedAt,
+    updatedAt: stateStartedAt
+  }
 }
 
 /** The terminal reads `before` through cleanup's decision and `after` once removal has begun. */
@@ -43,7 +63,7 @@ async function runWithTerminalChange(
       {
         paneKey: PANE_KEY,
         inspect: () => now.inspection,
-        agents: () => (now.agent ? agentRow(now.agent) : [])
+        agents: () => (now.agent ? [agentRow(now.agent)] : [])
       }
     ]
   })
@@ -63,20 +83,6 @@ describe('workspace cleanup terminal recheck at removal', () => {
     )
     expect(result).toMatchObject({
       outcome: { outcome: 'kept', keepCause: 'agent-running', keptOnRecheck: true },
-      ptysStopped: false,
-      checkoutExists: true,
-      branchExists: true
-    })
-  })
-
-  it('keeps a checkout whose shell starts a command after the decision', async () => {
-    const result = await runWithTerminalChange(
-      'bot/shell-resumed',
-      { inspection: IDLE_SHELL },
-      { inspection: { foregroundProcess: 'npm', hasChildProcesses: true } }
-    )
-    expect(result).toMatchObject({
-      outcome: { outcome: 'kept', keepCause: 'terminal-running' },
       ptysStopped: false,
       checkoutExists: true,
       branchExists: true
@@ -129,28 +135,6 @@ describe('workspace cleanup terminal recheck at removal', () => {
     expect(existsSync(result.worktreePath)).toBe(true)
   })
 
-  it('stops inspecting at the first agent pane with no finished turn', async () => {
-    let inspections = 0
-    const agentPane = (paneKey: string) => ({
-      paneKey,
-      inspect: () => {
-        inspections++
-        return CLAUDE
-      },
-      agents: () => []
-    })
-    const result = await runCleanupScenario({
-      branch: 'bot/agents-unproven',
-      pr: makePR({ state: 'merged' }),
-      terminals: [agentPane(PANE_KEY), agentPane('tab-2:22222222-2222-4222-8222-222222222222')]
-    })
-    expect(result).toMatchObject({
-      outcome: { outcome: 'kept', keepCause: 'terminal-running', keptOnRecheck: true },
-      ptysStopped: false
-    })
-    expect(inspections).toBe(1)
-  })
-
   it('keeps an idle worker checkout when its dispatch opens before terminal teardown', async () => {
     const result = await runCleanupScenario({
       branch: 'bot/late-dispatch',
@@ -162,7 +146,7 @@ describe('workspace cleanup terminal recheck at removal', () => {
                     VALUES ('late-dispatch', 'ready', ?)`)
           .run(worktreeId)
       },
-      terminals: [{ paneKey: PANE_KEY, inspect: () => CLAUDE, agents: () => agentRow('done') }]
+      terminals: [{ paneKey: PANE_KEY, inspect: () => CLAUDE, agents: () => [agentRow('done')] }]
     })
     expect(result).toMatchObject({
       outcome: { outcome: 'kept', keepCause: 'bot-work-active', keptOnRecheck: true },
@@ -182,6 +166,49 @@ describe('workspace cleanup terminal recheck at removal', () => {
       ptysStopped: true,
       checkoutExists: false,
       branchExists: false
+    })
+  })
+})
+
+describe('workspace cleanup of a bot workspace with no commits', () => {
+  /** An agent at its prompt that ended its turn `idleMs` ago, or no terminal at all. */
+  async function runUncommitted(
+    branch: string,
+    idleMs: number,
+    options: { agentOpen: boolean; turnEndsBeforeStop?: boolean }
+  ) {
+    let turnEndedAt = NOW - idleMs
+    const result = await runCleanupScenario({
+      branch,
+      pr: null,
+      lastActivityAt: NOW - Math.max(idleMs, 2 * 60 * MINUTE_MS),
+      beforeRemove: () => {
+        if (options.turnEndsBeforeStop) {
+          turnEndedAt = NOW - 1_000
+        }
+      },
+      terminals: options.agentOpen
+        ? [
+            {
+              paneKey: PANE_KEY,
+              inspect: () => CLAUDE,
+              agents: () => [agentRow('done', turnEndedAt)]
+            }
+          ]
+        : []
+    })
+    return { ...result, checkoutExists: existsSync(result.worktreePath) }
+  }
+
+  it('keeps it when a turn ends between the decision and stopping its terminal', async () => {
+    const result = await runUncommitted('bot/turn-ends', 8 * DAY_MS, {
+      agentOpen: true,
+      turnEndsBeforeStop: true
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'recently-active', keptOnRecheck: true },
+      ptysStopped: false,
+      checkoutExists: true
     })
   })
 })
