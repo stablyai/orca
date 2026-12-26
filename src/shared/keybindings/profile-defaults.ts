@@ -10,6 +10,27 @@ import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effectiv
 import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 import type { KeybindingActionId, KeybindingConflict, KeybindingOverrides } from './types'
 
+/** Explicit choices tied with another explicit choice: settleKeybindingConflicts drops them all. */
+function rivaledExplicitActionIds(
+  platform: NodeJS.Platform,
+  explicitOverrides: KeybindingOverrides,
+  ignoredActionIds: readonly KeybindingActionId[]
+): ReadonlySet<KeybindingActionId> {
+  const rivaled = new Set<KeybindingActionId>()
+  if (Object.keys(explicitOverrides).length < 2) {
+    return rivaled
+  }
+  for (const { actionIds } of findKeybindingConflicts(platform, explicitOverrides, {
+    ignoredActionIds
+  })) {
+    const explicit = actionIds.filter((actionId) => Object.hasOwn(explicitOverrides, actionId))
+    if (explicit.length > 1) {
+      explicit.forEach((actionId) => rivaled.add(actionId))
+    }
+  }
+  return rivaled
+}
+
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
 export function resolveKeybindingOverrides(
   platform: NodeJS.Platform,
@@ -24,14 +45,25 @@ export function resolveKeybindingOverrides(
       delete inherited[actionId]
     }
   }
+  let cachedRivaled: ReadonlySet<KeybindingActionId> | null = null
   while (true) {
     const conflicts = findKeybindingConflicts(
       platform,
       { ...inherited, ...explicitOverrides },
       { includeMainProcessInterception: true, ignoredActionIds }
     )
+    if (conflicts.length === 0) {
+      return { ...inherited, ...explicitOverrides }
+    }
+    const rivaled: ReadonlySet<KeybindingActionId> =
+      cachedRivaled ?? rivaledExplicitActionIds(platform, explicitOverrides, ignoredActionIds)
+    cachedRivaled = rivaled
     let changed = false
     for (const conflict of conflicts) {
+      // Why: rival choices are dropped next, so a default that yielded to them would leave the chord unbound.
+      if (conflict.actionIds.some((actionId) => rivaled.has(actionId))) {
+        continue
+      }
       const identity = getKeybindingConflictIdentity(conflict.binding, platform)
       for (const actionId of conflict.actionIds) {
         const definition = getKeybindingDefinition(actionId)
