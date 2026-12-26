@@ -25,6 +25,7 @@ import {
   type MobileSessionLeaveDraftsSheetController
 } from './MobileSessionLeaveDraftsSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
+import { useMobileBrowserHomePage } from '../browser/tab-navigation/use-mobile-browser-home-page'
 import {
   MobileNewHomeChatConfirm,
   type MobileNewHomeChatConfirmController
@@ -113,10 +114,10 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   const canCreateBrowser =
     !isFloatingWorkspaceRoute ||
     (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
-  const browserProfile = useMobileNewBrowserProfile(
-    client,
+  const offersBrowserTab =
     showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
-  )
+  const browserProfile = useMobileNewBrowserProfile(client, offersBrowserTab)
+  const readBrowserHomePage = useMobileBrowserHomePage(client, offersBrowserTab)
   return (
     <>
       <MobileSessionBotItemsHost controller={controller} />
@@ -168,9 +169,11 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onCreateTerminal={(shell) =>
           void handleCreateTerminal(undefined, shell ? { shell } : undefined)
         }
-        // A blank tab opens with its address field focused, so there's no URL to ask for first.
+        // Without a home page a blank tab opens with its address field focused, so there's no URL to ask for first.
         onCreateBrowser={() =>
-          void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
+          void readBrowserHomePage().then((homePage) =>
+            handleCreateBrowser(homePage ?? undefined, browserProfile.profileId ?? undefined)
+          )
         }
         onCreateMarkdownNote={() => void handleCreateMarkdownNote()}
       />

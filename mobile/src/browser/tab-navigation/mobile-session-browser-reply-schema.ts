@@ -12,3 +12,21 @@ export const browserProfileListSchema = z
     profiles: salvagingArray(z.looseObject({ id: z.string(), label: z.string() }))
   })
   .transform(({ profiles }) => profiles.map(({ id, label }) => ({ id, label })))
+
+// The host refuses a file: page from a phone, so only a web page counts; any other reply means a blank tab.
+export const browserHomePageSchema = z
+  .looseObject({
+    ui: salvagedOptional(
+      'ui',
+      z
+        .looseObject({
+          browserDefaultUrl: salvagedOptional('browserDefaultUrl', z.string().nullable())
+        })
+        .nullable()
+    )
+  })
+  .nullish()
+  .transform((reply) => {
+    const url = reply?.ui?.browserDefaultUrl
+    return url && /^https?:\/\//i.test(url) ? url : null
+  })

@@ -1,6 +1,7 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import {
+  browserHomePageSchema,
   browserProfileListSchema,
   browserTabCreatedSchema
 } from './mobile-session-browser-reply-schema'
@@ -23,5 +24,16 @@ export const browserProfileListRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('browser-profiles', browserProfileListSchema)
+  })
+)
+
+/** Persisted UI state, read for the default browser page only. */
+export const browserHomePageRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'ui.browser-home-page-or-skip',
+    method: 'ui.get',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('browser-home-page', browserHomePageSchema)
   })
 )
