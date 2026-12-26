@@ -19,7 +19,8 @@ export default function GitLabItemDialog({
   sourceContext,
   onClose,
   onItemChanged,
-  onCreateWorkspace
+  hasAttachedWorkspace = false,
+  onOpenOrCreateWorkspace
 }: GitLabItemDialogProps) {
   const itemId = item?.id ?? null
   // Why: one owner for provider-scoped state — the target the selector routes to (task source, GitLab
@@ -84,7 +85,8 @@ export default function GitLabItemDialog({
     <GitLabItemDialogView
       item={item}
       onClose={onClose}
-      onCreateWorkspace={onCreateWorkspace}
+      hasAttachedWorkspace={hasAttachedWorkspace}
+      onOpenOrCreateWorkspace={onOpenOrCreateWorkspace}
       state={state}
       detailsEditing={detailsEditing}
       pipelineActions={pipelineActions}

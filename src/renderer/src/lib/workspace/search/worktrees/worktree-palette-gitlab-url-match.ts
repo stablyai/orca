@@ -41,7 +41,10 @@ function gitLabLinksEqual(left: GitLabIssueOrMRLink, right: GitLabIssueOrMRLink)
 }
 
 /** Tri-state: `'unknown'` (no identity, or an unexpanded SSH host alias) stays permissive. */
-function repoMatchesGitLabSlug(repo: Repo | undefined, slug: ProjectSlug): boolean | 'unknown' {
+export function repoMatchesGitLabSlug(
+  repo: Repo | undefined,
+  slug: ProjectSlug
+): boolean | 'unknown' {
   const identityParts = splitGitRemoteKey(
     repo?.gitRemoteIdentity?.canonicalKey,
     foldComparableGitLabHost

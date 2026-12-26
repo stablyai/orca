@@ -9,7 +9,8 @@ export type GitLabItemDialogProps = {
   onClose: () => void
   /** Runs after each attempted change, even if the dialog was closed in the meantime. */
   onItemChanged: () => void
-  onCreateWorkspace?: (item: GitLabWorkItem) => void
+  hasAttachedWorkspace?: boolean
+  onOpenOrCreateWorkspace?: (item: GitLabWorkItem) => void
 }
 
 export type GitLabDialogRepoSelector = {

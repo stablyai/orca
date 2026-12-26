@@ -29,7 +29,8 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 type Props = {
   item: GitLabWorkItem | null
   onClose: () => void
-  onCreateWorkspace?: (item: GitLabWorkItem) => void
+  hasAttachedWorkspace: boolean
+  onOpenOrCreateWorkspace?: (item: GitLabWorkItem) => void
   state: GitLabItemDialogState
   detailsEditing: GitLabDetailsEditing
   pipelineActions: GitLabPipelineActions
@@ -42,7 +43,8 @@ type Props = {
 export function GitLabItemDialogView({
   item,
   onClose,
-  onCreateWorkspace,
+  hasAttachedWorkspace,
+  onOpenOrCreateWorkspace,
   state,
   detailsEditing,
   pipelineActions,
@@ -252,9 +254,15 @@ export function GitLabItemDialogView({
                   {t('auto.components.GitLabItemDialog.f2e64d1c20', 'Open in GitLab')}
                 </Button>
                 <div className="flex items-center gap-2">
-                  {onCreateWorkspace ? (
-                    <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
-                      {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
+                  {onOpenOrCreateWorkspace ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenOrCreateWorkspace(item)}
+                    >
+                      {hasAttachedWorkspace
+                        ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+                        : t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                     </Button>
                   ) : null}
                   {canMerge ? (

@@ -132,6 +132,20 @@ function parseReferenceRoute(
       gitlab[3]
     )
   }
+  // GitLab before 13 omits /-/; other forges share that path, so only a known GitLab may use it.
+  const legacyGitLab =
+    providerHint === 'gitlab'
+      ? /^(?!.*\/-\/)(\/.+\/[^/]+)\/(merge_requests|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+      : null
+  if (legacyGitLab) {
+    return numberedReference(
+      url,
+      'gitlab',
+      legacyGitLab[2] === 'merge_requests' ? 'mr' : 'issue',
+      `${legacyGitLab[1]}/${legacyGitLab[2]}`,
+      legacyGitLab[3]
+    )
+  }
   const azure = /^((?:\/.+)?\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (azure) {
     return numberedReference(url, 'azure-devops', 'pr', `${azure[1]}/pullrequest`, azure[2])
@@ -227,10 +241,12 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
         const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
           ? url.pathname.toLowerCase()
           : url.pathname
-        // GitLab serves one issue at both /-/issues/N and /-/work_items/N.
+        // GitLab serves one issue at /-/issues/N, /-/work_items/N and, before 13, /issues/N.
         const canonicalPath =
           parsed.provider === 'gitlab'
-            ? path.replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+            ? path
+                .replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+                .replace(/(?:\/-)?\/(issues|merge_requests)\/(\d+)$/, '/-/$1/$2')
             : path
         return JSON.stringify([parsed.provider, parsed.type, url.host, canonicalPath])
       }
