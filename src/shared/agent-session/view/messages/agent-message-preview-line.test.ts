@@ -32,7 +32,8 @@ describe('agentMessagePreviewLine single emphasis', () => {
       'Match *.ts,*.js and src/**/*.ts',
       'Delete *tmp in cache/*',
       'Call f(*args, *) then COUNT(*)',
-      'Read _build and cache/_'
+      'Read _build and cache/_',
+      'Deleted C:\\logs\\*app.*'
     ]) {
       expect(agentMessagePreviewLine(text).line).toBe(text)
     }
