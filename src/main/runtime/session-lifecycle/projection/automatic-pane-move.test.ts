@@ -10,6 +10,8 @@ import {
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
+import { createClaudeAutomaticTerminalAdapter } from './automatic-terminal-adapters'
+import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
 function makePty(ptyId: string): RuntimePtyWorktreeRecord {
   return {
@@ -184,3 +186,66 @@ it.each([
   })
   expect(held).toEqual(['t1:l1'])
 })
+
+it.each([
+  ['member exits', null, 'claude', 'moved'],
+  ['member stays unreadable', null, null, 'foreground_unknown'],
+  ['another program', 'vim', 'claude', 'foreground_other'],
+  ['person types', null, 'claude', UNSENT_INPUT],
+  ['process replaced', null, 'claude', 'busy'],
+  ['launch replaced', null, 'claude', 'busy']
+] as const)(
+  'rechecks only inconclusive foreground ownership when %s',
+  async (scenario, first, next, expected) => {
+    const pane = makePane('p1', 't1:l1', 's1')
+    let typed = false
+    let current = pane.pty
+    let sampled = false
+    const controller = {
+      write: () => false,
+      kill: () => false,
+      getForegroundProcess: async () => (sampled ? 'claude' : 'unrecognized'),
+      confirmForegroundProcess: async () => {
+        if (sampled) {
+          return next
+        }
+        sampled = true
+        typed = scenario === 'person types'
+        if (scenario === 'process replaced') {
+          current = { ...pane.pty, incarnationId: 'new' }
+        }
+        if (scenario === 'launch replaced') {
+          pane.pty.launchToken = 'replacement'
+        }
+        return first
+      }
+    }
+    const runtime = makeMockRuntime(pane.pty, {
+      ptyController: () => controller,
+      claudePaneOf: () => pane
+    })
+    const adapter = createClaudeAutomaticTerminalAdapter(runtime)
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      readUnsentText: async () => typed,
+      restartAgentPaneInPlace: async (_id, _session, stillCurrent, beforeStop) =>
+        (await stillCurrent()) && beforeStop(current)
+          ? { ok: true, ptyId: 'replacement' }
+          : { ok: false, reason: 'busy' }
+    })
+    const result = await mover.movePane(
+      'claude',
+      {
+        ...adapter,
+        hostAccount: () => 'b',
+        paneAccount: () => 'a',
+        panes: async () => [pane]
+      },
+      pane,
+      { deadline: Date.now() + 5000 }
+    )
+    expect(result.moved ? 'moved' : result.reason).toBe(expected)
+  }
+)

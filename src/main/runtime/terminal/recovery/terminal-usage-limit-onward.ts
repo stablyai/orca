@@ -248,6 +248,9 @@ export async function moveLimitedTerminalPane(args: {
       adapter.targetHold?.(target, limit.group, deps.now()) === undefined
   })
   if (!moveResult.moved) {
+    if (moveResult.reason === 'foreground_unknown' || moveResult.reason === 'foreground_other') {
+      return { outcome: 'unmoved', reason: moveResult.reason }
+    }
     return moveResult.reason === UNSENT_INPUT
       ? {
           outcome: 'unmoved',

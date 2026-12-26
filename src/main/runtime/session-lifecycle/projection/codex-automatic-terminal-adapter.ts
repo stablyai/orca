@@ -22,7 +22,7 @@ import { hostSelectionId } from '../../../providers/accounts/host-account-mutati
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { liveSnapshotGuards, type AutomaticTerminalRuntime } from './automatic-terminal-adapters'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { readAgentPaneForeground, paneMoveForeground } from './agent-pane-foreground-read'
 
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
@@ -137,12 +137,15 @@ export function createCodexAutomaticTerminalAdapter(
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
-    paneStillMoves: async (pane) => {
+    paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
       return (
         Boolean(current && pane.session && current.session?.id === pane.session.id) &&
-        (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex')) === true
+        paneMoveForeground(
+          await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex', move),
+          move
+        )
       )
     }
   }
