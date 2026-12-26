@@ -7,7 +7,7 @@ import { phoneHoldsWslMoves } from '../../ipc/wsl/wsl-move-phone-hold-at-launch'
 import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
-import { noteWslBridgeOfflineAtLaunch } from './wsl-bridge-offline-rollout'
+import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 import {
   noteWslMoveAutoMoveAtLaunch,
   resetWslMoveAutoMoveForTests
@@ -64,4 +64,5 @@ it.each([
     }
   )
   expect(wslBridgeOffline()).toBe(offline)
+  expect(wslBridgeOfflineState()).toBe(offline ? 'on' : 'phone_hold')
 })

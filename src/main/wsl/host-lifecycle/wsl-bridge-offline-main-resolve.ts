@@ -4,8 +4,11 @@
 // The WSL hosts setting is read once, at this load: turning it off mid-run doesn't re-decide offline
 // (hosts disconnect while offline, as before); the next launch decides again.
 // Nor does it go offline while a phone holds Orca's own moves: nothing would move its projects.
-import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
-import { resolveWslBridgeOfflineForStore } from './wsl-bridge-offline-rollout'
+import { wslBridgeOffline } from './wsl-bridge-offline'
+import {
+  holdWslBridgeOnlineForPhone,
+  resolveWslBridgeOfflineForStore
+} from './wsl-bridge-offline-rollout'
 import { wslMoveAutoStartsEnabled } from './wsl-host-gate'
 import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
@@ -25,6 +28,6 @@ export async function resolveMainWslBridgeOffline(
   )
   // Asked for a QA override too, so QA can reach the hold.
   if (wslBridgeOffline() && (await launch.phoneHoldsMoves())) {
-    noteWslBridgeOffline(false)
+    holdWslBridgeOnlineForPhone()
   }
 }
