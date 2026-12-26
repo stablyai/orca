@@ -1,0 +1,104 @@
+---
+name: orca-a2ui
+description: Render interactive A2UI surfaces in Orca chat. Use when your answer would be better as an interactive card, form, or control than as plain text — confirmations, summaries with actions, choices, structured inputs. Triggers on requests for a card, form, or widget, or when a static answer invites interaction.
+user-invocable: false
+---
+
+# A2UI surfaces in Orca chat
+
+You can render native interactive UI directly in the chat transcript. When your reply
+contains a ```a2ui fenced block, Orca renders it as a live surface — native components,
+no code executed. Text around the fence renders as normal markdown.
+
+## When to use a surface
+
+- The answer invites interaction: confirm, choose, submit, toggle, inspect.
+- A form or structured input beats a prose ask.
+- Do NOT use it for: plain explanations (markdown), code (code fence), links.
+
+## The fence
+
+A fenced block with the info word `a2ui`. The body is one JSON object or an array of
+them, version `"1.0"`. One message → the bare object; several messages in one turn →
+an array. Key order inside an object never matters.
+
+```a2ui
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "order-summary-4821",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      {"id": "root", "component": "Card", "child": "col"},
+      {"id": "col", "component": "Column", "children": ["headline", "btn"]},
+      {"id": "headline", "component": "Text", "text": {"@path": "/summary"}},
+      {"id": "btn", "component": "Button", "child": "btn_label",
+       "action": {"event": {"name": "confirm_order",
+                            "context": {"orderId": {"@path": "/orderId"}}}}},
+      {"id": "btn_label", "component": "Text", "text": "Confirm order"}
+    ],
+    "dataModel": {"orderId": "ORD-4821", "summary": "2 items ready for pickup"}
+  }
+}
+```
+
+## Rules
+
+- `surfaceId`: kebab-case, derived from the subject, never copied from the example
+  (`order-summary-4821`, `deploy-status`). Unique per session — a second card about the
+  same subject gets a distinguishing suffix — and stable across turns, so updates land
+  on the live surface.
+- Create vs update: first turn for a surfaceId → `createSurface`; a later turn touching
+  it → `updateComponents` / `updateDataModel` on the same id.
+- Components: `id` + `component` + `child`/`children` (references by id). Every
+  referenced id must exist; the root must exist. Single-wrapper components (Card, Modal)
+  take `child`; containers (Column, Row, List, Tabs) take `children`.
+- Component ids are Unicode identifiers (UAX #31): letters, digits and underscores —
+  no hyphens. The hyphenated namespace belongs to the `surfaceId`.
+- A Button's label is its `child`: a Text component. Action event names are snake_case
+  `verb_object` (`confirm_order`, `approve_deploy`), unique among a surface's actions.
+- Paths are root-relative and JSON-pointer-like: `/summary`, `/orderId`, `/` for the
+  whole model. A missing key renders empty.
+- `Text.text`: `{"@path": "/x"}` binds to the data model; a plain string is literal.
+- There is no size or density prop: a Card sizes to its content. "Small" is
+  unrepresentable — drop the adjective, don't promise it.
+- Data: use real values in `dataModel` when you have them; when the user gave none,
+  invent plausible placeholders instead of stalling to ask.
+- Prose: one line each side of the fence is fine, zero prose is legal. Never duplicate
+  the card as a markdown table.
+- Basic catalog components: Card, Column, Row, Text, Button, TextField, CheckBox,
+  ChoicePicker, Slider, Tabs, Modal, Image, List, Divider, DateTimeInput, AudioPlayer,
+  Video, Icon.
+- Keep a fence under 256 KiB.
+
+## Updating an existing surface (later turns)
+
+```a2ui
+[
+  {"version": "1.0", "updateComponents": {"surfaceId": "order-summary-4821",
+    "components": [{"id": "headline", "component": "Text", "text": {"@path": "/summary"}}]}},
+  {"version": "1.0", "updateDataModel": {"surfaceId": "order-summary-4821", "path": "/",
+    "value": {"orderId": "ORD-4821", "summary": "Order shipped — on its way"}}}
+]
+```
+
+`deleteSurface` removes one: `{"version": "1.0", "deleteSurface": {"surfaceId": "order-summary-4821"}}`.
+
+## What you get back (actions)
+
+When the user clicks a Button, a user-role message arrives in the transcript:
+
+```json
+{
+  "version": "1.0",
+  "action": {
+    "name": "confirm_order",
+    "surfaceId": "order-summary-4821",
+    "sourceComponentId": "btn",
+    "timestamp": "2026-12-26T12:00:00.000Z",
+    "context": { "orderId": "ORD-4821" }
+  }
+}
+```
+
+`context` holds the resolved bindings. React to it like any user message.

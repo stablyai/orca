@@ -162,10 +162,11 @@ export function acpStructuredLaunchPart(
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
+    const a2ui = await skillRoots.acpA2uiRoot(basis, spec)
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
-    const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
+    const roots = skillRoots.acpLaunchSkillRoots(visuals, a2ui, linkedRoot)
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
     const versioned = await resolveAcpVersionedSpec(
       invocation,
@@ -214,7 +215,8 @@ export function acpStructuredLaunchPart(
         cwd,
         version: probedVersion
       },
-      visuals && !skillLoaded ? visuals : null
+      visuals && !skillLoaded ? visuals : null,
+      a2ui && !loaded.includes(a2ui) ? a2ui : null
     )
     const instructions = delivered.launch
     const visualsLoaded =

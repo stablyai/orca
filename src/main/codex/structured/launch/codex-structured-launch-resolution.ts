@@ -187,6 +187,7 @@ export function codexStructuredLaunchPart(
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
     const model = record.options?.model
     const visuals = await basis.visuals()
+    const a2ui = await basis.a2ui()
     const launchDirectory = await basis.launchDirectory()
     const selection = await deps.prepareLaunchAccountHome?.(
       record,
@@ -298,6 +299,7 @@ export function codexStructuredLaunchPart(
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
+        ...(a2ui ? { a2uiSkillsRoot: a2ui.skillsRoot } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.
         ...(linkedSkills.root
           ? {

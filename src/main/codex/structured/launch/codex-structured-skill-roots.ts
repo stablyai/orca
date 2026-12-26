@@ -28,14 +28,16 @@ export function isCodexSkillRootsUnsupported(error: unknown): boolean {
   )
 }
 
-/** extraRoots replaces the entire process list, so include every root: visuals, then linked
+/** extraRoots replaces the entire process list, so include every root: visuals, a2ui, then linked
  *  projects'. A chat's launch and its resting `/` probe both load these. */
 export function codexSkillRoots(roots: {
   visualsSkillsRoot?: string
+  a2uiSkillsRoot?: string
   linkedSkillsRoot?: string
 }): string[] {
   return [
     ...(roots.visualsSkillsRoot ? [roots.visualsSkillsRoot] : []),
+    ...(roots.a2uiSkillsRoot ? [roots.a2uiSkillsRoot] : []),
     ...(roots.linkedSkillsRoot ? [roots.linkedSkillsRoot] : [])
   ]
 }
@@ -128,6 +130,7 @@ async function writableRootsConfig(
 type CodexSkillRootsLaunch = {
   cwd: string
   visuals?: NativeChatVisualsLaunch | null
+  a2uiSkillsRoot?: string
   linkedSkillsRoot?: string
   permissionPolicy?: CodexStructuredPermissionPolicy
 }
@@ -147,6 +150,7 @@ export async function prepareCodexThreadSkills(
   const { visuals } = launch
   const roots = codexSkillRoots({
     ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
+    ...(launch.a2uiSkillsRoot ? { a2uiSkillsRoot: launch.a2uiSkillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   if (roots.length === 0) {

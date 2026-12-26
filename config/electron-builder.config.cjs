@@ -217,6 +217,10 @@ const nativeChatVisualsResource = {
   from: 'resources/native-chat-visuals',
   to: 'native-chat-visuals'
 }
+const nativeChatA2uiResource = {
+  from: 'resources/native-chat-a2ui',
+  to: 'native-chat-a2ui'
+}
 // SSH hosts share the browser relay. Only Windows launches the other WSL helpers.
 const browserRelayResource = {
   from: 'out/relay/wsl',
@@ -279,6 +283,7 @@ const commonExtraResources = [
   skillFreshnessResources,
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
+  nativeChatA2uiResource,
   emojiShortcodeDatasetResource
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
@@ -437,6 +442,7 @@ module.exports = {
     '!resources/onboarding/feature-wall/**',
     '!resources/skills/**',
     '!resources/native-chat-visuals/**',
+    '!resources/native-chat-a2ui/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.

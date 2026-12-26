@@ -1,6 +1,11 @@
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { PrepareNativeChatVisuals } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import type {
+  NativeChatVisualsLaunch,
+  PrepareNativeChatVisuals
+} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
+import { visualsByInstructions } from './acp-visuals-instructions'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpSkillRootsLaunch } from './acp-skill-roots'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
@@ -24,6 +29,35 @@ export function childEnvironmentView(
     }
   }
   return view
+}
+
+/** Whether this acp launch takes the a2ui skill: the agent loads skill roots itself, or the
+ *  instructions seam carries the section; `canLoadAcpVisuals` minus its shared-tool half. */
+export async function acpA2uiRoot(
+  basis: {
+    readOnly: ReadOnlySessionMode | null
+    toolFree: boolean
+    a2ui: () => Promise<NativeChatSkillRoot | null>
+  },
+  spec: AcpLaunchSpec
+): Promise<NativeChatSkillRoot | null> {
+  if (basis.readOnly || basis.toolFree) {
+    return null
+  }
+  return Boolean(spec.skillRoots) || visualsByInstructions(spec) ? basis.a2ui() : null
+}
+
+/** The skill roots this launch's agent loads: visuals, then a2ui, then the linked folder. */
+export function acpLaunchSkillRoots(
+  visuals: NativeChatVisualsLaunch | null,
+  a2ui: NativeChatSkillRoot | null,
+  linkedRoot: NativeChatSkillRoot | null
+): NativeChatSkillRoot[] {
+  return [
+    ...(visuals ? [visuals.skill] : []),
+    ...(a2ui ? [a2ui] : []),
+    ...(linkedRoot ? [linkedRoot] : [])
+  ]
 }
 
 /** Loading failures leave the chat without visuals and its linked skills in its instructions. */

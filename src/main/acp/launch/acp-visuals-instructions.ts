@@ -10,6 +10,8 @@ import {
   withNativeChatVisualsEnv,
   type NativeChatVisualsLaunch
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { nativeChatA2uiSection } from '../../native-chat/conversation-files/native-chat-a2ui-skill-location'
+import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
 
@@ -133,21 +135,30 @@ export function acpInstructionsLaunchFields(
   }
 }
 
-/** Adds the visuals section for an unloaded skill; visuals never stop a chat that would start without them. */
+/** Adds the visuals (and a2ui) section for an unloaded skill; neither stops a chat that would start without them. */
 export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
   deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
   input: Parameters<typeof acpLaunchInstructions>[2],
-  unloadedVisuals: NativeChatVisualsLaunch | null
+  unloadedVisuals: NativeChatVisualsLaunch | null,
+  unloadedA2ui: NativeChatSkillRoot | null = null
 ): Promise<{ launch: AcpInstructionsLaunch | null; visuals: boolean }> {
-  if (unloadedVisuals && visualsByInstructions(spec)) {
-    const section = nativeChatVisualsSection(
-      unloadedVisuals.skill,
-      spec.sharedServer ? unloadedVisuals.folder : undefined
-    )
-    const resumeSessionMeta = spec.sharedServer
-      ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
-      : undefined
+  if (visualsByInstructions(spec) && (unloadedVisuals || unloadedA2ui)) {
+    const section = [
+      ...(unloadedVisuals
+        ? [
+            nativeChatVisualsSection(
+              unloadedVisuals.skill,
+              spec.sharedServer ? unloadedVisuals.folder : undefined
+            )
+          ]
+        : []),
+      ...(unloadedA2ui ? [nativeChatA2uiSection(unloadedA2ui)] : [])
+    ].join('\n\n')
+    const resumeSessionMeta =
+      unloadedVisuals && spec.sharedServer
+        ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
+        : undefined
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,
@@ -170,7 +181,7 @@ export async function acpInstructionsWithVisuals(
             ...(resumeSessionMeta ? { resumeSessionMeta } : {})
           }
         : null
-      return { launch: withMeta, visuals: true }
+      return { launch: withMeta, visuals: unloadedVisuals !== null }
     } catch (error) {
       deps.logger?.warn(
         `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,

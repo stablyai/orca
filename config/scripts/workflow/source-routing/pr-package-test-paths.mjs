@@ -83,6 +83,7 @@ const SHARED_PACKAGE_PREFIXES = [
   'skills/',
   'resources/build/',
   'resources/native-chat-visuals/',
+  'resources/native-chat-a2ui/',
   'resources/onboarding/',
   'resources/plugins/',
   'resources/skills/',

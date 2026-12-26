@@ -26,6 +26,7 @@ import {
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { piLaunchSkillDirs } from './pi-launch-skill-dirs'
 import { isWindowsProcessStartTimeAvailable } from '../../../windows/windows-process-table'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import {
@@ -208,13 +209,7 @@ export function piRpcLaunchPart(
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
-    // A bot's own skills too: Pi skips its home's .agents/skills links until the user trusts the
-    // folder, and drops a skill it reaches both ways because both resolve to the same file.
-    const skillDirs = [
-      ...(visuals ? [visuals.skill.skillsRoot] : []),
-      ...(await basis.ownSkills()),
-      ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
-    ]
+    const skillDirs = await piLaunchSkillDirs(visuals, linkedRoot, basis)
     const instructions = await basis.instructions(
       linkedSkillsSection(linked, linkedRoot ? [] : linked.projects)
     )

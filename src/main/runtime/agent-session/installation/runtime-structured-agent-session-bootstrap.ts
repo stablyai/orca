@@ -172,6 +172,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
+      nativeChatA2ui: {
+        isEnabled: () => context.requireStore().getSettings().nativeChatA2uiSurfaces === true
+      },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings(), {
         onSettingsChanged: (listener) =>
           context.requireStore().onSettingsChanged?.(() => listener()),

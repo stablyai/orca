@@ -78,6 +78,7 @@ export function codexConnectionOpener(
   launch: Pick<
     CodexStructuredLaunch,
     | 'visuals'
+    | 'a2uiSkillsRoot'
     | 'linkedSkillsRoot'
     | 'codexVersion'
     | 'customCommand'
@@ -169,6 +170,7 @@ export function codexConnectionOpener(
       : undefined
   const skillRoots = codexSkillRoots({
     ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
+    ...(launch.a2uiSkillsRoot ? { a2uiSkillsRoot: launch.a2uiSkillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {

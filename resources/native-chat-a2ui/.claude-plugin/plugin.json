@@ -1,0 +1,5 @@
+{
+  "name": "orca-native-chat-a2ui",
+  "version": "1.0.0",
+  "description": "Teaches an Orca chat agent to render interactive A2UI surfaces inline in the chat."
+}

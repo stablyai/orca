@@ -11,6 +11,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import * as visuals from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { a2uiSkill, once, type A2uiBasis, type A2uiSources } from './structured-agent-launch-a2ui'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
@@ -70,7 +71,7 @@ export type StructuredAgentLaunchSources = {
   resolveOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
   /** The agent loaded fewer linked skills than its instructions said; this section replaces it. */
   reportLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
-}
+} & A2uiSources
 
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
 export type StructuredAgentLaunchBasis = Pick<
@@ -109,7 +110,7 @@ export type StructuredAgentLaunchBasis = Pick<
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
-}
+} & A2uiBasis
 
 export type { StructuredLaunchRequest } from './structured-agent-account-route'
 
@@ -154,12 +155,6 @@ export type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
-/** The first call's arguments decide. */
-function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => T {
-  let result: { value: T } | null = null
-  return (...args) => (result ??= { value: read(...args) }).value
-}
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
@@ -199,6 +194,7 @@ async function composedPart<L>(
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
+    a2ui: () => a2uiSkill(sources.nativeChatA2ui),
     // A launch asks once; the section is the first call's.
     instructions: (() => {
       let read: Promise<string | null> | null = null
@@ -363,6 +359,7 @@ export function structuredAgentLaunchSources(
             isEnabled: deps.nativeChatVisuals.isEnabled
           })
         }
-      : {})
+      : {}),
+    nativeChatA2ui: deps.nativeChatA2ui
   }
 }

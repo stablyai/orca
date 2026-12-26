@@ -80,6 +80,7 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
         launchEnv: () => ({}),
         environment: async () => environment,
         visuals: async () => null,
+        a2ui: async () => null,
         instructions: async () => {
           setAgentFullAccessPolicy(() => true)
           return null

@@ -393,6 +393,9 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(outDir, 'ripgrep', '
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(outDir, 'native-chat-visuals'), {
   recursive: true
 })
+cpSync(join(ROOT, 'resources', 'native-chat-a2ui'), join(outDir, 'native-chat-a2ui'), {
+  recursive: true
+})
 for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, artifact), join(outDir, artifact))

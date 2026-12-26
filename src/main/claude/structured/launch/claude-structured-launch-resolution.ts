@@ -168,13 +168,13 @@ export function claudeStructuredLaunchPart(
       bound
     )
     const launchFlags = resolveClaudeLaunchFlags(
-      { ...deps, prepareVisuals: basis.visuals },
+      { ...deps, prepareVisuals: basis.visuals, prepareA2ui: basis.a2ui },
       record.sessionId,
       probeLaunch
     )
     const launchArgs = await deps.resolveLaunchArgs()
     const flags = await launchFlags
-    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
+    const { thinkingDisplayArgs, visuals, a2ui, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
@@ -185,6 +185,7 @@ export function claudeStructuredLaunchPart(
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
+      a2uiPluginDir: a2ui?.pluginDir ?? null,
       linkedRoot: linked.root
     })
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')

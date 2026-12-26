@@ -64,6 +64,12 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
   }
+  /** Delivers the a2ui emission skill to chats that render surfaces, read when a chat starts a
+   *  provider process. Wired by the real hosts only, like `nativeChatVisuals`. */
+  nativeChatA2ui?: {
+    /** Read this host's preference when a chat starts a provider process. */
+    isEnabled: () => boolean
+  }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
   /** This host's opt-in to background compaction while an agent works where supported. */

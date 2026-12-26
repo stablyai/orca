@@ -7,6 +7,7 @@ import type {
   NativeChatVisualsLaunch,
   PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import type { NativeChatSkillRoot } from '../../../native-chat/native-chat-skill-roots'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
@@ -29,6 +30,8 @@ export type ClaudeLaunchFlags = {
   /** Show thinking text without enabling thinking for users who disabled it. */
   thinkingDisplayArgs: Readonly<Record<string, string>>
   visuals: { visuals: NativeChatVisualsLaunch; pluginDir: string | null } | null
+  /** The a2ui skill when delivered; its pluginDir is null when the CLI takes no plugin folders. */
+  a2ui: { pluginDir: string | null } | null
   /** The host's setting allows suggestions and the CLI takes the pause control; a launch with no reader still drops it. */
   promptSuggestions: boolean
   /** Managed settings refused these at an earlier start, so this one leaves them out. */
@@ -94,6 +97,7 @@ export async function resolveClaudeLaunchFlags(
   deps: {
     cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
     prepareVisuals?: PrepareNativeChatVisuals
+    prepareA2ui?: () => Promise<NativeChatSkillRoot | null>
     promptSuggestions?: () => boolean
   },
   sessionId: string,
@@ -108,11 +112,13 @@ export async function resolveClaudeLaunchFlags(
     (await check(CLAUDE_THINKING_DISPLAY_FLAG, ...budget)) === 'supported'
   // A missed plugin probe disables the skill for the session, so allow the full probe timeout.
   const preparedVisuals = deps.prepareVisuals?.(sessionId) ?? Promise.resolve(null)
-  const [thinksFirst, visuals, loadsPlugins] = await Promise.all([
+  const preparedA2ui = deps.prepareA2ui?.() ?? Promise.resolve(null)
+  const [thinksFirst, visuals, a2ui, loadsPlugins] = await Promise.all([
     thinking(),
     preparedVisuals,
-    preparedVisuals.then(async (visuals) =>
-      visuals ? await claudeTakesPluginDirs(deps.cliFlags, launch) : false
+    preparedA2ui,
+    Promise.all([preparedVisuals, preparedA2ui]).then(async ([visuals, a2ui]) =>
+      visuals || a2ui ? await claudeTakesPluginDirs(deps.cliFlags, launch) : false
     )
   ])
   // Reuse any version learned by the plugin check without starting a new probe.
@@ -141,6 +147,7 @@ export async function resolveClaudeLaunchFlags(
     mcpServersDelivery,
     promptSuggestions: suggests,
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
-    visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null
+    visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null,
+    a2ui: a2ui ? { pluginDir: loadsPlugins ? a2ui.pluginDir : null } : null
   }
 }
