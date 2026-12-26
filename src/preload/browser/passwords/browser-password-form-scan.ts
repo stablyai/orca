@@ -3,6 +3,7 @@
  * outermost `<form>` (one formless group per document), walks open shadow roots, and hands the
  * descriptors to the pure parser. All state stays in this closure, never on page elements.
  */
+import { submitLabels } from './browser-password-submit-labels'
 import type {
   BrowserPasswordFieldRole,
   BrowserPasswordFormSummary
@@ -28,6 +29,8 @@ export type ScannedPasswordForm = {
   parsed: ParsedPasswordForm<DomPasswordField>
 }
 
+type ScanPurpose = 'picker' | 'username-fill'
+
 export type BrowserPasswordFormScanner = {
   /** Records inputs that are password fields now, so a later show-password toggle keeps them one. */
   notePasswordInputs: (inputs: Iterable<HTMLInputElement>) => void
@@ -40,7 +43,7 @@ export type BrowserPasswordFormScanner = {
   /** True when any connected input toggled away from `type=password` is currently rendered. */
   hasVisibleToggledPassword: () => boolean
   scan: () => ScannedPasswordForm[]
-  scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
+  scanFormOf: (input: HTMLInputElement, purpose?: ScanPurpose) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
 
@@ -237,13 +240,18 @@ export function createBrowserPasswordFormScanner(
 
   const parseGroup = (
     root: BrowserPasswordFormRoot,
-    inputs: readonly HTMLInputElement[]
+    inputs: readonly HTMLInputElement[],
+    purpose?: ScanPurpose
   ): ScannedPasswordForm | null => {
     const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
     if (fields.length === 0) {
       return null
     }
-    const parsed = parsePasswordForm({ fields, text: formTextOf(root) })
+    const pickerLabels =
+      purpose && root instanceof HTMLFormElement
+        ? (field: DomPasswordField) => (field.element.form === root ? submitLabels(root) : '')
+        : undefined
+    const parsed = parsePasswordForm({ fields, text: formTextOf(root), pickerLabels })
     return parsed ? { root, signature: formSignatures.tokenFor(root), parsed } : null
   }
 
@@ -296,9 +304,21 @@ export function createBrowserPasswordFormScanner(
       }
       return forms
     },
-    scanFormOf(input) {
+    scanFormOf(input, purpose) {
       const root = formRootOf(input)
-      return parseGroup(root, groupInputs().get(root) ?? [])
+      const inputs = collectInputs()
+      const group = inputs.filter((field) => formRootOf(field) === root)
+      const form = parseGroup(root, group, purpose)
+      if (form?.parsed.pickerOnly || purpose === 'username-fill') {
+        // A password can belong to this form via form= even inside a different form.
+        const ownsPassword = inputs.some(
+          (field) => field.form === root && (field.type === 'password' || everPassword.has(field))
+        )
+        if (input.form !== root || ownsPassword) {
+          return null
+        }
+      }
+      return form
     },
     summaryOf(form) {
       const { parsed } = form

@@ -9,7 +9,7 @@ import {
   readBrowserPasswordFormSummaries,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
-} from '../../../main/browser-passwords/browser-password-guest-payloads'
+} from '../../../shared/browser/passwords/browser-password-guest-payloads'
 import {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
