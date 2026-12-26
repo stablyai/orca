@@ -1,4 +1,5 @@
 import type { GitBranchChangeEntry } from './git-diff-compare-types'
+import { gitExecutableBitChange } from '../status/git-executable-bit-change'
 import type { GitBranchChangeStatus } from '../status/git-status-types'
 import { parseNumstat } from '../status/git-uncommitted-line-stats'
 
@@ -47,7 +48,7 @@ export function parseGitChangeList(
     if (!match) {
       throw new Error('Invalid Git change record')
     }
-    const code = match.groups?.code ?? ''
+    const { code = '', oldMode = '', newMode = '' } = match.groups ?? {}
     const firstPath = readField()
     const oldPath = code === 'R' || code === 'C' ? firstPath : undefined
     const path = oldPath === undefined ? firstPath : readField()
@@ -57,6 +58,7 @@ export function parseGitChangeList(
     entries.push({
       path,
       status: CHANGE_STATUS[code] ?? 'modified',
+      ...gitExecutableBitChange(oldMode, newMode),
       ...(oldPath === undefined ? {} : { oldPath })
     })
   }

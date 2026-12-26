@@ -37,6 +37,14 @@ describe('Git change lists', () => {
     ])
   })
 
+  it('keeps executable bit changes when Git reports the same blob on both sides', () => {
+    const records = ':100644 100755 abc abc M\0run\0:100755 100644 def def R100\0old\0new\0'
+    expect(parseGitChangeList(records)).toEqual([
+      { path: 'run', status: 'modified', executableBitChange: 'added' },
+      { path: 'new', oldPath: 'old', status: 'renamed', executableBitChange: 'removed' }
+    ])
+  })
+
   it('handles empty output and rejects truncated paths rather than partial changes', () => {
     expect(parseGitChangeList('')).toEqual([])
     expect(() => parseGitChangeList(':100644 100644 a b M\0unterminated')).toThrow('Incomplete')

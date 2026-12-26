@@ -71,15 +71,18 @@ export function useCombinedDiffSectionActions({
 
       const placement = editorViewPlacement(useAppStore.getState(), file, viewStateScopeId)
       const language = detectLanguage(section.path)
-      const entry: GitBranchChangeEntry = {
+      const isBranchEntry = section.area === undefined
+      const snapshot = isCommitMode ? file.commitEntriesSnapshot : file.branchEntriesSnapshot
+      const captured = isBranchEntry
+        ? snapshot?.find((row) => row.path === section.path)
+        : undefined
+      const entry: GitBranchChangeEntry = captured ?? {
         path: section.path,
         status: section.status as GitBranchChangeEntry['status'],
         oldPath: section.oldPath,
         added: section.added,
         removed: section.removed
       }
-
-      const isBranchEntry = section.area === undefined
 
       if ((isBranchMode || (isAllMode && isBranchEntry)) && branchCompare) {
         openBranchDiff(file.worktreeId, file.filePath, entry, branchCompare, language, {
@@ -97,7 +100,7 @@ export function useCombinedDiffSectionActions({
         return
       }
 
-      openFile(
+      void openFile(
         {
           filePath: joinGitFilePath(file.filePath, section.path),
           relativePath: section.path,

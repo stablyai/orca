@@ -1,9 +1,9 @@
-import type { GitBranchChangeStatus } from '../status/git-status-types'
+import type { GitBranchChangeStatus, GitExecutableBitChange } from '../status/git-status-types'
 import type { LargeDiffRenderLimit } from '../../source-control/diff/large-diff-render-limit'
 
 // Mobile consumes git-status-types.ts directly to avoid this desktop aggregate.
 
-export type GitBranchChangeEntry = {
+export type GitBranchChangeEntry = GitExecutableBitChange & {
   path: string
   status: GitBranchChangeStatus
   oldPath?: string

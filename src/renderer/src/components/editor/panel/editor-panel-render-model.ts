@@ -191,6 +191,16 @@ export function getEditorPanelRenderModel({
   const worktreeEntries = gitStatusEntries ?? []
   const branchEntries = gitBranchEntries ?? []
   const matchingWorktreeEntry = findWorktreeEntry(activeFile, worktreeEntries)
+  // A history tab can outlive the comparison that opened it.
+  const historyEntries =
+    activeFile.diffSource === 'branch'
+      ? activeFile.branchEntriesSnapshot
+      : activeFile.diffSource === 'commit'
+        ? activeFile.commitEntriesSnapshot
+        : undefined
+  const historyEntry = isSingleDiff
+    ? historyEntries?.find((entry) => entry.path === activeFile.relativePath)
+    : undefined
   const matchingBranchEntry =
     activeFile.mode === 'diff' && activeFile.diffSource === 'branch'
       ? (branchEntries.find((entry) => entry.path === activeFile.relativePath) ?? null)
@@ -284,7 +294,8 @@ export function getEditorPanelRenderModel({
     worktreeEntries,
     resolvedLanguage,
     openFileState,
-    executableBitChange: matchingWorktreeEntry?.executableBitChange,
+    executableBitChange:
+      matchingWorktreeEntry?.executableBitChange ?? historyEntry?.executableBitChange,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
     isSvg: viewerLanguage === 'svg',
