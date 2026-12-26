@@ -132,7 +132,8 @@ export function areUpstreamStatusesEqual(
     prev.pullFastForwardOnly === next.pullFastForwardOnly &&
     prev.pushesToUpstream === next.pushesToUpstream &&
     prev.headOid === next.headOid &&
-    prev.upstreamOid === next.upstreamOid
+    prev.upstreamOid === next.upstreamOid &&
+    prev.formerBranchTip === next.formerBranchTip
   )
 }
 

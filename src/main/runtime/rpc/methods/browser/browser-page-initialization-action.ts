@@ -7,6 +7,7 @@ export const BROWSER_PAGE_INITIALIZATION_ACTION_METHODS = [
     name: 'browser.clientPage.initializationAction',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownClientPage' } },
     params: BrowserPageInitializationActionParams,
     handler: async (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
       await runtime.browserRpcRouting.actOnPageInitialization(params)
