@@ -2,11 +2,8 @@ import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
-import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionProvenUnwritten } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseReleasedFrom } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
@@ -95,6 +92,7 @@ export function hostContinueRejectionCause(
   }
   if (
     fact?.kind === 'modelUnavailable' &&
+    fact.modelConfirmedGone === true &&
     input.options?.model &&
     !input.answeredInTurn &&
     agentJournalSubmissionProvenUnwritten(input)
@@ -102,41 +100,6 @@ export function hostContinueRejectionCause(
     return 'model-unavailable'
   }
   return fact?.kind === 'notSignedIn' ? 'signed-out' : undefined
-}
-
-export function failedContinueFence(
-  record: AgentSessionRecord | null,
-  cut: Pick<HostUsageLimitCut, 'fence' | 'signedOut'>
-): number | undefined {
-  const failure = cut.signedOut
-  if (failure?.cause !== 'model-unavailable') {
-    return failure?.fence
-  }
-  if (
-    record?.provider !== 'antigravity' ||
-    !failure.model ||
-    record.options?.model !== failure.model
-  ) {
-    return undefined
-  }
-  // The host rejects a queued continue at the release fence, after its failed launch has exited.
-  const { lease, launchedAccount } = record
-  const owner = lease.deathEvidence?.ownerFence
-  if (
-    owner === undefined ||
-    cut.fence === undefined ||
-    owner <= cut.fence ||
-    lease.runtimeFence !== failure.fence ||
-    !agentSessionLeaseReleasedFrom(lease, owner)
-  ) {
-    return undefined
-  }
-  return launchedAccount?.fence === owner &&
-    launchedAccount.route === 'managed' &&
-    launchedAccount.accountId &&
-    !isUnnamedAgyLogin(record.provider, launchedAccount.accountId)
-    ? owner
-    : undefined
 }
 
 /** What an account hold reads of a cut with a known reset. */

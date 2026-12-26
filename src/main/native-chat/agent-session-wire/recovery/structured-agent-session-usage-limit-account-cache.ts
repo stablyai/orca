@@ -6,7 +6,6 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
-  failedContinueFence,
   switchFreeIdentity,
   type HostUsageLimitCut,
   type SwitchReset,
@@ -14,6 +13,7 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset

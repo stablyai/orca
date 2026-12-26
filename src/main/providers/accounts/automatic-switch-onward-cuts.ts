@@ -7,10 +7,7 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
-import {
-  failedContinueFence,
-  type HostUsageLimitCut
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
@@ -28,6 +25,7 @@ import {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
+  failedContinueFence,
   formatHandledSwitchWalkEntry,
   isOnwardSwitchCutEligible,
   onTimedOutSelect

@@ -1,5 +1,6 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
@@ -10,12 +11,12 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import { isUnnamedAgyLogin } from '../../antigravity/login/agy-login-key'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
 } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
-  failedContinueFence,
   switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -231,6 +232,41 @@ export function onwardAdapterMethods(
       )
     }
   }
+}
+
+export function failedContinueFence(
+  record: AgentSessionRecord | null,
+  cut: Pick<HostUsageLimitCut, 'fence' | 'signedOut'>
+): number | undefined {
+  const failure = cut.signedOut
+  if (failure?.cause !== 'model-unavailable') {
+    return failure?.fence
+  }
+  if (
+    record?.provider !== 'antigravity' ||
+    !failure.model ||
+    record.options?.model !== failure.model
+  ) {
+    return undefined
+  }
+  // The host rejects a queued continue at the release fence, after its failed launch has exited.
+  const { lease, launchedAccount } = record
+  const owner = lease.deathEvidence?.ownerFence
+  if (
+    owner === undefined ||
+    cut.fence === undefined ||
+    owner <= cut.fence ||
+    lease.runtimeFence !== failure.fence ||
+    !agentSessionLeaseReleasedFrom(lease, owner)
+  ) {
+    return undefined
+  }
+  return launchedAccount?.fence === owner &&
+    launchedAccount.route === 'managed' &&
+    launchedAccount.accountId &&
+    !isUnnamedAgyLogin(record.provider, launchedAccount.accountId)
+    ? owner
+    : undefined
 }
 
 export function signedOutCutFence(
