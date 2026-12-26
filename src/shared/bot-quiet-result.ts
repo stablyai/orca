@@ -121,7 +121,7 @@ const STANDALONE_TAG = new RegExp(
   'i'
 )
 
-function htmlBlockEnd(line: string, continuation: boolean): RegExp | undefined {
+function htmlBlockEnd(line: string, inParagraph: boolean): RegExp | undefined {
   if (!line.startsWith('<')) {
     return undefined
   }
@@ -132,7 +132,7 @@ function htmlBlockEnd(line: string, continuation: boolean): RegExp | undefined {
   if (/^<(?:pre|script|style|textarea)(?=[ \t>]|$)/i.test(line)) {
     return /<\/(?:pre|script|style|textarea)>/i
   }
-  if (BLOCK_TAG.test(line) || (!continuation && STANDALONE_TAG.test(line))) {
+  if (BLOCK_TAG.test(line) || (!inParagraph && STANDALONE_TAG.test(line))) {
     return BLANK_LINE
   }
   return undefined
@@ -143,15 +143,18 @@ function htmlBlockEnd(line: string, continuation: boolean): RegExp | undefined {
 function lastCodeEnd(message: string, first: number, limit: number): number {
   const last = message.lastIndexOf('\n', limit - 1) + 1
   const lastIndent = indentWidth(message.slice(last, limit))
-  if (isIndentedCodeBlock(message, last, lastIndent)) {
+  // A blank line does not end raw HTML or a comment. Let the forward scan
+  // consume the marker when it still belongs to one of those blocks.
+  const afterBlank = isIndentedCodeBlock(message, last, lastIndent)
+  if (afterBlank && !message.includes('<')) {
     return limit
   }
   if (first === last && lastIndent < 4 && !message.includes('```') && !message.includes('~~~')) {
     return 0
   }
   let codeEnd = 0
-  // The last line's blank-line/list indentation was already decided above. Only a
-  // completed block can additionally start code there. Earlier markers need both checks.
+  // The backward check covers blank lines for the final marker. The forward
+  // scan also knows which list, quote or HTML block each marker is in.
   let indentOrigin: 'blank' | 'block' | null = 'blank'
   let quoteDepth = 0
   // Whether a setext underline would turn the open paragraph into a heading.
@@ -172,6 +175,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   // A non-code line determines whether the next indented line can start code.
   const consumeBlock = (
     content: string,
+    indent: number,
     continuation: boolean,
     list: 'item' | 'ordinal' | null
   ): RegExp | undefined => {
@@ -179,16 +183,15 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
     // A setext underline belongs to the same quote as its title. Keep the
     // prefix on fences so a quoted opener cannot swallow unquoted lines.
     const { depth, rest } = splitBlockquotePrefix(content)
-    const underline: boolean =
-      indentOrigin === null &&
-      list !== 'item' &&
-      canBeTitle &&
-      depth === quoteDepth &&
-      SETEXT_UNDERLINE.test(rest)
+    // A quoted paragraph can continue even though its prefix interrupted the outer one.
+    const titleOpen = canBeTitle && indentOrigin === null && list !== 'item'
+    const sameDepth = depth === quoteDepth
+    const inParagraph = sameDepth && (continuation || titleOpen)
+    const underline =
+      titleOpen && sameDepth && indent >= itemColumn() && SETEXT_UNDERLINE.test(rest)
     // Plain text with fewer quote markers can continue the deeper paragraph.
     // Only an underline at the original depth can turn it into a heading.
-    const lazyQuote =
-      canBeTitle && indentOrigin === null && depth < quoteDepth && !interruptsParagraph(rest)
+    const lazyQuote = titleOpen && depth < quoteDepth && !interruptsParagraph(rest)
     if (!continuation && !lazyQuote) {
       quoteDepth = depth
       canBeTitle = !PARAGRAPH_OR_TABLE_BREAK.test(rest)
@@ -196,7 +199,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       // A later ordinal stays in the paragraph but prevents a setext heading.
       canBeTitle = false
     }
-    const end = fences.insideFence ? undefined : htmlBlockEnd(rest, continuation)
+    const end = fences.insideFence ? undefined : htmlBlockEnd(rest, inParagraph)
     if (end) {
       canBeTitle = false
       const closed = end.test(rest)
@@ -255,14 +258,20 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
         content = text.slice(item.length)
       }
       const codeIndent = indent >= itemColumn() + 4
-      const indented = codeIndent && (pos < last ? indentOrigin !== null : indentOrigin === 'block')
+      const indented =
+        codeIndent && (pos < last ? indentOrigin !== null : afterBlank || indentOrigin === 'block')
       if (pos >= first && (fences.insideFence || indented)) {
         codeEnd = pos + text.trimEnd().length
       }
       if (item && codeIndent) {
         indentOrigin = 'block'
       } else if (!codeIndent) {
-        htmlEnd = consumeBlock(content, continuation, item ? 'item' : itemPrefix ? 'ordinal' : null)
+        htmlEnd = consumeBlock(
+          content,
+          indent,
+          continuation,
+          item ? 'item' : itemPrefix ? 'ordinal' : null
+        )
       }
     } else {
       indentOrigin = 'blank'
