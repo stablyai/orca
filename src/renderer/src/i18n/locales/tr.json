@@ -8100,6 +8100,8 @@
             "listPrices": "API liste fiyatlarına göre tahmin edilmiştir"
           },
           "UsageOptionsMenu": {
+            "menuView": "Kullanım menüsü",
+            "statusBar": "Durum çubuğu",
             "title": "Kullanım seçenekleri",
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",

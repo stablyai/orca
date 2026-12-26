@@ -6981,6 +6981,8 @@
             "listPrices": "Estimado pelos preços de tabela da API"
           },
           "UsageOptionsMenu": {
+            "menuView": "Menu de uso",
+            "statusBar": "Barra de status",
             "title": "Opções de uso",
             "machine": "Máquina",
             "unreachable": "Inacessível",

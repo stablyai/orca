@@ -7838,6 +7838,8 @@
             "listPrices": "Estimé selon les tarifs catalogue de l’API"
           },
           "UsageOptionsMenu": {
+            "menuView": "Menu d’utilisation",
+            "statusBar": "Barre d’état",
             "title": "Options d’utilisation",
             "machine": "Machine",
             "unreachable": "Injoignable",

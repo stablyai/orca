@@ -7038,6 +7038,8 @@
             "listPrices": "API 기준 가격 기준 추정치"
           },
           "UsageOptionsMenu": {
+            "menuView": "사용량 메뉴",
+            "statusBar": "상태 표시줄",
             "title": "사용량 옵션",
             "machine": "컴퓨터",
             "unreachable": "연결할 수 없음",

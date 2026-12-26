@@ -7035,6 +7035,8 @@
             "listPrices": "API の定価に基づく推定値"
           },
           "UsageOptionsMenu": {
+            "menuView": "使用量メニュー",
+            "statusBar": "ステータスバー",
             "title": "使用量オプション",
             "machine": "マシン",
             "unreachable": "接続できません",

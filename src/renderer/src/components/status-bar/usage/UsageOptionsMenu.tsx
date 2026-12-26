@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { UsageMenuViewContext } from './usage-menu-view'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -130,17 +131,32 @@ function UsageOptionsMenuContent(): React.JSX.Element {
 function ViewToggle(): React.JSX.Element {
   const t = useTranslate()
   const mode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
-  const setMode = appStoreActions.setStatusBarUsageMode
+  const menuView = React.use(UsageMenuViewContext)
+  const options = [
+    ['verbose', t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed')],
+    ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
+  ] as const
   return (
-    <MenuSegmentedToggle
-      label={t('auto.components.status.bar.UsageOptionsMenu.view', 'View')}
-      value={mode}
-      onChange={setMode}
-      options={[
-        ['verbose', t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed')],
-        ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
-      ]}
-    />
+    <>
+      {menuView ? (
+        <MenuSegmentedToggle
+          label={t('auto.components.status.bar.UsageOptionsMenu.menuView', 'Usage menu')}
+          value={menuView.mode}
+          onChange={menuView.setMode}
+          options={options}
+        />
+      ) : null}
+      <MenuSegmentedToggle
+        label={
+          menuView
+            ? t('auto.components.status.bar.UsageOptionsMenu.statusBar', 'Status bar')
+            : t('auto.components.status.bar.UsageOptionsMenu.view', 'View')
+        }
+        value={mode}
+        onChange={appStoreActions.setStatusBarUsageMode}
+        options={options}
+      />
+    </>
   )
 }
 

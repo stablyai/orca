@@ -7181,6 +7181,8 @@
             "listPrices": "Estimado según precios de lista de la API"
           },
           "UsageOptionsMenu": {
+            "menuView": "Menú de uso",
+            "statusBar": "Barra de estado",
             "title": "Opciones de uso",
             "machine": "Máquina",
             "unreachable": "No se puede conectar",

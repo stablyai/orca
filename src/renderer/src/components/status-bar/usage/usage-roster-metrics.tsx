@@ -8,31 +8,40 @@ export function DetailMetric({
   label,
   display,
   title,
+  reset,
   blocked = false
 }: {
   section: UsageSection
   label: string
   display: UsagePercentageDisplay
   title?: string
+  reset?: string | null
   blocked?: boolean
 }): React.JSX.Element {
   return (
     <span
       data-usage-window={section.label}
       title={title}
-      className={`flex shrink-0 items-center gap-1.5 ${blocked ? 'opacity-50' : ''}`}
+      className={`flex min-w-[min(6.25rem,100%)] flex-col gap-0.5 ${blocked ? 'opacity-50' : ''}`}
     >
-      <span className="text-[10px] text-muted-foreground">{label}</span>
-      <UsageBar
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="h-[5px] w-7"
-      />
-      <UsageValue
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="text-[11px]"
-      />
+      <span className="flex items-center gap-1.5">
+        <span className="min-w-0 truncate text-[10px] text-muted-foreground">{label}</span>
+        <UsageBar
+          usedPercent={section.window.usedPercent}
+          display={display}
+          className="h-[5px] w-7"
+        />
+        <UsageValue
+          usedPercent={section.window.usedPercent}
+          display={display}
+          className="text-[11px]"
+        />
+      </span>
+      {reset ? (
+        <span data-usage-reset className="text-[10px] tabular-nums text-muted-foreground">
+          {reset}
+        </span>
+      ) : null}
     </span>
   )
 }

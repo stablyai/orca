@@ -7052,6 +7052,8 @@
             "listPrices": "按 API 公开定价估算"
           },
           "UsageOptionsMenu": {
+            "menuView": "用量菜单",
+            "statusBar": "状态栏",
             "title": "使用量选项",
             "machine": "计算机",
             "unreachable": "无法连接",

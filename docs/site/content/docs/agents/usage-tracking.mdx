@@ -55,16 +55,18 @@ When **Switch accounts automatically** is on, a confirmed limit can move an elig
 
 ## Usage roster
 
-Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again, or refresh an individual row.
+Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider, starting with the tightest limit. Use the header refresh control to fetch usage again, or refresh an individual row.
 
 When an eligible account has a usage reset available, choose **Use reset** from its usage row. Saved Claude and Codex account cards in **Settings → AI Provider Accounts** also show usage, offer refresh, and show **Use reset** when the account has hit a limit that a reset can refill.
 
 In a narrow window, the status bar keeps one line by hiding mini bars and labels, then showing one percentage per provider. If space is still tight, some provider chips become a **+N** chip. Click it to see every provider in the **Usage** popover. Providers at 80% usage or higher are collapsed last. When a provider reports a balance, it shows next to that provider's limits; in the narrow **Compact** segment, a provider that has hit a plan cap reveals its spendable balance.
 
-- **Detailed** — full bars, labels, and percentages for every window
+Open **Usage options** in the popover header to choose a view for **Usage menu** and **Status bar** independently. The menu starts in **Detailed** and remembers your choice when you dismiss and reopen it. The status bar keeps its saved preference.
+
+- **Detailed** — a bar, label, and percentage for each window. The menu also shows each window’s reset time when available.
 - **Compact** — only the tightest window per provider
 
-Under [Settings → Appearance](/docs/settings), choose **% used** vs **% remaining** for how those numbers read.
+The **Left** or **Used** choice applies to both views. You can also change it under [Settings → Appearance](/docs/settings).
 
 Rows without live numbers show a short status instead: **Loading usage…**, **not signed in**, **Usage unavailable**, **No usage data**, or a provider-specific error. Claude and Codex rows can drill into account switching; **Manage accounts** opens Settings.
 
