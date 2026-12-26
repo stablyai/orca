@@ -10,6 +10,7 @@ export const REPO_CLONE_CANCEL_METHODS = [
   defineMethod({
     name: 'repo.cloneCancellable',
     ...notShared('workspace'),
+    // Add project from the phone (mobile.project-admission.v1): the host's own clone rules.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCloneCancellable,
     handler: async (params, context) => {

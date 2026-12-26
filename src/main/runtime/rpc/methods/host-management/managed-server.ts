@@ -26,6 +26,7 @@ export const MANAGED_SERVER_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Only this desktop can update its SSH-managed servers, so it answers even a call naming one.
+    // Phones gate status and update on managedServer.mobile.v1.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ManagedServerStatus,
     handler: ({ selector, skipTerminalCensus }) =>

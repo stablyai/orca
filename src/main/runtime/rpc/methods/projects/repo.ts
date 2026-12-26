@@ -109,7 +109,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.add',
     ...notShared('workspace'),
-    // Add project from the phone (mobile.project-admission.v1): the host's own add, clone and create rules.
+    // Add project from the phone (mobile.project-admission.v1): the host's own add and clone rules.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoPath,
     handler: async (params, context) => ({
