@@ -15,6 +15,7 @@ import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -134,14 +135,13 @@ export function LinearIssueTextEditor({
           }
         }
         toast.error(
-          error instanceof Error
-            ? error.message
-            : field === 'title'
+          readIpcErrorDetail(error) ??
+            (field === 'title'
               ? translate('taskProviders.linear.titleUpdateFailed', 'Failed to update title')
               : translate(
                   'taskProviders.linear.descriptionUpdateFailed',
                   'Failed to update description'
-                )
+                ))
         )
       } finally {
         endLinearIssueTextSave(save)

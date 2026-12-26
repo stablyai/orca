@@ -114,7 +114,7 @@ it.each([
     let message: string | undefined
     const inLastRun = await restart(w, async () => {
       if (phase === 'new message') {
-        await rig.host.revealSession(id)
+        await rig.host.reads.revealSession(id)
         message = await rig.workingSend({
           fence: rig.store.requireWritableRecord(id).lease.runtimeFence
         })
