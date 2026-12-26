@@ -64,7 +64,6 @@ cohort-classifier.ts _setStoreForTests
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
-connector-slack-card.ts SLACK_CARD_SERIES_CHART_KINDS
 connector-slack-mirror-contract.ts SLACK_MIRROR_ERRORS
 connector-webhook-contract.ts WEBHOOK_RUN_CAPS
 connector-webhook-contract.ts WebhookCallStartConflict

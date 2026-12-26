@@ -89,6 +89,8 @@ it.each([
   ['Answer\n\n    Done. NO_REPLY', 'Answer\n\n    Done. NO_REPLY'],
   ['Answer\n    Done. NO_REPLY', 'Answer\n    Done.'],
   ['Answer\n\n    NO_REPLY', 'Answer\n\n    NO_REPLY'],
+  ['Answer\n\n    NO_REPLY\n\nNO_REPLY', 'Answer\n\n    NO_REPLY'],
+  ['- Example\n  ~~~\n  NO_REPLY\n\nNO_REPLY', '- Example\n  ~~~\n  NO_REPLY'],
   ['Answer\n    NO_REPLY', 'Answer'],
   ['- Answer\n\n    NO_REPLY', '- Answer'],
   ['- Answer\n\n      NO_REPLY', '- Answer\n\n      NO_REPLY'],
@@ -121,6 +123,9 @@ it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming',
     quiet: false,
     nothingToReport: false
   })
+  expect(quietBotAnswer('Answer\n\n    NO_REPLY\n\nNO_RE', streamingRow).words).toBe(
+    'Answer\n\n    NO_REPLY'
+  )
   expect(quietBotAnswer('Check `Done. NO_REPLY', streamingRow)).toEqual({
     words: 'Check `Done. NO_REPLY',
     quiet: false,

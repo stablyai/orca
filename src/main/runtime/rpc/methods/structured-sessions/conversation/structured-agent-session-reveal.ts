@@ -32,6 +32,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     name: 'agentSession.reveal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+    },
     params: RevealParams,
     handler: async (params, ctx) => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined

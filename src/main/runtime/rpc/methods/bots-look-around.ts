@@ -91,6 +91,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggest',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotSuggest,
     handler: (params, context) => {
       const { runtime } = context
@@ -114,6 +115,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggestions.start',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -132,6 +134,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggestions.dismiss',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -149,6 +152,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.lookNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotLookNow,
     handler: (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -163,6 +167,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.upNext.unseen',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     // Each bot's new Up next count, for its sidebar dot and Activity tab.
     handler: (_params, { runtime }) => ({
@@ -173,6 +178,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.upNext.seen',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotUpNextSeen,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -187,6 +193,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotLookAroundSet,
     handler: setLookAround
   })

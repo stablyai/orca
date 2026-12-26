@@ -37,6 +37,7 @@ export const BOT_CONNECT_METHODS = [
     name: 'bots.connect.start',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectStart,
     handler: async ({ source, switchAccount, addAccess, returnTo, clientLoopback }, context) => {
       assertConnectSourceAllowed(source)
@@ -55,6 +56,7 @@ export const BOT_CONNECT_METHODS = [
     name: 'bots.connect.wait',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectWait,
     handler: async ({ tripId }, context) => waitConnectorTrip(tripId, context.signal)
   }),
@@ -62,6 +64,7 @@ export const BOT_CONNECT_METHODS = [
     name: 'bots.connect.cancel',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectCancel,
     handler: async ({ source }) => {
       assertConnectSourceAllowed(source)
@@ -73,6 +76,7 @@ export const BOT_CONNECT_METHODS = [
     name: 'bots.connect.redeem',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectRedeemParams,
     handler: async ({ source, result }, context) => {
       assertConnectSourceAllowed(source)

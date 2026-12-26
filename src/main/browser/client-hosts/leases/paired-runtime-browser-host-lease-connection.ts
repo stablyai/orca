@@ -22,6 +22,7 @@ import {
 } from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
+import { toError } from '#shared/errors/to-error'
 
 type PairedRuntimeBrowserHostLeaseConnectionOptions = {
   lease: PairedRuntimeBrowserHostLeaseOptions
@@ -93,7 +94,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
           }
         )
       } catch (error) {
-        this.fail(asError(error))
+        this.fail(toError(error))
         return await ready
       }
       if (this.closed || this.failed) {
@@ -138,7 +139,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.subscription?.close()
     } catch (error) {
-      this.options.onCleanupError(asError(error))
+      this.options.onCleanupError(toError(error))
     }
     this.subscription = null
     this.options.onFailure(this, error)
@@ -245,7 +246,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.options.onReady(authority)
     } catch (error) {
-      this.fail(asError(error))
+      this.fail(toError(error))
       return
     }
     this.authority = authority
@@ -306,8 +307,4 @@ function browserHostLeaseAuthority(
 
 function matchesOptionalProtocol(actual: 1 | undefined, requested: 1 | undefined): boolean {
   return actual === undefined || actual === requested
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

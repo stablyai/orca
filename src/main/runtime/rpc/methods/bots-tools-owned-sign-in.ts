@@ -52,6 +52,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInStart,
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)
@@ -76,6 +77,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInWait,
     handler: (params, context) =>
       waitBotToolSignInAttempt(
@@ -89,6 +91,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.finish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInFinish,
     handler: (params, context) => {
       const owner = signInOwner(params.callerSessionId, context)
@@ -99,6 +102,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInFlow,
     handler: (params, context) =>
       cancelBotToolSignInAttempt(signInOwner(params.callerSessionId, context), params.flowId)

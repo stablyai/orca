@@ -12,6 +12,7 @@ export const BOT_LIST_METHOD = defineMethod({
   name: 'bots.list',
   permission: 'workspace',
   share: SHARE_SCOPED,
+  callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
   params: null,
   // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
   // threadReplies: whether it binds an event's run to its thread, for --results-to thread.

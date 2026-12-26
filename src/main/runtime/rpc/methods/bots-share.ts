@@ -40,6 +40,7 @@ export const BOT_SHARE_METHODS = [
     name: 'bots.share.prepare',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSharePrepare,
     handler: async (
       { botId, setupNote, last, localOnly, skillsSession, reuseSkills, ...selection },
@@ -57,6 +58,7 @@ export const BOT_SHARE_METHODS = [
     name: 'bots.share.publish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSharePublish,
     handler: async ({ botId, candidateId, setupNote = '', link }, context) => {
       const bot = authorizedBot(context, botId)
@@ -70,6 +72,7 @@ export const BOT_SHARE_METHODS = [
     name: 'bots.share.view',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSharePartView,
     handler: async ({ botId, candidateId, part }, context) => ({
       files: await (
@@ -81,6 +84,7 @@ export const BOT_SHARE_METHODS = [
     name: 'bots.share.stop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotShareStop,
     handler: async ({ shareId, botId }, context) => {
       assertTrustedCaller(context)
@@ -91,6 +95,7 @@ export const BOT_SHARE_METHODS = [
     name: 'bots.share.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotShareStatusParams,
     // Every live bot link the owner has; botShareStatusOf reads one bot's from it.
     handler: async ({ botId }, context) => {

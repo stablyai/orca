@@ -17,6 +17,7 @@ import {
   retainBotUploadSrc,
   subscribeToBotUploadLoads
 } from './bot-avatar-upload-cache'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export { peekBotUploadSrc, readBotUploadSrc, subscribeToBotUploadLoads }
 
@@ -60,8 +61,6 @@ export function shareGroupAvatarUploads(pictures: BotGroupFacePictures): BotGrou
     }
   }
 }
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 function subscribeToUploadHost(listener: () => void): () => void {
   const stopListing = subscribeToBotChanges(listener)

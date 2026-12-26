@@ -76,6 +76,7 @@ export const BOT_METHODS = [
     name: 'bots.roster',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: BotRoster,
     handler: async (params, context) => {
       const { runtime } = context
@@ -135,12 +136,14 @@ export const BOT_METHODS = [
     name: 'bots.update',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotUpdate,
     handler: updateBot
   }),
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId
@@ -156,6 +159,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.avatar.upload',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAvatarUpload,
     handler: async (params, { runtime }) => ({
       bot: await runtime.bots.setAvatarImage(
@@ -170,6 +174,7 @@ export const BOT_METHODS = [
     name: 'bots.avatar.read',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotAvatarRead,
     handler: async (params, { runtime }) => {
       if (params.catalogRevision !== undefined) {
@@ -186,12 +191,14 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.avatar.slackIcon.wanted',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconWanted,
     handler: (params, { runtime }) => runtime.bots.slackIcons.wanted(params.botId, params.look)
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.upload',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconUpload,
     handler: async (params, { runtime }) => ({
       stored: await runtime.bots.slackIcons.store(
@@ -205,6 +212,7 @@ export const BOT_METHODS = [
     name: 'bots.activity',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotActivityRead,
     handler: async (params, context) => ({
       activity:
@@ -215,6 +223,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.delete',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotDelete,
     handler: (params, context) => {
       ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
@@ -226,6 +235,7 @@ export const BOT_METHODS = [
     name: 'bots.chat.reset',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatReset,
     handler: newHomeChat
   }),
@@ -234,6 +244,7 @@ export const BOT_METHODS = [
     name: 'bots.session.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSessionStart,
     handler: async (params, context) => {
       const { runtime } = context

@@ -7,6 +7,7 @@ export const BOT_TEMPLATE_METHODS = [
     name: 'bots.templates.suggest',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async () => ({
       ok: false as const,

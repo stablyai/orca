@@ -33,6 +33,7 @@ export const BOT_WORK_METHODS = [
     name: 'bots.work.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkList,
     handler: async (params, context): Promise<BotWorkListResult> => {
       context.runtime.bots.assertEnabled()
@@ -44,6 +45,7 @@ export const BOT_WORK_METHODS = [
     name: 'bots.work.forget',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkForget,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

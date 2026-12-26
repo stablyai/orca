@@ -223,6 +223,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupRead,
     handler: (params, context) => withBlocker(context, whose(params, context).botId)
   }),
@@ -230,6 +231,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupWrite,
     handler: async (params, context) => {
       const { botId, actor } = whose(params, context)
@@ -264,6 +266,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.answer',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupAnswer,
     handler: async ({ botId, card, values, runId, copy }, context) => {
       // Card buttons run in the owner's Orca; an agent's CLI never answers for them.
@@ -289,6 +292,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupStart,
     handler: async ({ botId, from, newApp }, context) => {
       // Set up Google is a button in the owner's Orca; a bot starts its own run with the CLI.

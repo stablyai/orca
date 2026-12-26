@@ -35,10 +35,6 @@ import {
   type RemoteTrackingBaseProbes
 } from '../../../workspaces/creation/local-worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
-import type {
-  RemoteFetchResult,
-  RemoteTrackingBase
-} from '../../repositories/runtime-remote-fetch-controller'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
@@ -68,11 +64,6 @@ type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
   store: RuntimeStore
   createdWithAgent: RuntimeManagedWorktreeCreateArgs['createdWithAgent']
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
-  refreshRemoteTrackingBase: (
-    path: string,
-    base: RemoteTrackingBase,
-    options?: LocalGitExecOptions
-  ) => Promise<RemoteFetchResult>
   fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
@@ -155,7 +146,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
     )
   }
-  const { baseBranch, trackingBase } = chosenBase
+  const { baseBranch, trackingBase, refreshResult } = chosenBase
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
@@ -164,17 +155,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
     preprobed: trackingBase ? { remoteTrackingBase: trackingBase } : undefined,
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
-    refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    refreshRemoteTrackingBase: args.getOrStartRemoteTrackingBaseRefresh,
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
     repoPath: repo.path,
     base,
+    refreshResult,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     localWorktreeGitOptions: worktreeGitOptions,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
-    refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    refreshRemoteTrackingBase: args.getOrStartRemoteTrackingBaseRefresh,
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })

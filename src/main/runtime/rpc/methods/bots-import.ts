@@ -57,6 +57,7 @@ export const BOT_IMPORT_METHODS = [
     name: 'bots.import.sources',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotImportSources,
     handler: async (_params, { runtime }) => {
       runtime.bots.assertEnabled()
@@ -72,6 +73,7 @@ export const BOT_IMPORT_METHODS = [
     name: 'bots.import.plan',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotImportPlanCard,
     handler: async ({ callerSessionId, plan }, { runtime, pairedDeviceId }) => {
       const bot = callingBot(runtime, callerSessionId, pairedDeviceId)
@@ -90,6 +92,7 @@ export const BOT_IMPORT_METHODS = [
     name: 'bots.import.done',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotImportDoneCard,
     handler: async ({ callerSessionId, done }, { runtime, pairedDeviceId }) => {
       const bot = callingBot(runtime, callerSessionId, pairedDeviceId)

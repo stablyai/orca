@@ -134,6 +134,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
   name: 'bots.connector.offer',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotConnectorOffer,
   handler: async ({ callerSessionId, source, workspace }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()

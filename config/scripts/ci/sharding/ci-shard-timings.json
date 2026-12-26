@@ -718,7 +718,7 @@
       "src/main/connector-cloud/connector-prompt-wire-ids.test.ts": 116,
       "src/main/connector-cloud/connector-reply-refused.test.ts": 207,
       "src/main/connector-cloud/connector-setup-hold.performance.test.ts": 433,
-      "src/main/connector-cloud/connector-slack-card-parity.test.ts": 56,
+      "src/main/connector-cloud/connector-slack-text.test.ts": 56,
       "src/main/connector-cloud/connector-thread-mute-admission.test.ts": 12212,
       "src/main/connector-cloud/connector-thread-mute.test.ts": 167,
       "src/main/connector-cloud/connector-turn-outbox-file.test.ts": 58,

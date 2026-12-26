@@ -20,6 +20,7 @@ const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context
@@ -46,6 +47,7 @@ const BOT_CHATS_METHOD = defineMethod({
 const BOT_CHATS_UNSEEN_METHOD = defineMethod({
   name: 'bots.chats.unseen',
   ...notShared('workspace'),
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: null,
   handler: (): { unseen: Record<string, number> } => ({ unseen: {} })
 })
@@ -54,6 +56,7 @@ const BOT_CHATS_UNSEEN_METHOD = defineMethod({
 const BOT_CHATS_SEEN_METHOD = defineMethod({
   name: 'bots.chats.seen',
   ...notShared('workspace'),
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotChatsSeen,
   handler: (params, { runtime, callerScope }) => {
     params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
@@ -65,6 +68,7 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context

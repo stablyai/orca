@@ -54,6 +54,7 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
@@ -84,6 +85,7 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.kickoff.retry',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotChat,
     // A new bot's Try again: its first turn ended without a word.
     handler: async (params, { runtime }) => {

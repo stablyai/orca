@@ -1,8 +1,8 @@
-import { parseAgentPromptId } from '../../../shared/agent-prompt/pending-agent-prompt'
+import { parseAgentPromptId } from '#shared/agent-prompt/pending-agent-prompt'
 import type {
   AgentPromptRespondResult,
   PendingAgentPrompt
-} from '../../../shared/rpc-contract/agent-prompt-params'
+} from '#shared/rpc-contract/agent-prompt-params'
 
 export type AgentPromptDirectory = {
   list(): readonly PendingAgentPrompt[]

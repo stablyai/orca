@@ -16,6 +16,7 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
     name: 'bots.tools.setHostMcpServers',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolsSetHostMcpServers,
     handler: async (params, context) => {
       if (!context.caller || isAgentRpcCaller(context.caller)) {
