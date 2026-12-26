@@ -44,6 +44,20 @@ async function removal(k, last, connect) {
   const ok = await connect(); await openIt(`/home/u/${w}/cw`); const n = lines().length; log('terminal ' + JSON.stringify(await terminal())); await keys('claude'); const W = await q.win(); await W.press('Enter', 13); await sleep(400); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); W.close(); await sleep(12000); await q.shot(`removed-${k}-claude`)
   log(`RESULT ${t}, claude run in a terminal (host ready ${ok}): stand-in lines ${JSON.stringify(lines().slice(n).map((x) => x.slice(0, 300)))}, running ${bash('u', 'pgrep -xa claude | head -3').replaceAll('\n', ' ; ') || 'none'}; folder ${there()}, ${listing()}`); const X = await q.win(); await X.press('c', 67, 2); await sleep(500); await X.press('c', 67, 2); X.close(); bash('u', 'pkill -x claude'); await sleep(3000)
 }
+/** after a choice made while stopped: which account a claude typed into a new Orca terminal gets, and when */
+const typed = async (t, t0) => {
+  await openIt(`/home/u/${w}/cw`); const n = lines().length; await js(`const id=g().activeWorktreeId,t=g().createTab(id);await zz(1500);if(t?.id)g().setActiveTab?.(t.id);return t?.id`).catch(String); const at = Date.now() - t0; let got = [], tries = 0
+  for (; !got.length && Date.now() - t0 < 180000; tries++) { await terminal(); await keys('claude'); const W = await q.win(); await W.press('Enter', 13); await sleep(400); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); W.close(); for (const s = Date.now(); Date.now() - s < 12000 && !got.length; await sleep(500)) got = lines().slice(n) }
+  const who = Object.keys(ids).filter((k) => got.some((x) => x.includes(home(ids[k])))).join('+'); log(`RESULT ${t}: new terminal asked for ${at} ms after the start, claude ran ${got.length ? `${Date.now() - t0} ms after it` : 'NOT in 180 s'}, typed ${tries} times, on account ${who || 'none named'} (A expected), file then ${holds()}, ${JSON.stringify(got.map((x) => x.slice(0, 260)))}`); await q.shot(t.replace(/\W+/g, '-')); const X = await q.win(); await X.press('c', 67, 2); await sleep(500); await X.press('c', 67, 2); X.close(); bash('u', 'pkill -x claude'); await sleep(3000)
+}
+/** outside: distro started by another program, Orca open. restart: Orca restarted while the distro is stopped */
+async function later(connect) {
+  for (const how of ['outside', 'restart']) {
+    if (!await connect()) throw new Error('SETUP: host not connected'); await pick('claudeAccounts', 'B'); if ((await until('B', 60000)).holds !== 'B') { log(`RESULT ${how}: SETUP, the file does not hold B`); continue }
+    if (!await stoppedCase(how, 'claudeAccounts', ['A'])) continue; if (how === 'restart') { await q.quitApp(); await q.killApp().catch(() => ''); await step('start with the distro stopped', () => q.startApp(tag, OFF)); await sleep(15000); log(`after the restart: distro running ${up()}`) }
+    const t0 = Date.now(); if (how === 'outside') q.hold('qarun'); await typed(how, t0); log(`RESULT ${how}, file 60 s later: ${JSON.stringify(await until('A', 60000))}`)
+  }
+}
 export async function run(only) {
   try {
     app(); q.hold('qarun'); q.buildAgent(); const out = join(q.bin, 'claude-linux')
@@ -56,6 +70,7 @@ export async function run(only) {
     if (!await connect()) throw new Error('SETUP: host not connected'); const made = await step('open it', () => openIt(`/home/u/${w}/cw`)); if (!made?.id) throw new Error('SETUP: the project is not listed')
     let at = 0; const chat = async (t) => { at = lines().length; for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat(t), 500); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.shot(`no-card-${i}`); await q.esc(); await sleep(4000) } await sleep(8000); const l = lines().slice(at); return Object.keys(ids).filter((k) => l.some((x) => x.includes(home(ids[k])))).join('+') || `none ${l.join(' / ').slice(0, 300)}` }
     await pick('claudeAccounts', 'A'); log('file after choosing A ' + JSON.stringify(await until('A', 60000)) + ' ' + file()); const c0 = await chat('turn-1 first'); log(`RESULT setup: the chat runs on account ${c0}`); await q.shot('setup'); if (c0 !== 'A') throw new Error('SETUP: the chat does not run on account A')
+    if (only === 'later') return await later(connect)
     if (only === 'removal') { for (const k of ['A', 'B']) await removal(k, k === 'B', connect); return }
     if (await stoppedCase(1, 'claudeAccounts', ['B', 'A', 'B'])) { const ok = await connect(); const f = await until('B', 90000); log(`RESULT case 1, after Start: host ready ${ok}, file ${JSON.stringify(f)} ${file()}`); await openIt(`/home/u/${w}/cw`); log(`RESULT case 1, a new chat runs on account ${await chat('turn-1 second')} (B expected)`); await q.shot('case-1-chat') }
     if (await stoppedCase(2, 'claudeAccounts', ['A'])) { q.hold('qarun'); const t = Date.now(), seen = []; let last = null; while (Date.now() - t < 240000) { const h = holds(); if (h !== last) { seen.push([h, Date.now() - t]); last = h } if (h === 'A' && Date.now() - t > 62000) break; await sleep(1500) } log(`RESULT case 2, distro started outside Orca: file over time ${JSON.stringify(seen)} (A expected), ${file()}`) }
