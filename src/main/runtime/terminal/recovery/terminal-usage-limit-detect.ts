@@ -10,6 +10,7 @@ import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-di
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import * as claude from './claude-terminal-limit'
+import { terminalRowTurnEndedAt } from './terminal-outcome-tracking'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -150,10 +151,7 @@ export function noteTerminalLimitReached(args: {
   isRemote: boolean
   switchingEnabled: boolean
 }): void {
-  const turnEndedAt =
-    claude.claudeLimitTurnEnd(args.row) ??
-    args.row.mainAgent?.stateStartedAt ??
-    args.row.stateStartedAt
+  const turnEndedAt = terminalRowTurnEndedAt(args.row)
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
     args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
       provider: args.provider,

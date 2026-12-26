@@ -129,7 +129,7 @@ export class AgentTransitionDetector {
     const unsubscribe = store.subscribeStatusRowMutations(({ before, after }) => {
       for (const paneKey of new Set([before?.paneKey, after?.paneKey])) {
         if (paneKey) {
-          this.observe(paneKey, false)
+          this.observe(paneKey, false, !!before && !!after && before.paneKey !== after.paneKey)
         }
       }
     })
@@ -216,7 +216,7 @@ export class AgentTransitionDetector {
     }
   }
 
-  private observe(paneKey: string, seed: boolean): void {
+  private observe(paneKey: string, seed: boolean, moved = false): void {
     const now = this.deps.now()
     const row = this.latestRow(paneKey)
     const worktreeId = row
@@ -232,7 +232,7 @@ export class AgentTransitionDetector {
       return
     }
     const news: AgentPaneChange = { kind: 'observed', paneKey, workspace, phase: observed, at: now }
-    if (observed === 'done' && workspace && row?.observation?.boundary) {
+    if (!moved && observed === 'done' && workspace && row?.observation?.boundary) {
       const prior = this.phaseOf(paneKey)
       news.idleBoundary = nextAgentPhase(prior, observed) === prior ? row : undefined
     }

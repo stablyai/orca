@@ -11,11 +11,15 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { StatusRowMutationListener } from '../../../agent-hooks/server/rows/status-subscribers'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export const PANE_KEY = 'tab-1:leaf-1'
+export const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 export const PTY_ID = 'pty-1'
 export const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
 
@@ -281,4 +285,54 @@ export function observeTerminalLimit(
     trigger.observe(movedToDone({ paneKey }))
   }
   return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+}
+
+export const makeEarlyLimit = () =>
+  makeRow({
+    turnStartedAt: NOW,
+    turnEndedAt: NOW,
+    turnEndDisposition: 'identified',
+    observation: {
+      origin: 'hook',
+      kind: 'transition',
+      boundary: true,
+      observedAt: NOW,
+      authorityId: 'test',
+      incarnation: 1,
+      revision: 1
+    }
+  })
+
+export async function observeLimitThenMove(
+  row: AgentStatusIpcPayload,
+  trigger: TerminalUsageLimit,
+  observeWorker: (change: AgentPaneChange) => void
+) {
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  let emit!: StatusRowMutationListener
+  detector.attach({
+    getStatusSnapshot: () => [],
+    getStatusSnapshotForPane: (key) => (key === row.paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      emit = listener
+      return () => {}
+    }
+  })
+  detector.subscribe((change) => {
+    trigger.observe(change)
+    observeWorker(change)
+  })
+  emit({ before: null, after: { paneKey: row.paneKey } })
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const before = { paneKey: row.paneKey }
+  row.paneKey = row.paneKey.replace('tab-1:', 'tab-2:')
+  emit({ before, after: { paneKey: row.paneKey } })
+  trigger.reconcileHydratedPane(row.paneKey)
+  await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  await new Promise<void>((resolve) => setImmediate(resolve))
 }

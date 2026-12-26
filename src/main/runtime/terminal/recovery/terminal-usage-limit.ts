@@ -28,7 +28,6 @@ import {
   UNMOVED,
   type InFlightTerminalSwitch
 } from './terminal-usage-limit-join'
-import { claudeLimitTurnEnd } from './claude-terminal-limit'
 import * as outcomes from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
@@ -75,7 +74,9 @@ export class TerminalUsageLimit {
     if (beganWorking || (change.kind === 'observed' && change.phase === 'working')) {
       outcomes.trackTerminalWorkingTurn(
         change,
-        this.outcomeByPane.get(change.paneKey),
+        this.outcomeByPane.size
+          ? this.outcomeByPane.get(paneIdentityKey(change.paneKey))
+          : undefined,
         this.pendingOnwardByPane,
         this.deps
       )
@@ -95,16 +96,14 @@ export class TerminalUsageLimit {
     if (!isTurnEnd && !isRestored) {
       return
     }
+    const identity = paneIdentityKey(change.paneKey)
     const row = this.deps.readHookRow(change.paneKey)
     if (row?.agentType === 'claude' && row.observation?.origin === 'launch') {
       return
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
-    const entry = this.outcomeByPane.get(change.paneKey)
-    if (isRestored && !entry?.unhydrated && row && claudeLimitTurnEnd(row) !== undefined) {
-      return
-    }
+    const entry = this.outcomeByPane.get(identity)
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
     }
@@ -119,7 +118,7 @@ export class TerminalUsageLimit {
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,
-        change.paneKey,
+        identity,
         eligibleRow,
         now,
         this.startedAt,
@@ -156,7 +155,7 @@ export class TerminalUsageLimit {
     if (!onward) {
       noteLocalTerminalLimit(
         this.limitReached,
-        change.paneKey,
+        identity,
         eligibleRow,
         adapter,
         limit,
@@ -172,7 +171,7 @@ export class TerminalUsageLimit {
       outcomes.trackTerminalOutcome(
         this.outcomeByPane,
         this.settledOutcomeKeys,
-        change.paneKey,
+        identity,
         eligibleRow,
         async (next) => {
           if (isHostShuttingDown()) {
@@ -202,7 +201,8 @@ export class TerminalUsageLimit {
     paneKey: string,
     stateStartedAt: number
   ): Promise<TerminalLimitSwitchOutcome> | null {
-    return outcomes.awaitTerminalOutcome(this.outcomeByPane.get(paneKey), stateStartedAt)
+    const entry = this.outcomeByPane.get(paneIdentityKey(paneKey))
+    return outcomes.awaitTerminalOutcome(entry, stateStartedAt)
   }
 
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
@@ -229,6 +229,7 @@ export class TerminalUsageLimit {
     retryWarm?: (entry: outcomes.TerminalOutcomeEntry) => void
   ): Promise<TerminalLimitSwitchOutcome> {
     const { paneKey } = row
+    const identity = paneIdentityKey(paneKey)
     const terminal = adapter.terminal!
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
@@ -279,7 +280,7 @@ export class TerminalUsageLimit {
     }
     entry.resolvedAccount = true
     const isCurrent = () =>
-      this.outcomeByPane.get(paneKey) === entry &&
+      this.outcomeByPane.get(identity) === entry &&
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
@@ -305,7 +306,7 @@ export class TerminalUsageLimit {
       now,
       deadline,
       isCurrent,
-      canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
+      canContinue: () => this.outcomeByPane.get(identity) === entry && !entry.superseded
     })
   }
 }
