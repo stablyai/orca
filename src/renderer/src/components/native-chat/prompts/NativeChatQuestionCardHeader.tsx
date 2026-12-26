@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
-import { X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
@@ -30,13 +31,14 @@ export function nativeChatQuestionCardLabel(
 const HEADER_FOCUS_CLASSES =
   '[&_button:focus-visible]:border-transparent [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring [&_button:focus-visible]:ring-inset'
 
-/** The card's header: quiet step count + fold/cancel on multi-step, or question sharing its row with fold/cancel on single-step. */
+/** The card's header: quiet step count, forward + fold/cancel on multi-step, or question sharing its row with fold/cancel on single-step. */
 export function NativeChatQuestionCardHeader({
   index,
   total,
   question,
   disabled,
   cancelDisabled,
+  onNext,
   onCollapse,
   onCancel,
   headerRef
@@ -46,12 +48,15 @@ export function NativeChatQuestionCardHeader({
   question: React.ReactNode
   disabled: boolean
   cancelDisabled: boolean
+  /** Moves on without answering; submitting still returns to a required question. */
+  onNext: () => void
   onCollapse?: () => void
   /** Without it (nothing to dismiss) there is no ×. */
   onCancel?: () => void
   headerRef?: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const nextLabel = t('components.native-chat.question.nextQuestion', 'Next question')
   const actions =
     onCollapse || onCancel ? (
       <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground [&_svg]:size-4!">
@@ -93,19 +98,38 @@ export function NativeChatQuestionCardHeader({
       className={cn('shrink-0', HEADER_FOCUS_CLASSES)}
     >
       <div className="flex items-center justify-between gap-2 pt-2.5 pr-3 pb-0.5 pl-4">
-        <span
-          dir="ltr"
-          data-native-chat-question-count
-          className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums"
-        >
-          <span aria-hidden="true">{`${index + 1} / ${total}`}</span>
-          <span className="sr-only">
-            {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
-              value0: index + 1,
-              value1: total
-            })}
+        <div className="flex items-center gap-0.5 text-muted-foreground">
+          <span
+            dir="ltr"
+            data-native-chat-question-count
+            className="text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            <span aria-hidden="true">{`${index + 1} / ${total}`}</span>
+            <span className="sr-only">
+              {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
+                value0: index + 1,
+                value1: total
+              })}
+            </span>
           </span>
-        </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={nextLabel}
+                disabled={disabled || index === total - 1}
+                onClick={onNext}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {nextLabel}
+            </TooltipContent>
+          </Tooltip>
+        </div>
         {actions}
       </div>
       {title}
