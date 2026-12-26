@@ -190,6 +190,29 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'codebuddy',
+      title: translate(
+        'auto.components.settings.appearance.search.codebuddyTitle',
+        'CodeBuddy usage'
+      ),
+      description: translate(
+        'auto.components.settings.appearance.search.codebuddyDescription',
+        'Show your CodeBuddy credit balance in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.codebuddy', 'codebuddy'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.balance', 'balance'],
+        // Keeps the English title phrase findable after the title is translated.
+        ['auto.components.settings.appearance.search.codebuddyTitle', 'CodeBuddy usage']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.codebuddyToggleDescription',
+        'Show CodeBuddy credit balance.'
+      )
+    },
+    {
       id: 'mistral-vibe',
       title: translate(
         'auto.components.settings.appearance.search.mistralVibeUsage',

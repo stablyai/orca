@@ -1350,6 +1350,7 @@
         "antigravityToggleDescription": "Etkin çalışma alanının abonelik kullanımı.",
         "copilotToggleDescription": "Copilot CLI hesabınızda kalan yapay zekâ kredileri.",
         "deepseekToggleDescription": "Ön ödemeli API bakiyesi.",
+        "codebuddyToggleDescription": "CodeBuddy kredi bakiyesini gösterin.",
         "mistralVibeToggleDescription": "Vibe CLI üzerinden alınan aylık bütçe."
       },
       "menuBarIcon": {
@@ -4803,7 +4804,15 @@
           "antigravityCliTooOld": "Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Kotayı durum çubuğunda görmek için agy CLI'ı güncelleyin.",
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "codebuddyNotSignedIn": "CodeBuddy'de oturum açılmamış",
+          "codebuddyCredentialsInvalid": "CodeBuddy kimlik bilgileri dosyası geçersiz",
+          "codebuddyCredentialsUnreadable": "CodeBuddy kimlik bilgileri okunamadı",
+          "codebuddySessionExpiredHost": "CodeBuddy oturumu süresi doldu — Orca'nın çalıştığı bilgisayarda codebuddy'yi çalıştırın ve kullanımı yeniden deneyin.",
+          "codebuddySiteUnknown": "Tanınmayan CodeBuddy sitesi — kullanım sorgulanmadı",
+          "codebuddyNoUsageData": "CodeBuddy kullanım verisi döndürmedi",
+          "codebuddyUsageInvalidJson": "CodeBuddy kullanım yanıtı geçerli bir JSON değil",
+          "codebuddyUsageFailedHttp": "CodeBuddy kullanım isteği başarısız oldu (HTTP {{status}})"
         }
       },
       "clientCreationActionPolicy": {
@@ -7624,6 +7633,7 @@
             "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
             "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
+            "codebuddyUsageMenu": "CodeBuddy Kullanımı",
             "mistralVibeUsageMenu": "Mistral Vibe Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
@@ -7864,6 +7874,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
+            "codebuddyRefreshLabel": "Yenilemek için CodeBuddy'yi çalıştırın",
+            "codebuddySigninExpiredLabel": "Oturum süresi doldu",
             "mistralVibe": {
               "refresh": {
                 "label": "Yenilemek için Vibe’ı çalıştırın",
@@ -13024,6 +13036,9 @@
             "deepseekDescription": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda gösterin.",
             "deepseek": "deepseek",
             "balance": "bakiye",
+            "codebuddyTitle": "CodeBuddy Kullanımı",
+            "codebuddyDescription": "CodeBuddy kredi bakiyenizi durum çubuğunda gösterin.",
+            "codebuddy": "codebuddy",
             "mistralVibeUsage": "Mistral Vibe kullanımı",
             "mistralVibeUsageDescription": "Aylık Mistral Vibe bütçesini durum çubuğunda göster."
           }

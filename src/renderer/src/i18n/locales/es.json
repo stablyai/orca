@@ -258,6 +258,7 @@
         "antigravityToggleDescription": "Uso de la suscripción del espacio de trabajo activo.",
         "deepseekToggleDescription": "Saldo prepago de la API.",
         "copilotToggleDescription": "Créditos de IA restantes de tu cuenta de Copilot CLI.",
+        "codebuddyToggleDescription": "Muestra el saldo de créditos de CodeBuddy.",
         "mistralVibeToggleDescription": "Presupuesto mensual de la CLI de Vibe."
       },
       "menuBarIcon": {
@@ -3789,7 +3790,15 @@
           "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
           "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",
           "antigravityUnifiedSessionCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior para la sesión unificada activa (versión detectada: {{detectedVersion}}). Ejecuta `agy update` para mostrar la cuota exacta.",
-          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
+          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización",
+          "codebuddyNotSignedIn": "No has iniciado sesión en CodeBuddy",
+          "codebuddyCredentialsInvalid": "El archivo de credenciales de CodeBuddy no es válido",
+          "codebuddyCredentialsUnreadable": "No se pudieron leer las credenciales de CodeBuddy",
+          "codebuddySessionExpiredHost": "La sesión de CodeBuddy ha expirado: ejecuta codebuddy en el equipo donde se ejecuta Orca y reintenta el uso.",
+          "codebuddySiteUnknown": "Sitio de CodeBuddy no reconocido: no se consultó el uso",
+          "codebuddyNoUsageData": "CodeBuddy no devolvió datos de uso",
+          "codebuddyUsageInvalidJson": "La respuesta de uso de CodeBuddy no es un JSON válido",
+          "codebuddyUsageFailedHttp": "Falló la solicitud de uso de CodeBuddy (HTTP {{status}})"
         }
       },
       "clientCreationActionPolicy": {
@@ -6692,6 +6701,7 @@
             "claudeResetKindFull_many": "reinicios completos",
             "claudeUseMultiKindTooltip_many": "Usa 1 de {{count}} reinicios",
             "claudeLimitResetsAvailable_many": "{{count}} reinicios disponibles",
+            "codebuddyUsageMenu": "Uso de CodeBuddy",
             "mistralVibeUsageMenu": "Uso de Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -6919,6 +6929,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Las cuentas de {{server}} se gestionan desde su escritorio host.",
+            "codebuddyRefreshLabel": "Ejecuta CodeBuddy para actualizar",
+            "codebuddySigninExpiredLabel": "Sesión expirada",
             "copilot": {
               "cached": {
                 "label": "Uso en caché"
@@ -12138,6 +12150,9 @@
             "deepseekDescription": "Muestra tu saldo prepago de la API de DeepSeek en la barra de estado.",
             "deepseek": "deepseek",
             "balance": "saldo",
+            "codebuddyTitle": "Uso de CodeBuddy",
+            "codebuddyDescription": "Muestra tu saldo de créditos de CodeBuddy en la barra de estado.",
+            "codebuddy": "codebuddy",
             "mistralVibeUsage": "Uso de Mistral Vibe",
             "mistralVibeUsageDescription": "Mostrar el presupuesto mensual de Mistral Vibe en la barra de estado."
           }

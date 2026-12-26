@@ -131,7 +131,7 @@ export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProv
   'codex',
   'kimi',
   'grok',
-  'kimi',
+  'codebuddy',
   'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
@@ -159,6 +159,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
 }
 

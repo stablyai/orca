@@ -36,6 +36,7 @@ export function collectActiveProviderStates(
     zcode: state.zcode,
     muse: state.muse,
     deepseek: state.deepseek,
+    codebuddy: state.codebuddy,
     'mistral-vibe': state.mistralVibe
   }
   return Object.entries(byProvider)
@@ -65,11 +66,11 @@ export function planActiveWindowRefresh(args: {
     if (provider === 'antigravity' && args.isAntigravityLaneBusy) {
       continue
     }
-    const isDelegatedKimiError =
-      provider === 'kimi' &&
+    const isDelegatedCliError =
+      (provider === 'kimi' || provider === 'codebuddy') &&
       limits?.status === 'error' &&
       limits.usageMetadata?.failureKind === 'delegated-refresh-required'
-    const scope = isDelegatedKimiError
+    const scope = isDelegatedCliError
       ? 'none'
       : resolveProviderRefreshScope({
           provider,

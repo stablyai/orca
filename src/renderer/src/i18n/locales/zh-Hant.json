@@ -1378,6 +1378,7 @@
         "antigravityToggleDescription": "目前工作區的訂閱用量。",
         "deepseekToggleDescription": "預付 API 餘額。",
         "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。",
+        "codebuddyToggleDescription": "顯示 CodeBuddy 積分餘額。",
         "mistralVibeToggleDescription": "Vibe CLI 的每月額度。"
       },
       "menuBarIcon": {
@@ -4817,7 +4818,15 @@
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",
           "antigravityUnifiedSessionCliTooOld": "目前作用中的統一工作階段需要 agy {{minVersion}} 或更新版本才能查詢 Antigravity 用量（目前為 {{detectedVersion}}）。請執行 `agy update` 以顯示準確配額。",
-          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更",
+          "codebuddyNotSignedIn": "尚未登入 CodeBuddy",
+          "codebuddyCredentialsInvalid": "CodeBuddy 憑證檔無效",
+          "codebuddyCredentialsUnreadable": "無法讀取 CodeBuddy 憑證",
+          "codebuddySessionExpiredHost": "CodeBuddy 登入已過期 — 請在執行 Orca 的電腦上執行 codebuddy，然後重試用量查詢。",
+          "codebuddySiteUnknown": "無法識別的 CodeBuddy 站點 — 未查詢用量",
+          "codebuddyNoUsageData": "CodeBuddy 未回傳用量資料",
+          "codebuddyUsageInvalidJson": "CodeBuddy 用量回應不是有效的 JSON",
+          "codebuddyUsageFailedHttp": "CodeBuddy 用量請求失敗 (HTTP {{status}})"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7689,6 +7698,7 @@
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重設中的 1 次",
             "claudeLimitResetsAvailable_one": "可重設 {{count}} 次",
             "claudeLimitResetsAvailable_other": "可重設 {{count}} 次",
+            "codebuddyUsageMenu": "CodeBuddy 用量",
             "mistralVibeUsageMenu": "Mistral Vibe 用量"
           },
           "StatusBarUsageEmptyCta": {
@@ -7929,6 +7939,8 @@
             },
             "rateLimitResetsAvailable_one": "可重設速率限制 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的帳戶由其主機桌面版管理。",
+            "codebuddyRefreshLabel": "執行 CodeBuddy 以重新整理",
+            "codebuddySigninExpiredLabel": "登入已過期",
             "copilot": {
               "cached": {
                 "label": "快取的用量"
@@ -13100,6 +13112,9 @@
                 "aic": "AI 額度"
               }
             },
+            "codebuddyTitle": "CodeBuddy 用量",
+            "codebuddyDescription": "在狀態列中顯示你的 CodeBuddy 積分餘額。",
+            "codebuddy": "codebuddy",
             "mistralVibeUsage": "Mistral Vibe 用量",
             "mistralVibeUsageDescription": "在狀態列中顯示 Mistral Vibe 的每月額度。",
             "mistral": "mistral",

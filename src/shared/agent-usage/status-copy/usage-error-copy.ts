@@ -104,9 +104,9 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.refreshNeedsGhSetup) {
     return t('auto.components.status.bar.tooltip.copilot.cached.label', 'Cached usage')
   }
-  const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
-  if (delegatedCliProvider) {
-    return getDelegatedCliRefreshLabel(delegatedCliProvider, t)
+  const cliLabel = getDelegatedCliRefreshLabel(p, t)
+  if (cliLabel) {
+    return cliLabel
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')

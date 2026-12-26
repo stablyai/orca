@@ -35,6 +35,7 @@ function recordStatusBarToggleInteraction(
     id === 'zcode' ||
     id === 'muse' ||
     id === 'deepseek' ||
+    id === 'codebuddy' ||
     id === 'mistral-vibe'
   ) {
     recordFeatureInteraction('usage-tracking')

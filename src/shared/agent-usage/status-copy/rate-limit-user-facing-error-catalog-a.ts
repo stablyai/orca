@@ -124,6 +124,48 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
     vars: (m) => ({ status: m[1] ?? '' })
   },
   {
+    test: 'Not signed in to CodeBuddy',
+    key: 'auto.lib.rateLimits.errors.codebuddyNotSignedIn',
+    fallback: 'Not signed in to CodeBuddy'
+  },
+  {
+    test: 'CodeBuddy credentials file is invalid',
+    key: 'auto.lib.rateLimits.errors.codebuddyCredentialsInvalid',
+    fallback: 'CodeBuddy credentials file is invalid'
+  },
+  {
+    test: 'Unable to read CodeBuddy credentials',
+    key: 'auto.lib.rateLimits.errors.codebuddyCredentialsUnreadable',
+    fallback: 'Unable to read CodeBuddy credentials'
+  },
+  {
+    test: 'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.',
+    key: 'auto.lib.rateLimits.errors.codebuddySessionExpiredHost',
+    fallback:
+      'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.'
+  },
+  {
+    test: 'Unrecognized CodeBuddy site — usage was not queried',
+    key: 'auto.lib.rateLimits.errors.codebuddySiteUnknown',
+    fallback: 'Unrecognized CodeBuddy site — usage was not queried'
+  },
+  {
+    test: 'CodeBuddy did not return usage data',
+    key: 'auto.lib.rateLimits.errors.codebuddyNoUsageData',
+    fallback: 'CodeBuddy did not return usage data'
+  },
+  {
+    test: 'CodeBuddy usage response was not valid JSON',
+    key: 'auto.lib.rateLimits.errors.codebuddyUsageInvalidJson',
+    fallback: 'CodeBuddy usage response was not valid JSON'
+  },
+  {
+    test: /^CodeBuddy usage request failed \(HTTP (\d+)\)$/i,
+    key: 'auto.lib.rateLimits.errors.codebuddyUsageFailedHttp',
+    fallback: 'CodeBuddy usage request failed (HTTP {{status}})',
+    vars: (m) => ({ status: m[1] ?? '' })
+  },
+  {
     test: 'Not signed in to Grok — run grok login',
     key: 'auto.lib.rateLimits.errors.grokNotSignedIn',
     fallback: 'Not signed in to Grok — run grok login'

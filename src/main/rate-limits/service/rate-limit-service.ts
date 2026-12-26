@@ -117,6 +117,8 @@ export class RateLimitService {
 
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
+  refreshCodebuddy = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.codebuddy.fetch('user'))
   refreshKimi = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
   refreshCopilot = (): Promise<RateLimitState> =>

@@ -23,6 +23,7 @@ import {
   canBootstrapVisibleRateLimitWindow,
   isWatchedRateLimitWindow
 } from './service-window-lifecycle'
+import type { CodebuddyLane } from './service-codebuddy-lane'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { UsageRefreshPlan } from './usage-refresh-plan'
 import type { UsageWindow } from './usage-window'
@@ -42,6 +43,7 @@ export class UsagePolling {
       credentialWatcher: CredentialChangeWatcher
       window: UsageWindow
       queue: SharedFetchQueue
+      codebuddy: CodebuddyLane
       antigravity: AntigravityUsage
       plan: UsageRefreshPlan
       isStopped: () => boolean
@@ -97,6 +99,7 @@ export class UsagePolling {
 
   async fetchAll(options?: FullFetchOptions & { startedAt?: number }): Promise<void> {
     const { queue, antigravity, plan, readings, backoff, claude } = this.deps
+    void this.deps.codebuddy.fetch(options?.force ? 'watch' : 'poll').catch(() => {})
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (options?.force || !queue.isFetching || !isWithinRefetchLimit(antigravity.lane.startedAt)) {
@@ -174,14 +177,24 @@ export class UsagePolling {
       const now = Date.now()
       for (const { provider: p, limits } of this.deps.plan.activeProviders()) {
         const ready = p === 'antigravity' ? !antigravity.lane.isBusy() : !queue.isFetching
-        if (ready && limits?.status === 'error' && !shouldSkipAutomatedFetch(p, limits)) {
+        if (
+          p !== 'codebuddy' &&
+          ready &&
+          limits?.status === 'error' &&
+          !shouldSkipAutomatedFetch(p, limits)
+        ) {
           backoff.lastRetryAt[p] = now
         }
       }
       await this.fetchAll({ startedAt: now })
       return
     }
-    const sharedProviders = plan.providers.filter((provider) => provider !== 'antigravity')
+    const sharedProviders = plan.providers.filter(
+      (provider) => provider !== 'antigravity' && provider !== 'codebuddy'
+    )
+    if (plan.providers.includes('codebuddy')) {
+      void this.deps.codebuddy.fetch().catch(() => {})
+    }
     if (plan.providers.includes('antigravity') && !antigravity.lane.isBusy()) {
       backoff.lastRetryAt.antigravity = Date.now()
       void antigravity.lane.fetch().catch(() => {})
@@ -248,7 +261,8 @@ export class UsagePolling {
           claude: () => queue.fetchClaude({ force: true }),
           codex: () => queue.fetchCodex({ force: true }),
           grok: () => queue.fetchGrok({ force: true }),
-          kimi: () => queue.fetchKimi({ force: true })
+          kimi: () => queue.fetchKimi({ force: true }),
+          codebuddy: () => this.deps.codebuddy.fetch('watch')
         })[p]()
     })
   }

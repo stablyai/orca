@@ -54,6 +54,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
+  codebuddy: 'codebuddy',
   mistralVibe: 'mistral-vibe'
 }
 

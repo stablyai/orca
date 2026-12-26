@@ -1472,6 +1472,7 @@
         "antigravityToggleDescription": "Использование подписки для активного рабочего пространства.",
         "copilotToggleDescription": "Остаток кредитов ИИ в вашей учётной записи Copilot CLI.",
         "deepseekToggleDescription": "Предоплаченный баланс API.",
+        "codebuddyToggleDescription": "Показывать баланс кредитов CodeBuddy.",
         "mistralVibeToggleDescription": "Месячный бюджет из CLI Vibe."
       },
       "menuBarIcon": {
@@ -5096,6 +5097,14 @@
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
           "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления",
+          "codebuddyNotSignedIn": "Вход в CodeBuddy не выполнен",
+          "codebuddyCredentialsInvalid": "Файл учётных данных CodeBuddy недействителен",
+          "codebuddyCredentialsUnreadable": "Не удалось прочитать учётные данные CodeBuddy",
+          "codebuddySessionExpiredHost": "Сессия CodeBuddy истекла — запустите codebuddy на компьютере с Orca, затем повторите запрос использования.",
+          "codebuddySiteUnknown": "Нераспознанный сайт CodeBuddy — использование не запрашивалось",
+          "codebuddyNoUsageData": "CodeBuddy не вернул данные об использовании",
+          "codebuddyUsageInvalidJson": "Ответ использования CodeBuddy не является корректным JSON",
+          "codebuddyUsageFailedHttp": "Запрос использования CodeBuddy не выполнен (HTTP {{status}})",
           "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
           "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
           "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",
@@ -8038,6 +8047,7 @@
             "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
+            "codebuddyUsageMenu": "Использование CodeBuddy",
             "mistralVibeUsageMenu": "Использование Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -8290,6 +8300,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение.",
+            "codebuddyRefreshLabel": "Запустите CodeBuddy для обновления",
+            "codebuddySigninExpiredLabel": "Срок входа истёк",
             "mistralVibe": {
               "refresh": {
                 "label": "Запустите Vibe для обновления",
@@ -13652,6 +13664,9 @@
             "deepseekDescription": "Показывать предоплаченный баланс DeepSeek API в строке состояния.",
             "deepseekTitle": "Баланс DeepSeek",
             "deepseek": "deepseek",
+            "codebuddyTitle": "Использование CodeBuddy",
+            "codebuddyDescription": "Показывать баланс кредитов CodeBuddy в строке состояния.",
+            "codebuddy": "codebuddy",
             "mistralVibeUsage": "Использование Mistral Vibe",
             "mistralVibeUsageDescription": "Показывать месячный бюджет Mistral Vibe в строке состояния.",
             "mistral": "mistral",
