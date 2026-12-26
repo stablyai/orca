@@ -22,6 +22,7 @@ import type {
 } from '../../../git/worktrees/worktree-operation-options'
 import {
   _resetPreparationPoolForTests,
+  startPreparation,
   type PreparationEntry
 } from './worktree-create-preparation-pool'
 import {
@@ -51,7 +52,7 @@ import {
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
-import { startPreparationUnlessDistroStopped } from './worktree-preparation-start'
+import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -121,7 +122,7 @@ async function prepareWorktreeCreateInBackground(
   if (store.getRepo && !store.getRepo(repo.id)) {
     return
   }
-  return startPreparationUnlessDistroStopped({
+  const args = {
     repoPath: repo.path,
     workspaceRoot,
     baseBranch,
@@ -129,7 +130,8 @@ async function prepareWorktreeCreateInBackground(
     options,
     beforeMaterialization,
     canPrepare: () => !store.getRepo || Boolean(store.getRepo(repo.id))
-  })
+  }
+  return prepareUnlessDistroStopped(args, startPreparation)
 }
 
 type ClaimedPreparation =
@@ -168,7 +170,8 @@ async function claimPreparedWorktree(
 }
 
 function startDeferredPreparation(preparation: DeferredPreparation): void {
-  void startPreparationUnlessDistroStopped(preparation.args, preparation.kind).catch(() => {
+  const start = (args: DeferredPreparation['args']) => startPreparation(args, preparation.kind)
+  void prepareUnlessDistroStopped(preparation.args, start).catch(() => {
     // A later create still has the normal add path if speculative preparation fails.
   })
 }

@@ -15,7 +15,7 @@ import {
   runCleanupScenario
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
-const linked = vi.hoisted(() => ({ stoppedDistro: null as string | null }))
+const linked = vi.hoisted((): { stoppedDistro: string | null } => ({ stoppedDistro: null }))
 
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof WslGate>()),
