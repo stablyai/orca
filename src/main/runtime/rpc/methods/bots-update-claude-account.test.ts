@@ -88,7 +88,10 @@ describe('bots.update claudeAccountId', () => {
     } as unknown as RpcContext
     const pinOnDisk = () => readDiskState().bots?.find((bot) => bot.id === 'bot-1')?.claudeAccountId
 
-    await updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
+    const pin = () => updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk is full'))
+    await expect(pin()).rejects.toThrow('disk is full')
+    await pin()
     expect(pinOnDisk()).toBe('work')
     await updateBot({ botId: 'bot-1', updates: { claudeAccountId: null } }, context)
     expect(pinOnDisk()).toBeUndefined()
