@@ -50,6 +50,16 @@ export function parseWslDistroRegistrations(output: string): WslDistroRegistrati
   return registrations
 }
 
+/** The Windows folder with the distro's virtual disk; null when the registry cannot be read. */
+export async function readWslDistroBasePath(
+  id: string,
+  query: RegQuery = defaultRegQuery
+): Promise<string | null> {
+  const { code, stdout } = await query(['query', `${LXSS_KEY}\\{${id}}`, '/v', 'BasePath'])
+  const values = stdout.split(/\r?\n/).map((line) => VALUE_LINE.exec(line))
+  return (code === 0 && values.find((value) => value?.[1] === 'BasePath')?.[2]) || null
+}
+
 const DEFAULT_DISTRIBUTION_LINE = /^\s+DefaultDistribution\s+REG_SZ\s+\{?([0-9a-f-]{36})\}?\s*$/im
 
 /** The default distro's registration GUID from the Lxss root, lowercase and unbraced; null when unset. */
