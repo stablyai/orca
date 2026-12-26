@@ -209,7 +209,6 @@ terminal-helper-approval-hold.ts promptSummary
 terminal-limit-availability.ts bindTerminalLimitAvailability
 terminal-limit-availability.ts watchLimitSignIn
 terminal-limit-availability.ts watchLimitUsage
-terminal-limit-eligibility.ts limitProjector
 terminal-limit-eligibility.ts limitScope
 terminal-ring-ownership.ts setTerminalLineRingAliasingModeForTest
 terminal-tail-sentinel-index.ts getTerminalTailSentinelFullScanCount
@@ -250,7 +249,6 @@ wsl-move-main-startup.ts ensureWslMoveStartupRegisteredInMain
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
-wsl-move-orchestrator.test-support.ts blocker
 wsl-move-preflight.ts preflightWslMovePaths
 wsl-move-session-rewrite.ts wslMoveReleasedSessionFocusPatch
 wsl-move-state-projection.ts WSL_MOVE_PROJECTED_STATE_FIELDS
