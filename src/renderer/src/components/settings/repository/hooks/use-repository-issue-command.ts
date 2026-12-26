@@ -4,7 +4,7 @@ import {
   readRuntimeIssueCommand,
   writeRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
-import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
 import { translate } from '@/i18n/i18n'

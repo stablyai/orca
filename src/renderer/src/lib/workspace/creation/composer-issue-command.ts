@@ -1,5 +1,5 @@
 import type { WorktreeCreationHookPreparation } from './worktree-creation-hook-preparation-request'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import {
   canUseIssueCommandForLinkedItemProvider,
@@ -9,7 +9,7 @@ import {
   DEFAULT_REPO_COMMAND_TEMPLATE,
   getRepoCommandKindForLinkedItemType,
   type RepoCommandKind
-} from '../../../../../shared/workspace-setup/repo-command-kind'
+} from '#shared/workspace-setup/repo-command-kind'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
 
 type ComposerIssueCommandInput = {

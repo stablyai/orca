@@ -1,6 +1,6 @@
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
-import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import { useTranslate } from '@/i18n/use-translate'
 
 const ARTIFACT_URL_TEMPLATE_TOKEN = '{{artifact_url}}'

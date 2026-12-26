@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PreloadApi } from '../../api-types'
-import type { RepoCommandKind } from '../../../shared/workspace-setup/repo-command-kind'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
 
 export const hooksApi = {

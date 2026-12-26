@@ -9,7 +9,7 @@ import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
-import type { RepoCommandKind } from '../../../../shared/workspace-setup/repo-command-kind'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import { toRuntimeRepoIdSelector } from '../../../../shared/repository/repo-selector'
 

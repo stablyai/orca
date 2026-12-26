@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { IssueCommandReadResult } from '../../../../../../shared/rpc-contract/repo-rpc-results'
+import type { IssueCommandReadResult } from '#shared/rpc-contract/repo-rpc-results'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 
 const { read, write } = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }))

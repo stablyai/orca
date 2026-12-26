@@ -14,7 +14,7 @@ import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-p
 import {
   REPO_COMMAND_YAML_KEY,
   type RepoCommandKind
-} from '../../shared/workspace-setup/repo-command-kind'
+} from '#shared/workspace-setup/repo-command-kind'
 import {
   guardWslUncPathAccess,
   WslDistroStoppedError,

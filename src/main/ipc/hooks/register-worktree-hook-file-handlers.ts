@@ -6,10 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { joinWorktreeRelativePath } from '../../runtime/files/paths/runtime-relative-paths'
-import {
-  isRepoCommandKind,
-  type RepoCommandKind
-} from '../../../shared/workspace-setup/repo-command-kind'
+import { isRepoCommandKind, type RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import {
   getRepoCommandRelativePath,
   readIssueCommandUnlessWslStopped,

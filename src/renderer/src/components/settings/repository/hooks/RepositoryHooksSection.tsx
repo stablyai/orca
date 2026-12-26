@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type {
   OrcaHooks,
   RepoHookSettings,

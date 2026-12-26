@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RepoCommandKind } from '../../../../../shared/workspace-setup/repo-command-kind'
-import type { WorkspaceLinkedItem } from '../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
+import type { WorkspaceLinkedItem } from '#shared/worktree/types'
 
 export type WorktreeCreationHookPreparation = {
   executionHostId?: ExecutionHostId

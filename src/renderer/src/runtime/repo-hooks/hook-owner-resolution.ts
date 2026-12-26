@@ -4,7 +4,7 @@ import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-env
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '@/store/types'
-import type { OrcaHookTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHookTrustKind } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   projectGroupHookOwner,
   projectGroupHookTrustKey,

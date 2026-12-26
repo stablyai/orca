@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import type { OrcaScriptTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaScriptTrustKind } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import {
   checkRuntimeGroupHooks,

@@ -5,8 +5,8 @@ import { readRuntimeIssueCommand } from '@/runtime/repo-hooks/runtime-hooks-clie
 import { hookRepoOwnerHostId } from './hook-owner-resolution'
 import { confirmScriptContent, type HookTrustContext } from './hook-script-confirmation'
 import type { PairedHookTrustPairing } from './remote-orca-hook-trust'
-import type { OrcaPromptTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { RepoCommandKind } from '../../../../shared/workspace-setup/repo-command-kind'
+import type { OrcaPromptTrustKind } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
