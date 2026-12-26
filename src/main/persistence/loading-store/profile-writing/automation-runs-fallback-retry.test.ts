@@ -61,7 +61,11 @@ it('keeps a durable mutation when another edit lands before its run patch is ref
   let rolledBack = false
   const gate = authority.pause()
   const mutation = store.runDurableMutation(() => {
-    store.updateAutomationRun({ runId: 'edited', status: 'dispatch_failed', error: 'cancelled' })
+    store.parts.automations.updateAutomationRun({
+      runId: 'edited',
+      status: 'dispatch_failed',
+      error: 'cancelled'
+    })
     return {
       value: 'saved',
       rollback: () => {
@@ -89,7 +93,11 @@ it('never saves the partial edits of a mutation that threw before the run patch 
   const { store, authority, readState } = openStoreWithRepeatedRunIds()
   const before = readState()
   const gate = authority.pause()
-  store.updateAutomationRun({ runId: 'edited', status: 'dispatch_failed', error: 'cancelled' })
+  store.parts.automations.updateAutomationRun({
+    runId: 'edited',
+    status: 'dispatch_failed',
+    error: 'cancelled'
+  })
   const flush = store.flushPendingOrThrowAsync()
   await gate.started.promise
   const failed = store.runDurableMutation(

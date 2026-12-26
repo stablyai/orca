@@ -24,9 +24,6 @@ import {
   type MovedInRuntimeWorkspace
 } from './window-ownership-move-in-detection'
 
-export { collectMovedInRuntimeWorkspaces, isEmptyDefaultWorkspaceSession }
-export type { MovedInRuntimeWorkspace }
-
 export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
 /** Bounds an unsettled `session:get` to match main's 5 s rehydration barrier TTL. */
 export const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
@@ -44,6 +41,14 @@ export type WindowOwnershipMoveInRehydratorDeps = {
       readonly deferHydrationConfirm?: boolean
     }
   ) => Promise<WorkspaceSessionState>
+  /** Workspaces the read has nothing saved for: their live tabs stay, joined by what `show` reads elsewhere. */
+  readonly unsaved?: {
+    readonly among: (
+      session: WorkspaceSessionState,
+      workspaceKeys: readonly string[]
+    ) => readonly string[]
+    readonly show: (hostId: ExecutionHostId, workspaceKeys: readonly string[]) => Promise<void>
+  }
   readonly confirmRehydration?: (
     hostId: ExecutionHostId,
     workspaceKeys: readonly string[]
@@ -128,7 +133,7 @@ export function createWindowOwnershipMoveInRehydrator(
     hostId: ExecutionHostId,
     entries: readonly MovedInRuntimeWorkspace[],
     session: WorkspaceSessionState
-  ): readonly string[] | 'empty-default' | null => {
+  ): { readonly applied: readonly string[]; readonly unsaved: readonly string[] } | null => {
     const stillOwned = ownedWorkspaceKeysOf(entries)
     if (stillOwned.length === 0) {
       return null
@@ -136,7 +141,13 @@ export function createWindowOwnershipMoveInRehydrator(
     if (isEmptyDefaultWorkspaceSession(session)) {
       // Never wipe live tabs with an empty-default / unpersisted partition read; leave main's unhydrated guard armed.
       deps.acknowledged.forget(hostId)
-      return 'empty-default'
+      return { applied: [], unsaved: stillOwned }
+    }
+    const unsaved = deps.unsaved?.among(session, stillOwned) ?? []
+    const applied = stillOwned.filter((key) => !unsaved.includes(key))
+    if (applied.length === 0) {
+      deps.acknowledged.forget(hostId)
+      return { applied, unsaved }
     }
     const isRuntimePartition = parseExecutionHostId(hostId)?.kind === 'runtime'
     deps.runHydration(() => {
@@ -145,12 +156,12 @@ export function createWindowOwnershipMoveInRehydrator(
         isRuntimePartition,
         snapshot: getSnapshot(),
         entries,
-        stillOwned,
+        stillOwned: applied,
         session
       })
       deps.acknowledged.forget(hostId)
     })
-    return stillOwned
+    return { applied, unsaved }
   }
 
   const rehydrateHostWithRetry = async (
@@ -184,12 +195,19 @@ export function createWindowOwnershipMoveInRehydrator(
         if (disposed) {
           return
         }
-        const applied = applyHostRehydration(hostId, entries, session)
-        if (applied === 'empty-default') {
-          await releaseBarrierBounded(hostId)
+        const result = applyHostRehydration(hostId, entries, session)
+        if (!result) {
           return
         }
-        if (applied && deps.confirmRehydration) {
+        const { applied, unsaved } = result
+        if (unsaved.length > 0 && deps.unsaved) {
+          await timers.raceWithTimeout(
+            deps.unsaved.show(hostId, unsaved),
+            Math.max(1, deadline - Date.now()),
+            'move-in without saved tabs'
+          )
+        }
+        if (applied.length > 0 && deps.confirmRehydration) {
           try {
             await timers.raceWithTimeout(
               deps.confirmRehydration(hostId, applied),
@@ -200,6 +218,9 @@ export function createWindowOwnershipMoveInRehydrator(
             // Hydration already applied locally; lift write hold without dropping unhydrated guard.
             await releaseBarrierBounded(hostId)
           }
+        }
+        if (unsaved.length > 0) {
+          await releaseBarrierBounded(hostId)
         }
         return
       } catch (error) {
