@@ -232,6 +232,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       push(trimmed.replace(/^>\s?/, ''))
       open = trimmed.startsWith('|') ? false : 'paragraph'
     }
+    // An unindented block that is no list item ends the list, unless it wraps the item above.
+    if (!item && open !== 'item' && /^\S/.test(line)) {
+      listColumns.length = 0
+    }
     hardBreak = hardBreaks.get(index)
   }
   flush()
