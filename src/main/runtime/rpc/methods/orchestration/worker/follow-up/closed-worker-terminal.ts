@@ -20,7 +20,7 @@ export async function openClosedWorkerTerminal(
   db: OrchestrationDb,
   handle: string
 ): Promise<OrchestrationPartyLocation | null> {
-  const resource = db.getWorkerTerminalResourceByHandle(handle)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByHandle(handle)
   const session = readWorkerResumeSession(resource)
   if (
     !resource?.worktree_id ||

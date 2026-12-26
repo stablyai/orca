@@ -6,29 +6,21 @@ import {
   stripSshReconnectOwnedErrorLines,
   type TerminalPaneErrorOptions
 } from './terminal-error-display'
-import type { TerminalPaneFoundation } from '../controller/use-terminal-pane-foundation'
 import {
   recordRefusedClaudeLaunchStartup,
   refusedClaudeLaunchStartupsFor
 } from '../refused-claude-launch-recovery'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { reloadWslDistrosAfterMissingRefusal } from '@/runtime/hosts/wsl/wsl-distro-unregistered'
 
 export function useTerminalPaneErrorCallbacks({
-  managerRef,
-  paneTransportsRef,
-  setSessionStateSaveFailureMessage,
-  setTerminalError,
-  setTerminalErrorsByPaneId,
-  sshReconnectOwnsTerminalErrorsRef
-}: Pick<
-  TerminalPaneFoundation,
-  | 'managerRef'
-  | 'paneTransportsRef'
-  | 'setSessionStateSaveFailureMessage'
-  | 'setTerminalError'
-  | 'setTerminalErrorsByPaneId'
-  | 'sshReconnectOwnsTerminalErrorsRef'
->) {
+  paneHost,
+  sshReconnect,
+  errors
+}: Pick<TerminalPaneGroups, 'paneHost' | 'sshReconnect' | 'errors'>) {
+  const { managerRef, paneTransportsRef } = paneHost
+  const { sshReconnectOwnsTerminalErrorsRef } = sshReconnect
+  const { setSessionStateSaveFailureMessage, setTerminalError, setTerminalErrorsByPaneId } = errors
   const onPtyErrorRef = useRef(
     (paneId: number, message: string, options?: TerminalPaneErrorOptions) => {
       recordRefusedClaudeLaunchStartup(

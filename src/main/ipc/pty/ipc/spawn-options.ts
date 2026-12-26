@@ -1,9 +1,10 @@
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { beginPtySpawnForWorktree } from '../host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
+import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
-import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 import { claudeAuthEnvToDelete } from '../claude-pinned-spawn'
 import type { PtyIpcSpawnState } from './spawn-state'
 
@@ -53,6 +54,7 @@ export async function buildPtyIpcSpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  ctx.applyTeamRules = launch.applyTeamRules
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
   }
@@ -61,7 +63,7 @@ export async function buildPtyIpcSpawnOptions(
   }
   ctx.spawnEnv = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp

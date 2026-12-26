@@ -1,4 +1,4 @@
-import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
+import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create-options'
 
 export function ownedMobileAgentSpawnFields(
   opts: Pick<

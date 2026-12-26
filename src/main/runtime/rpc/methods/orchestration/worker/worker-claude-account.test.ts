@@ -1,3 +1,4 @@
+import { assertLocalWorktree } from './start/launch/worker-claude-account'
 import { EVERY_AGENT_CHAT } from '../../../../../../shared/native-chat/every-agent-chat.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import type { ClaudeManagedAccountSummary } from '../../../../../../shared/agent-accounts/managed-account-types'
@@ -6,10 +7,7 @@ import {
   createWorkerLaunchReceipt,
   withWorkerLaunchAccount
 } from './start/launch/worker-launch-preferences'
-import {
-  assertLocalWorktree,
-  prepareLocalWorkerStart
-} from './start/launch/worker-start-validation'
+import { prepareLocalWorkerStart } from './start/launch/worker-start-validation'
 import { decideWorkerStartMode } from '../structured-workers/orchestration-worker-start-mode'
 import { decideAgentLaunchMode } from '../../../../../agent-launch/agent-launch-mode'
 import { parseStartOptions } from './follow-up/worker-earlier-work'

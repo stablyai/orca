@@ -4,6 +4,8 @@ import type { RuntimeManagedWorktreeCreateArgs } from './workspaces/creation/run
 import type { Repo } from '../../shared/repository/repo-types'
 import type { LocalWindowsTerminalRuntimeOptions } from '../../shared/shell/launch/local-windows-terminal-runtime'
 import type { ClaudeAccountSelectionTarget } from '../claude-accounts/selection/runtime-selection'
+import type { PrepareClaudeAuth } from '../pty/host-env/types'
+import { preparePinnableClaudeAuth } from '../ipc/pty/claude-pinned-spawn'
 import { getCodexSelectionTargetForPty } from '../ipc/pty/host-env/codex-home'
 import { newWorktreeLaunchScope } from './terminal/launch/agent-launch-scope-runtime'
 import { resolveLocalProjectRuntimeForRepo } from '../workspaces/execution-host/local-project-runtime-resolution'
@@ -65,4 +67,23 @@ export function worktreeStartupClaudeAccountTarget(args: {
     newWorktreeLaunchScope(args.repo, args.settings).path,
     options.terminalWindowsWslDistro ?? null
   )
+}
+
+/** Resolves a create's `--account` and prepares its folder, both before the checkout exists. */
+export async function prepareWorktreeStartupClaudeAccount(
+  args: Parameters<typeof resolveWorktreeStartupClaudeAccount>[0] & {
+    target: Parameters<typeof worktreeStartupClaudeAccountTarget>[0]
+    prepareClaudeAuth: PrepareClaudeAuth | null
+  }
+): Promise<string | undefined> {
+  const accountId = resolveWorktreeStartupClaudeAccount(args)
+  // Without a runtime preparer (headless serve) the PTY layer's own one decides at spawn.
+  if (accountId && args.prepareClaudeAuth) {
+    await preparePinnableClaudeAuth(
+      args.prepareClaudeAuth,
+      worktreeStartupClaudeAccountTarget(args.target),
+      accountId
+    )
+  }
+  return accountId
 }

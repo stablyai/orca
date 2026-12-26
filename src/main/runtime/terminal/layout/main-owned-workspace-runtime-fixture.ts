@@ -89,6 +89,7 @@ export async function setupMainOwnedWorkspace(
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
+      getProjectGroups: () => [],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
@@ -97,7 +98,27 @@ export async function setupMainOwnedWorkspace(
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
+      parts: {
+        sessionSnapshots: { setWorkspaceSession: (next: WorkspaceSessionState) => write(next) },
+        ptyBindings: { persistPtyBinding: () => true },
+        layoutCommands: {
+          applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
+            store.runDurableMutation(() => {
+              const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
+              for (const { hostId, renames } of batches) {
+                for (const rename of renames) {
+                  const change = applyCommandToSession(resolveHostId(hostId), current, rename)
+                  if (change.session) {
+                    write(change.session)
+                  } else if (!change.value.ok) {
+                    refused.push({ rename, code: change.value.code })
+                  }
+                }
+              }
+              return { value: refused, persist: false }
+            })
+        }
+      },
       // Queued behind earlier writes, as the Store's durable mutations are.
       applyLayoutCommand: (
         command: LayoutCommand,
@@ -121,32 +142,16 @@ export async function setupMainOwnedWorkspace(
           })
           .then((change) => {
             if (change.value.ok && change.effects) {
-              run.onEffects?.(change.effects)
+              run.onEffects?.(change.effects, change.value.result)
             }
             return change.value
           }),
-      applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
-        store.runDurableMutation(() => {
-          const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
-          for (const { hostId, renames } of batches) {
-            for (const rename of renames) {
-              const change = applyCommandToSession(resolveHostId(hostId), current, rename)
-              if (change.session) {
-                write(change.session)
-              } else if (!change.value.ok) {
-                refused.push({ rename, code: change.value.code })
-              }
-            }
-          }
-          return { value: refused, persist: false }
-        }),
       getSettings: () => ({ mobileAutoRestoreFitMs }),
       updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
       },
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
@@ -177,13 +182,8 @@ export async function setupMainOwnedWorkspace(
     const leafId = index === 0 ? LEAF_A : LEAF_B
     runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are declared on OrcaRuntimeService's inheritance chain.
-  const internals = runtime as unknown as {
-    issuePtyHandle: (pty: unknown) => string
-    ptysById: Map<string, { title?: string | null; titleUpdatedAt?: number }>
-  }
-  const handleOf = (ptyId: string): string =>
-    internals.issuePtyHandle(internals.ptysById.get(ptyId))
+  const { records } = runtime.parts
+  const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
   runtime.subscribeWorkspaceLayouts(() => {
     frames += 1
@@ -193,7 +193,7 @@ export async function setupMainOwnedWorkspace(
     stopped,
     frames: () => frames,
     handleOf,
-    ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
+    ptyRecord: (ptyId: string) => records.ptysById.get(ptyId),
     session: () => current,
     setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */

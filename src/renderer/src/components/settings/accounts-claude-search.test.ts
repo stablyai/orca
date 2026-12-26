@@ -12,7 +12,8 @@ vi.mock('@/i18n/localized-catalog', () => ({
 }))
 
 vi.mock('./search/settings-search-keywords', () => ({
-  translateSearchKeyword: (_key: string, fallback: string) => [fallback]
+  searchKeywords: (terms: (string | [string, string])[]) =>
+    terms.map((term) => (typeof term === 'string' ? term : term[1]))
 }))
 
 import { matchesSettingsSearch } from './search/settings-search'

@@ -7,6 +7,7 @@ describe('resolveResumeLaunchRecipe', () => {
       const recipe = resolveResumeLaunchRecipe(
         { agentArgs: '', agentEnv: {}, claudeAccountId },
         'claude',
+        null,
         null
       )
       expect(recipe.claudeAccountId).toBe(claudeAccountId)
@@ -15,7 +16,7 @@ describe('resolveResumeLaunchRecipe', () => {
 
   it('records no account when the launch had none', () => {
     expect(
-      resolveResumeLaunchRecipe({ agentArgs: '', agentEnv: {} }, 'claude', null)
+      resolveResumeLaunchRecipe({ agentArgs: '', agentEnv: {} }, 'claude', null, null)
     ).not.toHaveProperty('claudeAccountId')
   })
 })

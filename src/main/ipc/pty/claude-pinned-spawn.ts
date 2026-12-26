@@ -7,7 +7,7 @@ import {
 import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { deleteEnvKey } from '../../pty/environment/delete-env-key'
-import type { PrepareClaudeAuth } from './host-env/types'
+import type { PrepareClaudeAuth } from '../../pty/host-env/types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 

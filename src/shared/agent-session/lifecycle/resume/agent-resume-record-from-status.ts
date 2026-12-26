@@ -17,6 +17,11 @@ import {
   recoveryRecordTargetsSameSession,
   sleepingRecordsEquivalentIgnoringCaptureTime
 } from './agent-resume-record-equivalence'
+import {
+  mainPinnedClaudeAccountFallback,
+  withFinishedTurnSettings,
+  withSameSessionClaudeAccount
+} from './resume-record-claude-account'
 import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from './live-resume-anchor-record'
 
 export type ResumeRecordStatus = Pick<
@@ -51,21 +56,6 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {}),
     ...(config.claudeAccountId ? { claudeAccountId: config.claudeAccountId } : {})
   }
-}
-
-/**
- * Main's pinned account for a Claude record whose launch config lacks one: after a restart the
- * window's launch record is gone while main's pinned registry survives, so a later resume must not
- * fall back to the project's current default. Kept apart from the launch config so current
- * settings are never recorded as the session's original launch options.
- */
-function mainPinnedClaudeAccountFallback(
-  entry: ResumeRecordStatus,
-  launchConfig: SleepingAgentLaunchConfig | undefined
-): string | undefined {
-  return entry.agentType === 'claude' && !launchConfig?.claudeAccountId
-    ? (entry.claudeAccountId ?? undefined)
-    : undefined
 }
 
 export function resumeRecordFromStatus(args: {
@@ -222,47 +212,6 @@ export function liveResumeRecordChange(
   return keeps ? null : 'clear'
 }
 
-function withFinishedTurnSettings(
-  slept: SleepingAgentSessionRecord,
-  live: SleepingAgentSessionRecord
-): SleepingAgentSessionRecord {
-  const launchConfig = live.launchConfig ?? slept.launchConfig
-  const claudeAccountId = live.launchConfig?.claudeAccountId ?? live.claudeAccountId
-  return {
-    ...slept,
-    providerSession: {
-      ...slept.providerSession,
-      effort: live.providerSession.effort,
-      permissionMode: live.providerSession.permissionMode
-    },
-    launchConfig:
-      launchConfig && claudeAccountId ? { ...launchConfig, claudeAccountId } : launchConfig,
-    claudeAccountId: launchConfig ? undefined : claudeAccountId
-  }
-}
-
-/**
- * A status row loses its pinned account once the pane's process is gone (a sleeping row's later
- * publishes), so its absence is no evidence: a conversation keeps the account it ran on.
- */
-function withSameSessionClaudeAccount(
-  existing: SleepingAgentSessionRecord | undefined,
-  live: SleepingAgentSessionRecord
-): SleepingAgentSessionRecord {
-  const saved = existing?.launchConfig?.claudeAccountId ?? existing?.claudeAccountId
-  if (
-    !saved ||
-    live.claudeAccountId ||
-    live.launchConfig?.claudeAccountId ||
-    !recoveryRecordTargetsSameSession(existing, live)
-  ) {
-    return live
-  }
-  return live.launchConfig
-    ? { ...live, launchConfig: { ...live.launchConfig, claudeAccountId: saved } }
-    : { ...live, claudeAccountId: saved }
-}
-
 /** Quit captures keep running agents resumable; periodic capture must not replace a quit record. Null leaves the existing record. */
 export function capturedResumeRecord(args: {
   entry: ResumeRecordStatus
@@ -298,7 +247,26 @@ export function capturedResumeRecord(args: {
       capturedAt,
       launchConfig: args.launchConfigOf()
     })
-    return record && !recoveryRecordTargetsSameSession(existing, record) ? record : null
+    if (!record) {
+      return null
+    }
+    if (existing && recoveryRecordTargetsSameSession(existing, record)) {
+      const model = record.providerSession.model ?? existing.providerSession.model
+      const effort = record.providerSession.effort ?? existing.providerSession.effort
+      if (existing.providerSession.model === model && existing.providerSession.effort === effort) {
+        return null
+      }
+      // Why: a settings-only change keeps the existing record's origin and turn fields.
+      return {
+        ...existing,
+        providerSession: {
+          ...existing.providerSession,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {})
+        }
+      }
+    }
+    return record
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {

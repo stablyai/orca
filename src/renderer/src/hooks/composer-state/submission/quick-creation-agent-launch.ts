@@ -11,7 +11,8 @@ export type QuickAgentLaunch = {
   /** The account the startup runs on: the prompt's pick, else the project's saved account. */
   claudeAccountId: string | undefined
   resolveRoutes: (
-    request: Omit<AgentLaunchRouteArgs, 'agent'>
+    request: Omit<AgentLaunchRouteArgs, 'agent' | 'workspace'> &
+      Pick<AgentLaunchRouteArgs['workspace'], 'kind' | 'executionHostId'>
   ) => ReturnType<typeof quickLaunchRoutes>
 }
 
@@ -29,9 +30,9 @@ export async function prepareQuickAgentLaunch(
   const repo = findLaunchRepo(useAppStore.getState(), { repoId })
   return {
     claudeAccountId: resolveLaunchClaudeAccountId(repo, chosenAccountId),
-    resolveRoutes: (request) => {
+    resolveRoutes: ({ kind, executionHostId, ...request }) => {
       const store = useAppStore.getState()
-      const args = { ...request, workspace: { ...request.workspace, repoId } }
+      const args = { ...request, workspace: { kind, executionHostId, repoId } }
       // Why over the menu's pick and with no switch to chat: a chat cannot run on a pinned account.
       return agent &&
         launchPinsClaudeAccount(store, { ...args, agent, claudeAccountId: chosenAccountId })

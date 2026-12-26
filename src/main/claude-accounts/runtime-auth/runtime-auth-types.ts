@@ -19,4 +19,6 @@ export type ClaudeRuntimeAuthPreparation = {
 export type ClaudeLaunchAuthOptions = {
   /** A managed host account the launch must run on, whether or not it is the selected one. */
   accountId?: string
+  /** WSL only: a push refreshes the distro's login without a launch's address check. */
+  purpose?: 'launch' | 'push'
 }

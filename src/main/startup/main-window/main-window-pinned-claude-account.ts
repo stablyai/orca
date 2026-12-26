@@ -1,4 +1,4 @@
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import {
   pinnedClaudeAccountIdForPane,
   type PinnedClaudePaneLookup

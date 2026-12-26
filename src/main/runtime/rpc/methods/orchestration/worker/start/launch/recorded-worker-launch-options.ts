@@ -14,6 +14,12 @@ const RecordedStartOptions = lazyZodSchema(() =>
             effort: z.string().nullish(),
             account: z.looseObject({ id: z.string(), email: z.string().nullish() }).nullish()
           })
+          .nullish(),
+        effective: z
+          .looseObject({
+            model: z.string().nullish(),
+            effort: z.string().nullish()
+          })
           .nullish()
       })
       .nullish()
@@ -27,13 +33,12 @@ export type RecordedWorkerLaunchOptions = {
   effort?: string
   account?: string
   accountEmail?: string
+  effective?: { model?: string; effort?: string }
   resolvedWorktreeId?: string
 }
 
-function nonEmptyOption(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : undefined
-}
+const nonEmptyOption = (value: string | null | undefined): string | undefined =>
+  value?.trim() || undefined
 
 export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
   let decoded: unknown
@@ -47,6 +52,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     return {}
   }
   const requested = parsed.data.launch?.requested
+  const effective = parsed.data.launch?.effective
   const requestedAgent = nonEmptyOption(requested?.agent)
   return {
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
@@ -55,6 +61,23 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     effort: nonEmptyOption(requested?.effort),
     account: nonEmptyOption(requested?.account?.id),
     accountEmail: nonEmptyOption(requested?.account?.email),
+    effective: {
+      model: nonEmptyOption(effective?.model),
+      effort: nonEmptyOption(effective?.effort)
+    },
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
+}
+
+/** A follow-up keeps its chat's options without requesting them; a first Dispatch's are only defaults. */
+export function parseRetriedWorkerLaunchOptions(
+  raw: string,
+  dispatch: { follow_up_of_dispatch_id: string | null }
+): RecordedWorkerLaunchOptions {
+  const prior = parseRecordedWorkerLaunchOptions(raw)
+  const requestedNothing = !prior.model && !prior.effort
+  // A launch refuses an effort without its model.
+  return dispatch.follow_up_of_dispatch_id && requestedNothing && prior.effective?.model
+    ? { ...prior, ...prior.effective }
+    : prior
 }

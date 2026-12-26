@@ -5,16 +5,11 @@ import {
 } from '../../../agent-launch/agent-launch-pane-attachment'
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { agentLaunchPaneLiveness } from '../pane/agent-launch-pane-evidence'
-import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyIpcSpawnState } from './spawn-state'
 import type { PtySpawnIpcArgs } from './spawn-types'
 
 export function resolveEarlyPaneKey(args: PtySpawnIpcArgs): string | null {
   return typeof args.worktreeId === 'string' ? resolvePaneCoordinates(args) : null
-}
-
-export function resolveEarlyPaneSpawnReservationKey(args: PtySpawnIpcArgs): string | null {
-  return makePaneSpawnReservationKey(args.worktreeId, args.connectionId, resolveEarlyPaneKey(args))
 }
 
 function replacesRefusedLaunch(args: PtySpawnIpcArgs): boolean {

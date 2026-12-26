@@ -5,7 +5,8 @@ import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type CodexAutomationAttributionDeps = {
@@ -50,6 +51,11 @@ export async function resolveCodexAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(deps.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Codex usage session matched this run.')
+  }
+
   const scanState = await deps.refresh(
     shouldForceAutomationUsageScan(deps.getState().scanState, input.completedAt, deps.isScanning())
   )
@@ -77,6 +83,8 @@ export async function resolveCodexAutomationRunUsage(
     deps.getState().sessions.some((other) => {
       if (
         other.sessionId === session.sessionId ||
+        // A thread rooted elsewhere is an unrelated chat; an unknown root may be this run's subagent.
+        (other.rootSessionId && other.rootSessionId !== session.sessionId) ||
         !other.locationBreakdown.some((entry) => sessionLocations.has(entry.locationKey))
       ) {
         return false
@@ -129,12 +137,15 @@ export async function resolveCodexAutomationRunUsage(
   const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
+  let hasUnpricedModels = false
   if (modelRows.length > 0) {
     for (const modelRow of modelRows) {
       const cost = estimateCostUsd(modelRow.modelKey, modelRow)
       if (cost !== null) {
         hasKnownCost = true
         estimatedCostUsd += cost
+      } else if (modelRow.totalTokens > 0) {
+        hasUnpricedModels = true
       }
     }
   } else if (!session.hasMixedModels) {
@@ -162,6 +173,7 @@ export async function resolveCodexAutomationRunUsage(
     totalTokens: totals.totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     estimatedCostSource: hasKnownCost ? 'api_equivalent' : null,
+    ...(hasUnpricedModels ? { hasUnpricedModels } : {}),
     providerSessionId: session.sessionId,
     // Matched by the chat's thread id, else by a unique worktree/time-window match.
     attribution: 'provider_session_time_window',

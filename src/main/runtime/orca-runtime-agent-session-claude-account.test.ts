@@ -57,7 +57,9 @@ function createRuntime() {
 describe('agent session operations with a Claude account', () => {
   it('refuses a changed Claude account under the same create operation', async () => {
     const runtime = createRuntime()
-    const createTerminal = vi.spyOn(runtime, 'createTerminal').mockResolvedValue(terminal())
+    const createTerminal = vi
+      .spyOn(runtime.parts.launches, 'createTerminal')
+      .mockResolvedValue(terminal())
     const id = operationId()
     await runtime.createAgentSession(request(id, { agent: 'claude', claudeAccountId: 'acct-1' }))
     await expect(
@@ -68,7 +70,9 @@ describe('agent session operations with a Claude account', () => {
 
   it('keeps a Claude account off a non-Claude launch config on create and resume', async () => {
     const runtime = createRuntime()
-    const createTerminal = vi.spyOn(runtime, 'createTerminal').mockResolvedValue(terminal())
+    const createTerminal = vi
+      .spyOn(runtime.parts.launches, 'createTerminal')
+      .mockResolvedValue(terminal())
     await runtime.createAgentSession(request(operationId(), { claudeAccountId: 'acct-1' }))
     await runtime.ensureAgentSession({
       kind: 'explicit',

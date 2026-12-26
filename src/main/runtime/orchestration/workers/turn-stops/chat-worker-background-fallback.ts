@@ -272,11 +272,11 @@ export class ChatWorkerBackgroundFallbacks {
         if (!recorded?.fallbackPending || recorded.since !== wait.since) {
           continue
         }
-        const dispatch = db.getDispatchContextById(dispatchId)
+        const dispatch = db.dispatches.getDispatchContextById(dispatchId)
         if (
           dispatch?.status === 'dispatched' &&
-          db.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
-          !db.isWorkerStopRequested(dispatch.id)
+          db.workerDispatches.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
+          !db.workerStops.isWorkerStopRequested(dispatch.id)
         ) {
           wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps)
         }

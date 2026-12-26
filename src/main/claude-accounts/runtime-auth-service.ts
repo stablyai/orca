@@ -3,8 +3,13 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
-import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
+import {
+  deferUntilWslDistroRunning,
+  isWslDistroRunning
+} from '../wsl/discovery/wsl-background-distro-gate'
+import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
@@ -28,6 +33,9 @@ import { prepareClaudePinnedAccountLaunch } from './claude-pinned-account-launch
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
+
+/** Startup and a selection share one waiting write per distro. */
+const CLAUDE_ACCOUNT_WRITE = 'claude-account'
 
 export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
@@ -62,7 +70,9 @@ export class ClaudeRuntimeAuthService {
       return this.prepareRequestedAccountLaunch(options.accountId, target)
     }
     const wsl = this.wslRouteFor(target)
-    return wsl ? wsl.router.prepareLaunch(wsl.distro) : this.router.prepareLaunch()
+    return wsl
+      ? wsl.router.prepareLaunch(wsl.distro, options?.purpose)
+      : this.router.prepareLaunch()
   }
 
   /**
@@ -155,32 +165,46 @@ export class ClaudeRuntimeAuthService {
         configDir: '',
         envPatch: {},
         provenance: 'profile:unavailable',
-        usageError: error instanceof Error ? error.message : String(error)
+        usageError: errorMessage(error)
       }
     }
   }
 
   async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
-    await this.serializeMutation(async () => {
-      const wsl = this.wslRouteFor(target)
-      if (wsl) {
-        await this.publishWsl(wsl.router, wsl.distro)
-      } else {
-        this.router.publish()
-      }
-    })
+    const wsl = this.wslRouteFor(target)
+    if (wsl) {
+      await writeOnceWslDistroRuns(wsl.distro, CLAUDE_ACCOUNT_WRITE, () =>
+        this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
+      )
+      return
+    }
+    await this.serializeMutation(async () => this.router.publish())
   }
 
-  /** Startup and rollback must not boot stopped distros. */
+  /** Startup and rollback must not boot stopped distros: those get the selection once they run. */
   async publishAll(): Promise<void> {
     await this.serializeMutation(async () => {
       this.router.publish()
       const router = this.wslRouter
       if (router) {
-        const distros = await router.runningDistros()
-        await Promise.all(distros.map((distro) => this.publishWsl(router, distro)))
+        const distros = await router.accountDistros()
+        await Promise.all(
+          distros.map(async ({ distro, running }) => {
+            if (running) {
+              await this.publishWsl(router, distro)
+            } else {
+              this.publishOnceRunning(router, distro)
+            }
+          })
+        )
       }
     })
+  }
+
+  private publishOnceRunning(router: ClaudeWslProfileRouter, distro: string): void {
+    deferUntilWslDistroRunning(distro, CLAUDE_ACCOUNT_WRITE, () =>
+      this.serializeMutation(() => this.publishWsl(router, distro))
+    )
   }
 
   async prepareAccountFolder(
@@ -205,6 +229,9 @@ export class ClaudeRuntimeAuthService {
       await this.router.removeAccount(accountId)
       return
     }
+    // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
+    // there must never follow the old one to the deleted folder.
+    await this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
     // Deleted distros must not block account removal.
     await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
       console.warn(

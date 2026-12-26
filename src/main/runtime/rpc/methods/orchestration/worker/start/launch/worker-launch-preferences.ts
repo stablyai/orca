@@ -5,12 +5,12 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 /** `--account`: which managed Claude account ran, and whether that needed a pinned launch. */
 export type OrchestrationWorkerLaunchAccount = {
@@ -28,7 +28,9 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: OrchestrationWorkerLaunchSelection | null
+  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+  /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
+  effectiveSource?: 'session' | 'unavailable'
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -72,23 +74,27 @@ export function structuredWorkerLaunchReceipt(
   }
 }
 
-/** A reuse start launches nothing; the agent already running there is its effective agent, so
- *  mail from a start that never binds still names it. */
+/** A reuse start launches nothing: what already runs there is its effective launch, so mail from a
+ *  start that never binds still names it. A terminal's model can change unseen, so it is unavailable. */
 export function reusedWorkerLaunchReceipt(
   runtime: Pick<OrcaRuntimeService, 'orchestrationSenderNames'>,
   receipt: OrchestrationWorkerLaunchReceipt,
   party: AgentMessageSender['party']
 ): OrchestrationWorkerLaunchReceipt {
-  if (receipt.effective?.agent) {
-    return receipt
+  const liveAgent = runtime.orchestrationSenderNames.liveAgentOf(party)
+  const session = party.orcaSessionId
+    ? structuredWorkerSession({ sessionId: party.orcaSessionId })
+    : undefined
+  const running = session?.kind === 'here' ? session.record : undefined
+  return {
+    ...receipt,
+    effective: {
+      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
+      model: running?.options?.model ?? null,
+      effort: running?.options?.effort ?? null
+    },
+    effectiveSource: running ? 'session' : 'unavailable'
   }
-  const running = runtime.orchestrationSenderNames.liveAgentOf(party)
-  return isTuiAgent(running)
-    ? {
-        ...receipt,
-        effective: { ...(receipt.effective ?? receipt.requested), agent: running }
-      }
-    : receipt
 }
 
 export function createPendingWorkerLaunchReceipt(args: {
@@ -156,15 +162,11 @@ export function settleWorkerLaunchPreferencesForMode(
   }
 }
 
-export function resolveWorkerLaunchPreferences(args: {
-  agent: TuiAgent
-  openCodeModelLaunchSupported?: boolean
-  createsWorktree?: boolean
-  surface?: AgentLaunchSurface
-  model?: string
-  effort?: string
-  inheritedLaunchPreferences?: boolean
-}): {
+export function resolveWorkerLaunchPreferences(
+  args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
+    inheritedLaunchPreferences?: boolean
+  }
+): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string

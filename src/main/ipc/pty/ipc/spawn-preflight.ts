@@ -7,7 +7,7 @@ import {
 } from '../host-env/fresh-spawn-routing'
 import { resolveProjectClaudeAccount } from '../../../claude-accounts/project-claude-account-resolution'
 import { isFreshClaudeLaunch, preparePinnableClaudeAuth } from '../claude-pinned-spawn'
-import { getProvider } from '../provider/registry'
+import { getProvider } from '../../../providers/pty/registry'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'

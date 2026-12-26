@@ -1,5 +1,6 @@
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isLaunchConfigClaudeAccountId } from '../../../shared/claude/project-claude-account-preference'
+import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
 export type DaemonLaunchNote = { launchToken: string; launchConfig: SleepingAgentLaunchConfig }
@@ -14,8 +15,6 @@ export type SetLaunchNoteRequest = {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 const isStringRecord = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every(isString)
 

@@ -136,7 +136,9 @@ export class PushDeviceRegistryStore {
     hostFingerprint: string,
     registrationIds: readonly string[]
   ): Promise<Map<string, PushDeviceRegistration>> {
-    if (registrationIds.length === 0) return new Map()
+    if (registrationIds.length === 0) {
+      return new Map()
+    }
     const placeholders = registrationIds.map(() => '?').join(', ')
     const rows = await this.database.query(
       `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,

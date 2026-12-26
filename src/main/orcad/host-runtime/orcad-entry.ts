@@ -3,6 +3,7 @@ import { startBackendCore } from '../../backend/core-runtime'
 import { seedClaudePinnedPtyRegistry } from '../../claude-accounts/claude-pty-account-registries-startup'
 import { resolveUserDataPath } from './orcad-app-paths'
 import { prepareOrcadCliLauncher } from '../serve-startup/orcad-cli-launcher'
+import { startOrcadChildProcessHelper } from './orcad-child-process-helper'
 import { installOrcadHostAdapters, runOrcadQuitHandlers } from './orcad-host-adapters'
 import { prepareOrcadSecretStoreAndMigrate } from '../credentials/orcad-secret-store-startup'
 import type { OrcadHandle, OrcadOptions } from '../serve-startup/orcad-start-contract'
@@ -21,6 +22,7 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
   const userDataPath = resolveUserDataPath()
   // Override inherited data roots so CLI-shared Codex homes resolve on this host.
   process.env.ORCA_USER_DATA_PATH = userDataPath
+  startOrcadChildProcessHelper()
   await seedClaudePinnedPtyRegistry(userDataPath)
   return startBackendCore({
     userDataPath,

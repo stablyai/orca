@@ -3,6 +3,8 @@ import {
   formatConnectorFileLines,
   isConnectorFileId
 } from '../../shared/connectors/connector-file-line'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -10,6 +12,8 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { isRetryableDownloadError } from '../network/transient-download-error'
+import { abortableDelay } from './telegram-abortable-delay'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
   telegramReplyAccount,
@@ -23,6 +27,9 @@ import {
   escapeTelegramHtml,
   TELEGRAM_MAX_CAPTION_CHARS
 } from './telegram-format'
+
+const DOWNLOAD_TIMEOUT_MS = 120_000
+const DOWNLOAD_RETRY_DELAYS_MS = [500, 1_500]
 
 export type TelegramAttachmentEntry = InboundAttachmentItem & { id: string }
 
@@ -123,11 +130,35 @@ export function mapTelegramDownloadError(error: unknown): InboundAttachmentError
   return new InboundAttachmentError('failed')
 }
 
+/** Tries again when the connection drops; `signal` and one overall deadline cover every try. */
 export async function downloadTelegramFile(
   client: TelegramBotApiClient,
   fileId: string,
   maxBytes: number,
   signal?: AbortSignal
+): Promise<Buffer> {
+  const deadline = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+  const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline
+  bounded.throwIfAborted()
+  for (const delayMs of DOWNLOAD_RETRY_DELAYS_MS) {
+    try {
+      return await downloadTelegramFileOnce(client, fileId, maxBytes, bounded)
+    } catch (error) {
+      if (bounded.aborted || !isRetryableDownloadError(error)) {
+        throw error
+      }
+      await abortableDelay(delayMs, bounded)
+      bounded.throwIfAborted()
+    }
+  }
+  return downloadTelegramFileOnce(client, fileId, maxBytes, bounded)
+}
+
+async function downloadTelegramFileOnce(
+  client: TelegramBotApiClient,
+  fileId: string,
+  maxBytes: number,
+  signal: AbortSignal
 ): Promise<Buffer> {
   const file = await client.getFile(fileId, signal)
   if (file.file_size !== undefined && file.file_size > maxBytes) {
@@ -222,26 +253,57 @@ export function sendReplyDocument(
   })
 }
 
+/** Whether the sender's own words @mention the assistant. Narrower than isBotAddressed, which admits
+ *  messages: only what Telegram marked as a mention or a command to it, outside quotes, forwards and
+ *  inline results. */
+function senderMentionsTelegramBot(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: TelegramRoutedMessage['botRef']
+): boolean {
+  const target = `@${botUsername.toLowerCase()}`
+  return (msg.album ?? [msg]).some((item) => {
+    const text = item.text ?? item.caption ?? ''
+    const entities = item.entities ?? item.caption_entities ?? []
+    const quotes = entities.filter((e) => e.type.endsWith('blockquote'))
+    return (
+      !item.from?.is_bot &&
+      !item.forward_origin &&
+      !item.via_bot &&
+      entities.some((e) => {
+        const words = text.slice(e.offset, e.offset + e.length).toLowerCase()
+        return (
+          ((e.type === 'mention' && words === target) ||
+            (e.type === 'bot_command' && words.endsWith(target)) ||
+            (e.type === 'text_mention' && String(e.user?.id) === telegramBotId)) &&
+          !quotes.some((q) => e.offset >= q.offset && e.offset < q.offset + q.length)
+        )
+      })
+    )
+  })
+}
+
 export function buildTelegramStartInput(
   routed: TelegramRoutedMessage,
   text: string,
   images: string[]
 ): ConnectorStartInput {
+  const asker: ConnectorAsker = {
+    userId: routed.senderId,
+    name: routed.senderName,
+    role: routed.role,
+    place: {
+      kind: routed.isDm ? 'direct_message' : 'group_message',
+      id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+    },
+    text,
+    context: routed.context
+  }
+  const mentioned = !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef)
   return {
     agent: routed.bot.agent,
     target: { kind: 'bot', botId: routed.bot.id },
     prompt: text,
-    asker: {
-      userId: routed.senderId,
-      name: routed.senderName,
-      role: routed.role,
-      place: {
-        kind: routed.isDm ? 'direct_message' : 'group_message',
-        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
-      },
-      text,
-      context: routed.context
-    },
+    asker: { ...asker, ...deliveryNote({ mentioned, asker }, [], null) },
     reply: {
       account: telegramReplyAccount(routed.target.telegramBotId),
       ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})

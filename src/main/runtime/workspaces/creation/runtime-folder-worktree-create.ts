@@ -6,12 +6,13 @@ import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-iden
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
@@ -105,6 +106,7 @@ export async function createRuntimeFolderWorktree(args: {
         request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    branchNameOverride: request.branchNameOverride,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
     selectedGitMemberIds: request.selectedGitMemberIds,
@@ -113,7 +115,7 @@ export async function createRuntimeFolderWorktree(args: {
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
-      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
+      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
         ? { displayNameIsPinned: true }
@@ -187,7 +189,7 @@ export async function createRuntimeFolderWorktree(args: {
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
   const warnings = (message?: string) => {
-    const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
+    const warning = [message, materializedTaskFolder?.warning].filter(Boolean).join(' ')
     return warning ? { warning } : {}
   }
   if (preparedSetup?.setup && deps.setup) {
@@ -213,7 +215,6 @@ export async function createRuntimeFolderWorktree(args: {
   }
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning: string | undefined = setupResult?.warning
-  let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup) {
@@ -223,6 +224,7 @@ export async function createRuntimeFolderWorktree(args: {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
+        ...(request.startupTitle ? { title: request.startupTitle } : {}),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         appliedSessionOptions: args.startup.sessionOptions,
@@ -247,7 +249,6 @@ export async function createRuntimeFolderWorktree(args: {
       if (args.startupFollowup) {
         deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
       }
-      didSpawnStartup = true
       startupTerminal = {
         spawned: true,
         handle: terminal.handle,
@@ -267,7 +268,7 @@ export async function createRuntimeFolderWorktree(args: {
     deps.terminals.canSpawn &&
     shouldSeedWorktreePrimaryTerminal({
       // Failed agents retain their panes; do not seed a shell beside them.
-      hasPrimarySurface: didSpawnStartup || Boolean(args.startup),
+      hasPrimarySurface: args.startup !== undefined,
       // Background attribution-only creates have historically omitted the shell.
       callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
     })
@@ -276,8 +277,7 @@ export async function createRuntimeFolderWorktree(args: {
       await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
       const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
+        formatTerminalStartFailure(error) ?? errorMessage(error)
       )
       const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
       warning = warning

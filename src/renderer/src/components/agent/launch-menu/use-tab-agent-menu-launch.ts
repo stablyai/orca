@@ -15,8 +15,8 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import {
   captureNativeChatComposerFocusIntent,
   type NativeChatComposerFocusIntent
-} from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { launchWithClaudeAccountChoice } from '../../claude-account-prompt/choose-claude-launch-account'
 import {
   agentLaunchPromptOwnership,
@@ -25,7 +25,7 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {

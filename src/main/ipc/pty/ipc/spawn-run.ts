@@ -167,7 +167,7 @@ export async function runPtyIpcSpawn(
     onError: (error) => endPaneAgentLaunch(ctx, { error }),
     releasePreparation: () => {
       if (ctx.agentTeamsLeaderHandle) {
-        deps.runtime?.releaseClaudeAgentTeamsLeaderForHandle?.(ctx.agentTeamsLeaderHandle)
+        deps.runtime?.claudeTeamLeads?.releaseLeader(ctx.agentTeamsLeaderHandle)
         ctx.agentTeamsLeaderHandle = null
       }
     },

@@ -2,8 +2,8 @@
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
-import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
-import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
+import { botShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -15,9 +15,9 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
 import {
   botShareDate,

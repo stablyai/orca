@@ -1,0 +1,93 @@
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
+import { sendRestartContinuePrompt } from './restart-continue-prompt'
+import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-resume'
+
+type ReopenedWorkerRuntime = Pick<
+  OrcaRuntimeService,
+  | 'resumeAgentSessionInWorkspace'
+  | 'getOrchestrationDispatchAuthority'
+  | 'getTerminalPaneKey'
+  | 'getTerminalProcessIncarnation'
+  | 'getTerminalHandleForPaneKey'
+  | 'getAgentStatusRowsForPane'
+  | 'waitForTerminal'
+  | 'waitForFreshWorkerComposer'
+  | 'sendTerminalAgentPrompt'
+  | 'getExistingOrchestrationDb'
+  | 'closeTerminal'
+>
+
+type TerminalSteps =
+  | 'getDb'
+  | 'closeTerminal'
+  | 'setTimer'
+  | 'reopen'
+  | 'terminalAuthority'
+  | 'handleForPane'
+  | 'paneConversation'
+  | 'paneSessions'
+  | 'waitForAgentReady'
+  | 'sendPrompt'
+
+/** How a resumed worker comes back: the way a follow-up reopens a closed one, in its own conversation. */
+export function reopenedWorkerTerminals(
+  runtime: ReopenedWorkerRuntime
+): Pick<TerminalWorkerRestartResumeDeps, TerminalSteps> {
+  return {
+    getDb: () => runtime.getExistingOrchestrationDb(),
+    closeTerminal: (handle) => runtime.closeTerminal(handle),
+    setTimer: startUnrefTimeout,
+    // Why the origin start's account: another account lacks the conversation, and an in-place
+    // follow-up that owns the terminal now records none for the recipe to carry.
+    reopen: async (worktreeId, session, dispatchId) => {
+      const [{ reopenWorkerTerminal }, { workerStartAccount }] = await Promise.all([
+        import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'),
+        import('../../../rpc/methods/orchestration/worker/follow-up/worker-earlier-work')
+      ])
+      const db = runtime.getExistingOrchestrationDb()
+      const origin =
+        db?.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
+      return reopenWorkerTerminal(
+        runtime,
+        worktreeId,
+        session,
+        `${dispatchId}:restart-resume`,
+        workerStartAccount(db, origin ?? dispatchId)
+      )
+    },
+    terminalAuthority: (handle) => {
+      const authority = runtime.getOrchestrationDispatchAuthority(handle)
+      const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(handle)
+      const processIncarnation =
+        authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(handle)
+      return paneKey && processIncarnation
+        ? {
+            paneKey,
+            processIncarnation,
+            ...(authority?.hostScope ? { hostScope: JSON.stringify(authority.hostScope) } : {})
+          }
+        : null
+    },
+    handleForPane: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
+    paneConversation: (paneKey, sessionId) => paneConversation(runtime, paneKey, sessionId),
+    paneSessions: (paneKey) => paneLiveSessions(runtime, paneKey),
+    // A resumed agent is a fresh launch: its composer must be up, or it drops the prompt.
+    waitForAgentReady: async (handle, agent) => {
+      const { waitForWorkerAgentReady } =
+        await import('../../../terminal/wait/launched-agent-composer-readiness')
+      return waitForWorkerAgentReady(runtime, handle, {
+        agent,
+        reusesTerminal: false,
+        timeoutMs: ORCHESTRATION_READINESS_TIMEOUT_MS
+      }).then(
+        (wait) => wait.satisfied,
+        () => false
+      )
+    },
+    sendPrompt: (handle, prompt, requestId) =>
+      sendRestartContinuePrompt(runtime, handle, prompt, requestId)
+  }
+}

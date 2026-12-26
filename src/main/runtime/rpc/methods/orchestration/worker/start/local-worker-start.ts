@@ -27,8 +27,11 @@ import {
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
-import { assertLocalWorktree } from './launch/worker-start-validation'
-import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
+import { assertLocalWorktree } from './launch/worker-claude-account'
+import {
+  joinWorkerStartWarnings,
+  reusedWorkerLaunchReceipt
+} from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -47,7 +50,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree =
-    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
+    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
     resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
@@ -78,8 +81,17 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
-  const usable = { runtime, db, terminal: terminal || null, from: params.from, coordinator }
-  await assertExplicitWorkerUsable({ ...usable, resolvedWorktreeId: resolvedWorktree?.id })
+  if (terminal) {
+    await assertExplicitWorkerUsable({
+      runtime,
+      db,
+      terminal,
+      origin: params.origin,
+      from: params.from,
+      coordinator,
+      resolvedWorktreeId: resolvedWorktree?.id
+    })
+  }
   await assertLocalWorktree(runtime, claudeAccount && resolvedWorktree?.id)
   const preflight = await preflightWorkerLaunchMode({
     ...args,
@@ -92,10 +104,16 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
-  const { launch, warning: retryLaunchWarning } = preflight
+  const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
+  const launch = terminal
+    ? {
+        ...preflight.launch,
+        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+      }
+    : preflight.launch
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -146,6 +164,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
+      terminalTitle: task.display_name || `worker-${task.id}`,
       params,
       requestedWorktree,
       creationTarget,

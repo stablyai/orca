@@ -1,4 +1,4 @@
-// The reply outbox's sender (design item 125 §3): filled, unsent rows go to the cloud as reply events
+// The reply outbox's sender: filled, unsent rows go to the cloud as reply events
 // under a hello that lists replies.outbox, else through /replies (the kill switch); a row is marked
 // sent only once the cloud accepted it.
 import { createHash } from 'node:crypto'
@@ -14,6 +14,7 @@ import type {
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
   JournalConnectorReplyKey,
+  JournalConnectorReplyReader,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -24,10 +25,9 @@ import { capAnswer } from './connector-snapshot'
 import { outcomeSentence } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
-export type ConnectorReplyJournal = {
+export type ConnectorReplyJournal = JournalConnectorReplyReader & {
   /** True when the underlying journal database is opened read-only and cannot accept writes. */
   readonly readOnly?: boolean
-  read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(
     account: string,
@@ -39,7 +39,7 @@ export type ConnectorReplyJournal = {
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>
 }
 
-/** The rows' cut and claim writes (Phase 1): what restart and usage-limit recovery change. */
+/** The rows' cut and claim writes: what restart and usage-limit recovery change. */
 export type ConnectorReplyCutJournal = ConnectorReplyJournal & {
   cut(rows: JournalConnectorReplyCutRows): Promise<boolean>
   recut(

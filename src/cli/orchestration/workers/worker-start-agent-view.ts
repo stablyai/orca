@@ -6,7 +6,7 @@ import {
   type OrchestrationAgentView
 } from '../agent-view'
 import { stripClaudePinnedLaunchMarker } from '../../../shared/claude/claude-pinned-launch-error'
-import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import { createdWorktreeField, formatLinkedItem, type WorkerStartReceipt } from './worker-output'
 
 type LaunchChoice = {
   agent?: string | null
@@ -67,6 +67,7 @@ type WorkerStartFields = {
   modeDetail?: string
   terminal?: string
   workspace?: string
+  baseRef?: string
   failedStage?: string
   lastError?: string
   warning?: string
@@ -107,6 +108,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Derived from effects so older runtimes show the handle a reuse needs.
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
         workspace: findEffectId(value.effects, 'worktree'),
+        baseRef: createdWorktreeField(value.effects, 'baseRef'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : readableLastError(value),
         warning: value.warning
