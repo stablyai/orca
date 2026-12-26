@@ -45,6 +45,7 @@ export function LinearIssueCommentFooter({
   const [body, setBody] = useState(() => unsentComments.get(issueId) ?? '')
   const [submitting, setSubmitting] = useState(false)
   const submitInFlightRef = useRef(false)
+  const clearedDuringSendRef = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useRef(true)
 
@@ -56,6 +57,7 @@ export function LinearIssueCommentFooter({
   const editBody = (text: string): void => {
     setBody(text)
     unsentComments.set(issueId, text)
+    clearedDuringSendRef.current = text === ''
   }
 
   const autoGrow = useCallback(() => {
@@ -73,7 +75,8 @@ export function LinearIssueCommentFooter({
       return
     }
     const reportFailure = (reason?: string): void => {
-      if (!unsentComments.get(issueId)) {
+      // A blank from a reopened box is not a discard; only clearing the sending box is.
+      if (!clearedDuringSendRef.current && !unsentComments.get(issueId)) {
         unsentComments.set(issueId, body)
       }
       const failed = translate(
@@ -87,6 +90,7 @@ export function LinearIssueCommentFooter({
       }
     }
     submitInFlightRef.current = true
+    clearedDuringSendRef.current = false
     setSubmitting(true)
     // Reopening the issue during the send must not offer the same comment for a second one.
     unsentComments.delete(issueId)
