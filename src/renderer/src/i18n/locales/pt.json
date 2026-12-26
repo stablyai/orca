@@ -25131,6 +25131,7 @@
         "startTimedOut": "{{agent}} demorou demais para iniciar (sem resposta a {{method}} após {{seconds}}s).",
         "startTimedOutKeepsHappening": "Se isso continuar acontecendo, o computador que executa este chat pode estar sobrecarregado.",
         "notSignedIn": "{{agent}} não está conectado à conta.",
+        "keptSignIn": "Entre na conta salva deste chat em {{host}} e envie a mensagem novamente.",
         "claudeSystemNotSignedIn": "O Claude não está conectado à conta. Execute `{{loginCommand}}` ou escolha uma conta nas configurações de Contas do Claude.",
         "claudeManagedNotSignedIn": "Esta conta do Claude não está conectada. Entre novamente nas configurações de Contas do Claude.",
         "codexSystemNotSignedIn": "O Codex não está conectado à conta. Execute `{{loginCommand}}`.",

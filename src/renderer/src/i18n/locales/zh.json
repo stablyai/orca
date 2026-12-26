@@ -22038,6 +22038,7 @@
         "startTimedOut": "{{agent}} 启动时间过长（{{seconds}} 秒后 {{method}} 仍无响应）",
         "startTimedOutKeepsHappening": "如果此问题持续出现，运行此聊天的计算机可能负载过重",
         "notSignedIn": "{{agent}} 尚未登录",
+        "keptSignIn": "在 {{host}} 上登录此聊天保存的账号，然后重新发送。",
         "claudeSystemNotSignedIn": "Claude 尚未登录，请运行 `{{loginCommand}}`，或在 Claude 账户设置中选择账户",
         "claudeManagedNotSignedIn": "此 Claude 账户尚未登录，请在 Claude 账户设置中重新登录",
         "codexSystemNotSignedIn": "Codex 尚未登录，请运行 `{{loginCommand}}`",

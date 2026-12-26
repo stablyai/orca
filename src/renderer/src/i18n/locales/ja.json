@@ -22125,6 +22125,7 @@
         "startTimedOut": "{{agent}} の起動に時間がかかりすぎました ({{seconds}} 秒経っても {{method}} に応答がありません)。",
         "startTimedOutKeepsHappening": "これが繰り返し起こる場合は、このチャットを実行しているコンピュータが過負荷になっている可能性があります。",
         "notSignedIn": "{{agent}} にサインインしていません。",
+        "keptSignIn": "{{host}} でこのチャットに保存されたアカウントにサインインし、もう一度送信してください。",
         "claudeSystemNotSignedIn": "Claude にサインインしていません。`{{loginCommand}}` を実行するか、設定の「AI プロバイダーアカウント」→「Claude」でアカウントを選択してください。",
         "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の「AI プロバイダーアカウント」→「Claude」で再度サインインしてください。",
         "codexSystemNotSignedIn": "Codex にサインインしていません。`{{loginCommand}}` を実行してください。",

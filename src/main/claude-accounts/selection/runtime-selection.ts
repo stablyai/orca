@@ -68,13 +68,11 @@ export function setSelectedClaudeAccountIdForTarget(
 ): ClaudeManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeClaudeAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
-    const nextPick = by
-      ? {
-          id: accountId,
-          by,
-          ...(by === 'person' && manualAccountMovesEnabled('claude') ? { keep: true } : {})
-        }
-      : selection.hostPick
+    const keep = by === 'person' && manualAccountMovesEnabled('claude')
+    const nextPick =
+      !by || (keep && selection.host === accountId)
+        ? selection.hostPick
+        : { id: accountId, by, ...(keep ? { keep: true } : {}) }
     return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
   }
   if (accountId === null && normalizedTarget.wslDistro === null) {

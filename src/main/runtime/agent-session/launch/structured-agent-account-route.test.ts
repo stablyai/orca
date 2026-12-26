@@ -1,3 +1,4 @@
+import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import {
   claudeChatAccount,
@@ -209,7 +210,7 @@ it.each([false, true])(
               undefined,
               { resumeAccount: pending }
             )
-          ).rejects.toThrow()
+          ).rejects.toSatisfy(isLaunchAccountFenced)
           expect(claudeChatAccount(kept)).toBeUndefined()
           pick('person')
           const removed = removeClaudeAccountIdFromSelection(

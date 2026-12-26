@@ -10,8 +10,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import * as errors from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { checkClaudeTarget, claudeTargetEnv, prepareClaudeTarget } from './claude-launch-account'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { claudeTargetEnv, prepareClaudeTarget } from './claude-launch-account'
 
 export function claudeChatAccount(record: AgentSessionRecord) {
   if (record.provider !== 'claude' || !routes.manualAccountMovesEnabled('claude')) {
@@ -65,17 +64,10 @@ export async function claudeChatSidecar(record: AgentSessionRecord, env: Record<
   if (chat.reason) {
     throw claudeProfileMissing()
   }
-  const { accountId, router } = chat
-  const home = chat.home()
-  const recipe: ClaudeAccountRecipe =
-    accountId === null || home === router.systemDefaultHome()
-      ? { route: 'system', home, configDir: router.userConfigDir() ?? null }
-      : { route: 'managed', accountId, home }
-  if (recipe.route === 'managed') {
-    await router.prepareAccount(recipe.accountId, 'launch')
-  }
-  await checkClaudeTarget(chat, router, recipe)
-  return { home, env: claudeTargetEnv(env, recipe) }
+  const basis = { record, targetAccount: chat }
+  const sources = { inheritedEnv: {}, overlay: undefined }
+  const recipe = await prepareClaudeTarget(chat.router, basis, sources, false, false)
+  return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }
 }
 
 export function keptStartFailure(

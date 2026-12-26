@@ -53,16 +53,6 @@ function sameOwnerProcess(
   return isDeepStrictEqual(storedProcess, acquiredProcess)
 }
 
-function keptClaudeLaunch(input: AttachFlowInput, record: AgentSessionRecord) {
-  const named = input.targetAccount || input.restartAccountCurrent
-  if (named || record.provider !== 'claude' || !manualAccountMovesEnabled('claude')) {
-    return
-  }
-  return (input.lock ?? heldStructuredAgentSessionAttachLock()).commit(async () =>
-    claudeChatAccount(input.store.requireWritableRecord(record.sessionId))
-  )
-}
-
 /** Spawn makes a reservation real; the store grants write authority afterward. */
 export async function acquireOwner(
   input: AttachFlowInput,
@@ -108,8 +98,13 @@ export async function acquireOwner(
     ) {
       throw launchAccountFencedError()
     }
-    const pending = keptClaudeLaunch(input, record)
-    const resumeAccount = pending ? await pending : undefined
+    const named = target || input.restartAccountCurrent
+    const resumeAccount =
+      !named && record.provider === 'claude' && manualAccountMovesEnabled('claude')
+        ? await (input.lock ?? heldStructuredAgentSessionAttachLock()).commit(async () =>
+            claudeChatAccount(input.store.requireWritableRecord(record.sessionId))
+          )
+        : undefined
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: journalIdentityFor(record, input.params),
@@ -127,7 +122,7 @@ export async function acquireOwner(
       .acquire({
         ...attempt,
         resumeAccount,
-        targetAccount: target,
+        ...(target ? { targetAccount: target } : {}),
         restartAccountCurrent: input.restartAccountCurrent,
         startedFor: input.startedFor,
         passiveRelayRebind: input.passiveRelayRebind,

@@ -44,6 +44,10 @@ export function watchSelectionReceipts(
   selections.set(runtime, active)
   accounts.selectionCommits.set(store, (queue, accountId, repeat, result) => {
     const { provider } = queue
+    if (repeat && provider === 'claude' && manualAccountMovesEnabled(provider)) {
+      const selection = runtime.requireStore().getSettings().activeClaudeManagedAccountIdsByRuntime
+      repeat = !selection?.hostPick?.keep
+    }
     const prior = active.get(provider)
     if (repeat && prior?.pick.current()) {
       return

@@ -1,3 +1,4 @@
+import * as cuts from './structured-agent-session-usage-limit-disposition'
 import { claudeChatSidecar } from '../../../claude/structured/launch/claude-chat-account'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -15,7 +16,10 @@ import { getDefaultPersistedState } from '../../../../shared/orca-profiles/const
 import { createClaudeAccountRouting } from '../host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import { StructuredAgentAccountHomes } from '../../../runtime/session-tabs/chat/structured-session-account-home'
 import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
-import { selectedMoveTarget } from './structured-agent-session-usage-limit-selected'
+import {
+  selectedMoveTarget,
+  SelectedAccountChats
+} from './structured-agent-session-usage-limit-selected'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import {
@@ -152,9 +156,7 @@ it('targets the selected account only for a moved cut with a current witness', a
 
 it('keeps the limit on its own account while previewing a move to the selected account', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-cut-'))
-  const guard = vi
-    .spyOn(routes, 'manualAccountMovesEnabled')
-    .mockImplementation((p) => p === 'claude')
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockImplementation((p) => p === 'claude')
   const accounts = createClaudeAccountRouting().install(root, () => {
     throw new Error('no launch')
   })
@@ -235,6 +237,30 @@ it('keeps the limit on its own account while previewing a move to the selected a
       await holds.attribute(record.sessionId, host, raw, SWITCHED)
       expect(holds.movedAndDue(record.sessionId, raw, SWITCHED + 20000)).toBe(false)
     }
+    vi.spyOn(cuts, 'usageLimitCutContinuable').mockReturnValue(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview reads saved cuts without starting a session.
+    const chats = new SelectedAccountChats({
+      deps: { host, sessions: new Map(), now: () => SWITCHED + 20000 },
+      holds,
+      attempts: new Map(),
+      cold: { has: () => true, readForSweep: async () => raw },
+      activeCut: () => raw,
+      available: () => true
+    } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
+    const preview = chats.preview('claude')
+    const usage = vi.spyOn(host.usageLimitAutoContinue!, 'accountUsage')
+    for (const id of [a.sessionId, 'another']) {
+      const rows = await preview.list('claude', SWITCHED, () => true, undefined, {
+        ids: [id],
+        reserved: new Set(),
+        auto: false
+      })
+      if (id === a.sessionId) {
+        expect(rows[0]?.eligible).toBe(true)
+      }
+    }
+    expect(usage).toHaveBeenCalledTimes(1)
+    expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(false)
     await holds.attribute(a.sessionId, host, raw, SWITCHED, true)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
     expect(
@@ -247,7 +273,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
     ).toMatchObject({ kind: 'move', target: { accountId: 'b' } })
   } finally {
     accounts.uninstall()
-    guard.mockRestore()
+    vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
 })

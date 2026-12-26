@@ -12,6 +12,7 @@ import * as chain from './structured-agent-session-usage-limit-chain'
 
 type Send = Parameters<typeof send.sendUsageLimitContinue>[0]
 type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
+  preview?: boolean
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
   available: (id: string) => boolean
   tick: () => Promise<void>
@@ -58,10 +59,9 @@ export class SelectedAccountChats {
     read: chain.HostUsageLimitCut,
     provider: string,
     switchedAt: number,
-    assignment?: Selection['assignment'],
-    holds = this.context.holds
+    assignment?: Selection['assignment']
   ) {
-    const { deps, attempts, available } = this.context
+    const { deps, holds, attempts, available } = this.context
     const { host, now } = deps
     const record = host.store.getRecord(id)
     const attempt = attempts.get(id)
@@ -100,6 +100,14 @@ export class SelectedAccountChats {
     }
   }
 
+  preview(provider: string) {
+    if (provider !== 'claude' || !manualAccountMovesEnabled(provider)) {
+      return this
+    }
+    const holds = new UsageLimitAccountHolds(this.context.deps.agentHasOpenWork)
+    return new SelectedAccountChats({ ...this.context, holds, preview: true })
+  }
+
   async prepare(ids: string[]) {
     await this.context.cold.readUnread(ids)
     this.context.holds.beginPass(this.context.deps.now())
@@ -112,9 +120,7 @@ export class SelectedAccountChats {
     assignment?: Selection['assignment'],
     discovery?: { ids: string[]; reserved: Set<string>; auto: boolean }
   ) {
-    const { deps, cold, activeCut } = this.context
-    const preview = !!discovery && provider === 'claude' && manualAccountMovesEnabled(provider)
-    const holds = preview ? new UsageLimitAccountHolds(deps.agentHasOpenWork) : this.context.holds
+    const { deps, cold, activeCut, holds } = this.context
     const open = discovery?.ids ?? this.open(provider)
     if (!discovery) {
       await this.prepare(open)
@@ -136,8 +142,8 @@ export class SelectedAccountChats {
       if (discovery?.auto || !read || !current()) {
         continue
       }
-      await holds.attribute(id, deps.host, read, deps.now(), preview)
-      const row = this.row(id, read, provider, switchedAt, assignment, holds)
+      await holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      const row = this.row(id, read, provider, switchedAt, assignment)
       if (row) {
         chats.push(row)
       }
