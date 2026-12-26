@@ -467,3 +467,63 @@ describe('MouseService multi-window', () => {
     assert.deepEqual(openDocument.removed, []);
   });
 });
+
+describe('MouseService held drag', () => {
+  // Orca: Claude Code answers a press after an idle gap by sending its mouse modes again.
+  it('should keep reporting a held drag when the app sends its mouse modes again', () => {
+    const mouseStateService = new MouseStateService();
+    const reports: string[] = [];
+    let col = 0;
+    const mouseService = new MouseService(
+      new MockRenderService(),
+      {
+        getMouseReportCoords: () => ({ col, row: 0, x: 0, y: 0 })
+      } as any,
+      mouseStateService,
+      {
+        triggerDataEvent: (data: string) => reports.push(data),
+        triggerBinaryEvent: () => {},
+        decPrivateModes: { applicationCursorKeys: false }
+      } as any,
+      bufferService,
+      new OptionsService({}),
+      new TestSelectionService(),
+      logService,
+      new MockCoreBrowserService()
+    );
+    const doc = new EventTarget();
+    const element = Object.assign(new EventTarget(), {
+      classList: { add: () => {}, remove: () => {}, contains: () => false },
+      ownerDocument: doc
+    }) as any;
+    const fire = (target: EventTarget, type: string, buttons: number, toCol: number): void => {
+      col = toCol;
+      target.dispatchEvent(Object.assign(new Event(type), {
+        button: 0, buttons, altKey: false, ctrlKey: false, shiftKey: false
+      }));
+    };
+    const sendModes = (): void => {
+      for (const protocol of ['VT200', 'DRAG', 'ANY']) {
+        mouseStateService.activeProtocol = protocol;
+      }
+      mouseStateService.activeEncoding = 'SGR';
+    };
+
+    mouseService.bindMouse({
+      element,
+      screenElement: createTestMouseTargetElement(),
+      document: doc as any
+    }, disposable => disposable, () => {});
+    sendModes();
+
+    fire(element, 'mousedown', 1, 0);
+    sendModes();
+    fire(doc, 'mousemove', 1, 4);
+    fire(doc, 'mouseup', 0, 4);
+    // Nothing may stay attached after the release.
+    sendModes();
+    fire(doc, 'mousemove', 1, 8);
+
+    assert.deepEqual(reports, ['\x1b[<0;1;1M', '\x1b[<32;5;1M', '\x1b[<0;5;1m']);
+  });
+});
