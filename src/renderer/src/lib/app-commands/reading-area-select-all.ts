@@ -22,7 +22,7 @@ function findReadingArea(): Element | null {
 /** Selects the document or conversation being read; false leaves Select all to the browser. */
 export function selectAllInReadingArea(): boolean {
   const area = findReadingArea()
-  if (!area?.checkVisibility()) {
+  if (!area?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
     return false
   }
   window.getSelection()?.selectAllChildren(area)
