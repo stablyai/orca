@@ -63,7 +63,8 @@ it.skipIf(!databaseUrl)(
       const first = await devices.upsert(input)
       if (!first.ok) throw new Error('registration refused')
       pause = true
-      registration = devices.upsert(input)
+      // A changed token takes the locked path; an identical one returns without the lock.
+      registration = devices.upsert({ ...input, token: 'synthetic-rotated' })
       await vi.waitFor(() => expect(read).toBe(true))
       let deleted = false
       deletion = devices.deleteOwned(input.hostFingerprint, first.registrationId).then((value) => {
