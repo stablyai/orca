@@ -139,7 +139,7 @@ function OfferCard({
       })
   const title = workspace ? `${label} · ${workspace}` : label
   // Its sign-in starts right from the card, so the card asks which browser opens it.
-  const onGitHub = offer.source === 'github' && connectorAdded(bot, 'github')
+  const onGitHub = offer.source === 'github' && bot.github !== null
   const addButton = !onGitHub ? null : (
     <div
       className={cn(

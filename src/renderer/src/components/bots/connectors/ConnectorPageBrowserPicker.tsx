@@ -85,7 +85,7 @@ function ConnectorBrowserMenuItems({
   onChoose
 }: ConnectorBrowserMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const [host] = useState(() => readHostLabel(bot))
+  const [host] = useState(() => (choices.includes('paired') ? readHostLabel(bot) : ''))
   const options = connectorBrowserOptions(t, service, host)
   return (
     <>
@@ -283,7 +283,8 @@ export function ConnectorPageBrowserPicker({
   }
 
   const openIn = t('bots.connectorBrowser.openIn', 'Open in…')
-  const primaryLabel = connectorBrowserOptions(t, service, readHostLabel(bot))[primary].label
+  const primaryHost = primary === 'paired' ? readHostLabel(bot) : ''
+  const primaryLabel = connectorBrowserOptions(t, service, primaryHost)[primary].label
   return (
     <DropdownMenu modal={false}>
       <ButtonGroup className={cn('w-full', className)}>

@@ -21,6 +21,7 @@ import {
   stopAwaitingGitHub,
   subscribeBotGitHub
 } from './bot-github-state'
+import { setPendingGitHubAccess } from './bot-github-pending-access'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
@@ -158,6 +159,7 @@ export function followGitHubInstall(): void {
 
 /** Opens (or brings back) the setup dialog for `bot`; another bot's setup in progress ends. */
 export function openGitHubInstall(bot: BotRef & { name: string; github: unknown }): void {
+  setPendingGitHubAccess(null)
   if (record && record.bot.id === bot.id && record.bot.hostId === bot.hostId) {
     update({ surface: 'dialog', botName: bot.name })
     return
@@ -229,6 +231,7 @@ export function gitHubSetupOwner(bot: BotRef): string {
 }
 
 export function minimizeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   update({ surface: 'pill' })
 }
 
@@ -262,6 +265,7 @@ export function markGitHubTurnedOn(): void {
 
 /** Close, ✕ or Done: stops following GitHub and forgets the setup. */
 export function closeGitHubInstall(): void {
+  setPendingGitHubAccess(null)
   if (!record) {
     return
   }
@@ -336,6 +340,7 @@ export function resumeGitHubInstall(): void {
 
 /** Tests only: forget everything this module holds. */
 export function resetGitHubInstallForTests(): void {
+  setPendingGitHubAccess(null)
   endWait()
   record = null
   resumed = false

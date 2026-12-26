@@ -14,7 +14,8 @@ import {
   startConnectorConnect,
   useConnectorConnect
 } from './connector-connect-state'
-import { refreshBotGitHub } from './bot-github-state'
+import { useRunPendingGitHubAccess } from './bot-github-pending-access'
+import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
 import { closeGitHubInstall } from './bot-github-install-record'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
 import { makeBot } from '../components/automations/automations-page-fixtures'
@@ -357,6 +358,67 @@ it.each([
       expect(openUrl).not.toHaveBeenCalled()
     }
     expect(openHostPage).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
+  }
+)
+
+it.each(['stays open', 'retries', 'closes'] as const)(
+  'keeps an Add org browser choice made before GitHub is read (setup %s)',
+  async (setup) => {
+    const cold = { id: 'cold', hostId: `runtime:cold ${setup}` } as const
+    replaceRuntimeEnvironmentRevisions([{ ...pairing, id: `cold ${setup}` }])
+    const states = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+    const [first, second] = states
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return states.shift()?.promise
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, addAccess: true } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    const ready = {
+      ok: true,
+      value: {
+        installUrl: 'https://example.test/install',
+        account: { userId: '1', login: 'octocat' },
+        installations: [{ installationId: '1', accountLogin: 'octocat' }]
+      }
+    }
+    // As the setup dialog follows it.
+    renderHook(() => useRunPendingGitHubAccess(useBotGitHubRead(cold.hostId)))
+    let reading = refreshBotGitHub(cold.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, cold)
+    const { result } = renderHook(() => useConnectorSetup(connected))
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination: 'paired' }))
+    if (setup === 'closes') {
+      act(() => closeGitHubInstall())
+    }
+    if (setup === 'retries') {
+      first.resolve({ ok: false, error: 'fixture' })
+      await act(() => reading)
+      reading = refreshBotGitHub(cold.hostId)
+      second.resolve(ready)
+    }
+    first.resolve(ready)
+    await act(() => reading)
+    await vi.advanceTimersByTimeAsync(100)
+
+    const starts = rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start')
+    if (setup === 'closes') {
+      expect(starts).toEqual([])
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      expect(starts).toHaveLength(1)
+      expect(starts[0]?.[2]).toMatchObject({ addAccess: { workspace: 'acme-labs' } })
+      expect(openPairedPage).toHaveBeenCalledExactlyOnceWith(cold.hostId, url, expect.anything())
+    }
+    expect(openUrl).not.toHaveBeenCalled()
     act(() => closeGitHubInstall())
   }
 )

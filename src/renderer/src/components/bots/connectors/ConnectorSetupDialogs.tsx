@@ -4,6 +4,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { readBotGitHub } from '@/lib/bot-github-state'
 import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
+import { setPendingGitHubAccess } from '@/lib/bot-github-pending-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from '../github/github-install-page'
@@ -84,22 +85,27 @@ export function useConnectorSetup(bot: Bot): {
       })
       return
     }
-    const github = readBotGitHub(bot.hostId)
     // Another org: a GitHub sign-in reads what the login picked reaches, and GitHub's install page
     // opens only for an org it can't. A paired web client can't start a sign-in: the page alone.
-    if (connector === 'github' && bot.github && github.status === 'ready') {
-      const installPage = () =>
-        void openGitHubInstallPage(bot, github.github.installUrl, options.destination)
+    const addAccess = (installUrl: string): void => {
+      const installPage = () => void openGitHubInstallPage(bot, installUrl, options.destination)
       if (isPairedWebClientWindow()) {
         installPage()
       } else {
         addGitHubAccess(bot, options.workspace, installPage, options.destination)
       }
-      return
     }
-    // Its own always-mounted dialog: minimized to the pill, it outlives this bot's page.
     if (connector === 'github') {
-      openGitHubInstall(bot)
+      const view = readBotGitHub(bot.hostId)
+      if (bot.github && view.status === 'ready') {
+        addAccess(view.github.installUrl)
+      } else {
+        // Its own always-mounted dialog: minimized to the pill, it outlives this bot's page.
+        openGitHubInstall(bot)
+        if (bot.github && options.destination) {
+          setPendingGitHubAccess(addAccess)
+        }
+      }
       return
     }
     if (connector === 'slack') {
