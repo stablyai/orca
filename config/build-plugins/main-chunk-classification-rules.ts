@@ -11,7 +11,7 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
   '/src/main/system/system-boot.ts',
   '/src/main/wsl/discovery/wsl-installation.ts',
-  '/src/main/startup/shell-environment/hydrate-shell-path.ts',
+  '/src/main/shell-environment/hydrate-shell-path.ts',
   '/src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts',
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
@@ -96,8 +96,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
   '/src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts',
-  '/src/main/startup/shell-environment/windows-shell-path-hydration.ts',
-  '/src/main/startup/shell-environment/windows-desktop-shell-path-startup.ts',
+  '/src/main/shell-environment/windows-shell-path-hydration.ts',
+  '/src/main/shell-environment/windows-desktop-shell-path-startup.ts',
   '/src/main/startup/windows-install-permissions/windows-install-dir-acl-recovery.ts',
   '/src/main/startup/serve-launch/serve-options.ts',
   '/src/main/updater/windows-bridge-onehop/config.ts',
