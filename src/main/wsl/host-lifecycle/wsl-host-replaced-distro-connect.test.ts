@@ -165,11 +165,13 @@ describe('Connect on a distro the registry shows replaced', () => {
 
   // The guest's commands run in the local sh.
   it.skipIf(process.platform === 'win32').each([
-    ['another server’s key', NEW_KEY, NEW_GUID, WslDistroReplacedError],
-    ['no server', null, NEW_GUID, WslDistroReplacedError],
-    ['the paired key, as a restored backup has', OLD_KEY, NEW_GUID, DeployWentOnError],
-    ['no server but an unreadable registry', null, null, DeployWentOnError]
-  ])('without a click, a distro with %s', async (_what, key, registry, outcome) => {
+    ['without a click', 'another key', NEW_KEY, NEW_GUID, WslDistroReplacedError],
+    ['without a click', 'no server', null, NEW_GUID, WslDistroReplacedError],
+    ['without a click', 'a restored backup’s key', OLD_KEY, NEW_GUID, DeployWentOnError],
+    ['without a click', 'an unreadable registry id', null, null, DeployWentOnError],
+    ['by the user’s Connect', 'another key', NEW_KEY, NEW_GUID, DeployWentOnError],
+    ['by the user’s Connect', 'no server', null, NEW_GUID, DeployWentOnError]
+  ])('%s, a distro with %s', async (who, _what, key, registry, outcome) => {
     const guestHome = join(userDataPath, 'guest')
     mkdirSync(join(guestHome, '.orca'), { recursive: true })
     if (key) {
@@ -177,7 +179,8 @@ describe('Connect on a distro the registry shows replaced', () => {
       writeFileSync(keyFile, JSON.stringify({ publicKeyB64: key }))
     }
     pinWslHostLinuxUsers([{ distro: 'Ubuntu', linuxUser: 'root' }])
-    const { connected } = connectWith({ registry, server: 'fresh', guestHome }, { automatic: true })
+    const automatic = who === 'without a click'
+    const { connected } = connectWith({ registry, server: 'fresh', guestHome }, { automatic })
     await expect(connected).rejects.toBeInstanceOf(outcome)
     unchanged()
   })
