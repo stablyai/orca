@@ -29,7 +29,7 @@ export class StatusPersistence {
 
   private readonly dirtyKeys = new Set<string>()
   private readonly removedKeys = new Set<string>()
-  /** Panes whose row names a launch its agent has not reported under yet. */
+  /** A restart report identifies its launch before it establishes authority. */
   private readonly unheardLaunches = new Set<string>()
   private readonly edges: RestoredStateEdges = { authority: 0, turnKeys: new Set() }
 
@@ -90,7 +90,6 @@ export class StatusPersistence {
     noteRestoredStateEdge(this.edges, key, before, after, heardBefore !== heardNow)
   }
 
-  /** The row's launch, once its agent has reported under it; a seeded or restarted one has not. */
   private noteHeardLaunch(key: string, heardBefore?: string, token?: string): string | undefined {
     const stored = this.parts.authority.tokenHashes.get(key)
     // An unchanged heard launch is rehashed only when its commitment went.
