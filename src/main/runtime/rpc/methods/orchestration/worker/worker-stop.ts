@@ -15,6 +15,12 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { closeStoppedWorkerTerminals } from './release/worker-bound-terminal-close'
+import { completeWorkerTerminalRelease } from './release/worker-release-completion'
+import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import type { WorkerDispatchRow } from '../../../../orchestration/db/orchestration-records'
+import { parseRecordedWorkerLaunchOptions } from './start/launch/recorded-worker-launch-options'
 
 export const ORCHESTRATION_WORKER_STOP_METHODS = [
   defineOrchestrationMethod({
@@ -23,10 +29,75 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkerDispatchParams,
-    handler: (params, { runtime, orchestrationMutation }) =>
-      stopWorkerAndHelpers(runtime, params.dispatch, orchestrationMutation)
+    handler: async ({ dispatch }, { runtime, orchestrationMutation }) => {
+      const db = runtime.getOrchestrationDb()
+      const worker = db.workerDispatches.getWorkerDispatch(dispatch)
+      // Only an explicit stop can reclaim a terminal handed back by abandon.
+      if (worker && abandonedStopTarget(db, worker) === 'terminal') {
+        const receipt = await stopAbandonedTerminal(runtime, db, dispatch)
+        return withStoppedHelpers(runtime, dispatch, orchestrationMutation, receipt)
+      }
+      return stopWorkerAndHelpers(runtime, dispatch, orchestrationMutation)
+    }
   })
 ]
+
+/** A terminal close cannot prove a chat or a Hermes turn has ended. */
+export function abandonedStopTarget(
+  db: OrchestrationDb,
+  worker: WorkerDispatchRow
+): 'chat' | 'hermes' | 'terminal' | undefined {
+  const handle = worker.agent_terminal_handle
+  if (worker.state !== 'abandoned' || !handle) {
+    return undefined
+  }
+  if (isStructuredWorkerHandle(handle) || parseOrcaSessionAddress(handle)) {
+    return 'chat'
+  }
+  if (parseRecordedWorkerLaunchOptions(worker.start_options).agent === 'hermes') {
+    return 'hermes'
+  }
+  return worker.stage === 'abandoned' &&
+    !db.federatedDispatches.getFederatedDispatch(worker.dispatch_id)
+    ? 'terminal'
+    : undefined
+}
+
+async function stopAbandonedTerminal(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<WorkerStopReceipt> {
+  const receipt = { dispatchId, state: 'abandoned', alreadySettled: true, processAction: 'none' }
+  const request = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, {
+    stopAbandoned: true
+  })
+  if (request.disposition !== 'requested') {
+    if (request.disposition === 'retained' && request.reason === 'user_kept') {
+      throw keptOpenStopRefusal(dispatchId)
+    }
+    return request.disposition === 'retained' ? { ...receipt, reason: request.reason } : receipt
+  }
+  const result = await completeWorkerTerminalRelease({
+    runtime,
+    db,
+    dispatchId,
+    resource: request.resource,
+    keepBound: true
+  })
+  const { processAction } = result
+  if (result.state === 'released' || result.state === 'already_released') {
+    return { ...receipt, processAction }
+  }
+  return {
+    ...receipt,
+    state: 'stop_unknown',
+    processAction,
+    lastError:
+      result.lastError ??
+      `Could not confirm the stop of ${dispatchId}. Check worker-show before retrying worker-stop.`
+  }
+}
 
 /** Stopping a worker stops every helper under it; a kept-open helper is reported, not refused. */
 export function stopWorkerAndHelpers(

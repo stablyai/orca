@@ -109,14 +109,45 @@ async function completeWorkerTerminalReleaseOnce(
   if (!worker || worker.agent_terminal_handle !== resource.terminal_handle) {
     return retainUnproven(db, dispatchId, resource.id)
   }
+  const abandoned = worker.state === 'abandoned' && worker.stage === 'abandoned'
+  function markUnknown(
+    reason: string,
+    processAction: WorkerReleaseReceipt['processAction'] = 'none'
+  ): WorkerReleaseReceipt {
+    const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
+    if (!unknownWriteApplied(unknown, dispatchId)) {
+      return receiptForUnchangedRelease(dispatchId, unknown, processAction)
+    }
+    return {
+      dispatchId,
+      state: 'release_unknown',
+      processAction,
+      archive: archiveSummary(unknown),
+      lastError: unknown.release_error ?? reason,
+      recovery: abandoned ? undefined : releaseUnknownRecovery(dispatchId)
+    }
+  }
+  // A stop after abandon authorizes one attempt, never a later close on reconnect.
+  if (abandoned && args.mode === 'recovery') {
+    return markUnknown('The stop was interrupted. Check worker-show before retrying worker-stop.')
+  }
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
   // Use inspectWorkerTerminal's proven live handle, including incarnation-fenced remints.
   const terminalHandle = observation.terminalHandle ?? resource.terminal_handle
-  if (observation.status === 'identity_changed') {
+  if (
+    observation.status === 'identity_changed' ||
+    (abandoned &&
+      (observation.status === 'unverifiable' || observation.terminal?.agentIdentity === 'hermes'))
+  ) {
     return retainUnproven(db, dispatchId, resource.id)
   }
   const chatForgotten = await structuredWorkerSessionForgotten(resource.process_incarnation)
-  if (observation.status === 'missing' || observation.status === 'unattached' || chatForgotten) {
+  if (
+    observation.status === 'missing' ||
+    observation.status === 'unattached' ||
+    (abandoned && observation.status === 'exited') ||
+    chatForgotten
+  ) {
     // After remint fails, proven incarnation death settles before recovery deferral; never leave dead workers release_pending.
     const exited = await settleProvenExitedWorkerTerminal({
       runtime,
@@ -150,22 +181,9 @@ async function completeWorkerTerminalReleaseOnce(
       }
     }
     // An unresolved handle may be re-homed; require exact observation before claiming release.
-    const unknown = archives.markWorkerTerminalReleaseUnknown(
-      resource.id,
-      'The recorded terminal no longer resolves; whether its process is gone cannot be proven.',
-      dispatchId
+    return markUnknown(
+      'The recorded terminal no longer resolves; whether its process is gone cannot be proven.'
     )
-    if (!unknownWriteApplied(unknown, dispatchId)) {
-      return receiptForUnchangedRelease(dispatchId, unknown)
-    }
-    return {
-      dispatchId,
-      state: 'release_unknown',
-      processAction: 'none',
-      archive: archiveSummary(unknown),
-      lastError: unknown.release_error ?? undefined,
-      recovery: releaseUnknownRecovery(dispatchId)
-    }
   }
 
   // The observation awaited: a retain and reuse may have handed the row on. Nothing below, from the resume
@@ -229,20 +247,7 @@ async function completeWorkerTerminalReleaseOnce(
     }
     const close = await runtime.closeTerminal(terminalHandle)
     if (!close.ptyKilled) {
-      const reason = describeUnconfirmedAgentStop(close)
-      const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
-      if (!unknownWriteApplied(unknown, dispatchId)) {
-        return receiptForUnchangedRelease(dispatchId, unknown, 'closed_agent_terminal')
-      }
-      return {
-        dispatchId,
-        state: 'release_unknown',
-        processAction: 'closed_agent_terminal',
-        // The row as it is now: a Keep open since the capture may have dropped that output record.
-        archive: archiveSummary(unknown),
-        lastError: unknown.release_error ?? reason,
-        recovery: releaseUnknownRecovery(dispatchId)
-      }
+      return markUnknown(describeUnconfirmedAgentStop(close), 'closed_agent_terminal')
     }
   } catch (error) {
     const closeError = classifyWorkerTerminalCloseError(error)
@@ -255,7 +260,7 @@ async function completeWorkerTerminalReleaseOnce(
         // request that joined since (Allow Auto-Close, then release) still holds one, and retries.
         return receiptForUnchangedRelease(dispatchId, current)
       }
-      if (closeError.transient) {
+      if (closeError.transient && !abandoned) {
         // Durable intent exists; the owning endpoint is temporarily unreachable. Recovery retries.
         return {
           dispatchId,
@@ -267,18 +272,7 @@ async function completeWorkerTerminalReleaseOnce(
             'The owning endpoint is temporarily unavailable; recovery will retry this release after reconnect without another coordinator decision.'
         }
       }
-      const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
-      if (!unknownWriteApplied(unknown, dispatchId)) {
-        return receiptForUnchangedRelease(dispatchId, unknown)
-      }
-      return {
-        dispatchId,
-        state: 'release_unknown',
-        processAction: 'none',
-        archive: archiveSummary(unknown),
-        lastError: unknown.release_error ?? reason,
-        recovery: releaseUnknownRecovery(dispatchId)
-      }
+      return markUnknown(reason)
     }
   }
   const closed =

@@ -201,9 +201,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
       // A later worker may have taken over this terminal: never name it for closing then.
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       const agentMayRun =
         abandoned.disposition === 'abandoned' ||
         (abandoned.disposition === 'already_abandoned' &&
+          resource?.release_state !== 'released' &&
           worker.agent_terminal_handle !== null &&
           db.dispatchLookup.getLatestDispatchForTerminal(worker.agent_terminal_handle)?.id ===
             params.dispatch)
@@ -217,14 +219,12 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         agentTerminalHandle: agentMayRun ? (worker.agent_terminal_handle ?? undefined) : undefined,
         warning: agentMayRun
           ? workerAbandonWarning({
-              dispatchId: params.dispatch,
-              agentHandle: worker.agent_terminal_handle,
-              environment:
-                orchestrationCaller?.kind === 'peer'
-                  ? '<its server>'
-                  : db.federatedDispatches.getFederatedDispatch(params.dispatch)?.environment_id
+              db,
+              worker,
+              resource,
+              peer: orchestrationCaller?.kind === 'peer'
             })
-          : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
+          : `The worker was already ${worker.state}. No process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }
     }

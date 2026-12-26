@@ -250,7 +250,7 @@ export class WorkerTerminalReleaseStore extends OrchestrationStore {
 
   requestWorkerTerminalRelease(
     dispatchId: string,
-    options?: { structuredSessionClosed?: boolean }
+    options?: { structuredSessionClosed?: boolean; stopAbandoned?: boolean }
   ):
     | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
     | { disposition: 'released'; resource: null }

@@ -112,6 +112,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'processAction closed_agent_terminal means Orca issued the close (do not also run terminal close); stop_unknown exits 1 and may still report it when the agent exit was not proven.',
       'Also stops every helper it started and theirs, listed in helpers; a helper the user kept open is listed and keeps running.',
       'Also closes the startup tabs its start opened, the setup terminal once setup has finished (a failed setup stays open), and terminals its agent created without --keep-open; a setup still running keeps running.',
+      'After worker-abandon, worker-stop can close the original agent terminal if Orca verifies that the Dispatch still owns it and the user has not chosen Keep open. The worker stays abandoned.',
+      'Stopping after abandon does not apply to chats, Hermes or legacy paired-server attachments.',
       'Never deletes the worktree or touches unrelated processes.'
     ]
   },
@@ -156,7 +158,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
     notes: [
       'Retains all possibly-live resources and performs no process or filesystem action: a live agent keeps running and can keep changing files.',
-      'To cancel a live worker, run worker-stop instead; it cannot stop a worker already abandoned. The warning names how to check that agent and stop it by hand.'
+      'To cancel a live worker, use worker-stop. If you already abandoned it, the warning explains how to check and stop the agent.'
     ]
   },
   {

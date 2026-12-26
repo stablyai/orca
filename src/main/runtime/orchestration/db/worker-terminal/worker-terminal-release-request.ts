@@ -13,7 +13,7 @@ import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-atte
 export function requestWorkerTerminalRelease(
   db: OrchestrationDb,
   dispatchId: string,
-  options?: { structuredSessionClosed?: boolean }
+  options?: { structuredSessionClosed?: boolean; stopAbandoned?: boolean }
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
   | { disposition: 'released'; resource: null }
@@ -77,7 +77,8 @@ export function requestWorkerTerminalRelease(
       db.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
-    if (worker.state === 'stopped' || worker.state === 'abandoned') {
+    const stopAbandoned = options?.stopAbandoned && worker.stage === 'abandoned'
+    if (worker.state === 'stopped' || (worker.state === 'abandoned' && !stopAbandoned)) {
       const attempt = readWorkerTerminalReleaseAttempt(db, resource.id)
       db.db.exec('COMMIT')
       return { disposition: 'retained', resource, reason: 'identity_unproven', attempt }

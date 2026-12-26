@@ -47,6 +47,33 @@ describe('worker release stays within its own custody', () => {
     fixture.loseWorkerTerminal(listing)
   const goneAfterSettle = () => fixture.goneAfterSettle()
 
+  it('blocks reassignment while closing the terminal of an abandoned worker', async () => {
+    setup()
+    const { dispatchId } = await fixture.startWorker()
+    await call('orchestration.workerAbandon', { dispatch: dispatchId })
+    const task = db.tasks.createTask({ spec: 'reuse the terminal', runId: activeRunId })
+    let successor: unknown
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(async (handle) => {
+      successor = await call('orchestration.workerStart', {
+        task: task.id,
+        from: 'term_coord',
+        terminal: handle
+      })
+      return { handle, tabId: 'tab-worker', ptyKilled: true }
+    })
+
+    await expect(call('orchestration.workerStop', { dispatch: dispatchId })).resolves.toMatchObject(
+      {
+        state: 'abandoned',
+        processAction: 'closed_agent_terminal'
+      }
+    )
+    expect(successor).toMatchObject({ state: 'failed' })
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+      'released'
+    )
+  })
+
   it('shares one proof between two joined releases of a finished worker; only one reports released', async () => {
     setup()
     const listing = deferred<{ processes: never[]; inProcessOwner: boolean }>()
