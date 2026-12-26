@@ -52,6 +52,13 @@ private const val MAX_NAME_DP = 100f
 private const val TEXT_SLACK_DP = 3
 // A small widget is at least this wide on common launcher grids; the size itself only promises 110dp.
 private const val SMALL_WIDTH_DP = 150
+// Between a limit's name and its percent.
+private const val VALUE_GAP_DP = 4
+// Their text sizes in orca_usage_widget_meter.xml.
+private const val LABEL_SP = 11f
+private const val VALUE_SP = 13f
+// What the header needs beside its texts: the offline dot, the gaps, and a few letters of the desktop's name.
+private const val HEADER_ROOM_DP = 60
 
 /** Draws one widget from the stored payload; colors come from resources so light and dark follow the system. */
 internal object UsageWidgetRenderer {
@@ -84,12 +91,19 @@ internal object UsageWidgetRenderer {
   }
 
   private fun build(context: Context, widgetId: Int, payload: UsagePayload?, settings: WidgetSettings, size: WidgetSize, now: Long): RemoteViews {
-    val model = payload?.let { buildWidgetModel(it, settings, size, now) }
+    var model = payload?.let { buildWidgetModel(it, settings, size, now) }
+    val contentDp = contentDp(context, widgetId, size, settings)
+    var columns = model?.let { columnsFor(context, it, contentDp) }
+    if (payload != null && columns != null && columns.fit < 1) {
+      // A wider widget writes "58% left" on each limit unless that would squeeze a limit's name out.
+      model = buildWidgetModel(payload, settings, size, now, bare = true)
+      columns = model?.let { columnsFor(context, it, contentDp) }
+    }
     val views =
       when {
         payload == null || model == null -> emptyViews(context, payload?.labels?.emptyTitle, payload?.labels?.empty)
         model.rows.isEmpty() -> emptyViews(context, payload.labels.noAgentsTitle, payload.labels.noAgents)
-        else -> usageViews(context, payload, model, size, settings)
+        else -> usageViews(context, payload, model, size, contentDp, columns)
       }
     views.setOnClickPendingIntent(android.R.id.background, openUsage(context, widgetId, model?.hostId))
     return views
@@ -101,15 +115,23 @@ internal object UsageWidgetRenderer {
       setTextViewText(R.id.orca_usage_widget_empty_body, body ?: context.getString(R.string.orca_usage_widget_open_app))
     }
 
-  private fun usageViews(context: Context, payload: UsagePayload, model: WidgetModel, size: WidgetSize, settings: WidgetSettings): RemoteViews {
+  private fun usageViews(context: Context, payload: UsagePayload, model: WidgetModel, size: WidgetSize, contentDp: Int, columns: Columns?): RemoteViews {
     val small = size.width == WidgetWidth.SMALL
     val views = RemoteViews(context.packageName, if (small) R.layout.orca_usage_widget_small else R.layout.orca_usage_widget_medium)
     views.setTextViewText(R.id.orca_usage_widget_host, model.hostName)
-    views.setTextViewText(R.id.orca_usage_widget_offline, payload.labels.offline)
+    // A wider header ends with the update time, so the note leads it there.
+    val end = if (small) model.note else listOfNotNull(model.note, model.updated).joinToString(" · ")
+    // Where the note leaves the desktop's name no room beside "Offline", the dot stands for the word.
+    val textPx = listOfNotNull(payload.labels.offline, end).map { textWidth(context, it, 11f, medium = false) }.sum()
+    val dotOnly = model.note != null && textPx > (contentDp - HEADER_ROOM_DP) * context.resources.displayMetrics.density
+    views.setTextViewText(R.id.orca_usage_widget_offline, if (dotOnly) "" else payload.labels.offline)
+    views.setContentDescription(R.id.orca_usage_widget_offline, payload.labels.offline)
     views.setViewVisibility(R.id.orca_usage_widget_offline, if (model.online) View.GONE else View.VISIBLE)
-    views.setTextViewText(R.id.orca_usage_widget_updated, model.updated)
     if (small) {
-      views.text(R.id.orca_usage_widget_window, model.window)
+      views.text(R.id.orca_usage_widget_note, end)
+      views.setTextViewText(R.id.orca_usage_widget_updated, model.updated)
+    } else {
+      views.setTextViewText(R.id.orca_usage_widget_updated, end)
     }
     // Stale rows go in the container that is translucent in XML: RemoteViews can't set a view's alpha.
     val rows = if (model.stale) R.id.orca_usage_widget_rows_dim else R.id.orca_usage_widget_rows
@@ -118,7 +140,6 @@ internal object UsageWidgetRenderer {
     // A launcher re-applies an update onto the views it already shows, where addView would append.
     views.removeAllViews(R.id.orca_usage_widget_rows)
     views.removeAllViews(R.id.orca_usage_widget_rows_dim)
-    val columns = if (model.style == RowStyle.DOUBLE || model.style == RowStyle.DOUBLE_SIDE) columnsFor(context, model, size, settings) else null
     for (row in model.rows) {
       views.addView(rows, rowViews(context, model.style, row, columns))
     }
@@ -130,22 +151,41 @@ internal object UsageWidgetRenderer {
     return views
   }
 
-  /** How two side-by-side limits share a row: one name column for every row, and reset times that surely fit. */
-  private class Columns(val namePx: Int?, val brief: Boolean)
+  /** The width between a widget's paddings, in dp, that text can count on. */
+  private fun contentDp(context: Context, widgetId: Int, size: WidgetSize, settings: WidgetSettings): Int {
+    if (size.width != WidgetWidth.SMALL) {
+      return minWidthDp(size.width, settings.layout) - MEDIUM_PADDING_DP
+    }
+    // Two columns are tight here, so they fit the placed width; a resize redraws.
+    val placed = AppWidgetManager.getInstance(context)?.getAppWidgetOptions(widgetId)?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+    val known = placed in minWidthDp(size.width, settings.layout) until MID_MIN_WIDTH_DP
+    return (if (known) placed else SMALL_WIDTH_DP) - SMALL_PADDING_DP
+  }
 
-  private fun columnsFor(context: Context, model: WidgetModel, size: WidgetSize, settings: WidgetSettings): Columns {
+  /**
+   * How two side-by-side limits share a row: one name column for every row, reset times that surely fit, and how far
+   * a limit's name and percent must shrink to both show.
+   */
+  private class Columns(val namePx: Int?, val brief: Boolean, val fit: Float)
+
+  private fun columnsFor(context: Context, model: WidgetModel, contentDp: Int): Columns? {
+    if (model.rows.isEmpty() || (model.style != RowStyle.DOUBLE && model.style != RowStyle.DOUBLE_SIDE)) {
+      return null
+    }
     val density = context.resources.displayMetrics.density
     val side = model.style == RowStyle.DOUBLE_SIDE
     // Only as wide as the longest name shown, so the limits keep room for their reset line.
     val nameDp = if (side) minOf(MAX_NAME_DP, ceil(model.rows.maxOf { textWidth(context, it.title, 14f, medium = true) } / density)) else 0f
-    val widthDp = if (size.width == WidgetWidth.SMALL) SMALL_WIDTH_DP else minWidthDp(size.width, settings.layout)
-    val contentDp = widthDp - (if (size.width == WidgetWidth.SMALL) SMALL_PADDING_DP else MEDIUM_PADDING_DP) - if (side) nameDp + NAME_CHROME_DP else 0f
-    val columnPx = (contentDp - COLUMN_GAP_DP) / 2 * density
+    val columnPx = (contentDp - (if (side) nameDp + NAME_CHROME_DP else 0f) - COLUMN_GAP_DP) / 2 * density
     // Every row words its reset the same way: the full phrase where each fits its column, else the time alone.
     val resets = model.rows.flatMap { listOfNotNull(it.meter.resets, it.second?.resets) }
+    // A pool's long name is cut in any case; an agent's only limit has the whole row.
+    val pairs = model.rows.flatMap { row -> row.second?.let { listOf(row.meter, it) }.orEmpty() }.filter { it.label.length <= SHORT_LABEL_LENGTH }
+    val widest = pairs.maxOfOrNull { textWidth(context, it.label, LABEL_SP, medium = false) + textWidth(context, it.value, VALUE_SP, medium = true) }
     return Columns(
       namePx = if (side) ceil(nameDp * density).toInt() else null,
-      brief = resets.any { textWidth(context, it, 11f, medium = false) > columnPx }
+      brief = resets.any { textWidth(context, it, 11f, medium = false) > columnPx },
+      fit = widest?.let { minOf(1f, (columnPx - VALUE_GAP_DP * density) / it) } ?: 1f
     )
   }
 
@@ -153,9 +193,11 @@ internal object UsageWidgetRenderer {
   // out a little wider than a bare Paint measures it, hence the slack.
   private fun textWidth(context: Context, text: String, sp: Float, medium: Boolean): Float =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
+      textSize = spPx(context, sp)
       typeface = Typeface.create(if (medium) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
     }.measureText(text) + TEXT_SLACK_DP * context.resources.displayMetrics.density
+
+  private fun spPx(context: Context, sp: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
 
   private fun RemoteViews.text(viewId: Int, text: String?) {
     setTextViewText(viewId, text.orEmpty())
@@ -196,6 +238,10 @@ internal object UsageWidgetRenderer {
             RemoteViews(context.packageName, R.layout.orca_usage_widget_meter).apply {
               setTextViewText(R.id.orca_usage_widget_label, meter.label)
               bar(meter)
+              if (columns.fit < 1) {
+                setTextViewTextSize(R.id.orca_usage_widget_label, TypedValue.COMPLEX_UNIT_PX, spPx(context, LABEL_SP) * columns.fit)
+                setTextViewTextSize(R.id.orca_usage_widget_value, TypedValue.COMPLEX_UNIT_PX, spPx(context, VALUE_SP) * columns.fit)
+              }
               text(R.id.orca_usage_widget_caption, if (columns.brief) meter.resetsBrief else meter.resets)
             }
           )

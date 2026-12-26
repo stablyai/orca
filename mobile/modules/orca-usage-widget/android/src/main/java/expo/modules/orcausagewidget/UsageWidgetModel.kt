@@ -121,7 +121,7 @@ private const val STANDARD_WIDE_MIN_WIDTH_DP = 340
 // From here a single bar's caption has room for the agent's other limit at its end.
 private const val BAR_WIDE_MIN_WIDTH_DP = 300
 // A limit's name this short fits beside the percent, or in a small widget's header: "5h", "7 Tage".
-private const val SHORT_LABEL_LENGTH = 6
+internal const val SHORT_LABEL_LENGTH = 6
 
 /** A width class and how many agents it has room for. */
 internal data class WidgetSize(val width: WidgetWidth, val maxProviders: Int)
@@ -213,6 +213,8 @@ internal class UsageLabels(json: JSONObject?) {
   val updatedAgo = text("updatedAgo", "Updated $SLOT ago")
   val resetsIn = text("resetsIn", "Resets in $SLOT")
   val percentLeft = text("percentLeft", "$SLOT% left")
+  /** "% left", what bare numbers count: the phrase without its number reads so in every language. */
+  val percentUnit = percentLeft.fill("").trim()
   val minute = text("minute", "${SLOT}m")
   val hour = text("hour", "${SLOT}h")
   val day = text("day", "${SLOT}d")
@@ -274,8 +276,8 @@ internal data class WidgetModel(
   val stale: Boolean,
   val updated: String,
   val style: RowStyle,
-  /** The one limit every row of a small widget shows, named once in the header. */
-  val window: String?,
+  /** Named once in the header for every row: a small widget's one limit, and "% left" over bare numbers. */
+  val note: String?,
   /** Empty when agents are chosen and none is picked. */
   val rows: List<RowModel>
 )
@@ -420,7 +422,7 @@ internal fun formatUpdated(updatedAt: Long, now: Long, labels: UsageLabels): Str
   return labels.updatedAgo.fill(ago)
 }
 
-internal fun meterFor(window: UsageWindow, payload: UsagePayload, resets: Boolean, now: Long): MeterModel {
+internal fun meterFor(window: UsageWindow, payload: UsagePayload, resets: Boolean, bare: Boolean, now: Long): MeterModel {
   val used = usedNow(window, now).roundToInt().coerceIn(0, 100)
   val shown = if (payload.showRemaining) 100 - used else used
   val labels = payload.labels
@@ -428,7 +430,7 @@ internal fun meterFor(window: UsageWindow, payload: UsagePayload, resets: Boolea
   val duration = window.resetsAt?.takeIf { resets && it > now }?.let { formatDuration(max(it - now, MINUTE_MS), labels) }
   return MeterModel(
     label = window.label,
-    value = if (payload.showRemaining) labels.percentLeft.fill(shown.toString()) else "$shown%",
+    value = if (payload.showRemaining && !bare) labels.percentLeft.fill(shown.toString()) else "$shown%",
     level = shown * 100,
     tone = usageTone(used),
     resets = duration?.let { labels.resetsIn.fill(it) },
@@ -457,8 +459,17 @@ private fun pickProviders(host: UsageHost, settings: WidgetSettings, max: Int, n
 
 private fun caption(vararg parts: String?): String? = parts.filter { !it.isNullOrEmpty() }.joinToString(" · ").ifEmpty { null }
 
-/** What one widget shows now; null shows the empty state. */
-internal fun buildWidgetModel(payload: UsagePayload, settings: WidgetSettings, size: WidgetSize, now: Long): WidgetModel? {
+/**
+ * What one widget shows now; null shows the empty state. [bare] writes "58%" for "58% left" and names "% left" once in
+ * the header: always on a small widget, where the phrase would push a limit's name out of its column.
+ */
+internal fun buildWidgetModel(
+  payload: UsagePayload,
+  settings: WidgetSettings,
+  size: WidgetSize,
+  now: Long,
+  bare: Boolean = size.width == WidgetWidth.SMALL
+): WidgetModel? {
   val host = pickHost(payload.hosts, settings.desktop) ?: return null
   val providers = pickProviders(host, settings, size.maxProviders, now)
   val style = rowStyle(size.width, settings)
@@ -474,7 +485,7 @@ internal fun buildWidgetModel(payload: UsagePayload, settings: WidgetSettings, s
     }
   val metered =
     providers.map { provider ->
-      provider to pickWindows(provider.windows, settings.window, count, now).map { meterFor(it, payload, resets, now) }
+      provider to pickWindows(provider.windows, settings.window, count, now).map { meterFor(it, payload, resets, bare, now) }
     }
   // One limit for every row is named once in a small widget's header; mixed limits are named on each row.
   val shared =
@@ -520,7 +531,7 @@ internal fun buildWidgetModel(payload: UsagePayload, settings: WidgetSettings, s
     stale = now - newest > STALE_AFTER_MS,
     updated = formatUpdated(newest, now, payload.labels),
     style = style,
-    window = shared,
+    note = caption(shared, payload.labels.percentUnit.takeIf { bare && payload.showRemaining }),
     rows = rows
   )
 }

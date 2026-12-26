@@ -178,14 +178,14 @@ class UsageWidgetModelTest {
   fun `a small widget names one shared limit in its header, and mixed limits on each row`() {
     val weekly = model(WidgetSettings(window = WindowChoice.WEEKLY), WidgetWidth.SMALL, 2)
     assertEquals(RowStyle.SINGLE, weekly.style)
-    assertEquals("7d", weekly.window)
+    assertEquals("7d", weekly.note)
     assertEquals(listOf(RowModel("claude", "Claude", MeterModel("7d", "33%", 3300, UsageTone.GREEN)), RowModel("codex", "Codex", MeterModel("7d", "92%", 9200, UsageTone.RED))), weekly.rows)
     // Asked for, the reset time takes the line under the bar.
     assertEquals("Resets in 6d", model(WidgetSettings(window = WindowChoice.WEEKLY, reset = ResetChoice.SHOW), WidgetWidth.SMALL, 2).rows[0].caption)
 
     // Claude's highest is Fable, Codex's is 7d: each row names its own, beside the percent.
     val highest = model(WidgetSettings(window = WindowChoice.HIGHEST), WidgetWidth.SMALL, 2)
-    assertNull(highest.window)
+    assertNull(highest.note)
     assertEquals(listOf("Fable", "7d"), highest.rows.map { it.label })
     assertEquals(listOf(null, null), highest.rows.map { it.caption })
     // A pool's long name would squeeze the agent's, so it moves under the bar.
@@ -193,13 +193,43 @@ class UsageWidgetModelTest {
     assertEquals(listOf(null, "7d"), pools.rows.map { it.label })
     assertEquals(listOf("Gemini Pro · 7d", null), pools.rows.map { it.caption })
     // 5h pinned: Grok has none and shows 7d, so the header can't speak for every row.
-    assertNull(model(WidgetSettings(window = WindowChoice.SESSION, chooseAgents = true, agents = listOf("claude", "grok")), WidgetWidth.SMALL, 2).window)
+    assertNull(model(WidgetSettings(window = WindowChoice.SESSION, chooseAgents = true, agents = listOf("claude", "grok")), WidgetWidth.SMALL, 2).note)
 
     // A wide widget's header holds the update time, so every row names its limit.
     val wide = model(WidgetSettings(window = WindowChoice.WEEKLY))
-    assertNull(wide.window)
+    assertNull(wide.note)
     assertEquals(listOf("7d", "7d", "7d", "Gemini Pro · 7d"), wide.rows.map { it.label })
     assertEquals("Resets in 6d", wide.rows[0].caption)
+  }
+
+  @Test
+  fun `a small widget showing what is left keeps each limit's name beside a bare number, and says so once in the header`() {
+    // 5h is past its reset and 7d unused: the widest numbers there are.
+    val windows = limit("session", "5h", 97, -minute) + "," + limit("weekly", "7d", 0, day)
+    val left = payload("remaining", windows)
+    val small = model(width = WidgetWidth.SMALL, rows = 2, payload = left)
+    assertEquals("% left", small.note)
+    assertEquals(
+      listOf(MeterModel("5h", "100%", 10_000, UsageTone.GREEN), MeterModel("7d", "100%", 10_000, UsageTone.GREEN)),
+      small.rows.single().let { listOf(it.meter, it.second) }
+    )
+    // One limit for every row, and the single bar.
+    val weekly = model(WidgetSettings(window = WindowChoice.WEEKLY), WidgetWidth.SMALL, 2, left)
+    assertEquals("7d · % left" to "100%", weekly.note to weekly.rows.single().meter.value)
+    val bar = model(WidgetSettings(layout = LayoutChoice.SINGLE_BAR), WidgetWidth.SMALL, 1, left)
+    assertEquals("% left" to "100%", bar.note to bar.rows.single().meter.value)
+
+    // A wider widget writes the phrase on each limit, unless the renderer finds it too long for its columns.
+    val wide = model(payload = left)
+    assertEquals(null to "100% left", wide.note to wide.rows.single().meter.value)
+    val crowded = buildWidgetModel(left, WidgetSettings(), WidgetSize(WidgetWidth.WIDE, 4), now, bare = true)!!
+    assertEquals("% left" to "100%", crowded.note to crowded.rows.single().meter.value)
+
+    // Used percentages are bare already and need no word for it.
+    val used = model(width = WidgetWidth.SMALL, rows = 2, payload = payload("used", windows))
+    assertEquals(null to "0%", used.note to used.rows.single().meter.value)
+    // Each language words it its own way, with the number first or last.
+    assertEquals("Осталось %", UsageLabels(org.json.JSONObject("""{"percentLeft":"Осталось %s%"}""")).percentUnit)
   }
 
   @Test
