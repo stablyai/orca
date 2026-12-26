@@ -1,7 +1,4 @@
-import {
-  isCloudChatAgent,
-  type CloudChatAgent
-} from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { isCloudChatAgent, type CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 
 export type CloudChatBridgeProgram = {
   agent: CloudChatAgent

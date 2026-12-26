@@ -24,7 +24,7 @@ import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
 } from '../../../managed-server/migration/transfers/orcad-migration-blob-coordinator'
-import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import type { OrcadMigrationSnapshotSource } from '../../../managed-server/migration/transfers/orcad-migration-snapshot-coordinator'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import type {

@@ -6,7 +6,7 @@ import type {
   StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { agentWithLocalSettings } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'

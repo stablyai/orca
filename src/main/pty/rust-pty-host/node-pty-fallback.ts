@@ -1,6 +1,6 @@
 import { chmod, stat } from 'node:fs/promises'
 import type * as pty from 'node-pty'
-import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spawn-helper'
+import { usesNodePtySpawnHelper } from '../node-pty-spawn-helper'
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'

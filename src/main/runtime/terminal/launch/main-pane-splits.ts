@@ -22,7 +22,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
@@ -66,7 +66,7 @@ export type MainPaneSplitsHost = {
 export class MainPaneSplits {
   constructor(
     private readonly host: MainPaneSplitsHost,
-    private readonly parts: TerminalStartParts
+    private readonly starts: TerminalStarts
   ) {}
 
   /** Whether main's layout holds the tab, so main writes and starts its splits. */
@@ -109,7 +109,7 @@ export class MainPaneSplits {
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, {
-      ...this.parts.inputs.firstPaneSize({
+      ...this.starts.inputs.firstPaneSize({
         workspaceId: source.worktreeId,
         tabId: source.tabId,
         leafId,
@@ -127,7 +127,7 @@ export class MainPaneSplits {
       leafId,
       persistHostSessionBinding: true,
       placement: runtimeSplitPlacement(source.leafId, opts.direction),
-      ...this.parts.paneStarts.spawnArgs(
+      ...this.starts.paneStarts.spawnArgs(
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
       ),
       afterAdmission: async () => {
@@ -139,12 +139,12 @@ export class MainPaneSplits {
         )
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
-        await this.parts.launches.checkFreshStart(workspace, cwd || workspace.path, source.tabId, {
+        await this.starts.launches.checkFreshStart(workspace, cwd || workspace.path, source.tabId, {
           command: opts.command
         })
         return {
           cwd: cwd || workspace.path,
-          env: this.parts.inputs.splitEnv(workspace, opts.env),
+          env: this.starts.inputs.splitEnv(workspace, opts.env),
           worktreeId: source.worktreeId,
           connectionId: workspace.connectionId,
           resolvedWorkspace: workspace
@@ -155,8 +155,8 @@ export class MainPaneSplits {
     if (!workspace) {
       throw new Error('terminal_exited')
     }
-    this.parts.spawned.bind(result, preAllocatedHandle, source.worktreeId, workspace.connectionId)
-    const createdPty = this.parts.spawned.record(result.id)
+    this.starts.spawned.bind(result, preAllocatedHandle, source.worktreeId, workspace.connectionId)
+    const createdPty = this.starts.spawned.record(result.id)
     if (!createdPty) {
       throw new Error('terminal_exited')
     }
@@ -164,8 +164,8 @@ export class MainPaneSplits {
       recordFreshLaunch(createdPty)
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
-    recordPtySurface(this.parts.identity, createdPty)
-    this.parts.sessionTabs.publish(source.worktreeId, createdPty, {
+    recordPtySurface(this.starts.identity, createdPty)
+    this.starts.sessionTabs.publish(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,
@@ -173,7 +173,7 @@ export class MainPaneSplits {
       split: { splitFromLeafId: source.leafId, direction: opts.direction }
     })
     return {
-      handle: this.parts.spawned.issueHandle(createdPty),
+      handle: this.starts.spawned.issueHandle(createdPty),
       tabId: source.tabId,
       paneRuntimeId: -1,
       leafId
@@ -202,7 +202,7 @@ export class MainPaneSplits {
           return null
         })
       if (reply?.ok) {
-        this.parts.paneStarts.startStatuses.set(
+        this.starts.paneStarts.startStatuses.set(
           makePaneKey(source.tabId, opts.newLeafId),
           paneStartFailure(error)
         )

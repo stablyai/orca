@@ -17,7 +17,7 @@ import {
   cloudChatProvider,
   isCloudChatAgent,
   launchSettingsAgent
-} from '../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+} from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { NativeChatCloudWorkersItem } from './NativeChatCloudWorkersItem'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
@@ -69,8 +69,8 @@ export function NativeChatRunLocationPicker({
             { agent: structuredAgentLabel(localAgent) }
           )
         : t(
-            'components.native-chat.runLocation.cloudTextOnlyDescription',
-            "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can edit that copy, but its changes don't come back.",
+            'components.native-chat.runLocation.cloudChangesStayDescription',
+            "Runs in {{agent}}'s cloud on a copy of your GitHub repo. File changes it makes stay there.",
             { agent: structuredAgentLabel(localAgent) }
           )
     }

@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { launchSettingsAgent } from '../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export function NativeChatSessionOptionPickerTrigger({

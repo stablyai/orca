@@ -4,7 +4,7 @@ import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -218,6 +218,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
+  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
+  refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over

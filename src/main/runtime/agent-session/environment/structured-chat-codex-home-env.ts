@@ -1,4 +1,4 @@
-import { launchSettingsAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable

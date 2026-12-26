@@ -1,6 +1,7 @@
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
 export async function withProjectRef<T>(
@@ -26,5 +27,5 @@ export async function withProjectRef<T>(
   if (!projectRef) {
     return fallback
   }
-  return fn(projectRef, projectRef.path)
+  return fn(projectRef, glabRepoFlag(projectRef))
 }

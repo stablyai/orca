@@ -15,7 +15,7 @@ export const STRUCTURED_AGENT_SESSION_CLOUD_WORKERS_METHODS = [
         throw new Error('Only a person can change this, from the chat in the Orca desktop app.')
       }
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      await host.personChoices.setCloudWorkers(params.sessionId, params.value)
+      await host.mutations.setCloudWorkers(params.sessionId, params.value)
       return { ok: true as const }
     }
   })

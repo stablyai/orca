@@ -6,7 +6,7 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { launchSettingsAgent } from '../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   harnessSwitchModelLabel,

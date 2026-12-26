@@ -1,5 +1,5 @@
-import { isCloudChatAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
-import type { AgentSessionProviderHandoff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import type { AgentSessionProviderHandoff } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { buildStructuredAgentSessionProviderHandoffText } from './structured-agent-session-provider-handoff'
 

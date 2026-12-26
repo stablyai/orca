@@ -1,10 +1,9 @@
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
-import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import type { AcpStructuredLaunch } from '../../acp/launch/acp-structured-launch-resolution'
 import { ensureNodePtySpawnHelperExecutableAsync } from '../../pty/rust-pty-host/node-pty-fallback'
-import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -38,13 +37,16 @@ const READY_HOST: Record<CloudChatAgent, (() => Promise<void>) | null> = {
 }
 
 /** Starts Orca's bridge in place of the vendor's CLI, which has no chat server for its cloud. */
-export function withCloudChatBridge(
-  part: StructuredAgentLaunchPartResolver<AcpStructuredLaunch>,
+export function withCloudChatBridge<
+  Request extends unknown[],
+  Part extends { launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'args'> }
+>(
+  part: (...request: Request) => Promise<Part>,
   agent: CloudChatAgent,
   stateDirectory: string
-): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
-  return async (basis, identity) => {
-    const resolved = await part(basis, identity)
+): (...request: Request) => Promise<Part> {
+  return async (...request) => {
+    const resolved = await part(...request)
     const { command, prefixArgs } = resolved.launch
     await READY_HOST[agent]?.()
     return {

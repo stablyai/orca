@@ -103,12 +103,6 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.orchestrationDatabase.current
   }
 
-  readonly openedOrchestrationDb = () => this.openedDb
-
-  getOrchestrationDbIfAvailable(): OrchestrationDb | null {
-    return this.openedDb
-  }
-
   getOrchestrationDb(): OrchestrationDb {
     return this.orchestrationDatabase.open()
   }
@@ -291,7 +285,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   private stopDatabaseDelivery(): void {
     this.deps.mail().restoredMailRedrive.stop()
     this.deps.mail().mailPointerRepointScheduler.clear()
-    disposeStrandedWorkerMailMonitor(this.deps.host.service)
+    disposeStrandedWorkerMailMonitor(this.deps.host.key)
   }
 
   private releaseDatabaseTimers(): void {

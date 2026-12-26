@@ -243,8 +243,17 @@ export function flattenTerminalQuickCommand(
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
+  const lines = command.command.split(LINE_BREAK_RE)
+  const joined = joinShellLines(lines, hostPlatform)
+  // A template of only `#` lines runs nothing, but Insert still has to type it.
+  const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
     ...command,
-    command: joinShellLines(command.command.split(LINE_BREAK_RE), hostPlatform)
+    command: isUnjoinedTemplate
+      ? lines
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join('; ')
+      : joined
   }
 }

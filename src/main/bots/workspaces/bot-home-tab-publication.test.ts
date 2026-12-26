@@ -86,18 +86,21 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
         isSessionTabRetired: (id: string) => id !== HOME || tabId === null
       }
     },
-    getSessionTabId: (id: string) => (id === HOME ? tabId : null),
-    setSessionTabVisibility: vi.fn(
-      async (
-        _sessionId: string,
-        visible: boolean,
-        requestedTabId?: string,
-        options?: { capture?: (id: string | null) => void }
-      ) => {
-        tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
-        options?.capture?.(tabId)
-      }
-    ),
+    tabs: {
+      getSessionTabId: (id: string) => (id === HOME ? tabId : null),
+      setSessionTabVisibility: vi.fn(
+        async (
+          _sessionId: string,
+          visible: boolean,
+          requestedTabId?: string,
+          options?: { capture?: (id: string | null) => void }
+        ) => {
+          tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
+          options?.capture?.(tabId)
+        }
+      )
+    },
+
     onSessionsChanged: () => () => {},
     subscribeStatus: () => () => {}
   }

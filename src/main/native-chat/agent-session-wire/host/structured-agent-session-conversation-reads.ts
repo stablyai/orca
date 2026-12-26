@@ -1,4 +1,3 @@
-import { createStructuredAgentSessionPersonChoices } from './structured-agent-session-person-choices'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -17,7 +16,6 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
 import * as providerSupport from '../providers/structured-agent-session-provider-support'
 import type {
-  SetUserConversationName,
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
@@ -59,8 +57,6 @@ type ReadContext = {
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
 export function createStructuredAgentSessionConversationReads(context: () => ReadContext) {
-  const setUserConversationName: SetUserConversationName = (...args) =>
-    context().deps.conversationNaming?.setUserName(...args) ?? Promise.resolve(null)
   const readModelCatalog = createStructuredAgentSessionCatalogReads(() => ({
     deps: context().deps,
     serialize: context().serialize,
@@ -166,10 +162,6 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       sessionLocation: (id: string): AgentSessionExecutionLocation | null =>
         context().deps.store.getConversation(id)?.location ?? null
     },
-    regenerateConversationName: (sessionId: string): boolean =>
-      context().deps.conversationNaming?.regenerate(sessionId) ?? false,
-    setUserConversationName,
-    personChoices: createStructuredAgentSessionPersonChoices(context),
     holdMailSources: (attempts: readonly JournalMailAttempt[], signal: AbortSignal) => {
       const { serialize, sessions, deps, conversation, seal } = context()
       return holdStructuredMailSources(
@@ -216,6 +208,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** The saved account a running child launched on, when its agent names one. */
     childAccountKey: (id: string): string | undefined =>
       context().sessions.get(id)?.child?.accountKey,
+    /** Includes unreadable chat records. */
     holdsSessions: () => context().deps.store.holdsRecords(),
     openConversationCount: () => context().sessions.size,
     /** Its agent is still starting: acquiring its process, or attached but not yet answering. */

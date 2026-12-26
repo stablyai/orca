@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CloudChatThread } from './cloud-chat-thread'
 import type { CloudChatThreadStore } from './cloud-chat-thread-store'
 import {
