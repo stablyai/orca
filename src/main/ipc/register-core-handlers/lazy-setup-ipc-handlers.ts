@@ -38,6 +38,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openInFileManager',
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
+  'shell:openInSlackApp',
   'shell:openUrl',
   'shell:openMailto',
   'shell:openFilePath',
@@ -102,7 +103,9 @@ export function registerLazySetupIpcHandlers(
   })
   registerLazyIpcHandleGroup(SHELL_IPC_CHANNELS, async (ipc) => {
     const { registerShellHandlers } = await import('../shell/shell')
+    const { registerSlackAppOpenHandler } = await import('../shell/slack-app-open-handler')
     registerShellHandlers(store, undefined, ipc)
+    registerSlackAppOpenHandler(ipc)
   })
   // Capture renderer lifetime before the lazy import so a reload during first load cannot leak a listener.
   ipcMain.handle('oauthLoopback:open', async (event, raw: unknown) => {

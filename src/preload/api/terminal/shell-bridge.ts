@@ -32,6 +32,9 @@ export const shellApi = {
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 
+  openInSlackApp: (webUrl: string): Promise<boolean> =>
+    ipcRenderer.invoke('shell:openInSlackApp', webUrl),
+
   openMailto: (url: string): Promise<void> => ipcRenderer.invoke('shell:openMailto', url),
 
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
