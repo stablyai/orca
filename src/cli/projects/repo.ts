@@ -97,7 +97,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const groupSelector = getOptionalStringFlagAllowingEmpty(flags, 'group')
     const group =
       groupSelector === undefined ? undefined : await resolveProjectGroup(client, groupSelector)
-    const displayName = getOptionalStringFlag(flags, 'display-name')
+    const displayName = getOptionalStringFlag(flags, 'display-name')?.trim() || undefined
     const result = await client
       .call<{ repo: Record<string, unknown> }>('repo.add', {
         path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
