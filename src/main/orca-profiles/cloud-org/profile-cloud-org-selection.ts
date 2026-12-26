@@ -44,7 +44,12 @@ export async function selectCloudOrg(input: {
     if (refreshed.status !== 'found') {
       throw error
     }
-    ticket.sequence = takeCloudSessionTicket(profileId, input.userDataPath).sequence
+    // A local commit guard is too late once Cloud has switched the new sign-in's org.
+    const retry = takeCloudSessionTicket(profileId, input.userDataPath)
+    if (retry.generation !== ticket.generation) {
+      throw new Error('stale_cloud_session_mutation')
+    }
+    ticket.sequence = retry.sequence
     selected = await selectOrcaCloudOrg(input.config, refreshed.session, input.orgId)
   }
   if (

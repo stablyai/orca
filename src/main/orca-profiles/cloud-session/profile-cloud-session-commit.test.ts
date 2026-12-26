@@ -55,6 +55,7 @@ vi.mock('../cloud-auth/profile-artifact-cloud-cleanup', async (importOriginal) =
   }
 })
 
+import { selectCloudOrg } from '../cloud-org/profile-cloud-org-selection'
 import { commitExchangedCloudSession } from './profile-cloud-session-commit'
 import {
   beginCloudConnectAttempt,
@@ -64,7 +65,7 @@ import {
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   initializeActiveTeamProfile,
   isTeamFeatureBlocked
@@ -573,6 +574,30 @@ describe('commitExchangedCloudSession', () => {
         expect(storedRefreshToken()).toBe('rotated')
       }
     )
+  })
+
+  it('does not replay an org change under a new sign-in to the same cloud profile', async () => {
+    const rejected = Promise.withResolvers<Response>()
+    let serverOrg = 'original'
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (new Headers(init.headers).get('authorization') === 'Bearer access-a-token') {
+        return rejected.promise
+      }
+      serverOrg = 'other'
+      const { cloud, capabilities } = exchangeFor('user-a', 'replacement')
+      return Response.json({ cloud: { ...cloud, activeOrgId: serverOrg }, capabilities })
+    })
+    const selection = selectCloudOrg({
+      config: { ...config, orgEndpoint: 'https://auth.example.test/org' },
+      active: ensureActiveOrcaProfile(userDataPath),
+      userDataPath,
+      orgId: 'other'
+    })
+    signInAs(exchangeFor('user-a', 'replacement'))
+    rejected.resolve(Response.json({ error: 'invalid_token' }, { status: 401 }))
+    await expect(selection).rejects.toThrow('stale_cloud_session_mutation')
+    expect(serverOrg).toBe('original')
+    expect(storedRefreshToken()).toBe('replacement')
   })
 
   it('does not retry an old operation under a different cloud profile of the same user', async () => {

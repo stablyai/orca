@@ -2,11 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { getOrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
