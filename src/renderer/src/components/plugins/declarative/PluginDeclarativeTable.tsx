@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -95,7 +95,6 @@ export function PluginDeclarativeTable({
     return () => observer.disconnect()
   }, [])
   const columns = pluginTableVisibleColumns(props.columns, width)
-  const keys = rows.map((row) => row.key)
   const selectionCallback = props.onSelectionChange?.$callback
   const selection = usePluginDeclarativeHostValue<readonly string[]>({
     value: props.selected,
@@ -113,6 +112,7 @@ export function PluginDeclarativeTable({
   const activeIndex = Math.min(active, Math.max(0, rows.length - 1))
   const showLoading =
     props.loading === true || (props.hasMore === true && props.onLoadMore !== undefined)
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? '#loading', [rows])
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length + (showLoading ? 1 : 0),
     getScrollElement: () => scrollRef.current,
@@ -120,7 +120,7 @@ export function PluginDeclarativeTable({
     // The sticky header sits above the rows inside the scroller, one row tall.
     scrollMargin: ROW_HEIGHT,
     scrollPaddingStart: ROW_HEIGHT,
-    getItemKey: (index) => rows[index]?.key ?? '#loading',
+    getItemKey,
     overscan: 8
   })
   const items = virtualizer.getVirtualItems()
@@ -162,7 +162,7 @@ export function PluginDeclarativeTable({
       return
     }
     selection.change(
-      nextTableSelection({ mode, selected: selection.value, keys, key, toggle, extend, anchor })
+      nextTableSelection({ mode, selected: selection.value, rows, key, toggle, extend, anchor })
     )
     if (!extend) {
       setAnchor(key)
@@ -230,7 +230,7 @@ export function PluginDeclarativeTable({
         <div
           role="row"
           aria-rowindex={1}
-          className="sticky top-0 z-10 grid border-b border-border bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]"
+          className="sticky top-0 z-10 grid h-8 border-b border-border bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]"
           style={{ gridTemplateColumns: template, minWidth }}
         >
           {columns.map((column) => {
@@ -247,7 +247,7 @@ export function PluginDeclarativeTable({
                       : undefined
                 }
                 data-align={column.align ?? 'start'}
-                className="flex h-8 min-w-0 items-center px-2 text-2xs font-semibold tracking-wider text-muted-foreground uppercase data-[align=center]:justify-center data-[align=end]:justify-end"
+                className="flex min-w-0 items-center px-2 text-2xs font-semibold tracking-wider text-muted-foreground uppercase data-[align=center]:justify-center data-[align=end]:justify-end"
               >
                 {column.sortable && props.onSortChange ? (
                   <button

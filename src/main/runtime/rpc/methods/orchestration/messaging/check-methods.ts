@@ -7,8 +7,10 @@ import { checkWorkerMailbox } from './check-worker'
 import { checkDirectMailbox } from './check-direct'
 import { withOwnDirectMail } from './check-own-direct-mail'
 import { CheckMailReconciliation } from './check-mail-reconciliation'
+import { callerMailTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
   checkedMailboxes,
+  finishedDispatchReceipt,
   handsOverBatch,
   withReplyFollowUps,
   withReportItems
@@ -23,10 +25,14 @@ import {
   sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import {
   callerHoldsDispatchPane,
   dispatchFenced,
-  isSupersededDispatch
+  findCheckedDispatch,
+  findCompletedDispatchMailbox,
+  isSupersededDispatch,
+  namedDispatchRefused
 } from './dispatch-mailbox-fence'
 
 export const ORCHESTRATION_CHECK_METHODS = [
@@ -36,10 +42,11 @@ export const ORCHESTRATION_CHECK_METHODS = [
       kind: 'writes',
       caller: 'terminal',
       callerPane: 'terminalPaneKey',
-      targets: { run: 'run', ack: 'message' },
+      targets: { run: 'run', dispatch: 'dispatch', ack: 'message' },
       collection: true
     },
     permission: 'workspace',
+    share: 'not-shared',
     params: CheckParams,
     handler: async (
       params,
@@ -57,14 +64,24 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
+      // A restart can reissue a surviving worker PTY's handle; the woken worker still checks with its env
+      // handle. Recover it by the Dispatch's exact recorded incarnation, as its ask and reports were.
+      const reporter = resolveWorkerReporterIdentity(runtime, db, {
+        from: handle,
+        authority: undefined,
+        sessionCaller: orchestrationCaller,
+        evidence: orchestrationCompatibilityEvidence
+      })
       const caller = orchestrationCallerIdentity(runtime, {
         handle,
         session: orchestrationCaller,
         // Why: a live runtime handle is authoritative; pane metadata is only the restart fallback.
-        paneKey: runtime.getTerminalPaneKey(handle) ?? params.terminalPaneKey
+        paneKey: reporter.paneKey ?? params.terminalPaneKey
       })
       const paneKey = caller.paneKey ?? undefined
-      const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
+      const boundRun = hasRunBindingKey(caller)
+        ? db.runs.getCurrentRunForCoordinator(caller)
+        : undefined
       const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
@@ -81,12 +98,33 @@ export const ORCHESTRATION_CHECK_METHODS = [
             : withReplyFollowUps(runtime, db, reader, result)
         )
       }
+      // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
+      // pane lookup, Run binding included: that could read its replaced Dispatch's mail, or a successor's
+      // instructions and Run mail in the same pane.
+      if (reporter.unrecoveredStaleWorker()) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          `Terminal ${handle} no longer names a terminal, and its recorded worker process could not be recovered. Nothing was read.`
+        )
+      }
+      const { recovered } = reporter
+      // A recovered caller stays the exact Dispatch and process it was recovered as, at entry and after waits.
+      const recoveredLocalProcessCurrent = recovered
+        ? () =>
+            db.workerStops.isDispatchProcessCurrent({
+              dispatchId: recovered.dispatchId,
+              paneKey: recovered.paneKey,
+              processIncarnation: reporter.processIncarnation()
+            })
+        : undefined
       const livePane = runtime.getTerminalPaneKey(handle)
       const process = runtime.getTerminalProcessIncarnation(handle)
+      // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
           runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process
+          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(
             'consumer_fenced',
@@ -96,9 +134,14 @@ export const ORCHESTRATION_CHECK_METHODS = [
       }
       // run_unbound is the id the caller's own direct mail (bot item mail) carries, not a Run.
       const unboundOnly = params.run === ORCHESTRATION_UNBOUND_RUN_ID
-      const reconciliation = new CheckMailReconciliation(runtime, db, signal)
+      const reconciliation = new CheckMailReconciliation(
+        runtime,
+        db,
+        callerMailTaker(caller),
+        signal
+      )
       try {
-        if (!unboundOnly && (params.run || boundRun)) {
+        if (!unboundOnly && !params.dispatch && (params.run || boundRun)) {
           const result = await checkRunMailbox({
             params,
             runtime,
@@ -114,7 +157,10 @@ export const ORCHESTRATION_CHECK_METHODS = [
             recordMutationReceipt,
             reconciliation,
             reader,
-            revalidateCaller
+            revalidateCaller,
+            recovered,
+            processIncarnation: reporter.processIncarnation,
+            recoveredLocalProcessCurrent
           })
           const answer =
             consumingCheck && !(params.ack && !params.wait) && !handsOverBatch(result)
@@ -139,20 +185,50 @@ export const ORCHESTRATION_CHECK_METHODS = [
           )
         }
 
-        const activeDispatch = db.getActiveDispatchForIdentity(handle, paneKey)
+        const activeDispatch = findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
         if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
           throw dispatchFenced()
         }
+        if (
+          activeDispatch &&
+          recovered &&
+          (activeDispatch.id !== recovered.dispatchId || !recoveredLocalProcessCurrent?.())
+        ) {
+          throw dispatchFenced()
+        }
         const remoteAttachment =
-          !activeDispatch && paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+          !activeDispatch && paneKey
+            ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+            : undefined
+        // A named Dispatch is read only by the worker that holds it, never replaced by another inbox.
+        if (
+          params.dispatch &&
+          !activeDispatch &&
+          remoteAttachment?.dispatch_id !== params.dispatch
+        ) {
+          // A wake queued mid-turn can run after worker_done; its worker may still coordinate a helper Run.
+          const completed = findCompletedDispatchMailbox(
+            db,
+            { ...caller, processIncarnation: () => reporter.processIncarnation() ?? undefined },
+            params.dispatch
+          )
+          if (!completed) {
+            throw namedDispatchRefused(params.dispatch)
+          }
+          return finishedDispatchReceipt(
+            completed,
+            params.format === true || params.inject === true
+          )
+        }
         if (
           remoteAttachment &&
-          !db.isRemoteAttachmentProcessCurrent({
-            dispatchId: remoteAttachment.dispatch_id,
-            paneKey: paneKey ?? null,
-            processIncarnation: runtime.getTerminalProcessIncarnation(handle)
-          })
+          ((recovered && remoteAttachment.dispatch_id !== recovered.dispatchId) ||
+            !db.remoteAuthority.isRemoteAttachmentProcessCurrent({
+              dispatchId: remoteAttachment.dispatch_id,
+              paneKey: paneKey ?? null,
+              processIncarnation: reporter.processIncarnation()
+            }))
         ) {
           throw new OrchestrationError(
             'dispatch_inactive',
@@ -171,6 +247,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
               signal,
               activeDispatch,
               remoteAttachment,
+              processIncarnation: reporter.processIncarnation,
+              recoveredLocalProcessCurrent,
+              recovered,
               recordMutationReceipt,
               reconciliation,
               reader,
@@ -180,7 +259,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
           )
         }
         // A superseded Attempt must receive a stop signal, not an empty checkpoint; this outranks pane rebind advice.
-        const settledDispatch = consumingCheck ? db.getLatestDispatchForTerminal(handle) : undefined
+        const settledDispatch = consumingCheck
+          ? db.dispatchLookup.getLatestDispatchForTerminal(handle)
+          : undefined
         if (settledDispatch && isSupersededDispatch(settledDispatch)) {
           throw dispatchFenced()
         }
@@ -207,9 +288,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
             revalidateConsumer: () => {
               revalidateCaller()
               if (
-                (!unboundOnly && db.getCurrentRunForCoordinator(caller)) ||
-                db.getActiveDispatchForIdentity(handle, paneKey) ||
-                (paneKey && db.findActiveRemoteAttachmentForPane(paneKey))
+                (!unboundOnly && db.runs.getCurrentRunForCoordinator(caller)) ||
+                db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey) ||
+                (paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(paneKey))
               ) {
                 throw new OrchestrationError(
                   'consumer_fenced',

@@ -1,4 +1,5 @@
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
+import { translate } from '../../../i18n/mobile-i18n'
 import { getMobilePrCreateBlockMessage, getMobilePrCreateSuccessWarning } from './mobile-pr-create'
 import {
   createMobileHostedReview as createMobilePr,
@@ -9,7 +10,7 @@ import {
   prepareMobileHostedReviewCreateIntent,
   type MobileHostedReviewCreateIntentProgress
 } from './mobile-hosted-review-create-intent'
-import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 type RunInput = {
   branch: string
@@ -49,7 +50,7 @@ export function isMobileHostedReviewCommitFailure(
 }
 
 export async function runMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: RunInput
 ): Promise<MobileHostedReviewCreateIntentRunOutcome> {
@@ -61,7 +62,7 @@ export async function runMobileHostedReviewCreateIntent(
     return prepared
   }
 
-  const blockedMessage = getMobilePrCreateBlockMessage(prepared.prefill)
+  const blockedMessage = getMobilePrCreateBlockMessage(prepared.prefill, translate)
   if (blockedMessage) {
     return {
       ok: false,

@@ -8,6 +8,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
@@ -21,6 +22,12 @@ const NON_UNIT_TEST_RUNNERS = [
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],
     mirrors: ["testDir: './e2e'", "testMatch: '**/*.spec.ts'"]
+  },
+  {
+    name: 'layout owner switch-on Playwright',
+    include: ['tests/layout-owner-e2e/**/*.spec.ts'],
+    sources: ['tests/layout-owner-playwright.config.ts'],
+    mirrors: ["testDir: './layout-owner-e2e'", "testMatch: '**/*.spec.ts'"]
   },
   {
     name: 'component fixtures Playwright',
@@ -51,19 +58,9 @@ const NON_UNIT_TEST_RUNNERS = [
   {
     name: 'bots chat-tree bench (node tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-bench.mjs)',
     manual: true,
-    include: ['tests/tools/benchmarks/bot-chat-tree/*-benchmark.{ts,test.tsx}'],
+    include: ['tests/tools/benchmarks/bot-chat-tree/*-benchmark.ts'],
     sources: ['tests/tools/benchmarks/bot-chat-tree/vitest.bot-chat-tree-bench.config.ts'],
-    mirrors: [
-      "'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'",
-      "'tests/tools/benchmarks/bot-chat-tree/bots-changed-renders-benchmark.test.tsx'"
-    ]
-  },
-  {
-    name: 'bot panel fold bench (pnpm exec vitest run --config tests/tools/benchmarks/bot-panel-fold/vitest.bot-panel-fold-bench.config.ts)',
-    manual: true,
-    include: ['tests/tools/benchmarks/bot-panel-fold/*-benchmark.test.tsx'],
-    sources: ['tests/tools/benchmarks/bot-panel-fold/vitest.bot-panel-fold-bench.config.ts'],
-    mirrors: ["'tests/tools/benchmarks/bot-panel-fold/bot-panel-fold-benchmark.test.tsx'"]
+    mirrors: ["'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'"]
   },
   {
     name: 'mobile',
@@ -80,14 +77,13 @@ const NON_UNIT_TEST_RUNNERS = [
     sources: [`cloud/apps/${app}/vitest.config.ts`],
     mirrors: ["include: ['src/**/*.test.ts']"]
   })),
-  {
-    name: 'cloud relay-edge',
-    include: ['cloud/apps/relay-edge/test/**/*.test.ts'],
-    sources: ['cloud/apps/relay-edge/vitest.config.ts'],
+  ...['relay-edge', 'connector-wake'].map((app) => ({
+    name: `cloud ${app}`,
+    include: [`cloud/apps/${app}/test/**/*.test.ts`],
+    sources: [`cloud/apps/${app}/vitest.config.ts`],
     mirrors: ["include: ['test/**/*.test.ts']"]
-  },
+  })),
   ...[
-    'cloud/apps/relay-fence-broker',
     'cloud/apps/relay-ingress',
     'cloud/packages/cloud-database',
     'cloud/packages/connector-contract',
@@ -99,19 +95,7 @@ const NON_UNIT_TEST_RUNNERS = [
     include: [`${dir}/${VITEST_DEFAULT_INCLUDE}`],
     sources: [`${dir}/package.json`],
     mirrors: ['vitest run']
-  })),
-  {
-    name: 'cloud node:test',
-    include: [
-      'cloud/dev/scripts/run-relay-tests.test.mjs',
-      '.github/actions/cloud-sql-rollout-lease/*.test.mjs'
-    ],
-    sources: ['cloud/package.json'],
-    mirrors: [
-      'dev/scripts/run-relay-tests.test.mjs',
-      '../.github/actions/cloud-sql-rollout-lease/*.test.mjs'
-    ]
-  }
+  }))
 ]
 
 const DEDICATED_UNIT_FILES = UNIT_EXCLUDE.filter((glob) => !defaultExclude.includes(glob))
@@ -166,7 +150,7 @@ function collects({ include, within = include, exclude = [] }, file) {
   return include.some(matches) && within.some(matches) && !exclude.some(matches)
 }
 
-// Vite's default resolve.extensions, in its order; the unit config's aliases.
+// Vite's default resolve.extensions, in its order.
 const RESOLVE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
 const TS_SOURCE_TWINS = {
   '.js': ['.ts', '.tsx'],
@@ -174,19 +158,10 @@ const TS_SOURCE_TWINS = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts']
 }
-const IMPORT_ALIASES = [
-  ['@renderer/', 'src/renderer/src/'],
-  ['@/', 'src/renderer/src/']
-]
 
 // Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
-  const alias = IMPORT_ALIASES.find(([prefix]) => specifier.startsWith(prefix))
-  const base = alias
-    ? alias[1] + specifier.slice(alias[0].length)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(importer), specifier)
-      : null
+  const base = sourceImportPath(importer, specifier)
   if (base === null) {
     return null
   }

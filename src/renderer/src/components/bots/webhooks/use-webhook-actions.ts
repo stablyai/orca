@@ -1,7 +1,7 @@
 // The owner's one-click hook actions, shared by the card and the Webhooks row.
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
@@ -59,14 +59,29 @@ export function useWebhookActions(
       ),
     remove: () =>
       void confirm({
-        title: t('bots.webhooks.delete.title', 'Delete the webhook for “{{automation}}”?', {
-          automation: summary.automationName
-        }),
-        description: t(
-          'bots.webhooks.delete.note',
-          'Its URL stops working, and calls still waiting are cancelled. A new webhook gets a new URL.'
-        ),
-        confirmLabel: t('bots.webhooks.delete.confirm', 'Delete webhook'),
+        ...(summary.deletesAutomation
+          ? {
+              title: t(
+                'bots.webhooks.delete.withAutomation.title',
+                'Delete “{{automation}}” and its webhook?',
+                { automation: summary.automationName }
+              ),
+              description: t(
+                'bots.webhooks.delete.withAutomation.note',
+                "Nothing else starts this automation, so it's deleted with its run history. The webhook's URL stops working, and calls still waiting are cancelled."
+              ),
+              confirmLabel: t('bots.webhooks.delete.withAutomation.confirm', 'Delete both')
+            }
+          : {
+              title: t('bots.webhooks.delete.title', 'Delete the webhook for “{{automation}}”?', {
+                automation: summary.automationName
+              }),
+              description: t(
+                'bots.webhooks.delete.note',
+                'Its URL stops working, and calls still waiting are cancelled. A new webhook gets a new URL.'
+              ),
+              confirmLabel: t('bots.webhooks.delete.confirm', 'Delete webhook')
+            }),
         confirmVariant: 'destructive'
       }).then((confirmed) =>
         confirmed

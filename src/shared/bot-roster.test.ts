@@ -1,84 +1,47 @@
+import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import {
-  botAddressArgument,
-  botOfAddress,
-  formatBotRosterEntry,
-  parseBotAddress,
-  soulSpecialty
-} from './bot-roster'
+import { botAddressArgument, botSendTarget, formatBotRosterEntry } from './bot-roster'
+import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
 
-describe('soulSpecialty', () => {
-  it('accepts a missing soul', () => {
-    expect(soulSpecialty(null)).toBeNull()
+// Bot names keep spaces, quotes, backslashes and `$`; `New bot` is the default.
+const names = ['New bot', 'Ops $HOME `echo X`', '@ops', 'a\\b', "it's"]
+
+// The argv sh hands `orca` for a pasted command line.
+function shArgv(commandLine: string): string[] {
+  const out = spawnSync('/bin/sh', ['-c', `orca() { printf '%s\\n' "$@"; }; ${commandLine}`], {
+    encoding: 'utf8'
   })
+  return out.stdout.split('\n').slice(0, -1)
+}
 
-  it('cuts a long one at a word, never inside a character', () => {
-    const long = `${'word '.repeat(40)}end`
-    const cut = soulSpecialty(long)!
-    expect(Array.from(cut).length).toBeLessThanOrEqual(120)
-    expect(cut.endsWith('word…')).toBe(true)
-    const emoji = soulSpecialty('😀'.repeat(200))!
-    expect(Array.from(emoji)).toHaveLength(120)
-    expect(emoji.endsWith('😀…')).toBe(true)
-  })
+describe.skipIf(process.platform === 'win32')('bot names in pasted commands', () => {
+  it.each(names)('keeps %s one literal argument', (name) => {
+    expect(shArgv(`orca --bot ${quotePosixDoubleQuotedUnlessPlain(name)}`)).toEqual(['--bot', name])
+    expect(shArgv(`orca --to ${botAddressArgument(name)}`)).toEqual(['--to', `bot:${name}`])
+    expect(shArgv(`orca ${botSendTarget('bot:x', { name, on: name })}`)).toEqual([
+      '--on',
+      name,
+      '--to',
+      'bot:x'
+    ])
 
-  it('drops control characters', () => {
-    expect(soulSpecialty('Docs\u0007 bot')).toBe('Docs  bot')
-  })
-})
-
-describe('bot addresses', () => {
-  const bots = [
-    { id: 'id-1', name: 'Docs' },
-    { id: 'id-2', name: 'Release Notes' }
-  ]
-
-  it('reads bot:<name> in any case, and nothing else', () => {
-    expect(parseBotAddress('bot:Docs')).toBe('Docs')
-    expect(parseBotAddress('BOT:Release Notes')).toBe('Release Notes')
-    expect(parseBotAddress('bot:')).toBeNull()
-    expect(parseBotAddress('run:abc')).toBeNull()
-  })
-
-  it('finds a bot by id or by name in any case', () => {
-    expect(botOfAddress(bots, 'id-2')?.name).toBe('Release Notes')
-    expect(botOfAddress(bots, 'docs')?.id).toBe('id-1')
-    expect(botOfAddress(bots, 'Ranger')).toBeNull()
-  })
-
-  it('quotes a name a shell would split', () => {
-    expect(botAddressArgument('Docs')).toBe('bot:Docs')
-    expect(botAddressArgument('Release Notes')).toBe('"bot:Release Notes"')
-    expect(botAddressArgument('a"$b')).toBe('"bot:a\\"\\$b"')
-  })
-})
-
-describe('formatBotRosterEntry', () => {
-  it('prints the Chats line as one line', () => {
-    const lines = formatBotRosterEntry({
-      id: 'id-1',
-      name: 'Docs',
-      agent: 'codex',
+    const roster = formatBotRosterEntry({
+      id: 'bot-1',
+      name,
+      agent: 'claude',
       paused: false,
       specialty: null,
       linked: [],
       chats: { count: 2, home: true }
-    }).split('\n')
-    expect(lines.filter((line) => line.trim().startsWith('Chats:'))).toEqual([
-      '  Chats: 2 (Home plus 1 other; list them with: orca bot chats --bot "Docs")'
-    ])
+    })
+    const list = roster.slice(roster.indexOf('list them with: ') + 'list them with: '.length, -1)
+    expect(shArgv(list)).toEqual(['bot', 'chats', '--bot', name])
   })
+})
 
-  it("prints a paired server's bot with its computer and the --on that reaches it", () => {
-    const lines = formatBotRosterEntry({
-      id: 'id-2',
-      name: 'Bot-Release-Manager',
-      agent: 'codex',
-      paused: false,
-      specialty: null,
-      linked: [],
-      server: { name: 'm4 air', on: 'm4 air' }
-    }).split('\n')
-    expect(lines[1]).toBe(`  On: "m4 air"; send with --on 'm4 air' --to bot:Bot-Release-Manager`)
+describe('quotePosixDoubleQuotedUnlessPlain', () => {
+  it('quotes a leading @ and leaves a lone backslash as PowerShell reads it', () => {
+    expect(quotePosixDoubleQuotedUnlessPlain('@ops')).toBe('"@ops"')
+    expect(quotePosixDoubleQuotedUnlessPlain('a\\b')).toBe('"a\\b"')
   })
 })

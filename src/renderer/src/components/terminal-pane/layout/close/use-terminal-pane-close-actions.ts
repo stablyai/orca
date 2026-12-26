@@ -2,40 +2,50 @@ import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pan
 import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-search'
 import { useCallback, useEffect, useRef } from 'react'
 import { onActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
+import { registerMountedTerminalLeafCloser } from './mounted-terminal-leaf-close-registry'
+import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
-import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/running-terminal-close-guard'
+import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
-import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { retireUnboundIpcTerminalPane } from './retire-unbound-ipc-terminal-pane'
 import { capturePendingTerminalPaneClose } from './terminal-pane-close-admission'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { noteAgentLaunchPaneClosedByUser } from '../../../../lib/agent-session/launch/pane/agent-launch-pane-closes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
-import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pane-tab-detach-actions'
 
-export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
+export function useTerminalPaneCloseActions({
+  tabSurface,
+  paneHost,
+  dialogs,
+  errors,
+  storeActions,
+  bannerActions,
+  ptyBindings
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'dialogs'
+  | 'errors'
+  | 'storeActions'
+  | 'bannerActions'
+  | 'ptyBindings'
+>) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
-  const {
-    clearSessionRestoredBannerForPane,
-    managerRef,
-    onCloseTab,
-    paneTransportsRef,
-    pendingCloseConfirmation,
-    setPendingCloseConfirmation,
-    setTerminalErrorsByPaneId,
-    syncPanePtyLayoutBinding,
-    syncPanePtyLayoutBindingForLeaf,
-    tabId,
-    updateSettings,
-    worktreeId
-  } = controller
+  const { onCloseTab, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { pendingCloseConfirmation, setPendingCloseConfirmation } = dialogs
+  const { setTerminalErrorsByPaneId } = errors
+  const { updateSettings } = storeActions
+  const { clearSessionRestoredBannerForPane } = bannerActions
+  const { syncPanePtyLayoutBinding, syncPanePtyLayoutBindingForLeaf } = ptyBindings
   // The window's half of a split pane's close: its transport, status and pane go.
   const closePaneLocally = useCallback(
     (paneId: number, committedLeafId: string | undefined, reason: TerminalTabCloseIntent) => {
@@ -125,9 +135,8 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
             getTransports: () => paneTransportsRef.current
           })
         : undefined
-      // Switch point: main closes the pane first; the window removes it when main's frame does.
+      // Main closes the pane first; the window removes it when main's frame does.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         leafId &&
         sendUserPaneCloseToLayoutOwner(
           { worktreeId, tabId, leafId, paneId },
@@ -156,7 +165,11 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         return
       }
       const transport = paneTransportsRef.current.get(paneId)
-      const pending = capturePendingTerminalPaneClose(controller, paneId, useAppStore.getState)
+      const pending = capturePendingTerminalPaneClose(
+        { tabSurface, paneHost },
+        paneId,
+        useAppStore.getState
+      )
       const ptyId = transport?.getPtyId() ?? pending?.ptyId
       if (!ptyId) {
         executeClosePane(paneId, 'user')
@@ -230,6 +243,27 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     () => onActiveTerminalPaneCloseRequest(tabId, closeActivePane),
     [closeActivePane, tabId]
   )
+  const closeLeafById = useCallback(
+    (leafId: string): boolean => {
+      const manager = managerRef.current
+      const paneId = manager?.getNumericIdForLeaf(leafId) ?? null
+      if (paneId === null) {
+        return false
+      }
+      if ((manager?.getPanes().length ?? 0) <= 1) {
+        closeTerminalTab(tabId, {
+          reason: 'user',
+          force: true,
+          skipRunningProcessConfirm: true
+        })
+        return true
+      }
+      executeClosePane(paneId, 'user')
+      return true
+    },
+    [executeClosePane, managerRef, tabId]
+  )
+  useEffect(() => registerMountedTerminalLeafCloser(tabId, closeLeafById), [closeLeafById, tabId])
   const { handleSearchSelectedText } = useTerminalSelectionSearch()
   const handleConfirmClose = useCallback(
     (dontAskAgain: boolean) => {
@@ -256,14 +290,9 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
   return {
     closePaneLocally,
     executeClosePane,
-    getCloseDialogCopyKind,
     handleRequestClosePane,
     handleSearchSelectedText,
     handleConfirmClose,
     handleCancelClose
   }
 }
-
-export type TerminalPaneCloseController = TerminalPaneBindingController &
-  ReturnType<typeof useTerminalPaneCloseActions> &
-  ReturnType<typeof useTerminalPaneTabDetachActions>

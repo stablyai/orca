@@ -6,7 +6,7 @@ import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/dro
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { useAppStore } from '@/store/index'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
-import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetail, readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { showComposerDropFailureToast } from './composer-drop-failure-toast'
 import { collectComposerDropResult } from './composer-drop-result'
 import type { ComposerDropFailure, ComposerDropItemResult } from './composer-drop-result'
@@ -14,23 +14,8 @@ import { applyComposerNativeFileDrop } from './composer-native-file-drop'
 import { useMountedRef } from '../../useMountedRef'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { ComposerModel } from '../composer-model'
-
-type AttachmentDropStateInput = Pick<
-  ComposerModel,
-  | 'agentPromptRef'
-  | 'cancelPromptCaretFrame'
-  | 'connectionId'
-  | 'promptCaretFrameRef'
-  | 'promptTextareaRef'
-  | 'selectedRepoPath'
-  | 'selectedRepoRuntimeEnvironmentId'
-  | 'setAgentPrompt'
-  | 'setAttachmentPaths'
-> & {
-  /** The selected repo's main worktree id; null for a folder project with no worktree yet. */
-  selectedWorktreeId: string | null
-}
+import { resolveComposerAttachmentTarget } from './composer-attachment-target'
+import type { ComposerGroups } from '../composer-groups'
 
 // Local drops bypass the runtime importer's skip classification.
 function localDropFailure(detail: string | undefined): ComposerDropFailure {
@@ -43,19 +28,27 @@ function localDropFailure(detail: string | undefined): ComposerDropFailure {
   return { status: 'failed', reason: detail }
 }
 
-export function useAttachmentDropState(input: AttachmentDropStateInput) {
+export function useAttachmentDropState(
+  groups: Pick<
+    ComposerGroups,
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'providerRuntimeSync'
+  >
+) {
+  const { setAgentPrompt, setAttachmentPaths } = groups.sourceContextState
+  const { agentPromptRef, promptCaretFrameRef, promptTextareaRef } = groups.asyncComposerState
+  const { cancelPromptCaretFrame } = groups.providerRuntimeSync
+  const destination = resolveComposerAttachmentTarget(groups)
   const {
-    agentPromptRef,
-    cancelPromptCaretFrame,
     connectionId,
-    promptCaretFrameRef,
-    promptTextareaRef,
-    selectedRepoPath,
-    selectedRepoRuntimeEnvironmentId,
-    selectedWorktreeId,
-    setAgentPrompt,
-    setAttachmentPaths
-  } = input
+    runtimeEnvironmentId: selectedRepoRuntimeEnvironmentId,
+    worktreeId: selectedWorktreeId
+  } = destination
+  const selectedRepoPath = destination.path ?? undefined
   const mountedRef = useMountedRef()
 
   const addComposerAttachments = useCallback(
@@ -212,8 +205,10 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
       }
       addComposerAttachments([selectedPath])
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to add attachment.'
-      toast.error(message)
+      toast.error(
+        readIpcErrorDetail(error) ??
+          translate('auto.hooks.useComposerState.addAttachmentFailed', 'Failed to add attachment.')
+      )
     }
   }, [addComposerAttachments, insertComposerFolderPaths, uploadComposerPaths])
 
@@ -272,9 +267,8 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
         insertFolderPaths: insertComposerFolderPaths,
         onError: (error) =>
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate('components.toastFallbacks.filesDropFailed', 'Failed to drop files.')
+            readIpcErrorDetail(error) ??
+              translate('components.toastFallbacks.filesDropFailed', 'Failed to drop files.')
           )
       })
     },
@@ -290,12 +284,5 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
     ]
   )
 
-  return {
-    addComposerAttachments,
-    insertComposerFolderPaths,
-    uploadComposerPaths,
-    handleAddAttachment,
-    applyLocalComposerDrop,
-    applyNativeDrop
-  }
+  return { handleAddAttachment, applyNativeDrop }
 }

@@ -1,6 +1,8 @@
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { StructuredSessionOpenFailure } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isBotGroupMemberSession } from '../../../src/shared/bots/groups/bot-group'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
@@ -36,11 +38,16 @@ export async function openMobileAgentHistoryChat(args: {
   })
   assertCurrentOwner()
   if (result.kind === 'opened') {
-    args.opened(mobileStructuredSessionHref(args.hostId, result.target, result.tab))
+    args.opened(mobileStructuredSessionHref(args.hostId, result.target))
+  } else if (result.kind === 'room') {
+    // The caller's router adds this route's server, as for a chat's own route.
+    args.opened(botGroupRouteHref(args.hostId, result.groupId, undefined, result.threadId))
   } else if (
     result.kind === 'failed' &&
     result.failure.reason === 'unsupported' &&
-    result.failure.beforeEffects
+    result.failure.beforeEffects &&
+    // A group member is answered only in its room, so it never resumes in a terminal.
+    !isBotGroupMemberSession(session.structuredSession.sessionId)
   ) {
     return false
   } else if (result.kind !== 'superseded') {

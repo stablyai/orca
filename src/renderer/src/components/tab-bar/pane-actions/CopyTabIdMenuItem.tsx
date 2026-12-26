@@ -1,20 +1,24 @@
+import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatTabReference, type TabReference } from './tab-reference'
 
 export function CopyTabIdMenuItem({
-  unifiedTabId,
-  menuKind = 'dropdown'
+  reference,
+  menuKind = 'dropdown',
+  label
 }: {
-  unifiedTabId: string
+  reference: TabReference
   menuKind?: 'dropdown' | 'context'
+  label?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
   const copyTabId = async (): Promise<void> => {
     try {
-      await window.api.ui.writeClipboardText(`orcaTabId: ${unifiedTabId}`)
+      await window.api.ui.writeClipboardText(formatTabReference(reference))
       toast.success(t('components.tab.bar.CopyTabIdMenuItem.copied', 'Tab ID copied'))
     } catch {
       toast.error(t('components.tab.bar.CopyTabIdMenuItem.failed', 'Could not copy tab ID'))
@@ -22,8 +26,9 @@ export function CopyTabIdMenuItem({
   }
 
   return (
-    <Item inset onSelect={() => void copyTabId()}>
-      {t('components.tab.bar.CopyTabIdMenuItem.copy', 'Copy Tab ID')}
+    <Item onSelect={() => void copyTabId()}>
+      <Copy className="size-3.5" />
+      {label ?? t('components.tab.bar.CopyTabIdMenuItem.copy', 'Copy Tab ID')}
     </Item>
   )
 }
