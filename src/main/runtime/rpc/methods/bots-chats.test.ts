@@ -13,7 +13,7 @@ import {
   TASK_CHAT
 } from '../../../bots/chats/bot-finished-chat-close.test-fixture'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { readBotChatsNow } from './bots-chat-list'
+import { readBotChatsNow } from './bots/chats/chat-list'
 
 describe('bots.chats', () => {
   let rig: QueuedMessageTestRig | undefined

@@ -454,7 +454,8 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
-            c.body.text === 'Only the owner or invited people can answer this.' &&
+            c.body.text ===
+              'Only the bot’s owner and people they added can answer. Ask the owner to add you.' &&
             c.body.show_alert === true
         )
       ).toBe(true)

@@ -45,7 +45,7 @@ type CheckResult = {
 
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   'orchestration check': async (ctx) => {
-    const { flags, client, cwd, json } = ctx
+    const { flags, client, json } = ctx
     const wait = flags.has('wait')
     const peek = flags.has('peek')
     // Older runtimes ignore peek, making --unread --peek destructive.
@@ -64,7 +64,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
-    const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
+    const terminal = await resolveOrchestrationTerminalHandle(flags, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)

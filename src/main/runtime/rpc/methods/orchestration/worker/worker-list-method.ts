@@ -37,6 +37,7 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
     const page = await listLocalWorkerPage(runtime, params)
