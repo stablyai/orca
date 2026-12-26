@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
 import type { BotAskResult } from '../../../../shared/bots/bot-ask-result'
 import type { Bot } from '../../../../shared/bot-types'
-import * as botChatSession from '../../../bots/bot-chat-session'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { isBotHandoverSuppressed } from '../../../bots/bot-side-chat-handover'
+import * as botChatSession from '../../../bots/chats/bot-chat-session'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
+import { isBotHandoverSuppressed } from '../../../bots/runs/bot-side-chat-handover'
 import * as orcaChatDelete from '../../../native-chat/chat-deletion/orca-chat-delete'
 import {
   createQueuedMessageTestRig,
@@ -164,11 +164,12 @@ describe('bots.ask', () => {
     expect(startSpy).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ id: 'bot-scout' }),
-      {
+      expect.objectContaining({
+        sessionId: expect.any(String),
         background: true,
         actsFor: { actsFor: [...OWNER_ACTS_FOR] },
         refuseDuringShutdown: true
-      }
+      })
     )
     expect(deleteSpy).not.toHaveBeenCalled()
     expect((await readTestHostJournal(current.host, CHAT)).submissions).toHaveLength(1)
@@ -234,6 +235,101 @@ describe('bots.ask', () => {
     })
     expect(result.error).toContain('Timed out')
     expect(deleteSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('cleans up pre-allocated ephemeral sessionId if startBotSession throws mid-startup', async () => {
+    const { runtime, startSpy, deleteSpy, ask } = await setupAskHarness()
+    let allocatedId: string | undefined
+    startSpy.mockImplementation(async (_runtime, _bot, input) => {
+      allocatedId = input.sessionId
+      throw new Error('host shutting down')
+    })
+
+    const response = await ask({
+      bot: 'Scout',
+      prompt: 'Start during shutdown',
+      ephemeral: true
+    })
+
+    expect(response).toMatchObject({
+      ok: false,
+      error: {
+        code: 'runtime_error',
+        message: 'host shutting down'
+      }
+    })
+
+    expect(allocatedId).toEqual(expect.any(String))
+    expect(deleteSpy).toHaveBeenCalledWith(runtime, allocatedId)
+  })
+
+  it('reports an error when the final reply was replaced by an oversized shortened marker', async () => {
+    const { rig: current, ask } = await setupAskHarness()
+    vi.spyOn(current.host.reads, 'agentReadPage').mockResolvedValue({
+      limited: true,
+      entries: [
+        { kind: 'message', role: 'assistant', text: 'Earlier reply' },
+        {
+          kind: 'message',
+          role: 'system',
+          text: '[History item exceeded 512 KB and was omitted]',
+          shortened: true
+        }
+      ]
+    })
+
+    const pendingAsk = ask({
+      bot: 'Scout',
+      prompt: 'Produce huge reply',
+      timeoutMs: 5_000
+    })
+    const clientMessageId = await waitForSubmittedMessageId(current)
+    await finishTurnWithReply(current, clientMessageId, 'turn-3', 'Large reply')
+
+    const result = unwrap<BotAskResult>(await pendingAsk)
+    expect(result).toMatchObject({
+      status: 'error',
+      outcome: null,
+      reply: null,
+      error: '[History item exceeded 512 KB and was omitted]'
+    })
+  })
+
+  it('keeps cleanedUp=false and retains sessionId without retrying after failed cleanup', async () => {
+    const { rig: current, deleteSpy, ask } = await setupAskHarness()
+    deleteSpy.mockResolvedValue({ outcome: 'refused', reason: 'unavailable' })
+
+    const pendingAsk = ask({
+      bot: 'Scout',
+      prompt: 'Check failed cleanup',
+      ephemeral: true,
+      timeoutMs: 5_000
+    })
+    const clientMessageId = await waitForSubmittedMessageId(current)
+    await finishTurnWithReply(current, clientMessageId, 'turn-4', 'Done')
+
+    const result = unwrap<BotAskResult>(await pendingAsk)
+    expect(result).toMatchObject({
+      ephemeral: true,
+      sessionId: CHAT,
+      cleanedUp: false,
+      status: 'done',
+      outcome: 'success',
+      reply: 'Done'
+    })
+    expect(deleteSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('classifies bots.ask as a wait long-poll for local disconnect cancellation', async () => {
+    const { classifyRuntimeLongPoll } = await import('../server/runtime-rpc-long-poll')
+    expect(
+      classifyRuntimeLongPoll({
+        id: 'req-1',
+        authToken: 'tok',
+        method: 'bots.ask',
+        params: { prompt: 'hi' }
+      })
+    ).toBe('wait')
   })
 
   it('fails with invalid_argument for an unknown bot name', async () => {
