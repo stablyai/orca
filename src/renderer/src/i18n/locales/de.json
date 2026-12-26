@@ -20231,7 +20231,7 @@
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Erneut versuchen",
           "4a5de9f2f0": "In den Quelltextmodus wechseln oder auf „Erneut versuchen“ klicken, um die formatierte Ansicht neu zu laden.",
-          "dfdf1cacd4": "Im formatierten Markdown-Editor ist ein unerwarteter Fehler aufgetreten. Er wurde zurückgesetzt, damit der Rest von Orca weiterhin reagiert."
+          "dfdf1cacd4": "Im formatierten Markdown-Editor ist ein unerwarteter Fehler aufgetreten. Der Editor wurde zurückgesetzt, damit der Rest von Orca weiterhin reagiert."
         },
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Link entfernen",
@@ -20326,9 +20326,9 @@
         "markdown": {
           "rich": {
             "mode": {
-              "7a8ce7c7da": "Nur im Code-Modus bearbeitbar, da diese Datei Fußnoten enthält.",
-              "2fd2b44073": "Nur im Code-Modus bearbeitbar, da diese Datei Referenzlinks enthält.",
-              "57128b73e1": "Nur im Code-Modus bearbeitbar, da diese Datei HTML, JSX oder MDX enthält."
+              "7a8ce7c7da": "Nur im Quelltextmodus bearbeitbar, da diese Datei Fußnoten enthält.",
+              "2fd2b44073": "Nur im Quelltextmodus bearbeitbar, da diese Datei Referenzlinks enthält.",
+              "57128b73e1": "Nur im Quelltextmodus bearbeitbar, da diese Datei HTML, JSX oder MDX enthält."
             }
           }
         },
@@ -20528,7 +20528,7 @@
           "copyLinkFailed": "Link konnte nicht kopiert werden"
         },
         "richMarkdownSourceOwningCutFeedback": {
-          "selectLessContent": "Weniger Inhalt auswählen oder den Code-Modus verwenden, um beibehaltene HTML-Quellenangaben auszuschneiden."
+          "selectLessContent": "Weniger Inhalt auswählen oder den Quelltextmodus verwenden, um beibehaltene HTML-Quellenangaben auszuschneiden."
         },
         "editor": {
           "save": {
@@ -20538,7 +20538,7 @@
               }
             },
             "stale": {
-              "notice": "Diese Datei wurde seit den Änderungen auf dem Datenträger geändert. Über den Hinweisbalken vergleichen, neu laden oder überschreiben."
+              "notice": "Diese Datei wurde auf dem Datenträger geändert, seit du sie bearbeitet hast. Über den Hinweisbalken vergleichen, neu laden oder überschreiben."
             },
             "sectionStale": {
               "notice": "Diese Datei wurde auf dem Datenträger geändert, seit dieser Abschnitt geladen wurde."
@@ -20601,7 +20601,7 @@
           "directoryAccessRequest": "Diese Vorschau möchte Dateien in {{path}} lesen.",
           "dismissAccessRequest": "Schließen",
           "allowDirectory": "Ordner erlauben",
-          "directoryAccessRequestOverflow": "{{folders}} und {{count}} weitere",
+          "directoryAccessRequestOverflow": "{{folders}} und {{count}} weiteren",
           "directoryAccessRequestMultiple": "Diese Vorschau möchte Dateien in {{folders}} lesen.",
           "allowDirectories": "{{count}} Ordner erlauben",
           "editAddressControl": "Adresse bearbeiten"
@@ -20704,9 +20704,9 @@
         },
         "PluginCustomEditorFrame": {
           "loading": "Editor wird geladen…",
-          "unresponsive": "{{value0}} reagiert nicht mehr. Wechsle zu „Quelle“, um weiter zu bearbeiten.",
-          "loadFailed": "{{value0}} konnte nicht geladen werden. Wechsle zu „Quelle“, um diese Datei zu bearbeiten.",
-          "editTooLarge": "Diese Datei ist zu groß, als dass {{value0}} Änderungen speichern könnte. Verwende stattdessen „Quelle“.",
+          "unresponsive": "{{value0}} reagiert nicht mehr. Wechsle zu „Quelltext“, um die Datei weiter zu bearbeiten.",
+          "loadFailed": "{{value0}} konnte nicht geladen werden. Wechsle zu „Quelltext“, um diese Datei zu bearbeiten.",
+          "editTooLarge": "Diese Datei ist zu groß, als dass {{value0}} Änderungen speichern könnte. Verwende stattdessen „Quelltext“.",
           "saveBlocked": "Die letzten Änderungen aus {{value0}} konnten nicht gespeichert werden.",
           "editsHeld": "{{value0}} sendet Änderungen zu schnell; Orca übernimmt in Kürze die neueste.",
           "largeFile": "Große Datei – das kann einen Moment dauern."
@@ -20714,7 +20714,7 @@
         "PluginBytesCustomEditorSurface": {
           "retry": "Erneut versuchen",
           "tooLarge": "{{value0}} ist zu groß, um in {{value1}} geöffnet zu werden ({{value2}}; das Limit ist {{value3}}).",
-          "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelle“.",
+          "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelltext“.",
           "readFailed": "{{value0}} konnte für {{value1}} nicht gelesen werden. {{value2}}"
         },
         "fileOwnership": {
