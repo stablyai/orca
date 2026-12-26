@@ -100,6 +100,7 @@ export function useUnsentReviewText(key: string) {
         }
       },
       send: (post: () => Promise<boolean>) => send(key, post),
+      discardBlank: () => discardBlankReviewText(key),
       discard: () => unsentTexts.delete(key)
     }),
     [key]
