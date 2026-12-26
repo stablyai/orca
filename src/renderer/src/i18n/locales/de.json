@@ -17831,7 +17831,7 @@
                   },
                   "host_off": {
                     "title": "WSL-Host ist ausgeschaltet",
-                    "body": "Orca aktualisiert den Status von {{reviewLabel}} über den WSL-Host dieses Projekts, der ausgeschaltet ist. Verbinde ihn erneut, um zu aktualisieren."
+                    "body": "Orca aktualisiert den Status des {{reviewLabel}}s über den WSL-Host dieses Projekts, der ausgeschaltet ist. Verbinde ihn erneut, um zu aktualisieren."
                   },
                   "not_git": {
                     "title": "Kein Git-Repository",
@@ -17852,7 +17852,7 @@
                 },
                 "needs_force_push": {
                   "title": "Branch erfordert Force Push",
-                  "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen von {{reviewLabel}} einen Force Push aus."
+                  "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen eines {{reviewLabel}}s einen Force Push aus."
                 },
                 "auth_required": {
                   "title": "{{provider}} verbinden",
@@ -17949,7 +17949,7 @@
             "8bc2bbc3a0": "Dateiübersicht",
             "9fffaf17c1": "Rechte Seitenleiste ein-/ausblenden ({{value0}})",
             "aiVaultSessionHistory": "Agenten",
-            "folderWorkspaces": "Angehängte Worktrees",
+            "folderWorkspaces": "Zugeordnete Worktrees",
             "parentPrChecks": "PR-Checks",
             "creatingWorkspace": "Verfügbar, sobald der Arbeitsbereich bereit ist",
             "explorer": "Dateiübersicht",
@@ -18102,7 +18102,7 @@
                   "titleUnpublishedForcePushBranch": "Push dieses Branches mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
                   "titleUnpublishedForcePushCount_one": "Push von {{count}} Branch-Commit mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
                   "titleUnpublishedForcePushCount_other": "Push von {{count}} Branch-Commits mit Lease erzwingen und bei Bedarf einen Upstream festlegen.",
-                  "rebaseOntoNamedBase": "Rebase auf {{base}}",
+                  "rebaseOntoNamedBase": "Auf {{base}} rebasen",
                   "rebaseCommitOrStashFirst": "Committe oder stashe zuerst die Änderungen",
                   "continueRebase": "Rebase fortsetzen",
                   "titleContinueRebase": "Angehaltenen Rebase fortsetzen",
@@ -18380,7 +18380,7 @@
             "daysAgo": "vor {{value0}} T.",
             "monthsAgo": "vor {{value0}} Mon.",
             "yearsAgo": "vor {{value0}} J.",
-            "userRole": "du",
+            "userRole": "Du",
             "agentRole": "Agent",
             "toolRole": "Werkzeug",
             "systemRole": "System",
@@ -18425,7 +18425,7 @@
             "showDetails": "Details anzeigen",
             "moreSessionActions": "Weitere Sitzungsaktionen",
             "moreActions": "Weitere Aktionen",
-            "userRole": "du",
+            "userRole": "Du",
             "agentRole": "Agent",
             "toolRole": "Werkzeug",
             "systemRole": "System",
@@ -18469,7 +18469,7 @@
                 "fastForwardOnlyDescription": "Nur pullen, wenn kein Merge oder Rebase nötig ist.",
                 "title": "Pull erfordert eine Strategie",
                 "diverged": "Auseinanderentwickelt",
-                "body": "Dieser Branch enthält lokale und entfernte Commits. Einen der Befehle in diesem Worktree oder auf dem SSH-Host ausführen und anschließend Pull oder Synchronisieren erneut versuchen.",
+                "body": "Dieser Branch enthält lokale und entfernte Commits. Einen der Befehle in diesem Worktree oder auf dem SSH-Host ausführen und anschließend „Pullen“ oder „Synchronisieren“ erneut versuchen.",
                 "copyAria": "Befehl für die Pull-Strategie {{value0}} kopieren",
                 "copied": "Kopiert",
                 "copyCommand": "Befehl kopieren"
@@ -22073,7 +22073,7 @@
       },
       "rightSidebar": {
         "FolderWorkspaceWorktreesPanel": {
-          "unavailable": "Angehängte Worktrees werden nur für Ordner-Arbeitsbereiche angezeigt.",
+          "unavailable": "Zugeordnete Worktrees werden nur für Ordner-Arbeitsbereiche angezeigt.",
           "emptyTitle": "Noch keine zugeordneten Worktrees",
           "emptyCopy": "Aus diesem Arbeitsbereich erstellte Worktrees werden hier angezeigt.",
           "attachedCount_one": "{{count}} zugeordneter Worktree",
@@ -22714,7 +22714,7 @@
         "permission": "Aufmerksamkeit erforderlich"
       },
       "issueComments": {
-        "you": "du"
+        "you": "Du"
       },
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
@@ -27294,7 +27294,7 @@
     },
     "settingsTooltip": "Dashboard-Einstellungen",
     "card": {
-      "you": "du",
+      "you": "Du",
       "time": {
         "justNow": "Gerade eben",
         "minutes": "{{count}} Min.",
@@ -27656,11 +27656,11 @@
       "rejected": "{{providerName}} hat den {{reviewLabel}} abgelehnt. Den Basis-Branch und den Branch-Status prüfen und erneut versuchen.",
       "repositoryNotFound": "{{providerName}} konnte das Repository nicht finden. Prüfen, ob die Zugangsdaten Schreibzugriff darauf gewähren.",
       "createFailed": "{{providerName}} konnte den {{reviewLabel}} nicht erstellen. In Kürze erneut versuchen.",
-      "unsupportedProvider": "Zum Erstellen von {{reviewLabel}} ist ein bei {{providerName}} gehostetes Remote erforderlich.",
+      "unsupportedProvider": "Zum Erstellen eines {{reviewLabel}}s ist ein bei {{providerName}} gehostetes Remote erforderlich.",
       "providerNotSupported": "Das Erstellen von Reviews für diesen Anbieter wird noch nicht unterstützt.",
       "existingReview": "Für diesen Branch gibt es bereits einen {{reviewLabel}}.",
       "creationUnconfirmed": "{{shortLabel}} wurde möglicherweise erstellt. Der Review-Status des Branches wird aktualisiert…",
-      "withDetail": "Erstellen von {{shortLabel}} fehlgeschlagen: {{detail}}",
+      "withDetail": "{{shortLabel}} konnte nicht erstellt werden: {{detail}}",
       "pushFailed": "Push fehlgeschlagen. Den Push-Fehler beheben und erneut versuchen.",
       "stacked": {
         "stackGithubOnly": "Das Erstellen von Pull Requests in einem Stack ist nur für GitHub-Repositorys verfügbar.",
