@@ -25,7 +25,8 @@ import {
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
-const SPAWN_TIMEOUT_MS = 5000
+// Heavy profiles take over 5 s on a busy computer, and a chat without them can lack its sign-in and proxy.
+const SPAWN_TIMEOUT_MS = 15_000
 
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
@@ -167,6 +168,9 @@ function spawnShellAndReadEnvironment(
         reject(new Error('Shell launch expired'))
       } else {
         onTimeout()
+        console.warn(
+          `[shell-environment] ${shell} did not finish starting within ${timeoutMs / 1000} s; its settings were not read`
+        )
       }
       lifetime.kill()
       finish(null)
@@ -221,7 +225,7 @@ export type ResolveLoginShellEnvironmentOptions = {
   keepCaptured?: boolean
   shellOverride?: string | null
   env?: NodeJS.ProcessEnv
-  /** Per-shell probe budget; defaults to 5 s. */
+  /** Per-shell probe budget; defaults to 15 s. */
   timeoutMs?: number
   spawner?: (shell: string, env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv | null>
 }

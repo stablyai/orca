@@ -1,5 +1,8 @@
 import type * as FsPromises from 'node:fs/promises'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { captureLoginShellEnvironment } from './login-shell-environment'
 
@@ -9,6 +12,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -42,3 +46,28 @@ it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', asy
     expect(await capture({ SSL_CERT_FILE: kept })).toEqual({ KEPT: 'yes', SSL_CERT_FILE: kept })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the settings of a profile that takes 12 seconds to load',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-slow-profile-'))
+    const shell = join(dir, 'login-shell')
+    const loaded = join(dir, 'profile-loaded')
+    writeFileSync(
+      shell,
+      `#!/bin/sh\nuntil [ -e '${loaded}' ]; do sleep 0.05; done\nexport HTTPS_PROXY=http://proxy.example:8080\nexec /bin/sh -c "$2"\n`
+    )
+    chmodSync(shell, 0o755)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const capture = captureLoginShellEnvironment({ shellOverride: shell })
+      vi.advanceTimersByTime(12_000)
+      writeFileSync(loaded, '')
+      const { status, env } = await capture
+      expect(status).toBe('captured')
+      expect(env.HTTPS_PROXY).toBe('http://proxy.example:8080')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
