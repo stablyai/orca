@@ -94,6 +94,7 @@
 4 src/renderer/src/components/sidebar/workspace-board/projection/workspace-board-task-status-sync.ts
 1 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanDrawerContent.tsx
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts
+1 src/renderer/src/components/sidebar/workspace-card/identity/SidebarWorktreeNewTabMenuContent.tsx # mounts the tab bar runtime model for the card worktree like TabBar; the model routes by that worktree owner
 1 src/renderer/src/components/sidebar/workspace-card/review/WorkspaceAttachmentSearch.tsx
 1 src/renderer/src/components/sidebar/workspace-card/template/card-activity-parts.tsx
 1 src/renderer/src/components/sidebar/workspace-visibility/dialog/worktree-visibility-host-target.ts

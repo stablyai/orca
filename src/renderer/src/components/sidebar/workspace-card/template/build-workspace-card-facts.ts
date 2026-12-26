@@ -134,6 +134,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       showProjectNameBadge: card.showProjectNameBadge === true,
       affiliateList: card.affiliateListMode,
       deleteQuickAction: card.showDeleteQuickAction,
+      newTabQuickAction: card.showNewTabQuickAction,
       compactLine: card.compactLine,
       lineHostLabel:
         card.compactLine &&

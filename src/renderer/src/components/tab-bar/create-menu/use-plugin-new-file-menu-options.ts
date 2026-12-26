@@ -8,7 +8,8 @@ import { withPluginNewFileMenuOptions, type TabCreateMenuOption } from './tab-cr
 export function usePluginNewFileMenuOptions(
   menuOptions: TabCreateMenuOption[],
   onSelectMenuOption: (option: TabCreateMenuOption) => void,
-  groupId: string
+  groupId: string,
+  onBeforeCreateTab?: () => boolean
 ): {
   menuOptions: TabCreateMenuOption[]
   onSelectMenuOption: (option: TabCreateMenuOption) => void
@@ -30,6 +31,9 @@ export function usePluginNewFileMenuOptions(
         return
       }
       if (option.pluginNewFile) {
+        if (onBeforeCreateTab && !onBeforeCreateTab()) {
+          return
+        }
         void useAppStore
           .getState()
           .openNewPluginFileInActiveWorkspace(option.pluginNewFile, groupId)

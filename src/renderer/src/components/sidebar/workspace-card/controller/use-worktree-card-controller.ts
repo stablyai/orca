@@ -3,6 +3,12 @@ import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
+import {
+  canShowWorkspaceNewTabQuickAction,
+  isWorkspaceIdActiveOnOtherHost,
+  resolveSidebarCardExecutionHostId
+} from '../identity/sidebar-workspace-new-tab-activation'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import type { ResolvedWorktreeCardProps } from './worktree-card-model'
 import { useWorktreeCardActivationActions } from './use-worktree-card-activation-actions'
@@ -132,17 +138,45 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser
   })
 
+  const isRuntimeUnreachable =
+    foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
+    !detailsHoverControl.newTabMenuOpen &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
       isMainWorktree: worktree.isMainWorktree,
-      isRuntimeUnreachable:
-        foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable,
+      isRuntimeUnreachable,
       isRenaming: foundation.titleRenaming
     })
+  const worktreeIdIsActive = useAppStoreKey('activeWorktreeId', (id) => id === worktree.id)
+  // Read only for the card whose ID is active, so other cards skip host-selection writes.
+  const activeHostForWorktreeId = useAppStoreKeyWhen(
+    worktreeIdIsActive,
+    'activeWorkspaceExecutionHostId',
+    (hostId) => hostId,
+    null
+  )
+  const showNewTabQuickAction = canShowWorkspaceNewTabQuickAction({
+    affiliateListMode: props.affiliateListMode,
+    compactLine,
+    isWindowMarker,
+    isDeleting: linked.isDeleting,
+    isRenaming: foundation.titleRenaming,
+    isArchived: Boolean(worktree.isArchived),
+    isRuntimeUnreachable: foundation.isSshDisconnected || isRuntimeUnreachable,
+    showDeleteQuickAction,
+    workspaceIdActiveOnOtherHost: isWorkspaceIdActiveOnOtherHost(
+      worktree,
+      resolveSidebarCardExecutionHostId(worktree, repo),
+      {
+        worktreeId: worktreeIdIsActive ? worktree.id : null,
+        hostId: activeHostForWorktreeId
+      }
+    )
+  })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
     compactLine,
@@ -219,6 +253,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     shouldRefreshHostedReview,
     ...activation,
     showDeleteQuickAction,
+    showNewTabQuickAction,
     ...workspaceActions,
     ...secondary
   }

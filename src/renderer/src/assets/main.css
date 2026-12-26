@@ -3376,7 +3376,39 @@ html.native-shell body > .status-bar-change-notice-card {
   }
 }
 
+@media (hover: none) {
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-status]
+    :is(
+      [data-worktree-card-slot='time'],
+      [data-worktree-card-slot='working'],
+      [data-worktree-card-slot='monitoring'],
+      [data-worktree-card-slot='offline']
+    ) {
+    visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-end] {
+    --worktree-card-end-visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-end]
+    > [data-worktree-title-inline-rename]:last-child {
+    margin-right: calc(var(--spacing) * 5.5);
+  }
+}
+
 [data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  :is(
+    [data-worktree-card-slot='time'],
+    [data-worktree-card-slot='working'],
+    [data-worktree-card-slot='monitoring'],
+    [data-worktree-card-slot='offline']
+  ),
+[data-worktree-card-new-tab-menu-open]
   [data-worktree-card-delete-covers-status]
   :is(
     [data-worktree-card-slot='time'],
@@ -3387,7 +3419,8 @@ html.native-shell body > .status-bar-change-notice-card {
   visibility: hidden;
 }
 
-[data-worktree-card-hover-trigger]:focus-within [data-worktree-card-delete-covers-end] {
+[data-worktree-card-hover-trigger]:focus-within [data-worktree-card-delete-covers-end],
+[data-worktree-card-new-tab-menu-open] [data-worktree-card-delete-covers-end] {
   --worktree-card-end-visibility: hidden;
 }
 
@@ -3404,6 +3437,9 @@ html.native-shell body > .status-bar-change-notice-card {
 
 [data-worktree-card-hover-trigger]:focus-within
   [data-worktree-card-delete-covers-end]
+  > [data-worktree-title-inline-rename]:last-child,
+[data-worktree-card-new-tab-menu-open]
+  [data-worktree-card-delete-covers-end]
   > [data-worktree-title-inline-rename]:last-child {
   margin-right: calc(var(--spacing) * 5.5);
 }
@@ -3413,7 +3449,10 @@ html.native-shell body > .status-bar-change-notice-card {
     > :last-child:not([data-worktree-title-inline-rename]):focus-visible,
     > [data-worktree-card-delete-covers-trailing] :focus-visible
   )
-  ~ [data-workspace-delete-quick-action] {
+  ~ :is(
+    [data-workspace-delete-quick-action],
+    [data-workspace-new-tab-quick-action]:not([aria-expanded='true'])
+  ) {
   visibility: hidden;
 }
 
