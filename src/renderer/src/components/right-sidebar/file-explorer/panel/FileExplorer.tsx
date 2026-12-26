@@ -256,9 +256,11 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   } = useFileExplorerBackgroundMenu({
     worktreePath: readOnly ? null : displayRootPath,
     displayDepth,
-    inlineInput: inlineInputState.inlineInput,
-    startNew: inlineInputState.startNew
+    ...inlineInputState
   })
+
+  // A new row would be hidden under Search's results, so creation waits until Search closes.
+  const createRoot = readOnly || searchOpen || searchActive ? null : displayRootPath
 
   useFileExplorerScopeTransition({
     displayRootPath,
@@ -309,6 +311,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
           refresh={manualRefresh}
+          create={{ createRoot, displayDepth, inlineInputState }}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
           showGitIgnoredFilesToggle={activeRepoSupportsGit}

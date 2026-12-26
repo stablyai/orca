@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import { FileExplorerCreateButtons } from './FileExplorerCreateButtons'
 
 type FileExplorerToolbarProps = {
   repoName: string
@@ -31,6 +32,7 @@ type FileExplorerToolbarProps = {
     showRefreshSpinner: boolean
     handleRefresh: () => void
   }
+  create: React.ComponentProps<typeof FileExplorerCreateButtons>
   canCollapseAll: boolean
   onCollapseAll: () => void
   showGitIgnoredFilesToggle: boolean
@@ -66,6 +68,7 @@ export function FileExplorerToolbar({
   ownerUnresolved,
   workspaceId,
   refresh,
+  create,
   canCollapseAll,
   onCollapseAll,
   showGitIgnoredFilesToggle,
@@ -123,6 +126,7 @@ export function FileExplorerToolbar({
             : searchLabel}
         </TooltipContent>
       </Tooltip>
+      <FileExplorerCreateButtons {...create} />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
