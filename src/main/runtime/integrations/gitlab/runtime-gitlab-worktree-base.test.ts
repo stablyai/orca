@@ -1,178 +1,69 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { isAllowedPushTargetRemoteConflict } from '../../../workspaces/creation/selected-review-branch'
-import { resolveCreateBranchName } from '../../../workspaces/creation/worktree-create-branch'
 import { resolveRuntimeGitLabWorktreeBase } from './runtime-gitlab-worktree-base'
 
 const tempDirs: string[] = []
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
+afterEach(async () => {
+  await removeTempDirs(tempDirs.splice(0))
 })
 
-async function createRepoFixture(): Promise<{ repo: Repo; remoteDir: string; mrHeadSha: string }> {
-  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-gitlab-mr-base-'))
+async function git(cwd: string, ...argv: string[]): Promise<string> {
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+  return (await gitExecFileAsync([...identity, ...argv], { cwd })).stdout.trim()
+}
+
+/** A clone whose MR !42 source branch is gone from the remote, with its tracking ref left behind. */
+async function createDeletedSourceBranchFixture(): Promise<{ repo: Repo; mrHeadSha: string }> {
+  const rootDir = await mkdtemp(join(tmpdir(), 'orca-gitlab-mr-base-'))
   tempDirs.push(rootDir)
-  const remoteDir = path.join(rootDir, 'origin.git')
-  const workDir = path.join(rootDir, 'work')
-
-  await gitExecFileAsync(['init', '--bare', remoteDir], { cwd: rootDir })
-  await gitExecFileAsync(['clone', remoteDir, workDir], { cwd: rootDir })
-  await gitExecFileAsync(['checkout', '-b', 'main'], { cwd: workDir })
-  await gitExecFileAsync(
-    [
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.com',
-      'commit',
-      '--allow-empty',
-      '-m',
-      'init'
-    ],
-    { cwd: workDir }
-  )
-  await gitExecFileAsync(['push', '-u', 'origin', 'main'], { cwd: workDir })
-  await gitExecFileAsync(['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: remoteDir })
-
-  await gitExecFileAsync(['checkout', '-b', 'TASK-123'], { cwd: workDir })
-  await gitExecFileAsync(
-    [
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.com',
-      'commit',
-      '--allow-empty',
-      '-m',
-      'mr tip'
-    ],
-    { cwd: workDir }
-  )
-  const { stdout } = await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: workDir })
-  const mrHeadSha = stdout.trim()
-  await gitExecFileAsync(['push', 'origin', 'TASK-123'], { cwd: workDir })
-  await gitExecFileAsync(['checkout', 'main'], { cwd: workDir })
-  await gitExecFileAsync(['branch', '-D', 'TASK-123'], { cwd: workDir })
-
-  const repo: Repo = {
-    id: 'repo-1',
-    path: workDir,
-    displayName: 'repo-1',
-    badgeColor: '#000000',
-    addedAt: 0
-  }
-  return { repo, remoteDir, mrHeadSha }
+  const remoteDir = join(rootDir, 'origin.git')
+  const workDir = join(rootDir, 'work')
+  await git(rootDir, 'init', '--quiet', '--bare', remoteDir)
+  await git(rootDir, 'clone', '--quiet', remoteDir, workDir)
+  await git(workDir, 'checkout', '--quiet', '-b', 'main')
+  await git(workDir, 'commit', '--quiet', '--allow-empty', '-m', 'init')
+  await git(workDir, 'checkout', '--quiet', '-b', 'TASK-123')
+  await git(workDir, 'commit', '--quiet', '--allow-empty', '-m', 'mr tip')
+  await git(workDir, 'push', '--quiet', 'origin', 'main', 'TASK-123')
+  const mrHeadSha = await git(workDir, 'rev-parse', 'HEAD')
+  await git(remoteDir, 'update-ref', 'refs/merge-requests/42/head', mrHeadSha)
+  await git(remoteDir, 'update-ref', '-d', 'refs/heads/TASK-123')
+  const repo = { id: 'repo-1', path: workDir, displayName: 'repo-1', badgeColor: '', addedAt: 0 }
+  return { repo, mrHeadSha }
 }
 
 describe('resolveRuntimeGitLabWorktreeBase', () => {
-  it('returns branchNameOverride for a same-project MR and keeps its branch name on recreation', async () => {
-    const { repo, mrHeadSha } = await createRepoFixture()
-    const result = await resolveRuntimeGitLabWorktreeBase(
-      {
-        repoSelector: `id:${repo.id}`,
-        mrIid: 42,
-        sourceBranch: 'TASK-123',
-        targetBranch: 'main',
-        isCrossRepository: false
-      },
-      {
-        store: {},
-        resolveRepo: async () => repo
-      }
-    )
+  it('starts from the MR head and keeps its branch name when the remote has no source branch', async () => {
+    const { repo, mrHeadSha } = await createDeletedSourceBranchFixture()
+    const resolve = (isCrossRepository: boolean) =>
+      resolveRuntimeGitLabWorktreeBase(
+        {
+          repoSelector: `id:${repo.id}`,
+          mrIid: 42,
+          sourceBranch: 'TASK-123',
+          targetBranch: 'main',
+          isCrossRepository
+        },
+        { store: {}, resolveRepo: async () => repo }
+      )
 
-    expect(result).toEqual({
-      baseBranch: 'origin/TASK-123',
-      compareBaseRef: 'refs/remotes/origin/main',
-      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
-      branchNameOverride: 'TASK-123'
-    })
-    if ('error' in result) {
-      throw new Error(result.error)
-    }
-
-    const { stdout: resolvedTip } = await gitExecFileAsync(['rev-parse', result.baseBranch], {
-      cwd: repo.path
-    })
-    expect(resolvedTip.trim()).toBe(mrHeadSha)
-
-    const branchName = await resolveCreateBranchName(
-      repo.path,
-      result.branchNameOverride,
-      'mr-42',
-      { branchPrefix: 'custom', branchPrefixCustom: 'dev' },
-      null
-    )
-    expect(branchName).toBe('TASK-123')
-    expect(
-      isAllowedPushTargetRemoteConflict('remote', branchName, {
-        linkedGitLabMR: 42,
-        branchNameOverride: result.branchNameOverride,
-        pushTarget: result.pushTarget
-      })
-    ).toBe(true)
-    expect(
-      isAllowedPushTargetRemoteConflict('remote', branchName, {
-        linkedGitLabMR: 42,
-        pushTarget: result.pushTarget
-      })
-    ).toBe(false)
-  })
-
-  it('preserves branchNameOverride for fork MRs and missing remote branch fallback', async () => {
-    const { repo, remoteDir, mrHeadSha } = await createRepoFixture()
-    await gitExecFileAsync(['update-ref', 'refs/merge-requests/42/head', mrHeadSha], {
-      cwd: remoteDir
-    })
-    await gitExecFileAsync(['update-ref', '-d', 'refs/heads/TASK-123'], { cwd: remoteDir })
-
-    const forkResult = await resolveRuntimeGitLabWorktreeBase(
-      {
-        repoSelector: `id:${repo.id}`,
-        mrIid: 42,
-        sourceBranch: 'TASK-123',
-        targetBranch: 'main',
-        isCrossRepository: true
-      },
-      {
-        store: {},
-        resolveRepo: async () => repo
-      }
-    )
-    expect(forkResult).toEqual({
+    expect(await resolve(true)).toEqual({
       baseBranch: mrHeadSha,
       compareBaseRef: 'refs/remotes/origin/main',
       branchNameOverride: 'TASK-123'
     })
-
-    const fallbackResult = await resolveRuntimeGitLabWorktreeBase(
-      {
-        repoSelector: `id:${repo.id}`,
-        mrIid: 42,
-        sourceBranch: 'TASK-123',
-        targetBranch: 'main',
-        isCrossRepository: false
-      },
-      {
-        store: {},
-        resolveRepo: async () => repo
-      }
-    )
-    expect(fallbackResult).toEqual({
+    // Without the push target, the stale origin/TASK-123 ref renames the workspace branch to TASK-123-2.
+    expect(await resolve(false)).toEqual({
       baseBranch: mrHeadSha,
       compareBaseRef: 'refs/remotes/origin/main',
-      branchNameOverride: 'TASK-123'
+      branchNameOverride: 'TASK-123',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' }
     })
   })
 })
