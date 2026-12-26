@@ -37,7 +37,8 @@ export function AccountRowMoreMenu({
   t = translate
 }: {
   accountLabel: string
-  reapply?: { disabled: boolean; onSelect: () => void }
+  /** Selects the account that is already active again. */
+  reapply?: { disabled: boolean; pending?: boolean; onSelect: () => void }
   rename?: {
     disabled: boolean
     pending: boolean
@@ -74,7 +75,8 @@ export function AccountRowMoreMenu({
   }
 
   const allDisabled =
-    (!reapply || reapply.disabled) &&
+    // Stays enabled while pending, so closing the menu can return focus to it.
+    (!reapply || (reapply.disabled && !reapply.pending)) &&
     (!rename || rename.disabled || rename.pending) &&
     (!signInAgain || signInAgain.disabled || signInAgain.pending) &&
     (!copySignInLink || copySignInLink.disabled) &&
@@ -127,9 +129,12 @@ export function AccountRowMoreMenu({
         }}
       >
         {reapply && (
-          <DropdownMenuItem disabled={reapply.disabled} onSelect={reapply.onSelect}>
-            <RotateCw />
-            {t('accounts.directory.reapply', 'Reapply account')}
+          <DropdownMenuItem
+            disabled={reapply.disabled || reapply.pending}
+            onSelect={reapply.onSelect}
+          >
+            {reapply.pending ? <LoadingSpinner className="size-3.5" /> : <RotateCw />}
+            {t('accounts.directory.setActiveAgain', 'Set as active again')}
           </DropdownMenuItem>
         )}
         {rename ? (

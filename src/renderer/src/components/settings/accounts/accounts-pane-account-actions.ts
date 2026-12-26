@@ -30,6 +30,7 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
+import { announceClaudeSetActiveAgain, announceCodexSetActiveAgain } from './set-active-again-toast'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
@@ -190,7 +191,10 @@ export function createCodexAccountActionRunner(
     const started = beginAction('codex', accountOwner, action, context.setCodexAction)
     const before = current
     try {
-      await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
+      const next = await operation()
+      const lanes = toRuntimeList(actionRuntime)
+      await applyCodexResult(action, before, next, lanes)
+      announceCodexSetActiveAgain(action, before, next, lanes)
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
@@ -288,10 +292,14 @@ export function createClaudeAccountActionRunner(
         }).then((outcome) => {
           if (outcome === 'show-confirmation' && switched) {
             showUpdatedToast()
+          } else if (outcome === 'show-confirmation') {
+            announceClaudeSetActiveAgain(action, before, next, actionRuntime)
           }
         })
       } else if (action === 'adding') {
         showUpdatedToast()
+      } else {
+        announceClaudeSetActiveAgain(action, before, next, actionRuntime)
       }
     } catch (error) {
       if (errors.isClaudeAccountCancellation(error)) {
