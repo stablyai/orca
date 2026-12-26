@@ -1,7 +1,7 @@
 import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
-import * as listenerLifecycle from '../../../ipc/pty/provider/listener-lifecycle'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import * as localProviderListeners from '../../../providers/pty/local-provider-listeners'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import * as launchPaths from '../../launch/daemon-launch-paths'
@@ -269,13 +269,13 @@ async function runRestartDaemon(
     assertActive()
     // Keep the original provider and its listeners intact through every vetoable await.
     endPrimaryStoppedHost()
-    listenerLifecycle.unbindLocalProviderListeners()
+    localProviderListeners.unbindLocalProviderListeners()
     routing.disposeProviderSubscriptionsOnly(currentAdapter)
     currentOnly.retireForRestart()
     daemonState.replaceDaemonProvider(newProvider)
     committed = true
     lifecycle.reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner)
-    listenerLifecycle.rebindLocalProviderListeners()
+    localProviderListeners.rebindLocalProviderListeners()
     if (!targeted && hostImage.getSeveredDaemon() === quarantine) {
       hostImage.clearSeveredDaemon()
     }

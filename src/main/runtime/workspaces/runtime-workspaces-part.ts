@@ -6,7 +6,6 @@ import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { botMemoryEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
 import { botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
-import type { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
 import { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RuntimeWorkspaceArchive } from './archive/runtime-workspace-archive'
 import type {
@@ -22,7 +21,6 @@ import { RuntimeWorktreeBaseReconciliation } from './metadata/runtime-worktree-b
 import type { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import { watchUnreadStateWrites } from './metadata/unread-state-writes'
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
-import type { RuntimeNestedWorktreeRemoval } from './removal/runtime-nested-worktree-removal'
 import {
   resolveRuntimeWorktreeRemovalTarget,
   type ResolveWorktreeRemovalTargetOptions
@@ -60,7 +58,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   constructor(private readonly deps: RuntimeWorkspacesDeps) {
     this.workspaceSleepPlatform = deps.host.inputs.workspaceSleepPlatform
-    this.workspaceSleep = new WorkspaceSleepCoordinator(deps.host.service)
+    this.workspaceSleep = new WorkspaceSleepCoordinator(deps.host.service, deps.restoredPanes)
     const controls = createWorkspaceControls(deps, {
       wakeVm: (worktreeId) => this.wakeWorkspaceVm(worktreeId),
       resolveRemovalTarget: (...args) => this.resolveWorktreeRemovalTarget(...args)
@@ -154,7 +152,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   /** The tabs the window last saved for one of this host's workspaces, desktop-only ones included. */
   savedTabsForWorktree(worktreeId: string): readonly Tab[] {
-    const session = this.deps.host.store?.getWorkspaceSession?.(
+    const session = this.deps.host.store?.getWorkspaceSession(
       this.deps.sessions.sessionHostIdOf(worktreeId)
     )
     return session?.unifiedTabs?.[worktreeId] ?? []
@@ -324,23 +322,5 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   assertNoLiveChildWorker(targetIds: string | readonly string[], hostId?: ExecutionHostId): void {
     this.deps.workspaceRemoval.nestedWorktreeRemoval.assertNoLiveChildWorker(targetIds, hostId)
-  }
-
-  previewNestedManagedWorktreeRemoval(
-    ...args: Parameters<RuntimeNestedWorktreeRemoval['preview']>
-  ): ReturnType<RuntimeNestedWorktreeRemoval['preview']> {
-    return this.deps.workspaceRemoval.nestedWorktreeRemoval.preview(...args)
-  }
-
-  removeManagedWorktreeWithNested(
-    ...args: Parameters<RuntimeNestedWorktreeRemoval['remove']>
-  ): ReturnType<RuntimeNestedWorktreeRemoval['remove']> {
-    return this.deps.workspaceRemoval.nestedWorktreeRemoval.remove(...args)
-  }
-
-  async forceDeletePreservedBranch(
-    ...args: Parameters<RuntimePreservedBranchCleanup['forceDelete']>
-  ): ReturnType<RuntimePreservedBranchCleanup['forceDelete']> {
-    return this.deps.workspaceRemoval.preservedBranchCleanup.forceDelete(...args)
   }
 }

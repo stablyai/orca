@@ -33,7 +33,10 @@ import {
   readSessionParties,
   type SessionPartyReader
 } from '../../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordEmpty, botChatRecordRow } from '../../runtime/rpc/methods/bots-chats'
+import {
+  botChatRecordEmpty,
+  botChatRecordRow
+} from '../../runtime/rpc/methods/bots/chats/chat-list'
 import { automationRuns, type BotActivityHost } from '../work/bot-activity-host'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'

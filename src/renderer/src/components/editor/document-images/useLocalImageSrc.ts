@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
-import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
-import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import { readLocalImagePreview } from './local-image-src-reader'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import {
@@ -34,9 +32,11 @@ import {
   getLocalImageCacheKey,
   getLocalImageSrcCacheKey,
   isExternalUrl,
+  resolveLocalImagePaths,
   type LocalImageRuntimeContext
 } from './local-image-src-path'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
   getLocalImageCacheKey,
@@ -57,8 +57,6 @@ export function useLocalImageSrc(
   return useLocalImageSrcResult(rawSrc, filePath, connectionId, runtimeContext, access, retryKey)
     .src
 }
-
-const noopSubscribe = (): (() => void) => () => {}
 
 /** `useLocalImageSrc`, plus whether its source belongs to the current read: while a reread is
  *  pending, `src` keeps the previous URL only if it is still within its revocation grace window. */
@@ -87,7 +85,7 @@ export function useLocalImageSrcResult(
       !externalSrc && cacheKey ? subscribeToLocalImageCacheKey(cacheKey, listener) : () => {},
     [cacheKey, externalSrc]
   )
-  const keySubscribe = !externalSrc && cacheKey ? subscribeKey : noopSubscribe
+  const keySubscribe = !externalSrc && cacheKey ? subscribeKey : subscribeToNothing
   const retryRevision = useSyncExternalStore(keySubscribe, () =>
     cacheKey ? getLocalImageRetryRevision(cacheKey) : 0
   )
@@ -193,20 +191,17 @@ export async function loadLocalImageSrc(
     return null
   }
 
-  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
-  if (!absolutePath) {
+  const paths = resolveLocalImagePaths(rawSrc, filePath, runtimeContext)
+  if (!paths) {
     return null
   }
-
-  const cacheKey = getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
-  const cached = getCurrentLocalImageUrl(cacheKey)
-  if (cached) {
-    return cached
-  }
-
-  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
-  const rootPath = rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null
-  return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access, rootPath)
+  return loadLocalImageAbsolutePath(
+    paths.absolutePath,
+    connectionId,
+    runtimeContext,
+    access,
+    paths.rootPath
+  )
 }
 
 export function loadLocalImageAbsolutePath(
@@ -219,7 +214,13 @@ export function loadLocalImageAbsolutePath(
   if (runtimeContext === null) {
     return Promise.resolve(null)
   }
-  const cacheKey = getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
+  const cacheKey = getLocalImageCacheKey(
+    absolutePath,
+    connectionId,
+    runtimeContext,
+    access,
+    rootPath
+  )
   const cached = getCurrentLocalImageUrl(cacheKey)
   if (cached) {
     return Promise.resolve(cached)

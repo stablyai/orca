@@ -121,7 +121,7 @@ export default function CsvViewer({
   )
   const editor = useCsvTableEditor({
     document,
-    fileId,
+    viewStateOwner,
     isDirty,
     onDirtyStateHint,
     inspectionRows,
@@ -142,6 +142,11 @@ export default function CsvViewer({
       ) {
         setSort(null)
       }
+      return widths === columnWidths ? undefined : { undo: columnWidths, redo: widths }
+    },
+    onColumnWidthsRestore: (widths) => {
+      changeWidths(widths)
+      setSort(null)
     }
   })
   const header = document?.rows[0] ?? []
@@ -152,7 +157,12 @@ export default function CsvViewer({
     [document, inspectionRows]
   )
   return (
-    <div ref={editor.setRootRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={editor.setRootRef}
+      data-csv-editor={editor.interaction?.ownerId}
+      onKeyDown={editor.interaction && editor.historyKeyDown}
+      className="flex h-full min-h-0 flex-col"
+    >
       {onContentChange && (
         <CsvTableToolbar
           header={header}

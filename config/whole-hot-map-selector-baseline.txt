@@ -60,7 +60,7 @@
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-setup-start.tsx:wildcard
 2 src/renderer/src/components/bots/hand-to-bot/HandToBotFlow.tsx:wildcard
-1 src/renderer/src/components/bots/items/bot-item-link-context.ts:wildcard
+1 src/renderer/src/components/bots/items/links/bot-item-link-context.ts:wildcard
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/chats/use-bot-chat-composer-room.tsx:wildcard
 1 src/renderer/src/components/bots/chat-tree/use-bot-chat-tree.ts:wildcard
@@ -363,7 +363,6 @@
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:agentStatusByPaneKey
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:browserTabsByWorktree
-1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:gitStatusByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:ptyIdsByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:runtimePaneTitlesByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:tabsByWorktree
@@ -452,9 +451,7 @@
 1 src/renderer/src/components/wsl-move/WslBridgeMovePrompts.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogController.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogModal.tsx:wildcard
-1 src/renderer/src/components/wsl-move/WslMoveProjectMenuItem.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMovedProjectsSectionSurface.tsx:wildcard
-2 src/renderer/src/components/wsl-move/use-wsl-bridge-offline-distro.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-entry.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-orchestrator-status.ts:wildcard
 1 src/renderer/src/app-shell/app-commands/agent-dashboard-command.ts:wildcard
@@ -466,7 +463,7 @@
 3 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/bot-deep-link-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-ipc-bridge.ts:wildcard
-1 src/renderer/src/app-shell/ipc-events/direct-ssh/ssh-managed-server-state-effects.ts:wildcard
+1 src/renderer/src/app-shell/ipc-events/direct-ssh/converted-ssh-active-workspace.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/mobile-terminal-close-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/runtime-file-position.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/native-app/os-markdown-file-open-bridge.ts:wildcard

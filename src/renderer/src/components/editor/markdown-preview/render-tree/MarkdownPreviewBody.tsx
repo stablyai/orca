@@ -8,10 +8,10 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Why: React Compiler memoizes <Markdown> on props; swapping plugin ref invalidates it on ready.
 const READY_MARKDOWN_REHYPE_PLUGINS = [...MARKDOWN_REHYPE_PLUGINS]
-const NOOP_SUBSCRIBE = (): (() => void) => () => {}
 const ALWAYS_READY = (): boolean => true
 // Conservative pre-scan: matches fenced blocks with an info string or raw HTML <pre>.
 const MAY_HAVE_HIGHLIGHTABLE_CODE = /(?:`{3}|~{3})[ \t]*[^\s`~]|<pre\b/i
@@ -26,7 +26,7 @@ export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
 }) {
   const waitForHighlights = !isPierreHighlightsReady() && MAY_HAVE_HIGHLIGHTABLE_CODE.test(content)
   const highlightsReady = useSyncExternalStore(
-    waitForHighlights ? subscribePierreHighlightsReady : NOOP_SUBSCRIBE,
+    waitForHighlights ? subscribePierreHighlightsReady : subscribeToNothing,
     waitForHighlights ? isPierreHighlightsReady : ALWAYS_READY,
     waitForHighlights ? isPierreHighlightsReady : ALWAYS_READY
   )

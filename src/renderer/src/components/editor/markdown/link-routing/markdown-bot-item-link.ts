@@ -1,5 +1,5 @@
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { openBotItemReference } from '@/components/bots/items/bot-item-open'
+import { openBotItemReference } from '@/components/bots/items/opening/bot-item-open'
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'

@@ -34,7 +34,8 @@ import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
 } from './delivery/visibility-state'
-import { setRebindProviderListeners, setDidFinishLoadHandler } from './provider/listener-lifecycle'
+import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
+import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
 import {
   disposeActivePtyWindowHolders,
@@ -131,7 +132,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ): Promise<void> | void =>
+  ): ReturnType<typeof assertWorkspaceAcceptsNewPtyImpl> =>
     assertWorkspaceAcceptsNewPtyImpl(
       store,
       worktreeId,

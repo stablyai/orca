@@ -9,7 +9,10 @@ import {
 } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { openBotItemReference, type BotItemLinkHome } from '@/components/bots/items/bot-item-open'
+import {
+  openBotItemReference,
+  type BotItemLinkHome
+} from '@/components/bots/items/opening/bot-item-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'

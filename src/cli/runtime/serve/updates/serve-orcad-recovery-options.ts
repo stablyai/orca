@@ -1,7 +1,7 @@
 /** The host options a supervisor uses for its own profile, and how it undoes an uncommitted cutover. */
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
 import type { OrcadIncumbentRecoveryOptions } from '../../../../main/managed-server/activation/orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from '../../../../main/managed-server/activation/orcad-recovery-slot'

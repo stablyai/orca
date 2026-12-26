@@ -31,7 +31,6 @@ import type { LocalChatTabs } from './local-chat-tabs'
 import type { ModelCatalogWorkspaceFolder } from './model-catalog-workspace-folder'
 import { structuredConversationTabNamer } from './structured-conversation-tab-namer'
 import { retitleConversationsAndForks } from './structured-conversation-tab-title'
-import type { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
 import type { StructuredSessionStartup } from './structured-session-startup'
 import {
   capturedStructuredSessionSavedTabChanges,
@@ -76,10 +75,7 @@ export class ChatTabsPart implements ChatTabs {
     this.modelCatalogWorkspaceFolder = launches.modelCatalogWorkspaceFolder
     this.conversationInOtherTerminal = launches.conversationInOtherTerminal
     this.mobileChatForks = launches.mobileChatForks
-    this.chatAvailability = new LazyStructuredAgentAvailability(
-      () => deps.host.store,
-      deps.host.service
-    )
+    this.chatAvailability = new LazyStructuredAgentAvailability(() => deps.host.store, deps.host)
   }
 
   /** Whom a chat's tab is for, where a person must be named (a close, a status): a worker no one
@@ -162,7 +158,7 @@ export class ChatTabsPart implements ChatTabs {
     const { host, tabs } = this.deps
     return captureStructuredSessionPresentation(sessionId, {
       raw: this.currentLocalStructuredSessionPresentation(sessionId),
-      saved: host.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs ?? {},
+      saved: host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
       pending: tabs.queueChatTabChanges.pendingOpens()
     })
   }
@@ -285,12 +281,6 @@ export class ChatTabsPart implements ChatTabs {
   /** Whether another local pane's terminal may still run this conversation. */
   mayRunInAnotherTerminal(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean> {
     return this.conversationInOtherTerminal.mayRun(session, ownPaneKey)
-  }
-
-  assertStructuredAdoptionTerminalWritersExited(
-    ...args: Parameters<StructuredSessionCliWriterGuard['assertAdoptionWritersExited']>
-  ): Promise<void> {
-    return this.deps.chatHost.cliWriterGuard.assertAdoptionWritersExited(...args)
   }
 
   /** Subscribe from first use; returns the release function. */

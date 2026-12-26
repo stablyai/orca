@@ -35,13 +35,18 @@ import {
   startDeferredProviderSync,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
-import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
+import {
+  createAutomationRunsDailyOutcomeReporter,
+  createOrchestrationDailyOutcomeReporter
+} from '../telemetry/daily-outcome-reporters'
+import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
@@ -225,6 +230,7 @@ export async function composeDesktopCore(
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
+    setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -246,7 +252,10 @@ export async function composeDesktopCore(
     // Remote clients mirror schedules; only server processes execute remote_host_service ownership.
     allowRemoteHostScheduling: native.isServeMode(),
     // A macOS update closes windows long before will-quit.
-    isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay()
+    isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
+    onTelemetryTick: native.isServeMode()
+      ? undefined
+      : createAutomationRunsDailyOutcomeReporter(store)
   })
   configureRuntimeServices(core, runtime, {
     store,
@@ -287,7 +296,7 @@ export async function composeDesktopCore(
   bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   runtime.agentCliAutoUpdate().activate()
   logStartupMilestone('services-initialized')

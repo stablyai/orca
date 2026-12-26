@@ -3,6 +3,7 @@
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 import { isChildWorkText } from './agent-status-child-work-value-guards'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export const AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX = 200
 export const AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH = 80
@@ -40,6 +41,16 @@ export type AgentChildWorkWorkflowAgent = {
   error?: string
 }
 
+/** Claude fails what was running when its run is stopped, and says so only in the error. */
+export function isWorkflowAgentStoppedWithRun(
+  agent: Pick<AgentChildWorkWorkflowAgent, 'state' | 'error'>
+): boolean {
+  return (
+    agent.state === 'failed' &&
+    agent.error?.startsWith('Stopped because the workflow was stopped') === true
+  )
+}
+
 /** Counts cover every dispatched agent, including those the capped agent list leaves out. */
 export type AgentChildWorkWorkflowCounts = {
   total: number
@@ -47,6 +58,8 @@ export type AgentChildWorkWorkflowCounts = {
   failed: number
   /** Not started yet. */
   queued: number
+  /** Failures the run's own stop caused, listed or not; left out at none. */
+  stopped?: number
 }
 
 export type AgentChildWorkWorkflowPhase = AgentChildWorkWorkflowCounts & {
@@ -62,45 +75,59 @@ export type AgentChildWorkWorkflow = {
   unphased?: AgentChildWorkWorkflowCounts
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
 function isLabel(value: unknown): value is string {
   return isChildWorkText(value, AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH)
 }
 
 const COUNT_KEYS = ['total', 'done', 'failed'] as const
+const OPTIONAL_COUNT_KEYS = ['queued', 'stopped'] as const
 
 function decodeCounts(value: unknown): AgentChildWorkWorkflowCounts | null {
   if (!isPlainRecord(value)) {
     return null
   }
-  const { total, done, failed, queued } = value
-  return isCount(total) && isCount(done) && isCount(failed)
-    ? { total, done, failed, queued: isCount(queued) ? queued : 0 }
+  const { total, done, failed, queued, stopped } = value
+  return isNonNegativeSafeInteger(total) &&
+    isNonNegativeSafeInteger(done) &&
+    isNonNegativeSafeInteger(failed)
+    ? {
+        total,
+        done,
+        failed,
+        queued: isNonNegativeSafeInteger(queued) ? queued : 0,
+        ...(isNonNegativeSafeInteger(stopped) ? { stopped } : {})
+      }
     : null
 }
 
 function decodePhase(value: unknown): AgentChildWorkWorkflowPhase | null {
   const counts = decodeCounts(value)
-  return counts && isPlainRecord(value) && isCount(value.index) && typeof value.title === 'string'
+  return counts &&
+    isPlainRecord(value) &&
+    isNonNegativeSafeInteger(value.index) &&
+    typeof value.title === 'string'
     ? { index: value.index, title: value.title, ...counts }
     : null
 }
 
 function areStrictCounts(value: Record<string, unknown>): boolean {
-  return value.queued === undefined || isCount(value.queued)
+  return OPTIONAL_COUNT_KEYS.every(
+    (key) => value[key] === undefined || isNonNegativeSafeInteger(value[key])
+  )
 }
 
 function decodeAgent(value: unknown): AgentChildWorkWorkflowAgent | null {
-  if (!isPlainRecord(value) || !isCount(value.index) || typeof value.label !== 'string') {
+  if (
+    !isPlainRecord(value) ||
+    !isNonNegativeSafeInteger(value.index) ||
+    typeof value.label !== 'string'
+  ) {
     return null
   }
   return {
     index: value.index,
     label: value.label,
-    ...(isCount(value.phaseIndex) ? { phaseIndex: value.phaseIndex } : {}),
+    ...(isNonNegativeSafeInteger(value.phaseIndex) ? { phaseIndex: value.phaseIndex } : {}),
     // A state from a newer host asserts nothing, like an agent that has not started.
     state: AGENT_STATES.find((state) => state === value.state) ?? 'queued',
     ...agentChildWorkWorkflowAgentFacts(value),
@@ -130,7 +157,7 @@ export function agentChildWorkWorkflowAgentFacts(value: Record<string, unknown>)
   }
   for (const key of AGENT_COUNT_KEYS) {
     const count = value[key]
-    if (isCount(count)) {
+    if (isNonNegativeSafeInteger(count)) {
       facts[key] = count
     }
   }
@@ -181,7 +208,7 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
     (value.unphased !== undefined &&
       !(
         isPlainRecord(value.unphased) &&
-        hasOnlyKeys(value.unphased, COUNT_KEYS, ['queued']) &&
+        hasOnlyKeys(value.unphased, COUNT_KEYS, OPTIONAL_COUNT_KEYS) &&
         areStrictCounts(value.unphased) &&
         decodeCounts(value.unphased)
       )) ||
@@ -195,7 +222,7 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   const phasesValid = value.phases.every(
     (phase) =>
       isPlainRecord(phase) &&
-      hasOnlyKeys(phase, ['index', 'title', ...COUNT_KEYS], ['queued']) &&
+      hasOnlyKeys(phase, ['index', 'title', ...COUNT_KEYS], OPTIONAL_COUNT_KEYS) &&
       areStrictCounts(phase) &&
       (phase.title === '' || isLabel(phase.title))
   )
@@ -211,7 +238,7 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
       (agent.error === undefined ||
         isChildWorkText(agent.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)) &&
       isLabel(agent.label) &&
-      (agent.phaseIndex === undefined || isCount(agent.phaseIndex)) &&
+      (agent.phaseIndex === undefined || isNonNegativeSafeInteger(agent.phaseIndex)) &&
       AGENT_STATES.some((state) => state === agent.state)
   )
   const decoded = phasesValid && agentsValid ? decodeAgentChildWorkWorkflow(value) : undefined
@@ -233,7 +260,8 @@ function countsEqual(
     a?.total === b?.total &&
     a?.done === b?.done &&
     a?.failed === b?.failed &&
-    a?.queued === b?.queued
+    a?.queued === b?.queued &&
+    a?.stopped === b?.stopped
   )
 }
 

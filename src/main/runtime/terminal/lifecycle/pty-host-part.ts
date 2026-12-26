@@ -2,6 +2,7 @@ import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { WorkerTerminalProcessExitProof } from '../../orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
+import { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
@@ -29,6 +30,7 @@ export class PtyHostPart implements PtyHost {
 
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys = new ClosingPtyFence()
   readonly ptyExecutionContexts: PtyExecutionContexts
   readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
@@ -87,6 +89,7 @@ export class PtyHostPart implements PtyHost {
     this.ptyLiveness = new PtyLiveness(records.terminalIdentity, {
       hasPane: (ptyId) => records.leafExistsForPty(ptyId),
       recheckAgentPresence: (ptyId) => deps.workers().recheckHookAgentPresenceForPty(ptyId),
+      exitedPtyReplaced: (ptyId) => deps.pruning().resetStateLeftByExitedProcess(ptyId),
       statusChanged: (ptyId) => this.refreshSidebarPty(ptyId)
     })
     this.ptyRegistrationClaims = new PtyRegistrationClaims(this.ptyLiveness)

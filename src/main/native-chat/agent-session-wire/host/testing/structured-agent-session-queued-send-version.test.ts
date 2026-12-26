@@ -32,7 +32,7 @@ it('only sends the returned draft the window reviewed, even after another window
   const seen = await snapshot()
   const edit = { messageId, expectedBodyFingerprint: seen, text: 'edited elsewhere' }
   expect(
-    await rig.host.queuedMessageUpdate(
+    await rig.host.queued.queuedMessageUpdate(
       { callerKey: 'window-2' },
       {
         ...edit,
@@ -43,7 +43,7 @@ it('only sends the returned draft the window reviewed, even after another window
 
   const send = (expectedBodyFingerprint: string, id: string) => {
     const fields = { messageId, expectedBodyFingerprint }
-    return rig.host.queuedMessageSend(
+    return rig.host.queued.queuedMessageSend(
       QUEUED_RIG_CALLER,
       QueuedMessageSendParams.parse({
         envelope: rig.envelope(fields, 'agentSession.queuedMessageSend', id),
