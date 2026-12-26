@@ -19,12 +19,7 @@ export type PackageSubpathRule = {
   targets: readonly string[]
 }
 export type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathRule[] }
-export type PackageSubpathMatchResult = {
-  matched: boolean
-  /** Worktree-relative targets before extension expansion. */
-  targetPaths: string[]
-  candidates: string[]
-}
+export type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
 
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024
 const MAX_ANCESTOR_DEPTH = 64
@@ -32,7 +27,7 @@ const MAX_RULES = 128
 const MAX_CANDIDATES = 64
 const CACHE_TTL_MS = 30_000
 const DIR_INDEX_SUFFIXES = ['/index.ts', '/index.tsx', '/index.js', '/index.jsx', '/index.d.ts']
-const NO_MATCH: PackageSubpathMatchResult = { matched: false, targetPaths: [], candidates: [] }
+const NO_MATCH: PackageSubpathMatchResult = { matched: false, candidates: [] }
 
 const pkgCache = createTimedLruCache<PackageSubpathConfig | null>(64, CACHE_TTL_MS)
 const dirPkgCache = createTimedLruCache<string | null>(128, CACHE_TTL_MS)
@@ -115,7 +110,7 @@ export function resolvePackageSubpathCandidates(
     return NO_MATCH
   }
   if (hasForbiddenSegments(specifier)) {
-    return { matched: true, targetPaths: [], candidates: [] }
+    return { matched: true, candidates: [] }
   }
   const cleanPkgDir =
     config.pkgDirRel === '' ? '' : normalizePosixUnderRoot(config.pkgDirRel, { allowRoot: true })
@@ -147,8 +142,10 @@ export function resolvePackageSubpathCandidates(
   if (!matchedRule) {
     return NO_MATCH
   }
+  if (matchedRule.targets.length === 0) {
+    return { matched: true, candidates: [] }
+  }
 
-  const targetPaths: string[] = []
   const candidates: string[] = []
   const seen = new Set<string>()
   for (const target of matchedRule.targets) {
@@ -160,7 +157,6 @@ export function resolvePackageSubpathCandidates(
     if (!normalized) {
       continue
     }
-    targetPaths.push(substituted.endsWith('/') ? `${normalized}/index.js` : normalized)
     const expanded = substituted.endsWith('/')
       ? DIR_INDEX_SUFFIXES.map((s) => `${normalized}${s}`)
       : buildEcmascriptCandidatesForBase(normalized)
@@ -169,12 +165,12 @@ export function resolvePackageSubpathCandidates(
         seen.add(candidate)
         candidates.push(candidate)
         if (candidates.length >= MAX_CANDIDATES) {
-          return { matched: true, targetPaths, candidates }
+          return { matched: true, candidates }
         }
       }
     }
   }
-  return { matched: true, targetPaths, candidates }
+  return { matched: true, candidates }
 }
 
 export function buildPackageSubpathCandidates(

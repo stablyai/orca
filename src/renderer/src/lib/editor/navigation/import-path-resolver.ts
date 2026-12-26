@@ -5,7 +5,10 @@ import {
   resolveFirstExistingCandidatePaths,
   resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
-import { loadPackageSubpathCandidates } from './package-subpath-source-candidates'
+import {
+  loadNearestPackageSubpathImports,
+  resolvePackageSubpathCandidates
+} from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
@@ -291,19 +294,18 @@ export async function resolveImportTargetPath(
         }
       }
       if (targetPath.startsWith('#')) {
-        const pkgMatch = await loadPackageSubpathCandidates(
+        const pkgConfig = await loadNearestPackageSubpathImports(
           worktreePath,
           currentRelativePath,
-          targetPath,
           pathsExist,
           readFile,
           cacheScopeKey,
-          packageMode,
-          signal
+          packageMode
         )
         if (signal?.aborted) {
           return null
         }
+        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {

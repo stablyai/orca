@@ -1,12 +1,5 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
 
-/** Worktree-relative emit directories; null when one lies outside the worktree. */
-export type TsconfigEmitDirs = {
-  declarationDir?: string | null
-  outDir?: string | null
-  rootDir?: string | null
-}
-
 const CONFIG_DIR_TEMPLATE = '${configDir}'
 
 /** Expands a leading TypeScript 5.5 `${configDir}` template like tsc (template -> `./`); null when absent. */
@@ -31,21 +24,6 @@ export function resolveTsconfigBaseUrl(
       joinBaseAndTarget(configDirRel, rawBaseUrl),
     { allowRoot: true }
   )
-}
-
-export function readTsconfigEmitDirs(
-  compilerOptions: object,
-  configDirRel: string,
-  templateConfigDirRel: string
-): TsconfigEmitDirs {
-  const emitDirs: TsconfigEmitDirs = {}
-  for (const option of ['declarationDir', 'outDir', 'rootDir'] as const) {
-    const rawDir: unknown = Reflect.get(compilerOptions, option)
-    if (typeof rawDir === 'string' && rawDir.trim().length > 0) {
-      emitDirs[option] = resolveTsconfigBaseUrl(rawDir, configDirRel, templateConfigDirRel)
-    }
-  }
-  return emitDirs
 }
 
 /** Resolves a `paths` target like tsc: `${configDir}` expands before the `*` capture is filled in, never inside it. */
