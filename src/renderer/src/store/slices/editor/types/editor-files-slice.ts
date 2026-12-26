@@ -92,7 +92,8 @@ export type EditorFilesSlice = {
   /** Opens synchronously unless local file identity needs verification. */
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: OpenFileOptions
+    options?: OpenFileOptions,
+    onShown?: (result: EditorOpenResult | null) => void
   ) => string | Promise<string | undefined>
   /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (

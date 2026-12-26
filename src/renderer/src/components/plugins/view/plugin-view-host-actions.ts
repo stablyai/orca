@@ -3,7 +3,7 @@ import type {
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { workerMaySelectCustomEditor } from '../../../../../shared/plugins/contributions/plugin-custom-editor-core-file-types'
+import { workerMaySelectCustomEditor } from '#shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
@@ -94,6 +94,7 @@ export async function openWorkspaceFile(
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
   const before = useAppStore.getState()
+  let shownTabId: string | undefined
   const fileId = await before.openFile(
     {
       filePath,
@@ -102,7 +103,10 @@ export async function openWorkspaceFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { preview: false, requireSelectionForResult: !!request.editorKey }
+    { preview: false, requireSelectionForResult: !!request.editorKey },
+    (shown) => {
+      shownTabId = shown?.viewStateId
+    }
   )
   if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
     return fail(requestId, 'editor_unavailable', 'The editor did not open.')
@@ -110,11 +114,16 @@ export async function openWorkspaceFile(
   const { editorKey, editorDeadline } = request
   if (editorKey && !before.openFiles.some((file) => file.id === fileId)) {
     const state = useAppStore.getState()
+    const tabs = state.unifiedTabsByWorktree[workspace.id]?.filter((tab) => tab.entityId === fileId)
+    if (!shownTabId || !tabs?.some((tab) => tab.id === shownTabId)) {
+      return fail(requestId, 'editor_unavailable', 'The requested editor tab did not open.')
+    }
     const file = state.openFiles.find((entry) => entry.id === fileId)
     const views = useCustomEditorViewStore.getState()
     // Only seed a new view. Never replace an editing frame or a user's choice, even Source.
     if (
       file &&
+      tabs.length === 1 &&
       views.choices[fileId] === undefined &&
       views.initialChoices[fileId] === undefined &&
       state.editorViewMode[fileId] !== 'changes' &&

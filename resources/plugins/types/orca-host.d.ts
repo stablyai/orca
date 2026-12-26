@@ -202,7 +202,7 @@ declare module 'orca/host' {
       result: { terminalId: string }
       surfaces: "worker"
     }
-    /** Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests a matching custom editor from the calling plugin by id as the initial view. Existing tabs, mounted editors and prior view choices are preserved. Orca opens the file as usual on a mismatch or when desktop policy disallows selection. Protected names and core file types keep their normal behavior except for .md and .markdown extensions. An approved selector missing from the window catalog fails. `opened` confirms the tab opened. `workspace.open` shows the workspace. Since host API 1.3; `editor` since 1.11. */
+    /** Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests a matching custom editor from the calling plugin by id as the initial view. Existing tabs, mounted editors and prior view choices are preserved. Orca opens the file as usual on a mismatch or when desktop policy disallows selection. Protected names and core file types keep their normal behavior except for .md and .markdown extensions. A missing catalog entry fails the call only when selecting the initial view of a new tab. The tab stays open, so a retry can reuse it without selecting an editor. `opened` confirms the tab opened. `workspace.open` shows the workspace. Since host API 1.3; `editor` since 1.11. */
     "editor.open": {
       params: { workspaceId: string; path: string; editor?: string }
       result: { opened: true }
