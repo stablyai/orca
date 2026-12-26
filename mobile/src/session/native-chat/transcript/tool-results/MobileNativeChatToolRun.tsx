@@ -179,8 +179,8 @@ export const ToolRun = memo(function ToolRun({
     [activeTurnIsWorking, awaitingAnswer, blocks, trailing]
   )
   const { live, latestCallLabel, iconName: headerIcon } = header
-  // A run with a failure opens, so the failed step and its last output line show without a tap.
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
+  // Keep runs collapsed by default (matching desktop); the red header badge already surfaces failures.
+  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
   const sentence = nativeChatToolRunSentence(header.work, { live }, words)
