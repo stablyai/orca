@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getStructuredChatWorktreeIds } from '@/components/sidebar/worktree-list/listing/visible-worktree-activity-inputs'
-import { buildDesktopWorkspaceRowFactReader } from '@/components/sidebar/worktree-list/listing/desktop-workspace-row-facts'
+import { getStructuredChatWorktreeIds } from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
+import { buildDesktopWorkspaceRowFactReader } from '@/lib/workspace/sidebar-visibility/desktop-workspace-row-facts'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
 import {
   NO_WORKSPACE_ROW_FILTERS,
