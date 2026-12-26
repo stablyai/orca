@@ -204,7 +204,7 @@ async function refreshedMemberUpstream(args: MemberBase): Promise<string | undef
     if (!base) {
       return undefined
     }
-    const source = await resolveHeadUpstreamSource(args.repoPath, options)
+    const source = await resolveHeadUpstreamSource(args.repoPath, base.ref, options)
     const staleWarning = source
       ? await refreshMemberBase(args, { ...base, ...source }, options)
       : staleMemberBaseWarning(args, base)
