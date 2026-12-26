@@ -57,6 +57,9 @@ import {
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import { NativeChatMarkdownImageFallback } from './NativeChatMarkdownImageFallback'
+import { withNativeChatAgentMentions } from './native-chat-agent-mentions'
+import type { SentAgentMention } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import './native-chat-markdown.css'
 
@@ -92,6 +95,8 @@ type NativeChatMarkdownProps = Omit<
   rowKey?: string
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
+  /** The agents a sent message mentions: each `@label` of them shows as a chip. Keep it stable. */
+  agentMentions?: readonly SentAgentMention[]
   /** False keeps the fade's word elements (a held selection's) but animates nothing. */
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
@@ -226,30 +231,6 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   )
 }
 
-function NativeChatMarkdownImageFallback({
-  src,
-  alt,
-  Anchor
-}: {
-  src?: string
-  alt?: string
-  Anchor: CommentMarkdownExtension['components']['a']
-}): React.JSX.Element | null {
-  const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
-  if (!src) {
-    return alt ? <span>{alt}</span> : null
-  }
-  const label = alt || src
-  if (insideLink) {
-    return <span>{label}</span>
-  }
-  return typeof Anchor === 'function' ? (
-    <Anchor href={src}>{label}</Anchor>
-  ) : (
-    <a href={src}>{label}</a>
-  )
-}
-
 function createNativeChatImageExtension(
   visualExtension: CommentMarkdownExtension | undefined,
   onLinkClick: CommentMarkdownLinkClickHandler | undefined,
@@ -345,6 +326,7 @@ export function NativeChatMarkdown({
   content,
   variant,
   slackMentions = false,
+  agentMentions,
   fadeAnimates = true,
   renderImages = true,
   ...props
@@ -359,17 +341,21 @@ export function NativeChatMarkdown({
   const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
+      withNativeChatAgentMentions(
+        createNativeChatImageExtension(
+          visualExtension,
+          onLinkClick,
+          mentionNames,
+          everyone,
+          slackMentions,
+          slackPeople,
+          renderImages,
+          variant === 'document'
+        ),
+        agentMentions
       ),
     [
+      agentMentions,
       everyone,
       mentionNames,
       onLinkClick,
