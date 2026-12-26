@@ -142,7 +142,7 @@ export function claudeConversationForkBoundary(
     (row, index) =>
       index > start &&
       isClaudeTranscriptRootPrompt(row) &&
-      !(index < selected && isClaudePeerMessageTurnStart(row))
+      !((selected === -1 || index < selected) && isClaudePeerMessageTurnStart(row))
   )
   // Import settles caller-owned results before the hidden task boundary.
   const end = next === -1 ? undefined : next + (boundaryHasCallerResults(next) ? 1 : 0)
@@ -180,7 +180,7 @@ export function claudeConversationForkBoundary(
       !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))
   if (
     !checkpoint.settled &&
-    next === -1 &&
+    (next === -1 || isClaudePeerMessageTurnStart(chain[next]!)) &&
     !terminalStop &&
     !root.some((row) => row.type === 'system' && row.subtype === 'turn_duration')
   ) {

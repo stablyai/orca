@@ -7,7 +7,7 @@ const sessionId = 'session-1'
 function row(
   uuid: string,
   parentUuid: string | null,
-  type: 'user' | 'assistant',
+  type: 'user' | 'assistant' | 'system',
   fields: Record<string, unknown>
 ): SessionStoreEntry {
   return { type, uuid, parentUuid, sessionId, isSidechain: false, ...fields }
@@ -74,5 +74,71 @@ describe('claudeConversationForkBoundary', () => {
         throughMessage: { sessionId, uuid: 'a2' }
       })
     ).toThrow(/could not find the saved context/)
+
+    expect(
+      claudeConversationForkBoundary(entries, {
+        selectedItemId: 'missing-id',
+        settled: true,
+        rootMessage: { sessionId, uuid: 'u1' },
+        throughMessage: { sessionId, uuid: 'missing-id' }
+      })
+    ).toBe('a-peer')
+  })
+
+  it('still requires completion evidence when a peer prompt follows an unsettled partial reply (#78746)', () => {
+    const partialReply = row('a1', 'u1', 'assistant', {
+      message: {
+        id: 'msg_1',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'partial' }],
+        stop_reason: null
+      },
+      apiBlockIndex: 0
+    })
+    const peerPrompt = row('u-peer', 'a1', 'user', {
+      isMeta: true,
+      origin: { kind: 'peer' },
+      message: {
+        role: 'user',
+        content: '<cross-session-message>from peer</cross-session-message>'
+      }
+    })
+    const partialEntries: SessionStoreEntry[] = [
+      prompt('u1', null, 'first'),
+      partialReply,
+      peerPrompt
+    ]
+    const unsettled = {
+      selectedItemId: 'a1',
+      settled: false,
+      rootMessage: { sessionId, uuid: 'u1' },
+      throughMessage: { sessionId, uuid: 'a1' }
+    }
+
+    expect(() => claudeConversationForkBoundary(partialEntries, unsettled)).toThrow(
+      /hasn't finished this response yet/
+    )
+
+    const completedEntries: SessionStoreEntry[] = [
+      prompt('u1', null, 'first'),
+      block('a1', 'u1', 'msg_1', { type: 'text', text: 'done' }, 0),
+      peerPrompt
+    ]
+    expect(claudeConversationForkBoundary(completedEntries, unsettled)).toBe('a1')
+
+    const timedEntries: SessionStoreEntry[] = [
+      prompt('u1', null, 'first'),
+      partialReply,
+      row('d1', 'a1', 'system', { subtype: 'turn_duration', durationMs: 1200 }),
+      row('u-peer', 'd1', 'user', {
+        isMeta: true,
+        origin: { kind: 'peer' },
+        message: {
+          role: 'user',
+          content: '<cross-session-message>from peer</cross-session-message>'
+        }
+      })
+    ]
+    expect(claudeConversationForkBoundary(timedEntries, unsettled)).toBe('a1')
   })
 })
