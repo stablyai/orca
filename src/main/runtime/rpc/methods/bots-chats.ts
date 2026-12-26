@@ -2,14 +2,14 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatRow } from '../../../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -68,17 +68,17 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
-      ? undefined
-      : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    const share = botShareScopeOf(context)
+    const asking = caller ?? (params.botId ? params.callerSessionId : undefined)
     return {
       bot: bot.name,
       chats: await readBotChats(
         runtime,
         bot,
-        asking ?? null,
+        share ? null : (asking ?? null),
         params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
+        params.excludeWorkers ? 'chats' : 'sessions',
+        !share
       )
     }
   }
@@ -154,7 +154,8 @@ export function readBotChatsNow(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHostTabs = false
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
@@ -162,7 +163,8 @@ export function readBotChatsNow(
     bot,
     callerSessionId,
     runtime.lookAround,
-    view
+    view,
+    includeHostTabs ? getStructuredAgentSessionHost()?.isSessionTabVisible : undefined
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -176,13 +178,14 @@ export async function readBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHostTabs = false
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
+  return readBotChatsNow(runtime, bot, callerSessionId, all, view, includeHostTabs)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -279,7 +282,8 @@ export function listBotChats(
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  isTabVisible?: (sessionId: string) => boolean
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -320,10 +324,12 @@ export function listBotChats(
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const local = refusal === null || refusal.unreachable === 'ended'
       return {
         ...row,
         self: row.id === self,
         closed: refusal !== null,
+        ...(local && isTabVisible ? { tab: isTabVisible(sessionId) } : {}),
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
       }
     })

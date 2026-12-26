@@ -29,6 +29,9 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
     [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
       name,
+      ...(chat.closed || chat.tab === undefined
+        ? []
+        : [chat.tab ? 'tab open' : 'no tab (takes mail)']),
       ...(active ? [`active ${active}`] : []),
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
