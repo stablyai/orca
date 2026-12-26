@@ -1,0 +1,91 @@
+import React, { useState } from 'react'
+import { Bot as BotIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import { createBot, readHostBots, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { openCreatedBot } from '@/components/bots/create/bot-create-open'
+import { botErrorText } from '@/components/bots/core/bot-presentation'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import {
+  findProjectBot,
+  findProjectIdForRepo,
+  pickProjectBotName,
+  resolveProjectBotHostId
+} from '#shared/bots/workspaces/project-bot'
+import type { Repo } from '#shared/repository/repo-types'
+
+const NOOP = (): void => {}
+
+/** Project header menu action to open an existing Project Bot or enable one in a single click. */
+export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JSX.Element | null {
+  const t = useTranslate()
+  const botsEnabled = useBotsEnabled()
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const targetHostId = resolveProjectBotHostId(repo)
+  const supported = useBotHostHas(targetHostId, BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY)
+  const bots = useBots(botsEnabled && supported, 'roster')
+  const [creating, setCreating] = useState(false)
+
+  if (!botsEnabled || !supported) {
+    return null
+  }
+
+  const projectId = findProjectIdForRepo(repo, projects, projectHostSetups)
+  const project = projectId ? (projects.find((entry) => entry.id === projectId) ?? null) : null
+  if (!project) {
+    return null
+  }
+
+  const existingBot = findProjectBot(bots, project.id, targetHostId)
+  if (existingBot) {
+    return (
+      <DropdownMenuItem onSelect={() => openBotFromSidebar(existingBot, NOOP)}>
+        <BotIcon className="size-3.5" />
+        {t('sidebar.projectBot.open', 'Open Project Bot')}
+      </DropdownMenuItem>
+    )
+  }
+
+  const handleEnableProjectBot = async (): Promise<void> => {
+    if (creating) {
+      return
+    }
+    setCreating(true)
+    try {
+      const name = pickProjectBotName(project.displayName, readHostBots(targetHostId))
+      const created = await createBot(targetHostId, {
+        name,
+        projectId: project.id,
+        projectOwned: true
+      })
+      // Expand the project header if collapsed so the new Project Bot row is immediately visible.
+      const state = useAppStore.getState()
+      const projectKey = `project:${project.id}`
+      const repoKey = `repo:${repo.id}`
+      if (state.collapsedGroups.has(projectKey)) {
+        state.toggleCollapsedGroup(projectKey)
+      }
+      if (state.collapsedGroups.has(repoKey)) {
+        state.toggleCollapsedGroup(repoKey)
+      }
+      await openCreatedBot(created)
+    } catch (error) {
+      toast.error(botErrorText(error))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  return (
+    <DropdownMenuItem disabled={creating} onSelect={() => void handleEnableProjectBot()}>
+      <BotIcon className="size-3.5" />
+      {t('sidebar.projectBot.enable', 'Enable Project Bot')}
+    </DropdownMenuItem>
+  )
+}

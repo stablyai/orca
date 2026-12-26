@@ -35,6 +35,7 @@ type UseFileExplorerTreePaneStateParams = {
   inlineInputState: ReturnType<typeof useFileExplorerInlineInput>
   onRevealOutsideRoot?: () => void
   activeWorktreeId: string | null
+  placementWorkspaceId?: string
   activeRepo: Repo | null
   worktreePath: string | null
   visibleFilesWorktreePath: string | null
@@ -78,6 +79,7 @@ export function useFileExplorerTreePaneState({
   scrollRef,
   onRevealOutsideRoot,
   activeWorktreeId,
+  placementWorkspaceId,
   activeRepo,
   worktreePath,
   visibleFilesWorktreePath,
@@ -259,6 +261,7 @@ export function useFileExplorerTreePaneState({
 
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
+    placementWorkspaceId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
     openFile,
     makePreviewFilePermanent,

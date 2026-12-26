@@ -8,9 +8,10 @@ import {
 } from '@/lib/workspace/ownership/claim-created-in-window'
 import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { Bot } from '#shared/bot-types'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botErrorText } from '../core/bot-presentation'
 
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
@@ -64,10 +65,12 @@ export async function openCreatedBot(
   }
   const opened = await reveal().catch(() => false)
   if (opened) {
-    // The new bot's row must be visible, from any entry point.
-    const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-    if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-      toggleCollapsedGroup(BOTS_GROUP_KEY)
+    // The new bot's row must be visible, from any entry point; Project Bots live under Projects instead.
+    if (!isProjectOwnedBot(bot)) {
+      const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
+      if (collapsedGroups.has(BOTS_GROUP_KEY)) {
+        toggleCollapsedGroup(BOTS_GROUP_KEY)
+      }
     }
   } else {
     toast.error(

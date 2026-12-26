@@ -1,18 +1,18 @@
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { RenderRow } from './render-row'
 
-export type WorktreeItemRow = Extract<HostSectionRow, { type: 'item' }>
-export type FolderWorkspaceItemRow = Extract<HostSectionRow, { type: 'folder-workspace' }>
+export type WorktreeItemRow = Extract<RenderRow, { type: 'item' }>
+export type FolderWorkspaceItemRow = Extract<RenderRow, { type: 'folder-workspace' }>
 
-export function isWorktreeItemRow(row: HostSectionRow): row is WorktreeItemRow {
+export function isWorktreeItemRow(row: RenderRow): row is WorktreeItemRow {
   return row.type === 'item'
 }
 
 export type WorkspaceItemRow = WorktreeItemRow | FolderWorkspaceItemRow
 
-export function isWorkspaceItemRow(row: HostSectionRow): row is WorkspaceItemRow {
+export function isWorkspaceItemRow(row: RenderRow): row is WorkspaceItemRow {
   return row.type === 'item' || row.type === 'folder-workspace'
 }
 

@@ -5,20 +5,20 @@ import {
   workspaceRowIdentity,
   workspaceRowKey
 } from '../listing/renderable-rows'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import type {
   PinnedWorktreeDisplayPolicy,
   ProjectWindowMarkerRow,
   WorktreeRow
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 
 export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'>
 
 export function forEachRenderedWorkspaceRow(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy,
   visitItem: (row: WorktreeRow) => void,
-  visitFolderWorkspace: (row: Extract<HostSectionRow, { type: 'folder-workspace' }>) => void,
+  visitFolderWorkspace: (row: Extract<RenderRow, { type: 'folder-workspace' }>) => void,
   visitProjectMarker?: (row: ProjectWindowMarkerRow) => void
 ): void {
   let nonPinnedIdentities: Set<string> | null = null
@@ -67,7 +67,7 @@ export function forEachRenderedWorkspaceRow(
 }
 
 export function getRenderedWorkspaceRowsInSidebarOrder(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): RenderedWorkspaceRow[] {
   const renderedRows: RenderedWorkspaceRow[] = []

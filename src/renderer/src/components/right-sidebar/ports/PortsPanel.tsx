@@ -14,10 +14,17 @@ import {
   portsPanelHostForOwnerKey
 } from './ports-panel-host'
 
-export default function PortsPanel({ isVisible }: { isVisible: boolean }): React.JSX.Element {
+export default function PortsPanel({
+  isVisible,
+  workspaceIdOverride
+}: {
+  isVisible: boolean
+  /** Optional workspace id override (e.g., a Project Bot's bound project checkout). */
+  workspaceIdOverride?: string | null
+}): React.JSX.Element {
   const t = useTranslate()
   const activeWorktree = useActiveWorktree()
-  const workspaceId = activeWorktree?.id ?? null
+  const workspaceId = workspaceIdOverride ?? activeWorktree?.id ?? null
   const ownerKey = useAppStore((state) => getPortsPanelOwnerKey(state, workspaceId))
   const host = useMemo(() => portsPanelHostForOwnerKey(ownerKey), [ownerKey])
   const sshForwardTargetId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>

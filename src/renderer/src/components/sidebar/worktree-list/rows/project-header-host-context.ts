@@ -18,7 +18,7 @@ import {
   executionHostRouteId,
   isRelayedWslExecutionHostId
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import { getHostContextLabel } from '../../../../../../shared/worktree/row-display/host-context-labels'
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -30,7 +30,7 @@ export type ProjectHeaderHostContext = {
 }
 
 export function getProjectHeaderHostContexts(args: {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
   hosts: readonly ExecutionHostRegistryEntry[]
   runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]

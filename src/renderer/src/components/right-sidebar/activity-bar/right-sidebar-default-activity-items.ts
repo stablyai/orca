@@ -20,6 +20,8 @@ export function getDefaultRightSidebarActivityItems({
   checksShortcut,
   portsShortcut,
   isBot = false,
+  isProjectBot = false,
+  hasProjectBot = false,
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
@@ -31,6 +33,8 @@ export function getDefaultRightSidebarActivityItems({
   checksShortcut: string
   portsShortcut: string
   isBot?: boolean
+  isProjectBot?: boolean
+  hasProjectBot?: boolean
   showsHomeTab?: boolean
   needsYou?: number
   connectorsNeedingOwner?: number
@@ -51,7 +55,11 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'bot-activity',
       icon: showsHomeTab ? House : Activity,
-      title: showsHomeTab ? t('bots.items.tab', 'Home') : t('bots.activity.title', 'Activity'),
+      title: showsHomeTab
+        ? t('bots.items.tab', 'Home')
+        : hasProjectBot
+          ? t('bots.items.panelTitle', 'Items')
+          : t('bots.activity.title', 'Activity'),
       shortcut: '',
       botOnly: true,
       labeledTab: showsHomeTab,
@@ -125,9 +133,12 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'source-control',
       icon: GitBranch,
-      title: t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
+      title: isProjectBot
+        ? t('bots.sourceControl.tab', 'Changes')
+        : t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
       shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
-      gitOnly: true
+      gitOnly: true,
+      labeledTab: isProjectBot
     },
     {
       id: 'checks',
@@ -141,7 +152,8 @@ export function getDefaultRightSidebarActivityItems({
       icon: Plug,
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
       shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
-      remoteHostOnly: true
+      remoteHostOnly: true,
+      labeledTab: isProjectBot
     }
   ]
 }

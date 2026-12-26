@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import { renderRowContainsWorktree } from './render-row-lookup'
 import {
@@ -15,7 +15,7 @@ import {
 
 // The clicked occurrence owns the primary active surface; other rendered copies stay secondary.
 export function usePrimaryActiveWorktreeRow(args: {
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy

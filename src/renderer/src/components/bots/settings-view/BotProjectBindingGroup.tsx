@@ -1,6 +1,10 @@
-import { FolderKanban, KeyRound } from 'lucide-react'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { Bot as BotIcon, FolderKanban, KeyRound } from 'lucide-react'
+import type { Bot } from '#shared/bot-types'
+import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { useHostBots } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -28,16 +32,32 @@ export function BotProjectBindingGroup({
   const t = useTranslate()
   const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const supportsProjectOwned = useBotHostHas(bot.hostId, BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY)
+  const hostBots = useHostBots(bot.hostId, Boolean(boundProject && supportsProjectOwned))
+  const otherProjectBot = boundProject
+    ? (hostBots.find(
+        (entry) =>
+          entry.id !== bot.id && isProjectOwnedBot(entry) && entry.projectId === boundProject.id
+      ) ?? null)
+    : null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const handleProjectChange = (value: string): void => {
     if (value === STANDALONE_VALUE) {
-      void update({ projectId: null, projectSecretGrants: [] })
+      void update({
+        projectId: null,
+        projectSecretGrants: [],
+        ...(supportsProjectOwned ? { projectOwned: false } : {})
+      })
       return
     }
-    // Reset secret grants when switching projects so secrets never carry over implicitly.
-    void update({ projectId: value, projectSecretGrants: [] })
+    // Reset secret grants and Project Bot ownership when switching projects.
+    void update({
+      projectId: value,
+      projectSecretGrants: [],
+      ...(supportsProjectOwned ? { projectOwned: false } : {})
+    })
   }
 
   const handleToggleSecretGrant = (name: string): void => {
@@ -81,6 +101,35 @@ export function BotProjectBindingGroup({
           </Select>
         }
       />
+      {boundProject && supportsProjectOwned ? (
+        <SettingsInsetRow
+          icon={<BotIcon />}
+          title={t('bots.settingsView.projectOwned', 'Show under Project')}
+          detail={
+            otherProjectBot
+              ? t(
+                  'bots.settingsView.projectOwnedConflict',
+                  '{{bot}} is already the Project Bot for {{project}}.',
+                  { bot: otherProjectBot.name, project: boundProject.displayName }
+                )
+              : t(
+                  'bots.settingsView.projectOwnedDetail',
+                  'Display this bot inside {{project}} in Projects with unified Files, Diff, and Items panels.',
+                  { project: boundProject.displayName }
+                )
+          }
+          wrapDetail
+          end={
+            <Switch
+              size="compact"
+              checked={Boolean(bot.projectOwned)}
+              disabled={!bot.projectOwned && otherProjectBot !== null}
+              aria-label={t('bots.settingsView.projectOwned', 'Show under Project')}
+              onCheckedChange={(checked) => void update({ projectOwned: checked })}
+            />
+          }
+        />
+      ) : null}
       {boundProject && declaredSecrets.length > 0
         ? declaredSecrets.map((decl) => (
             <SettingsInsetRow

@@ -13,12 +13,14 @@ export function useOpenSearchMatch({
   resultOwner,
   resultQuery,
   liveQueryRef,
-  isCurrentOwner
+  isCurrentOwner,
+  placementWorkspaceId
 }: {
   resultOwner: FileSearchResultOwner | null
   resultQuery: string
   liveQueryRef: React.RefObject<string>
   isCurrentOwner: (owner: FileSearchResultOwner | null | undefined) => boolean
+  placementWorkspaceId?: string
 }): (fileResult: SearchFileResult, match: SearchMatch) => void {
   const openFile = appStoreActions.openFile
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
@@ -45,13 +47,15 @@ export function useOpenSearchMatch({
         setMarkdownViewMode,
         setPendingEditorReveal,
         revealRafRef,
-        revealInnerRafRef
+        revealInnerRafRef,
+        placementWorkspaceId
       })
     },
     [
       isCurrentOwner,
       liveQueryRef,
       openFile,
+      placementWorkspaceId,
       resultOwner,
       resultQuery,
       setMarkdownViewMode,

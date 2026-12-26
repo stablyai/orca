@@ -6,7 +6,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import { resolveCycledWorkspaceRow } from './worktree-keyboard-cycle'
 
@@ -15,7 +15,7 @@ const NEIGHBOR_PREWARM_DELAY_MS = 500
 
 /** Keep the workspaces one keyboard step away warm, so stepping lands on a live surface. */
 export function useWorkspaceNeighborPrewarm(args: {
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null

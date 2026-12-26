@@ -34,6 +34,7 @@ import {
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useRightSidebarProjectBotContext } from '@/components/right-sidebar/activity-bar/use-right-sidebar-project-bot'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
@@ -95,13 +96,15 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const projectBotContext = useRightSidebarProjectBotContext(!bot && !group)
   if (group) {
     return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
-  if (!bot) {
+  const effectiveBot = bot ?? projectBotContext?.bot ?? null
+  if (!effectiveBot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
+  return <BotActivityForBot key={botRefKey(effectiveBot)} bot={effectiveBot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */

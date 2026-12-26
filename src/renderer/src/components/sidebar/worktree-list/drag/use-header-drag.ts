@@ -11,8 +11,7 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { Row, WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { Row, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { RenderRow } from '../listing/render-row'
 import {
   getProjectGroupHeaderSectionEndByGroupId,
@@ -70,7 +69,7 @@ function bucketById(byBucket: ReadonlyMap<string, readonly string[]>): Map<strin
 }
 
 export function useWorktreeSidebarHeaderDrag(args: {
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   renderRows: readonly RenderRow[]
   firstHeaderIndex: number
   allRepoIds: string[]
@@ -152,7 +151,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
       const row = rows[i]
       if (row.type === 'host-header') {
         hosts.push(row.hostId)
-      } else {
+      } else if (row.type !== 'project-bot') {
         nonHosts.push(row)
       }
     }
