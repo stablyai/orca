@@ -7539,7 +7539,7 @@
           "connectHost": "SSH 호스트 연결 필요"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca 사본으로 교체(백업 보관)"
+          "replaceWithOrca": "이 Orca 버전의 사본으로 교체(백업 보관)"
         },
         "host": {
           "local": "이 컴퓨터",
@@ -8144,10 +8144,7 @@
           "0e0e6764af": "포함된 프로젝트",
           "55f75628c0": "디스크의 프로젝트 폴더는 삭제되지 않습니다.",
           "removeContainedProjects_one": "포함된 프로젝트 {{count}}개 제거",
-          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거",
-          "deleteGroupDescription": "<name>{{name}}</name> 그룹을 삭제합니다.",
-          "moreProjects_one": "+{{count}}개 더",
-          "moreProjects_other": "+{{count}}개 더"
+          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "취소",
@@ -14692,8 +14689,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "정리를 중지하시겠습니까?",
-          "description": "VM은 계속 실행될 수 있으며 요금이 부과될 수 있습니다. 나중에 정리를 다시 시도할 수 있습니다.",
+          "title": "{{name}} 정리를 중지할까요?",
+          "description": "VM이 계속 실행되어 요금이 부과될 수 있습니다. 나중에 다시 시도할 수 있습니다.",
           "cancel": "정리 계속",
           "stopping": "중지 중…",
           "confirm": "정리 중지"
@@ -15000,6 +14997,7 @@
           "setupContactLost": "서버를 설정하는 동안 Orca와 이 호스트의 연결이 끊겼습니다. 호스트의 어떤 프로세스도 중지되지 않았습니다. 계속하려면 다시 연결하세요.",
           "automationsLeftDisabled_one": "이 호스트의 Orca 서버가 자동화 {{count}}개를 인계받았지만 다시 켜지 못했습니다. 자동화에서 켜세요.",
           "automationsLeftDisabled_other": "이 호스트의 Orca 서버가 자동화 {{count}}개를 인계받았지만 다시 켜지 못했습니다. 자동화에서 켜세요.",
+          "unsavedEditsAfterRestart": "이동한 프로젝트의 저장하지 않은 변경 사항은 Orca를 다시 시작하면 표시됩니다.",
           "windowsBuildUnsupported": "이 호스트는 Windows 10 및 Windows Server 2016보다 오래된 Windows 버전을 실행하므로 Orca 서버를 실행할 수 없습니다. 더 최신 버전의 Windows를 실행하는 호스트나 Linux 또는 macOS 호스트를 사용하세요.",
           "windowsNoExtractor": "이 Windows 호스트에는 tar.exe와 PowerShell의 Expand-Archive가 모두 없어 Orca가 서버의 압축을 풀 수 없습니다. 호스트에 Windows PowerShell 5.1을 설치한 다음 다시 연결하세요.",
           "linkedProjects": "이 호스트의 Orca 서버에 {{paths}}이(가) 이미 있어 이 데스크톱은 이제 서버의 사본을 사용합니다. 이 데스크톱의 탭과 자동화 {{count}}개는 이동되지 않았으며, 여기서 만든 워크트리는 외부 워크트리로 표시됩니다.",
@@ -15176,7 +15174,10 @@
           "title": "제거한 호스트를 복원할까요?",
           "description": "제거한 ~/.ssh/config 호스트를 설정과 모든 호스트 선택 목록에 복원합니다.",
           "none": "~/.ssh/config에서 제거한 호스트가 없습니다.",
-          "confirm": "복원"
+          "confirm": "복원",
+          "showHosts": "호스트 표시",
+          "titleCount_one": "제거한 호스트 {{count}}개를 복원할까요?",
+          "titleCount_other": "제거한 호스트 {{count}}개를 복원할까요?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca에서 추가함",
@@ -17040,9 +17041,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}}줄이 추가되고 {{value1}}줄이 삭제되었습니다.",
                       "8a9b97b666": "{{value0}} 줄이 추가되었습니다",
                       "52c366d88d": "{{value0}} 줄이 삭제되었습니다.",
+                      "additions_one": "{{count}}줄 추가",
+                      "additions_other": "{{count}}줄 추가",
+                      "deletions_one": "{{count}}줄 삭제",
+                      "deletions_other": "{{count}}줄 삭제",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — 테스트 코드: {{value1}} 줄 추가, {{value2}} 줄 삭제",
                       "6b2d0f14a7": "테스트",
                       "9e4a3c5081": "비테스트",
@@ -20334,7 +20339,6 @@
           "2faecab10b": "지금 실행",
           "13118faadf": "알 수 없는 프로젝트",
           "73f630b49d": "취소",
-          "1e2e41392f": "다시 묻지 마세요",
           "19a6e30eae": "자동화 새로고침",
           "77c2778945": "자동화",
           "e1bf9b1512": "워크스페이스를 사용할 수 없습니다.",
@@ -20357,8 +20361,6 @@
           "2430fecf53": "실행 위치를 선택하고 저장하기 전에 프롬프트를 입력하세요.",
           "376631ef2b": "재개",
           "b457436d6a": "일시 중지",
-          "8500baacb4": "외부 소스",
-          "36f71740a7": "선택된 워크스페이스",
           "cd8397cc32": "실행될 때마다 새 워크스페이스",
           "paused": "일시 중지됨",
           "missingWorkspace": "워크스페이스 없음",
@@ -20377,8 +20379,8 @@
           "tableLastRun": "마지막 실행",
           "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 새로고침하고 다시 시도하세요.",
           "setupSkippedChanged": "설정이 실행되지 않았습니다. 이번 실행 브랜치의 orca.yaml 설정 명령이 자동화를 저장할 때 승인된 명령과 다릅니다. 현재 명령을 검토하려면 자동화를 다시 저장하세요.",
-          "deleteAutomationDescription": "<name/> 및 실행 기록을 삭제합니다. 이전 실행에서 생성된 워크스페이스는 삭제되지 않습니다.",
-          "deleteExternalAutomationDescription": "<host/>의 <provider/>에서 <name/>을(를) 삭제합니다.",
+          "deleteAutomationDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+          "deleteExternalAutomationDescription": "{{host}}의 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_one": "예상 {{cost}} · 토큰 {{tokens}}개",
           "runUsageSummaryTokens_other": "예상 {{cost}} · {{tokens}} 토큰"
         },
@@ -20713,7 +20715,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "저장된 실행 호스트가 더 이상 이 프로젝트 설정과 일치하지 않습니다.",
-          "projectSetupNotReady": "선택한 자동화 호스트의 프로젝트 설정 상태가 {{setupState}}입니다."
+          "projectSetupNotReady": "선택한 자동화 호스트의 프로젝트 설정 상태가 {{setupState}}입니다.",
+          "missingProject": "대상 프로젝트를 더 이상 사용할 수 없습니다.",
+          "missingWorkspace": "대상 워크스페이스를 더 이상 사용할 수 없습니다.",
+          "connectSshHost": "수동으로 실행하려면 먼저 이 SSH 호스트에 연결하세요.",
+          "sshHostConnecting": "이 SSH 호스트에 아직 연결하는 중입니다.",
+          "checkingRemoteServer": "수동으로 실행하기 전에 선택한 원격 서버를 확인하는 중입니다.",
+          "reconnectRemoteServer": "수동으로 실행하려면 먼저 이 원격 서버에 다시 연결하세요.",
+          "remoteServerNotReady": "선택한 원격 서버가 아직 자동화를 실행할 준비가 되지 않았습니다."
         },
         "launchSettings": {
           "needsFreshSession": "에이전트 시작 설정을 사용하려면 실행할 때마다 새 세션이 필요합니다."
@@ -28070,7 +28079,8 @@
     "delete": "삭제",
     "close": "닫기",
     "save": "저장",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
   },
   "fileExplorer": {
     "root": {
@@ -30457,7 +30467,8 @@
       "changed": "이전에 이동된 후 이전 버전의 Orca가 여기에서 변경했습니다. 다시 이동하지 않습니다.",
       "chatsStay": "기존 채팅은 이 컴퓨터에 남습니다. 이 프로젝트의 새 채팅은 WSL 호스트에서 시작됩니다.",
       "browserLoginsConflict": "호스트의 브라우저 프로필이 이미 사용 중이므로 브라우저 로그인은 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
-      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요."
+      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
+      "relayedPhones": "다른 컴퓨터를 통해 연결된 휴대폰에서는 이동 후 이 프로젝트들이 보이지 않습니다."
     },
     "cancel": "취소",
     "progress": {
@@ -30749,7 +30760,8 @@
       "openSome": "{{n}}개 열기",
       "open": "열기",
       "later": "나중에",
-      "hide": "다시 표시하지 않기"
+      "hide": "다시 표시하지 않기",
+      "handedOver_other": "편집 {{count}}개가 이제 WSL 호스트의 원래 워크스페이스에 있습니다. 거기에 보이지 않으면 Orca를 다시 시작하세요."
     },
     "leftOut": {
       "remove": "이 컴퓨터에서 제거",
@@ -30773,6 +30785,17 @@
       "changeSettingToo": "‘워크트리 위치’만 변경해서는 충분하지 않습니다. 위에 있는 다른 폴더도 {{distro}} 밖에 있습니다.",
       "changeSetting": "프로젝트 설정에서 ‘워크트리 위치’를 {{distro}} 안의 폴더로 변경하거나 비우세요. 그런 다음 다시 확인하세요.",
       "openSettings": "프로젝트 설정 열기"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "일부 탭과 저장하지 않은 편집 내용은 이 컴퓨터에 남습니다. 이 폴더를 사용할 수 있게 되면 다시 돌아옵니다.",
+      "folderMissing": "일부 탭은 이 컴퓨터에 남습니다. 이 폴더를 사용할 수 있게 되면 다시 돌아옵니다.",
+      "hostOutdated": "{{distro}} 호스트가 업데이트될 때까지 일부 탭은 이 컴퓨터에 남습니다.",
+      "notTaken": "일부 탭은 이 컴퓨터에 남습니다.",
+      "textAtNextStart": "이 워크스페이스의 저장하지 않은 편집 내용은 다음에 Orca를 시작할 때 열립니다.",
+      "outputKept": "이 워크스페이스의 터미널 탭은 새 셸로 열립니다. 이전 출력은 이 컴퓨터에 남습니다.",
+      "chatsKept": "이 워크스페이스의 채팅은 사이드바의 ‘WSL 호스트로 이동됨’ 아래에 있습니다.",
+      "close": "닫기",
+      "hostHasTabs": "이 워크스페이스에 자체 탭이 있어 일부 탭은 이 컴퓨터에 남습니다. 터미널 탭과 브라우저 탭을 가져오려면 여기에서 모든 탭을 닫고 Orca를 다시 시작하세요."
     }
   },
   "automations": {
@@ -33653,7 +33676,7 @@
       "nextAt": "다음 실행 {{time}}",
       "deleting": "삭제 중…",
       "deleteFailed": "{{name}}을(를) 삭제하지 못했습니다",
-      "deleteDescription": "<name/> 및 실행 기록을 삭제합니다."
+      "deleteDescription": "실행 기록도 삭제됩니다."
     },
     "access": {
       "thisComputer": "이 컴퓨터",

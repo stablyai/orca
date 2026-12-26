@@ -17,7 +17,7 @@ import {
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'

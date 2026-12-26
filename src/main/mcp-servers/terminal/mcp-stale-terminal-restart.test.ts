@@ -87,28 +87,28 @@ class TestRuntime extends OrcaRuntimeService {
     isWsl: boolean,
     wslDistro?: string | null
   ): void {
-    const pty = this.ptysById.get(ptyId)
+    const pty = this.parts.records.ptysById.get(ptyId)
     if (pty) {
       pty.launchAgent = agent
       if (isWsl) {
-        this.terminalIdentity.setPtyIsWsl(pty, true)
+        this.parts.records.terminalIdentity.setPtyIsWsl(pty, true)
       }
       if (wslDistro !== undefined) {
-        this.terminalIdentity.setPtyWslDistro(pty, wslDistro)
+        this.parts.records.terminalIdentity.setPtyWslDistro(pty, wslDistro)
       }
     }
   }
 
   getAgentTeams() {
-    return this.claudeAgentTeams
+    return this.parts.orchestration.claudeAgentTeams
   }
 
   useClaudeAccounts(read: () => Promise<ClaudeRateLimitAccountsState>) {
-    return vi.spyOn(this.accounts, 'readClaudeAccountsAsync').mockImplementation(read)
+    return vi.spyOn(this.parts.host.accounts, 'readClaudeAccountsAsync').mockImplementation(read)
   }
 
   noteClaudeRestart(ptyId: string, sessionId: string, accountId: string) {
-    this.claudePaneMoves.restartedPanes.set(ptyId, {
+    this.parts.usageLimits['paneMoves'].claude.restartedPanes.set(ptyId, {
       session: { key: 'session_id', id: sessionId },
       accountId
     })
@@ -379,8 +379,9 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      const originalRestart = runtime.restartAgentPaneInPlace.bind(runtime)
-      vi.spyOn(runtime, 'restartAgentPaneInPlace').mockImplementation(
+      const { restarts } = runtime.parts
+      const originalRestart = restarts.restartAgentPaneInPlace.bind(restarts)
+      vi.spyOn(restarts, 'restartAgentPaneInPlace').mockImplementation(
         (ptyId, session, stillCurrent, beforeStop) => {
           // Simulate the idle terminal entering a waiting/question prompt before the pre-stop check runs.
           rowsByPaneKey.set(paneKey, [
