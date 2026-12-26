@@ -203,8 +203,8 @@ const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
 // run a download as surely as a pipe does.
 const FETCH_SUBSTITUTION =
   /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
-// Options whose value curl sends as the request body; `@file` makes that value a local file.
-const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
+// Options where a leading `@` tells curl to read body data from a file.
+const DATA_OPTION = /^(?:-d|--data(?:-binary|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
 const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.
