@@ -7,14 +7,15 @@ let pendingReturn: Promise<void> | null = null
 
 async function serverAnswers(): Promise<boolean> {
   try {
-    const response = await fetch(window.location.href, {
+    // Not href: fetch rejects a URL that carries user:password@.
+    const response = await fetch(window.location.origin + window.location.pathname, {
       method: 'HEAD',
       cache: 'no-store',
       redirect: 'manual',
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
     })
-    // A redirect is a sign-in page in front of the server, and a reload takes the user there.
-    return response.ok || response.type === 'opaqueredirect'
+    // Only a proxy's bad-gateway errors mean down. Waiting on any other answer, such as a sign-in, could never end.
+    return response.status < 502
   } catch {
     return false
   }
