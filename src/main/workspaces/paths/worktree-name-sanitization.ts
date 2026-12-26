@@ -7,6 +7,11 @@ import {
 } from '../../../shared/text/emoji-shortcode-catalog'
 import { clampUtf8TextPrefix } from '../../../shared/text/utf8-byte-limits'
 import { requireEmojiShortcodeDataset } from './deferred-emoji-shortcode-dataset'
+import {
+  DEFAULT_WORKTREE_FOLDER_NAME_PATTERN,
+  fillWorktreeFolderNamePattern,
+  parseWorktreeFolderNamePattern
+} from '../../../shared/worktree/paths/worktree-folder-name-pattern'
 
 setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
 
@@ -101,4 +106,43 @@ export function sanitizeWorktreeName(
   }
 
   return sanitized
+}
+
+// Most filesystems cap one path component at 255 bytes.
+const MAX_FOLDER_NAME_BYTES = 255
+
+function sanitizeRepoName(repoName: string, gitPlatform: NodeJS.Platform): string {
+  try {
+    return sanitizeWorktreeName(repoName, gitPlatform)
+  } catch {
+    return ''
+  }
+}
+
+/** Fills the folder-name pattern; an invalid pattern or result falls back to `{name}{salt}`. */
+export function formatWorktreeFolderName(args: {
+  pattern: string | undefined
+  repoName: string
+  name: string
+  salt: string
+  gitPlatform: NodeJS.Platform
+}): string {
+  const fallback = `${args.name}${args.salt}`
+  const parsed = parseWorktreeFolderNamePattern(
+    args.pattern ?? DEFAULT_WORKTREE_FOLDER_NAME_PATTERN
+  )
+  if (!parsed.ok) {
+    return fallback
+  }
+  const values = {
+    repo: sanitizeRepoName(args.repoName, args.gitPlatform),
+    name: args.name,
+    salt: args.salt
+  }
+  const folder = finishWorktreeNameSegment(
+    fillWorktreeFolderNamePattern(parsed.parts, values),
+    args.gitPlatform
+  )
+  const fits = new TextEncoder().encode(folder).length <= MAX_FOLDER_NAME_BYTES
+  return folder && folder !== '.' && fits ? folder : fallback
 }

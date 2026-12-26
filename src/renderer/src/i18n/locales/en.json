@@ -2007,7 +2007,22 @@
       },
       "folder": {
         "oneFolder": "One folder",
-        "perProject": "Folder per project"
+        "perProject": "Folder per project",
+        "folderNameIssue": {
+          "empty": "Enter a pattern that includes {name}.",
+          "tooLong": "Use at most {{max}} characters.",
+          "unclosed": "Close each placeholder with }.",
+          "strayBrace": "Remove the } that has no matching {.",
+          "unknown": "Unknown placeholder {{placeholder}}. Use {repo}, {name} or {salt}.",
+          "duplicate": "Use {{placeholder}} only once.",
+          "missingName": "Include {name} so every workspace gets its own folder.",
+          "invalidCharacter": "Folder names can only use letters, numbers, dots, dashes and underscores outside placeholders.",
+          "dotDot": "Folder names cannot contain \"..\"."
+        },
+        "folderNameDescription": "Name new workspace folders from {repo}, {name} and {salt}.",
+        "folderName": "Folder name",
+        "folderNameHelp": "{repo} is the project folder, {name} the workspace name and {salt} the -2, -3 Orca adds when a name is taken (added at the end if left out).",
+        "folderNamePreview": "Example: {{folder}}"
       },
       "search": {
         "keywords": {
@@ -2045,7 +2060,9 @@
           "nonOrca": "non-Orca",
           "dotfiles": "dotfiles",
           "sync": "sync",
-          "backup": "backup"
+          "backup": "backup",
+          "pattern": "pattern",
+          "repoName": "repo name"
         }
       },
       "cli": {
