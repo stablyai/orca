@@ -190,3 +190,11 @@ export async function findSystemSshForSecurityKey(options?: {
   }
   return candidates[0] ?? null
 }
+
+export async function findSystemSshAsync(): Promise<string | null> {
+  if (process.env.ORCA_SYSTEM_SSH_PATH) {
+    return process.env.ORCA_SYSTEM_SSH_PATH
+  }
+  const candidates = await listSystemSshCandidatesAsync(process.platform)
+  return candidates[0] ?? null
+}

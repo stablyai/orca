@@ -1553,7 +1553,7 @@
 3 src/main/ssh/system-transport/forwarding/system-ssh-forward-process.ts
 4 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route-admission.ts
 3 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route.ts
-2 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
+1 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
 1 src/main/ssh/system-transport/ssh-transport-selection.ts
 3 src/main/ssh/system-transport/system-ssh-args.ts
