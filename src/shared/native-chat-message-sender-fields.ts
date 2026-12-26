@@ -5,7 +5,7 @@ import { readConnectorMessageAsker } from './connector-message-asker'
 import { readTookOverNotice } from './native-chat/took-over-notice'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { readAutomationRunMessage } from './automations/automation-run-message'
-import { readBotItemOwner } from './bots/bot-item-owner'
+import { readBotItemOwner } from './bots/items/bot-item-owner'
 
 /** Who sent a user-role message: another agent (`from`), someone Orca delivered for through a
  *  connector (`asker`), a bot automation's run (`automationRun`), or a person on a paired computer
@@ -16,10 +16,20 @@ export function nativeChatMessageSenderFields(
   role: NativeChatMessage['role']
 ): Pick<
   NativeChatMessage,
-  'from' | 'asker' | 'typist' | 'itemOwner' | 'orcaNotice' | 'tookOver' | 'automationRun'
+  | 'from'
+  | 'asker'
+  | 'typist'
+  | 'itemOwner'
+  | 'orcaNotice'
+  | 'tookOver'
+  | 'automationRun'
+  | 'restartContinuation'
 > {
   if (body.kind !== 'message' || role !== 'user') {
     return {}
+  }
+  if (body.origin === 'restart-continuation') {
+    return { restartContinuation: true }
   }
   // A malformed run draws as the message it always was.
   const automationRun =

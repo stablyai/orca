@@ -1,5 +1,6 @@
 import { withheldHostRecoveryMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct-work-item-setup'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -11,10 +12,14 @@ import {
 import { createDirectWorkItemWorktree } from '@/lib/workspace/creation/work-item/launch-work-item-direct-worktree-create'
 import {
   directWorkItemFailureReporter,
+  resolveMrBaseErrorMessage,
   resolvePrHeadErrorMessage,
   unavailableAgentErrorMessage
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import {
   getDirectWorkItemIdentity,
   getDirectWorkItemWorkspaceNames
@@ -22,6 +27,7 @@ import {
 import { getLaunchableWorkItemDraftContent } from '@/lib/work-items/linked-work-item-context'
 import {
   directWorkItemAgentArgsError,
+  resolveDirectMrStartPoint,
   resolveDirectPrStartPoint,
   prepareDirectLaunchContext,
   planDirectWorkItemLaunch,
@@ -31,6 +37,7 @@ import {
 import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
@@ -40,6 +47,7 @@ export async function launchWorkItemDirect(
   const { item, repoId, openModalFallback, baseBranch } = args
   const { telemetrySource, launchSource, agentOverride } = args
   args = captureDirectWorkItemLaunchArgs(args)
+  refreshGitBashBeforeCreate()
   let creationAccepted = false
   let failureAgent = agentOverride
   const reportFailure = directWorkItemFailureReporter(args.onFailureNotified, () => failureAgent)
@@ -74,21 +82,25 @@ export async function launchWorkItemDirect(
       itemType,
       itemNumber
     )
-    let prStart: GitHubPrStartPoint | undefined
-    if (!baseBranch && itemType === 'pr' && itemNumber) {
+    let reviewStart: GitHubPrStartPoint | GitLabMrStartPoint | undefined
+    if (!baseBranch && itemNumber && itemType !== 'issue') {
+      const resolveStartPoint =
+        itemType === 'pr' ? resolveDirectPrStartPoint : resolveDirectMrStartPoint
       try {
-        // Direct Use PR bypasses the picker but still needs its resolved head before git worktree add.
-        prStart = await resolveDirectPrStartPoint(repoId, itemNumber, context.target, item)
-      } catch {
+        // Direct launch bypasses the picker but still needs the review's resolved head before git worktree add.
+        reviewStart = await resolveStartPoint(repoId, itemNumber, context.target, item)
+      } catch (error) {
         if (args.signal?.aborted) {
           return 'cancelled'
         }
-        reportFailure(resolvePrHeadErrorMessage())
+        reportFailure(
+          itemType === 'pr' ? resolvePrHeadErrorMessage() : resolveMrBaseErrorMessage(error)
+        )
         openModalFallback()
         return false
       }
     }
-    const resolvedBaseBranch = prStart?.baseBranch ?? baseBranch
+    const resolvedBaseBranch = reviewStart?.baseBranch ?? baseBranch
     // Approve the orca.yaml at the start point the create checks out, so a PR's own setup is what's reviewed.
     const confirmedSetup = await confirmDirectWorkItemSetup(
       repo,
@@ -174,8 +186,9 @@ export async function launchWorkItemDirect(
       item,
       itemType,
       itemNumber,
-      prStart,
-      executionHostId: context.executionHostId
+      reviewStart,
+      executionHostId: context.executionHostId,
+      agent: prospectiveAgent
     })
     const { id: worktreeId, path: worktreePath } = result.worktree
     const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {
@@ -262,6 +275,6 @@ export async function launchWorkItemDirect(
     if (!creationAccepted && args.signal?.aborted) {
       return 'cancelled'
     }
-    return reportFailure(error instanceof Error ? error.message : 'Failed to create workspace.')
+    return reportFailure(readIpcErrorDetail(error) ?? 'Failed to create workspace.')
   }
 }

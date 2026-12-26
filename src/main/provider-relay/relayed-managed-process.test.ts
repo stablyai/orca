@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -8,49 +8,70 @@ import { relayedManagedProcess } from './relayed-managed-process'
 
 const policy = () => ({ idleStopMs: null, markers: [] })
 
-async function attachedAgent(reattach?: () => Promise<unknown>) {
-  let closes = 0
-  const relay = fakeProviderRelayChannel({
-    attach: async () => EMPTY_RELAY_ATTACH,
-    ...(reattach ? { reattach } : {})
-  })
-  const channel = Object.assign(relay.channel, {
+/** An agent whose daemon answers each close from `replies` in turn; its clock is fake. */
+async function agentClosedWith(replies: unknown[]) {
+  vi.useFakeTimers()
+  const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+  const daemon = { daemonInstance: 'daemon-1' }
+  const channel = Object.assign(relay.channel, daemon, {
     close: async () => {
-      closes++
-      throw new Error('Disconnected')
+      const reply = replies.shift()
+      if (reply instanceof Error) {
+        throw reply
+      }
+      return reply
     }
   })
   const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
   await child.start(0)
-  return { relay, managed: relayedManagedProcess(child), closes: () => closes }
+  const managed = relayedManagedProcess(child)
+  const closeAfterGrace = async () => {
+    const closing = managed.close()
+    await vi.advanceTimersByTimeAsync(15_000)
+    return closing
+  }
+  return { relay, channel, managed, closeAfterGrace }
 }
 
-describe('relayed managed process', () => {
-  // Restart daemon disconnects the relay client on purpose, so the child never reattaches; the
-  // restart then stops the daemon, and no relayExit can ever arrive.
-  it('an agent whose daemon the restart stopped after an explicit disconnect counts as exited', async () => {
-    const { relay, managed, closes } = await attachedAgent()
+afterEach(() => {
+  vi.useRealTimers()
+})
 
-    relay.sink().disconnected(true)
-    relay.sink().hostStopped()
+describe('relayed managed process', () => {
+  it('reports tree unverifiable when relayClose returns closed:false and retries until proven', async () => {
+    const replies = [{ closed: false }, { closed: true }]
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        if (closeCalls === 1) {
+          relay.sink().exit({ code: 0, signal: null })
+        }
+        return replies[closeCalls - 1] ?? { closed: true }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-tree', pid: 42, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'unverifiable' })
+    expect(closeCalls).toBe(1)
 
     await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    expect(managed.rootVerdict).toBe('exited')
-    expect(managed.exitStatus).toMatchObject({ outcomeLost: true })
-    expect(closes()).toBe(0)
+    expect(closeCalls).toBe(2)
   })
 
-  it('an agent whose reattach an explicit disconnect superseded ends once its daemon is stopped', async () => {
-    const reattaching = Promise.withResolvers<null>()
-    const { relay, managed, closes } = await attachedAgent(() => reattaching.promise)
+  it.each([
+    ['closed:false', { closed: false }],
+    ['a reply without a verdict', {}],
+    ['a timeout', new Error('Request timed out')],
+    ['a transport error', new Error('Connection lost')]
+  ])('stays live after %s', async (_name, reply) => {
+    const { managed, closeAfterGrace } = await agentClosedWith([reply])
 
-    relay.sink().disconnected(false)
-    relay.sink().disconnected(true)
-    reattaching.resolve(null)
-    relay.sink().hostStopped()
-
-    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
-    expect(managed.exitStatus).toMatchObject({ outcomeLost: true })
-    expect(closes()).toBe(0)
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'live', tree: null })
+    expect(managed.rootVerdict).toBe('live')
+    expect(managed.exitStatus).toBeNull()
   })
 })

@@ -31,7 +31,9 @@ const focused = () =>
 
 try {
   for (const theme of ['light', 'dark']) {
-    await page.goto(`${url}/fixtures.html?id=bots/BotAutomationNextTime:mixed340&theme=${theme}`)
+    await page.goto(
+      `${url}/fixtures.html?id=bots/automations/BotAutomationNextTime:mixed340&theme=${theme}`
+    )
     await page.waitForFunction(() =>
       ['ready', 'error'].includes(document.documentElement.dataset.fixtureState)
     )

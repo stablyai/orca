@@ -81,6 +81,12 @@ function describeForDistro(
     }
   }
   const { login, mismatchLogin } = resolved.accountStatus
+  if (reading.usageMetadata?.refreshNeedsGhSetup) {
+    return {
+      ...reading,
+      error: `Showing Copilot CLI's cached usage from ${where}. Sign in the Windows GitHub CLI as @${login} to refresh.`
+    }
+  }
   const failureKind = reading.usageMetadata?.failureKind
   if (
     reading.status === 'ok' ||

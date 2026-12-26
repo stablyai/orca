@@ -1,14 +1,15 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
 import type { EditorSaveRequest } from '../save/queue/editor-save-slots'
+import { isEditorSaveOwnerCurrent } from '../save/queue/editor-save-writer-view'
 import type {
   EditorSaveResult,
   EditorSaveTrigger
 } from '../save/queue/editor-save-disk-precondition'
 import type { AutoSaveHolds } from './editor-autosave-holds'
-import { normalizeAutoSaveDelayMs } from './editor-autosave'
+import { normalizeAutoSaveDelayMs } from '@/lib/editor/autosave/editor-autosave'
 import { editorAutoSaveDueRecords } from './editor-autosave-due-records'
-import { releaseNonUtf8PausesWithoutDirtyTab } from './editor-non-utf8-autosave-pause'
+import { releaseNonUtf8PausesWithoutDirtyTab } from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 
 export function clearScheduledEditorAutoSave(
   timers: Map<string, number>,
@@ -30,12 +31,13 @@ export function createEditorAutoSaveScan(
   scheduledContent: Map<string, string>,
   clearScheduled: (key: string) => void,
   capture: (file: OpenFile, draft: string, trigger: EditorSaveTrigger) => EditorSaveRequest,
-  enqueue: (request: EditorSaveRequest) => Promise<EditorSaveResult>
+  enqueue: (request: EditorSaveRequest) => Promise<EditorSaveResult>,
+  isDisposed: () => boolean
 ): () => void {
   const scanAutoSave = (): void => {
     const state = store.getState()
     holds.flagOverdue(state)
-    releaseNonUtf8PausesWithoutDirtyTab(state.openFiles)
+    releaseNonUtf8PausesWithoutDirtyTab(state.openFiles, state)
     const due = editorAutoSaveDueRecords(state, holds.isHeld)
     for (const key of timers.keys()) {
       if (!due.has(key)) {
@@ -57,7 +59,13 @@ export function createEditorAutoSaveScan(
         window.setTimeout(() => {
           timers.delete(request.recordId)
           scheduledContent.delete(request.recordId)
-          void enqueue(request).catch((error) => console.error('[editor] autosave failed', error))
+          void enqueue(request).catch((error) => {
+            console.error('[editor] autosave failed', error)
+            // Its host reconnected while it waited, so only a save captured now can land.
+            if (!isEditorSaveOwnerCurrent(request)) {
+              syncAutoSave()
+            }
+          })
         }, delay)
       )
     }
@@ -66,6 +74,10 @@ export function createEditorAutoSaveScan(
   let scanningAutoSave = false
   let autoSaveScanRequested = false
   const syncAutoSave = (): void => {
+    // A save refused after disposal must not start a timer that nothing clears.
+    if (isDisposed()) {
+      return
+    }
     autoSaveScanRequested = true
     if (scanningAutoSave) {
       return

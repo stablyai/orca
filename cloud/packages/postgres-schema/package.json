@@ -5,18 +5,6 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
-    "test": "pnpm build && vitest run",
-    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
-  },
-  "devDependencies": {
-    "@types/node": "^24.19.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -35,5 +23,17 @@
       "default": "./dist/schema-lock-target.js"
     },
     "./*": "./*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "test": "pnpm build && vitest run",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

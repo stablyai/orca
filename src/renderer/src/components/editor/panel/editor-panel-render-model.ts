@@ -5,11 +5,13 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
 import type { MarkdownDefaultViewMode } from '../../../../../shared/editor/markdown/markdown-default-view-mode'
 import {
   canOpenMarkdownPreview,
+  getEditorToggleModes
+} from '../view-mode/markdown-preview-controls'
+import {
   getDefaultMarkdownViewMode,
-  getEditorToggleModes,
   getEditorViewLanguage,
   getMarkdownViewModes
-} from '../view-mode/markdown-preview-controls'
+} from '@/lib/editor/view-state/markdown-view-modes'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
@@ -43,10 +45,115 @@ type EditorPanelRenderModelParams = {
   markdownDefaultViewMode?: MarkdownDefaultViewMode
   markdownRichModeSizeOverridden: boolean
   isChangesMode: boolean
+  hasGitBaseline: boolean
   canOpenWorkspaceFileBrowser: boolean
   /** Enabled plugins' editors for this file, in priority order. */
   customEditors?: readonly ActivePluginCustomEditor[]
   customEditorChoice?: CustomEditorViewChoice
+}
+
+const COMBINED_DIFF_SOURCES: ReadonlySet<OpenFile['diffSource']> = new Set([
+  'combined-all',
+  'combined-uncommitted',
+  'combined-branch',
+  'combined-commit'
+])
+
+const isCombinedDiffSource = (source: OpenFile['diffSource']) => COMBINED_DIFF_SOURCES.has(source)
+
+function findWorktreeEntry(
+  { mode, diffSource, relativePath }: OpenFile,
+  entries: NonNullable<EditorPanelRenderModelParams['gitStatusEntries']>
+) {
+  if (mode !== 'diff' || (diffSource !== 'staged' && diffSource !== 'unstaged')) {
+    return null
+  }
+  return entries.find((entry) => entry.path === relativePath && entry.area === diffSource) ?? null
+}
+
+function findEligibleCustomEditors(
+  editors: readonly ActivePluginCustomEditor[],
+  {
+    activeFile,
+    content,
+    textBlocked
+  }: {
+    activeFile: OpenFile
+    content: FileContent | undefined
+    /** The whole text is not available to an editor: a read-only tab or an oversized notebook. */
+    textBlocked: boolean
+  }
+): ActivePluginCustomEditor[] {
+  const contentReady =
+    content !== undefined &&
+    !content.loadError &&
+    content.csvPreview === undefined &&
+    activeFile.conflict === undefined
+  // Read-only tabs keep raw source, as for every other rich view.
+  const textEligible = contentReady && !textBlocked && content.isBinary !== true
+  // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
+  const bytesEligible = contentReady && content.byteSource !== undefined
+  return editors.filter((editor) => (editor.contentKind === 'bytes' ? bytesEligible : textEligible))
+}
+
+const isLoadedText = (content: FileContent | undefined): content is FileContent =>
+  content !== undefined && content.isBinary !== true && !content.loadError
+
+/** `content` is the edit tab's own content, so it is undefined in every other mode. */
+const canRenderInlineMarkdown = (file: OpenFile, content: FileContent | undefined): boolean =>
+  isLoadedText(content) &&
+  file.conflict?.kind !== 'conflict-placeholder' &&
+  file.conflict?.conflictStatus !== 'unresolved'
+
+function readInlineMarkdownRenderState(
+  content: string,
+  viewMode: MarkdownViewMode,
+  sizeOverridden: boolean
+): MarkdownRenderState {
+  const richModeEligibility =
+    viewMode === 'rich' ? getCachedMarkdownRichModeEligibility({ content, sizeOverridden }) : null
+  const richModeUnsupportedMessage = richModeEligibility?.unsupportedMessage ?? null
+  return {
+    renderMode: getMarkdownRenderMode({
+      exceedsRichModeSizeLimit: richModeEligibility?.exceedsSizeLimit ?? false,
+      hasRichModeUnsupportedContent: richModeUnsupportedMessage !== null,
+      viewMode
+    }),
+    richModeUnsupportedMessage
+  }
+}
+
+function canExportMarkdownPreview(
+  file: OpenFile,
+  content: FileContent | undefined,
+  drafts: StoreState['editorDrafts']
+): boolean {
+  return (
+    isLoadedText(content) &&
+    !exceedsMarkdownRichModeSizeLimit(
+      drafts[file.markdownPreviewSourceFileId ?? file.filePath] ?? content.content
+    )
+  )
+}
+
+function canExportInlineMarkdown(
+  file: OpenFile,
+  content: FileContent | undefined,
+  drafts: StoreState['editorDrafts'],
+  renderState: MarkdownRenderState | null
+): boolean {
+  if (
+    !isLoadedText(content) ||
+    renderState === null ||
+    renderState.renderMode === 'source' ||
+    file.conflict?.conflictStatus === 'unresolved'
+  ) {
+    return false
+  }
+  return (
+    renderState.renderMode !== 'preview' ||
+    !exceedsMarkdownRichModeSizeLimit(drafts[file.id] ?? content.content)
+  )
 }
 
 export function getEditorPanelRenderModel({
@@ -59,23 +166,15 @@ export function getEditorPanelRenderModel({
   markdownDefaultViewMode,
   markdownRichModeSizeOverridden,
   isChangesMode,
+  hasGitBaseline,
   canOpenWorkspaceFileBrowser,
   customEditors = [],
   customEditorChoice
 }: EditorPanelRenderModelParams) {
+  const combinedDiffSource = isCombinedDiffSource(activeFile.diffSource)
+  const isCombinedDiff = activeFile.mode === 'diff' && combinedDiffSource
   const isSingleDiff =
-    activeFile.mode === 'diff' &&
-    activeFile.diffSource !== undefined &&
-    activeFile.diffSource !== 'combined-all' &&
-    activeFile.diffSource !== 'combined-uncommitted' &&
-    activeFile.diffSource !== 'combined-branch' &&
-    activeFile.diffSource !== 'combined-commit'
-  const isCombinedDiff =
-    activeFile.mode === 'diff' &&
-    (activeFile.diffSource === 'combined-all' ||
-      activeFile.diffSource === 'combined-uncommitted' ||
-      activeFile.diffSource === 'combined-branch' ||
-      activeFile.diffSource === 'combined-commit')
+    activeFile.mode === 'diff' && activeFile.diffSource !== undefined && !combinedDiffSource
   // Why: diff drafts vanish on save, so shebang detection there would flicker; diffs stay name-based.
   const resolvedLanguage =
     activeFile.mode === 'diff'
@@ -91,17 +190,7 @@ export function getEditorPanelRenderModel({
     : getEditorViewLanguage(activeFile.filePath, resolvedLanguage)
   const worktreeEntries = gitStatusEntries ?? []
   const branchEntries = gitBranchEntries ?? []
-  const matchingWorktreeEntry =
-    activeFile.mode === 'diff' &&
-    (activeFile.diffSource === 'staged' || activeFile.diffSource === 'unstaged')
-      ? (worktreeEntries.find(
-          (entry) =>
-            entry.path === activeFile.relativePath &&
-            (activeFile.diffSource === 'staged'
-              ? entry.area === 'staged'
-              : entry.area === 'unstaged')
-        ) ?? null)
-      : null
+  const matchingWorktreeEntry = findWorktreeEntry(activeFile, worktreeEntries)
   const matchingBranchEntry =
     activeFile.mode === 'diff' && activeFile.diffSource === 'branch'
       ? (branchEntries.find((entry) => entry.path === activeFile.relativePath) ?? null)
@@ -116,16 +205,14 @@ export function getEditorPanelRenderModel({
     viewerLanguage === 'notebook' &&
     (editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? '').length >
       NOTEBOOK_RAW_TEXT_MAX_CHARS
-  const markdownViewModes = getMarkdownViewModes({
+  const viewTarget = {
     language: viewerLanguage,
     mode: activeFile.mode,
     diffSource: activeFile.diffSource
-  })
+  }
+  const markdownViewModes = getMarkdownViewModes(viewTarget)
   const hasViewModeToggle = markdownViewModes.length > 0
-  const defaultMarkdownViewMode = getDefaultMarkdownViewMode(
-    { language: viewerLanguage, mode: activeFile.mode, diffSource: activeFile.diffSource },
-    markdownDefaultViewMode
-  )
+  const defaultMarkdownViewMode = getDefaultMarkdownViewMode(viewTarget, markdownDefaultViewMode)
   const storedMarkdownViewMode = notebookOverTextLimit ? undefined : markdownViewMode[activeFile.id]
   const mdViewMode: MarkdownViewMode =
     hasViewModeToggle &&
@@ -133,36 +220,19 @@ export function getEditorPanelRenderModel({
     markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
-  const editorToggleModes = getEditorToggleModes({
-    language: viewerLanguage,
-    mode: activeFile.mode,
-    diffSource: activeFile.diffSource
-  })
+  const editorToggleModes = getEditorToggleModes(viewTarget)
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
-    isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
+    isBinaryEditSurface || !hasGitBaseline || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
   const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
-  const customEditorContentReady =
-    activeFile.mode === 'edit' &&
-    inlineFileContent !== undefined &&
-    !inlineFileContent.loadError &&
-    inlineFileContent.csvPreview === undefined &&
-    activeFile.conflict === undefined
-  // Read-only tabs keep raw source, as for every other rich view.
-  const textEditorEligible =
-    customEditorContentReady &&
-    !rawReadOnly &&
-    !notebookOverTextLimit &&
-    inlineFileContent?.isBinary !== true
-  // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
-  const bytesEditorEligible =
-    customEditorContentReady && inlineFileContent?.byteSource !== undefined
-  const eligibleCustomEditors = customEditors.filter((editor) =>
-    editor.contentKind === 'bytes' ? bytesEditorEligible : textEditorEligible
-  )
+  const eligibleCustomEditors = findEligibleCustomEditors(customEditors, {
+    activeFile,
+    content: inlineFileContent,
+    textBlocked: rawReadOnly || notebookOverTextLimit
+  })
   const customEditorToggle: CustomEditorToggle | null = resolveCustomEditorToggle({
     editors: eligibleCustomEditors,
     choice: customEditorChoice,
@@ -185,57 +255,28 @@ export function getEditorPanelRenderModel({
   const shouldShowMarkdownExportAction =
     viewerLanguage === 'markdown' &&
     (activeFile.mode === 'edit' || activeFile.mode === 'markdown-preview')
-  const canRenderInlineMarkdown =
+  const inlineMarkdownRenderState =
     viewerLanguage === 'markdown' &&
-    activeFile.mode === 'edit' &&
     inlineMarkdownContent !== null &&
     !isChangesMode &&
-    inlineFileContent !== undefined &&
-    inlineFileContent.isBinary !== true &&
-    !inlineFileContent.loadError &&
-    activeFile.conflict?.kind !== 'conflict-placeholder' &&
-    activeFile.conflict?.conflictStatus !== 'unresolved'
-  let inlineMarkdownRenderState: MarkdownRenderState | null = null
-  if (canRenderInlineMarkdown) {
-    const shouldClassifyRichMode = mdViewMode === 'rich'
-    const richModeEligibility = shouldClassifyRichMode
-      ? getCachedMarkdownRichModeEligibility({
-          content: inlineMarkdownContent,
-          sizeOverridden: markdownRichModeSizeOverridden
-        })
+    canRenderInlineMarkdown(activeFile, inlineFileContent)
+      ? readInlineMarkdownRenderState(
+          inlineMarkdownContent,
+          mdViewMode,
+          markdownRichModeSizeOverridden
+        )
       : null
-    const richModeUnsupportedMessage = richModeEligibility?.unsupportedMessage ?? null
-    inlineMarkdownRenderState = {
-      renderMode: getMarkdownRenderMode({
-        exceedsRichModeSizeLimit: richModeEligibility?.exceedsSizeLimit ?? false,
-        hasRichModeUnsupportedContent: richModeUnsupportedMessage !== null,
-        viewMode: mdViewMode
-      }),
-      richModeUnsupportedMessage
-    }
-  }
   const canExportMarkdownToPdf =
     shouldShowMarkdownExportAction &&
-    ((activeFile.mode === 'markdown-preview' &&
-      fileContents[activeFile.id] !== undefined &&
-      fileContents[activeFile.id]?.isBinary !== true &&
-      !fileContents[activeFile.id]?.loadError &&
-      !exceedsMarkdownRichModeSizeLimit(
-        editorDrafts[activeFile.markdownPreviewSourceFileId ?? activeFile.filePath] ??
-          fileContents[activeFile.id].content
-      )) ||
-      (activeFile.mode === 'edit' &&
-        fileContents[activeFile.id] !== undefined &&
-        !isChangesMode &&
-        inlineMarkdownRenderState !== null &&
-        inlineMarkdownRenderState.renderMode !== 'source' &&
-        (inlineMarkdownRenderState.renderMode !== 'preview' ||
-          !exceedsMarkdownRichModeSizeLimit(
-            editorDrafts[activeFile.id] ?? fileContents[activeFile.id].content
-          )) &&
-        fileContents[activeFile.id]?.isBinary !== true &&
-        !fileContents[activeFile.id]?.loadError &&
-        activeFile.conflict?.conflictStatus !== 'unresolved'))
+    (activeFile.mode === 'markdown-preview'
+      ? canExportMarkdownPreview(activeFile, fileContents[activeFile.id], editorDrafts)
+      : !isChangesMode &&
+        canExportInlineMarkdown(
+          activeFile,
+          fileContents[activeFile.id],
+          editorDrafts,
+          inlineMarkdownRenderState
+        ))
   return {
     isSingleDiff,
     isDiffSurface: isSingleDiff || isChangesMode,
@@ -243,6 +284,7 @@ export function getEditorPanelRenderModel({
     worktreeEntries,
     resolvedLanguage,
     openFileState,
+    executableBitChange: matchingWorktreeEntry?.executableBitChange,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
     isSvg: viewerLanguage === 'svg',
@@ -274,10 +316,6 @@ export function getEditorPanelRenderModel({
       viewerLanguage === 'markdown' &&
       activeCustomEditor === null &&
       (hasViewModeToggle || activeFile.mode === 'markdown-preview'),
-    canShowMarkdownPreview: canOpenMarkdownPreview({
-      language: viewerLanguage,
-      mode: activeFile.mode,
-      diffSource: activeFile.diffSource
-    })
+    canShowMarkdownPreview: canOpenMarkdownPreview(viewTarget)
   }
 }

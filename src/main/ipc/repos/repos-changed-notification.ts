@@ -1,8 +1,10 @@
-import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
-import { wakeFolderRepoGitUpgradeWatch } from '../worktrees/listing/folder-repo-git-upgrade-wake'
-import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../host/full-window-broadcast-port'
+import { wakeFolderRepoGitUpgradeWatch } from '../../workspaces/catalog/folder-repo-git-upgrade-wake'
+import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 
 type RepoRemoteClientNotifier = Pick<
   OrcaRuntimeService,
@@ -17,7 +19,7 @@ export function setRepoRemoteClientNotifier(notifier: RepoRemoteClientNotifier):
   repoRemoteClientNotifier = notifier
 }
 
-export function notifyReposChanged(mainWindow: BrowserWindow | null): void {
+export function notifyReposChanged(mainWindow: BroadcastableWindow | null): void {
   wakeFolderRepoGitUpgradeWatch()
   broadcastToFullWindowsOrFallback(mainWindow, 'repos:changed')
   // Paired clients refetch only on this event, including host-side deletes and renames (#11994).

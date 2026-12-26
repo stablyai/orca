@@ -21,6 +21,7 @@ import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-
 import {
   tabsInOrder,
   type LayoutBrowserTab,
+  type LayoutClosedTab,
   type LayoutEditorFile,
   type LayoutTab,
   type LayoutTerminalCreation,
@@ -45,6 +46,8 @@ export type PublishedPane = {
   status?: PaneStartStatus
   /** Why a start failed or is held, for the pane's card. */
   statusReason?: string
+  /** Exit code of a main-retained exited pane, for the Terminal exited overlay. */
+  exitCode?: number
   /** Unsaved outcome for the terminal main started; absent on older hosts/plain starts and removed when that terminal changes. */
   resumeOutcome?: PaneResumeOutcome
   /** Unsaved: the "working" status the agent main launched in a window tab starts with, while that terminal stays bound. */
@@ -57,9 +60,9 @@ export type PaneLaunchStatus = { agent: TuiAgent; prompt: string }
 /** restored: resumed the agent; resume-unavailable: unverifiable agent session forced a fresh start. */
 export type PaneResumeOutcome = 'restored' | 'resume-unavailable'
 
-/** A status means no view may attach ptyId yet: it names restore input.
- * starting/resuming: main is starting; failed: start failed; sleeping: resume on first view/use; held: a newer terminal service may still run it. */
-export type PaneStartStatus = 'starting' | 'failed' | 'sleeping' | 'resuming' | 'held'
+/** A status means no view may attach ptyId yet: it names restore input or a kept exit.
+ * starting/resuming: main is starting; failed: start failed; sleeping: resume on first view/use; held: a newer terminal service may still run it; exited: main retained its ended process for inspection/restart. */
+export type PaneStartStatus = 'starting' | 'failed' | 'sleeping' | 'resuming' | 'held' | 'exited'
 
 export type PublishedTerminal = {
   root: TerminalPaneLayoutNode | null
@@ -88,6 +91,7 @@ export type PublishedTab = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
@@ -113,6 +117,8 @@ export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { create
 /** Addressed by its workspace key alone; which partition owns it stays the host's routing. */
 export type PublishedWorkspaceLayout = {
   worktreeId: string
+  /** Desktop windows use main's close records to distinguish a closed tab from a missing one. */
+  closedTerminalTabs?: Record<string, LayoutClosedTab>
   /** In canonical tab order. */
   groups: { id: string; tabIds: string[] }[]
   groupLayout?: TabGroupLayoutNode
@@ -122,6 +128,8 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Set for a window that draws only some groups: the paths of the files whose tabs are in the others. */
+  filesInOtherWindows?: string[]
   /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
   browserTabStates?: Record<string, BrowserTabLiveState>
   /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
@@ -140,6 +148,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'sourceControlOwnerHostId',
         'readOnly'
       ])
     }
@@ -182,6 +191,7 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

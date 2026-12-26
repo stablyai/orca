@@ -5,6 +5,7 @@ import {
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -18,12 +19,13 @@ async function callerContext(
 ): Promise<RuntimeAgentSessionRpcCaller> {
   const { pairedDeviceId, clientId, clientKind, signal } = context
   const viewerSupported = terminalImageViewerSupported(context)
-  const holder = await context.runtime.tabListHolderOf(worktree, context.callerScope)
+  const holder = await context.runtime.callerTabLists.holderOf(worktree, context.callerScope)
   return {
     ...(holder ? { holder } : {}),
     ...((pairedDeviceId ?? clientId) !== undefined ? { clientId: pairedDeviceId ?? clientId } : {}),
     ...(clientKind !== undefined ? { clientKind } : {}),
     ...(signal ? { signal } : {}),
+    colorDevice: colorDeviceOf(context),
     ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
   }
 }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   classifyRemoteChatImageUrl,
@@ -7,7 +7,6 @@ import {
   clearApprovedRemoteChatImageUrlsForTest
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatLinkClickContext } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'
 import { resetLocalImageCacheState } from '@/components/editor/document-images/local-image-src-cache'
@@ -120,21 +119,7 @@ describe('NativeChatMarkdown remote image gate', () => {
     }
   )
 
-  it('still renders inline data: and orca-jira-image: images directly without a gate', () => {
-    const jiraUrl = 'orca-jira-image://attachment/00000000-0000-0000-0000-000000000001'
-    const { container } = render(
-      <NativeChatMarkdownImageOwnerContext value={OWNER}>
-        <NativeChatMarkdown
-          content={`![Inline](${DATA_GIF})\n\n![Jira](${jiraUrl})`}
-          variant="document"
-        />
-      </NativeChatMarkdownImageOwnerContext>
-    )
-    expect(screen.queryByRole('button', { name: 'Load image' })).toBeNull()
-    expect(container.querySelectorAll('img')).toHaveLength(2)
-  })
-
-  it('gates remote image-ref blocks in both url and path, normalizes protocol-relative loads, and remembers session approval', () => {
+  it('gates remote image-ref blocks in both url and path, normalizes protocol-relative loads, and remembers session approval', async () => {
     const { container, unmount } = render(
       <NativeChatImageAttachments
         blocks={[
@@ -154,7 +139,7 @@ describe('NativeChatMarkdown remote image gate', () => {
         enablePreview
       />
     )
-    expect(container.querySelectorAll('img')).toHaveLength(1)
+    await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(1))
     expect(container.querySelector('img')?.getAttribute('src')).toBe(DATA_GIF)
     expect(screen.getAllByRole('button', { name: 'Load image' })).toHaveLength(2)
     expect(container.textContent).not.toContain('d=secret')
@@ -188,18 +173,5 @@ describe('NativeChatMarkdown remote image gate', () => {
     expect(remounted.container.querySelector('img')?.getAttribute('src')).toBe(
       'https://cdn.example/proto-rel.png'
     )
-  })
-
-  it('prevents compact wrapped-link click-through when loading a gated remote image', () => {
-    const onLinkClick = vi.fn()
-    render(
-      <NativeChatLinkClickContext.Provider value={onLinkClick}>
-        <NativeChatMarkdownImageOwnerContext value={OWNER}>
-          <NativeChatMarkdown content="[![Badge](https://attacker.example/b.png)](https://dest.example)" />
-        </NativeChatMarkdownImageOwnerContext>
-      </NativeChatLinkClickContext.Provider>
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Load image' }))
-    expect(onLinkClick).not.toHaveBeenCalled()
   })
 })

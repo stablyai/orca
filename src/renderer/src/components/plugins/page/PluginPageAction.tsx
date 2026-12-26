@@ -1,14 +1,16 @@
+// @protected-copy scope=file
+// Why: the install and enable buttons and their failure copy.
 import { useState } from 'react'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import type { PluginListEntry } from '../list/plugin-list-entries'
-import { installedPluginTrust } from '../presentation/plugin-access-profile'
+import { installedPluginTrust } from '@/store/plugins/installation/plugin-access-profile'
 import { pluginConsentErrorMessage } from '../presentation/plugin-error-presentation'
 import { pluginNeedsReview } from '../presentation/plugin-status-presentation'
 import { PluginDetailAlert } from './PluginDetailAlert'
 import { PluginInstallConsent } from '../review/PluginInstallConsent'
-import type { PluginTrust } from '../presentation/plugin-access-profile'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
 import { PluginThemeUseNow } from './PluginThemeUseNow'
 import type { usePluginInstallAction } from '../state/use-plugin-install-action'
 import { usePluginInUse } from '../state/use-plugin-in-use'

@@ -121,27 +121,37 @@ async function installMainWindowCoreServices(
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
-      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
+      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPairedDevices: () => state.core.runtimeRpc?.getDeviceRegistry() ?? null,
+      getPluginService: () => state.core.pluginService,
+      isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
+      ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,
+      onPluginsInitialized: (listener) => {
+        state.core.onPluginsInitialized = listener
+      }
     },
     state.core.pluginService ?? undefined,
-    state.core.ensurePluginMarketplaceServices
-      ? async () => {
-          const ensure = state.core.ensurePluginMarketplaceServices
-          if (!ensure) {
-            throw new Error('Plugin marketplace services are not available')
-          }
-          const { marketplace, installer } = await ensure()
-          return {
-            marketplace,
-            installer,
-            ...(state.core.pluginAutoUpdater ? { autoUpdater: state.core.pluginAutoUpdater } : {}),
-            ...(state.core.pluginInstallStatsService
-              ? { installStats: state.core.pluginInstallStatsService }
-              : {}),
-            ...(state.core.pluginUpdateReviewNotices
-              ? { reviewNotices: state.core.pluginUpdateReviewNotices }
-              : {})
-          }
+    state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
+      ? {
+          load: async () => {
+            if (
+              !state.core.ensurePluginMarketplaceServices &&
+              state.core.ensurePluginsInitialized
+            ) {
+              await state.core.ensurePluginsInitialized()
+            }
+            const ensure = state.core.ensurePluginMarketplaceServices
+            if (!ensure) {
+              throw new Error('Plugin marketplace services are not available')
+            }
+            return ensure()
+          },
+          getAutoUpdateState: () =>
+            state.core.pluginAutoUpdater?.getState() ?? { updated: {}, needsReview: {} },
+          takeUpdateReviewNotices: () =>
+            state.core.pluginUpdateReviewNotices?.take() ?? Promise.resolve([]),
+          getInstallCounts: () =>
+            state.core.pluginInstallStatsService?.getInstallCounts() ?? Promise.resolve({})
         }
       : undefined
   )

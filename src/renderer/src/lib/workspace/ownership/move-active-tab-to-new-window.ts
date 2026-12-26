@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -26,7 +26,7 @@ export function moveActiveTabToNewWindow(): void {
   const activeTab = tabId
     ? (state.unifiedTabsByWorktree[worktreeId] ?? []).find((tab) => tab.id === tabId)
     : undefined
-  // The only tab of a tab window already has a window of its own; a locked bot Home tab never pops out alone (B7).
+  // The only tab of a tab window already has a window of its own; a locked bot Home tab never pops out alone.
   const isLastInTabWindow =
     currentWindowKind() === 'tab' && (state.unifiedTabsByWorktree[worktreeId]?.length ?? 0) <= 1
   if (!tabId || !hostId || isLastInTabWindow || (activeTab && isBotChatTab(activeTab, state))) {
@@ -35,7 +35,14 @@ export function moveActiveTabToNewWindow(): void {
   void moveTabToNewWindow(workspaceRefForRenderer(worktreeId, hostId), tabId)
     .then((result) => {
       if (!result.ok && result.code !== 'commit_failed') {
-        toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
+        toast.error(
+          result.code === 'host_outdated'
+            ? translate(
+                'tabWindow.hostOutdated',
+                'Update Orca on this workspace’s server to move its tabs between windows.'
+              )
+            : translate('tabWindow.failed', 'Could not move to that window.')
+        )
       }
     })
     .catch(() => {

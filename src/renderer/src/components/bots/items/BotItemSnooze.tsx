@@ -1,6 +1,6 @@
 // Snoozing items from a menu: a Snooze submenu with Later today, Tomorrow, Monday and Pick a time…,
 // Unsnooze while snoozed, and the Snooze until dialog. The item keeps its status; the bot isn't mailed.
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -14,15 +14,15 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets
-} from '../../../../../shared/bots/bot-item-snooze'
-import { botErrorMessage } from '../bot-presentation'
+} from '../../../../../shared/bots/items/bot-item-snooze'
+import { botErrorMessage } from '../core/bot-presentation'
 import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { BotItemSnoozeDialog } from './BotItemSnoozeDialog'
+import { BotItemSnoozeDialog, initialSnoozePicker, type SnoozePicker } from './BotItemSnoozeDialog'
 
 export type BotItemSnoozing = {
   snooze: (items: readonly BotItem[], until: number | null) => void
@@ -32,13 +32,27 @@ export type BotItemSnoozing = {
   dialog: React.ReactNode
 }
 
+type SnoozeDraft = { items: readonly BotItem[] | null; picker: SnoozePicker }
+
+function initialDraft(): SnoozeDraft {
+  return { items: null, picker: initialSnoozePicker() }
+}
+
+const Draft = createContext<[SnoozeDraft, (draft: SnoozeDraft) => void] | null>(null)
+
+export function BotItemSnoozeScope({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const draft = useState(initialDraft)
+  return <Draft value={draft}>{children}</Draft>
+}
+
 /** Snooze writes for one bot's items; `done` runs once the host took one (a list clears its checks). */
 /** `bot`: the items' bot, or each item's own in a group's merged list. */
 export function useBotItemSnoozing(
   bot: BotRef | ((item: BotItem) => BotRef),
   done?: () => void
 ): BotItemSnoozing {
-  const [picking, setPicking] = useState<readonly BotItem[] | null>(null)
+  const local = useState(initialDraft)
+  const [{ items, picker }, setDraft] = useContext(Draft) ?? local
   // Stable across renders, so the rows it's handed to stay memoized.
   const snooze = useLatestHandler((items: readonly BotItem[], until: number | null): void => {
     void Promise.all(
@@ -50,32 +64,36 @@ export function useBotItemSnoozing(
   return useMemo(
     () => ({
       snooze,
-      pick: setPicking,
+      pick: (items: readonly BotItem[]) => setDraft({ items, picker: initialSnoozePicker() }),
       dialog: (
         <BotItemSnoozeDialog
-          open={picking !== null}
+          open={items !== null}
+          picker={picker}
+          onChange={(picker) => setDraft({ items, picker })}
           onSnooze={(until) => {
-            if (picking) {
-              snooze(picking, until)
+            if (items) {
+              snooze(items, until)
             }
-            setPicking(null)
+            setDraft({ items: null, picker })
           }}
-          onClose={() => setPicking(null)}
+          onClose={() => setDraft({ items: null, picker })}
         />
       )
     }),
-    [snooze, picking]
+    [snooze, items, picker, setDraft]
   )
 }
 
 export function BotItemSnoozeMenuItems({
   items,
   snoozing,
-  inSubmenu = true
+  inSubmenu = true,
+  disabled = false
 }: {
   items: readonly BotItem[]
   snoozing: BotItemSnoozing
   inSubmenu?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // Read as the menu opens; the presets resolve against it.
@@ -86,13 +104,28 @@ export function BotItemSnoozeMenuItems({
   const options = (
     <>
       {botItemSnoozePresets(now).map((preset) => (
-        <DropdownMenuItem key={preset.id} onSelect={() => snoozing.snooze(items, preset.at)}>
+        <DropdownMenuItem
+          key={preset.id}
+          disabled={disabled}
+          onSelect={() => {
+            if (!disabled) {
+              snoozing.snooze(items, preset.at)
+            }
+          }}
+        >
           {botItemSnoozePresetName(preset, t)}
           <DropdownMenuShortcut>{formatBotItemSnoozeTime(preset.at, now)}</DropdownMenuShortcut>
         </DropdownMenuItem>
       ))}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => snoozing.pick(items)}>
+      <DropdownMenuItem
+        disabled={disabled}
+        onSelect={() => {
+          if (!disabled) {
+            snoozing.pick(items)
+          }
+        }}
+      >
         <CalendarDays />
         {t('bots.items.snooze.pick', 'Pick a time…')}
       </DropdownMenuItem>
@@ -102,7 +135,7 @@ export function BotItemSnoozeMenuItems({
     <>
       {inSubmenu ? (
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger disabled={disabled}>
             <AlarmClock />
             {snoozedUntil !== null
               ? t('bots.items.snooze.until', 'Snoozed until {{when}}', {
@@ -116,7 +149,14 @@ export function BotItemSnoozeMenuItems({
         options
       )}
       {anySnoozed ? (
-        <DropdownMenuItem onSelect={() => snoozing.snooze(items, null)}>
+        <DropdownMenuItem
+          disabled={disabled}
+          onSelect={() => {
+            if (!disabled) {
+              snoozing.snooze(items, null)
+            }
+          }}
+        >
           <AlarmClockOff />
           {t('bots.items.snooze.unsnooze', 'Unsnooze')}
         </DropdownMenuItem>

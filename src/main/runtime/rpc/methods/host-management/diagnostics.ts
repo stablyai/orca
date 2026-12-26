@@ -1,3 +1,4 @@
+import { DiagnosticsMemoryParams } from '../../../../../shared/rpc-contract/host-management/diagnostics-memory-params'
 import { defineMethod } from '../../core'
 import { toPairedMemoryReply } from '../../../../memory/memory-snapshot-paired-reply'
 
@@ -6,13 +7,15 @@ export const DIAGNOSTICS_METHODS = [
     name: 'diagnostics.memory',
     permission: 'workspace',
     share: 'not-shared',
-    params: null,
-    handler: async (_params, { runtime, caller }) => {
-      // Paired machines get terminals only, as before; chat detail stays on this machine for now.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
+    params: DiagnosticsMemoryParams,
+    handler: async (params, { runtime, caller }) => {
       const snapshot = await runtime.getMemorySnapshot()
-      return caller?.kind === 'local-cli' || caller?.kind === 'desktop'
-        ? snapshot
-        : toPairedMemoryReply(snapshot)
+      if (caller?.kind === 'local-cli' || caller?.kind === 'desktop') {
+        return snapshot
+      }
+      // Paired machines get terminals only unless they opt in with includeAgents: true.
+      return toPairedMemoryReply(snapshot, { includeAgents: params.includeAgents === true })
     }
   })
 ]

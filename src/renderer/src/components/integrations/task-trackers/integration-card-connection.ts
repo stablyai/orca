@@ -1,11 +1,30 @@
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import type { HostSettingsReply } from '../../settings/host-scope/use-host-setting'
+import {
+  hostAcceptsIntegrationWrite,
+  type HostOwnedIntegration
+} from '../../../../../shared/settings/host-owned-integrations'
 
 // Stands in for the picked host while the default host owns the card: nothing is read for it.
 export const NO_PICKED_HOST: SettingsHostScope = { target: { kind: 'local' }, available: false }
+
+// Stable selectors let cards share the same settings read.
+const READ_INTEGRATION_WRITES: Record<
+  HostOwnedIntegration,
+  (settings: HostSettingsReply) => boolean
+> = {
+  linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
+  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira'),
+  bitbucket: (settings) => hostAcceptsIntegrationWrite(settings, 'bitbucket')
+}
+const NO_WRITE_GATE = (): boolean => true
+
+export function integrationWriteCapability(integration?: HostOwnedIntegration) {
+  return integration ? READ_INTEGRATION_WRITES[integration] : NO_WRITE_GATE
+}
 
 /** What an integration card shows and changes, whichever host owns it. */
 export type IntegrationCardConnection<
@@ -16,14 +35,13 @@ export type IntegrationCardConnection<
 > = {
   /** Changes with the owning host; the open dialog and test results belong to one host. */
   hostKey: string
-  remote: boolean
   status: Status
   checking: boolean
   connected: boolean
-  scope: ProviderHostScope
-  followsHostPicker: boolean
   /** The owning host gave no answer; shown with a retry in place of the account. */
   unreachableNote: string | null
+  /** False when a retry cannot reach anything, such as a server that is no longer saved. */
+  canRecheck?: boolean
   /** Why access cannot be added or removed here; the account is still shown. */
   writeBlockedNote: string | null
   recheck: () => void

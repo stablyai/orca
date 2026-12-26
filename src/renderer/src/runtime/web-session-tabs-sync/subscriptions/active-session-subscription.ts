@@ -48,6 +48,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import * as streamEvents from './session-tabs-stream-events'
+import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
 
 type Ref<T> = { current: T }
 
@@ -145,7 +146,7 @@ export function installActiveSessionTabsSubscription({
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
         // A frame-drawn workspace's terminals are not the mirror's to respawn.
-        // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+        // Interim: respawn stays only for servers without `layout.remoteClient.v1`.
         isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })
     let settle: HostSessionMirrorSettle | null = decision.apply
@@ -212,13 +213,8 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
-  const streamEnded = (ended: () => void): void => {
-    ended()
-    streamEvents.noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
-  }
-
   const parking = installWindowVisibilitySubscriptionParking([
-    {
+    holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
         subscribeRuntimeEnvironment(
           {
@@ -239,11 +235,17 @@ export function installActiveSessionTabsSubscription({
               }
               if (response.ok === false) {
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                streamEnded(ended)
+                ended()
+                if (streamEvents.isSessionTabsAccessRefusal(response.error)) {
+                  streamEvents.noteSessionTabsStreamRefused({
+                    environmentId,
+                    worktreeId: activeWorktreeId
+                  })
+                }
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {
-                streamEnded(ended)
+                ended()
                 return
               }
               const event = response.result as SessionTabsStreamEvent
@@ -286,14 +288,14 @@ export function installActiveSessionTabsSubscription({
             },
             onClose: () => {
               if (isCurrent()) {
-                streamEnded(ended)
+                ended()
               }
             }
           }
         ),
       onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
-    }
+    })
   ])
   return Object.assign(
     () => {

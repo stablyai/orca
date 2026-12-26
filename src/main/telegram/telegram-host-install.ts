@@ -1,12 +1,17 @@
 // Lazy host installer for Telegram: loads zero modules and opens zero files until configured or setup starts.
+import { botTelegramBots } from '../../shared/bot-types'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../connector-cloud/local-connector-host-lifecycle'
+import {
+  createLazyLocalChatActions,
+  registerLocalChatActions
+} from '../local-connectors/chat-actions'
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import type { TelegramHostService, TelegramHostServiceDeps } from './telegram-host-service'
 export type { TelegramHostService } from './telegram-host-service'
-import { telegramConnectorOn } from './telegram-switch'
+import { onTelegramConnectorSwitched, telegramConnectorOn } from './telegram-switch'
 
 export type InstallTelegramHostOptions = {
   deps: TelegramHostServiceDeps
@@ -26,7 +31,14 @@ export function installTelegramHost(options: InstallTelegramHostOptions): Instal
     options.deps.credentialStore?.path ??
     defaultTelegramCredentialStorePath(options.deps.userDataPath)
 
-  return installLocalConnectorHost({
+  const unregisterActions = registerLocalChatActions(
+    createLazyLocalChatActions(
+      'telegram',
+      (bot) => botTelegramBots(bot).length > 0,
+      () => import('./telegram-actions').then((m) => m.telegramChatActions)
+    )
+  )
+  const installed = installLocalConnectorHost({
     tag: 'telegram',
     isEnabled,
     hasConfiguredRecords: () =>
@@ -38,6 +50,15 @@ export function installTelegramHost(options: InstallTelegramHostOptions): Instal
       return new ServiceCtor({ ...options.deps, isEnabled })
     },
     onInstance: options.onInstance,
-    onStateChanged: options.deps.onStateChanged
+    onStateChanged: options.deps.onStateChanged,
+    // The off switch: pollers close when it flips off and come back when it flips on.
+    watchEnabled: isEnabled === telegramConnectorOn ? onTelegramConnectorSwitched : undefined
   })
+  return {
+    ...installed,
+    stop: () => {
+      unregisterActions()
+      installed.stop()
+    }
+  }
 }

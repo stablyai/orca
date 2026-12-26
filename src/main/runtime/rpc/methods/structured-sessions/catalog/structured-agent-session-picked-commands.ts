@@ -23,8 +23,8 @@ export async function readPickedAgentCommands(
     return {}
   }
   if (record.provider === agent) {
-    const reply = await host.readCommands(sessionId, true)
-    return host.sessionAgent(sessionId) === agent ? reply : {}
+    const reply = await host.reads.readCommands(sessionId, true)
+    return host.reads.sessionAgent(sessionId) === agent ? reply : {}
   }
   const catalog = host.deps.agents.registration(agent)?.adapter.atRestCommands
   if (
@@ -42,7 +42,12 @@ export async function readPickedAgentCommands(
     accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
       location,
       launchDirectory,
-      permissionMode: queuedPickPermissionMode(agent, permissionMode, record.permissionMode)
+      permissionMode: queuedPickPermissionMode(
+        agent,
+        permissionMode,
+        record,
+        host.deps.configuredPermissionMode
+      )
     })
   } catch {
     // An account the pick can't use (signed out, removed) won't resolve on a retry either.

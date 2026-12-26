@@ -50,6 +50,16 @@ export function parseWslDistroRegistrations(output: string): WslDistroRegistrati
   return registrations
 }
 
+/** The Windows folder with the distro's virtual disk; null when the registry cannot be read. */
+export async function readWslDistroBasePath(
+  id: string,
+  query: RegQuery = defaultRegQuery
+): Promise<string | null> {
+  const { code, stdout } = await query(['query', `${LXSS_KEY}\\{${id}}`, '/v', 'BasePath'])
+  const values = stdout.split(/\r?\n/).map((line) => VALUE_LINE.exec(line))
+  return (code === 0 && values.find((value) => value?.[1] === 'BasePath')?.[2]) || null
+}
+
 const DEFAULT_DISTRIBUTION_LINE = /^\s+DefaultDistribution\s+REG_SZ\s+\{?([0-9a-f-]{36})\}?\s*$/im
 
 /** The default distro's registration GUID from the Lxss root, lowercase and unbraced; null when unset. */
@@ -130,7 +140,10 @@ export async function readWslDistroRegistryId(
   query: RegQuery = defaultRegQuery
 ): Promise<string | null> {
   const wanted = distro.trim().toLowerCase()
-  const matches = (await readWslDistroRegistrations(query))?.filter(
+  // Why twice: a busy machine can hold reg.exe past its limit, and a server started without the id refuses moves.
+  const registrations =
+    (await readWslDistroRegistrations(query)) ?? (await readWslDistroRegistrations(query))
+  const matches = registrations?.filter(
     (registration) => registration.distro.toLowerCase() === wanted
   )
   return matches?.length === 1 ? matches[0].id : null
@@ -185,6 +198,19 @@ export function readWslDistroRegistryIdShared(
     return cached.id
   }
   const id = read(distro).catch(() => null)
-  sharedReads.set(key, { at: now(), id })
+  const entry = { at: now(), id }
+  sharedReads.set(key, entry)
+  // A failed read is not an answer to share: the next caller asks again.
+  void id.then((answer) => {
+    if (answer === null && sharedReads.get(key) === entry) {
+      sharedReads.delete(key)
+    }
+  })
   return id
+}
+
+/** Reads the registry now and shares that answer, so a launch that follows carries it. */
+export function rereadWslDistroRegistryIdShared(distro: string): Promise<string | null> {
+  sharedReads.delete(distro.trim().toLowerCase())
+  return readWslDistroRegistryIdShared(distro)
 }
