@@ -13,36 +13,47 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
 
+const ALLOWED_BITBUCKET_PROTOCOLS = new Set(['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'])
+
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
-  const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
-  const parts = withoutSuffix
+  const parts = pathname
+    .replace(/\/+$/, '')
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
   if (parts.length < 2) {
     return null
   }
-  const workspace = parts.at(-2)
-  const repoSlug = parts.at(-1)
-  if (!workspace || !repoSlug) {
+  const workspace = decodeURIComponentOrOriginal(parts[0])
+  const repoSlug = decodeURIComponentOrOriginal(parts[1]).replace(/\.git$/i, '')
+  if (
+    !workspace ||
+    !repoSlug ||
+    workspace === '.' ||
+    workspace === '..' ||
+    repoSlug === '.' ||
+    repoSlug === '..'
+  ) {
     return null
   }
-  return {
-    workspace: decodeURIComponentOrOriginal(workspace),
-    repoSlug: decodeURIComponentOrOriginal(repoSlug)
-  }
+  return { workspace, repoSlug }
 }
 
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
-  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
-  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
-    return parseBitbucketPath(scpLike[2])
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
+    if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
+      return parseBitbucketPath(scpLike[2])
+    }
   }
 
   try {
     const url = new URL(trimmed)
-    if (normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org') {
+    if (
+      !ALLOWED_BITBUCKET_PROTOCOLS.has(url.protocol.toLowerCase()) ||
+      normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org'
+    ) {
       return null
     }
     return parseBitbucketPath(url.pathname)
