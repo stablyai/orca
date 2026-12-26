@@ -49,6 +49,10 @@ export class PtyOwnerColorQueryReplies {
     )
   }
 
+  get canFinishTitleOrColorQuery(): boolean {
+    return this.overrides.canFinishTitleOrColorQuery
+  }
+
   get suppressesReplies(): boolean {
     return this.suppressColorQueryReplies || this.intent?.suppressColorQueryReplies === true
   }
