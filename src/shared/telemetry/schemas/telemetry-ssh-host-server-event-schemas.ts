@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORCAD_BUN_DAEMON_FAILURE_REASONS } from '../../remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   SSH_RUNTIME_DURATION_BUCKETS,
@@ -222,8 +223,18 @@ export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
         runtime: z.enum(['bun', 'node']),
         start_ms: z.number().int().nonnegative().optional(),
         uptime_minutes: z.number().int().nonnegative().optional(),
-        /** The server process alone; its terminal daemon is Node either way. */
+        /** The server process alone; `terminals` has its daemon. */
         memory_mb: z.number().int().nonnegative().optional()
+      })
+      .strict(),
+    z
+      .object({
+        phase: z.literal('terminals'),
+        runtime: z.enum(['bun', 'node']),
+        memory_mb: z.number().int().nonnegative(),
+        uptime_minutes: z.number().int().nonnegative(),
+        /** Why this host's Bun server keeps its terminals on Node. */
+        failure: z.enum(ORCAD_BUN_DAEMON_FAILURE_REASONS).optional()
       })
       .strict(),
     z
