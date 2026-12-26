@@ -15742,8 +15742,8 @@
           "updateServerDefaults": "Diesen Server aktualisieren, um Sichtbarkeitsvorgaben zu konfigurieren."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Bereinigung stoppen?",
-          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Die Bereinigung kann später erneut versucht werden.",
+          "title": "Bereinigung von {{name}} stoppen?",
+          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Du kannst es später erneut versuchen.",
           "cancel": "Bereinigung fortsetzen",
           "stopping": "Wird gestoppt…",
           "confirm": "Bereinigung stoppen"
@@ -16229,7 +16229,10 @@
           "title": "Entfernte Hosts wiederherstellen?",
           "description": "Entfernte Hosts aus ~/.ssh/config in den Einstellungen und allen Host-Auswahllisten wiederherstellen.",
           "none": "Keine entfernten Hosts aus ~/.ssh/config.",
-          "confirm": "Wiederherstellen"
+          "confirm": "Wiederherstellen",
+          "showHosts": "Hosts anzeigen",
+          "titleCount_one": "{{count}} entfernten Host wiederherstellen?",
+          "titleCount_other": "{{count}} entfernte Hosts wiederherstellen?"
         },
         "SshTargetList": {
           "addedInOrca": "In Orca hinzugefügt",
