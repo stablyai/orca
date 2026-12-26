@@ -16,12 +16,13 @@ export function closeSharedControlConnectionSubscription(args: {
   closeSharedControlLogicalSubscription({
     subscriptions: args.subscriptions,
     subscription,
-    request: (method, params) =>
+    request: (method, params, idlePassive) =>
       sendRetiredSharedControlCleanupRequest({
         retiredRequestIds: args.retiredRequestIds,
         deviceToken: args.deviceToken,
         method,
         params,
+        idlePassive,
         send: args.send
       })
   })
@@ -35,6 +36,7 @@ export function sendRetiredSharedControlCleanupRequest(args: {
   deviceToken: string
   method: string
   params: unknown
+  idlePassive?: boolean
   send: (payload: unknown) => boolean
 }): void {
   const requestId = sendSharedControlCleanupRequest(args)

@@ -1,8 +1,19 @@
 import type { GitLabProjectRef } from '../../../shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote } from '../../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 
 export type ProjectRef = GitLabProjectRef
+
+/** `settled` is false only while the API hosts mapped to an SSH host, or the SSH config of an alias known to be GitLab, cannot be read. */
+export type ProjectRefResolution = { project: ProjectRef | null; settled: boolean }
+
+/** Moves an instance's relative URL root out of a web path; refs without the mount are unchanged. */
+export function stripGitLabSubfolder(ref: ProjectRef, subfolder: string): ProjectRef {
+  const prefix = `${subfolder}/`
+  const path = ref.path.startsWith(prefix) ? ref.path.slice(prefix.length) : ''
+  return path ? { ...ref, path, subfolder } : ref
+}
 
 /** Authenticated custom hosts extend the built-in GitLab host inventory at runtime. */
 export const DEFAULT_GITLAB_HOSTS = ['gitlab.com'] as const
@@ -48,12 +59,20 @@ function knownHostMatches(urlHost: string, knownHost: string): boolean {
   return false
 }
 
-export function parseRemoteProjectRefCandidate(remoteUrl: string): ProjectRef | null {
+/** `sshHostname` is the real host when the URL names it by an alias from `~/.ssh/config`. */
+export function parseRemoteProjectRefCandidate(
+  remoteUrl: string,
+  sshHostname?: string
+): ProjectRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {
-      return makeProjectRefForTrustedHost(scpLike[1], scpLike[2])
+      return makeProjectRefForTrustedHost(sshHostname ?? scpLike[1], scpLike[2])
     }
   }
 
@@ -62,14 +81,17 @@ export function parseRemoteProjectRefCandidate(remoteUrl: string): ProjectRef | 
     if (!['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
       return null
     }
-    return makeProjectRefForTrustedHost(hostIdentityFromUrl(url), url.pathname)
+    return makeProjectRefForTrustedHost(sshHostname ?? hostIdentityFromUrl(url), url.pathname)
   } catch {
     return null
   }
 }
 
-export function parseGitLabProjectRefCandidate(remoteUrl: string): ProjectRef | null {
-  const candidate = parseRemoteProjectRefCandidate(remoteUrl)
+export function parseGitLabProjectRefCandidate(
+  remoteUrl: string,
+  sshHostname?: string
+): ProjectRef | null {
+  const candidate = parseRemoteProjectRefCandidate(remoteUrl, sshHostname)
   if (!candidate) {
     return null
   }
@@ -79,9 +101,10 @@ export function parseGitLabProjectRefCandidate(remoteUrl: string): ProjectRef | 
 
 export function parseGitLabProjectRef(
   remoteUrl: string,
-  knownHosts: readonly string[] = DEFAULT_GITLAB_HOSTS
+  knownHosts: readonly string[] = DEFAULT_GITLAB_HOSTS,
+  sshHostname?: string
 ): ProjectRef | null {
-  const candidate = parseGitLabProjectRefCandidate(remoteUrl)
+  const candidate = parseGitLabProjectRefCandidate(remoteUrl, sshHostname)
   if (!candidate) {
     return null
   }

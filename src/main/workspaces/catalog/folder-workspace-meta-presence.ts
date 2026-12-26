@@ -3,6 +3,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
+  composeWorktreeId,
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId
@@ -54,7 +55,8 @@ export function findExtraFolderWorkspaceIds(
   repo: Pick<Repo, 'id' | 'path'>,
   metaById: Record<string, WorktreeMeta>
 ): string[] {
-  const prefix = `${getRepoMainWorktreeId(repo)}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+  // Folder workspace instances keep the folder's saved spelling.
+  const prefix = `${composeWorktreeId(repo.id, repo.path)}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
   const extraIds: string[] = []
   for (const worktreeId in metaById) {
     if (Object.hasOwn(metaById, worktreeId) && worktreeId.startsWith(prefix)) {

@@ -1,6 +1,6 @@
 // The page targets es2022 syntax (Chromium 94), but the code and its libraries call newer built-ins:
 // gesture-handler's web detector uses Set.union/intersection/difference (Chromium 122), react-navigation
-// uses Array.toSpliced (110), a URL check and mermaid's sanitizer call URL.canParse (120). Vendor WebViews that never update (Huawei/Honor ship Chromium 99) lack them.
+// uses Array.toSpliced (110), and URL checks call URL.canParse (120). Vendor WebViews that never update (Huawei/Honor ship Chromium 99) lack them.
 // Each one is installed only where missing, so current WebViews and iOS keep their native versions.
 
 type Grouped<K, T> = Map<K, T[]>

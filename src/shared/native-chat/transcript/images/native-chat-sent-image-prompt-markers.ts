@@ -33,7 +33,7 @@ export function imageReferencesToPromptMarkers(
   })
 }
 
-function indexBacktickRuns(text: string): {
+export function indexBacktickRuns(text: string): {
   findClosing: (openStart: number, length: number) => number
 } {
   const byLength = new Map<number, { starts: number[]; paragraphs: number[]; cursor: number }>()
@@ -77,13 +77,11 @@ function indexBacktickRuns(text: string): {
   }
 }
 
-function replaceMarkersOutsideInlineCode(
-  text: string,
-  replace: (number: number, marker: string) => string
-): string {
+type ReplaceMarker = (number: number, marker: string, start: number) => string
+type VisitMarker = (number: number, start: number, end: number) => void
+
+function visitMarkersOutsideInlineCode(text: string, base: number, onMarker: VisitMarker): void {
   const backtickRuns = text.includes('`') ? indexBacktickRuns(text) : null
-  let out = ''
-  let last = 0
   SENT_MARKER_OR_PROTECTED_TOKEN.lastIndex = 0
   for (
     let match = SENT_MARKER_OR_PROTECTED_TOKEN.exec(text);
@@ -101,49 +99,85 @@ function replaceMarkersOutsideInlineCode(
     if (fileReference !== undefined || number === undefined) {
       continue
     }
-    out += text.slice(last, match.index) + replace(Number(number), token)
-    last = match.index + token.length
+    const start = base + match.index
+    onMarker(Number(number), start, start + token.length)
   }
-  return last === 0 ? text : out + text.slice(last)
 }
 
-function replaceSentImagePromptMarkers(
-  text: string,
-  replace: (number: number, marker: string) => string
-): string {
+function visitSentImagePromptMarkers(text: string, onMarker: VisitMarker): void {
   if (!IMAGE_PROMPT_MARKER.test(text)) {
-    return text
+    return
   }
-  const out: string[] = []
-  let proseLines: string[] = []
+  if (!text.includes('```') && !text.includes('~~~')) {
+    visitMarkersOutsideInlineCode(text, 0, onMarker)
+    return
+  }
+  let proseStart = -1
+  let proseEnd = 0
   let fence: string | null = null
   const flushProse = (): void => {
-    if (proseLines.length > 0) {
-      out.push(replaceMarkersOutsideInlineCode(proseLines.join('\n'), replace))
-      proseLines = []
+    if (proseStart !== -1) {
+      const chunk =
+        proseStart === 0 && proseEnd === text.length ? text : text.slice(proseStart, proseEnd)
+      visitMarkersOutsideInlineCode(chunk, proseStart, onMarker)
+      proseStart = -1
     }
   }
-  for (const line of text.split('\n')) {
-    const bare = line.replace(/\r$/, '')
+  let lineStart = 0
+  while (lineStart <= text.length) {
+    const nl = text.indexOf('\n', lineStart)
+    const lineEnd = nl === -1 ? text.length : nl
+    const bareEnd =
+      lineEnd > lineStart && text.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd
+    const bare = text.slice(lineStart, bareEnd)
     if (fence !== null) {
-      out.push(line)
       const closer = FENCE_CLOSE.exec(bare)?.[1]
       if (closer && closer[0] === fence[0] && closer.length >= fence.length) {
         fence = null
       }
-      continue
+    } else {
+      const opener = FENCE_OPEN.exec(bare)?.[1]
+      if (opener) {
+        flushProse()
+        fence = opener
+      } else {
+        if (proseStart === -1) {
+          proseStart = lineStart
+        }
+        proseEnd = lineEnd
+      }
     }
-    const opener = FENCE_OPEN.exec(bare)?.[1]
-    if (opener) {
-      flushProse()
-      fence = opener
-      out.push(line)
-      continue
+    if (nl === -1) {
+      break
     }
-    proseLines.push(line)
+    lineStart = nl + 1
   }
   flushProse()
-  return out.join('\n')
+}
+
+function replaceSentImagePromptMarkers(text: string, replace: ReplaceMarker): string {
+  let out = ''
+  let last = 0
+  visitSentImagePromptMarkers(text, (number, start, end) => {
+    const marker = text.slice(start, end)
+    const replacement = replace(number, marker, start)
+    if (replacement !== marker) {
+      out += text.slice(last, start) + replacement
+      last = end
+    }
+  })
+  return last === 0 ? text : out + text.slice(last)
+}
+
+/** Each `[Image #N]` outside code spans, fences and quoted file references, with its text offsets. */
+export function sentImagePromptMarkers(
+  text: string
+): { number: number; start: number; end: number }[] {
+  const found: { number: number; start: number; end: number }[] = []
+  visitSentImagePromptMarkers(text, (number, start, end) => {
+    found.push({ number, start, end })
+  })
+  return found
 }
 
 /** Restore sent markers as image chips; leave out-of-range numbers literal. */

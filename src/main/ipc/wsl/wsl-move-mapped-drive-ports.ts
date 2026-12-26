@@ -1,7 +1,12 @@
-/** The move's view of drive letters mapped into a distro; Windows only. */
+/** The move's view of drive letters, mapped into a distro or mounted by it; Windows only. */
+import { stat } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { wslMoveDriveLettersInUse } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
+import { readGuestWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { workspaceIdsNamedByPartition } from '../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import { windowsGitWorktreeVerdict } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-windows-git-worktrees'
 import type { WslMappedDrive } from '../../../shared/wsl-move/wsl-mapped-drive-paths'
 import {
@@ -9,12 +14,30 @@ import {
   readWslMappedDriveShareNow,
   wslMappedDriveMatches
 } from '../../wsl/filesystem/wsl-mapped-drive-share'
+import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { wslMappedDriveLastKnownShare } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import type { WslMoveInUseCheck } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 
-export function wslMoveMappedDrivePorts(): Pick<
+const FOLDER_CHECK_TIMEOUT_MS = 3_000
+
+/** False only on a definite absence; a drive that doesn't answer in time may hold the folder. */
+async function windowsFolderExists(path: string): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<boolean>((done) => {
+    timer = setTimeout(() => done(true), FOLDER_CHECK_TIMEOUT_MS)
+  })
+  const found = stat(path).then(
+    (stats) => stats.isDirectory(),
+    (error: unknown) => !isDefinitiveAbsence(error)
+  )
+  return Promise.race([found, timeout]).finally(() => clearTimeout(timer))
+}
+
+export function wslMoveMappedDrivePorts(
+  store: Pick<Store, 'getAllWorktreeMeta' | 'getWorkspaceSession'>
+): Pick<
   WslMoveDriverDeps,
-  'driveShares' | 'windowsGitVerdict'
+  'driveShares' | 'windowsGitVerdict' | 'isDistroRunning' | 'driveWorkspaces'
 > {
   return process.platform === 'win32'
     ? {
@@ -22,7 +45,20 @@ export function wslMoveMappedDrivePorts(): Pick<
           classify: (letter) => classifyWslMappedDrive(letter),
           readNow: (letter) => readWslMappedDriveShareNow(letter)
         },
-        windowsGitVerdict: windowsGitWorktreeVerdict
+        windowsGitVerdict: windowsGitWorktreeVerdict,
+        isDistroRunning: (distro) => isWslDistroRunning(distro),
+        driveWorkspaces: {
+          savedWorktreeIds: () => [
+            ...Object.keys(store.getAllWorktreeMeta()),
+            ...workspaceIdsNamedByPartition(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID))
+          ],
+          // Asked right before: the read would start a stopped distro.
+          guestWorktrees: async (distro, linuxRepoPath, letters) =>
+            (await isWslDistroRunning(distro))
+              ? readGuestWorktrees(distro, linuxRepoPath, letters)
+              : null,
+          windowsFolderExists
+        }
       }
     : {}
 }

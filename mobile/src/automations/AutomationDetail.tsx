@@ -179,7 +179,11 @@ export function AutomationDetail(props: {
         />
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow title={automation.prompt} wrapTitle {...drill('prompt')} />
+        <ListRow
+          title={automation.prompt}
+          wrapTitle
+          onPress={editable ? () => props.onEdit('prompt') : undefined}
+        />
       </SettingsSection>
     </>
   )

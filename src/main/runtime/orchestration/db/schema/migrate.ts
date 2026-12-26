@@ -1,4 +1,6 @@
+import { createMailboxDeliveryIndexesIfPossible } from './schema-column-probes'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
+import { DROP_CACHE_REVISION_TRIGGERS_SQL } from '../cache-revisions/orchestration-cache-revision-schema'
 import { SCHEMA_VERSION } from '../contract-constants'
 import type { OrchestrationDb } from '../orchestration-db'
 import { applySchemaMigrationsV13ToV30 } from './migrate-v13-v30'
@@ -23,63 +25,65 @@ import { migrateV49 } from './migrate-v49'
 import { migrateV50 } from './migrate-v50'
 import { migrateV51 } from './migrate-v51'
 import { migrateV52 } from './migrate-v52'
+import { migrateV53 } from './migrate-v53'
+import { migrateV54 } from './migrate-v54'
+import { migrateV55 } from './migrate-v55'
+import { migrateV56 } from './migrate-v56'
+import { migrateV58 } from './migrate-v58'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
-export function migrate(this: OrchestrationDb): void {
-  const storedVersion = this.db.pragma('user_version', { simple: true }) as number
-  const current = resolveOrchestrationMigrationStartVersion(this.db, storedVersion, SCHEMA_VERSION)
+export function migrate(orchestration: OrchestrationDb): void {
+  const { db } = orchestration
+  const storedVersion = Number(db.pragma('user_version', { simple: true }))
+  const current = resolveOrchestrationMigrationStartVersion(db, storedVersion, SCHEMA_VERSION)
   if (current >= SCHEMA_VERSION) {
     return
   }
 
-  this.db.exec('BEGIN IMMEDIATE')
+  db.exec('BEGIN IMMEDIATE')
   try {
-    this.db.exec(
+    db.exec(
       'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries;'
     )
     // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
-    this.db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
-    applySchemaMigrationsV2ToV12.call(this, current)
-    applySchemaMigrationsV13ToV30.call(this, current)
-    migrateMailboxPointerEnterV33.call(this, current)
-    migrateRoleMailboxDeliveryV34.call(this, current)
-    migrateV35.call(this, current)
-    migrateV36.call(this, current)
-    migrateV37.call(this, current)
-    migrateV38.call(this, current)
-    migrateV39.call(this, current)
-    migrateV40.call(this, current)
+    db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
+    db.exec(DROP_CACHE_REVISION_TRIGGERS_SQL)
+    applySchemaMigrationsV2ToV12(db, current)
+    applySchemaMigrationsV13ToV30(orchestration, current)
+    migrateMailboxPointerEnterV33(db, current)
+    migrateRoleMailboxDeliveryV34(db, current)
+    migrateV35(db, current)
+    migrateV36(db, current)
+    migrateV37(db, current)
+    migrateV38(db, current)
+    migrateV39(db, current)
+    migrateV40(db, current)
     // Run v41 after older steps that recreate the unique index.
-    migrateV41.call(this, current)
-    migrateV42.call(this, current)
-    migrateV43.call(this, current)
-    migrateV44.call(this, current)
-    migrateV45.call(this, current)
-    migrateV46.call(this, current)
-    migrateV47.call(this, current)
-    migrateV48.call(this, current)
-    migrateV49.call(this, current)
-    migrateV50.call(this, current)
-    migrateV51.call(this, current)
-    migrateV52.call(this, current)
-    this.createMailboxDeliveryIndexesIfPossible()
+    migrateV41(db, current)
+    migrateV42(db, current)
+    migrateV43(db, current)
+    migrateV44(db, current)
+    migrateV45(db, current)
+    migrateV46(db, current)
+    migrateV47(db, current)
+    migrateV48(db, current)
+    migrateV49(db, current)
+    migrateV50(db, current)
+    migrateV51(db, current)
+    migrateV52(db, current)
+    migrateV53(db, current)
+    migrateV54(db, current)
+    migrateV55(db, current)
+    migrateV56(db, current)
+    migrateV58(db, current)
+    createMailboxDeliveryIndexesIfPossible(db)
     // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
-    this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
-    this.db.pragma(`user_version = ${SCHEMA_VERSION}`)
-    this.db.exec('COMMIT')
+    db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
+    db.pragma(`user_version = ${SCHEMA_VERSION}`)
+    db.exec('COMMIT')
   } catch (err) {
-    this.db.exec('ROLLBACK')
+    db.exec('ROLLBACK')
     throw err
   }
-}
-
-export type SchemaMigrateMethods = {
-  migrate: typeof migrate
-}
-
-export function attachSchemaMigrate(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    migrate
-  })
 }

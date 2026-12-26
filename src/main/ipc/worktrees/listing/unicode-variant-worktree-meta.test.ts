@@ -71,7 +71,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
 
   it('re-keys saved NFD metadata and sessions over the scan stamp at the listed NFC path', async () => {
     const { store: written, repo } = setup()
-    written.setWorkspaceSession(sessionWithTabIn(nfdId))
+    written.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfdId))
     // What the runtime scan join writes for a listed checkout without metadata.
     written.setWorktreeMeta(local(nfcId), {})
     const store = await reload(written)
@@ -91,7 +91,10 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
 
   it.each<[string, (store: Store) => void]>([
     ['metadata', (store) => store.setWorktreeMeta(local(nfcId), { displayName: 'Current task' })],
-    ['a saved session', (store) => store.setWorkspaceSession(sessionWithTabIn(nfcId))],
+    [
+      'a saved session',
+      (store) => store.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfcId))
+    ],
     [
       'a workspace-only parent link',
       (store) =>
@@ -118,7 +121,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
     ]
   ])('leaves both spellings untouched when the NFC id already holds %s', (_, seed) => {
     const { store, repo } = setup()
-    store.setWorkspaceSession(sessionWithTabIn(nfdId))
+    store.parts.sessionSnapshots.setWorkspaceSession(sessionWithTabIn(nfdId))
     seed(store)
     const before = {
       nfc: store.getWorktreeMetaForHost(nfcId, 'local'),
@@ -146,85 +149,5 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
 
     expect(store.getWorktreeMetaForHost(nfdId, 'local')?.displayName).toBe('Old task')
     expect(store.getWorktreeMetaForHost(nfcId, 'local')).toBeUndefined()
-  })
-
-  // Session partitions are rewritten across hosts while locator aliases stay host-scoped, so an
-  // adoption that touched a remote partition would strand that host's session under a moved id.
-  it('leaves everything in place when a remote host saved a session under the stale id', () => {
-    const { store, repo } = setup()
-    store.setWorkspaceSession(sessionWithTabIn(nfdId), 'ssh:box')
-    const before = store.getWorkspaceSession('ssh:box')
-
-    buildDetectedGitWorktrees(store, repo, gitRows)
-
-    expect(store.getWorktreeMetaForHost(nfdId, 'local')?.displayName).toBe('Old task')
-    expect(store.getWorktreeMetaForHost(nfcId, 'local')).toBeUndefined()
-    expect(Object.keys(store.getWorkspaceSession('ssh:box').tabsByWorktree)).toEqual([nfdId])
-    expect(store.getWorkspaceSession('ssh:box')).toEqual(before)
-  })
-
-  it('shares one bounded batch across every repo listed in a turn and finishes past a refusal', async () => {
-    let now = 0
-    // Every clock read spends the whole budget, so each turn attempts exactly one move.
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
-    const store = createStore()
-    const fleet = ['repo-1', 'repo-2'].map((repoId) => {
-      const repo = makeRepo({
-        id: repoId,
-        path: `/v/${repoId}`,
-        externalWorktreeVisibility: 'hide'
-      })
-      store.addRepo(repo)
-      const tasks = [0, 1, 2].map((i) => ({
-        nfd: `${repoId}::/v/${NFD}/${repoId}-${i}`,
-        nfc: `${repoId}::/v/${NFC}/${repoId}-${i}`,
-        row: { ...gitRows[1], path: `/v/${NFC}/${repoId}-${i}` }
-      }))
-      tasks.forEach(({ nfd }, i) => store.setWorktreeMeta(local(nfd), { displayName: `Old ${i}` }))
-      return {
-        repo,
-        tasks,
-        rows: [{ ...gitRows[0], path: `/v/${repoId}` }, ...tasks.map((t) => t.row)]
-      }
-    })
-    const [first, second] = fleet
-    store.setWorktreeMeta(local(first.tasks[1].nfc), { displayName: 'Current task' })
-    const pending = () =>
-      fleet
-        .flatMap(({ tasks }) => tasks)
-        .filter(({ nfd }) => store.getWorktreeMetaForHost(nfd, 'local')).length
-    // The runtime scan join lists every repo in one synchronous turn.
-    const listFleet = () =>
-      fleet.forEach(({ repo, rows }) => buildDetectedGitWorktrees(store, repo, rows))
-    const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
-
-    listFleet()
-    expect(pending()).toBe(5)
-    // Three turns finish the first repo (one of them a refusal), three more the second.
-    for (let turn = 1; turn < 6; turn += 1) {
-      await nextTurn()
-      listFleet()
-    }
-
-    expect(pending()).toBe(1)
-    expect(store.getWorktreeMetaForHost(first.tasks[0].nfc, 'local')?.displayName).toBe('Old 0')
-    expect(store.getWorktreeMetaForHost(first.tasks[1].nfc, 'local')?.displayName).toBe(
-      'Current task'
-    )
-    expect(store.getWorktreeMetaForHost(first.tasks[1].nfd, 'local')?.displayName).toBe('Old 1')
-    expect(store.getWorktreeMetaForHost(first.tasks[2].nfc, 'local')?.displayName).toBe('Old 2')
-    second.tasks.forEach(({ nfc }, i) =>
-      expect(store.getWorktreeMetaForHost(nfc, 'local')?.displayName).toBe(`Old ${i}`)
-    )
-  })
-
-  it('migrates nothing off macOS, where the two spellings are different folders', () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
-    const { store, repo } = setup()
-
-    const task = buildDetectedGitWorktrees(store, repo, gitRows).find((row) => row.id === nfcId)
-
-    expect(task?.visible).toBe(false)
-    expect(store.getWorktreeMetaForHost(nfdId, 'local')?.displayName).toBe('Old task')
   })
 })

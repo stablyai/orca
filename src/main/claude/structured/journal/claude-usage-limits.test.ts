@@ -17,43 +17,72 @@ const pooledResult = {
 }
 
 it('reads a pooled-accounts 429 as a usage limit with its earliest reset', () => {
-  const row = new ClaudeUsageLimits(() => NOW).result(pooledResult, true, null)
+  const row = new ClaudeUsageLimits().result(pooledResult, NOW, true, null)
   expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
     kind: 'usageLimitReached',
     usageLimit: { resetsAt: Date.parse('2026-10-15T01:39:59.530Z') }
   })
 })
 
-it('reads the pooled 429 even after an assistant error typed it as another cause', () => {
-  const row = new ClaudeUsageLimits(() => NOW).result(pooledResult, true, { cause: 'other' })
-  expect(readAgentSessionFailureFact(row?.failure)?.kind).toBe('usageLimitReached')
-})
+const FIVE_HOUR_LINE = "You've hit your 5-hour limit · resets 1:30pm (UTC)"
+const JAN = Date.parse('2026-01-15T12:00:00.000Z')
+const JAN_RESET = Date.parse('2026-01-15T13:30:00.000Z')
+const fiveHourLimit = {
+  window: 'session',
+  resetsAt: JAN_RESET,
+  blockers: [{ provider: 'claude', scope: '5h', resetsAt: JAN_RESET }]
+}
 
-it('leaves an ordinary 429 that names no limit alone', () => {
-  const row = new ClaudeUsageLimits(() => NOW).result(
-    { ...pooledResult, result: 'API Error: Request rejected (429) · overloaded' },
+it.each([
+  FIVE_HOUR_LINE,
+  `API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · HTTP 429: ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · Example Gateway: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  `API Error: Request rejected (429) · Edge: Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`
+])('reads a five-hour limit behind the CLI 429 wrapper and 0-3 gateway labels (%s)', (text) => {
+  const resultRow = new ClaudeUsageLimits().result(
+    { ...pooledResult, result: text },
+    JAN,
     true,
-    { cause: 'other' }
+    null
   )
-  expect(row).toBeNull()
+  expect(readAgentSessionFailureFact(resultRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: fiveHourLimit
+  })
+  const assistantRow = new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)
+  expect(readAgentSessionFailureFact(assistantRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: fiveHourLimit
+  })
 })
 
-it("prefers the pool's earliest reset over an older rejection still cached", () => {
-  const limits = new ClaudeUsageLimits(() => NOW)
-  // A session limit rejected earlier, resetting later than the pool says it frees up.
-  limits.observe({
-    type: 'rate_limit_event',
-    rate_limit_info: {
-      status: 'rejected',
-      rateLimitType: 'five_hour',
-      resetsAt: NOW / 1000 + 4 * 3600
-    }
-  })
-  const row = limits.result(pooledResult, true, null)
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    usageLimit: { resetsAt: Date.parse('2026-10-15T01:39:59.530Z') }
-  })
-})
+it.each([
+  "Proxy: You've hit your weekly limit (HTTP 503)",
+  `Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  'Example Gateway: Claude Code: Relay: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)',
+  "API Error: Request rejected (429) · Proxy: You've hit your weekly limit (HTTP 503)",
+  `API Error: Request rejected (429) · Proxy: ${FIVE_HOUR_LINE} (HTTP 503)`,
+  "API Error: Request rejected (429) · Example Gateway: You've hit your rate limit. (HTTP 429, rate_limit_error)",
+  "API Error: Request rejected (429) · You've hit your daily request limit.",
+  "API Error: Request rejected (429) · You've hit your session limit · /status for details",
+  "API Error: Request rejected (429) · HTTP 503: You've hit your weekly limit",
+  "API Error: Request rejected (429) · Gateway (HTTP 503): You've hit your weekly limit",
+  "API Error: Request rejected (429) · Overloaded, last error: You've hit your weekly limit",
+  'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded',
+  "API Error: Request rejected (429) · You've hit your 5-hour limit? No, this request was overloaded.",
+  `API Error: Request rejected (429) · A: B: C: D: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)"
+])(
+  'rejects throttles, bad labels, unknown hints, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
+  (text) => {
+    expect(new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)).toBeNull()
+    expect(
+      new ClaudeUsageLimits().result({ ...pooledResult, result: text }, JAN, true, null)
+    ).toBeNull()
+  }
+)
 
 // The assistant frame a subscription limit ends a turn with when the CLI sends no typed api_error.
 const limitAssistant = (text: string) => ({
@@ -63,25 +92,11 @@ const limitAssistant = (text: string) => ({
   message: { content: [{ type: 'text', text }] }
 })
 
-it("reads the CLI's own limit line as a usage limit, with a rejection's reset", () => {
-  const limits = new ClaudeUsageLimits(() => NOW)
-  limits.observe({
-    type: 'rate_limit_event',
-    rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: NOW / 1000 + 3600 }
-  })
-  const row = limits.assistant(
-    limitAssistant('You’ve hit your session limit · resets 1am (America/New_York)')
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    kind: 'usageLimitReached',
-    usageLimit: { window: 'session', resetsAt: NOW + 3600 * 1000 }
-  })
-})
-
 it('reads the reset from the line itself when no rejection was seen, in the zone it names', () => {
   // NOW is 8pm in New York, so 3pm there is the next afternoon.
-  const row = new ClaudeUsageLimits(() => NOW).assistant(
-    limitAssistant('You’ve hit your session limit · resets 3pm (America/New_York)')
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant('You’ve hit your session limit · resets 3pm (America/New_York)'),
+    NOW
   )
   expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
     kind: 'usageLimitReached',
@@ -89,38 +104,36 @@ it('reads the reset from the line itself when no rejection was seen, in the zone
   })
 })
 
-it('reads a reset a few days out, with its minutes', () => {
-  const row = new ClaudeUsageLimits(() => NOW).assistant(
-    limitAssistant("You've hit your weekly limit · resets Oct 17, 9:30am (America/New_York)")
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    usageLimit: { window: 'weekly', resetsAt: Date.parse('2026-10-17T13:30:00.000Z') }
-  })
-})
+it('resolves the next exact wall-clock reset across calendar and clock changes', () => {
+  const cases = [
+    ['2026-11-01T05:29Z', '1:30am (America/New_York)', '2026-11-01T05:30Z'],
+    ['2026-11-01T05:30Z', '1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T05:45Z', '1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T05:45Z', 'Nov 1, 1:30am (America/New_York)', '2026-11-01T06:30Z'],
+    ['2026-11-01T06:31Z', '1:30am (America/New_York)', '2026-11-02T06:30Z'],
+    ['2026-11-01T06:31Z', 'Nov 1, 1:30am (America/New_York)', undefined],
+    ['2026-04-04T14:55Z', '1:45am (Australia/Lord_Howe)', '2026-04-04T15:15Z'],
+    ['2026-10-25T00:45Z', '2:30am (Europe/Berlin)', '2026-10-25T01:30Z'],
+    ['2026-03-08T06:00Z', '2:30am (America/New_York)', undefined],
+    ['2026-03-08T07:29Z', '2:30am (America/New_York)', undefined],
+    ['2026-03-08T07:30Z', '2:30am (America/New_York)', '2026-03-09T06:30Z'],
+    ['2026-03-08T07:30Z', 'Mar 8 at 2:30am (America/New_York)', undefined],
+    ['2026-02-28T00:00Z', 'Feb 30, 1:30am (UTC)', undefined],
+    ['2026-04-30T00:00Z', 'Apr 31, 1:30am (UTC)', undefined],
+    ['2026-12-31T02:00Z', '1:30am (UTC)', '2027-01-01T01:30Z'],
+    ['2026-11-01T05:45Z', '1:30am (America/Unknown)', undefined],
+    ['2026-11-01T05:45Z', '13:30am (UTC)', undefined]
+  ] as const
 
-it("never lets the result's limit line override a login failure the turn already typed", () => {
-  const row = new ClaudeUsageLimits(() => NOW).result(
-    { type: 'result', is_error: true, result: "You've hit your limit · resets 3pm" },
-    true,
-    { cause: 'other' }
-  )
-  expect(row).toBeNull()
-})
-
-it("reads an older CLI's limit line with its reset epoch", () => {
-  const row = new ClaudeUsageLimits(() => NOW).assistant(
-    limitAssistant(`Claude AI usage limit reached|${NOW / 1000 + 7200}`)
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    kind: 'usageLimitReached',
-    usageLimit: { resetsAt: NOW + 7200 * 1000 }
-  })
-})
-
-it('leaves prose about limits that is no rate-limit error alone', () => {
-  const row = new ClaudeUsageLimits(() => NOW).assistant({
-    ...limitAssistant("You've hit your limit on retries, so I stopped."),
-    error: undefined
-  })
-  expect(row).toBeNull()
+  for (const [observedAt, reset, expected] of cases) {
+    const row = new ClaudeUsageLimits().assistant(
+      limitAssistant(`You’ve hit your session limit · resets ${reset}`),
+      Date.parse(observedAt)
+    )
+    const fact = readAgentSessionFailureFact(row?.failure)
+    expect(fact?.kind).toBe('usageLimitReached')
+    expect
+      .soft(fact?.usageLimit?.resetsAt, `${observedAt} with reset ${reset}`)
+      .toBe(expected ? Date.parse(expected) : undefined)
+  }
 })

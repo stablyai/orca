@@ -23,10 +23,12 @@ import {
   supportsMobileHistoryHandoff,
   type MobileHistoryHandoff
 } from './mobile-history-session-handoff'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../src/shared/shell/launch/terminal-startup-cwd'
 
 type HandoffTarget = {
   session: AiVaultSession
   handoff: MobileHistoryHandoff
+  workspacePath: string | null
   hostCapabilities: readonly string[] | undefined
 }
 
@@ -126,7 +128,12 @@ export function useAgentHistoryHandoff(args: {
           return
         }
         setContextMode('focused')
-        setTarget({ session, handoff, hostCapabilities: host.capabilities })
+        setTarget({
+          session,
+          handoff,
+          workspacePath: prepared.target.workspacePath,
+          hostCapabilities: host.capabilities
+        })
         setSheetOpen(true)
       } catch (error) {
         fail(
@@ -231,6 +238,11 @@ export function useAgentHistoryHandoff(args: {
           hostId: args.hostId,
           hostCapabilities: target.hostCapabilities,
           worktreeId: target.handoff.worktreeId,
+          allowChatOnly: !requestsCwdOutsideWorkspaceRootForWorkspace({
+            workspaceId: target.handoff.worktreeId,
+            requestedCwd: target.handoff.cwd,
+            workspacePath: target.workspacePath
+          }),
           visible: sheetOpen,
           sessionTitle: target.session.title,
           contextMode: target.handoff.prompts.full ? contextMode : null,

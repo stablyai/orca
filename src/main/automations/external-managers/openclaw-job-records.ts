@@ -4,15 +4,13 @@ import type {
   ExternalAutomationRun,
   ExternalAutomationRunStatus
 } from '../../../shared/automations/external/external-automation'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type ExternalJobRecord = Record<string, unknown>
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function asNumber(value: unknown): number | null {
@@ -67,7 +65,7 @@ function mapExternalRuns({
     return []
   }
   return rawRuns
-    .filter(isRecord)
+    .filter(isPlainRecord)
     .map((run, index) => {
       const runAt = asString(run.run_at) ?? asString(run.runAt)
       const id = asString(run.id) ?? `${jobId}:${runAt ?? index}`
@@ -96,7 +94,7 @@ function mapExternalRuns({
 
 function openClawScheduleDisplay(job: ExternalJobRecord): string {
   const schedule = job.schedule
-  if (!isRecord(schedule)) {
+  if (!isPlainRecord(schedule)) {
     return asString(schedule) ?? '?'
   }
   const kind = asString(schedule.kind)
@@ -116,7 +114,7 @@ function openClawScheduleDisplay(job: ExternalJobRecord): string {
 
 function openClawRawSchedule(job: ExternalJobRecord): string | null {
   const schedule = job.schedule
-  if (!isRecord(schedule)) {
+  if (!isPlainRecord(schedule)) {
     return asString(schedule)
   }
   return asString(schedule.expr) ?? asString(schedule.cron) ?? null
@@ -124,7 +122,7 @@ function openClawRawSchedule(job: ExternalJobRecord): string | null {
 
 function openClawPrompt(job: ExternalJobRecord): string {
   const payload = job.payload
-  if (!isRecord(payload)) {
+  if (!isPlainRecord(payload)) {
     return ''
   }
   return asString(payload.message) ?? asString(payload.text) ?? ''
@@ -133,15 +131,15 @@ function openClawPrompt(job: ExternalJobRecord): string {
 export function mapOpenClawJobs(managerId: string, rawJobs: unknown): ExternalAutomationJob[] {
   const jobs = Array.isArray(rawJobs)
     ? rawJobs
-    : isRecord(rawJobs) && Array.isArray(rawJobs.jobs)
+    : isPlainRecord(rawJobs) && Array.isArray(rawJobs.jobs)
       ? rawJobs.jobs
       : []
-  return jobs.filter(isRecord).map((job) => {
+  return jobs.filter(isPlainRecord).map((job) => {
     const id = asString(job.id) ?? 'unknown'
     const enabled = job.enabled !== false
-    const state = isRecord(job.state) ? job.state : {}
+    const state = isPlainRecord(job.state) ? job.state : {}
     const prompt = openClawPrompt(job)
-    const preview = prompt.length > 120 ? `${prompt.slice(0, 117)}...` : prompt
+    const preview = prompt.length > 120 ? `${sliceAtCodeUnitLimit(prompt, 117)}...` : prompt
     const lastStatus = asString(state.lastRunStatus) ?? asString(state.lastStatus)
     return {
       id,

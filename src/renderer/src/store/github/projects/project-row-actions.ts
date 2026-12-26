@@ -1,9 +1,7 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 import type { GitHubProjectMutationResult } from '../../../../../shared/github/projects/project-result-types'
-import type { ProjectRowContentPatch } from './project-row-content'
 import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
@@ -11,12 +9,9 @@ import { projectViewCacheKeyTarget } from '../cache/cache-identity'
 import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
 
 export const createProjectRowActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
-): Pick<
-  GitHubSlice,
-  'patchProjectIssueOrPr' | 'patchProjectRowIssueType' | 'patchProjectRowContent'
-> => ({
+  set: AppStoreSet,
+  get: AppStoreGet
+): Pick<GitHubSlice, 'patchProjectIssueOrPr' | 'patchProjectRowIssueType'> => ({
   patchProjectIssueOrPr: async (cacheKey, rowId, updates) => {
     const state = get()
     const entry = state.projectViewCache[cacheKey]
@@ -90,6 +85,8 @@ export const createProjectRowActions = (
 
     // Labels/assignees use issue endpoints for both kinds; title/body require PR-versus-issue endpoints.
     let envelope: GitHubProjectMutationResult = { ok: true }
+    const { body, baseBody, unconfirmedBodies } = updates
+    const descriptionUpdate = { body, baseBody, unconfirmedBodies }
     // Why: slug-only Project rows have no registered Orca repo, so fall back to the view source in the cache key, not the focused host.
     const target = runtimeTargetForProjectRowOwner(
       get(),
@@ -116,7 +113,7 @@ export const createProjectRowActions = (
           number,
           updates: {
             ...(updates.title !== undefined ? { title: updates.title } : {}),
-            ...(updates.body !== undefined ? { body: updates.body } : {})
+            ...(updates.body !== undefined ? descriptionUpdate : {})
           }
         }
         const prRes = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
@@ -144,7 +141,7 @@ export const createProjectRowActions = (
               ? { title: updates.title }
               : {}),
             ...(previousRow.itemType === 'ISSUE' && updates.body !== undefined
-              ? { body: updates.body }
+              ? descriptionUpdate
               : {}),
             ...(updates.addLabels ? { addLabels: updates.addLabels } : {}),
             ...(updates.removeLabels ? { removeLabels: updates.removeLabels } : {}),
@@ -156,15 +153,8 @@ export const createProjectRowActions = (
           ...args,
           wakeWslDistro: true
         })
-        envelope = issueRes.ok
-          ? {
-              ok: true,
-              bodyImageUrls:
-                previousRow.itemType === 'ISSUE' && updates.body !== undefined
-                  ? issueRes.bodyImageUrls
-                  : envelope.bodyImageUrls
-            }
-          : issueRes
+        const savedIssueBody = previousRow.itemType === 'ISSUE' && updates.body !== undefined
+        envelope = issueRes.ok && !savedIssueBody ? envelope : issueRes
       }
       if (!envelope.ok) {
         rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
@@ -252,51 +242,5 @@ export const createProjectRowActions = (
       rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
     }
     return res
-  },
-
-  patchProjectRowContent: (cacheKey, rowId, patch) => {
-    const state = get()
-    const entry = state.projectViewCache[cacheKey]
-    const table = entry?.data
-    if (!table) {
-      return
-    }
-    const previousRow = table.rows.find((r) => r.id === rowId)
-    if (!previousRow) {
-      return
-    }
-    const nextRow = patchGitHubProjectRowContent(previousRow, patch)
-    applyRowPatch(set, cacheKey, rowId, nextRow)
   }
 })
-
-export function patchGitHubProjectRowContent(
-  previousRow: GitHubProjectRow,
-  patch: ProjectRowContentPatch
-): GitHubProjectRow {
-  const nextContent = { ...previousRow.content }
-  if (patch.title !== undefined) {
-    nextContent.title = patch.title
-  }
-  if (patch.body !== undefined) {
-    nextContent.body = patch.body
-  }
-  if (patch.state !== undefined) {
-    // ProjectV2 uses uppercase state enums while dialog uses lowercase; normalize optimistic patches.
-    nextContent.state = patch.state.toUpperCase()
-  }
-  if (patch.labels !== undefined) {
-    const existingByName = new Map(previousRow.content.labels.map((l) => [l.name, l]))
-    nextContent.labels = patch.labels.map(
-      (name) => existingByName.get(name) ?? { name, color: '808080' }
-    )
-  }
-  if (patch.assignees !== undefined) {
-    const existingByLogin = new Map(previousRow.content.assignees.map((u) => [u.login, u]))
-    nextContent.assignees = patch.assignees.map(
-      (login) => existingByLogin.get(login) ?? { login, name: null, avatarUrl: null }
-    )
-  }
-  const nextRow: GitHubProjectRow = { ...previousRow, content: nextContent }
-  return nextRow
-}

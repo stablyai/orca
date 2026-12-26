@@ -68,6 +68,26 @@ export function createMobileAgentSenderOmissionTracker() {
       unsatisfiableRevisions.delete(scopeKey)
       syncFailures.delete(scopeKey)
     },
+    clearHost(matches: (host: string) => boolean): boolean {
+      let cleared = false
+      for (const map of [
+        omittedRevisions,
+        pendingSenderSyncs,
+        pendingSyncTokens,
+        publicationTokens,
+        unsatisfiableRevisions,
+        syncFailures
+      ]) {
+        for (const key of map.keys()) {
+          const [entryHost]: [string, string] = JSON.parse(key)
+          if (matches(entryHost)) {
+            map.delete(key)
+            cleared = true
+          }
+        }
+      }
+      return cleared
+    },
     clearPublicationToken(host: string, scope: string, scopeKey: string): void {
       if (scope !== '*') {
         publicationTokens.delete(scopeKey)

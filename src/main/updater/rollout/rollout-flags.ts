@@ -4,18 +4,24 @@
  * block is absent, invalid, or out of the entry's version range, so the payload only moves what it names.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from '../releases/updater-fallback'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 
 export const ROLLOUT_FLAG_NAMES = [
   'mac-menu-bar-helper',
+  'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
-  'legacy-journal-delete'
+  'legacy-journal-delete',
+  'settings-file'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
@@ -90,7 +96,12 @@ function parseRolloutPatch(payload: unknown): RolloutPatch | null {
     const raw = campaign.data.rollout.flags[name]
     if (raw !== undefined) {
       const parsed = rolloutFlagEntrySchema.safeParse(raw)
-      patch[name] = parsed.success ? parsed.data : 'keep'
+      if (parsed.success) {
+        patch[name] = parsed.data
+      } else if (!BAKED_OFF.has(name)) {
+        // Irreversible work drops to its baked off instead: the entry may be a revocation.
+        patch[name] = 'keep'
+      }
     }
   }
   return patch
@@ -174,6 +185,7 @@ export function onRolloutConfigReceived(listener: RolloutConfigListener): () => 
 }
 
 const CACHE_FILE = 'rollout-flags.json'
+const MAX_CACHE_BYTES = 64 * 1024
 let cachedConfig: RolloutConfig | null = null
 let cachedText: string | null = null
 let lastRecorded: RolloutConfig | null = null
@@ -184,9 +196,18 @@ let unsaved: RolloutConfig | null = null
 let loaded = false
 let saving: Promise<void> | null = null
 
+async function readRolloutCache(): Promise<string> {
+  const { handle, stats } = await openLocalRegularFile(join(getCanonicalUserDataPath(), CACHE_FILE))
+  try {
+    return (await readLocalFileBounded(handle, MAX_CACHE_BYTES, stats.size)).toString('utf8')
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Launch-time flips read the last received block; a new block applies from the next launch. */
 export function loadCachedRolloutConfig(): Promise<void> {
-  loading ??= readFile(join(getCanonicalUserDataPath(), CACHE_FILE), 'utf8').then(
+  loading ??= readRolloutCache().then(
     (text) => {
       cachedText = text
       cachedConfig = parseRolloutConfig({ rollout: { version: 1, flags: JSON.parse(text) } })
@@ -202,6 +223,11 @@ export function cachedRolloutConfig(): RolloutConfig | null {
 }
 
 let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process received, for work a stale saved admission must not start. */
+export function receivedRolloutConfig(): RolloutConfig | null {
+  return receivedConfig
+}
 
 /** The newest block this process holds, received or saved, for flags that apply mid-run. */
 export function latestRolloutConfig(): RolloutConfig | null {

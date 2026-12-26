@@ -14,6 +14,7 @@ type MonthCalendarProps = {
   max?: Date
   /** Focus the selected day on mount. */
   autoFocus?: boolean
+  compactOnShortScreens?: boolean
   className?: string
 }
 
@@ -58,6 +59,7 @@ export function MonthCalendar({
   min,
   max,
   autoFocus = false,
+  compactOnShortScreens,
   className
 }: MonthCalendarProps): React.JSX.Element {
   const t = useTranslate()
@@ -115,7 +117,15 @@ export function MonthCalendar({
   const weekdays = Array.from({ length: 7 }, (_, index) => addDays(month, index - month.getDay()))
 
   return (
-    <div data-slot="month-calendar" className={cn('w-full', className)}>
+    <div
+      data-slot="month-calendar"
+      className={cn(
+        'w-full',
+        compactOnShortScreens &&
+          '[@media(max-height:460px)]:[&>div]:mb-1 [@media(max-height:460px)]:[&_th]:h-5 [@media(max-height:460px)]:[&_:is(table,tbody)]:gap-0.5 [@media(max-height:460px)]:[&_:is(td,[data-day])]:h-6',
+        className
+      )}
+    >
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-medium" aria-live="polite">
           {caption}

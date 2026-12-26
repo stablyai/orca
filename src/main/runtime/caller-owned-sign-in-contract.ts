@@ -14,6 +14,7 @@ export type SignInProgress<TProvider extends string, TPrompt> = {
   error?: string
   /** Set when `error` is Orca's own fixed copy, so clients can localize it. */
   errorCode?: string
+  errorParams?: Record<string, string>
 }
 
 /** One sign-in as the host reports it to the client that started it. */

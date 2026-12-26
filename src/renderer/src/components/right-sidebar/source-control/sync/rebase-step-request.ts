@@ -1,4 +1,6 @@
 import { toast } from 'sonner'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { continueRuntimeGitRebase } from '@/runtime/source-control/git/runtime-git-rebase-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
@@ -72,7 +74,9 @@ function announceRebaseStep(result: ContinueRebaseResult): void {
       })
       return
     case 'failed':
-      toast.error(continueFailureTitle(), { description: result.message })
+      toast.error(continueFailureTitle(), {
+        description: result.message && hostCopyCodedText(result.messageCode, result.message)
+      })
   }
 }
 
@@ -92,7 +96,10 @@ export async function inspectRebaseStop(
       if (result.outcome === 'failed') {
         operationStore.setState({
           ...(emptyObservation ? {} : { rebaseStop: null }),
-          rebaseStopInspectFailure: { head: statusHead, message: result.message ?? null }
+          rebaseStopInspectFailure: {
+            head: statusHead,
+            message: result.message ? hostCopyCodedText(result.messageCode, result.message) : null
+          }
         })
       } else if (emptyObservation && result.outcome === 'inspected') {
         if (
@@ -128,7 +135,7 @@ export async function inspectRebaseStop(
       operationStore.setState({
         rebaseStopInspectFailure: {
           head: statusHead,
-          message: error instanceof Error && error.message ? error.message : null
+          message: readIpcErrorDetail(error) ?? null
         }
       })
     }
@@ -154,12 +161,11 @@ export async function runContinueRequest({
     operationStore.setState({ rebaseStop: null })
     toast.error(continueFailureTitle(), {
       description:
-        error instanceof Error && error.message
-          ? error.message
-          : translate(
-              'auto.components.right.sidebar.SourceControl.continueRebaseUnconfirmed',
-              "Couldn't confirm the result. Source Control refreshed to show the current state."
-            )
+        readIpcErrorDetail(error) ??
+        translate(
+          'auto.components.right.sidebar.SourceControl.continueRebaseUnconfirmed',
+          "Couldn't confirm the result. Source Control refreshed to show the current state."
+        )
     })
   } finally {
     operationStore.setState({ isAbortingOperation: false, isContinuingRebase: false })

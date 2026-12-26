@@ -3,7 +3,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list
 import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
+import { useHostProjectCatalog } from './use-host-project-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
 import {
   buildFilterRepos,
@@ -53,10 +53,16 @@ export type HostListSectionsInputs = {
   state: HostScreenState
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLoading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  botsDiscoveryFailed?: boolean
   /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
   capBots: boolean
   /** Incremented by pull-to-refresh so failed repo icons retry immediately. */
   refreshGeneration?: number
+  /** True while a kept-mounted embedded sidebar is collapsed off-screen. */
+  hidden?: boolean
 }
 
 // What the list builders read beyond the screen's inputs: the rows the Bots sections take, and this phone's highlight.
@@ -114,23 +120,7 @@ function useLegacyHostListSections({
   hostInstallationId,
   state
 }: BaseListInputs): HostListSections {
-  const projectCatalog = useMemo(
-    () =>
-      buildProjectSectionCatalog(
-        state.servedProjectSections,
-        state.desktopRepos,
-        state.hostProjectGroups,
-        state.view.filters.visibleHostIds,
-        state.view.projectOrderBy
-      ),
-    [
-      state.servedProjectSections,
-      state.desktopRepos,
-      state.hostProjectGroups,
-      state.view.filters.visibleHostIds,
-      state.view.projectOrderBy
-    ]
-  )
+  const projectCatalog = useHostProjectCatalog(state)
   const collapsedGroups = useCollapsedGroups(state)
   const rowFilters = useMemo(() => rowFiltersForView(state.view), [state.view])
   const lineageStores = useLineageStores({ hostInstallationId, state })
@@ -171,7 +161,8 @@ function useFeedHostListSections({
   state,
   botListedIdentities,
   lastVisited,
-  refreshGeneration
+  refreshGeneration,
+  hidden = false
 }: BaseListInputs): HostListSections {
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
@@ -183,15 +174,17 @@ function useFeedHostListSections({
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
+  const isSearching = state.search.trim().length > 0
   const view = useMemo(
     () =>
       buildHostFeedView({
         view: state.view,
         projectOrderBy,
         desktop: domains?.desktop ?? null,
-        hostPlatform
+        hostPlatform,
+        ignoreCollapsed: isSearching
       }),
-    [state.view, projectOrderBy, domains, hostPlatform]
+    [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
@@ -217,7 +210,9 @@ function useFeedHostListSections({
             liveRows: displayWorktrees,
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
-            search: state.search
+            search: state.search,
+            projectGroups: catalog.projectGroups,
+            repos: catalog.repos
           })
         : preFeed
           ? buildPreFeedSections({
@@ -233,6 +228,8 @@ function useFeedHostListSections({
     [
       built,
       preFeed,
+      catalog.projectGroups,
+      catalog.repos,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,
@@ -244,7 +241,7 @@ function useFeedHostListSections({
   )
 
   const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, !hidden)
   const repoById = useHostFeedRepoMap(
     served?.repos ?? state.desktopRepos,
     state.desktopRepos,
@@ -283,13 +280,16 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    loading: inputs.botsLoading,
+    discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,
     collapsedGroups,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
     search: state.search,
     showPaused: showPausedFor === state.search,
     lastVisited,
-    lineageStores
+    lineageStores,
+    paused: inputs.hidden
   })
   const shownAll = useHostBotsShownAll(inputs.hostId)
   const { search } = state

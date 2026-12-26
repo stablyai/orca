@@ -5,11 +5,14 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Minus, XIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
+import { useComposedRefs } from 'radix-ui/internal'
 
 import { usePortalContainer } from './portal-container-context'
+import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -48,15 +51,22 @@ function DialogOverlay({
   scrim = 'default',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
-  /** `dark` hides the app behind full-window media. */
-  scrim?: 'default' | 'dark'
+  /** `dark` dims the app behind media; `media-frosted` blurs the app behind the floating-dock viewer. */
+  scrim?: 'default' | 'dark' | 'media-frosted'
 }) {
+  const insidePopover = useInsidePopover()
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
         'fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-        scrim === 'dark' ? 'bg-black/80' : 'bg-black/55',
+        // Opened from popover content (z-[60]): stack above the popover, below menus (z-[70]).
+        insidePopover && 'z-[65]',
+        scrim === 'media-frosted'
+          ? 'bg-media-scrim backdrop-blur-md'
+          : scrim === 'dark'
+            ? 'bg-black/80'
+            : 'bg-black/55',
         className
       )}
       {...props}
@@ -72,7 +82,8 @@ const dialogContentVariants = cva('', {
   variants: {
     density: {
       default: '',
-      compact: 'gap-3.5 p-4'
+      compact: 'gap-3.5 p-4',
+      responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {
       default: '',
@@ -83,12 +94,14 @@ const dialogContentVariants = cva('', {
       panel: 'gap-0 p-0',
       /** `panel`, opaque: content scrolling under sticky headings (`bg-popover`) must not show through. */
       'opaque-panel': 'gap-0 bg-popover p-0',
+      /** The still frame shown until a lazy command palette takes its place. */
+      'palette-loading':
+        'block rounded-xl border-floating-border/70 p-0 data-[state=closed]:animate-none! data-[state=open]:animate-none!',
+      /** Full window over the frosted scrim, keeping controls stationary with no scale bounce. */
+      'media-canvas': `${MEDIA_SURFACE_CLASS} text-media-canvas-foreground`,
       /** Trust, consent and provenance decisions: host-owned tokens a plugin theme cannot restyle. */
       security: SECURITY_SURFACE_CLASS,
-      media: MEDIA_SURFACE_CLASS,
-      /** `media` stepping through a set: focus can rest on the dialog, whose ring the content draws
-       *  above the image (`group-focus-visible/media-gallery`), since a zoomed image covers its edges. */
-      'media-gallery': `${MEDIA_SURFACE_CLASS} group/media-gallery`
+      media: MEDIA_SURFACE_CLASS
     }
   },
   defaultVariants: { density: 'default', surface: 'default' }
@@ -162,7 +175,13 @@ function DialogContent({
     /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions. */
     initialFocus?: 'cancel'
   }) {
+  const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
   const unified = isUnifiedDialogSize(size)
   const hasCloseButton = showCloseButton ?? !unified
   const layout = React.useMemo<DialogLayout>(
@@ -174,14 +193,18 @@ function DialogContent({
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay
         className={overlayClassName}
-        scrim={surface === 'media' || surface === 'media-gallery' ? 'dark' : 'default'}
+        scrim={
+          surface === 'media-canvas' ? 'media-frosted' : surface === 'media' ? 'dark' : 'default'
+        }
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-size={size}
+        // Match the overlay’s exit duration so reopening cannot mount a new backdrop above lingering content.
         // Match dropdown surface/border/shadow tokens for dark-mode contrast; minmax(0,1fr) prevents long tokens from widening the grid and pushing footers outside.
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-200 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          insidePopover && 'z-[65]',
           unified &&
             cn(
               'gap-3 rounded-[10px] p-5 [&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground',
@@ -194,7 +217,8 @@ function DialogContent({
           className
         )}
         {...props}
-        ref={focusScopeRef}
+        {...initialFocusRingHandlers}
+        ref={contentRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
           if (event.defaultPrevented || initialFocus !== 'cancel') {

@@ -9,6 +9,7 @@ import {
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -114,7 +115,7 @@ export function useSourceControlSubmoduleStatus(
                   ...prev.byKey,
                   [expansionKey]: {
                     status: 'error',
-                    error: error instanceof Error ? error.message : String(error)
+                    error: readGitCommandFailureMessage(error) ?? String(error)
                   }
                 }
               }
@@ -137,9 +138,20 @@ export function useSourceControlSubmoduleStatus(
     })
   }, [])
 
+  useRefreshExpandedSubmodules(entries, expandedSubmoduleKeys, fetchSubmoduleStatus, sectionActive)
+
+  return { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule }
+}
+
+function useRefreshExpandedSubmodules(
+  entries: readonly GitStatusEntry[],
+  expandedSubmoduleKeys: ReadonlySet<string>,
+  fetchSubmoduleStatus: (key: string) => Promise<void>,
+  sectionActive: boolean
+) {
   // Refresh expanded children when parent entries change; collapsed submodules incur no Git work.
   useEffect(() => {
-    if (!sectionActive) {
+    if (!sectionActive || expandedSubmoduleKeys.size === 0) {
       return
     }
     const visibleExpandableKeys = new Set(
@@ -151,6 +163,4 @@ export function useSourceControlSubmoduleStatus(
       }
     }
   }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive])
-
-  return { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule }
 }

@@ -38,6 +38,9 @@ export function areDetectedWorktreeResultsEqual(
   current: DetectedWorktreeListResult | undefined,
   next: DetectedWorktreeListResult
 ): boolean {
+  if (current === next) {
+    return true
+  }
   return Boolean(
     current &&
     current.repoId === next.repoId &&
@@ -47,6 +50,7 @@ export function areDetectedWorktreeResultsEqual(
     current.failureKind === next.failureKind &&
     current.wslDistroStopped?.distro === next.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === next.wslDistroStopped?.state &&
+    structuralValuesEqualIgnoringUndefined(current.archivedInOrca, next.archivedInOrca) &&
     catalogRowsEqual(current.worktrees, next.worktrees)
   )
 }
@@ -60,5 +64,8 @@ export function toVisibleWorktree(
     visible: _visible,
     ...base
   } = worktree
-  return { ...base, displayName: base.displayName || resolveWorktreeDisplayName(base) }
+  if (!base.displayName) {
+    base.displayName = resolveWorktreeDisplayName(base)
+  }
+  return base
 }

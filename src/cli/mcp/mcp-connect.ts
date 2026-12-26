@@ -7,8 +7,9 @@ import {
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
@@ -72,7 +73,7 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const given = {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   }
   let initial = true
@@ -89,11 +90,12 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
       },
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
-      cwd
+      cwd,
+      { normalizeForAntigravity: agent === 'antigravity' }
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     process.stderr.write(`orca mcp connect: ${reason}\n`)
     process.exitCode = 1
   }

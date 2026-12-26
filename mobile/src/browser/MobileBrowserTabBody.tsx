@@ -10,6 +10,7 @@ export function MobileBrowserTabBody(props: ComponentProps<typeof MobileBrowserP
       clientHost={clientHost}
       url={url}
       bottomInset={props.bottomInset}
+      onToast={props.onToast}
     />
   ) : (
     <MobileBrowserPane {...props} />

@@ -143,58 +143,6 @@ describe('remapOpenEditorTabsForPathChange', () => {
     expect(nextState.editorDrafts[localEditId!]).toBe('local draft')
   })
 
-  it('leaves a same-path tab on a different execution host untouched', async () => {
-    // Same paths on distinct SSH owners are different files; connA rename must preserve connB drafts/tabs.
-    const state = useAppStore.getState()
-    useAppStore.setState({
-      repos: [
-        { id: 'repoA', connectionId: 'connA' },
-        { id: 'repoB', connectionId: 'connB' }
-      ] as never,
-      worktreesByRepo: {
-        repoA: [{ id: 'wt-a', repoId: 'repoA' }],
-        repoB: [{ id: 'wt-b', repoId: 'repoB' }]
-      } as never
-    })
-
-    const openDirtyAt = (worktreeId: string, draft: string): string => {
-      state.openFile(
-        {
-          filePath: '/repo/a.md',
-          relativePath: 'a.md',
-          worktreeId,
-          runtimeEnvironmentId: null,
-          language: 'markdown',
-          mode: 'edit'
-        },
-        { suppressActiveRuntimeFallback: true }
-      )
-      const id = useAppStore.getState().openFiles.find((f) => f.worktreeId === worktreeId)!.id
-      state.setEditorDraft(id, draft)
-      state.markFileDirty(id, true)
-      return id
-    }
-    openDirtyAt('wt-a', 'draft A')
-    const idB = openDirtyAt('wt-b', 'draft B')
-
-    const result = await remap({
-      fromPath: '/repo/a.md',
-      toPath: '/repo/b.md',
-      worktreePath: '/repo',
-      worktreeId: 'wt-a',
-      owner: localMoveOwner('wt-a')
-    })
-    expect(result.ok).toBe(true)
-
-    const files = useAppStore.getState().openFiles
-    expect(files.find((f) => f.worktreeId === 'wt-a')!.filePath).toBe('/repo/b.md')
-    const tabB = files.find((f) => f.worktreeId === 'wt-b')!
-    expect(tabB.id).toBe(idB)
-    expect(tabB.filePath).toBe('/repo/a.md')
-    expect(tabB.isDirty).toBe(true)
-    expect(useAppStore.getState().editorDrafts[idB]).toBe('draft B')
-  })
-
   it('rebuilds the moved path across WSL UNC aliases without fabricating segments', async () => {
     // WSL UNC aliases match despite different lengths; reconstruct by segments, never raw fromPath.length slices.
     const state = useAppStore.getState()

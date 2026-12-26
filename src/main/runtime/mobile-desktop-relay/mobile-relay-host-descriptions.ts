@@ -1,4 +1,7 @@
-import { DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import {
+  DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
+  DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY
+} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { describePairedServerHosts } from '../../../shared/remote-runtime/host-catalog/paired-server-hosts'
@@ -54,27 +57,96 @@ export function describeRelayHostListing(
     if (!identity) {
       return []
     }
-    const answer = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
+    const statusEntry = listing.statusByEnvironmentId.get(host.environmentId)
+    const answer = lastVerifiedRuntimeStatus(statusEntry)
+    // Only a currently verified status proves which process serves the store; an unverified
+    // snapshot's runtimeId may belong to a restarted process (#71906).
+    const liveRuntimeId = statusEntry?.status?.runtimeId
     return [
       {
         hostId: host.hostId,
         environmentId: host.environmentId,
         identity: { pairingRevision: identity.pairingRevision, runtimeId: identity.runtimeId },
         label: host.label,
-        health: host.health,
+        health: legacyRelayHostHealth(host.health),
         relay: relayVerdict(host.health, answer),
+        ...(host.vmState ? { vmState: host.vmState } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
+        ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
-        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {})
+        ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.wslDistro
+          ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
+          : {})
       }
     ]
   })
 }
 
+// Only a known older host needs an update; an unanswered one is just not reachable yet.
+function relayedWslHostOf(
+  distro: string,
+  answer: RuntimeStatus | null,
+  idle: true | undefined
+): MobileRelayHost['wsl'] {
+  const outdated =
+    answer !== null &&
+    !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
+  return {
+    distro,
+    ...(outdated ? { clientsNeedUpdate: true as const } : {}),
+    ...(idle ? { idle } : {})
+  }
+}
+
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {
   return `${identity.pairingRevision}\0${identity.runtimeId}`
+}
+
+/** Explicit wire projection so internal fields on DescribedRelayHost never ship to phones. */
+export function toMobileRelayHost({
+  hostId,
+  label,
+  health,
+  relay,
+  stoppedOnDesktop,
+  unavailableOnDesktop,
+  installationId,
+  runtimeId,
+  rowChanges,
+  managedOverSsh,
+  vmState,
+  wsl
+}: DescribedRelayHost): MobileRelayHost {
+  return {
+    hostId,
+    label,
+    health,
+    relay,
+    ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
+    ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
+    ...(installationId ? { installationId } : {}),
+    ...(runtimeId ? { runtimeId } : {}),
+    ...(rowChanges ? { rowChanges } : {}),
+    ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(vmState ? { vmState } : {}),
+    ...(wsl ? { wsl } : {})
+  }
+}
+
+// Shipped phones only recognize the 6 legacy health arms and catch unknown arms as 'error'; carry VM states in `vmState`.
+function legacyRelayHostHealth(
+  health: MobileRelayHost['health']
+): Exclude<MobileRelayHost['health'], 'provisioning' | 'suspended' | 'waking'> {
+  if (health === 'suspended') {
+    return 'disconnected'
+  }
+  if (health === 'waking' || health === 'provisioning') {
+    return 'connecting'
+  }
+  return health
 }
 
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {

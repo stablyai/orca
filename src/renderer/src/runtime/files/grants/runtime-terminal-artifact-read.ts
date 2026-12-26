@@ -1,3 +1,9 @@
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../shared/clipboard/clipboard-image'
+import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import {
+  readRemoteFilePreview,
+  type RendererRuntimeFilePreviewResult
+} from '../reads/runtime-paged-file-read'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import { readRemoteFileContent } from '../reads/runtime-remote-file-content'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -12,9 +18,11 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
+type GrantReadOptions = 'chat-image' | { pageOversizedBinary: boolean }
+
 export async function readHostFilePreview(
   unpinned: TerminalArtifactGrantTarget
-): Promise<RuntimeReadableFileContent> {
+): Promise<RendererRuntimeFilePreviewResult> {
   const pinned = pinTerminalArtifactGrantTarget(unpinned)
   const granted = await acquireTerminalArtifactGrant(pinned)
   if (!granted) {
@@ -22,7 +30,9 @@ export async function readHostFilePreview(
   }
   return readRuntimeTerminalArtifactContent(
     { ...pinned, absolutePath: granted.absolutePath, grantId: granted.grantId },
-    { pageOversizedBinary: false }
+    filePreviewForPath(granted.absolutePath)?.kind === 'image'
+      ? 'chat-image'
+      : { pageOversizedBinary: false }
   )
 }
 
@@ -62,7 +72,7 @@ export async function readHostFileOutsideWorkspaces(args: {
 /** Reads a host file outside every workspace through its grant, renewing a lapsed or stale one. */
 export async function readRuntimeTerminalArtifactContent(
   unpinned: TerminalArtifactGrantTarget & { grantId: string },
-  options: { pageOversizedBinary: boolean }
+  options: GrantReadOptions
 ): Promise<RuntimeReadableFileContent> {
   const args = pinTerminalArtifactGrantTarget(unpinned)
   try {
@@ -83,18 +93,24 @@ export async function readRuntimeTerminalArtifactContent(
 
 async function readThroughGrant(
   args: TerminalArtifactGrantTarget & { grantId: string },
-  options: { pageOversizedBinary: boolean }
+  options: GrantReadOptions
 ): Promise<RuntimeReadableFileContent> {
-  const content = await readRemoteFileContent(
-    {
-      target: args.target,
-      worktree: toRuntimeWorktreeSelector(args.worktreeId),
-      grantId: args.grantId,
-      absolutePath: args.absolutePath,
-      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
-    },
-    options
-  )
+  const address = {
+    target: args.target,
+    worktree: toRuntimeWorktreeSelector(args.worktreeId),
+    grantId: args.grantId,
+    absolutePath: args.absolutePath,
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+  }
+  if (options === 'chat-image') {
+    // The image cache needs bytes, while editor previews can stream a media URL.
+    return readRemoteFilePreview(address, {
+      pageOversized: true,
+      preferBinaryBytes: true,
+      maxPagedBytes: CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+    })
+  }
+  const content = await readRemoteFileContent(address, options)
   return {
     ...content,
     terminalArtifactGrantId: args.grantId,

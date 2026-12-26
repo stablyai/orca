@@ -6,6 +6,7 @@ import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browse
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
 import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
+import { recordOpenPerformanceCount } from '../telemetry/open-performance-summary'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import { getOnboardingCohortAtEmit } from '../telemetry/onboarding-cohort-classifier'
 import { resolveConsent, type ConsentState } from '../telemetry/consent'
@@ -30,11 +31,17 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'browser_extensions_banner_assigned',
   'app_starred_orca',
   'codex_history_move_status',
+  'settings_file_status',
   'codex_history_copies_cleanup',
   'codex_legacy_history_import',
   'legacy_journal_retirement',
-  'deleted_chats_sweep',
+  'chat_history_cleanup_run',
   'deleted_chats_discard',
+  'bot_agent_switch',
+  'slack_question_card',
+  'bot_workspace_cleanup_run',
+  'main_window_launch_failed',
+  'open_performance_summary',
   'daemon_adopted',
   'daemon_async_io_health',
   'daemon_audit_eligibility',
@@ -46,17 +53,37 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'first_agent_interaction',
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
+  'native_chat_switch_outcome',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',
   'ssh_host_server_conversion',
   'ssh_host_server_deploy_failed',
-  'ssh_host_server_move',
+  'ssh_host_server_runtime',
+  'remote_outcomes_daily',
+  'orchestration_outcomes_daily',
+  'automation_runs_daily',
+  'agent_share_failed',
   'ssh_host_server_legacy_relay_bridge',
   'wsl_move',
   'wsl_move_orchestrator',
-  'wsl_move_undo',
-  'wsl_usage_snapshot'
+  'wsl_move_host_health',
+  'wsl_hook_install',
+  'guest_helper_runtime',
+  'wsl_usage_snapshot',
+  'automatic_account_switch_attempt',
+  'automatic_account_switch_continued',
+  'automatic_account_switch_limit_reached',
+  'automatic_account_switching_setting_changed',
+  'native_chat_early_continue',
+  'account_sign_in_result',
+  'windows_claude_hook_helper_checked',
+  'agent_started',
+  'terminal_agent_wake_outcome',
+  'agent_hook_setup_ended',
+  'agent_hook_first_heard',
+  'agent_hook_setting_changed',
+  'agent_hook_failed'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */
@@ -76,6 +103,13 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
 export function registerTelemetryHandlers(store: Store): void {
   storeRef = store
   bannerInitializedStore = null
+
+  ipcMain.handle('telemetry:countOpen', (event, payload: unknown): void => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return
+    }
+    recordOpenPerformanceCount(payload)
+  })
 
   ipcMain.handle(
     'telemetry:assignBrowserExtensionsBanner',

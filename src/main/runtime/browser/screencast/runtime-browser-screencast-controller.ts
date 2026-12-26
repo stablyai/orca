@@ -1,6 +1,7 @@
 import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import { noteBrowserPageRemoteViewers } from '../../../browser/guest-lifecycle/browser-page-remote-viewers'
 import {
   resolveBrowserDriverAfterMobileRelease,
   screencastSubscriberDrivesAsMobile,
@@ -64,6 +65,7 @@ export class RuntimeBrowserScreencastController {
     } else {
       this.remoteViewerPages.delete(browserPageId)
     }
+    noteBrowserPageRemoteViewers(browserPageId, watched)
     this.deps.notifyRemoteViewersChanged(browserPageId, watched)
   }
 
@@ -73,6 +75,7 @@ export class RuntimeBrowserScreencastController {
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      isBotShare?: boolean
       sendBinary?: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
@@ -195,7 +198,8 @@ export class RuntimeBrowserScreencastController {
         sendBinary: sendBinaryAfterReady,
         registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
-        pairedDeviceId: options.pairedDeviceId
+        pairedDeviceId: options.pairedDeviceId,
+        isBotShare: options.isBotShare
       })
       if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
         end(false)

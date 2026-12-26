@@ -40,7 +40,10 @@ export function useRemoteFileBrowserListing(
             ? await window.api.ssh.browseDir({ targetId, dirPath })
             : await browseRuntimeServerDirectory(
                 requireRuntimeEnvironmentId(runtimeEnvironmentId),
-                dirPath
+                dirPath,
+                // Why: every listing here follows the user opening, navigating or typing in the
+                // picker, often for a host that owns no focused workspace (#63243). It never polls.
+                { wake: true }
               )
       listingCacheRef.current.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.

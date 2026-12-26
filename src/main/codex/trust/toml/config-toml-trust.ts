@@ -6,7 +6,7 @@ import {
 import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { writeTomlConfigAtomically } from '../../configuration/toml/config-toml-atomic-write'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
-import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
+import { findAllHookTrustBlocks, type HookTrustBlockRange } from './config-toml-hook-trust-blocks'
 import {
   getTrustKeyWriteVariants,
   moveHookTrustContent,
@@ -21,7 +21,6 @@ import {
 } from './config-toml-hook-trust-read'
 import { upsertProjectTrustContent as upsertProjectTrustLevelInContent } from './config-toml-project-trust'
 import { observe } from '../../configuration/codex-path-observation'
-import '../../configuration/toml/config-toml-syntax'
 
 export type CodexEventLabel =
   | 'pre_tool_use'
@@ -37,7 +36,8 @@ export type CodexEventLabel =
   | 'stop'
   | 'interrupt'
 
-export type CodexTrustEntry = {
+/** Where Codex keys a hook's trust. */
+export type CodexHookPosition = {
   /** Path on disk to the hooks.json that declares the hook (the "key_source"). */
   sourcePath: string
   eventLabel: CodexEventLabel
@@ -45,6 +45,9 @@ export type CodexTrustEntry = {
   groupIndex: number
   /** 0-based index of the handler within the matcher group's `hooks` array. */
   handlerIndex: number
+}
+
+export type CodexTrustEntry = CodexHookPosition & {
   /** The exact `command` string written to hooks.json. */
   command: string
   /** Seconds: Interrupt defaults to 1 and clamps to 1–3; other events default to 600, minimum 1. */
@@ -60,6 +63,15 @@ export type CodexTrustEntry = {
   enabled?: boolean
 }
 
+/** A hook whose hash Orca can't compute, written only with one Codex recorded. */
+type CodexRecordedTrustEntry = CodexHookPosition & {
+  command?: undefined
+  trustedHash: string
+  enabled?: boolean
+}
+
+export type CodexHookTrustWrite = CodexTrustEntry | CodexRecordedTrustEntry
+
 export type CodexHookTrustState = {
   trustedHash?: string
   enabled?: boolean
@@ -70,7 +82,7 @@ export type CodexProjectTrustLevel = 'trusted' | 'untrusted'
 /** Preserve unrelated config bytes and refuse edits that would break previously loadable TOML. */
 export function upsertHookTrustEntries(
   configPath: string,
-  entries: readonly CodexTrustEntry[]
+  entries: readonly CodexHookTrustWrite[]
 ): void {
   editLoadableHookTrustConfig(configPath, 'seed', (existing) =>
     upsertHookTrustEntriesInContent(existing, entries)
@@ -204,18 +216,31 @@ export function readHookTrustKeySpellings(configPath: string): (key: string) => 
   return readHookTrustSnapshot(configPath).spellings()
 }
 
-/** One read of the file; entries and spellings each parse it only when asked. */
-export function readHookTrustSnapshot(configPath: string): {
+export type CodexHookTrustSnapshot = {
   entries: () => Map<string, CodexHookTrustState>
   spellings: () => (key: string) => boolean
-} {
+}
+
+/** One read and one block scan of the file; entries and spellings share the scanned blocks. */
+export function readHookTrustSnapshot(configPath: string): CodexHookTrustSnapshot {
   const content = existsSync(configPath) ? readTomlFile(configPath) : ''
+  let blocks: (HookTrustBlockRange & { key: string })[] | undefined
+  let cachedEntries: Map<string, CodexHookTrustState> | undefined
+  let cachedSpellings: ((key: string) => boolean) | undefined
+  const getBlocks = (): (HookTrustBlockRange & { key: string })[] =>
+    (blocks ??= findAllHookTrustBlocks(content))
   return {
     entries: () =>
-      content ? readHookTrustEntriesFromContent(content) : new CodexHookTrustEntryMap(),
+      (cachedEntries ??= content
+        ? readHookTrustEntriesFromContent(content, getBlocks())
+        : new CodexHookTrustEntryMap()),
     spellings: () => {
-      const written = new Set(findAllHookTrustBlocks(content).map(({ key }) => key))
-      return (key) => getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+      if (!cachedSpellings) {
+        const written = new Set(getBlocks().map(({ key }) => key))
+        cachedSpellings = (key) =>
+          getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+      }
+      return cachedSpellings
     }
   }
 }

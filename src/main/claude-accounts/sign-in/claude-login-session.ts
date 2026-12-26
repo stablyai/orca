@@ -1,4 +1,5 @@
 import { CLAUDE_SIGN_IN_FAILED_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { prepareClaudeSignInBrowser, type ClaudeSignInBrowser } from './claude-sign-in-browser'
 
@@ -66,11 +67,14 @@ export async function runClaudeLoginSession(
       }
     })
     try {
-      await dependencies.runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
-        signal: controller.signal,
-        keepStdinOpen: true,
-        browser: browser?.path
-      })
+      // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.
+      await runAsWslUserAct(folder.wslDistro, () =>
+        dependencies.runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
+          signal: controller.signal,
+          keepStdinOpen: true,
+          browser: browser?.path
+        })
+      )
     } catch (error) {
       throw linkMissing ? new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE) : error
     } finally {

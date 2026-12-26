@@ -14,7 +14,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { unnestWorktrees } from '../../../sidebar/workspace-actions/parenting/worktree-unnest'
-import { useSourceControlScopeOwner } from './worktree-scope'
+import { useIsSourceControlCard, useSourceControlScopeOwner } from './worktree-scope'
 
 export type SourceControlPanelActions = {
   sourceControlViewMode: SourceControlViewMode
@@ -40,8 +40,9 @@ export function SourceControlHeaderOverflowMenu({
   triggerClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const isCard = useIsSourceControlCard()
   const scopeOwner = useSourceControlScopeOwner()
-  const ownerWorktree = worktree ?? scopeOwner?.worktree
+  const ownerWorktree = worktree ?? (isCard ? scopeOwner?.worktree : undefined)
 
   return (
     <DropdownMenu>

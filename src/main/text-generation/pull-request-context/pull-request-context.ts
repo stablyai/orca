@@ -1,4 +1,5 @@
 import type { PullRequestDraftContext } from '../../../shared/source-control/ai/generation/pull-request-generation'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { isSafeReviewHeadFetchRemote } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
 import { ReviewDraftContextError } from '../../../shared/source-control/ai/generation/review-draft-context-error'
@@ -169,7 +170,8 @@ async function fetchComparisonBase(execGit: GitExec, target: RemoteBranch | null
     return
   }
   await requiredExec(
-    execGit,
+    (args, options) =>
+      fetchDespiteSubmoduleFailure(args, (fetchArgs) => execGit(fetchArgs, options)),
     [
       'fetch',
       '--no-tags',
@@ -236,6 +238,7 @@ export async function getPullRequestDraftContext(
       'log',
       '--no-show-signature',
       '--no-color',
+      '--encoding=UTF-8',
       '--pretty=format:- %s',
       '--max-count=50',
       range

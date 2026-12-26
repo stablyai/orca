@@ -12,6 +12,8 @@ import { runtimeReleaseMayBePublished } from '../../../../node-runtime/managed-r
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { provideInstalledManagedAgents } from '../../../../preflight/managed-agent-detection'
 import { notifyAgentsRefreshedOnHost } from '../../../../preflight/agents-refreshed-on-host'
+import { provideWindowsCodexAppRegistryReader } from '../../../../../shared/shell/command-resolution/codex-app-launcher'
+import { loadWindowsNativeRegistry } from '../../../../windows/windows-native-registry'
 
 // What the disk check counted before launch reclaim read the releases, so that read can say when
 // it disagrees.
@@ -24,6 +26,16 @@ function rememberedManagedAgents(): ManagedAgentCliId[] {
 /** An installed copy is an installed agent to menus and Settings. Until launch reclaim has read
  *  Orca's releases, detection looks for them itself, so no reader waits for that read. */
 export function provideManagedAgentDetection(): void {
+  if (process.platform === 'win32') {
+    provideWindowsCodexAppRegistryReader({
+      readHkcuKey: (subkey) => {
+        const registry = loadWindowsNativeRegistry()
+        return registry.getRegistryKey(registry.HK.CU, subkey)
+      },
+      decodeRegExeOutput: async (bytes) =>
+        (await import('../../../../windows/reg-exe-output-decoding')).decodeRegExeOutput(bytes)
+    })
+  }
   provideInstalledManagedAgents(async () => {
     try {
       // Once launch reclaim has read every release, installs and removals keep them current.

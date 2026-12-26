@@ -17,10 +17,12 @@ import {
 import { readAgentSenderSessions } from './agent-sender-chat-sessions'
 import { AgentSenderRefreshGate } from './agent-sender-refresh-gate'
 import {
+  agentSenderTabListsByPane,
   buildChatSenderKey,
   buildTerminalSenderKey,
   buildTerminalSenderScope,
-  stripDispatchActorRows
+  stripDispatchActorRows,
+  withdrawPublishedDispatchActors
 } from './agent-sender-terminal-scope'
 import {
   AgentSenderWorkerHistory,
@@ -72,7 +74,12 @@ export class RuntimeAgentSenderAssociations {
   }
   private chatKey: unknown[] = []
   private chats: AgentSenderAssociation[] = []
-  readonly publisher = new AgentSenderPublisher((id) => this.deps.hasPublishedScope?.(id) ?? false)
+  /** Each terminal row's tab list, by pane, for the rows whose list is not where they run. */
+  private tabListByPane = new Map<string, string>()
+  readonly publisher = new AgentSenderPublisher(
+    (id) => this.deps.hasPublishedScope?.(id) ?? false,
+    (row) => this.tabListByPane.get(row.paneKey) ?? row.worktreeId
+  )
   constructor(private readonly deps: Dependencies) {}
 
   private publicationTail: Promise<void> = Promise.resolve()
@@ -85,19 +92,15 @@ export class RuntimeAgentSenderAssociations {
   ): Promise<T> {
     const result = this.publicationTail.then((): T | Promise<T> => {
       if (prepare) {
-        const db = this.deps.getDb()
-        if (
-          this.gate.canReusePrincipals(
-            db,
-            this.database,
-            this.deps.pairingGeneration(),
-            this.pairing
-          )
-        ) {
-          this.preparedPrincipals = { values: db ? this.principals : [] }
-        } else {
+        const reusable = this.gate.reusablePrincipals(this.deps, {
+          db: this.database,
+          pairing: this.pairing,
+          values: this.principals
+        })
+        if (!reusable) {
           return this.prepareAndConsume(consume)
         }
+        this.preparedPrincipals = reusable
       }
       try {
         return consume()
@@ -140,15 +143,10 @@ export class RuntimeAgentSenderAssociations {
         ...this.terminal,
         associations: stripDispatchActorRows(this.terminal.associations)
       }
-      const current = this.publisher.current()
-      if (current.associations.some((row) => row.dispatchActor === true)) {
-        // Unread custody cannot prove any worker, including historical aliases; a relevant change retries.
-        this.publisher.publish({
-          ...current,
-          associations: stripDispatchActorRows(current.associations),
-          attachments: [...current.attachments]
-        })
-      }
+      // The stripped rows match no key, so the next refresh rebuilds them; a failed key still waits.
+      this.terminalKey = []
+      this.gate.invalidateTerminal()
+      withdrawPublishedDispatchActors(this.publisher)
       console.warn('[runtime] Sender identity publication failed', error)
     }
     return worktreeId ? this.publisher.scope(worktreeId) : this.publisher.current()
@@ -242,26 +240,26 @@ export class RuntimeAgentSenderAssociations {
       }
       return
     }
-    const generation = this.gate.readGeneration(
-      db,
-      install,
-      checked.dbTriggersUnchanged,
-      checked.inTransaction,
-      () => {
-        this.generationReads++
-      }
-    )
-    const panes = this.livePanes()
-    const terminalKey = buildTerminalSenderKey(
-      generation?.history,
-      generation?.principals,
-      pairing,
-      peerFingerprint,
-      panes
-    )
-    const terminalChanged =
-      !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
+    let terminalChanged = false
     try {
+      const generation = this.gate.readGeneration(
+        db,
+        install,
+        checked.dbTriggersUnchanged,
+        checked.inTransaction,
+        () => {
+          this.generationReads++
+        }
+      )
+      const panes = this.livePanes()
+      const terminalKey = buildTerminalSenderKey(
+        generation?.history,
+        generation?.principals,
+        pairing,
+        peerFingerprint,
+        panes
+      )
+      terminalChanged = !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
       if (terminalChanged) {
         this.readTerminals(db, generation?.principals ?? '', panes, terminalKey)
       } else if (
@@ -279,7 +277,7 @@ export class RuntimeAgentSenderAssociations {
         mainSurfacesRevision: checked.mainSurfacesRevision
       })
     } finally {
-      // A failed terminal read still publishes the chats read with it, beside the last good
+      // A failed terminal refresh still publishes the chats read with it, beside the last good
       // terminal rows; publishing unchanged rows moves no revision.
       if (terminalChanged || chatsChanged) {
         this.publishCurrent(db, peerFingerprint)
@@ -324,6 +322,7 @@ export class RuntimeAgentSenderAssociations {
     }
     this.terminalKey = key
     this.failedKey = []
+    this.tabListByPane = agentSenderTabListsByPane(panes.values())
     this.terminal = buildTerminalSenderScope(panes, read)
   }
 }

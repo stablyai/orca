@@ -7,16 +7,22 @@ import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
+import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import {
+  browserHostLeaseIdleCapabilities,
+  browserHostIdleStopRefusal,
+  browserHostLeaseIdleStoppedError
+} from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
+import { toError } from '#shared/errors/to-error'
 
 type PairedRuntimeBrowserHostLeaseConnectionOptions = {
   lease: PairedRuntimeBrowserHostLeaseOptions
@@ -60,10 +66,17 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     })
     void ready.catch(() => undefined)
     const request = createBrowserClientHostAttachRequest(this.options.lease)
+    const environmentId = this.options.lease.environmentId ?? ''
+    const heldDown = browserHostIdleStopRefusal(environmentId)
+    if (heldDown) {
+      this.fail(heldDown)
+      return await ready
+    }
     try {
       let subscription: RemoteRuntimeTransportSubscription
       try {
-        subscription = await subscribeRemoteRuntimeTransport(
+        subscription = await subscribePreparedRemoteRuntimeTransport(
+          this.options.lease.environmentId ?? '',
           this.options.lease.connection,
           'browser.clientHost.attach',
           request.params,
@@ -75,12 +88,13 @@ export class PairedRuntimeBrowserHostLeaseConnection {
             clientCapabilities: [
               ...(this.options.lease.subscription?.clientCapabilities ?? []),
               BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-              BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
+              BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+              ...browserHostLeaseIdleCapabilities(environmentId)
             ]
           }
         )
       } catch (error) {
-        this.fail(asError(error))
+        this.fail(toError(error))
         return await ready
       }
       if (this.closed || this.failed) {
@@ -125,7 +139,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.subscription?.close()
     } catch (error) {
-      this.options.onCleanupError(asError(error))
+      this.options.onCleanupError(toError(error))
     }
     this.subscription = null
     this.options.onFailure(this, error)
@@ -135,12 +149,15 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     const callbacks: RemoteRuntimeTransportSubscriptionCallbacks = {
       onResponse: (response) => this.handleResponse(response, request),
       onError: (error) => this.fail(error),
-      onClose: () =>
+      onClose: (closeCode, closeReason) =>
         this.fail(
-          new RemoteRuntimeClientError(
-            'remote_runtime_unavailable',
-            'Remote runtime browser host lease transport closed.'
-          )
+          // Stopped idle: not a dropped link to reconnect, or the reconnect could boot the distro.
+          isOrcadIdleStopClose(closeCode, closeReason)
+            ? browserHostLeaseIdleStoppedError()
+            : new RemoteRuntimeClientError(
+                'remote_runtime_unavailable',
+                'Remote runtime browser host lease transport closed.'
+              )
         )
     }
     return callbacks
@@ -229,7 +246,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     try {
       this.options.onReady(authority)
     } catch (error) {
-      this.fail(asError(error))
+      this.fail(toError(error))
       return
     }
     this.authority = authority
@@ -290,8 +307,4 @@ function browserHostLeaseAuthority(
 
 function matchesOptionalProtocol(actual: 1 | undefined, requested: 1 | undefined): boolean {
   return actual === undefined || actual === requested
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

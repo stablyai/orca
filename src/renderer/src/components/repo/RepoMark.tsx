@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -31,7 +31,7 @@ function appearancesFor(repos: readonly Repo[]): Map<string, RepoMarkAppearance>
 }
 
 export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   return (
     appearancesFor(repos).get(repoMarkKey(repo)) ??
     // A repo not in the catalog yet (e.g. mid-add) resolves on its own.
@@ -44,7 +44,7 @@ export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
 
 /** What Auto would pick for this project right now, so the Auto swatch can preview it. */
 export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const asAuto = repos.map((candidate) =>
@@ -56,7 +56,7 @@ export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
   }, [repos, key])
 }
 
-// Why: icons sit on a faint fill with a hairline edge so they read as a mark like letters do.
+// Why: icons and emoji sit on a faint fill with a hairline edge so they read as a mark like letters do.
 const GLYPH_FILL_PERCENT = 16
 const GLYPH_BORDER_PERCENT = 25
 
@@ -68,6 +68,11 @@ function glyphTileStyle(color: string): React.CSSProperties {
     backgroundColor: `color-mix(in srgb, ${base} ${fill}%, transparent)`,
     boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${base} ${GLYPH_BORDER_PERCENT}%, transparent)`
   }
+}
+
+// Why: a hueless tile reads as a muddy box behind an icon or emoji, so draw the glyph bare.
+export function isBareRepoMark({ icon, color }: RepoMarkAppearance): boolean {
+  return (icon.type === 'lucide' || icon.type === 'emoji') && color === DEFAULT_REPO_BADGE_COLOR
 }
 
 const MARK_SIZES = {
@@ -87,9 +92,9 @@ export function RepoMarkView({
 }): React.JSX.Element {
   const sizes = MARK_SIZES[size]
   const repoIcon = appearance.icon
-  // Letters and pictures fill the mark; icons sit inset on a tile; emoji sit inset with no tile.
+  // Letters and pictures fill the mark; icons and emoji sit inset on a tile.
   const fills = repoIcon.type === 'letters' || repoIcon.type === 'image'
-  const tiled = !fills && repoIcon.type !== 'emoji'
+  const bare = isBareRepoMark(appearance)
   const glyphSize = fills ? 'size-full' : sizes.icon
   return (
     <span
@@ -99,11 +104,11 @@ export function RepoMarkView({
         sizes.box,
         className
       )}
-      style={tiled ? glyphTileStyle(appearance.color) : undefined}
+      style={fills || bare ? undefined : glyphTileStyle(appearance.color)}
     >
       <RepoIconGlyph
         repoIcon={repoIcon}
-        color={appearance.color}
+        color={bare ? undefined : appearance.color}
         className={glyphSize}
         iconClassName={glyphSize}
       />

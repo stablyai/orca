@@ -291,16 +291,19 @@ Object.assign(ops, {
     const owners = ${text([ORCAD_LOCK_FILE_NAME, PRIMARY_RUNTIME_METADATA_FILE])}
     for (const name of owners) {
       const file = path.join(userDataDir, name)
-      let pid
+      let record
       try {
         const stats = lstatOrNull(file)
         if (!stats) continue
         if (!stats.isFile() || stats.size > ${OWNER_RECORD_MAX_BYTES}) return answer('UNVERIFIABLE ' + name)
-        pid = JSON.parse(fs.readFileSync(file, 'utf8')).pid
+        record = JSON.parse(fs.readFileSync(file, 'utf8'))
       } catch { return answer('UNVERIFIABLE ' + name) }
+      const pid = record?.pid
       if (!Number.isSafeInteger(pid) || pid <= 0) return answer('UNVERIFIABLE ' + name)
-      try { process.kill(pid, 0); return answer('LIVE ' + name + ' ' + pid) } catch (error) {
-        if (error.code === 'EPERM') return answer('LIVE ' + name + ' ' + pid)
+      const rawStart = typeof record?.acquiredAt === 'string' && record.acquiredAt ? record.acquiredAt : (typeof record?.startedAt === 'string' ? record.startedAt : '')
+      const startToken = rawStart && !/\\s/.test(rawStart) ? ' ' + rawStart : ''
+      try { process.kill(pid, 0); return answer('LIVE ' + name + ' ' + pid + startToken) } catch (error) {
+        if (error.code === 'EPERM') return answer('LIVE ' + name + ' ' + pid + startToken)
         if (error.code !== 'ESRCH') return answer('UNVERIFIABLE ' + name)
       }
     }

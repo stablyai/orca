@@ -1,8 +1,10 @@
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
 import { BROWSER_GRAB_HOVER_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import { GRAB_GUEST_DOM_NAV_SCRIPT } from './grab-guest-dom-nav-script'
+import { GRAB_GUEST_HOVER_TRACKING_SCRIPT } from './grab-guest-hover-tracking-script'
 import { GRAB_GUEST_LABEL_PLACEMENT_SCRIPT } from './grab-guest-overlay-helpers-script'
 import { GRAB_GUEST_SELECTION_TRACKING_SCRIPT } from './grab-guest-selection-tracking-script'
+import { GRAB_GUEST_WHEEL_SCROLL_SCRIPT } from './grab-guest-wheel-scroll-script'
 
 export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('div');
   host.id = '__orca-grab-host';
@@ -30,15 +32,19 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
   var currentEl = null;
 ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 ${GRAB_GUEST_DOM_NAV_SCRIPT}
-  function updateHighlight(el) {
-    if (!el || el === document.documentElement || el === document.body) {
+  function updateHighlight(el, boundsCache) {
+    var doc = el ? pickerFrameDom.ownerDocument(el) : null;
+    var rect = el && doc && el !== doc.documentElement && el !== doc.body
+      ? pickerFrameDom.rect(el, document, 'visible', boundsCache)
+      : null;
+    if (!rect) {
       highlightBox.style.display = 'none';
       hoverLabel.style.display = 'none';
-      currentEl = null;
+      // A keyboard choice outlives its outline, as it does in the preload.
+      currentEl = el === navEl && isSelectableNavEl(el) ? el : null;
       return;
     }
     currentEl = el;
-    var rect = el.getBoundingClientRect();
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';
@@ -48,7 +54,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
     var tag = el.tagName.toLowerCase();
     var role = el.getAttribute('role');
     var text = getBoundedText(el, 40);
-    if (text.length > 40) text = text.slice(0, 37) + '...';
+    if (text.length > 40) text = sliceCodeUnits(text, 37) + '...';
     var w = Math.round(rect.width);
     var h = Math.round(rect.height);
     var parts = [tag];
@@ -63,51 +69,33 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
     hoverLabel.style.top = place.top + 'px';
   }
 
-  var lastPointer = null;
   var hoverMarked = null;
-  function hitAt(x, y) {
+  function hitAt(x, y, boundsCache) {
     // Exclude the overlay from hit testing to find the page element underneath.
+    var previous = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(x, y);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
     try {
-      while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(x, y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
-    } catch (err) {
+      return pickerFrameDom.hit(document, x, y, boundsCache);
     } finally {
-      host.style.pointerEvents = 'all';
+      host.style.pointerEvents = previous;
     }
-    return el;
-  }
-  // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
-  function settleHover() {
-    if (navActive && currentEl && isSelectableNavEl(currentEl)) {
-      updateHighlight(currentEl);
-      return;
-    }
-    if (!lastPointer) return;
-    var el = hitAt(lastPointer.x, lastPointer.y);
-    if (el) updateHighlight(el);
   }
 
-  function onPointerMove(e) {
+${GRAB_GUEST_HOVER_TRACKING_SCRIPT}
+${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
+  function onWheel(e) {
+    if (e.target !== host || !e.isTrusted || !e.cancelable || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+    // The host shields clicks (including over iframes), so its wheel target has no page scroller ancestors.
     lastPointer = { x: e.clientX, y: e.clientY };
-    if (navActive) {
-      if (navPointerAnchor) {
-        var dx = e.clientX - navPointerAnchor.x;
-        var dy = e.clientY - navPointerAnchor.y;
-        if (dx * dx + dy * dy < NAV_POINTER_THRESHOLD_SQ) return;
-      }
-      resetDomNav();
-    }
-    var el = hitAt(e.clientX, e.clientY);
-    if (el) {
-      requestAnimationFrame(function() { if (!navActive) updateHighlight(el); });
-    }
+    scheduleHover();
+    scrollNestedWheelTarget(e, hitAt(e.clientX, e.clientY));
+  }
+
+  // Re-added per event so page window listeners, however late, go first and can cancel the wheel.
+  // This stays a blocking window listener: dropping the last one makes Chromium re-walk the whole page.
+  function queueWheelAfterPage() {
+    window.removeEventListener('wheel', onWheel);
+    window.addEventListener('wheel', onWheel, { passive: false });
   }
 
   // Later top-layer content stacks above the outline until it is shown again.
@@ -128,7 +116,9 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   }
 
   function stopPointerInput() {
-    window.removeEventListener('mousemove', onPointerMove, true);
+    stopHoverTracking();
+    window.removeEventListener('wheel', queueWheelAfterPage, true);
+    window.removeEventListener('wheel', onWheel);
     window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
   }
@@ -136,7 +126,9 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   overlay.showPopover();
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
-  window.addEventListener('mousemove', onPointerMove, true);
+  startHoverTracking();
+  window.addEventListener('wheel', queueWheelAfterPage, { capture: true, passive: false });
+  queueWheelAfterPage();
   window.addEventListener('keydown', onOverlayKeyDown, true);
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
@@ -192,7 +184,9 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       stopTrackingSelection();
       resetDomNav();
       currentEl = null;
-      if (hoverMarked) hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)});
+      if (hoverMarked) {
+        try { hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}); } catch(e) {}
+      }
       hoverMarked = null;
       try { host.remove(); } catch(e) {}
     }

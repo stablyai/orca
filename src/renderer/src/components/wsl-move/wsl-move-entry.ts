@@ -1,23 +1,31 @@
 /**
  * The move dialog's entry points (host row, project menu, project runtime setting). Each is
  * offered only where WSL hosts are: the internal gate open (the preload omits the API otherwise)
- * and the Experimental switch on. Main refuses every call with the gate closed regardless.
+ * and the WSL hosts switch on. Main refuses every call with the gate closed regardless.
  */
+import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostServerFilesMissing
 } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { useWslMappedDriveShare } from './wsl-mapped-drive-share-store'
+import { useWslMappedDriveShare, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
+import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
+import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { openWslMoveDialog } from './wsl-move-dialog-store'
+import { wslBridgeMovableProjectCount } from './wsl-bridge-move-prompt-eligibility'
+import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findWslHostForDistro, wslMoveCatalogCandidates } from './wsl-move-scope-rows'
 
@@ -54,9 +62,18 @@ export function useWslMoveTargetForPath(
 ): WslMoveTarget | null {
   const enabled = useWslHostsAcceptNewWork()
   const serverFilesMissing = useWslHostServerFilesMissing()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const offered = enabled && !serverFilesMissing && isLocal && path ? path : null
-  const share = useWslMappedDriveShare(offered)
+  // Only a drive that could map into a registered host's distro is asked about: with no WSL host,
+  // or on C:, a right-click sends main nothing (main's answer may run a drive classifier).
+  const askDrive =
+    offered &&
+    wslMappedDriveLetterOf(offered) !== 'C' &&
+    typeof window.api?.wslDriveProject?.mappedDrives === 'function' &&
+    environments.some(isWslHostRuntimeEnvironment)
+      ? offered
+      : null
+  const share = useWslMappedDriveShare(askDrive)
   return offered ? wslMoveTargetOfPath(offered, share, environments) : null
 }
 
@@ -88,4 +105,46 @@ export function useWslMoveTargetForRepo(
     repo?.path,
     !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/**
+ * How many local projects a move from this distro would take, as the sidebar prompt counts them:
+ * `\\wsl.localhost` paths and drive-letter paths whose drive maps into the distro, less the ones
+ * the planner leaves behind (one the host already holds, or whose folder is already another
+ * project on the host, or that another project of the move names first) and share-path repos
+ * kept on the legacy Git split. A mapped-drive repo counts even on that list: the planner moves it.
+ * Reads the catalog, host statuses, registered hosts and stored drive answers only; never touches
+ * the distro.
+ */
+export function useWslMoveMovableCount(distro: string): number {
+  const repos = useAppStoreKey('repos')
+  const folders = useAppStore(selectFolderWorkspaces)
+  const statuses = useAppStoreKey('wslHostStatuses')
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const legacyIds = useAppStoreKey('settings', (settings) => settings?.wslDriveLegacyGitRepoIds)
+  const mappedDrives = useWslMoveProjectDrives(repos, folders)
+  const gitDistros = useWslMoveGitDistros(repos)
+  return useMemo(() => {
+    const key = wslMoveOrchestratorDistroKey(distro)
+    // Registered hosts too: one with no status this run (not connected yet, idle-stopped) still
+    // lists its saved rows in the catalog, and a folder it holds still blocks the move.
+    const hostIds = new Set([
+      ...Object.values(statuses)
+        .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
+        .map((status) => toRuntimeExecutionHostId(status.environmentId)),
+      ...environments
+        .filter(isWslHostRuntimeEnvironment)
+        .filter(
+          (environment) => wslMoveOrchestratorDistroKey(environment.orcadDeployment.distro) === key
+        )
+        .map((environment) => toRuntimeExecutionHostId(environment.id))
+    ])
+    return wslBridgeMovableProjectCount(
+      { repos, folders: folders ?? [], settings: { wslDriveLegacyGitRepoIds: legacyIds } },
+      distro,
+      hostIds,
+      mappedDrives,
+      gitDistros
+    )
+  }, [repos, folders, statuses, environments, legacyIds, mappedDrives, gitDistros, distro])
 }

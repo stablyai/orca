@@ -12,7 +12,7 @@ export function getUpdateCheckHint(isMac = isMacShortcutPlatform()): string {
   const releaseHints = translate(
     'auto.lib.updateCheckClickOptions.releaseHint',
     '{{rcKey}}+click checks the latest RC; {{perfKey}}+click checks the latest perf build.',
-    { rcKey: isMac ? '⇧' : 'Shift', perfKey: isMac ? '⌘' : 'Ctrl' }
+    { rcKey: '⇧', perfKey: isMac ? '⌘' : 'Ctrl' }
   )
   return isMac
     ? `${releaseHints} ${translate(

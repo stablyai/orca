@@ -1,11 +1,11 @@
 import React from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
-import { useAppStore } from '@/store'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ComposerBaseRefPickerProps = {
   repoId: string
@@ -27,7 +27,7 @@ export function ComposerBaseRefPicker({
   const repoMap = useRepoMap()
   const repo = repoMap.get(repoId)
   const repoWorktrees = useWorktreesForRepo(repoId)
-  const updateRepo = useAppStore((state) => state.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   return (
     <div className="space-y-1">
       <CreateFromPicker

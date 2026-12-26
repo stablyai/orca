@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import {
   getBrowserOverlayAnchor,
   type BrowserOverlayViewport,
@@ -55,6 +55,29 @@ export function BrowserAnnotateSelectionOverlays({
     handleCancelPendingBrowserAnnotation
   } = grabAnnotations
 
+  // Retargeting or removing the anchor chip keeps the card mounted; clear the replaced key so no orphan draft remains.
+  const prevPendingSessionRef = useRef<{
+    pageId: string
+    worktreeId: string
+    draftKey: string
+  } | null>(null)
+  useEffect(() => {
+    const prev = prevPendingSessionRef.current
+    prevPendingSessionRef.current =
+      pendingDraftKey !== null
+        ? { pageId: notesPageId, worktreeId, draftKey: pendingDraftKey }
+        : null
+    if (
+      prev !== null &&
+      pendingDraftKey !== null &&
+      prev.pageId === notesPageId &&
+      prev.worktreeId === worktreeId &&
+      prev.draftKey !== pendingDraftKey
+    ) {
+      onClearDraft(prev.draftKey)
+    }
+  }, [notesPageId, onClearDraft, pendingDraftKey, worktreeId])
+
   return (
     <>
       {selectedPayloads.length > 0 &&
@@ -73,7 +96,8 @@ export function BrowserAnnotateSelectionOverlays({
       ) : null}
       {pendingAnnotationPayload ? (
         <PendingBrowserAnnotationCard
-          key={pendingDraftKey ?? undefined}
+          // Stable across retargeting and anchor chip removal within one open card; unmounts when closed or on page/worktree switch.
+          key={`${notesPageId}\n${worktreeId}`}
           initialDraft={initialDraft}
           onDraftChange={onDraftChange}
           onEscape={() => interceptAnnotateEscape(notesPageId)}

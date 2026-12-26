@@ -1,10 +1,29 @@
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { isGitFileWorktreePath } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 
 import {
   type LocalWorktreeFilesystemOptions,
   getLocalWorktreePathAccess
 } from './local-worktree-filesystem'
+import { readCheckoutRootState } from './worktree-removal-gitdir-identity'
+
+/** True only when a linked, unlocked, prunable worktree path (not ending in `.git`) is freshly verified absent (ENOENT/ENOTDIR). Throws on unreadable/permission errors. */
+export async function isMissingPrunableWorktreeRegistration(
+  worktree: Pick<GitWorktreeInfo, 'path' | 'prunable' | 'locked' | 'isMainWorktree' | 'isBare'>,
+  options: LocalWorktreeFilesystemOptions = {}
+): Promise<boolean> {
+  if (
+    worktree.prunable !== true ||
+    worktree.locked === true ||
+    worktree.isMainWorktree ||
+    worktree.isBare ||
+    isGitFileWorktreePath(worktree.path)
+  ) {
+    return false
+  }
+  return (await readCheckoutRootState(worktree.path, options)).kind === 'absent'
+}
 
 /** Malformed .git paths must never resolve cleanup to a parent checkout. */
 export async function isPrunableGitFileWorktree(

@@ -4,144 +4,246 @@
 // slot, reused across connects), so a flooding phone cannot reset this one and a connect never
 // creates a new object. The control socket uses the Hibernation API; durable state lives in object
 // storage; credentials and assignments are the relay's Postgres tables, through Hyperdrive.
-// The class is layered (host-relay-base → -handshake → -control → -phones → -director → this file) only to keep
-// files small; it is one object with one state.
-import { parseRelayHostCapabilities } from '../../../packages/relay-contract/src/control-messages'
+// This class is the object's entry points (RPC, sockets, alarm); each concern behind them has an
+// owner in host-relay/.
+import { DurableObject } from 'cloudflare:workers'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
+import {
+  RELAY_CLIENT_KEEPALIVE_ACK_FRAME,
+  RELAY_CLIENT_KEEPALIVE_FRAME,
+  parseRelayHostCapabilities
+} from '../../../packages/relay-contract/src/control-messages'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
-import { CONTROL_CONTINUITY_LIMITS } from '../../../packages/relay-contract/src/control-continuity'
-import { metric } from './metrics'
-import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
-import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
-import { verifiesHere, verifyCredential } from './verify'
-import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
-import type { AssignResult, StoredAssignment } from './object-store'
-import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS, SWEEP_AT_KEY, type Session } from './host-relay-base'
-import { HostRelayDirector } from './host-relay-director'
-import { directorConfig } from './director-config'
+import type { AssignBody, InspectBody, InspectResult, VerifyBody, VerifyResult } from './admin'
+import type { AdminReplayGuard, ReplayRefusal } from './admin-jti'
+import type { DirectorAsk } from './director-assign'
+import { edgeConfig, type EdgeClaims, type Env } from './env'
+import type { FrontDoorConfirm, FrontDoorVerifyAnswer } from './front-door-director'
+import { ControlDepartures } from './host-relay/control-departures'
+import { ControlFrames } from './host-relay/control-frames'
+import { ControlHandshake } from './host-relay/control-handshake'
+import { ControlLiveness } from './host-relay/control-liveness'
+import { ControlSockets } from './host-relay/control-sockets'
+import { CredentialCommands } from './host-relay/credential-commands'
+import {
+  DirectorPlacement,
+  type DirectorAssignAnswer,
+  type DirectorVerifyAnswer
+} from './host-relay/director-placement'
+import { FrontDoorHold } from './host-relay/front-door-hold'
+import {
+  HostAdmin,
+  type DrainAnswer,
+  type EraseAnswer,
+  type ExportAnswer
+} from './host-relay/host-admin'
+import { HostConnections } from './host-relay/host-connections'
+import { HostDatabase } from './host-relay/host-database'
+import { HostErasure } from './host-relay/host-erasure'
+import { HostSession } from './host-relay/host-session'
+import { ObjectAlarm } from './host-relay/object-alarm'
+import {
+  PhoneAdmission,
+  type AuthorizeResult,
+  type ConfirmResult
+} from './host-relay/phone-admission'
+import { PhoneSlots } from './host-relay/phone-slots'
+import { SweepSchedule } from './host-relay/sweep-schedule'
+import { UserIndexQueue } from './host-relay/user-index-queue'
 
-export type DirectorOwned = { outcome: 'director_owned' }
-export type { AuthorizeResult, ConfirmResult } from './host-relay-base'
+export class HostRelay extends DurableObject<Env> {
+  private readonly sockets: ControlSockets
+  private readonly database: HostDatabase
+  private readonly session: HostSession
+  private readonly connections: HostConnections
+  private readonly sweepSchedule: SweepSchedule
+  private readonly userIndex: UserIndexQueue
+  private readonly objectAlarm: ObjectAlarm
+  private readonly departures: ControlDepartures
+  private readonly liveness: ControlLiveness
+  private readonly handshake: ControlHandshake
+  private readonly frames: ControlFrames
+  private readonly slots: PhoneSlots
+  private readonly phones: PhoneAdmission
+  private readonly erasure: HostErasure
+  private readonly placement: DirectorPlacement
+  private readonly admin: HostAdmin
 
-export class HostRelay extends HostRelayDirector {
-  // ---------------- director admin (phase 2; the Worker verified the signed request) ----------------
-
-  // DIRECTOR_TAKE_BACK on: this object is the host's only director, so the legacy director's
-  // placement writes (an assign, an export before a move away) and its drains are refused before
-  // they touch anything. Its evacuation and fence workers can then never overwrite or undo a
-  // take-back, nor keep sending the host's desktop back to a director that would only re-place it here.
-  private directorOwned(op: 'assign' | 'export' | 'drain'): boolean {
-    if (!directorConfig(this.env)?.takeBack) { return false }
-    metric(this.env, 'director', 1, `legacy_${op}:refused`)
-    return true
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    // Answered by the runtime while the object sleeps: no wake, no alarm, no duration.
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(
+        RELAY_CLIENT_KEEPALIVE_FRAME,
+        RELAY_CLIENT_KEEPALIVE_ACK_FRAME
+      )
+    )
+    const { storage } = ctx
+    const sockets = (this.sockets = new ControlSockets(ctx, env))
+    const database = (this.database = new HostDatabase(storage, env))
+    const session = (this.session = new HostSession(storage))
+    const connections = (this.connections = new HostConnections(storage, env, database))
+    const sweepSchedule = (this.sweepSchedule = new SweepSchedule(storage))
+    const userIndex = (this.userIndex = new UserIndexQueue(storage, env))
+    const alarm = (this.objectAlarm = new ObjectAlarm(storage, env, {
+      sockets,
+      connections,
+      session,
+      sweepSchedule,
+      userIndex
+    }))
+    const departures = (this.departures = new ControlDepartures(env, {
+      sockets,
+      session,
+      connections,
+      alarm
+    }))
+    const liveness = (this.liveness = new ControlLiveness(env, { sockets, departures, alarm }))
+    const handshake = (this.handshake = new ControlHandshake(env, {
+      sockets,
+      database,
+      session,
+      connections,
+      alarm
+    }))
+    const commands = new CredentialCommands(sockets, database)
+    this.frames = new ControlFrames(env, { sockets, handshake, commands, alarm })
+    const slots = (this.slots = new PhoneSlots(env, connections))
+    this.phones = new PhoneAdmission(env, {
+      sockets,
+      liveness,
+      database,
+      session,
+      connections,
+      slots,
+      alarm
+    })
+    const erasure = (this.erasure = new HostErasure(storage, env, {
+      sockets,
+      database,
+      sweepSchedule,
+      memory: [database, connections, session, sweepSchedule]
+    }))
+    const frontDoor = new FrontDoorHold(storage, env, database)
+    const placement = (this.placement = new DirectorPlacement(storage, env, {
+      sockets,
+      database,
+      userIndex,
+      frontDoor,
+      erasure,
+      alarm
+    }))
+    this.admin = new HostAdmin(storage, env, {
+      sockets,
+      departures,
+      liveness,
+      database,
+      connections,
+      placement,
+      frontDoor,
+      erasure,
+      alarm
+    })
   }
 
-  // Every op records its token's jti before it runs (admin-jti.ts), so a copy of the token is
-  // refused 409 even while the first call is still in flight. `replay` is null for tokens
-  // without a jti (transitional) and undefined from a Worker deployed before this field.
-  async adminAssign(body: AssignBody, replay?: AdminReplayGuard | null): Promise<AssignResult | ReplayRefusal | DirectorOwned> {
-    if (this.directorOwned('assign')) { return { outcome: 'director_owned' } }
-    const refused = await this.claimAdminJti(replay)
-    if (refused) { return refused }
-    const result = await this.store.applyAssignment(body)
-    if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
-      // Moved away: like an old cell, send the desktop and its phones back to the director.
-      for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
-      await this.closeSplices(() => true, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved')
-    }
-    // Arms the daily sweep for objects that have not been woken since it existed.
-    await this.reschedule()
-    return result
+  // ---------------- RPC: the legacy director's admin calls (the Worker verified the signed request) ----------------
+
+  adminAssign(body: AssignBody, replay?: AdminReplayGuard | null) {
+    return this.admin.assign(body, replay)
   }
 
-  // The director's move away: refused while the desktop is connected (it alone can change
-  // devices); otherwise the host is frozen (hello and phones get WRONG_CELL) and snapshotted.
-  async adminExport(replay?: AdminReplayGuard | null): Promise<
-    ReplayRefusal | DirectorOwned | { outcome: 'busy' } | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
-  > {
-    if (this.directorOwned('export')) { return { outcome: 'director_owned' } }
-    const refused = await this.claimAdminJti(replay)
-    if (refused) { return refused }
-    await this.closeSilentControls()
-    if (this.liveControls().length > 0) { return { outcome: 'busy' } }
-    const devices = this.store.freezeForExport()
-    await this.closeSplices(() => true, RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
-    await this.reschedule()
-    return { outcome: 'exported', assignment: this.store.assignment(), devices }
+  adminExport(replay?: AdminReplayGuard | null): Promise<ExportAnswer> {
+    return this.admin.export(replay)
   }
 
-  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes.
-  // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
-  // empty object, and erasing it again changes nothing.
-  async adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<{ outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }> {
-    const refused = await this.claimAdminJti(replay)
-    if (refused) { return refused }
-    const assignment = this.store.assignment()
-    // Another account now holds this machine's object; its move on wiped the earlier account's data.
-    if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
-    await this.closeSilentControls()
-    if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
-    await this.ctx.storage.deleteAlarm()
-    await this.ctx.storage.deleteAll()
-    this.storeCache = null
-    this.backendCache = null
-    return { outcome: 'erased' }
+  adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<EraseAnswer> {
+    return this.admin.erase(userId, replay)
   }
 
-  // The director takes the host off the edge: every control gets the lease-expiry drain (the
-  // desktop re-asks the director), and goes through the same path as that expiry. The assignment,
-  // devices and splices are left as they are.
-  async adminDrain(replay?: AdminReplayGuard | null): Promise<ReplayRefusal | DirectorOwned | { outcome: 'idle' } | { outcome: 'drained'; controls: number }> {
-    if (this.directorOwned('drain')) { return { outcome: 'director_owned' } }
-    await this.closeSilentControls()
-    const controls = this.liveControls()
-    // An idle drain of a host nobody pushed changes nothing and must not give the object storage,
-    // so its jti is not recorded; a copy of that token can at most drain a control that arrived
-    // since, which sends the desktop back to the director once.
-    const refused = controls.length > 0 || this.pushed() ? await this.claimAdminJti(replay) : null
-    if (refused) { return refused }
-    if (controls.length === 0) { return { outcome: 'idle' } }
-    for (const ws of controls) {
-      this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
-      this.close(ws, RELAY_CLOSE_CODE.DRAINING, 'host leaving edge')
-      await this.onSocketGone(ws, RELAY_CLOSE_CODE.DRAINING, '')
-    }
-    return { outcome: 'drained', controls: controls.length }
+  adminDrain(replay?: AdminReplayGuard | null): Promise<DrainAnswer> {
+    return this.admin.drain(replay)
   }
 
-  // A socket whose attachment is cleared is already gone (closing, still listed): drain and export
-  // both ignore it, so a just-drained desktop does not make the export that follows answer busy.
-  private liveControls(): WebSocket[] {
-    return this.ctx.getWebSockets('control').filter((ws) => this.attachment(ws) !== null)
+  adminVerify(
+    body: VerifyBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<VerifyResult | ReplayRefusal> {
+    return this.admin.verify(body, replay)
   }
 
-  // The director's phone credential check (/v1/resolve, the invite move): read-only (verify.ts). An
-  // object that never held a host (pushed() reads sqlite_master, so no schema is created) or does
-  // not hold this one answers before the jti is recorded and writes nothing; otherwise the jti is
-  // its only write.
-  async adminVerify(body: VerifyBody, replay?: AdminReplayGuard | null): Promise<VerifyResult | ReplayRefusal> {
-    if (!this.pushed() || !verifiesHere(this.store, this.config.cellId, body.relayHostId)) { return { outcome: 'not_here' } }
-    const refused = await this.claimAdminJti(replay)
-    if (refused) { return refused }
-    return await verifyCredential(this.store, this.config.cellId, body)
+  adminInspect(
+    body: InspectBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<InspectResult | ReplayRefusal> {
+    return this.admin.inspect(body, replay)
   }
 
-  // Health probe (GET /__health/object, health.ts), only ever called on the canary object: one
-  // read of the object's SQLite. No writes, no alarm, no storage created.
+  // ---------------- RPC: the edge-native director endpoints (director.ts, front-door-director.ts) ----------------
+
+  // POST /v1/assign: the Worker verified the relay JWT and that it names this host.
+  directorAssign(ask: DirectorAsk): Promise<DirectorAssignAnswer> {
+    return this.placement.assign(ask)
+  }
+
+  // POST /v1/resolve (kind 'resume') and the invite move (kind 'invite').
+  directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer> {
+    return this.placement.verify(body, fallbackCellUrl)
+  }
+
+  // POST /v1/assign through a front door.
+  frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm> {
+    return this.placement.confirmAtFrontDoor(ask)
+  }
+
+  // POST /v1/resolve through a front door: as the director's resume check, unless the director is
+  // taking the host away.
+  frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<FrontDoorVerifyAnswer> {
+    return this.placement.verifyAtFrontDoor(body, fallbackCellUrl)
+  }
+
+  // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
+  // region probe objects): one read of the object's SQLite. No writes, no alarm, no storage created.
   healthCheck(): { ok: true } {
     this.ctx.storage.sql.exec('SELECT 1').one()
     return { ok: true }
   }
 
-  private async claimAdminJti(replay: AdminReplayGuard | null | undefined): Promise<ReplayRefusal | null> {
-    if (!replay) { return null }
-    // Only storage calls between the read and the write: no other event runs in between.
-    const { outcome, seen } = admitJti(await this.ctx.storage.get<SeenJtis>(ADMIN_JTI_KEY), replay, Date.now())
-    if (outcome !== 'fresh') { return { outcome } }
-    await this.ctx.storage.put(ADMIN_JTI_KEY, seen)
-    return null
+  // ---------------- RPC: phones ----------------
+
+  // From the Worker: the slot of this host's splice pool a new phone connects through. The
+  // connection budget is enforced in authorizePhone.
+  // Object backend: null for a host the director has not pushed (never, or wiped since), so the
+  // Worker answers the phone without this object or a splice object writing any storage.
+  async allocateConnId(relayHostId: string): Promise<string | null> {
+    if (edgeConfig(this.env).backend === 'object' && !this.database.pushed()) {
+      return null
+    }
+    return this.slots.pick(relayHostId)
   }
+
+  // From SpliceRelay: the phone presented relay-auth to its splice object.
+  authorizePhone(
+    connId: string,
+    credentialToken: string,
+    e2eeHello?: string
+  ): Promise<AuthorizeResult> {
+    return this.phones.authorize(connId, credentialToken, e2eeHello)
+  }
+
+  // From SpliceRelay: the host's data socket presented a valid ticket to the splice object.
+  confirmSplice(
+    connId: string,
+    generation: number,
+    e2eeHelloForwarded = false
+  ): Promise<ConfirmResult> {
+    return this.phones.confirm(connId, generation, e2eeHelloForwarded)
+  }
+
+  spliceClosed(connId: string): Promise<void> {
+    return this.connections.ended(connId)
+  }
+
+  // ---------------- the control socket ----------------
 
   async fetch(request: Request): Promise<Response> {
     const kind = request.headers.get('x-edge-kind')
@@ -149,23 +251,25 @@ export class HostRelay extends HostRelayDirector {
       this.ctx.abort('spike reset')
     }
     if (kind === 'info' && this.env.SPIKE_DEBUG === '1') {
-      const session = await this.ctx.storage.get<Session>('session')
+      const session = await this.session.read()
       return Response.json({
         version: this.env.EDGE_VERSION ?? 'dev',
         generation: session?.generation ?? null,
-        controls: this.ctx.getWebSockets('control').length,
-        conns: Object.keys(await this.conns()).length
+        controls: this.sockets.controls().length,
+        conns: Object.keys(await this.connections.read()).length
       })
     }
-    if (kind !== 'control') { return new Response(null, { status: 404 }) }
+    if (kind !== 'control') {
+      return new Response(null, { status: 404 })
+    }
     // A new control's hello decides rebind against the controls still listed.
-    await this.closeSilentControls()
+    await this.liveness.closeSilent()
     const origin = request.headers.get('x-edge-origin') ?? ''
     const claims = JSON.parse(request.headers.get('x-edge-claims') ?? 'null') as EdgeClaims
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket]
     this.ctx.acceptWebSocket(server, ['control'])
-    this.attach(server, {
+    this.sockets.attach(server, {
       k: 'control',
       place: request.headers.get('x-edge-place') ?? undefined,
       phase: 'hello',
@@ -175,113 +279,65 @@ export class HostRelay extends HostRelayDirector {
       deadline: Date.now() + RELAY_PROTOCOL_LIMITS.firstFrameDeadlineMs,
       openedAt: Date.now()
     })
-    await this.reschedule()
+    await this.objectAlarm.reschedule()
     return new Response(null, { status: 101, webSocket: client })
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const a = this.attachment(ws)
-    if (!a) { return }
-    return this.onControl(ws, a, message)
+    const a = this.sockets.attachment(ws)
+    if (!a) {
+      return
+    }
+    return this.frames.receive(ws, a, message)
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    await this.onSocketGone(ws, code, reason)
+    await this.departures.record(ws, code, reason)
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    await this.onSocketGone(ws, 1006, '')
+    await this.departures.record(ws, 1006, '')
   }
+
+  // ---------------- the alarm ----------------
 
   async alarm(): Promise<void> {
     const now = Date.now()
-    for (const ws of this.ctx.getWebSockets()) {
-      const a = this.attachment(ws)
-      if (!a) { continue }
-      if (a.k === 'control' && a.phase === 'active') {
-        const seen = a.lastPongAt === undefined ? now : this.lastSeen(ws, a)
-        // A keepalive control gets one relay ping first (probeSilentControls); closed if it stays silent.
-        if (this.keepalive(a) && now - seen > this.config.silenceTimeoutMs && (a.probeAt === undefined || a.probeAt < seen)) {
-          this.send(ws, { type: 'ping', t: now })
-          a.probeAt = now
-          this.attach(ws, a)
-          continue
-        }
-        if (now - seen > this.config.silenceTimeoutMs && (!this.keepalive(a) || now - a.probeAt! >= KEEPALIVE_PROBE_MS - 50)) {
-          this.deadControlMetric(a, now, seen, 'alarm')
-          this.close(ws, RELAY_CLOSE_CODE.PEER_DROPPED, 'control silence timeout')
-          await this.onSocketGone(ws, RELAY_CLOSE_CODE.PEER_DROPPED, '')
-          continue
-        }
-        // Same order as the cells' heartbeat: expired auth past its grace, then the 6 h lease.
-        if (now > a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs) {
-          // A host already silent past the limit is gone (asleep, offline): it closes as one, so
-          // drop counts stay comparable with the cells, whose pings would have closed it earlier.
-          // Its probe is cut short: the expired authorization ends the socket either way.
-          if (now - seen > this.config.silenceTimeoutMs) {
-            this.deadControlMetric(a, now, seen, 'expired')
-            this.close(ws, RELAY_CLOSE_CODE.PEER_DROPPED, 'control silence timeout')
-            await this.onSocketGone(ws, RELAY_CLOSE_CODE.PEER_DROPPED, '', Math.min(now, seen + this.config.silenceTimeoutMs + this.config.pingIntervalMs))
-            continue
-          }
-          const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
-          const seenAgoS = Math.round((now - seen) / 1000)
-          metric(this.env, 'auth_expired_close', sinceRefreshS, a.lastRefreshAt === undefined ? 'never' : 'refreshed', [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
-          this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
-          await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')
-          continue
-        }
-        if (a.leaseExpiresAt !== undefined && now > a.leaseExpiresAt) {
-          this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
-          this.close(ws, RELAY_CLOSE_CODE.DRAINING, 'control lease expired')
-          await this.onSocketGone(ws, RELAY_CLOSE_CODE.DRAINING, '')
-          continue
-        }
-        if (!this.keepalive(a) && now - (a.lastPingAt ?? 0) >= this.config.pingIntervalMs - 50) {
-          if (a.lastPingAt) { metric(this.env, 'alarm_lag_ms', Math.max(0, now - (a.lastPingAt + this.config.pingIntervalMs)), '', [], '', a.place) }
-          this.send(ws, { type: 'ping', t: now })
-          a.lastPingAt = now
-          this.attach(ws, a)
-        }
+    for (const ws of this.sockets.all()) {
+      const a = this.sockets.attachment(ws)
+      if (!a) {
         continue
       }
-      if (now >= a.deadline) {
-        if (a.phase === 'checking') { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'invalid host proof' : 'first frame timeout') }
-        await this.onSocketGone(ws, 1006, '')
+      if (a.k === 'control' && a.phase === 'active') {
+        const closed = this.liveness.check(ws, a, now)
+        if (closed) {
+          await this.departures.record(ws, closed.code, '', closed.goneAt)
+        }
+      } else if (now >= a.deadline) {
+        this.handshake.closeOverdue(ws, a)
+        await this.departures.record(ws, 1006, '')
       }
     }
-    const session = await this.ctx.storage.get<Session>('session')
-    if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
-      await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.ctx.storage.put<Session>('session', { ...session, orphanedAt: null })
+    const session = await this.session.read()
+    if (
+      session?.orphanedAt != null &&
+      !this.sockets.active() &&
+      now - session.orphanedAt >= edgeConfig(this.env).orphanGraceMs
+    ) {
+      await this.connections.closeAllSplices(RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
+      // Re-read: a control seated during the calls, or an erasure, has its own session (or none) now.
+      const current = await this.session.read()
+      if (current?.generation === session.generation && !this.sockets.active()) {
+        await this.session.save({ ...current, orphanedAt: null })
+      }
     }
-    if (this.config.backend === 'object') {
-      const sweepAt = await this.ctx.storage.get<number>(SWEEP_AT_KEY)
-      if (sweepAt !== undefined && sweepAt <= now && (await this.sweep(now)) === 'wiped') { return }
+    if (edgeConfig(this.env).backend === 'object') {
+      const sweepAt = await this.sweepSchedule.read()
+      if (sweepAt !== undefined && sweepAt <= now && (await this.erasure.sweep(now)) === 'wiped') {
+        return
+      }
     }
-    await this.flushUserIndex(now)
-    await this.reschedule()
-  }
-
-  // Daily, object backend: the credential store's own expiry cleanup (the cells run it from the
-  // director), and a wipe of an object whose host never arrived or left more than the retention ago.
-  private async sweep(now: number): Promise<'swept' | 'wiped'> {
-    const assignment = this.store.assignment()
-    const left =
-      assignment === null ||
-      (assignment.cellId !== this.config.cellId && now - (this.store.assignmentUpdatedAt() ?? now) >= this.config.leftRetentionMs)
-    if (left && this.ctx.getWebSockets().length === 0) {
-      await this.ctx.storage.deleteAlarm()
-      await this.ctx.storage.deleteAll()
-      this.storeCache = null
-      this.backendCache = null
-      metric(this.env, 'sweep', 1, 'wiped')
-      return 'wiped'
-    }
-    await new RelayCredentialStore(this.store.database, () => now).cleanup()
-    await this.ctx.storage.put(SWEEP_AT_KEY, now + this.config.sweepIntervalMs)
-    metric(this.env, 'sweep', 1, 'swept')
-    return 'swept'
+    await this.userIndex.flush(now)
+    await this.objectAlarm.reschedule()
   }
 }

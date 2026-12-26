@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ConnectorTransport } from './connector-machine'
 import { postConnectorAction } from './connector-actions'
-import { isConnectorWorkspaceRef } from '../../shared/connector-action-contract'
-import { isRefOf } from '../../shared/connector-place-names'
+import { isConnectorWorkspaceRef, isRefOf } from '../../shared/connector-place-names'
 
 /** place: a channel, repo or Linear team; subject: a thread, issue or pull request; project: a
  *  Linear project. */

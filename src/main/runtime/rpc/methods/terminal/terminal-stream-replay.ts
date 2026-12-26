@@ -67,11 +67,58 @@ export function getOutputAfterSnapshotSeq(
   }
 }
 
-export function stripSnapshotBoundaryQuerySuffixes(
+/** Queries a snapshot covered, to replay once; none without a seq, all for `Infinity`.
+ *  CAN keeps a replay's partial escape from swallowing them; the tail then re-arms it for the live suffix. */
+export function snapshotCoveredQueryReplay(
+  queries: readonly TerminalReplyQuerySequence[],
+  coveredThroughSeq: number | undefined,
+  escapeTail: string
+): string {
+  if (coveredThroughSeq === undefined) {
+    return ''
+  }
+  const data = queries
+    .filter((query) =>
+      // With a tail, live bytes finish a query the snapshot cut, so replaying it would answer twice.
+      escapeTail ? query.endSeq <= coveredThroughSeq : query.startSeq < coveredThroughSeq
+    )
+    .map((query) => query.data)
+    .join('')
+  return data && escapeTail ? `\x18${data}${escapeTail}` : data
+}
+
+/** A buffered chunk's output past the snapshot. Without an escape tail, a query the snapshot cut loses its suffix;
+ *  with one, the phone's image ends inside that query and the suffix finishes it. */
+export function bufferedOutputAfterSnapshot(
+  item: TerminalOutputChunk,
+  snapshotSeq: number | undefined,
+  queries: readonly TerminalReplyQuerySequence[],
+  escapeTail: string
+): { data: string; meta?: TerminalOutputMeta } | null {
+  const uncovered = getOutputAfterSnapshotSeq(item, snapshotSeq)
+  let data = uncovered?.data ?? ''
+  let meta = uncovered?.meta
+  if (
+    data &&
+    data !== item.data &&
+    !escapeTail &&
+    typeof snapshotSeq === 'number' &&
+    typeof item.meta?.seq === 'number' &&
+    typeof item.meta.rawLength === 'number'
+  ) {
+    data = stripSnapshotBoundaryQuerySuffixes(data, snapshotSeq, snapshotSeq, queries)
+    if (!item.meta.transformed && item.meta.rawLength === item.data.length) {
+      meta = { ...item.meta, rawLength: data.length }
+    }
+  }
+  return data ? { data, meta } : null
+}
+
+function stripSnapshotBoundaryQuerySuffixes(
   data: string,
   dataStartSeq: number,
   snapshotSeq: number,
-  queries: TerminalReplyQuerySequence[]
+  queries: readonly TerminalReplyQuerySequence[]
 ): string {
   let output = ''
   let offset = 0

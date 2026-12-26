@@ -1,9 +1,5 @@
 import { useCallback } from 'react'
-import {
-  hostStackRouteHref,
-  type HostStackRouteHref,
-  type HostStackRouteTarget
-} from '../navigation/host-stack-navigation'
+import type { HostStackRouteTarget } from '../navigation/host-stack-navigation'
 import { useOpenHostStackRoute } from '../navigation/use-open-host-stack-route'
 
 /** `create` opens the page straight into a new automation's editor, `automation` on that one's
@@ -23,13 +19,6 @@ function automationsPageRoute(
       ...(options.server ? { server: options.server } : {})
     }
   }
-}
-
-export function automationsPageHref(
-  hostId: string,
-  options?: AutomationsPageOptions
-): HostStackRouteHref {
-  return hostStackRouteHref(automationsPageRoute(hostId, options))
 }
 
 export function useOpenMobileAutomations(): (

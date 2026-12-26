@@ -8,32 +8,35 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-attachments/agent-session-attachment-claims'
-import type { JournalWriterOperation } from './journal-writer-command'
+import type { JournalWriterOperation } from './writing/journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
-import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-import { selectJournalDomainSubmissionCard } from './journal-domain-submission-consume'
+import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
+import { selectJournalDomainSubmissionCard } from './submissions/journal-domain-submission-consume'
 import type {
   JournalDomainSubmissionCommit,
   JournalDomainSubmissionFacts,
   JournalDomainSubmissionTarget
-} from './journal-domain-submission-records'
+} from './submissions/journal-domain-submission-records'
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
-  replaceJournalDomainQueueRow
+  replaceJournalDomainQueueRow,
+  type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
+import { retainQueueBatchFallback } from './journal-domain-queue-batch'
 import {
   journalDomainEditLeaseDeadline,
   retireJournalDomainEditHolds
-} from './journal-domain-edit-leases'
-import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
-import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
+} from './queued-messages/journal-domain-edit-leases'
+import { readJournalDomainTurnScope } from './chat-reads/journal-domain-turn-scope'
+import * as pauses from './queued-messages/journal-domain-queue-pauses'
+import { writeJournalDomainReopenFloor } from './queued-messages/journal-domain-queue-reopen-mark'
+import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
+import { advanceJournalDomainSubmissionRevision } from './submissions/journal-domain-submission-revision'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
-} from './journal-domain-submission-columns'
+} from './submissions/journal-domain-submission-columns'
 import {
   claimJournalConnectorReplies,
   recordJournalConnectorReplies,
@@ -47,7 +50,8 @@ export function applyJournalDomainSubmission(
   target: JournalDomainSubmissionTarget,
   operation: Extract<JournalWriterOperation, { kind: 'submission' }>,
   facts: JournalDomainSubmissionFacts,
-  savedAt: number
+  savedAt: number,
+  batch?: readonly JournalDomainQueueRow[]
 ): JournalDomainSubmissionCommit<AgentJournalCursor> {
   if (!db.isTransaction) {
     throw new Error('journal submission requires its writer transaction')
@@ -76,16 +80,18 @@ export function applyJournalDomainSubmission(
       `a submission ${input.clientMessageId} is already recorded`
     )
   }
-  const selected = operation.consume
-    ? selectJournalDomainSubmissionCard(db, target, operation, facts, savedAt)
-    : input.queuedMessageId === undefined
-      ? null
-      : journalDomainQueueRow(db, target, input.queuedMessageId)
+  const selected =
+    batch?.[0] ??
+    (operation.consume
+      ? selectJournalDomainSubmissionCard(db, target, operation, facts, savedAt)
+      : input.queuedMessageId === undefined
+        ? null
+        : journalDomainQueueRow(db, target, input.queuedMessageId))
   const claims = claimAgentSessionAttachmentsInTransaction(db, {
     stateDirectory,
     sessionId: target.sessionId,
     body: input.body,
-    required: input.origin === 'client' && !operation.consume,
+    required: input.origin === 'client' && !operation.consume && !batch,
     now: savedAt
   })
   const initial = { epoch: target.epoch, sequence: Number(head.last_sequence) }
@@ -103,7 +109,7 @@ export function applyJournalDomainSubmission(
   const floor = facts.reopenFloor
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence)
+    writeJournalDomainReopenFloor(db, target, sequence, floor)
     appendJournalSqlEvent(
       db,
       target,
@@ -120,6 +126,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
+  pauses.protectDraftsOnOrchestrationRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)
@@ -140,7 +147,8 @@ export function applyJournalDomainSubmission(
       ? { usageLimitContinuation: input.usageLimitContinuation }
       : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
@@ -212,7 +220,10 @@ export function applyJournalDomainSubmission(
         scope: null,
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
-        options: input.options ?? null
+        options: input.options ?? null,
+        ...(batch && batch.length > 1
+          ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
+          : {})
       },
       handover: null,
       handoverPlace: null,
@@ -236,20 +247,30 @@ export function applyJournalDomainSubmission(
       ownerFence: input.fence
     })
   }
-  if (selected) {
+  if (batch && batch.length > 1 && selected && familyId !== undefined) {
+    retainQueueBatchFallback(db, target, input, familyId, selected.card)
+  }
+  for (const row of batch ?? (selected ? [selected] : [])) {
     const card = {
-      ...selected.card,
+      ...row.card,
       state: 'dispatched' as const,
       consumedAs: input.clientMessageId,
       holdReason: null,
       returnedReason: null,
       returnedRejection: null
     }
-    replaceJournalDomainQueueRow(db, target, selected, card)
+    replaceJournalDomainQueueRow(db, target, row, card)
     result.cards.push(card)
-    if (retireJournalDomainEditHolds(db, target, [card.messageId])) {
-      result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
-    }
+  }
+  if (
+    result.cards.length &&
+    retireJournalDomainEditHolds(
+      db,
+      target,
+      result.cards.map((card) => card.messageId)
+    )
+  ) {
+    result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
   }
   appendJournalSqlEvent(
     db,

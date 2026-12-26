@@ -3,7 +3,11 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { AGENT_CATALOG } from '@/lib/agent-catalog/agent-catalog'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AutomationAgentLaunchPicker } from './AutomationAgentLaunchPicker'
+import { AutomationExtraAgentArgsField } from './AutomationExtraAgentArgsField'
 import type { AutomationDraft } from './AutomationEditorDialog'
+
+const LONG_PATH =
+  '/home/dev/workspaces/acme_platform/services/billing_reconciliation_worker/packages/ledger_snapshots/prompts/nightly_triage'
 
 const DRAFT: AutomationDraft = {
   name: 'Nightly triage',
@@ -53,4 +57,15 @@ export const launchSetupFields = defineFixture({
   store: { localDetectedAgentIdsByContext: { host: ['claude', 'codex'] } },
   render: () => <AgentField />,
   interact: () => new Promise((resolve) => setTimeout(resolve, 300))
+})
+
+// The error quoting a rejected path wraps inside the editor's settings sidebar.
+export const longPathArgError = defineFixture({
+  width: 280,
+  render: () => (
+    <AutomationExtraAgentArgsField
+      draft={{ ...DRAFT, extraAgentArgs: `--add-dir ../shared ${LONG_PATH}` }}
+      onDraftChange={() => {}}
+    />
+  )
 })

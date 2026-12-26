@@ -1,7 +1,10 @@
-import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-task-page-jira-summary-generation'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
   return (
@@ -21,31 +24,47 @@ function isTaskPageEscapeTarget(target: HTMLElement): boolean {
   )
 }
 
-export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationModel) {
+export function useTaskPageGlobalEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceState'
+    | 'taskHosts'
+    | 'sourceHosts'
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'newGitHubIssue'
+    | 'jiraDetail'
+    | 'detailPage'
+    | 'linearDetail'
+    | 'newLinearIssue'
+    | 'newJiraIssue'
+    | 'githubListing'
+  >
+) {
+  const { activeModal } = groups.taskPage
   const {
-    closeTaskPage,
-    closeTaskDetailPage,
-    taskSource,
-    activeModal,
     linearStatusContextKey,
-    checkLinearConnection,
-    refreshPreflightStatus,
+    preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
-    checkJiraConnection,
     providerRuntimeContextKey,
     linearStatusReady,
-    jiraStatusReady,
-    githubListPending,
-    tasksRefreshing,
-    tasksFiltering,
-    dialogWorkItem,
-    newIssueOpen,
-    selectedLinearIssue,
-    selectedJiraIssue,
-    newLinearIssueOpen,
-    newJiraIssueOpen
-  } = model
+    jiraStatusReady
+  } = groups.providerStatus
+  const { taskSource } = groups.sourceState
+  const { tasksRefreshing, tasksFiltering } = groups.githubLoad
+  const { dialogWorkItem } = groups.codeHostDetail
+  const { newIssueOpen } = groups.newGitHubIssue
+  const { selectedJiraIssue } = groups.jiraDetail
+  const { closeTaskDetailPage } = groups.detailPage
+  const { selectedLinearIssue } = groups.linearDetail
+  const { newLinearIssueOpen } = groups.newLinearIssue
+  const { newJiraIssueOpen } = groups.newJiraIssue
+  const { githubListPending } = groups.githubListing
+  const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
+    appStoreActions
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
@@ -62,8 +81,9 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     ) {
       return
     }
+    let fieldEscape: KeyboardEvent | null = null
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target
@@ -89,15 +109,30 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
 
       // Esc first blurs input; leave the page only when focus is outside one.
       if (isTextEntryTarget(target)) {
-        event.preventDefault()
-        target.blur()
+        // Why: blurring here in capture would commit an edit before the field can cancel it.
+        fieldEscape = event
         return
       }
       event.preventDefault()
       closeTaskPage()
     }
+    const blurUnhandledField = (event: KeyboardEvent): void => {
+      if (event !== fieldEscape) {
+        return
+      }
+      fieldEscape = null
+      if (!event.defaultPrevented && !event.isComposing && event.target instanceof HTMLElement) {
+        event.preventDefault()
+        event.target.blur()
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    // Why: document runs after React fields and before window owners that skip a handled Escape.
+    document.addEventListener('keydown', blurUnhandledField)
+    return () => {
+      removeAppKeyListener('keydown', onKeyDown)
+      document.removeEventListener('keydown', blurUnhandledField)
+    }
   }, [
     activeModal,
     closeTaskDetailPage,
@@ -112,6 +147,13 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
     void refreshPreflightStatus()
   }, [expectedPreflightContextKey, refreshPreflightStatus])
+  useTaskPagePreflightRetry(
+    groups.sourceHosts.taskSourceHostAvailability,
+    groups.taskHosts.runtimeTaskSourceHostIds,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    groups.taskHosts.retryRuntimePreflight
+  )
   useEffect(() => {
     if (!linearStatusReady) {
       void checkLinearConnection()
@@ -129,10 +171,5 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     providerRuntimeContextKey
   ])
 
-  const nextModel = model as typeof model & {
-    githubTasksBusy: typeof githubTasksBusy
-  }
-  nextModel.githubTasksBusy = githubTasksBusy
-  return nextModel
+  return { githubTasksBusy }
 }
-export type TaskPageGlobalEffectsModel = ReturnType<typeof useTaskPageGlobalEffects>

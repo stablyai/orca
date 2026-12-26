@@ -128,6 +128,20 @@ export class AcpConnectionClosedError extends Error {
   }
 }
 
+/** Side-channel compaction helper did not prove exit; retires the session so no turn races it. */
+export class AcpCompactionExitUnprovenError extends AcpAgentError {
+  readonly retryClose?: () => Promise<boolean>
+
+  constructor(message: string, options?: ErrorOptions & { retryClose?: () => Promise<boolean> }) {
+    super(-32603, message)
+    if (options?.cause !== undefined) {
+      this.cause = options.cause
+    }
+    this.name = 'AcpCompactionExitUnprovenError'
+    this.retryClose = options?.retryClose
+  }
+}
+
 /** The agent's process ended on its own and its output drained with the call still unanswered.
  *  Its stderr is the agent's own account, shown behind Details. */
 export class AcpAgentExitedError extends AcpConnectionClosedError {

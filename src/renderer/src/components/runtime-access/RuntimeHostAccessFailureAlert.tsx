@@ -57,7 +57,11 @@ export function RuntimeHostAccessFailureAlert({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div id={id} role="alert" className="space-y-1 rounded-md border border-destructive/50 p-3">
+    <div
+      id={id}
+      role="alert"
+      className="space-y-1 rounded-md border border-destructive/50 p-3 wrap-anywhere"
+    >
       <div className="text-sm font-medium text-destructive">{failureTitle(failure.kind, t)}</div>
       <p className="text-xs text-muted-foreground">
         {failure.kind === 'environment-save-failed'

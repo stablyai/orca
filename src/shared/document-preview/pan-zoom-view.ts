@@ -14,10 +14,16 @@ export function getPanZoomFitScale(
   content: PanZoomSize,
   viewport: PanZoomSize,
   padding = PAN_ZOOM_SURFACE_PADDING,
-  upscale = false
+  upscale = false,
+  insets: PanZoomInsets = NO_INSETS
 ): number {
-  const availableWidth = viewport.width - padding * 2
-  const availableHeight = viewport.height - padding * 2
+  const innerWidth = viewport.width - insets.left - insets.right
+  const innerHeight = viewport.height - insets.top - insets.bottom
+  const basisWidth = innerWidth > 0 ? innerWidth : viewport.width
+  const basisHeight = innerHeight > 0 ? innerHeight : viewport.height
+  // Shrink padding continuously below 4x padding so fitted scale stays monotonic on short stages.
+  const availableWidth = basisWidth - Math.min(padding, basisWidth / 4) * 2
+  const availableHeight = basisHeight - Math.min(padding, basisHeight / 4) * 2
   if (content.width <= 0 || content.height <= 0 || availableWidth <= 0 || availableHeight <= 0) {
     return 1
   }
@@ -182,6 +188,37 @@ export function getPanZoomViewOffset(
     x: viewport.width / 2 - view.center.x * scale,
     y: viewport.height / 2 - view.center.y * scale
   }
+}
+
+/**
+ * Whether a drag can move the content: some axis is larger than the viewport it is contained in,
+ * so containment still leaves the center free. Centered in both axes, a drag pans nowhere.
+ */
+export function canPanPanZoomView(
+  view: PanZoomView,
+  {
+    content,
+    viewport,
+    fitScale,
+    contain,
+    insets
+  }: {
+    content: PanZoomSize
+    viewport: PanZoomSize
+    fitScale: number
+    contain: boolean
+    insets?: PanZoomInsets
+  }
+): boolean {
+  if (!contain) {
+    return true
+  }
+  const scale = fitScale * view.zoom
+  const pad = insets ?? { top: 0, right: 0, bottom: 0, left: 0 }
+  return (
+    content.width * scale > viewport.width - pad.left - pad.right ||
+    content.height * scale > viewport.height - pad.top - pad.bottom
+  )
 }
 
 /** Whether a viewport point lands on the content drawn at this offset and scale. */

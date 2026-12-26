@@ -5,13 +5,16 @@ import {
 import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getEffectiveHooks, hasHooksFile, loadHooks } from '../../workspace-hooks/hooks'
+import { readHooksFileAsync } from '../../workspace-hooks/hooks'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
-import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
+import {
+  getEffectiveHooksFromConfig,
+  getEffectiveSetupRunPolicy
+} from '../../workspace-hooks/effective-hook-config'
 import { resolveHookCommandSourcePolicy } from '../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
@@ -20,13 +23,14 @@ import {
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { inspectSetupScriptImportCandidates } from '../../../shared/workspace-setup/setup-script-imports'
-import { joinWorktreeRelativePath } from '../files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
-  resolveRepo: (selector: string) => Promise<TRepo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<TRepo>
   resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
   readCreateSourceHooks: (
     repo: TRepo,
@@ -38,11 +42,12 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
   constructor(private readonly deps: RuntimeRepositoryHooksCommandsDeps<TRepo>) {}
 
   async getRepoHooks(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     options: { createSource?: SetupHooksCreateSource } = {}
   ) {
+    const rawSelector = typeof repoSelector === 'string' ? repoSelector : repoSelector.selector
     const groupId = projectGroupIdFromRepoId(
-      repoSelector.startsWith('id:') ? repoSelector.slice(3) : repoSelector
+      rawSelector.startsWith('id:') ? rawSelector.slice(3) : rawSelector
     )
     if (groupId && this.deps.resolveProjectGroupOwner) {
       const owner = this.deps.resolveProjectGroupOwner(groupId)
@@ -80,16 +85,14 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         source: null
       }
     }
-    const hasFile = hasHooksFile(repo.path)
-    const hooks = getEffectiveHooks(repo)
+    const { exists: hasFile, hooks: rawYamlHooks } = await readHooksFileAsync(repo.path)
+    const hooks = getEffectiveHooksFromConfig(repo, rawYamlHooks)
     // A create's setup prompt shows the orca.yaml of the ref it checks out; unreadable falls back to the checkout.
     const created =
       readCreateSourceHooks && options.createSource
         ? await readCreateSourceHooks(options.createSource)
         : undefined
-    const sharedHooks = created
-      ? created.hooks
-      : scopeHooksToRepoKind(repo, hasFile ? loadHooks(repo.path) : null)
+    const sharedHooks = created ? created.hooks : scopeHooksToRepoKind(repo, rawYamlHooks)
     const setupConfig = getSetupConfig(repo, sharedHooks)
     return {
       hasHooksFile: hasFile,
@@ -136,24 +139,41 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
 
   async inspectRepoSetupScriptImports(repoSelector: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
-    // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection (E9).
-    if (isFolderRepo(repo) || (await blockedWslDistroForPath(repo.path))) {
+    // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection.
+    if (
+      isFolderRepo(repo) ||
+      getRepoDialableSshTargetId(repo) ||
+      (await blockedWslDistroForPath(repo.path))
+    ) {
       return []
     }
-    return inspectSetupScriptImportCandidates(async (relativePath) => {
-      const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
-      if (getRepoDialableSshTargetId(repo)) {
-        return null
-      }
-      try {
-        return await readFile(filePath, 'utf-8')
-      } catch (error) {
-        if (!isENOENT(error)) {
-          console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+    return inspectSetupScriptImportCandidates(
+      async (relativePath) => {
+        const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+        try {
+          return await readFile(filePath, 'utf-8')
+        } catch (error) {
+          if (!isENOENT(error)) {
+            console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+          }
+          return null
         }
-        return null
+      },
+      {
+        fileExists: async (relativePath) => {
+          const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+          try {
+            const fileStat = await stat(filePath)
+            return !fileStat.isDirectory()
+          } catch (error) {
+            if (!isENOENT(error)) {
+              console.warn('[runtime] Failed to stat setup script import candidate:', error)
+            }
+            return false
+          }
+        }
       }
-    })
+    )
   }
 }
 

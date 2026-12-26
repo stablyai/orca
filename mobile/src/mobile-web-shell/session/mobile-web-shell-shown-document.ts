@@ -19,6 +19,7 @@ import { cachedGenerationWall, gateVerdict } from '../host-gates/mobile-web-shel
 import { CLEAR_PAGE_DOCUMENT_STATE } from '../page-document/page-document-state'
 import { step } from './mobile-web-shell-session-step'
 import { AWAIT_DOCUMENT_LOAD } from '../page-document/page-document-lifecycle'
+import { isRecheckableWall } from '../update-recovery/shell-route-unsupported'
 
 // The reducer's flow entry, for a document the verdict sends back through the manifest.
 type Reenter = (
@@ -59,7 +60,7 @@ export function onDocumentGates(
           { kind: 'read-manifest' }
         ])
   }
-  // A page that may have talked walls instead of reloading under the user (design 3.11).
+  // A page that may have talked walls instead of reloading under the user.
   if (session.verdicted) {
     return step(session, { gates, state: { kind: 'wall', verdict: wall } })
   }
@@ -75,7 +76,13 @@ export function onResumeEvent(
   reenter: Reenter
 ): MobileWebShellStep {
   const gates = session.gates
-  if (session.state.kind !== 'ready' || gates === null) {
+  if (gates === null) {
+    return step(session, {})
+  }
+  if (event === 'app-resumed' && isRecheckableWall(session) && gateVerdict(gates).kind === 'open') {
+    return reenter(session, gates, { manifestFirst: true })
+  }
+  if (session.state.kind !== 'ready') {
     return step(session, {})
   }
   if (event === 'update-swap') {
@@ -99,9 +106,19 @@ export function onUpdateManifest(
     hostStatus: gates.hostStatus,
     manifest
   })
-  return manifest.buildId === shown || verdict.kind === 'blocked'
-    ? step(session, {})
-    : step(session, { requestedBuildId: manifest.buildId }, [{ kind: 'stage-update' }])
+  if (verdict.kind === 'blocked') {
+    return step(session, {})
+  }
+  // The host confirms the shown build is current, so an earlier failed update needs neither a notice nor a Troubleshoot record.
+  return manifest.buildId === shown
+    ? step(session, { updateNotice: null, confirmedHostBuildId: manifest.buildId }, [
+        { kind: 'forget-update-failures' }
+      ])
+    : step(
+        session,
+        { requestedBuildId: manifest.buildId, confirmedHostBuildId: manifest.buildId },
+        [{ kind: 'stage-update' }]
+      )
 }
 
 // A failed update behind a shown page keeps the page and leaves Troubleshoot evidence; the next entry asks again.
@@ -131,9 +148,11 @@ export function onActivated(
     session,
     {
       ...CLEAR_PAGE_DOCUMENT_STATE,
+      ...(event.buildId !== session.unsupportedBuildId ? { unsupportedBuildId: null } : {}),
       ...(!fromCache
         ? {
             verifiedDownloadBuildId: event.buildId,
+            confirmedHostBuildId: event.buildId,
             redownloadBuildId: null,
             retryingSameBuildId: null,
             sameBuildReopened: false

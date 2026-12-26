@@ -12,8 +12,11 @@ import {
 } from '../artifacts/plugin-syntax-artifact'
 import { parsePluginTerminalThemeArtifact } from '../artifacts/plugin-terminal-theme-artifact'
 import { parsePluginAppThemeArtifact } from '../artifacts/plugin-theme-artifact'
+import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-validation'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
+import { withoutByteOrderMark } from '../../text/byte-order-mark'
+import { errorMessage } from '../../errors/error-message'
 
 /** Reads a plugin file by its manifest path (always `/`); null when it does not exist. */
 export type PluginArtifactTextReader = (manifestPath: string) => string | null
@@ -71,7 +74,7 @@ function detail(error: unknown, text: string | null): string {
     }
     return formatPluginSchemaIssues(error.issues, input)
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function check(read: PluginArtifactTextReader, path: string, parse: (text: string) => void) {
@@ -132,6 +135,13 @@ export function strictPluginArtifactErrors(
         : [])
     ]
   })
+  // Why BOM only: validatePluginInstallContent already parses recipes through the BOM-tolerant reader.
+  const vmRecipeErrors = c.vmRecipes.flatMap((recipe) => {
+    const text = read(recipe.path)
+    return text !== null && withoutByteOrderMark(text) !== text
+      ? [`contributes.vmRecipes (${recipe.path}): ${PLUGIN_FILE_BYTE_ORDER_MARK_ERROR}`]
+      : []
+  })
   const svgErrors = c.iconThemes.flatMap((theme) =>
     iconSvgErrors(read, read(theme.path)).map(
       (error) => `contributes.iconThemes "${theme.id}" (${theme.path}): ${error}`
@@ -142,7 +152,14 @@ export function strictPluginArtifactErrors(
       (error) => `contributes.themes "${theme.id}" (${theme.path}): ${error}`
     )
   )
-  return [...themeErrors, ...svgErrors, ...backgroundErrors, ...packErrors, ...syntaxErrors]
+  return [
+    ...themeErrors,
+    ...svgErrors,
+    ...backgroundErrors,
+    ...packErrors,
+    ...syntaxErrors,
+    ...vmRecipeErrors
+  ]
 }
 
 /** Problems Orca handles safely at load but authors should know about; never block a release. */

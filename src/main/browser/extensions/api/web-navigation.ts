@@ -7,6 +7,7 @@ import {
 import { webFrameMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { urlWithoutHash } from '../../../../shared/browser/navigation/browser-url-hash'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -23,6 +24,8 @@ import {
   listBrowserExtensionTabs,
   resolveBrowserExtensionTab
 } from '../tabs-and-windows/browser-extension-tab-model'
+import { getBrowserExtensionActiveTabScriptGrant } from '../permissions/browser-extension-active-tab'
+import { isFrameAllowed } from './scripting-active-tab-targets'
 
 function frameDetails(
   tabId: number,
@@ -153,25 +156,35 @@ export function registerWebNavigationNamespace(): void {
   })
   registerBrowserExtensionNamespace(DOCUMENT_TARGETS_NAMESPACE, {
     methods: {
-      // Only extensions that can learn Orca's ids (webNavigation, webRequest) need them mapped.
-      frames: defineBrowserExtensionMethod(z.tuple([z.number().int()]), (caller, tabId) =>
-        ['webNavigation', 'webRequest'].some((permission) =>
-          extensionHasPermission(caller.extension, permission, caller.session)
+      // Only extensions that can learn Orca's ids (webNavigation, webRequest, activeTab) need them mapped.
+      frames: defineBrowserExtensionMethod(z.tuple([z.number().int()]), (caller, tabId) => {
+        const entry = resolveBrowserExtensionTab(tabId)
+        if (!entry || entry.contents.session !== caller.session) {
+          return []
+        }
+        const hasNav = ['webNavigation', 'webRequest'].some((p) =>
+          extensionHasPermission(caller.extension, p, caller.session)
         )
-          ? (tabFrames(caller, tabId) ?? []).map((frame) => ({
-              frameId: chromeFrameId(frame),
-              documentId: getBrowserExtensionDocumentId(frame)
-            }))
-          : []
-      )
+        const grant = hasNav
+          ? null
+          : getBrowserExtensionActiveTabScriptGrant(
+              caller.extension,
+              caller.session,
+              entry.contents.id
+            )
+        if (!hasNav && !grant) {
+          return []
+        }
+        const frames = entry.contents.mainFrame?.framesInSubtree ?? []
+        return frames
+          .filter((f) =>
+            hasNav ? !/^file:/i.test(f.url) : grant !== null && isFrameAllowed(f, grant.origin)
+          )
+          .map((f) => ({ frameId: chromeFrameId(f), documentId: getBrowserExtensionDocumentId(f) }))
+      })
     },
     events: []
   })
-}
-
-function withoutHash(url: string): string {
-  const index = url.indexOf('#')
-  return index === -1 ? url : url.slice(0, index)
 }
 
 /** Translates one webContents' navigation events (main frame and subframes) into webNavigation. */
@@ -210,7 +223,7 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     const previous = committedUrlByFrame.get(frame)
     committedUrlByFrame.set(frame, url)
     const fragmentOnly =
-      previous !== undefined && previous !== url && withoutHash(previous) === withoutHash(url)
+      previous !== undefined && previous !== url && urlWithoutHash(previous) === urlWithoutHash(url)
     emitNavigation(
       contents,
       fragmentOnly ? 'onReferenceFragmentUpdated' : 'onHistoryStateUpdated',
@@ -240,6 +253,10 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     }
   })
   contents.on('did-fail-load', (_event, _code, description, url, _isMain, processId, routingId) => {
+    // Electron can omit both frame IDs when beforeunload cancels a navigation.
+    if (!Number.isInteger(processId) || !Number.isInteger(routingId)) {
+      return
+    }
     const frame = lookup(processId, routingId)
     if (frame) {
       emitNavigation(contents, 'onErrorOccurred', {

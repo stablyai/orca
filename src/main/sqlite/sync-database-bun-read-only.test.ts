@@ -21,11 +21,27 @@ const bun = resolvePinnedBunExecutable(join(import.meta.dirname, '../../..'), ru
 
 const CHILD = `
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, statSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
 
 const directory = process.argv.at(-1)
+const openedWritable = []
+const loadBuiltin = process.getBuiltinModule.bind(process)
+process.getBuiltinModule = (name) =>
+  name === 'node:sqlite'
+    ? {
+        ...loadBuiltin(name),
+        DatabaseSync: class extends DatabaseSync {
+          constructor(path, options) {
+            if (options?.readOnly !== true) {
+              openedWritable.push(path)
+            }
+            super(path, options)
+          }
+        }
+      }
+    : loadBuiltin(name)
 const attempt = (run) => {
   try {
     run()
@@ -65,6 +81,24 @@ const closedResult = {
   fileUnchanged: statSync(closed.path).mtimeMs === before.mtimeMs && statSync(closed.path).size === before.size
 }
 
+const foreignClosed = seed('foreign-closed.db')
+foreignClosed.writer.close()
+const foreignBefore = statSync(foreignClosed.path)
+const foreignShmBefore = existsSync(foreignClosed.path + '-shm') ? 'present' : 'absent'
+const foreignClosedResult = {
+  ...probe(
+    new SyncDatabase(foreignClosed.path, {
+      readonly: true,
+      fileMustExist: true,
+      foreignReadOnly: true
+    })
+  ),
+  shmBefore: foreignShmBefore,
+  fileUnchanged:
+    statSync(foreignClosed.path).mtimeMs === foreignBefore.mtimeMs &&
+    statSync(foreignClosed.path).size === foreignBefore.size
+}
+
 const busy = seed('busy.db', 'DELETE')
 busy.writer.exec('BEGIN EXCLUSIVE; INSERT INTO t VALUES(2)')
 const busyReader = new SyncDatabase(busy.path, { readonly: true })
@@ -72,24 +106,100 @@ busy.writer.exec('COMMIT')
 const busyResult = probe(busyReader)
 busy.writer.close()
 
-console.log(JSON.stringify({ live: liveResult, closed: closedResult, busy: busyResult }))
+// A WAL whose owner died, in a folder where nobody can create the missing -shm.
+const orphan = seed('orphan.db')
+const lockedFolder = join(directory, 'locked')
+mkdirSync(lockedFolder)
+for (const suffix of ['', '-wal']) {
+  copyFileSync(orphan.path + suffix, join(lockedFolder, 'a.db' + suffix))
+}
+orphan.writer.close()
+chmodSync(lockedFolder, 0o555)
+attempt(() => probe(new SyncDatabase(join(lockedFolder, 'a.db'), { foreignReadOnly: true })))
+chmodSync(lockedFolder, 0o755)
+
+console.log(
+  JSON.stringify({
+    openedWritable,
+    live: liveResult,
+    closed: closedResult,
+    foreignClosed: foreignClosedResult,
+    busy: busyResult
+  })
+)
 `
 
-it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables included', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-'))
+// On macOS the plain Bun CLI loads Apple's SQLite, which Orca's programs never use.
+it.skipIf(!bun || process.platform === 'darwin')(
+  'keeps Bun read-only connections truly read-only, TEMP tables included',
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-'))
+    directories.push(directory)
+    const child = spawnSync(bun!, ['-e', CHILD, directory], {
+      encoding: 'utf8',
+      timeout: 30_000
+    })
+    expect(child.stderr).toBe('')
+    const SQLITE_READONLY = 8
+    const readOnly = { queryOnly: 0, temp: 'ok', write: SQLITE_READONLY }
+    expect(JSON.parse(child.stdout)).toEqual({
+      // A writable handle could checkpoint or change a database that belongs to another app.
+      openedWritable: [],
+      live: { ...readOnly, read: 1 },
+      closed: { ...readOnly, read: 1, shmBefore: 'absent', fileUnchanged: true },
+      foreignClosed: {
+        queryOnly: 1,
+        temp: SQLITE_READONLY,
+        write: SQLITE_READONLY,
+        read: 1,
+        shmBefore: 'absent',
+        fileUnchanged: true
+      },
+      // A locked probe is not a missing -shm: the reader keeps its handle and reads once unlocked.
+      busy: { ...readOnly, read: 2 }
+    })
+  }
+)
+
+const CLOSE_WHILE_READER_OPEN_CHILD = `
+import { join } from 'node:path'
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
+
+const directory = process.argv.at(-1)
+const dbPath = join(directory, 'concurrent-close.db')
+const writer = new SyncDatabase(dbPath, { timeout: 10_000 })
+writer.exec('PRAGMA journal_mode = WAL; CREATE TABLE t(x); INSERT INTO t VALUES(1)')
+
+const reader = new SyncDatabase(dbPath, { readonly: true })
+reader.exec('BEGIN DEFERRED')
+const countBefore = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+
+writer.exec('INSERT INTO t VALUES(2)')
+const started = Date.now()
+writer.close()
+const closeMs = Date.now() - started
+
+reader.exec('COMMIT')
+const countAfter = Number(reader.prepare('SELECT count(*) AS n FROM t').get().n)
+reader.close()
+
+console.log(JSON.stringify({ countBefore, countAfter, closeMs }))
+`
+
+it.skipIf(!bun)('does not block writable close() on concurrent WAL readers under Bun', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-sqlite-bun-close-'))
   directories.push(directory)
-  const child = spawnSync(bun!, ['-e', CHILD, directory], {
+  const child = spawnSync(bun!, ['-e', CLOSE_WHILE_READER_OPEN_CHILD, directory], {
     encoding: 'utf8',
-    timeout: 30_000
+    timeout: 15_000
   })
   expect(child.stderr).toBe('')
-  const SQLITE_READONLY = 8
-  const readOnly = { queryOnly: 0, temp: 'ok', write: SQLITE_READONLY }
-  expect(JSON.parse(child.stdout)).toEqual({
-    live: { ...readOnly, read: 1 },
-    // Bun cannot open a missing -shm read-only; the open bootstraps it and leaves the data alone.
-    closed: { ...readOnly, read: 1, shmBefore: 'absent', fileUnchanged: true },
-    // A locked probe is not a missing -shm: the reader keeps its handle and reads once unlocked.
-    busy: { ...readOnly, read: 2 }
-  })
+  expect(child.status).toBe(0)
+  const result: { countBefore: number; countAfter: number; closeMs: number } = JSON.parse(
+    child.stdout
+  )
+  expect(result.countBefore).toBe(1)
+  expect(result.countAfter).toBe(2)
+  // PASSIVE checkpoint returns immediately instead of waiting for the 10s busy timeout.
+  expect(result.closeMs).toBeLessThan(2_000)
 })

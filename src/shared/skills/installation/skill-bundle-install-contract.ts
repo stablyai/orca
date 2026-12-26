@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SkillInstallDestinationSchema } from './skill-install-contract'
-import { SkillInstallFailureSchema, type SkillInstallFailure } from './skill-install-failure'
+import { SkillInstallFailureSchema } from './skill-install-failure'
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/
 const ID_SCHEMA = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
@@ -37,7 +37,7 @@ const SkillBundleInstallIngressSchema = lazyZodSchema(() =>
   ])
 )
 
-export const SkillBundleSelectedSkillSchema = lazyZodSchema(() =>
+const SkillBundleSelectedSkillSchema = lazyZodSchema(() =>
   z
     .object({ id: ID_SCHEMA, name: SKILL_NAME_SCHEMA, digest: z.string().regex(DIGEST_PATTERN) })
     .strict()
@@ -170,9 +170,6 @@ export type SkillBundleInstallPreviewRequest = z.infer<
 export type SkillBundleInstallPreview = z.infer<typeof SkillBundleInstallPreviewSchema>
 export type SkillBundleInstallResult = z.infer<typeof SkillBundleInstallResultSchema>
 export type SkillBundleSkillResult = SkillBundleInstallResult['skills'][number]
-export type SkillBundlePlacementResult = SkillBundleSkillResult['placements'][number]
-export type SkillBundleInstallFailure = SkillInstallFailure
-
 export const SkillBundleInstallProgressSchema = lazyZodSchema(() =>
   z
     .object({

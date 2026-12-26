@@ -26,19 +26,23 @@ export function publicKeyFromBase64(b64: string): Uint8Array {
 }
 
 export function publicKeyToBase64(key: Uint8Array): string {
-  return Buffer.from(key).toString('base64')
+  return Buffer.from(key.buffer, key.byteOffset, key.byteLength).toString('base64')
 }
 
 export function encrypt(plaintext: string, sharedKey: Uint8Array): string {
   const messageBytes = new TextEncoder().encode(plaintext)
-  return Buffer.from(encryptBytes(messageBytes, sharedKey)).toString('base64')
+  const encrypted = encryptBytes(messageBytes, sharedKey)
+  return Buffer.from(encrypted.buffer, encrypted.byteOffset, encrypted.byteLength).toString(
+    'base64'
+  )
 }
 
 export function decrypt(encrypted: string, sharedKey: Uint8Array): string | null {
   if (encrypted.length > MAX_E2EE_ENCRYPTED_BASE64_CHARACTERS) {
     return null
   }
-  const bundle = Uint8Array.from(Buffer.from(encrypted, 'base64'))
+  const raw = Buffer.from(encrypted, 'base64')
+  const bundle = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
   const plaintext = decryptBytes(bundle, sharedKey)
   return plaintext ? new TextDecoder().decode(plaintext) : null
 }
@@ -62,8 +66,8 @@ export function decryptBytes(bundle: Uint8Array, sharedKey: Uint8Array): Uint8Ar
     return null
   }
 
-  const nonce = bundle.slice(0, nacl.box.nonceLength)
-  const ciphertext = bundle.slice(nacl.box.nonceLength)
+  const nonce = bundle.subarray(0, nacl.box.nonceLength)
+  const ciphertext = bundle.subarray(nacl.box.nonceLength)
   const plaintext = nacl.box.open.after(ciphertext, nonce, sharedKey)
 
   if (!plaintext) {

@@ -2,6 +2,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { useTranslate } from '@/i18n/use-translate'
 import { SETTINGS_GROUP_NESTED_INSET_CLASS } from './SettingsGroup'
@@ -96,9 +97,9 @@ export function SettingsGroupDisclosure({
         )}
       </button>
       {/* Stays mounted while collapsed so a settings jump can find and reveal its rows. */}
-      <div hidden={!expanded} className={flush ? undefined : SETTINGS_GROUP_NESTED_INSET_CLASS}>
-        {children}
-      </div>
+      <Collapse open={expanded} keepMounted>
+        <div className={flush ? undefined : SETTINGS_GROUP_NESTED_INSET_CLASS}>{children}</div>
+      </Collapse>
     </div>
   )
 }

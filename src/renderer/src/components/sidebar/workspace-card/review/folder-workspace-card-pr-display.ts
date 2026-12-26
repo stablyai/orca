@@ -4,7 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { buildParentPrChecksRows } from '@/components/right-sidebar/hosted-review/folder-checks/parent-pr-checks-rows'
 import type { ParentPrChecksRow } from '@/components/right-sidebar/hosted-review/folder-checks/parent-pr-checks-row-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { getFolderWorkspaceChildWorktrees } from '../../../../../../shared/folder-workspace-child-worktrees'
 
 type FolderWorkspaceCardPrDisplayArgs = {
@@ -12,7 +12,8 @@ type FolderWorkspaceCardPrDisplayArgs = {
   folderIdentity: string
   /** selectSidebarChildrenByParentIdentity */
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
-  repoMap: ReadonlyMap<string, Repo>
+  /** getIndexedRepoMap */
+  repoMap: Map<string, Repo>
   hostedReviewCache: AppState['hostedReviewCache'] | null
   prCache: AppState['prCache'] | null
   settings?: AppState['settings']
@@ -45,7 +46,7 @@ export function getFolderWorkspaceCardPrDisplay({
 
   const reviews = buildParentPrChecksRows({
     worktrees: attachedWorktrees,
-    repoById: repoMap,
+    repoMap,
     settings: settings ?? null,
     hostedReviewCache: hostedReviewCache ?? {},
     prCache: prCache ?? {},
@@ -72,6 +73,16 @@ function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrD
     title: row.title,
     ...(row.reviewState ? { state: row.reviewState } : {}),
     ...(row.reviewUrl ? { url: row.reviewUrl } : {}),
+    ...toFolderReviewTone(row)
+  }
+}
+
+type FolderReviewTone = Pick<WorktreeCardPrDisplay, 'status' | 'checksSummary'>
+
+function toFolderReviewTone(
+  row: Pick<ParentPrChecksRow, 'status' | 'checkTone' | 'checksSummary'>
+): FolderReviewTone {
+  return {
     status: row.checkTone === 'cancelled' ? 'failure' : row.checkTone,
     // Review attention tones must not be reinterpreted as check outcomes.
     checksSummary: ['failing', 'pending', 'cancelled', 'success', 'neutral'].includes(row.status)

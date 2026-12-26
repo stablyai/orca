@@ -76,3 +76,10 @@ export function remoteBrowserStreamUnsupportedNotice(): string {
     'The selected runtime does not support remote browser streaming.'
   )
 }
+
+export function remoteBrowserConnectionLostNotice(): string {
+  return translate(
+    'auto.components.BrowserPane.streamBrowserConnectionLost',
+    'Lost connection to the remote browser.'
+  )
+}

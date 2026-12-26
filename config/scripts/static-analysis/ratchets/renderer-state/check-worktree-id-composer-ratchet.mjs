@@ -1,6 +1,12 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  isProductTypeScriptPath,
+  readTrackedSourcesMatching,
+  runCountRatchet,
+  stripComments
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet hand-built worktree IDs downward: inconsistent path spellings give one worktree multiple IDs (#30150); use shared/worktree/id.ts composers.
 
@@ -16,34 +22,24 @@ const HEADER = [
 // A repo-id interpolation, the `::` separator (literal or constant), then a path interpolation.
 const HAND_BUILT_WORKTREE_ID =
   /\$\{[^{}]*\b(?:repo\.id|repoId|repo_id)\b[^{}]*\}(?:::|\$\{\s*WORKTREE_ID_SEPARATOR\s*\})\$\{[^{}]*[pP]ath\b[^{}]*\}/g
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
 
 export function isScannedPath(rel) {
   return (
     SCAN_ROOTS.some((root) => rel.startsWith(`${root}/`)) &&
-    /\.(ts|tsx)$/.test(rel) &&
-    !/\.(test|spec)\.tsx?$/.test(rel) &&
-    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
-      rel
-    ) &&
+    isProductTypeScriptPath(rel) &&
     rel !== COMPOSER_FILE
   )
 }
 
 export function countHandBuiltWorktreeIds(sourceText) {
-  return sourceText.replace(COMMENT, ' ').match(HAND_BUILT_WORKTREE_ID)?.length ?? 0
+  return stripComments(sourceText).match(HAND_BUILT_WORKTREE_ID)?.length ?? 0
 }
 
 export function collectHandBuiltWorktreeIdCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = countHandBuiltWorktreeIds(source)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, ['::', 'WORKTREE_ID_SEPARATOR'], isScannedPath),
+    countHandBuiltWorktreeIds
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

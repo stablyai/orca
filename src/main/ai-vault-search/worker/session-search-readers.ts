@@ -3,7 +3,7 @@ import type { SessionSearchHostScope } from '../session-search-service'
 import { SessionSearchWorkerClient } from './session-search-worker-client'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
 
-const READER_IDLE_TEARDOWN_MS = 60_000
+const READER_IDLE_TEARDOWN_MS = 15_000
 
 /** Two fixed slots count retiring native readers against capacity until their exit. */
 export class SessionSearchReaders {
@@ -14,7 +14,13 @@ export class SessionSearchReaders {
       opened: number
       opening: Promise<void> | null
     } => ({
-      client: new SessionSearchWorkerClient(undefined, undefined, false, READER_IDLE_TEARDOWN_MS),
+      client: new SessionSearchWorkerClient(
+        undefined,
+        undefined,
+        false,
+        READER_IDLE_TEARDOWN_MS,
+        true
+      ),
       opened: -1,
       opening: null
     })

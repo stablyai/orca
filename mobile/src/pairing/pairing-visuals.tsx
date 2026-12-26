@@ -10,7 +10,7 @@ import Animated, {
 import { Check } from 'lucide-react-native'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { pairScanStylesSheet } from '../pair-scan-styles'
 import { radii } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -30,7 +30,7 @@ export function waitForBeat(ms: number): Promise<void> {
 /** The QR guide's four corners; they squeeze in once a code decodes, or dim under Reduce Motion. */
 export function ScanReticle({ size, decoded }: { size: number; decoded: boolean }) {
   const scanStyles = useThemedStyles(pairScanStylesSheet)
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const progress = useSharedValue(0)
   useEffect(() => {
     progress.value = withTiming(decoded ? 1 : 0, {
@@ -70,7 +70,7 @@ export function PairingProgress({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const shown = useSharedValue(0)
   useEffect(() => {
     if (!succeeded) {

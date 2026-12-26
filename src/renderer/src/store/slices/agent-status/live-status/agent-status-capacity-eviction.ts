@@ -1,15 +1,24 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { TerminalPaneLayoutNode } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getTabIdFromPaneKey } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 // Why: missed pane teardown can leak heavy live rows in any state and amplify every status-map copy (#9872).
 export const MAX_LIVE_AGENT_STATUSES = 500
 
-type PaneLiveness = 'live' | 'dead' | 'unprovable'
+export type PaneLiveness = 'live' | 'dead' | 'unprovable'
+
+export type EvictionCandidateKind = 'dead' | 'unprovable' | 'live-done'
+
+export type EvictionCandidateSpec = {
+  kind: EvictionCandidateKind
+  updatedAt: number
+  /** Timestamp after which this candidate becomes stale, or null if it never expires. */
+  expiresAt: number | null
+}
 
 const leavesByRoot = new WeakMap<TerminalPaneLayoutNode, ReadonlySet<string>>()
 
@@ -39,10 +48,11 @@ function rootHasLeaf(root: TerminalPaneLayoutNode, leafId: string): boolean {
   return leaves.has(leafId)
 }
 
-// Existing chat tabs and exact terminal leaves prove placement without mounting the workspace.
+// Existing chat tabs and exact terminal leaves (or open tabs without a saved layout) prove placement without mounting the workspace.
 export function classifyPaneKeyLiveness(
   layouts: AppState['terminalLayoutsByTabId'],
-  representedTabs?: Pick<ReadonlyMap<string, Tab>, 'get'>
+  representedTabs?: Pick<ReadonlyMap<string, Tab>, 'get'>,
+  openTabs?: Pick<ReadonlyMap<string, unknown>, 'get'>
 ): (paneKey: string) => PaneLiveness {
   return (paneKey) => {
     const tab = representedTabs?.get(paneKey)
@@ -51,7 +61,11 @@ export function classifyPaneKeyLiveness(
     }
     for (const tabId of paneKeyCandidateTabIds(paneKey)) {
       const root = layouts[tabId]?.root
-      if (root && rootHasLeaf(root, paneKey.slice(tabId.length + 1))) {
+      if (root) {
+        if (rootHasLeaf(root, paneKey.slice(tabId.length + 1))) {
+          return 'live'
+        }
+      } else if (tabId.length + 1 < paneKey.length && openTabs?.get(tabId) !== undefined) {
         return 'live'
       }
     }
@@ -60,6 +74,28 @@ export function classifyPaneKeyLiveness(
   }
 }
 
-export function countLiveAgentStatuses(entries: ReadonlyMap<string, AgentStatusEntry>): number {
-  return entries.size
+// Background live done rows are intentionally evictable over capacity and stay absent until their next status update.
+export function classifyEvictionCandidate(
+  entry: AgentStatusEntry,
+  liveness: PaneLiveness
+): EvictionCandidateSpec | null {
+  if (liveness === 'dead') {
+    return { kind: 'dead', updatedAt: entry.updatedAt, expiresAt: null }
+  }
+  if (liveness === 'unprovable') {
+    return {
+      kind: 'unprovable',
+      updatedAt: entry.updatedAt,
+      expiresAt: entry.updatedAt + AGENT_STATUS_STALE_AFTER_MS
+    }
+  }
+  // Placed sleeping and unfinished panes keep their status over capacity (#53209).
+  if (entry.paneSleep !== undefined || entry.state !== 'done') {
+    return null
+  }
+  return {
+    kind: 'live-done',
+    updatedAt: entry.updatedAt,
+    expiresAt: null
+  }
 }

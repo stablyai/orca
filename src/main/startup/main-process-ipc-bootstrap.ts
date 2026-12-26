@@ -1,12 +1,16 @@
 import { ipcMain } from 'electron'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
+import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
+  consumePendingOpenMainView,
   consumeQuitAndStopAllSessionsRequest,
+  openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { areHostBotsEnabled } from '../bots/bot-team-policy'
 import {
   onStructuredAgentSessionsHeldChanged,
   structuredAgentSessionsHeld
@@ -14,6 +18,7 @@ import {
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 export function registerMainProcessIpcHandlers(): void {
+  registerDesktopCoreOwnerIpcHandlers()
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
     await Promise.all([
       state.firstWindowStartupServicesReady,
@@ -34,19 +39,16 @@ export function registerMainProcessIpcHandlers(): void {
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:structuredAgentSessionsHeldChanged', held)
-    }
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
   })
   // Draft restore checks pastes only once; notify when a later sweep removes them.
   subscribeAgentSessionUploadRemoval((uploadDir) => {
-    const window = state.mainWindow
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('app:agentSessionUploadRemoved', uploadDir)
-    }
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
+    if (!state.core.runtime) {
+      return
+    }
     const { recoverLegacyWorkerTerminalsForRendererStartup } =
       await import('./pty-startup/legacy-worker-renderer-recovery')
     return recoverLegacyWorkerTerminalsForRendererStartup({
@@ -55,17 +57,16 @@ export function registerMainProcessIpcHandlers(): void {
       localPtyProviderStartupReady: state.localPtyProviderStartupReady,
       reconcile: async () => {
         try {
-          await state.core.runtime?.refreshRestoredOrchestrationAuthority()
-          return await state.core.runtime?.reconcileLegacyWorkerTerminals({
+          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
+          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
             materializeRenderer: true
           })
         } finally {
           // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            const { placeUnshownLiveTerminalsBestEffort } =
-              await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-            await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
-          }
+
+          const { placeUnshownLiveTerminalsBestEffort } =
+            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
         }
       },
       onDeferredRecoveryError: (error) => {
@@ -75,16 +76,31 @@ export function registerMainProcessIpcHandlers(): void {
       // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
       if (options?.afterReconnect === true) {
         state.core.runtime?.startupWorkerAuthority.finish()
-        void state.core.runtime?.reportWorkerStopsAcrossRestartOnce()
+        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
       }
     })
   })
-  // Renderer pulls after listener mount so early Settings requests survive.
-  ipcMain.handle('ui:consumePendingOpenSettings', (event) =>
-    state.pendingOpenSettings.matches(event.sender.id, { consume: true })
-  )
+  // Legacy Settings pull now rides the unified pendingOpenMainView queue.
+  ipcMain.handle('ui:consumePendingOpenSettings', () => false)
+  ipcMain.handle('ui:openInMainWindow', async (event, rawRequest: unknown) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:openInMainWindow sender')
+    }
+    const request = parseOpenInMainWindowRequest(rawRequest)
+    if (!request) {
+      return { ok: false }
+    }
+    return { ok: await openAppViewInMainWindow(request) }
+  })
+  ipcMain.handle('ui:consumePendingOpenMainView', (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized ui:consumePendingOpenMainView sender')
+    }
+    return consumePendingOpenMainView(event.sender.id)
+  })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
+    const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
@@ -111,7 +127,7 @@ export function registerMainProcessIpcHandlers(): void {
     if (!state.store) {
       return { kind: 'missing' }
     }
-    const { openBotDeepLink } = await import('../bots/bot-deep-link-open')
+    const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
     return openBotDeepLink(state.store, link, async (sessionId) => {
       if (!state.core.runtime) {
         return []

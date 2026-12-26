@@ -152,11 +152,16 @@ async function fetchBackendRateLimitResetCredits(
     signal
   })
   if (!response.ok) {
+    console.warn('[codex-reset-credits] read failed', { status: response.status })
     await cancelUnreadResponseBody(response)
     return null
   }
   const payload = (await response.json()) as BackendRateLimitResetCreditsResponse
-  return mapBackendRateLimitResetCredits(payload) ?? null
+  const mapped = mapBackendRateLimitResetCredits(payload) ?? null
+  if (mapped === null) {
+    console.warn('[codex-reset-credits] read failed: invalid payload')
+  }
+  return mapped
 }
 
 export async function supplementCodexRateLimitResetCredits(
@@ -174,9 +179,32 @@ export async function supplementCodexRateLimitResetCredits(
   try {
     const rateLimitResetCredits = await fetchBackendRateLimitResetCredits(request, options)
     return rateLimitResetCredits === null ? limits : { ...limits, rateLimitResetCredits }
-  } catch {
+  } catch (error) {
+    if (!options?.signal?.aborted) {
+      console.warn('[codex-reset-credits] read failed', {
+        error: error instanceof Error ? error.name : 'unknown'
+      })
+    }
     return limits
   }
+}
+
+export function mapRpcConsumeOutcome(result: unknown): CodexRateLimitResetOutcome {
+  const outcome =
+    result !== null && typeof result === 'object' && 'outcome' in result
+      ? result.outcome
+      : undefined
+  if (
+    outcome === 'reset' ||
+    outcome === 'nothingToReset' ||
+    outcome === 'noCredit' ||
+    outcome === 'alreadyRedeemed'
+  ) {
+    return outcome
+  }
+  throw new Error(
+    `Unknown Codex reset outcome: ${typeof outcome === 'string' ? outcome : 'missing'}`
+  )
 }
 
 function mapBackendConsumeOutcome(code: string | undefined): CodexRateLimitResetOutcome {

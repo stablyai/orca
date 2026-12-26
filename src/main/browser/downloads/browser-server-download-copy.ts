@@ -10,6 +10,7 @@ import {
   encodeBrowserDownloadCopyAck,
   readBrowserDownloadCopyStreamEvent
 } from '../../../shared/browser/downloads/browser-download-copy-stream'
+import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import {
@@ -56,6 +57,10 @@ export async function copyBrowserServerDownloadHere(
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
   const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
+  // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
+  // offer; the host itself has none, so the copy and its release never go to the host.
+  const machineId =
+    parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? environmentId
   if (runningCopies.has(copyId)) {
     throw new Error('This download is already being copied.')
   }
@@ -73,7 +78,7 @@ export async function copyBrowserServerDownloadHere(
     running.cancelReason !== null && error === running.cancelReason
   // Removing or re-pairing the server retires its transport; this copy's socket goes with it.
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === environmentId) {
+    if (retired === machineId) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })
@@ -87,7 +92,7 @@ export async function copyBrowserServerDownloadHere(
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), environmentId)
+    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
     const changed = runtimeEnvironmentRevisionFailure(
       environment,
       expectedEnvironmentPairingRevision,
@@ -170,7 +175,7 @@ export async function copyBrowserServerDownloadHere(
       }
       void subscribeRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
-        environmentId,
+        machineId,
         'browser.downloadCopyStream',
         // Orca's own window asked, not an agent: no browser-use interaction to record.
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
@@ -285,7 +290,7 @@ export async function copyBrowserServerDownloadHere(
       // The server need not hold a copy nobody will finish.
       void callRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
-        environmentId,
+        machineId,
         'browser.releaseDownloadCopy',
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
         COPY_RELEASE_TIMEOUT_MS,

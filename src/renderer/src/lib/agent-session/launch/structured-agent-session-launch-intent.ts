@@ -22,8 +22,6 @@ import {
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { StructuredAgentSessionOwnerUnresolvedError } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
 import type { StructuredAgentSessionCreateGate } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
-import './structured-agent-session-launch-abandon'
-import './structured-agent-session-launch-create-call'
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -66,7 +64,8 @@ function launchSeedOptions(
     owner.target.kind === 'local'
       ? structuredLaunchSeedOptions(
           resumeFrom ? { ...state.settings, agentLaunchChoices: undefined } : state.settings,
-          agent
+          agent,
+          resumeFrom ? 'configured' : 'chat'
         )
       : resumeFrom
         ? undefined

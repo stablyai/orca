@@ -1,6 +1,6 @@
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 
-type RetryTimerDependencies = {
+export type RetryTimerDependencies = {
   now: () => number
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout
@@ -45,6 +45,15 @@ export class RelayRetryTimer {
       this.clear()
       this.retry = retry
       this.pause()
+    }
+  }
+
+  // A cooldown may finish before a new network's direct head start expires.
+  whenHeld(fire: () => void): void {
+    if (this.held) {
+      fire()
+    } else {
+      this.scheduleRetry(0, fire)
     }
   }
 

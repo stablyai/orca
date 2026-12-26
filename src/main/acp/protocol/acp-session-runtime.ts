@@ -1,52 +1,38 @@
-import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
+import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { AcpRpcError } from '../transport/acp-errors'
-import { AcpPromptRequest } from './acp-prompt-request'
-import { callAcpSession } from './acp-session-call'
+import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
+import { AcpPromptRequest, type AcpPromptRequestObserver } from './acp-prompt-request'
+import {
+  callAcpSession,
+  dispatchAcpSessionNotification,
+  handleAcpSessionRequest,
+  type AcpSessionCallOptions
+} from './acp-session-call'
+export type { AcpSessionCallOptions }
 import { AcpJsonRpcPeer, type AcpRequestContext } from '../transport/acp-json-rpc-peer'
-import { answerAcpPermission, readAcpPermissionRequest } from './acp-permission-requests'
-import { readAcpSessionEvent, type AcpSessionEvent } from './acp-session-events'
+import type { AcpSessionEvent } from './acp-session-events'
 import {
   setupAcpSession,
   type AcpSessionStarted,
   type AcpSessionStartOptions
 } from './acp-session-setup'
 
-import {
-  ACP_PROTOCOL_VERSION,
-  InitializeResponseSchema,
-  AuthenticateResponseSchema,
-  PromptResponseSchema,
-  SetSessionModeResponseSchema,
-  SetSessionModelResponseSchema,
-  SetSessionConfigOptionResponseSchema,
-  SessionIdSchema,
-  type InitializeRequest,
-  type InitializeResponse,
-  type AuthenticateResponse,
-  type CancelNotification,
-  type PromptRequest,
-  type PromptResponse,
-  type SetSessionConfigOptionRequest,
-  type SetSessionConfigOptionResponse,
-  type SetSessionModeRequest,
-  type SetSessionModeResponse,
-  type SetSessionModelRequest,
-  type SetSessionModelResponse
-} from '../generated/acp-protocol.generated'
+import * as Acp from '../generated/acp-protocol.generated'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
-const ForkSessionResponseSchema = lazyZodSchema(() => z.looseObject({ sessionId: SessionIdSchema }))
+const ForkSessionResponseSchema = lazyZodSchema(() =>
+  z.looseObject({ sessionId: Acp.SessionIdSchema })
+)
 
-type Meta = PromptRequest['_meta']
+type Meta = Acp.PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
 
 /** Stream-level protocol seam; production agents use createAcpAgentConnection. */
 export class AcpSessionRuntime {
   protected readonly peer: AcpJsonRpcPeer
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
-  private initialized?: Promise<InitializeResponse>
+  private initialized?: Promise<Acp.InitializeResponse>
   private starting?: Promise<AcpSessionStarted>
   private started?: AcpSessionStarted
   private readonly prompts: AcpPromptRequest
@@ -55,9 +41,10 @@ export class AcpSessionRuntime {
   constructor(
     input: Readable,
     output: Writable,
-    private readonly options: AcpSessionRuntimeOptions = {}
+    protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
-    this.prompts = new AcpPromptRequest(options.retryBusyPrompts === true)
+    this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    this.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -82,27 +69,17 @@ export class AcpSessionRuntime {
 
   subscribe(listener: (event: AcpSessionEvent) => void): () => void {
     this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
+    return () => this.listeners.delete(listener)
   }
 
-  initialize(): Promise<InitializeResponse> {
+  initialize(): Promise<Acp.InitializeResponse> {
     this.initialized ??= this.call(
       'initialize',
-      {
-        protocolVersion: ACP_PROTOCOL_VERSION,
-        clientCapabilities: {
-          fs: { readTextFile: false, writeTextFile: false },
-          terminal: false,
-          ...this.options.clientCapabilities
-        },
-        ...(this.options.clientInfo === undefined ? {} : { clientInfo: this.options.clientInfo })
-      } satisfies InitializeRequest,
-      InitializeResponseSchema
+      acpInitializeRequest(this.options),
+      Acp.InitializeResponseSchema
     )
       .then((response) => {
-        if (response.protocolVersion !== ACP_PROTOCOL_VERSION) {
+        if (response.protocolVersion !== Acp.ACP_PROTOCOL_VERSION) {
           const error = new AcpRpcError(
             -32602,
             `Unsupported ACP protocol version: ${response.protocolVersion}`
@@ -119,9 +96,9 @@ export class AcpSessionRuntime {
     return this.initialized
   }
 
-  async authenticate(methodId: string): Promise<AuthenticateResponse> {
+  async authenticate(methodId: string): Promise<Acp.AuthenticateResponse> {
     await this.initialize()
-    return this.call('authenticate', { methodId }, AuthenticateResponseSchema)
+    return this.call('authenticate', { methodId }, Acp.AuthenticateResponseSchema)
   }
 
   /** Reject core session methods for session-free discovery. */
@@ -145,6 +122,15 @@ export class AcpSessionRuntime {
 
   /** Requires advertised session deletion support. */
   deleteSession = (sessionId: string) => this.call('session/delete', { sessionId }, z.unknown())
+
+  /** Closes a session on this connection; resets the active session slot synchronously when it matches. */
+  closeSession = (sessionId: string, timeoutMs = 10_000): Promise<unknown> => {
+    if (this.started?.sessionId === sessionId) {
+      this.started = undefined
+      this.starting = undefined
+    }
+    return this.peer.request('session/close', { sessionId }, { timeoutMs, onTimeout: 'cancel' })
+  }
 
   start(
     options: AcpSessionStartOptions,
@@ -172,27 +158,84 @@ export class AcpSessionRuntime {
     return this.starting
   }
 
-  async prompt(prompt: PromptRequest['prompt'], meta?: Meta): Promise<PromptResponse> {
-    const params: PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
-    return this.prompts.run(() => this.call('session/prompt', params, PromptResponseSchema))
+  async prompt(
+    prompt: Acp.PromptRequest['prompt'],
+    meta?: Meta,
+    received?: (response: Acp.PromptResponse) => void,
+    rejected?: (error: unknown) => void,
+    busyObserver?: AcpPromptRequestObserver
+  ): Promise<Acp.PromptResponse> {
+    const params: Acp.PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
+    return this.prompts.run(
+      (release) =>
+        this.call(
+          'session/prompt',
+          params,
+          Acp.PromptResponseSchema,
+          (response) => {
+            release()
+            received?.(response)
+          },
+          null,
+          {
+            rejected: (error) => {
+              if (!this.prompts.willRetry(error)) {
+                release()
+                rejected?.(error)
+              }
+            }
+          }
+        ),
+      busyObserver
+    )
+  }
+
+  // This command's end_turn belongs only to its own request. Leave the primary prompt slot alone.
+  // With no deadline, an agent busy with its own work may answer late.
+  sideCommand(text: string, timeoutMs: number | null, settled: (outcome: unknown) => void) {
+    const params = { sessionId: this.sessionId(), prompt: [{ type: 'text', text }] }
+    // Clear the receipt before another update in the same read can reach the primary prompt.
+    return this.call('session/prompt', params, Acp.PromptResponseSchema, settled, timeoutMs, {
+      rejected: settled
+    })
+  }
+
+  /** CodeBuddy's own method adds input to the running turn instead of starting another. */
+  steerSession(contentBlocks: Acp.PromptRequest['prompt'], clientUserMessageId: string) {
+    const params = { sessionId: this.sessionId(), contentBlocks, clientUserMessageId }
+    return this.call('session/steer', params, z.unknown(), undefined, 30_000)
+  }
+
+  /** Empty params add no input: a CodeBuddy that has the method refuses them as invalid. */
+  async probeSteerSession(): Promise<boolean> {
+    try {
+      await this.call('session/steer', {}, z.unknown(), undefined, 2_000)
+      return false
+    } catch (error) {
+      return error instanceof AcpAgentError && error.code === -32602
+    }
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */
-  cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
+  cancel(options: { meta?: Acp.CancelNotification['_meta'] } = {}): Promise<void> {
     if (!this.started) {
       return Promise.reject(new Error('ACP session has not started'))
     }
     this.prompts.cancel()
-    const params: CancelNotification = {
+    const params: Acp.CancelNotification = {
       sessionId: this.started.sessionId,
       ...withMeta(options.meta)
     }
     return this.peer.notify('session/cancel', params)
   }
 
-  async setMode(modeId: string, meta?: Meta): Promise<SetSessionModeResponse> {
-    const params: SetSessionModeRequest = { sessionId: this.sessionId(), modeId, ...withMeta(meta) }
-    return this.call('session/set_mode', params, SetSessionModeResponseSchema)
+  async setMode(modeId: string, meta?: Meta): Promise<Acp.SetSessionModeResponse> {
+    const params: Acp.SetSessionModeRequest = {
+      sessionId: this.sessionId(),
+      modeId,
+      ...withMeta(meta)
+    }
+    return this.call('session/set_mode', params, Acp.SetSessionModeResponseSchema)
   }
 
   requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
@@ -206,9 +249,10 @@ export class AcpSessionRuntime {
   async setModel(
     modelId: string,
     meta?: Meta,
-    timeoutMs: number | null = null
-  ): Promise<SetSessionModelResponse> {
-    const params: SetSessionModelRequest = {
+    timeoutMs: number | null = null,
+    received?: (response: Acp.SetSessionModelResponse) => void
+  ): Promise<Acp.SetSessionModelResponse> {
+    const params: Acp.SetSessionModelRequest = {
       sessionId: this.sessionId(),
       modelId,
       ...withMeta(meta)
@@ -216,27 +260,27 @@ export class AcpSessionRuntime {
     return this.call(
       'session/set_model',
       params,
-      SetSessionModelResponseSchema,
-      undefined,
+      Acp.SetSessionModelResponseSchema,
+      received,
       timeoutMs
     )
   }
   async setConfigOption(
-    configId: SetSessionConfigOptionRequest['configId'],
-    value: SetSessionConfigOptionRequest['value'],
+    configId: Acp.SetSessionConfigOptionRequest['configId'],
+    value: Acp.SetSessionConfigOptionRequest['value'],
     meta?: Meta,
-    received?: (response: SetSessionConfigOptionResponse) => void,
+    received?: (response: Acp.SetSessionConfigOptionResponse) => void,
     timeoutMs: number | null = null
-  ): Promise<SetSessionConfigOptionResponse> {
+  ): Promise<Acp.SetSessionConfigOptionResponse> {
     const params = { configId, sessionId: this.sessionId(), ...withMeta(meta) }
     const request =
       typeof value === 'boolean'
-        ? ({ ...params, value, type: 'boolean' } satisfies SetSessionConfigOptionRequest)
-        : ({ ...params, value } satisfies SetSessionConfigOptionRequest)
+        ? ({ ...params, value, type: 'boolean' } satisfies Acp.SetSessionConfigOptionRequest)
+        : ({ ...params, value } satisfies Acp.SetSessionConfigOptionRequest)
     return this.call(
       'session/set_config_option',
       request,
-      SetSessionConfigOptionResponseSchema,
+      Acp.SetSessionConfigOptionResponseSchema,
       received,
       timeoutMs
     )
@@ -247,9 +291,7 @@ export class AcpSessionRuntime {
     this.listeners.clear()
   }
 
-  protected drainNotifications(error?: Error): void {
-    this.peer.drainNotifications(error)
-  }
+  protected drainNotifications = (error?: Error): void => this.peer.drainNotifications(error)
 
   private sessionId(): string {
     if (!this.started) {
@@ -264,30 +306,19 @@ export class AcpSessionRuntime {
     schema: z.ZodType<T>,
     received?: (response: T) => void,
     timeoutMs: number | null = null,
-    onId?: (id: number) => void
+    options?: AcpSessionCallOptions
   ): Promise<T> {
-    const answered = this.options.onAuthAnswered
-    return callAcpSession(this.peer, method, params, schema, answered, received, timeoutMs, onId)
+    const auth = this.options.onAuthAnswered
+    const callOptions = this.options.nonAuthServerError
+      ? { ...options, nonAuthServerError: this.options.nonAuthServerError }
+      : options
+    return callAcpSession(this.peer, method, params, schema, auth, received, timeoutMs, callOptions)
   }
 
-  private handleRequest(method: string, params: unknown, context: AcpRequestContext): unknown {
-    if (method !== 'session/request_permission') {
-      if (!this.options.onRequest) {
-        throw new AcpRpcError(-32601, `Unknown ACP client method: ${method}`)
-      }
-      return this.options.onRequest(method, params, context)
-    }
-    const diagnose = (message: string): void => this.diagnose(message)
-    const request = readAcpPermissionRequest(params, diagnose)
-    if (!request) {
-      throw new AcpRpcError(-32602, 'Invalid ACP permission request')
-    }
-    // Only the started session asks the caller; the caller decides who can answer.
-    if (request.sessionId !== this.started?.sessionId) {
-      return { outcome: { outcome: 'cancelled' } }
-    }
-    return answerAcpPermission(request, context, this.options.onPermission, diagnose)
-  }
+  private handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>
+    handleAcpSessionRequest(method, params, context, this.started?.sessionId, this.options, (m) =>
+      this.diagnose(m)
+    )
 
   private diagnose(message: string): void {
     try {
@@ -298,29 +329,13 @@ export class AcpSessionRuntime {
   }
 
   protected handleNotification(method: string, params: unknown): void {
-    if (method !== 'session/update') {
-      try {
-        this.options.onExtensionNotification?.(method, params)
-      } catch (error) {
-        this.diagnose(`ACP extension listener failed: ${String(error)}`)
-      }
-      return
-    }
-    const event = readAcpSessionEvent(params)
-    if (!event) {
-      this.diagnose('Ignored invalid ACP session update envelope')
-      return
-    }
-    if (event.kind === 'unrecognized' && !this.reportedUpdateAnomaly) {
-      this.reportedUpdateAnomaly = true
-      this.diagnose('Forwarded unrecognized ACP session update')
-    }
-    for (const listener of this.listeners) {
-      try {
-        listener(event)
-      } catch (error) {
-        this.diagnose(`ACP event listener failed: ${String(error)}`)
-      }
-    }
+    dispatchAcpSessionNotification(
+      method,
+      params,
+      this.listeners,
+      this.options.onExtensionNotification,
+      (message) => this.diagnose(message),
+      () => !this.reportedUpdateAnomaly && ((this.reportedUpdateAnomaly = true), true)
+    )
   }
 }

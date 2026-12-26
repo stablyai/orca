@@ -6,7 +6,7 @@ import type {
   PtyManagementMacTccAttributionHealth
 } from '../../../../preload/api/terminal/pty-management-api'
 import { isPluginUiLanguage } from '../../../../shared/i18n/ui-language'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   usePluginLanguagePackStore,
   usePluginLanguagePacks
@@ -20,15 +20,16 @@ import {
   FOLDER_ACCESS_MISMATCH_NOTICE_ID,
   useMacFolderAccessFixStore
 } from '@/store/terminals/folder-access/mac-folder-access-fix'
+import { appStoreActions } from '@/store/actions'
 
 const SEVERED_TCC_NOTICE_ID = 'mac-tcc-attribution-severed'
 
 /** Surface the existing restart remedy when daemon TCC attribution is severed or a folder is denied. */
 export function useMacTccAttributionSeveredNotice(): void {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const uiLanguage = useAppStore((s) => s.settings?.uiLanguage ?? null)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const pluginLanguagePacks = usePluginLanguagePacks()
   const pluginLanguagePacksLoaded = usePluginLanguagePackStore((s) => s.loaded)
   const { i18n } = useTranslation()

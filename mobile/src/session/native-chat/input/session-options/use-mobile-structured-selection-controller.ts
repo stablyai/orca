@@ -22,7 +22,7 @@ export function useMobileStructuredSelectionController(args: {
         const controller = createStructuredSessionSelectionController(
           (picks) => {
             if (agent) {
-              void persistMobileStructuredOptionPicks({ client, agent, picks })
+              void persistMobileStructuredOptionPicks({ client, agent, picks, sessionId })
             }
           },
           () => attached

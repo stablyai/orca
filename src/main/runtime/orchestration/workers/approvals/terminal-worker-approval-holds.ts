@@ -7,7 +7,7 @@ import type {
   ClaudePermissionHold,
   ClaudePermissionHoldEnd,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import {
   claudeDialogExpiresAt,
@@ -20,12 +20,14 @@ import {
   claudeTookAnswer,
   droppedAllowRefusal,
   holdPayload,
+  recordHoldDialogWarning,
+  terminalOptionMissing,
   type TerminalWorkerApprovalAnswer,
   type TerminalWorkerApprovalCloseHow,
   type TerminalWorkerApprovalHold
 } from './terminal-worker-approval-hold'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
@@ -33,8 +35,8 @@ import { TerminalWorkerApprovalBook } from './terminal-worker-approval-book'
 import {
   findHelperHold,
   orcaMayHoldHelper,
-  promptSummary,
   promptTranscriptPath,
+  readClaudePromptSummary,
   reportHelperPrompt
 } from './terminal-helper-approval-hold'
 
@@ -74,6 +76,7 @@ export class TerminalWorkerApprovalHolds
     } else if (!orcaMayHoldHelper(this.deps, worker)) {
       return false
     }
+    const { summary, wrapped } = readClaudePromptSummary(event)
     const hold: Hold = {
       approvalId: `${TERMINAL_APPROVAL_ID_PREFIX}${createHash('sha256')
         .update(JSON.stringify([promptId, toolUseId]))
@@ -87,7 +90,8 @@ export class TerminalWorkerApprovalHolds
       incarnation: this.deps.processIncarnation(worker.handle),
       db: worker.db,
       dispatch: worker.dispatch,
-      summary: promptSummary(event),
+      summary,
+      ...(wrapped ? { redactedAcrossLines: true as const } : {}),
       channel: request.openChannel(),
       state: 'open',
       dialogSeen: false,
@@ -205,7 +209,7 @@ export class TerminalWorkerApprovalHolds
   async answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     const notOpen: TerminalWorkerApprovalAnswer = {
@@ -228,21 +232,23 @@ export class TerminalWorkerApprovalHolds
     ) {
       return notOpen
     }
+    if (input.decision === 'allowForSession') {
+      return terminalOptionMissing(input.approvalId, input.decision)
+    }
+    const { decision, message } = input
     // The escalation can go out before Claude paints its warning: read it from this screen too.
     this.readDialog(hold, before)
-    const personOnly = droppedAllowRefusal(hold, input)
+    const personOnly = droppedAllowRefusal(hold, { approvalId: input.approvalId, decision })
     if (personOnly) {
       return personOnly
     }
     hold.state = 'answering'
     hold.timer?.cancel()
     const written = await hold.channel.answer(
-      input.decision === 'allow'
-        ? { behavior: 'allow' }
-        : { behavior: 'deny', message: input.message }
+      decision === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message }
     )
     const { taken, record } = written
-      ? await claudeTookAnswer(hold, this.deps, input)
+      ? await claudeTookAnswer(hold, this.deps, { decision, message })
       : { taken: false, record: null }
     if (!taken || hold.state !== 'answering') {
       // A quit or budget end that closed it meanwhile stays closed: the state only moves forward.
@@ -250,10 +256,10 @@ export class TerminalWorkerApprovalHolds
         hold.state = 'open'
         await this.settle(hold, record)
       }
-      return droppedAllowRefusal(hold, input) ?? notOpen
+      return droppedAllowRefusal(hold, { approvalId: input.approvalId, decision }) ?? notOpen
     }
     hold.state = 'answered'
-    hold.answeredWith = input.decision
+    hold.answeredWith = decision
     this.release(hold)
     if (!record?.result && !hold.ranSeen) {
       // Its tool still runs: only its result can still say a person or the auto-block won the race.
@@ -279,7 +285,7 @@ export class TerminalWorkerApprovalHolds
     }, DIALOG_POLL_MS)
   }
 
-  /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up (probes F6, F11). */
+  /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up. */
   private async ended(hold: Hold, why: ClaudePermissionHoldEnd): Promise<void> {
     if (why === 'budget' && hold.state === 'open') {
       if (hold.helper === undefined) {
@@ -338,6 +344,6 @@ export class TerminalWorkerApprovalHolds
   /** Claude's countdown and its warning, from the first screen that shows them. */
   private readDialog(hold: Hold, lines: readonly string[] | null): void {
     hold.expiresAt ??= claudeDialogExpiresAt(lines, this.deps.now())
-    hold.summary.reason ??= claudeDialogWarning(lines)
+    recordHoldDialogWarning(hold, claudeDialogWarning(lines))
   }
 }

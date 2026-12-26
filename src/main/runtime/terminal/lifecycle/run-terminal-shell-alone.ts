@@ -1,4 +1,4 @@
-/** Read execution-host process tables: daemon shell-ownership changes only after full-screen exit and misses plain failed/finished commands. Observation failure is unproven. */
+/** Read execution-host process tables for callers that must rule out the pane's agent, and for older daemons whose shell-ownership answer comes from prompt marks alone. Observation failure is unproven. */
 import {
   commandExecutable,
   confirmShellForegroundProcess

@@ -8,7 +8,10 @@ import { asRecord } from '../../../parsing/session-record-fields'
 import { extractPartText, readOpenCodeSqliteSession } from './session-scanner-opencode-sqlite'
 import { openCodeToolInput, openCodeToolOutcome } from '../session-scanner-opencode-tool-state'
 import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
-import { canReadOpenCodeMessageParts } from './session-scanner-opencode-sqlite-schema'
+import {
+  canReadOpenCodeMessageParts,
+  openCodeVisiblePartFilter
+} from './session-scanner-opencode-sqlite-schema'
 import type {
   TranscriptMessage,
   TranscriptMessageRole
@@ -105,6 +108,7 @@ function buildCaptureQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
             ${zcodeVisibleMessageFilter(agent)}
             AND json_extract(m.data, '$.role') IN ('user','assistant')
             AND json_extract(p.data, '$.type') IN ${OPENCODE_CAPTURE_PART_TYPES}
+            ${openCodeVisiblePartFilter()}
           ORDER BY ${zcodeTranscriptOrder(db, agent, 'message', 'm', 'ASC')},
                    ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC')}
           LIMIT ?`

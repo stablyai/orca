@@ -4,35 +4,131 @@ import {
   preserveLegacyPendingNavigation,
   resolveMobileSessionActiveTab
 } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
-import { OrcaRuntimeWithSyncMobileSessionTabs } from './mobile-session-reconciliation'
+import type { MobileBrowserTabOwnership } from './mobile-browser-tab-ownership'
+import { basePublicationEpoch } from './mobile-session-publication-epoch'
+import type { RendererRetiredTerminalTabs } from './renderer-retired-terminal-tabs'
+import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
+import { shouldPreserveServerBrowserSessionTab } from '../../session-lifecycle/projection/server-popup-browser-tabs'
+import type { RuntimeBrowserClientPage } from '../../browser/client-pages/runtime-browser-page-registry'
+import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   appendChatTabOrder,
+  clearAppendToGroup,
   getMobileSessionSnapshotTabIdentityKeys,
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import {
   appendBrowserTabOrder,
   collectBrowserGroupAssignment
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
-export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs extends OrcaRuntimeWithSyncMobileSessionTabs {
-  protected abstract collectPreservedHeadlessMobileSessionTabs(
-    ...args: Parameters<
-      StoredMobileSnapshotHasStalePreservedTabMethods['collectPreservedHeadlessMobileSessionTabs']
-    >
-  ): ReturnType<
-    StoredMobileSnapshotHasStalePreservedTabMethods['collectPreservedHeadlessMobileSessionTabs']
-  >
+export type HeadlessMobileTabPreservationHost = {
+  getClientPage(browserPageId: string): RuntimeBrowserClientPage | undefined
+  hasOffscreenBrowserBackend(): boolean
+  getBrowserBridge(): Parameters<typeof shouldPreserveServerBrowserSessionTab>[0]['bridge']
+  getListedBrowserTabsByPageId(worktreeId: string): ReadonlyMap<string, unknown>
+  isTerminalCreatePending(worktreeId: string, tabId: string): boolean
+  hasLiveRuntimeOwnedPty(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): boolean
+  hasServeOrSshOwnedPty(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): boolean
+}
 
-  protected mergePreservedHeadlessMobileSessionTabs(
+/** Which tabs of a stored snapshot outlive a window publication that does not list them. */
+export class HeadlessMobileTabPreservation {
+  constructor(
+    private readonly browserTabs: MobileBrowserTabOwnership,
+    private readonly retiredTabs: RendererRetiredTerminalTabs,
+    private readonly host: HeadlessMobileTabPreservationHost
+  ) {}
+
+  // Accepted renderer resends must still prune preserved runtime tabs whose live/durable binding or browser page disappeared.
+  hasStaleTab(
+    existing: RuntimeMobileSessionTabsSnapshot,
+    rendererTabIdentityKeys: ReadonlySet<string>
+  ): boolean {
+    return existing.tabs.some(
+      (tab) =>
+        !getMobileSessionSnapshotTabIdentityKeys(tab).some((id) =>
+          rendererTabIdentityKeys.has(id)
+        ) && !this.keeps(existing, tab)
+    )
+  }
+
+  private collect(
+    existing: RuntimeMobileSessionTabsSnapshot,
+    incoming?: RuntimeMobileSessionTabsSnapshot
+  ): RuntimeMobileSessionSnapshotTab[] {
+    const incomingIds = new Set(
+      incoming?.tabs.flatMap((tab) => getMobileSessionSnapshotTabIdentityKeys(tab)) ?? []
+    )
+    // Even headless-built bases must drop renderer-durably-closed tabs on first publication after restart (STA-4897).
+    const retiredTabIds =
+      incoming && isHeadlessBuiltPublication(existing.publicationEpoch)
+        ? new Set(this.retiredTabs.list(incoming, existing).map(({ tab }) => tab.id))
+        : null
+    return existing.tabs.filter((tab) => {
+      if (getMobileSessionSnapshotTabIdentityKeys(tab).some((id) => incomingIds.has(id))) {
+        return false
+      }
+      if (
+        tab.type === 'terminal' &&
+        retiredTabIds?.has(tab.id) &&
+        !this.host.hasServeOrSshOwnedPty(existing.worktree, tab)
+      ) {
+        return false
+      }
+      return this.keeps(existing, tab)
+    })
+  }
+
+  keeps(snapshot: RuntimeMobileSessionTabsSnapshot, tab: RuntimeMobileSessionSnapshotTab): boolean {
+    if (tab.type === 'agent-session') {
+      return true
+    }
+    if (tab.type === 'browser') {
+      const liveClientPage =
+        typeof tab.browserPageId === 'string'
+          ? this.host.getClientPage(tab.browserPageId)
+          : undefined
+      if (
+        liveClientPage?.workspaceId === snapshot.worktree &&
+        tab.placement?.kind === 'client' &&
+        sameRuntimeBrowserPlacement(liveClientPage.placement, tab.placement)
+      ) {
+        return true
+      }
+      // Viewer-streamed popups, offscreen browsers, and out-of-process engine tabs live outside the renderer.
+      return shouldPreserveServerBrowserSessionTab({
+        worktreeId: snapshot.worktree,
+        tab,
+        hasOffscreenBackend: this.host.hasOffscreenBrowserBackend(),
+        isHeadlessPublicationBase: isHeadlessBuiltPublication(snapshot.publicationEpoch),
+        isHeadlessOwnedBrowserTab: this.browserTabs.isHeadlessOwned(snapshot, tab),
+        getListedTabsByPageId: () => this.host.getListedBrowserTabsByPageId(snapshot.worktree),
+        bridge: this.host.getBrowserBridge()
+      })
+    }
+    if (tab.type !== 'terminal') {
+      return false
+    }
+    if (this.host.isTerminalCreatePending(snapshot.worktree, tab.parentTabId)) {
+      return true
+    }
+    // Broad terminal preservation applies only to headless-built snapshots; renderer-based merges require live/durable serve/SSH evidence or closed renderer tabs resurrect.
+    return (
+      isHeadlessBuiltPublication(snapshot.publicationEpoch) ||
+      this.host.hasLiveRuntimeOwnedPty(snapshot.worktree, tab) ||
+      this.host.hasServeOrSshOwnedPty(snapshot.worktree, tab)
+    )
+  }
+
+  merge(
     incoming: RuntimeMobileSessionTabsSnapshot,
     existing: RuntimeMobileSessionTabsSnapshot | undefined
   ): RuntimeMobileSessionTabsSnapshot {
@@ -40,10 +136,15 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     if (!existing) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
-    const preservedTabs = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
-    if (preservedTabs.length === 0) {
+    const preserved = this.collect(existing, snapshot)
+    if (preserved.length === 0) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
+    // Why: once the window lists a chat it has placed it, so the host order now holds its real place.
+    const preservedTabs = clearAppendToGroup(
+      preserved,
+      () => new Set(incoming.tabGroups?.flatMap((group) => group.tabOrder))
+    )
     const tabs = mergeMobileSessionSnapshotTabs(snapshot.tabs, preservedTabs)
     const activeTab =
       snapshot.tabGroups !== undefined
@@ -92,7 +193,7 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     }
     return normalizeMobileSessionTabSelection({
       ...snapshot,
-      publicationEpoch: this.getMergedMobileSessionPublicationEpoch(snapshot, preservedTabs),
+      publicationEpoch: basePublicationEpoch(snapshot.publicationEpoch),
       snapshotVersion: Math.max(snapshot.snapshotVersion, existing?.snapshotVersion ?? 0),
       activeGroupId,
       activeTabId: snapshot.activeTabId ?? activeTab?.id ?? null,
@@ -102,107 +203,10 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     })
   }
 
-  // Why: omitted from the renderer's publication AND from persistence = durably closed; a create in flight is not.
-  protected listRendererRetiredTerminalTabs(
-    incoming: RuntimeMobileSessionTabsSnapshot,
-    existing: RuntimeMobileSessionTabsSnapshot
-  ): { tab: RuntimeMobileSessionTerminalTab; scope: 'tab' | 'leaf' }[] {
-    const session = this.getWorkspaceSessionForWorktree(existing.worktree)
-    const persistedTabs = session?.tabsByWorktree?.[existing.worktree]
-    if (!session || !persistedTabs) {
-      return []
-    }
-    const persistedTabsById = new Map(persistedTabs.map((tab) => [tab.id, tab]))
-    const incomingIds = new Set(
-      incoming.tabs.flatMap((tab) => getMobileSessionSnapshotTabIdentityKeys(tab))
-    )
-    const retired: { tab: RuntimeMobileSessionTerminalTab; scope: 'tab' | 'leaf' }[] = []
-    for (const tab of existing.tabs) {
-      if (
-        tab.type !== 'terminal' ||
-        this.pendingMobileTerminalCreatesByKey.has(`${existing.worktree}::${tab.parentTabId}`) ||
-        getMobileSessionSnapshotTabIdentityKeys(tab).some((id) => incomingIds.has(id))
-      ) {
-        continue
-      }
-      const persistedParent = persistedTabsById.get(tab.parentTabId)
-      if (!persistedParent) {
-        retired.push({ tab, scope: 'tab' })
-        continue
-      }
-      const layout = session.terminalLayoutsByTabId?.[tab.parentTabId]
-      const persistedIds = new Set(
-        [persistedParent.ptyId, ...Object.values(layout?.ptyIdsByLeafId ?? {})].filter(
-          (id): id is string => typeof id === 'string'
-        )
-      )
-      if (
-        layout &&
-        !layout.ptyIdsByLeafId?.[tab.leafId] &&
-        !terminalLayoutContainsLeaf(layout.root, tab.leafId) &&
-        !getMobileTerminalLeafPtyIds(tab).some((id) => persistedIds.has(id))
-      ) {
-        retired.push({ tab, scope: 'leaf' })
-      }
-    }
-    return retired
-  }
-
-  protected releaseRuntimeSessionOwnershipForRendererRetiredTabs(
-    incoming: RuntimeMobileSessionTabsSnapshot,
-    existing: RuntimeMobileSessionTabsSnapshot | undefined
-  ): void {
-    // First renderer frames after restart must prune disk-hydrated retired tabs too (STA-4897).
-    if (!existing) {
-      return
-    }
-    for (const { tab, scope } of this.listRendererRetiredTerminalTabs(incoming, existing)) {
-      if (
-        !this.hasLiveRuntimeSessionOwnedPtyBinding(existing.worktree, tab) &&
-        !this.ownsTerminalMainClosed(existing.worktree, tab)
-      ) {
-        continue
-      }
-      if (scope === 'tab') {
-        this.clearRuntimeSessionOwnershipForMobileTab(existing.worktree, existing, tab.parentTabId)
-        continue
-      }
-      for (const ptyId of getMobileTerminalLeafPtyIds(tab)) {
-        const pty = this.ptysById.get(ptyId)
-        if (
-          pty?.worktreeId === existing.worktree &&
-          terminalIsOfTab(this.paneOfPty(pty).tabId, tab.parentTabId)
-        ) {
-          pty.runtimeSessionOwned = false
-          this.setPairedRendererSessionOwnership(ptyId, false)
-        }
-      }
-    }
-  }
-
-  /** Switch-on: the row's live, owned terminal that main's close left in no pane. */
-  private ownsTerminalMainClosed(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
-  ): boolean {
-    return (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
-        const pty = this.ptysById.get(ptyId)
-        return (
-          pty?.worktreeId === worktreeId &&
-          pty.connected &&
-          pty.runtimeSessionOwned &&
-          this.paneOfPty(pty).tabId === null
-        )
-      })
-    )
-  }
-
-  protected buildPreservedHeadlessMobileSessionSnapshot(
+  buildSnapshot(
     existing: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot | null {
-    const tabs = this.collectPreservedHeadlessMobileSessionTabs(existing)
+    const tabs = this.collect(existing)
     if (tabs.length === 0) {
       return null
     }
@@ -213,7 +217,7 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
       null
     // Retained offscreen pages need headless ownership; terminal-only rebases would loosen terminal liveness checks.
     const rebaseToHeadless =
-      !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch) &&
+      !isHeadlessBuiltPublication(existing.publicationEpoch) &&
       tabs.some((tab) => tab.type === 'browser' && tab.placement?.kind !== 'client')
     const publicationBase = rebaseToHeadless
       ? { ...existing, publicationEpoch: `headless-hydrated:${Date.now().toString(36)}` }
@@ -221,7 +225,7 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     return normalizeMobileSessionTabSelection({
       ...existing,
       browserPageInventory: undefined,
-      publicationEpoch: this.getMergedMobileSessionPublicationEpoch(publicationBase, tabs),
+      publicationEpoch: basePublicationEpoch(publicationBase.publicationEpoch),
       // Bump version or clients discard same-epoch prune frames.
       snapshotVersion: existing.snapshotVersion + 1,
       activeGroupId: existing.activeGroupId ?? getHeadlessMobileSessionGroupId(existing.worktree),
@@ -240,10 +244,4 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
       tabs
     })
   }
-}
-
-function getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {
-  return [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
-    (id): id is string => typeof id === 'string'
-  )
 }

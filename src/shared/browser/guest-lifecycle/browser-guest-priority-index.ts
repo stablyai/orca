@@ -9,6 +9,10 @@ export class BrowserGuestPriorityIndex<T> {
     return this.items[0]
   }
 
+  has(pageId: string): boolean {
+    return this.positions.has(pageId)
+  }
+
   set(pageId: string, entry: T, key: number): void {
     const index = this.positions.get(pageId) ?? this.items.length
     this.items[index] = { pageId, entry, key }

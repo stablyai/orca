@@ -2,9 +2,6 @@
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalResetReason } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalReadSince } from '../journal-store-contracts'
-import type { JournalRowsRead } from './journal-read-row'
-import { JournalOutcomeDecodeError } from '../writing/journal-write-guards'
 
 export type JournalCursorRange = {
   epoch: string
@@ -64,27 +61,4 @@ export function findSequenceGap(
     expected += 1
   }
   return null
-}
-
-export function readJournalSince(
-  source: {
-    state: { epoch: string; lastSequence: number; oldestSequence: number }
-    rowsAfter: (afterSequence: number) => JournalRowsRead
-  },
-  cursor: AgentJournalCursor,
-  currentCursor: () => AgentJournalCursor
-): JournalReadSince {
-  const resume = resolveJournalResume(source.state, cursor)
-  if (!resume.ok) {
-    return { ok: false, reset: resume.reset }
-  }
-  try {
-    return { ok: true, ...source.rowsAfter(resume.afterSequence), cursor: currentCursor() }
-  } catch (error) {
-    // A reload needs no superseded record, so it still serves; storage errors stay retryable.
-    if (error instanceof JournalOutcomeDecodeError) {
-      return { ok: false, reset: 'schema_unreadable' }
-    }
-    throw error
-  }
 }

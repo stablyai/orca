@@ -2,6 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import type { LookupFunction } from 'node:net'
 import { isIP } from 'node:net'
+import { NULL_BODY_STATUSES } from '../network/readable-web-body'
 
 export type PinnedEndpoint = { address: string }
 
@@ -10,13 +11,14 @@ function pinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
     address,
     family: isIP(address.split('%')[0]) === 6 ? 6 : 4
   }))
-  return (_hostname, options, callback) => {
-    if (options.all) {
-      callback(null, addresses)
-    } else {
-      callback(null, addresses[0].address, addresses[0].family)
-    }
-  }
+  // Async like dns.lookup: tls.connect assumes the dial starts after it returns, so a sync
+  // callback whose connect fails at once destroys the socket before any error listener exists.
+  return (_hostname, options, callback) =>
+    process.nextTick(() =>
+      options.all
+        ? callback(null, addresses)
+        : callback(null, addresses[0].address, addresses[0].family)
+    )
 }
 
 /** GET that connects only to the pre-validated addresses; URL host keeps Host/SNI, redirects are returned for the caller to re-validate. */
@@ -72,5 +74,5 @@ function toResponse(response: http.IncomingMessage, request: http.ClientRequest)
       request.destroy()
     }
   })
-  return new Response([204, 205, 304].includes(status) ? null : body, { headers, status })
+  return new Response(NULL_BODY_STATUSES.has(status) ? null : body, { headers, status })
 }

@@ -14,9 +14,11 @@ import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import { DaemonClientConnections } from './daemon-client-connections'
+import type { DaemonServerOptions } from './daemon-server-options'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type DaemonRelayServerOptions = {
   socketPath: string
@@ -34,6 +36,7 @@ export type DaemonRelayServerOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
+  initialAdoptionTestConfig?: DaemonServerOptions['initialAdoptionTestConfig']
   log?: DaemonFileLog
 }
 
@@ -108,7 +111,7 @@ export class DaemonRelayServer {
       onControlRequest: (socket, clientId, request) => {
         this.handleRequest(socket, clientId, request).catch((error: unknown) => {
           this.log.log('client-request-failed', {
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         })
       },
@@ -133,8 +136,10 @@ export class DaemonRelayServer {
     let nextTimerId = 1
     this.lifecycle = new DaemonServerLifecycle({
       protocolVersion,
-      initialAdoptionTimeoutMs: DaemonRelayServer.INITIAL_ADOPTION_TIMEOUT_MS,
-      clock: {
+      initialAdoptionTimeoutMs:
+        options.initialAdoptionTestConfig?.timeoutMs ??
+        DaemonRelayServer.INITIAL_ADOPTION_TIMEOUT_MS,
+      clock: options.initialAdoptionTestConfig?.clock ?? {
         setTimeout: (callback: () => void, delayMs: number) => {
           const id = nextTimerId++
           const handle = setTimeout(() => {
@@ -190,7 +195,7 @@ export class DaemonRelayServer {
       await this.relays.dispose()
     } catch (error) {
       this.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
     this.streamDataBatcher.clear()
@@ -231,8 +236,7 @@ export class DaemonRelayServer {
       // Replacement preflight reads missing relay counts as zero and kills the daemon's live relays.
       return {
         sessions: [],
-        liveRelays: this.relays.liveCount,
-        runningRelays: this.relays.runningCount
+        ...this.relays.sessionCounts()
       }
     }
     if (request.type === 'shutdownIfIdle') {
@@ -257,7 +261,7 @@ export class DaemonRelayServer {
       if (request.payload.killSessions) {
         await this.relays.dispose().catch((error: unknown) => {
           this.log.log('shutdown-dispose-failed', {
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         })
       }

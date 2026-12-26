@@ -26,13 +26,22 @@ export type AiVaultScanOptions = {
   defaultCodexHomeDir?: string
   wslHomeDirs?: readonly string[]
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
+  geminiSessionsDir?: string
   antigravityBrainDir?: string
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
+  /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
+  antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
+  /** Keep sessions archived in Claude, which a list otherwise leaves out. */
+  includeArchived?: boolean
+  /** Also read chats archived in Codex, which search finds and a list leaves out. */
+  includeArchivedCodex?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
+  /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
+  cursorWorkspaceStorageDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
   cursorAcpSessions?: {
     folders: readonly { configDir: string; sessionIds: readonly string[] }[]
@@ -63,10 +72,13 @@ export type AiVaultScanOptions = {
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
+  dshSessionsDir?: string
   /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  /** Task folder workspace id -> taskFolderRoot for journal records without a pinned launchDirectory. */
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -78,6 +90,8 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
+  /** Receives admitted sessions as they are parsed so callers can show results progressively. */
+  onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal
 }
 
@@ -89,11 +103,26 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
+  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
+  revision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Takes files past a scan's `limit` instead of keeping them; `settle` applies its backpressure. */
+export type UnlimitedOverflowSink = {
+  add(file: FileWithMtime): void
+  settle(): Promise<void>
+}
+
+/** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
+export function fileVersionStamp(
+  file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
+): number | undefined {
+  return file.sizeBytes ?? file.revision
 }
 
 export type SessionFileCandidate = {
@@ -102,6 +131,7 @@ export type SessionFileCandidate = {
   codexHome: string | null
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.
@@ -128,6 +158,12 @@ export type SessionFileDiscovery = {
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.
   antigravityArtifactPaths?: ReadonlyMap<string, string>
+  // Names listed directly under an Antigravity brain root, one per conversation the root holds.
+  antigravityConversationIds?: ReadonlySet<string>
+  // Isolated slot history path -> (conversationId -> journal cwd) for active journal-backed slots.
+  antigravitySlotJournalCwds?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  // Claude sessions archived in every walked root; absent when the walk did not look.
+  archivedSessionIds?: ReadonlySet<string>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }
@@ -154,6 +190,8 @@ export type ResumableSessionParseState = {
   identity?(): TranscriptSessionIdentity | null
   clone(): ResumableSessionParseState
   touchFile(file: FileWithMtime): void
+  // JSON fold state a restarted scanner can resume from; absent where state is not plain data.
+  snapshot?(): unknown
   finalize(
     platform: NodeJS.Platform,
     options?: ResumableParseFinalizeOptions
@@ -180,6 +218,8 @@ export type SessionAccumulator = {
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
+  // Opened on a subagent dispatch and has no user turn yet; such a transcript yields no session.
+  antigravitySubagent?: boolean
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null

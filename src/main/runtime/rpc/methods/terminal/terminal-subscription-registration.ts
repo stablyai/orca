@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 type RegistrationRuntime = Pick<
   OrcaRuntimeService,
@@ -7,6 +8,9 @@ type RegistrationRuntime = Pick<
   | 'handleMobileSubscribe'
   | 'handleMobileUnsubscribe'
   | 'holdHeadlessTerminalThroughExit'
+  | 'getDriver'
+  | 'subscribeToDriverChanges'
+  | 'canReleaseMobilePresence'
 >
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
@@ -27,7 +31,8 @@ export type TerminalSubscriptionRegistration = {
   addMobilePresence(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number } | undefined
+    viewport: { cols: number; rows: number } | undefined,
+    intent?: 'user'
   ): Promise<void>
   /** Releases and ends the stream. */
   release(): void
@@ -60,6 +65,9 @@ export function registerTerminalSubscription({
   let publishingFirstScreen = false
   let stopWatchingExit = (): void => {}
   let presence: { ptyId: string; clientId: string } | null = null
+  let leaving = false
+  let inputDrain: Promise<void> | undefined
+  const presenceOwner = controller.signal
 
   const end = (): void => {
     if (ended) {
@@ -82,12 +90,54 @@ export function registerTerminalSubscription({
       } finally {
         // The latch prevents retries, so teardown failure must still release presence.
         if (presence) {
-          runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+          try {
+            if (
+              runtime.canReleaseMobilePresence(presence.ptyId, presence.clientId, presenceOwner)
+            ) {
+              runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+            }
+          } finally {
+            getTerminalInputSequenceLedger(runtime).finishLeave(
+              presence.ptyId,
+              presence.clientId,
+              inputDrain
+            )
+          }
         }
       }
     } finally {
       controller.abort()
     }
+  }
+  const drainInput = (): Promise<void> | undefined => {
+    leaving = true
+    if (released || ended || !presence) {
+      return
+    }
+    const { ptyId, clientId } = presence
+    if (!runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)) {
+      return
+    }
+    const ledger = getTerminalInputSequenceLedger(runtime)
+    if (!ledger.hasPendingStrict(ptyId, clientId)) {
+      return
+    }
+    const ownership = new AbortController()
+    const floor = runtime.getDriver(ptyId)
+    const stop = runtime.subscribeToDriverChanges(ptyId, (next) => {
+      if (next !== floor) {
+        ownership.abort()
+      }
+    })
+    if (floor.kind !== 'mobile' || floor.clientId !== clientId) {
+      ownership.abort()
+    }
+    inputDrain = ledger.drain(
+      ptyId,
+      clientId,
+      AbortSignal.any([controller.signal, ownership.signal])
+    )!
+    return inputDrain.finally(stop)
   }
   // Dead sockets provide pre-aborted signals; do not evict a live slot for one.
   const registryEntry = requestSignal?.aborted
@@ -102,7 +152,8 @@ export function registerTerminalSubscription({
           }
         },
         connectionId,
-        requestId
+        requestId,
+        drainInput
       )
   // Registry release removes the entry and contains teardown errors.
   const release = (): void => registryEntry?.releaseIfCurrent()
@@ -154,13 +205,20 @@ export function registerTerminalSubscription({
         }
       }
     },
-    async addMobilePresence(ptyId, clientId, viewport) {
+    async addMobilePresence(ptyId, clientId, viewport, intent) {
       if (released) {
         return
       }
       // Release during layout await must undo presence/driver registered before it.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(ptyId, clientId, viewport)
+      await runtime.handleMobileSubscribe(ptyId, clientId, viewport, { intent, presenceOwner })
+      if (
+        !released &&
+        !leaving &&
+        runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)
+      ) {
+        getTerminalInputSequenceLedger(runtime).resume(ptyId, clientId)
+      }
     },
     release,
     releaseSilently() {

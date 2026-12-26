@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_REMOTE_CLIENT_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type {
@@ -67,7 +68,8 @@ export function serverTerminalTab(
   hostTabId: string,
   leafId: string,
   serverPtyId: string | null,
-  createdAt = NOW
+  createdAt = NOW,
+  terminalHandle?: string
 ): PublishedTab {
   return {
     id: hostTabId,
@@ -81,7 +83,13 @@ export function serverTerminalTab(
     isPreview: false,
     terminal: {
       root: { type: 'leaf', leafId },
-      panes: [{ leafId, ...(serverPtyId ? { ptyId: serverPtyId } : {}) }],
+      panes: [
+        {
+          leafId,
+          ...(serverPtyId ? { ptyId: serverPtyId } : {}),
+          ...(terminalHandle ? { terminalHandle } : {})
+        }
+      ],
       defaultTitle: hostTabId
     }
   }
@@ -102,7 +110,8 @@ export function runtimeStatusEntry(
   runtimeId: string,
   capable: boolean,
   disconnected = false,
-  reopensHeldPanes = false
+  reopensHeldPanes = false,
+  remoteClient = capable
 ): RuntimeEnvironmentStatus {
   const status: RuntimeStatus = {
     runtimeId,
@@ -115,7 +124,8 @@ export function runtimeStatusEntry(
       ? {
           capabilities: [
             LAYOUT_INTENTS_RUNTIME_CAPABILITY,
-            ...(reopensHeldPanes ? [LAYOUT_REOPEN_HELD_PANES_CAPABILITY] : [])
+            ...(reopensHeldPanes ? [LAYOUT_REOPEN_HELD_PANES_CAPABILITY] : []),
+            ...(remoteClient ? [LAYOUT_REMOTE_CLIENT_CAPABILITY] : [])
           ]
         }
       : {})
@@ -167,6 +177,7 @@ export function mirrorSnapshot(
 
 export type FakeLayoutStream = {
   target: RuntimeClientTarget
+  params: unknown
   onFrame: (frame: WorkspaceLayoutChangeFrame) => void
   onStatus: (status: RuntimeLayoutStreamStatus) => void
   onPosition: ((seq: number) => void) | undefined
@@ -179,13 +190,14 @@ export function createFakeLayoutStreams() {
   const all: FakeLayoutStream[] = []
   const subscribe = (
     target: RuntimeClientTarget,
-    _params: unknown,
+    params: unknown,
     onFrame: FakeLayoutStream['onFrame'],
     onStatus: FakeLayoutStream['onStatus'],
     onPosition?: (seq: number) => void
   ): { close: () => void } => {
     const stream: FakeLayoutStream = {
       target,
+      params,
       onFrame,
       onStatus,
       onPosition,
@@ -200,7 +212,12 @@ export function createFakeLayoutStreams() {
   const of = (environmentId: string): FakeLayoutStream[] =>
     all.filter(
       (stream) =>
-        stream.target.kind === 'environment' && stream.target.environmentId === environmentId
+        (stream.target.kind === 'environment' && stream.target.environmentId === environmentId) ||
+        (stream.target.kind === 'local' &&
+          typeof stream.params === 'object' &&
+          stream.params !== null &&
+          'environmentId' in stream.params &&
+          stream.params.environmentId === environmentId)
     )
   /** The one open stream to a server; throws unless exactly one is open. */
   const openTo = (environmentId: string): FakeLayoutStream => {
@@ -223,19 +240,6 @@ export function createFakeLayoutStreams() {
 
 export const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-/** What a reattach or an emptied workspace would change: tab ids, groups and pane bindings. */
-export function treeOf(state: AppState, key: string) {
-  const tabIds = (state.tabsByWorktree[key] ?? []).map((tab) => tab.id)
-  return {
-    tabIds,
-    unifiedIds: (state.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id),
-    groups: (state.groupsByWorktree[key] ?? []).map((group) => [group.id, group.tabOrder]),
-    bindings: Object.fromEntries(
-      tabIds.map((id) => [id, state.terminalLayoutsByTabId[id]?.ptyIdsByLeafId])
-    )
-  }
-}
-
 export type Server = {
   environmentId: string
   runtimeId: string
@@ -245,16 +249,13 @@ export type Server = {
   disconnected?: boolean
   /** Also serves `layout.reopenHeldPanes`. */
   reopensHeldPanes?: boolean
+  /** Serves `layout.remoteClient.v1` (desktop-main fanout, frame terminalHandles, viewId). */
+  remoteClient?: boolean
 }
 
 export const CAPABLE: Server = { environmentId: ENV, runtimeId: 'runtime-1', capable: true }
 
-/** ENV's one workspace as the server publishes it, bound to its own `server-pty-1`. */
-export const SERVER_LAYOUT = serverLayout([
-  serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
-])
-
-export type TestStore = ReturnType<typeof createTestStore>
+type TestStore = ReturnType<typeof createTestStore>
 
 /** The reachable servers and workspace owners a test's mocks read, and its installed managers. */
 export function createServerHarness(mocks: { owners: Map<string, string> }) {
@@ -273,7 +274,8 @@ export function createServerHarness(mocks: { owners: Map<string, string> }) {
               server.runtimeId,
               server.capable,
               server.disconnected,
-              server.reopensHeldPanes
+              server.reopensHeldPanes,
+              server.remoteClient
             )
           ])
         )

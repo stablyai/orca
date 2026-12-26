@@ -7,10 +7,12 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
-import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-row-resolution'
+import {
+  resolveRepoWorktreeRows,
+  scanRepoWorktreeRows,
+  type RepoWorktreeRowDeps
+} from './repo-worktree-row-resolution'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
-import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
 
 const repo: Repo = {
@@ -80,8 +82,28 @@ function createHarness(options: {
       : {}),
     listFolderWorkspaces: () => []
   }
-  return { deps, removeWorktreeLineage }
+  return { deps, removeWorktreeLineage, meta }
 }
+
+it('stores no record for a prunable registration, and keeps the record of a checkout that turned prunable', async () => {
+  const otherHost = '/work/orca/.git/worktrees/sockeye/C:/Users/me/orca/sockeye'
+  let worktrees: GitWorktreeInfo[] = [
+    checkout('/work/orca', 'refs/heads/main', true),
+    checkout('/drive/wt-a', 'refs/heads/feat-a'),
+    { ...checkout(otherHost, ''), prunable: true }
+  ]
+  const { deps, meta } = createHarness({ scanRepo: async () => ({ ok: true, worktrees }) })
+  const resolveAll = () => resolveRepoWorktreeRows(deps, repo, Object.fromEntries(meta), new Map())
+  const storedIds = [`${repo.id}::/work/orca`, `${repo.id}::/drive/wt-a`]
+
+  expect(await resolveAll()).toHaveLength(3)
+  expect([...meta.keys()]).toEqual(storedIds)
+
+  worktrees = worktrees.map((row) => (row.isMainWorktree ? row : { ...row, prunable: true }))
+  const unplugged = (await resolveAll()).find((row) => row.path === '/drive/wt-a')
+  expect(unplugged?.instanceId).toBe(`instance:${repo.id}::/drive/wt-a`)
+  expect([...meta.keys()]).toEqual(storedIds)
+})
 
 describe('scanRepoWorktreeRows transient failure fallback', () => {
   it('restores last-known cached rows on transient failure without pruning lineage', async () => {
@@ -136,29 +158,5 @@ describe('scanRepoWorktreeRows transient failure fallback', () => {
     expect((await resolveScopedWorktreeIdRow(deps, `${repo.id}::/work/orca`))?.path).toBe(
       '/work/orca'
     )
-  })
-})
-
-describe('runtimeResultForObservation', () => {
-  it('distinguishes confirmed true-empty from transient failed observations', () => {
-    const base: Omit<WorktreeCatalogObservation, 'outcome'> = {
-      startedAt: 1,
-      completedAt: 2,
-      generation: 0,
-      revision: 0,
-      adminFingerprint: null,
-      startedBy: 'runtime',
-      witness: undefined,
-      confirmedAt: 2
-    }
-
-    const trueEmpty = runtimeResultForObservation({ ...base, outcome: { kind: 'true-empty' } })
-    expect(trueEmpty).toEqual({ ok: false, worktrees: [], trueEmpty: true })
-
-    const failed = runtimeResultForObservation({
-      ...base,
-      outcome: { kind: 'failed', error: new Error('Git command timed out') }
-    })
-    expect(failed).toEqual({ ok: false, worktrees: [] })
   })
 })

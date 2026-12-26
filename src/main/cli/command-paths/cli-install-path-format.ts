@@ -1,7 +1,8 @@
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
-import { isAbsolute, relative } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 
 export function splitPathEntries(platform: NodeJS.Platform, value: string | null): string[] {
   if (!value) {
@@ -42,7 +43,10 @@ export function samePathEntry(
 
 export function isPathInsideOrEqual(parentPath: string, childPath: string): boolean {
   const childRelative = relative(parentPath, childPath)
-  return childRelative === '' || (!childRelative.startsWith('..') && !isAbsolute(childRelative))
+  return (
+    childRelative === '' ||
+    (childRelative !== '..' && !childRelative.startsWith(`..${sep}`) && !isAbsolute(childRelative))
+  )
 }
 
 export async function isExecutableFile(commandPath: string): Promise<boolean> {
@@ -63,14 +67,16 @@ export function normalizeWindowsPath(
   env: NodeJS.ProcessEnv = process.env,
   expandEnvironmentVariables = true
 ): string {
-  return (expandEnvironmentVariables ? expandWindowsEnvironmentVariables(value, env) : value)
+  const unquoted = normalizePathEntry('win32', value)
+  return (expandEnvironmentVariables ? expandWindowsEnvironmentVariables(unquoted, env) : unquoted)
     .replaceAll('/', '\\')
     .replace(/\\+$/, '')
     .toLowerCase()
 }
 
 export function escapeWindowsBatchValue(value: string): string {
-  return value.replaceAll('"', '""')
+  // cmd.exe expands %VAR% and %0-%9 inside double quotes during batch parsing.
+  return value.replaceAll('%', '%%').replaceAll('"', '""')
 }
 
 export function isAbsoluteForPlatform(platform: NodeJS.Platform, value: string): boolean {

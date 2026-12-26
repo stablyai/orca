@@ -2,10 +2,7 @@ import {
   JsonStringifyByteLimitError,
   stringifyJsonWithinByteLimit
 } from '../../../../../shared/json-stream/node-bounded-json-stringify'
-import {
-  MOBILE_BRIDGE_MAX_FRAME_BYTES,
-  MOBILE_BRIDGE_MAX_REPLY_BYTES
-} from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { MOBILE_BRIDGE_MAX_REPLY_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type {
   AgentSenderPublication,
   AgentSenderRevision
@@ -21,13 +18,8 @@ import {
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
-// Reserve headroom above the ~87-byte mobile bridge {v,type,id,seq,payload} event envelope.
-const MOBILE_BRIDGE_EVENT_ENVELOPE_RESERVE_BYTES = 4 * 1024
 const REPLY_ENVELOPE_RESERVE_BYTES =
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - REMOTE_RPC_MAX_CONTENT_BYTES
-
-export const MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES =
-  MOBILE_BRIDGE_MAX_FRAME_BYTES - MOBILE_BRIDGE_EVENT_ENVELOPE_RESERVE_BYTES
 
 export const SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
   ',"agentSenderAssociations":',

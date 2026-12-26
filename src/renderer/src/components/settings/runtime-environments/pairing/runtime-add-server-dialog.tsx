@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -36,7 +36,7 @@ export function RuntimeAddServerDialog({
   onSubmit
 }: RuntimeAddServerDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const takenNames = useAppStore((state) => state.runtimeEnvironments)
+  const takenNames = useAppStoreKey('runtimeEnvironments')
   return (
     <Dialog
       open={open}

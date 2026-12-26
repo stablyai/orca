@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeOverlayOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 
 export const OPENCODE_OVERLAY_MANIFEST_FILE = '.orca-opencode-overlay-manifest.json'
@@ -40,9 +41,11 @@ export function writeOpenCodeOverlayManifest(
   overlayDir: string,
   manifest: OpenCodeOverlayManifest
 ): void {
-  writeFileSync(
+  // Atomic: a torn write reads as empty, so mirrored entries are never cleared. One attempt, so a lock cannot stall the launch.
+  writeOverlayOpenCodePluginAtomically(
     join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE),
-    `${JSON.stringify(manifest, null, 2)}\n`
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    1
   )
 }
 
@@ -51,14 +54,13 @@ export function clearOpenCodeOverlayManifestEntries(
   manifest: OpenCodeOverlayManifest,
   pluginFileName: string
 ): void {
-  for (const entryName of manifest.topLevelEntries) {
-    safeRemoveOverlay(join(overlayDir, entryName), overlayDir)
-  }
-  const overlayPluginsDir = join(overlayDir, 'plugins')
-  for (const entryName of manifest.pluginEntries) {
-    if (entryName === pluginFileName) {
-      continue
+  const pluginEntries = manifest.pluginEntries.filter((entryName) => entryName !== pluginFileName)
+  for (const { root, entryNames } of [
+    { root: overlayDir, entryNames: manifest.topLevelEntries },
+    { root: join(overlayDir, 'plugins'), entryNames: pluginEntries }
+  ]) {
+    for (const entryName of entryNames) {
+      safeRemoveOverlay(join(root, entryName), root)
     }
-    safeRemoveOverlay(join(overlayPluginsDir, entryName), overlayPluginsDir)
   }
 }

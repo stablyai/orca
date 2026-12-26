@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import React from 'react'
 import { Pencil } from 'lucide-react'
@@ -8,17 +9,24 @@ import type { AutomationDraft } from './AutomationEditorDialog'
 import { AutomationEditorPromptEditor } from './AutomationEditorPromptEditor'
 
 type AutomationEditorPromptSectionProps = {
+  promptRef: React.Ref<{ focus: () => void }>
+  invalid: boolean
   draft: AutomationDraft
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
   onDismiss: () => void
 }
 
 export function AutomationEditorPromptSection({
+  promptRef,
+  invalid,
   draft,
   onDraftChange,
   onDismiss
 }: AutomationEditorPromptSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const promptError = useFieldError(
+    invalid && t('automations.botTarget.promptMissing', 'Enter what it should do.')
+  )
   const titleRef = React.useRef<HTMLTextAreaElement>(null)
   const namePlaceholder = t(
     'auto.components.automations.AutomationEditorDialogHeader.1d9826933e',
@@ -81,6 +89,8 @@ export function AutomationEditorPromptSection({
           : t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
       </div>
       <AutomationEditorPromptEditor
+        promptRef={promptRef}
+        {...promptError.props}
         value={draft.prompt}
         placeholder={t(
           'auto.components.automations.AutomationEditorDialog.6d778190b7',
@@ -90,6 +100,7 @@ export function AutomationEditorPromptSection({
         onChange={(prompt) => onDraftChange((current) => ({ ...current, prompt }))}
         onDismiss={onDismiss}
       />
+      {promptError.hint}
       <p className="mt-2 text-xs text-muted-foreground">
         {t(
           'auto.components.automations.AutomationEditorDialog.827b25a81e',

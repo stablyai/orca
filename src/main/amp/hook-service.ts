@@ -1,19 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
-import {
-  AMP_PLUGIN_FILE,
-  AMP_PLUGIN_MARKER,
-  getAmpPluginSource
-} from './agent-status-plugin-source'
+import { getAmpPluginSource } from './agent-status-plugin-source'
 import {
   getPluginPath,
   getRemotePluginPath,
@@ -25,7 +24,7 @@ import {
 async function writeTextFileAtomic(
   filePath: string,
   content: string,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean | Promise<boolean> = () => true
 ): Promise<void> {
   const dir = dirname(filePath)
   mkdirSync(dir, { recursive: true })
@@ -57,7 +56,19 @@ export class AmpHookService {
     if (state.kind === 'unmanaged' || state.kind === 'error') {
       return statusFromState(pluginPath, state)
     }
-    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), options?.shouldContinue)
+    // Checked again before each rename attempt: a plugin the user saved since the read above,
+    // or during the Windows retry backoff, must not be replaced.
+    const isWritable = async (): Promise<boolean> => {
+      let replaceable: boolean
+      try {
+        replaceable = isManagedPlugin(await readFile(pluginPath, 'utf-8'))
+      } catch (error) {
+        replaceable = isDefinitiveAbsence(error)
+      }
+      // Asked last, so hooks disabled during the read still stop the rename.
+      return replaceable && (options?.shouldContinue?.() ?? true)
+    }
+    await writeTextFileAtomic(pluginPath, getAmpPluginSource(), isWritable)
     return this.getStatus()
   }
 
@@ -82,7 +93,7 @@ export class AmpHookService {
         state: 'error',
         configPath: remotePluginPath,
         managedHooksPresent: false,
-        detail: error instanceof Error ? error.message : String(error)
+        detail: errorMessage(error)
       }
     }
   }
@@ -99,12 +110,3 @@ export class AmpHookService {
 }
 
 export const ampHookService = new AmpHookService()
-
-export const _internals = {
-  AMP_PLUGIN_FILE,
-  AMP_PLUGIN_MARKER,
-  getAmpPluginSource,
-  getPluginPath,
-  getRemotePluginPath,
-  isManagedPlugin
-}

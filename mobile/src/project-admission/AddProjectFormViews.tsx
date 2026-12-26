@@ -65,6 +65,33 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
       ? joinHostBrowsePath(form.into, check.check.folderName, flow.hostPlaces.pathFlavor)
       : null
   if (job.status === 'cloning' || job.status === 'lost') {
+    const cancelControls = job.canCancel ? (
+      <>
+        <ListGroup style={styles.cancelGroup}>
+          <ListRow
+            title={t('projectAdmission.cancelClone', 'Cancel clone')}
+            busy={form.cancelling}
+            accessory={
+              form.cancelling ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : undefined
+            }
+            onPress={() => void form.cancel()}
+          />
+        </ListGroup>
+        {form.cancelUnconfirmed ? (
+          <Text
+            style={[styles.caption, styles.unconfirmedCaption]}
+            accessibilityLiveRegion="polite"
+          >
+            {t(
+              'projectAdmission.cancelCloneUnconfirmed',
+              'Could not confirm cancellation. The clone may still be running.'
+            )}
+          </Text>
+        ) : null}
+      </>
+    ) : null
     return (
       <>
         <SheetHeader
@@ -87,31 +114,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
             <Text style={styles.caption}>
               {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
             </Text>
-            {job.canCancel ? (
-              <ListGroup style={styles.cancelGroup}>
-                <ListRow
-                  title={t('projectAdmission.cancelClone', 'Cancel clone')}
-                  busy={form.cancelling}
-                  accessory={
-                    form.cancelling ? (
-                      <ActivityIndicator size="small" color={colors.textSecondary} />
-                    ) : undefined
-                  }
-                  onPress={() => void form.cancel()}
-                />
-              </ListGroup>
-            ) : null}
-            {form.cancelUnconfirmed ? (
-              <Text
-                style={[styles.caption, styles.unconfirmedCaption]}
-                accessibilityLiveRegion="polite"
-              >
-                {t(
-                  'projectAdmission.cancelCloneUnconfirmed',
-                  'Could not confirm cancellation. The clone may still be running.'
-                )}
-              </Text>
-            ) : null}
+            {cancelControls}
           </View>
         ) : (
           <MobileStateView
@@ -125,7 +128,9 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               { name: job.name }
             )}
             action={{ label: t('common.close', 'Close'), onPress: flow.exit }}
-          />
+          >
+            {cancelControls}
+          </MobileStateView>
         )}
       </>
     )

@@ -12,19 +12,24 @@ import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
-import { runWithGitReadCacheInvalidation } from '../../git/source-control/git-read-cache-invalidation'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 import {
   RepositoryCloneOperations,
   waitForCloneChildTermination,
+  type CloneCancelOutcome,
   type CloneCancellation
 } from './repository-clone-operations'
+
+const RUNTIME_CLONE_MAX_ERROR_TAIL_BYTES = 64 * 1024
 
 type RuntimeRepositoryCloneDependencies = {
   getStore: () => RuntimeStore | null
@@ -60,12 +65,16 @@ export class RuntimeRepositoryCloneController {
     folderName?: string
   ): Promise<Repo> {
     return this.cloneOperations.run(deviceId, operationId, (cancellation) =>
-      this.clone(url, destination, undefined, folderName, cancellation)
+      this.clone(url, destination, undefined, folderName, undefined, cancellation)
     )
   }
 
   cancelForDevice(deviceId: string, operationId: string): Promise<boolean> {
     return this.cloneOperations.cancel(deviceId, operationId)
+  }
+
+  cancelForDeviceWithOutcome(deviceId: string, operationId: string): Promise<CloneCancelOutcome> {
+    return this.cloneOperations.cancelWithOutcome(deviceId, operationId)
   }
 
   constructor(private readonly deps: RuntimeRepositoryCloneDependencies) {}
@@ -95,36 +104,44 @@ export class RuntimeRepositoryCloneController {
     destination: string,
     executionHostId?: ExecutionHostId | null,
     folderName?: string,
+    displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
     }
-    const trimmedUrl = url.trim()
-    const trimmedDestination = destination.trim()
+    const trimmedDestination = withoutWin32Namespace(destination.trim())
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const { deriveValidatedClonePath, getClonePathComparisonKey } =
-      await import('../../git/repositories/cloning/repo-clone-path')
+    const [{ cloneUrlFromGitHubPage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+      await Promise.all([
+        import('../../git/repositories/cloning/repo-clone-path'),
+        import('../../git/repositories/cloning/clone-path-lock')
+      ])
+    const trimmedUrl = cloneUrlFromGitHubPage(url.trim())
     const clonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
-    return this.cloneOperations.runAtPath(
-      getClonePathComparisonKey(clonePath),
-      () =>
-        runWithGitReadCacheInvalidation(() =>
-          this.cloneAfterPathLock(
-            trimmedUrl,
-            trimmedDestination,
-            clonePath,
-            executionHostId,
-            cancellation
-          )
-        ),
+    return runWithResolvedClonePathLock(
+      clonePath,
+      async ({ resolvedDestination, resolvedClonePath }) => {
+        if (resolvedDestination !== trimmedDestination) {
+          await refuseWslHostWindowsDrivePath(resolvedDestination)
+        }
+        return this.cloneAfterPathLock(
+          trimmedUrl,
+          resolvedDestination,
+          resolvedClonePath,
+          clonePath,
+          executionHostId,
+          displayName,
+          cancellation
+        )
+      },
       cancellation?.signal
     )
   }
@@ -133,7 +150,9 @@ export class RuntimeRepositoryCloneController {
     trimmedUrl: string,
     trimmedDestination: string,
     clonePath: string,
+    typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
+    displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
     const store = this.deps.getStore()
@@ -141,12 +160,13 @@ export class RuntimeRepositoryCloneController {
       throw new Error('runtime_unavailable')
     }
     const [
+      { getClonePathComparisonKey, getSavedProjectPathKeys },
       {
-        cleanupClaimedCloneTarget,
-        claimCloneTarget,
-        ensureCloneDestination,
-        getClonePathComparisonKey,
-        getSavedProjectPathKeys
+        CLONE_TARGET_ALREADY_EXISTS_ERROR,
+        claimStagedCloneTarget,
+        cleanupFailedCloneTargetWithTreeProof,
+        cloneTargetExists,
+        publishOrPreserveStagedCloneTarget
       },
       { reuseSavedCloneTarget },
       { promptGuardGitEnv },
@@ -156,6 +176,7 @@ export class RuntimeRepositoryCloneController {
       { detectRepoLocalMetadata }
     ] = await Promise.all([
       import('../../git/repositories/cloning/repo-clone-path'),
+      import('../../git/repositories/cloning/staged-clone-target'),
       import('../../git/repositories/cloning/saved-clone-target'),
       import('../../git/command-runner/git-environment/git-process-env'),
       import('../../git/command-runner/git-exec-file'),
@@ -163,7 +184,7 @@ export class RuntimeRepositoryCloneController {
       import('../../git/repositories/discovery/repo-detection'),
       import('../../repository-icons/repo-icon-autodetect')
     ])
-    let savedPathKeys = await getSavedProjectPathKeys(clonePath)
+    let savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
     const findSaved = (): Repo | undefined =>
       findRegistrationCandidateAt(store, savedPathKeys, getClonePathComparisonKey, executionHostId)
     const reused = await reuseSavedCloneTarget(findSaved, trimmedUrl, LOCAL_EXECUTION_HOST_ID)
@@ -173,33 +194,41 @@ export class RuntimeRepositoryCloneController {
       return reused
     }
 
-    await ensureCloneDestination(trimmedDestination)
+    await ensureDirectory(trimmedDestination)
     cancellation?.signal.throwIfAborted()
-    const claimedTarget = await claimCloneTarget(clonePath)
-    let childTerminated: Promise<void> | null = null
-    let childTerminatedSettled = false
+    const targetExists = await cloneTargetExists(clonePath)
+    if (targetExists && cancellation) {
+      throw new Error(CLONE_TARGET_ALREADY_EXISTS_ERROR)
+    }
+    const staged = targetExists ? null : await claimStagedCloneTarget(trimmedDestination)
+    const gitTargetPath = staged ? staged.stagingPath : clonePath
+    const claimedTarget = staged
+      ? staged.claimedTarget
+      : { canCleanup: false, ownedDirectoryIdentity: null }
+    const treeTermination: { promise: Promise<void> | null; settled: boolean } = {
+      promise: null,
+      settled: false
+    }
     try {
       cancellation?.signal.throwIfAborted()
-      if (cancellation && !claimedTarget.canCleanup) {
-        throw new Error('The clone folder already exists. Choose a different folder name.')
-      }
-      await gitExecFileAsync(['clone', '--', trimmedUrl, clonePath], {
+      await gitExecFileAsync(['clone', '--', trimmedUrl, gitTargetPath], {
         cwd: trimmedDestination,
         // This checkout has no project owner and must use the host's Git.
         hostGit: true,
         admissionTier: 'interactive',
         env: promptGuardGitEnv(),
-        ...(cancellation
-          ? {
-              signal: cancellation.signal,
-              observeChildTermination: (terminated) => {
-                childTerminated = terminated
-                void terminated.then(() => {
-                  childTerminatedSettled = true
-                })
-              }
+        allowTruncatedOutput: true,
+        maxBuffer: RUNTIME_CLONE_MAX_ERROR_TAIL_BYTES,
+        ...(cancellation ? { signal: cancellation.signal } : {}),
+        observeTreeTermination: (verified) => {
+          treeTermination.promise = verified
+          treeTermination.settled = false
+          void verified.then(() => {
+            if (treeTermination.promise === verified) {
+              treeTermination.settled = true
             }
-          : {}),
+          })
+        },
         terminationBarrier: 'wait-for-posix-group'
       })
       cancellation?.signal.throwIfAborted()
@@ -209,21 +238,25 @@ export class RuntimeRepositoryCloneController {
         // Late cancellation must not turn failed best-effort cleanup into a success.
         cancellation?.seal()
       }
-      if (cancelRequested && childTerminated !== null && !childTerminatedSettled) {
-        // A Windows barrier can settle before tree exit is proven; never clean up or confirm while Git may still run.
-        if (!(await waitForCloneChildTermination(childTerminated))) {
-          cancellation?.seal()
-          throw new Error('Could not confirm that Git stopped.')
-        }
-      }
-      await cleanupClaimedCloneTarget(clonePath, claimedTarget, cancelRequested)
+      await cleanupFailedCloneTargetWithTreeProof({
+        gitTargetPath,
+        claimedTarget,
+        cancelRequested,
+        treeTermination,
+        waitForTreeTermination: waitForCloneChildTermination,
+        onUnconfirmedCancelStop: () => cancellation?.seal(),
+        onDelayedCleaned: () => cancellation?.markCleanedUpAfterUnconfirmed()
+      })
       cancellation?.signal.throwIfAborted()
-      const stderr = error instanceof Error ? error.message : String(error)
+      const stderr = errorMessage(error)
       throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)
     }
     cancellation?.seal()
+    if (staged) {
+      await publishOrPreserveStagedCloneTarget(staged, clonePath)
+    }
 
-    savedPathKeys = await getSavedProjectPathKeys(clonePath)
+    savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
     const existing = findSaved()
     if (existing) {
       const conversion = await resolveClonedFolderConversion(store, existing)
@@ -238,18 +271,12 @@ export class RuntimeRepositoryCloneController {
       ) {
         const updated = store.updateRepo(current, { kind: 'git', ...conversion })
         if (updated) {
-          await prepareLocalWorktreeRootForRepo(store, updated)
-          invalidateAuthorizedRootsCache()
-          this.invalidate(updated.id)
-          return updated
+          return this.finalizeRegisteredRepo(store, updated)
         }
       }
       // Recloning replaced the project root; invalidate cached worktree/authorized-root answers from before it returned.
       if (current) {
-        await prepareLocalWorktreeRootForRepo(store, current)
-        invalidateAuthorizedRootsCache()
-        this.invalidate(current.id)
-        return current
+        return this.finalizeRegisteredRepo(store, current)
       }
     }
     // cloneRepo validated and cloned locally; runtime row stamps do not change where files live.
@@ -263,7 +290,7 @@ export class RuntimeRepositoryCloneController {
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
-      displayName: getRepoName(clonePath),
+      displayName: displayName?.trim() || getRepoName(typedClonePath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...(executionHostId != null ? { executionHostId } : {}),
       ...detected,
@@ -272,15 +299,16 @@ export class RuntimeRepositoryCloneController {
       externalWorktreeVisibilityLegacy: false
     }
     store.addRepo(repo)
-    await prepareLocalWorktreeRootForRepo(store, repo)
-    invalidateAuthorizedRootsCache()
-    this.invalidate(repo.id)
+    await this.finalizeRegisteredRepo(store, repo)
     return store.getRepo(repo.id) ?? repo
   }
 
-  private invalidate(repoId: string): void {
+  private async finalizeRegisteredRepo(store: RuntimeStore, repo: Repo): Promise<Repo> {
+    await prepareLocalWorktreeRootForRepo(store, repo)
+    invalidateAuthorizedRootsCache()
     this.deps.invalidateResolvedWorktrees()
-    this.deps.invalidateWorktreeScan(repoId)
+    this.deps.invalidateWorktreeScan(repo.id)
     this.deps.notifyReposChanged()
+    return repo
   }
 }

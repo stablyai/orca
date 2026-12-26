@@ -1,28 +1,29 @@
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
+import { throwUnansweredPaneCheck } from '../../runtime/claude-background-caller'
+import {
+  getClientErrorCode,
+  isPaneRemintUnavailableError
+} from '../../runtime/connection/client-error-code'
 import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   injectedSessionAddress,
   readInjectedAgentSessionId
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
 
-// --worktree/--terminal name the command's target, possibly on another host; only the caller's cwd scopes inference.
-const callerScopeFlags = (): Map<string, string | boolean> => new Map()
-
 /** undefined delegates caller identity to the injected session; the host resolves /clear addresses. */
 export async function resolveOrchestrationTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient,
   flagName: 'from' | 'terminal',
   options: { validateEnvHandle?: boolean } = {}
 ): Promise<string | undefined> {
   // CLI entry already fences caller flags using the command spec.
-  const explicit = getPresentStringFlag(flags, flagName)
+  const explicit = getPresentNonBlankStringFlag(flags, flagName)
   const sessionId = readInjectedAgentSessionId()
   if (sessionId) {
     return explicit ? sessionAddressForHost(explicit, sessionId) : undefined
@@ -45,11 +46,11 @@ export async function resolveOrchestrationTerminalHandle(
     }
     return envHandle
   }
-  // Implicit guesses can select a sibling pane and consume its mail; identity-less sessions must refuse.
   if (hasStructuredSessionMarker()) {
     throw structuredSessionRefusal(flagName)
   }
-  return await resolveImplicitOrchestrationCaller(cwd, client, flagName)
+  // The folder's only terminal may be another agent's; guessing it would send as that agent or consume its mail.
+  throwNoActiveSenderTerminal(flagName)
 }
 
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
@@ -86,29 +87,17 @@ async function showResolvesTerminalHandle(handle: string, client: RuntimeClient)
   }
 }
 
-function getClientErrorCode(err: unknown): string | undefined {
-  if (!err || typeof err !== 'object') {
-    return undefined
-  }
-  const code = (err as { code?: unknown }).code
-  return typeof code === 'string' ? code : undefined
-}
-
 function isStaleTerminalIdentityError(err: unknown): boolean {
   const code = getClientErrorCode(err)
   return code === 'terminal_handle_stale' || code === 'terminal_gone'
-}
-
-function isNoActiveTerminalError(err: unknown): boolean {
-  return getClientErrorCode(err) === 'no_active_terminal'
 }
 
 async function resolveOrchestrationPaneTerminalHandle(
   client: RuntimeClient,
   options: { optional?: boolean } = {}
 ): Promise<string | undefined> {
-  const paneKey = process.env.ORCA_PANE_KEY
-  if (!paneKey || paneKey.length === 0) {
+  const paneKey = readCallerPaneKey(process.env)
+  if (!paneKey) {
     return undefined
   }
   try {
@@ -128,32 +117,8 @@ async function resolveOrchestrationPaneTerminalHandle(
   }
 }
 
-function isPaneRemintUnavailableError(err: unknown): boolean {
-  const code = getClientErrorCode(err)
-  const message = getClientErrorMessage(err)
-  return (
-    code === 'terminal_not_found' ||
-    code === 'terminal_handle_stale' ||
-    code === 'terminal_gone' ||
-    message === 'terminal_not_found' ||
-    message === 'terminal_handle_stale' ||
-    message === 'terminal_gone'
-  )
-}
-
 function isOptionalPaneRemintUnavailableError(err: unknown): boolean {
   return getClientErrorCode(err) === 'runtime_unavailable'
-}
-
-function getClientErrorMessage(err: unknown): string | undefined {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (!err || typeof err !== 'object') {
-    return undefined
-  }
-  const message = (err as { message?: unknown }).message
-  return typeof message === 'string' ? message : undefined
 }
 
 export function orchestrationCallerLabel(handle: string | undefined): string {
@@ -169,31 +134,11 @@ export function runScopedSessionCaller(flags: Map<string, string | boolean>): st
 
 export async function resolveCoordinatorTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  return await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from', {
+  return await resolveOrchestrationTerminalHandle(flags, client, 'from', {
     validateEnvHandle: true
   })
-}
-
-async function resolveImplicitOrchestrationCaller(
-  cwd: string,
-  client: RuntimeClient,
-  flagName: 'from' | 'terminal'
-): Promise<string> {
-  try {
-    // An arbitrary active-terminal choice would let this command speak as a sibling worker.
-    return await getTerminalHandle(callerScopeFlags(), cwd, client, {
-      requireUnambiguous: true,
-      purpose: 'orchestration-caller'
-    })
-  } catch (err) {
-    if (!isNoActiveTerminalError(err)) {
-      throw err
-    }
-    throwNoActiveSenderTerminal(flagName)
-  }
 }
 
 // --from bypasses implicit resolution and could consume another pane's mailbox; never suggest it here.
@@ -209,6 +154,7 @@ function structuredSessionRefusal(flagName: 'from' | 'terminal'): RuntimeClientE
 }
 
 export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'from'): never {
+  throwUnansweredPaneCheck()
   // A dropped foreign handle is not an env filter's doing; say which Orca the terminal belongs to.
   if (wasForeignTerminalHandleDropped()) {
     throw new RuntimeClientError(

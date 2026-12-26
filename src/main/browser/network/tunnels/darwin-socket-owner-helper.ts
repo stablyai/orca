@@ -37,7 +37,12 @@ type RunningHelper = {
   stall: ReturnType<typeof setTimeout> | null
 }
 
-let helperPath = (): string => join(dirname(process.execPath), HELPER_EXECUTABLE)
+const bundledHelperPath = (): string => join(dirname(process.execPath), HELPER_EXECUTABLE)
+// E2E runs the shared npm Electron binary, which has no helper beside it; the harness builds one elsewhere.
+const defaultHelperPath = (): string =>
+  (import.meta.env.MODE === 'e2e' && process.env.ORCA_E2E_SOCKET_OWNER_HELPER) ||
+  bundledHelperPath()
+let helperPath = defaultHelperPath
 let available: Promise<boolean> | null = null
 let holders = 0
 let running: RunningHelper | null = null
@@ -243,6 +248,6 @@ function stop(helper: RunningHelper | null, reason: string): void {
 
 /** Tests point this at a stand-in helper; resets what the last path said. */
 export function setDarwinSocketOwnerHelperPathForTests(path: string | null): void {
-  helperPath = () => path ?? join(dirname(process.execPath), HELPER_EXECUTABLE)
+  helperPath = path === null ? defaultHelperPath : () => path
   available = null
 }

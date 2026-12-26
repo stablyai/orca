@@ -1,7 +1,11 @@
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  type SubmissionRejectionFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import type { AcpStructuredChild } from './children/acp-structured-child'
 
 import type { StructuredAgentSessionEndedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -12,6 +16,65 @@ import {
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
+
+/** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
+function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
+  const stderr = session.connection.stderrTail()
+  if (session.closeRequested) {
+    return agentSessionFailureFact('hostStopped', { detail: providerDiagnostic(stderr, 'person') })
+  }
+  const absence = session.connection.spawnAbsence
+  if (session.connection.exitStatus?.outcomeLost) {
+    return agentSessionFailureFact('hostFault')
+  }
+  return absence
+    ? providerStartupFailureFact(withProviderSpawnAbsence(new Error(stderr), absence))
+    : agentSessionFailureFact('providerExited', { detail: providerDiagnostic(stderr, 'person') })
+}
+
+export function endAcpStartingSession(
+  session: AcpStructuredChild,
+  observedAt: number,
+  onEvent: ((event: StructuredAgentSessionEndedEvent) => void) | undefined
+): void {
+  if (session.ended) {
+    return
+  }
+  session.ended = true
+  session.exitObservedAt = observedAt
+  session.dispose()
+  const { connection } = session
+  const kill = connection.lastCloseResult?.killDelivered && !connection.exited
+  onEvent?.({
+    type: 'ended',
+    ...(kill ? { deathEvidenceKind: 'kill-delivered' as const } : {}),
+    ...(connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
+    sessionId: session.sessionId,
+    fence: session.fence,
+    acquisitionGeneration: session.acquisitionGeneration,
+    ...(session.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
+    observedAt,
+    cause: session.closeRequested ? 'requested-close' : 'unexpected-exit',
+    reason: connection.stderrTail() || `${session.spec.agent} ACP agent ended while starting`,
+    failure: acpStartupEndFailure(session)
+  })
+}
+
+/** Close a compacting session's journal before aborting its side-channel helper so abort cannot
+ *  emit a user cancellation or promote steers onto a closing/dead child. */
+export function closeAcpCompactingJournal(
+  session: AcpStructuredSession,
+  exited: boolean,
+  at: number
+): void {
+  closeAcpSessionJournal(
+    session,
+    `${session.spec.agent} ACP agent ${exited ? 'exited' : 'closed by Orca'}`,
+    undefined,
+    exited && !session.closeRequested ? { state: 'interrupted', completedAt: at } : undefined,
+    at
+  )
+}
 
 /** Close journaling once; unproven exits remain unverifiable until the host settles them. */
 export function closeAcpSessionJournal(
@@ -73,6 +136,7 @@ export function endAcpStructuredSession(
     ...(session.connection.lastCloseResult?.killDelivered && !session.connection.exited
       ? { deathEvidenceKind: 'kill-delivered' as const }
       : {}),
+    ...(session.connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
     sessionId: session.sessionId,
     reason,
     failure:

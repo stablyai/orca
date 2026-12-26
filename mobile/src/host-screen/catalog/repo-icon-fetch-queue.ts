@@ -49,6 +49,7 @@ export class RepoIconFetchQueue {
   private readonly inFlight = new Set<string>()
   private readonly queuedSet = new Set<string>()
   private readonly queued: string[] = []
+  private activeIds = new Set<string>()
   private unavailable = false
   private retryEpoch = 0
 
@@ -60,10 +61,34 @@ export class RepoIconFetchQueue {
     this.transportCooldownMs = options.transportCooldownMs ?? TRANSPORT_FAILURE_RETRY_COOLDOWN_MS
   }
 
+  /** Aligns the queue and cache floor with the current catalog so >maxTrackedIds catalogs neither starve nor churn. */
+  sync(ids: readonly string[], now: number): boolean {
+    const nextActive = new Set(ids)
+    this.activeIds = nextActive
+    if (this.queued.length > 0) {
+      let writeIndex = 0
+      for (let readIndex = 0; readIndex < this.queued.length; readIndex += 1) {
+        const id = this.queued[readIndex]!
+        if (nextActive.has(id)) {
+          this.queued[writeIndex] = id
+          writeIndex += 1
+        } else {
+          this.queuedSet.delete(id)
+        }
+      }
+      this.queued.length = writeIndex
+    }
+    const trimmedResolved = this.trimMap(this.resolved)
+    this.trimMap(this.failures)
+    this.enqueue(ids, now)
+    return trimmedResolved
+  }
+
   enqueue(ids: readonly string[], now: number): void {
     if (this.unavailable) {
       return
     }
+    const queueLimit = this.effectiveCap()
     for (const id of ids) {
       const cached = this.resolved.get(id)
       if (cached !== undefined) {
@@ -78,7 +103,7 @@ export class RepoIconFetchQueue {
       if (failure && (failure.attempts >= this.maxAttempts || now < failure.retryAfter)) {
         continue
       }
-      if (this.queued.length >= this.maxTrackedIds) {
+      if (this.queued.length >= queueLimit) {
         break
       }
       this.queued.push(id)
@@ -179,13 +204,32 @@ export class RepoIconFetchQueue {
     this.trimMap(this.failures)
   }
 
-  private trimMap<Value>(map: Map<string, Value>): void {
-    while (map.size > this.maxTrackedIds) {
+  private effectiveCap(): number {
+    return Math.max(this.maxTrackedIds, this.activeIds.size)
+  }
+
+  private trimMap<Value>(map: Map<string, Value>): boolean {
+    const limit = this.effectiveCap()
+    if (map.size <= limit) {
+      return false
+    }
+    if (this.activeIds.size > 0) {
+      for (const key of map.keys()) {
+        if (map.size <= limit) {
+          return true
+        }
+        if (!this.activeIds.has(key)) {
+          map.delete(key)
+        }
+      }
+    }
+    while (map.size > limit) {
       const oldest = map.keys().next().value
       if (oldest === undefined) {
         break
       }
       map.delete(oldest)
     }
+    return true
   }
 }

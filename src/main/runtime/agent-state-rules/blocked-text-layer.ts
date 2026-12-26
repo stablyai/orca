@@ -1,5 +1,4 @@
 import { escapeRegex } from '../../../shared/text/regex-escaping'
-import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
 import { findStartupDialogBlockedSignals } from '../terminal/wait/startup-dialog-blocked-signals'
 import { startOfLastNonBlankLines } from '../terminal/wait/terminal-wait-tail-window'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
@@ -13,7 +12,7 @@ import {
 // Any pane can contain another agent's dialog; the latest live blocker wins.
 
 const BUILT_IN_SENTINEL_RE =
-  /update available|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|esc to dismiss|enter\s*confirm\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|permission required|requires permission|allow once|allow always/
+  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
 
 /** Cheap negative test; identity remains stable until rules change for caller caches. */
 export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
@@ -42,7 +41,7 @@ export function findTerminalWaitBlockedSignal(
   }
   const signal = findBlockedSignalInLiveWindow(normalized)
   // Convert the live-window index to full-tail coordinates for ready-header comparison.
-  return signal === null ? null : { reason: signal.reason, index: signal.index + windowStart }
+  return signal === null ? null : { ...signal, index: signal.index + windowStart }
 }
 
 export function isUnblockedAfter(normalized: string, readyIndex: number | null): boolean {
@@ -102,10 +101,6 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
       candidates.push({ reason: 'agent-interactive-prompt', index: interactivePromptIndex })
     }
   }
-  const announcementIndex = findAntigravityAnnouncementBannerIndex(normalized)
-  if (announcementIndex !== null) {
-    candidates.push({ reason: 'agent-startup-menu-prompt', index: announcementIndex })
-  }
   candidates.push(...findBlockedAnchorSignals(normalized))
   const permissionPromptIndex = Math.max(
     normalized.lastIndexOf('permission required'),
@@ -118,7 +113,7 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
     ).length
     if (decisionCount >= 2) {
       // Named choices identify no agent; retain the old codex-* alias for mixed-version receipts.
-      // Rule 1 additive member: RuntimeTerminalWaitBlockedReason has no exhaustive consumers (remote-wire-compatibility.md).
+      // Additive member: RuntimeTerminalWaitBlockedReason has no exhaustive consumers.
       candidates.push({ reason: 'agent-interactive-prompt', index: permissionPromptIndex })
     }
   }

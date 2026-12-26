@@ -1,19 +1,20 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  PLUGIN_COMMAND_LIMIT,
-  PLUGIN_EVENT_NAMES,
-  pluginCommandIdSchema
-} from '../manifest/plugin-manifest'
+import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
+import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /**
  * The worker fork channel, on the shared envelope (plugin-protocol.ts). Validate both sides:
  * third-party worker code cannot supply trusted structure. Host calls are the worker's `req`s;
  * the methods and events below are the host's lifecycle traffic.
  */
+
+export const PLUGIN_HOST_STRUCTURED_IPC_ENV = 'ORCA_PLUGIN_HOST_STRUCTURED_IPC'
 
 export const WORKER_EVENTS = {
   /** host → worker, {@link PluginWorkerInit}. */
@@ -104,15 +105,17 @@ export function readPluginWorkerEvent(
 }
 
 export function pluginWorkerLog(level: 'info' | 'warn' | 'error', message: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.log, { level, message: message.slice(0, 8192) })
+  return pluginEvent(WORKER_EVENTS.log, { level, message: sliceAtCodeUnitLimit(message, 8192) })
 }
 
 export function pluginWorkerFatal(error: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.fatal, { error: error.slice(0, 8192) })
+  return pluginEvent(WORKER_EVENTS.fatal, { error: sliceAtCodeUnitLimit(error, 8192) })
 }
 
 export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000
 export const PLUGIN_WORKER_INVOKE_TIMEOUT_MS = 30_000
+/** Bounds deactivate on shutdown: the parent SIGKILLs after it, and an orphaned worker exits after it. */
+export const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
 /** Dispose idle workers and refork on their next trigger. */
 export const PLUGIN_WORKER_IDLE_REAP_MS = 5 * 60_000
 /** How often the main process sweeps for idle workers. */

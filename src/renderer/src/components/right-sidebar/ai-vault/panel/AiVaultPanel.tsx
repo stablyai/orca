@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
@@ -15,7 +16,7 @@ import {
 } from '../scope/ai-vault-view-defaults'
 import {
   buildAiVaultProjectContext,
-  buildAiVaultSessionProjectById
+  createAiVaultSessionProjectResolver
 } from '../scope/ai-vault-session-projects'
 import { useAiVaultSessionLaunchActions } from '../session-actions/ai-vault-session-launch-actions'
 import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-original-pane-actions'
@@ -29,6 +30,7 @@ import {
 } from '../session-list/AiVaultSessionListBar'
 import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
+import { useFloatingSessionOwnerWorkspace } from '../session-list/use-floating-session-owner-workspace'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
@@ -49,10 +51,7 @@ import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
-import {
-  aiVaultPanelKeyboardRootProps,
-  type AiVaultSessionListKeyboard
-} from '../session-list/use-ai-vault-session-keyboard-navigation'
+import type { AiVaultSessionListKeyboard } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
 import {
@@ -66,6 +65,7 @@ export default function AiVaultPanel({
   initialQuery = '',
   initialAgents,
   headerAction,
+  insetGroupScrollbar,
   onSessionOpened,
   resumeHere
 }: AiVaultPanelProps): React.JSX.Element {
@@ -78,18 +78,22 @@ export default function AiVaultPanel({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const floatingOwner = useFloatingSessionOwnerWorkspace()
+  // `/resume` continues a session in its own chat, so only a floating chat may resolve to floating.
+  const floatingWorkspace =
+    !resumeHere || isFloatingWorkspaceId(resumeHere.workspaceId) ? floatingOwner : null
   const resumeTargetState = useAppStore(
     useShallow((state) => ({
       projects: state.projects,
       settings: state.settings,
       folderWorkspaces: selectFolderWorkspaces(state),
+      floatingWorkspace,
       projectGroups: state.projectGroups,
       repos: state.repos,
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const settings = useAppStore((s) => s.settings)
-  const agentCmdOverrides = settings?.agentCmdOverrides
+  const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
@@ -179,10 +183,8 @@ export default function AiVaultPanel({
     submitted: querySubmitted
   })
   const { searching, searchHits } = search
-  const { listMode, stale, sessions, resolverSessions } = useAiVaultPanelSearchSessions(
-    search,
-    history
-  )
+  const { listMode, stale, sessions, titleFallback, resolverSessions } =
+    useAiVaultPanelSearchSessions(search, history)
   const requestedScanKey = aiVaultLocalScanKey({
     scopePaths,
     scopeOnly: scope !== 'all',
@@ -192,16 +194,19 @@ export default function AiVaultPanel({
   })
   const scanProgress = useAiVaultScanProgress(executionHostScope, requestedScanKey)
   const stripProgress = searching ? null : scanProgress
-  // Keep session maps independent of active workspace switches to avoid rebuilding them during navigation (#10841).
-  const sessionProjectById = useMemo(
+  // Keep session maps independent of active workspace switches and reuse cached attributions across streaming batches.
+  const sessionProjectResolver = useMemo(
     () =>
-      buildAiVaultSessionProjectById({
+      createAiVaultSessionProjectResolver({
         repos,
         worktrees: allWorktrees,
-        projectHostSetupProjection,
-        sessions: resolverSessions
+        projectHostSetupProjection
       }),
-    [allWorktrees, projectHostSetupProjection, repos, resolverSessions]
+    [allWorktrees, projectHostSetupProjection, repos]
+  )
+  const sessionProjectById = useMemo(
+    () => sessionProjectResolver.buildMap(resolverSessions),
+    [resolverSessions, sessionProjectResolver]
   )
   const effectiveActiveWorktreeId = activeWorktreeId ?? activeWorktree?.id ?? null
   const {
@@ -214,7 +219,8 @@ export default function AiVaultPanel({
     repos,
     allWorktrees,
     workspaceId: effectiveActiveWorktreeId,
-    resumeTargetState
+    resumeTargetState,
+    getSessionPaneOwnerWorkspaceId: paneActions.getSessionPaneOwnerWorkspaceId
   })
   const launchActions = useAiVaultSessionLaunchActions({
     activeWorktree: activeWorktree ?? null,
@@ -245,6 +251,7 @@ export default function AiVaultPanel({
     hideEmptySessions,
     alwaysHideEmptySessions,
     searchHits,
+    titleFallback,
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
   })
@@ -274,7 +281,17 @@ export default function AiVaultPanel({
   return (
     <div
       className="@container/ai-vault flex h-full min-h-0 flex-col bg-sidebar outline-none"
-      {...aiVaultPanelKeyboardRootProps(keyboardRows ? listKeyboardRef : undefined)}
+      // Clicked rows cannot focus; root focus keeps row navigation working.
+      tabIndex={keyboardRows ? -1 : undefined}
+      onKeyDown={
+        keyboardRows
+          ? (event) => {
+              if (event.target === event.currentTarget) {
+                listKeyboardRef.current?.handleKeyDown(event)
+              }
+            }
+          : undefined
+      }
     >
       <AiVaultPanelHeader
         query={query}
@@ -311,7 +328,7 @@ export default function AiVaultPanel({
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
 
       {!searching && error ? (
-        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive">
+        <div className="border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
           {error}
         </div>
       ) : null}
@@ -348,6 +365,7 @@ export default function AiVaultPanel({
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
             groups={groups}
+            insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}

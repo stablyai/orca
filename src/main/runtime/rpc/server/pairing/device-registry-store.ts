@@ -2,29 +2,39 @@ import { join } from 'node:path'
 import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable-file-write'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
-import { DeviceRegistryWriter } from './device-registry-disk-merge'
-import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
-import { usesLegacyE2EE } from './device-sighting'
+import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
+import type { DeviceEntry } from './device-entry'
+import type { DeviceSessionTokens } from './device-session-tokens'
+import { hasPlaintextTokens } from './device-token-hash'
+import type { PairedDeviceNotices } from './paired-device-notices'
+import type { DeviceFlushBatch, UnsavedDeviceChanges } from './unsaved-device-changes'
+
+export type { PairedDevicesChange } from './paired-device-notices'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
-/** Registry persistence: every change is written merged over the file before memory takes it. */
+/** The device rows, in memory and on disk: every change is written merged over the file before memory takes it. */
 export class DeviceRegistryStore {
   private readonly registryPath: string
-  protected devices: DeviceEntry[] = []
+  private rows: DeviceEntry[] = []
   /** Never overwrite an unreadable registry from the empty in-memory list. */
-  protected registryUnreadable = false
+  private registryUnreadable = false
   /** Parse failures prevent authoritative absence/revocation verdicts. */
-  protected registryDoubtful = false
+  private registryDoubtful = false
   /** This launch's read lost rows, so its list misses devices that still exist. */
   private registryLostRows = false
   private corruptFilePending = false
-  protected pendingLastSeenFlush: NodeJS.Timeout | null = null
   private readonly writer: DeviceRegistryWriter
-  private onPairedDevicesChanged: (() => void) | null = null
-  private pairedDevicesKey = ''
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    private readonly sessionTokens: Pick<DeviceSessionTokens, 'dropAllExcept' | 'keep'>,
+    private readonly unsaved: Pick<
+      UnsavedDeviceChanges,
+      'flushed' | 'invalidateBatches' | 'isCurrent' | 'newest' | 'saved' | 'seedLoadedSightingTimes'
+    >,
+    private readonly notices: Pick<PairedDeviceNotices, 'publish' | 'startFrom'>
+  ) {
     this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
     this.writer = new DeviceRegistryWriter(this.registryPath)
     // #20497: reap temp files orphaned by a crash before rename.
@@ -34,45 +44,53 @@ export class DeviceRegistryStore {
     this.load()
   }
 
+  get devices(): DeviceEntry[] {
+    return this.rows
+  }
+
   /** False when this launch's read failed or lost rows: the list is not the paired devices.
    *  An old quarantined copy alone doesn't count; it stays until someone removes it. */
   isReadable(): boolean {
     return !this.registryUnreadable && !this.registryLostRows
   }
 
-  /** Fires when a save or an adopted external edit changes a listed phone or runtime grant. */
-  setOnPairedDevicesChanged(listener: (() => void) | null): void {
-    this.onPairedDevicesChanged = listener
+  /** False when a device missing from the list may still be paired. */
+  provesAbsence(): boolean {
+    return !this.registryUnreadable && !this.registryDoubtful
   }
 
-  protected saveOrLog(
+  getDevice(deviceId: string): DeviceEntry | null {
+    return this.rows.find((d) => d.deviceId === deviceId) ?? null
+  }
+
+  /** Changes memory only; the caller records it in `UnsavedDeviceChanges` for a later write. */
+  showUnsaved(devices: DeviceEntry[]): void {
+    this.rows = devices
+  }
+
+  saveOrLog(
     options: { durable?: boolean },
     action: string,
-    before = this.devices,
-    next = this.devices
+    before = this.rows,
+    next = this.rows
   ): void {
     try {
-      this.devices = this.save(next, options, before)
+      this.save(next, options, before)
     } catch (error) {
       console.error(`[runtime] Failed to ${action}:`, error)
     }
   }
 
-  protected cancelPendingLastSeenFlush(): void {
-    if (this.pendingLastSeenFlush) {
-      clearTimeout(this.pendingLastSeenFlush)
-      this.pendingLastSeenFlush = null
-    }
-  }
-
   /** Auth checks see a disk removal (an admin revoke) within a second; `fresh` planners see it now. */
-  protected adoptExternalEdits(options: { fresh?: boolean } = {}): void {
+  adoptExternalEdits(options: { fresh?: boolean } = {}): void {
     // An unreadable load refuses everything until restart; there is nothing to merge into.
     if (!this.registryUnreadable) {
-      const adopted = this.writer.adoptExternalEdits(this.devices, options)
+      const adopted = this.writer.adoptExternalEdits(this.rows, options)
       if (adopted) {
-        this.devices = adopted
-        this.publishPairedDevicesChange(adopted)
+        this.rows = adopted
+        this.unsaved.invalidateBatches()
+        this.sessionTokens.dropAllExcept(adopted)
+        this.notices.publish(adopted)
       }
     }
   }
@@ -83,26 +101,35 @@ export class DeviceRegistryStore {
     this.registryDoubtful = read.doubtful
     this.registryLostRows = read.lostRows
     this.corruptFilePending = read.corruptFilePending
-    this.devices = withoutEphemeralRows(read.devices)
-    // Session-only browser keys died with the prior host; remove their registry rows.
-    if (this.devices.length !== read.devices.length) {
-      this.saveOrLog({ durable: true }, 'drop session-only devices after restart', read.devices)
+    this.rows = withoutEphemeralRows(read.devices)
+    for (const device of this.rows) {
+      if (
+        device.token !== undefined &&
+        (device.lastSeenAt === 0 || device.parentDeviceId !== undefined)
+      ) {
+        this.sessionTokens.keep(device.deviceId, device.token)
+      }
     }
-    this.pairedDevicesKey = pairedDevicesKeyOf(this.devices)
+    // Drop dead session-only keys and migrate legacy plaintext bearer tokens to hashes on boot.
+    if (this.rows.length !== read.devices.length || hasPlaintextTokens(this.rows)) {
+      this.saveOrLog({ durable: true }, 'migrate device registry on startup', read.devices)
+    }
+    this.unsaved.seedLoadedSightingTimes(this.rows)
+    this.notices.startFrom(this.rows)
   }
 
   // Persist before memory swap so failed writes cannot diverge authorization state.
-  protected replaceRow(deviceId: string, update: (device: DeviceEntry) => DeviceEntry): boolean {
-    const index = this.devices.findIndex((candidate) => candidate.deviceId === deviceId)
+  replaceRow(deviceId: string, update: (device: DeviceEntry) => DeviceEntry): boolean {
+    const index = this.rows.findIndex((candidate) => candidate.deviceId === deviceId)
     if (index === -1) {
       return false
     }
-    const nextDevices = this.devices.map((device, candidateIndex) =>
+    const nextDevices = this.rows.map((device, candidateIndex) =>
       candidateIndex === index ? update(device) : device
     )
-    this.devices = this.save(nextDevices)
+    this.save(nextDevices)
     // False when the file had already lost the row: the update did not apply.
-    return this.devices.some((candidate) => candidate.deviceId === deviceId)
+    return this.rows.some((candidate) => candidate.deviceId === deviceId)
   }
 
   private assertReadable(): void {
@@ -111,50 +138,73 @@ export class DeviceRegistryStore {
         `Cannot read the device registry at ${this.registryPath}: the read failed. Refusing to overwrite it, which would revoke every paired device.`
       )
     }
-    if (this.corruptFilePending) {
-      this.writer.quarantineCorrupt()
-      this.corruptFilePending = false
-    }
   }
 
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
-  protected save(
+  save(
     devices: readonly DeviceEntry[],
     options: { durable?: boolean } = {},
-    before: readonly DeviceEntry[] = this.devices
-  ): DeviceEntry[] {
+    before: readonly DeviceEntry[] = this.rows
+  ): void {
     this.assertReadable()
-    const written = this.writer.write(before, devices, options)
-    // Every save includes current timestamps, making a pending refresh redundant.
-    this.cancelPendingLastSeenFlush()
-    this.publishPairedDevicesChange(written)
-    return written
+    const savedGeneration = this.unsaved.newest
+    let reconciled = false
+    const reconcile = (written: DeviceEntry[]): void => {
+      if (reconciled) {
+        return
+      }
+      reconciled = true
+      this.sessionTokens.dropAllExcept(written)
+      this.unsaved.saved(savedGeneration, written)
+      // Memory takes the write before listeners run, so a listener reads the devices it was told of.
+      this.rows = written
+      this.notices.publish(written)
+    }
+    const written = this.writer.write(before, devices, {
+      ...options,
+      backupCorrupt: this.corruptFilePending,
+      onCorruptBackedUp: () => {
+        this.corruptFilePending = false
+      },
+      // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
+      onPublished: reconcile
+    })
+    reconcile(written)
+    this.rows = written
   }
 
-  private publishPairedDevicesChange(devices: readonly DeviceEntry[]): void {
-    const pairedDevicesKey = pairedDevicesKeyOf(devices)
-    if (pairedDevicesKey === this.pairedDevicesKey) {
-      return
-    }
-    this.pairedDevicesKey = pairedDevicesKey
-    try {
-      this.onPairedDevicesChanged?.()
-    } catch (error) {
-      // The change already landed; a failing listener must not stop callers from taking it.
-      console.error('[runtime] Paired device change listener failed:', error)
-    }
+  async saveDeferred(
+    snapshotDevices: readonly DeviceEntry[],
+    batch: DeviceFlushBatch
+  ): Promise<'published' | 'stale'> {
+    this.assertReadable()
+    return this.writer.writeAsync(snapshotDevices, snapshotDevices, {
+      backupCorrupt: this.corruptFilePending,
+      onCorruptBackedUp: () => {
+        this.corruptFilePending = false
+      },
+      isValid: () => this.unsaved.isCurrent(batch),
+      onPublished: (persisted) => {
+        if (!this.unsaved.isCurrent(batch)) {
+          return
+        }
+        const merged = mergeDeviceRegistrySave(
+          snapshotDevices,
+          this.rows,
+          {
+            devices: persisted,
+            unreadable: false,
+            doubtful: false,
+            lostRows: false,
+            corruptFilePending: false
+          },
+          this.writer.getRemovedIds()
+        )
+        this.rows = merged
+        this.sessionTokens.dropAllExcept(merged)
+        this.unsaved.flushed(batch, persisted)
+        this.notices.publish(merged)
+      }
+    })
   }
-}
-
-// Leaves out lastSeenAt: reconnect bookkeeping saves must not push a renderer refetch.
-function pairedDevicesKeyOf(devices: readonly DeviceEntry[]): string {
-  return JSON.stringify(
-    devices
-      .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
-      .map((device) =>
-        device.scope === 'runtime'
-          ? device.deviceId
-          : [device.deviceId, device.name, usesLegacyE2EE(device)]
-      )
-  )
 }

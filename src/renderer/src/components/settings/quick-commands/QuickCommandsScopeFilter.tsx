@@ -71,6 +71,10 @@ export function QuickCommandsScopeFilter({
             variant="outline"
             role="combobox"
             aria-expanded={scopePopoverOpen}
+            aria-label={t(
+              'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
+              'Scope'
+            )}
             className="h-8 min-w-52 justify-between px-3 text-xs font-normal"
           >
             <ScopeTriggerLabel

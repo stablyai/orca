@@ -3,11 +3,12 @@
 // checker starts again from now and fires nothing old.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { mailboxAddress, splitAddresses } from '../../shared/google/email-address-list'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
-import { inBatches } from './google-gmail-read'
 import { htmlToText } from './google-html-text'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 // A check reads at most this many new messages; a flood past it is skipped, never queued.
@@ -102,7 +103,7 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
     (entry) => !entry.labelIds.some((label) => IGNORED_LABELS.has(label))
   )
   const kept = wanted.slice(-MAX_NEW_MAIL_PER_CHECK)
-  const read = await inBatches(kept, MESSAGE_READS_AT_ONCE, async ({ id }) => {
+  const read = await mapWithConcurrencyUntilFailure(kept, MESSAGE_READS_AT_ONCE, async ({ id }) => {
     const url = new URL(`${GMAIL}/messages/${id}`)
     url.searchParams.set('format', 'metadata')
     for (const name of ['From', 'To', 'Cc', 'Subject', 'Authentication-Results']) {
@@ -169,10 +170,6 @@ function senderVerified(message: Message, from: string): boolean {
       (value) =>
         value.trimStart().startsWith('mx.google.com;') &&
         /\bdmarc=pass\b/.test(value) &&
-        new RegExp(`\\bheader\\.from=${escapeRegExp(domain)}(?![\\w.-])`).test(value)
+        new RegExp(`\\bheader\\.from=${escapeRegex(domain)}(?![\\w.-])`).test(value)
     )
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

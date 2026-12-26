@@ -11,6 +11,7 @@ import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
 import {
   DeleteWorktreeChangesFileList,
   deleteWorktreeLossLine,
+  deleteWorktreeUnsavedLossText,
   type DeleteWorktreeUnsavedFile
 } from './DeleteWorktreeChangesFileList'
 import type {
@@ -18,7 +19,7 @@ import type {
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 
-export { DeleteWorktreeChangesFileList, deleteWorktreeLossLine }
+export { deleteWorktreeLossLine }
 
 type UnsavedFile = DeleteWorktreeUnsavedFile
 
@@ -126,12 +127,8 @@ export function DeleteWorktreeChangesSummary({
   }, [])
   // Text changes don't fire ResizeObserver, so remeasure after every render too.
   useLayoutEffect(measureClipped)
-  const warningParts: string[] = []
-  if (unsavedFiles.length > 0) {
-    warningParts.push(
-      t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: unsavedFiles.length })
-    )
-  }
+  const unsavedLossText = deleteWorktreeUnsavedLossText(unsavedFiles.length, t)
+  const warningParts = unsavedLossText ? [unsavedLossText] : []
   const uncommittedText =
     changeCount !== undefined
       ? changeCount > 0

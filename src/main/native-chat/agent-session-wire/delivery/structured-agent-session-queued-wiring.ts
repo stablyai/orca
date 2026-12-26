@@ -1,17 +1,22 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
-import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
+import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent-session-provider-switch-commit'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
-  resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { resumeStructuredAgentQueue } from './structured-agent-session-queued-resume'
+import {
+  captureQueuedLiveSelection,
+  sendAllQueuedStructuredAgentMessages
+} from './structured-agent-session-queue-batch'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -32,6 +37,16 @@ export function wireStructuredAgentSessionQueuedMessages(
   },
   context: () => StructuredAgentSessionMutationContext
 ) {
+  const keptAgentPending = async (sessionId: string) => {
+    const record = context().deps.store.getRecord(sessionId)
+    const local = record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+    return (
+      !!record &&
+      providerRelayMayKeepChat(record.provider, local) &&
+      (await providerRelayRunLiveness(record)) !== 'gone'
+    )
+  }
+  let restartContinued = false
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -41,90 +56,94 @@ export function wireStructuredAgentSessionQueuedMessages(
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
-    keptAgentPending: async (sessionId) => {
-      const record = context().deps.store.getRecord(sessionId)
-      const local = record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
-      if (!record || !providerRelayMayKeepChat(record.provider, local)) {
-        return false
-      }
-      // Kept or not yet known: either way a queued card waits for the run it may belong to.
-      return (await providerRelayRunLiveness(record)) !== 'gone'
+    keptAgentPending,
+    restartContinued: () => restartContinued,
+    // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
+    owedWork: async (sessionId) => {
+      const session = sessions.get(sessionId)
+      return !!session && (await sessionOwesWorkForProviderSwitch(context(), sessionId, session))
     },
     captureSelection: async (sessionId, journal) => {
       const ctx = context()
       const stopping = await ctx.readStopping(sessionId)
-      const child = sessions.get(sessionId)?.child
       const record = ctx.deps.store.getRecord(sessionId)
+      const released =
+        ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
+      // Handing a card over after an approval mode pick would cancel the running turn.
+      const queueBoundary =
+        live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+          ? undefined
+          : ctx.deps.adapter.queueBoundaryState?.(sessionId)
       return {
-        authority: captureHostStructuredAgentSessionWork(
-          { store: ctx.deps.store, sessions },
-          sessionId,
-          journal
-        ),
-        child: child
-          ? {
-              fence: child.fence,
-              acquisitionGeneration: child.generation,
-              ready: child.phase === 'ready',
-              closing: !!child.close,
-              stopping
-            }
-          : null,
-        steering:
-          record?.provider !== 'codex'
-            ? { kind: 'other' }
-            : child
-              ? (ctx.deps.adapter.captureMessageSteeringInputs?.({
-                  sessionId,
-                  fence: child.fence,
-                  acquisitionGeneration: child.generation
-                }) ?? { kind: 'codex-unavailable' })
-              : { kind: 'codex-unavailable' },
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
-        ...(record?.providerSwitchedAt
-          ? { ignoreCardOptionsBefore: record.providerSwitchedAt }
-          : {})
+          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
+        ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(queueBoundary ? { queueBoundary } : {}),
+        ...(released ? { cardPicksApply: true as const } : {}),
+        ...(released && record ? { picks: { owner: record.provider } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
+    isProviderSwitchReleased: () =>
+      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
   const republishing = new Set<string>()
   /** Publish the queue again and look for work: what it can hand over may have changed with no write. */
-  const refresh = (sessionId: string) => {
-    if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
-      republishing.add(sessionId)
-      void context()
-        .serialize(sessionId, async () => {
-          // Off before publishing: a wake during it queues one more, so none is lost.
-          republishing.delete(sessionId)
-          const journal = sessions.get(sessionId)?.journal
-          if (journal) {
-            republish(context(), sessionId, journal)
-          }
-        })
-        .catch(() => republishing.delete(sessionId))
+  const refresh = Object.assign(
+    (sessionId: string) => {
+      if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
+        republishing.add(sessionId)
+        void context()
+          .serialize(sessionId, async () => {
+            // Off before publishing: a wake during it queues one more, so none is lost.
+            republishing.delete(sessionId)
+            const journal = sessions.get(sessionId)?.journal
+            if (journal) {
+              republish(context(), sessionId, journal)
+            }
+          })
+          .catch(() => republishing.delete(sessionId))
+      }
+      drain.schedule(sessionId)
+    },
+    {
+      /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
+      andDeliver: async (sessionId: string): Promise<void> => {
+        refresh(sessionId)
+        await context().serialize(sessionId, async () => {})
+        await context().awaitDelivery?.(sessionId)
+      }
     }
-    drain.schedule(sessionId)
-  }
+  )
+  // Deferred past the host's own field setup. A chat opened later looks for itself.
+  void Promise.resolve().then(async () => {
+    const settled = context().deps.restartContinued?.()
+    if (settled) {
+      await settled
+      restartContinued = true
+      ;[...sessions.keys()].filter(isBotGroupMemberSession).forEach(refresh)
+    }
+  })
   return {
     drain,
     refresh,
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {
@@ -166,6 +185,10 @@ export function wireStructuredAgentSessionQueuedMessages(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof sendQueuedStructuredAgentMessage>[2]
     ) => sendQueuedStructuredAgentMessage(context(), caller, params),
+    queuedMessagesSendAll: (
+      caller: StructuredAgentSessionCaller,
+      params: Parameters<typeof sendAllQueuedStructuredAgentMessages>[2]
+    ) => sendAllQueuedStructuredAgentMessages(context(), caller, params, keptAgentPending),
     queuedMessageDelete: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof deleteQueuedStructuredAgentMessage>[2]

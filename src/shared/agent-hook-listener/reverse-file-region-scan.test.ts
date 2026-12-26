@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
@@ -42,23 +42,6 @@ describe('scanFileRegionsBackward', () => {
     }
   })
 
-  it('reports the byte offset each region starts at', () => {
-    const file = writeFixture('😀alpha\nbravo\ncharlie\n')
-    const offsets: { text: string; regionPosition: number }[] = []
-    scanFileRegionsBackward(
-      file,
-      { chunkBytes: 8, maxScanBytes: 4096 },
-      (region, regionPosition) => {
-        offsets.push({ text: region.toString('utf8'), regionPosition })
-        return undefined
-      }
-    )
-    expect(offsets).toEqual([
-      { text: 'bravo\ncharlie', regionPosition: 10 },
-      { text: '😀alpha', regionPosition: 0 }
-    ])
-  })
-
   it('drops the leading partial line when it stops on the byte budget', () => {
     // A byte cap cannot prove the start of the topmost record.
     const file = writeFixture(`${'x'.repeat(500)}\nkeep-me\n`)
@@ -81,4 +64,32 @@ describe('scanFileRegionsBackwardAsync with a floor', () => {
     )
     expect(seen).toEqual(['new-c', `half-${'w'.repeat(40)}`])
   })
+})
+
+describe('scanFileRegionsBackwardAsync on a path that cannot be a transcript', () => {
+  it.skipIf(process.platform === 'win32')(
+    'refuses to follow a symlinked transcript file',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-reverse-scan-'))
+      roots.push(root)
+      const target = join(root, 'target.txt')
+      writeFileSync(target, 'sensitive-line\n')
+      const link = join(root, 'transcript.jsonl')
+      symlinkSync(target, link)
+
+      expect(collectLines(link, 64, 4096)).toEqual([])
+      let onError = 0
+      const asyncResult = await scanFileRegionsBackwardAsync(
+        link,
+        { chunkBytes: 64, maxScanBytes: 4096 },
+        (region) => region.toString('utf8'),
+        undefined,
+        () => {
+          onError += 1
+        }
+      )
+      expect(asyncResult).toBeUndefined()
+      expect(onError).toBe(1)
+    }
+  )
 })

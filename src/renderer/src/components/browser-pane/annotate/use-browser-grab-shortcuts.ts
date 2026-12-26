@@ -1,7 +1,7 @@
 import { useBrowserAnnotateKeys } from '../host-guest/input/use-browser-annotate-keys'
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
@@ -12,6 +12,7 @@ import {
   type BrowserAnnotateToolKey,
   type GrabIntent
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { BrowserGuestToolsTransport } from './browser-guest-tools-transport'
@@ -50,7 +51,7 @@ export function useBrowserGrabShortcuts({
   grabIsInteractive: boolean
   palette?: { isActive: boolean; active: boolean; onToolKey: (key: BrowserAnnotateToolKey) => void }
 }): void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   // Why: Cmd+C is repurposed as the grab-mode gesture; native text copy in the guest is handled by Chromium and never reaches here.
   useEffect(() => {
@@ -137,7 +138,7 @@ export function useBrowserGrabShortcuts({
         !e.altKey &&
         !e.shiftKey &&
         !e.repeat &&
-        e.key.toLowerCase() === 'x' &&
+        layoutLetterFromKeyEvent(e) === 'x' &&
         hasSelectedElements &&
         window.getSelection()?.isCollapsed !== false
       ) {
@@ -179,6 +180,10 @@ export function useBrowserGrabShortcuts({
       }
       e.preventDefault()
       e.stopPropagation()
+      // Why: held arrow autorepeats would flood the serial remote browser input queue ahead of page input.
+      if (e.repeat) {
+        return
+      }
       onNavigateSelection(direction)
     }
     addAppKeyListener('keydown', handleKeyDown)
@@ -240,7 +245,7 @@ export function useBrowserGrabShortcuts({
       ) {
         return
       }
-      const key = e.key.toLowerCase()
+      const key = layoutLetterFromKeyEvent(e)
       if (key !== 'c' && key !== 's') {
         return
       }

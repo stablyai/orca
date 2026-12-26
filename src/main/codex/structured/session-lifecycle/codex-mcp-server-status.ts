@@ -3,6 +3,8 @@ import type {
   AgentSessionMcpServerStatus
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type CodexMcpRequest = CodexAppServerRpc['request']
 
@@ -38,9 +40,6 @@ type CodexMcpConfig = {
   configured: readonly string[]
 }
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** `threadId` reads the running thread's connections; without one Codex probes each server itself. */
 export async function listCodexMcpServers(
   request: CodexMcpRequest,
@@ -59,14 +58,14 @@ export async function listCodexMcpServers(
       },
       { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
     )
-    const data = isRecord(reply) && Array.isArray(reply.data) ? reply.data : []
+    const data = isPlainRecord(reply) && Array.isArray(reply.data) ? reply.data : []
     for (const entry of data) {
-      if (isRecord(entry) && typeof entry.name === 'string') {
+      if (isPlainRecord(entry) && typeof entry.name === 'string') {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's McpServerStatus; every field read below is optional.
         entries.push(entry as CodexMcpServerStatusEntry)
       }
     }
-    cursor = isRecord(reply) && typeof reply.nextCursor === 'string' ? reply.nextCursor : null
+    cursor = isPlainRecord(reply) && typeof reply.nextCursor === 'string' ? reply.nextCursor : null
     if (!cursor) {
       break
     }
@@ -91,25 +90,26 @@ async function readCodexMcpConfig(
     { includeLayers: true, ...(cwd ? { cwd } : {}) },
     { timeoutMs: CODEX_MCP_RPC_TIMEOUT_MS }
   )
-  const servers = isRecord(reply) && isRecord(reply.config) ? reply.config.mcp_servers : null
+  const servers =
+    isPlainRecord(reply) && isPlainRecord(reply.config) ? reply.config.mcp_servers : null
   const disabled = new Set(
-    isRecord(servers)
+    isPlainRecord(servers)
       ? Object.entries(servers)
-          .filter(([, server]) => isRecord(server) && server.enabled === false)
+          .filter(([, server]) => isPlainRecord(server) && server.enabled === false)
           .map(([name]) => name)
       : []
   )
-  const layers = isRecord(reply) && Array.isArray(reply.layers) ? reply.layers : []
+  const layers = isPlainRecord(reply) && Array.isArray(reply.layers) ? reply.layers : []
   const user = layers.find(
     (layer): layer is Record<string, unknown> =>
-      isRecord(layer) && isRecord(layer.name) && layer.name.type === 'user'
+      isPlainRecord(layer) && isPlainRecord(layer.name) && layer.name.type === 'user'
   )
   const userConfig = user?.config
-  const userServers = isRecord(userConfig) ? userConfig.mcp_servers : null
+  const userServers = isPlainRecord(userConfig) ? userConfig.mcp_servers : null
   return {
     disabled,
-    userDeclared: new Set(isRecord(userServers) ? Object.keys(userServers) : []),
-    configured: isRecord(servers) ? Object.keys(servers) : []
+    userDeclared: new Set(isPlainRecord(userServers) ? Object.keys(userServers) : []),
+    configured: isPlainRecord(servers) ? Object.keys(servers) : []
   }
 }
 
@@ -174,5 +174,7 @@ export function readableCodexMcpError(raw: string | null | undefined): string | 
   const cause = (at !== -1 ? text.slice(at + 'error: '.length) : text)
     .replace(/, when send \w+ request$/, '')
     .trim()
-  return cause ? `${cause[0].toUpperCase()}${cause.slice(1)}`.slice(0, ERROR_MAX_CHARS) : null
+  return cause
+    ? sliceAtCodeUnitLimit(`${cause[0].toUpperCase()}${cause.slice(1)}`, ERROR_MAX_CHARS)
+    : null
 }

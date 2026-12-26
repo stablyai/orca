@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -15,6 +16,8 @@ import {
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
+import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
+import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { structuredSessionMailReach } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import {
@@ -51,11 +54,13 @@ export function referenceConnectionHosts(
 export function createReferenceAgentIndex(
   runtime: ReferenceAgentSource,
   db: OrchestrationDb | null,
-  sessions: AgentSessionRecordReader | null = readAgentSessionRecordStore() ??
-    coldConversationReader(),
+  sessionReader?: AgentSessionRecordReader | null,
   workspaceKeys?: ReadonlySet<string>,
   connectionHosts?: ReadonlyMap<string, ExecutionHostId | null>
 ): ReferenceAgentIndex {
+  const canonicalStore = readAgentSessionRecordStore()
+  const sessions =
+    sessionReader === undefined ? (canonicalStore ?? coldConversationReader()) : sessionReader
   const index = new Map<string, ReferenceAgentCandidate[]>()
   const nativePanes = new Set<string>()
   const append = (workspaceId: string, candidate: ReferenceAgentCandidate): void => {
@@ -65,15 +70,13 @@ export function createReferenceAgentIndex(
     index.set(key, entries)
   }
   const visible = sessions?.getVisibleSessionTabIndex?.()
-  let canonicalRecords: ReturnType<AgentSessionRecordReader['listRecords']> | undefined
-  const canonicalStore = {
-    listRecords: () => (canonicalRecords ??= readAgentSessionRecordStore()?.listRecords() ?? [])
-  }
+  const visibleIds = visible?.present ? new Set(visible.sessionIds) : null
+  const candidates: { record: AgentSessionConversationView; local: boolean }[] = []
   for (const record of sessions?.listRecords() ?? []) {
     if (
       clearedInto(record) ||
       // Closed chat records outlive tabs and must not surface as workspace agents.
-      (visible?.present && !visible.sessionIds.includes(record.sessionId)) ||
+      (visibleIds && !visibleIds.has(record.sessionId)) ||
       (workspaceKeys &&
         !workspaceKeys.has(
           composeWorktreeHostIdentity(record.location.executionHostId, record.location.workspaceId)
@@ -81,14 +84,25 @@ export function createReferenceAgentIndex(
     ) {
       continue
     }
+    candidates.push({ record, local: structuredWorkerHostScope(record.location) !== null })
+  }
+  const rootOf = createCanonicalOrcaSessionResolver(canonicalStore)
+  const parties =
+    db &&
+    readSessionParties(
+      db,
+      candidates.flatMap(({ record, local }) =>
+        local && isOrcaSessionId(record.sessionId) ? [rootOf(record.sessionId)] : []
+      )
+    )
+  for (const { record, local } of candidates) {
     const paneKey = chatPaneKey(record.sessionId)
     nativePanes.add(
       JSON.stringify([record.location.executionHostId, record.location.workspaceId, paneKey])
     )
-    const local = structuredWorkerHostScope(record.location) !== null
     const reachable =
       local && sessions
-        ? structuredSessionMailReach(sessions, record, db, canonicalStore).kind === 'reachable'
+        ? structuredSessionMailReach(sessions, record, parties, canonicalStore).kind === 'reachable'
         : false
     append(record.location.workspaceId, {
       hostId: record.location.executionHostId,

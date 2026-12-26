@@ -112,6 +112,27 @@ export class WorkerDockSourcePresence {
     }
   }
 
+  /** Drops deleted Dispatches, which nothing can change or read again. */
+  forgetDispatches(runId: string, dispatchIds: Iterable<string>): void {
+    const fallback = this.fallbackByRun.get(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+      fallback?.delete(id)
+    }
+    if (fallback?.size === 0) {
+      this.fallbackByRun.delete(runId)
+    }
+  }
+
+  /** Drops a deleted Run and any remaining Dispatches, which nothing can change or read again. */
+  forgetRun(runId: string, dispatchIds: Iterable<string> = []): void {
+    this.runs.delete(runId)
+    this.fallbackByRun.delete(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+    }
+  }
+
   forgetWorkers(): void {
     this.changedHistory()
     this.dispatchSources.clear()

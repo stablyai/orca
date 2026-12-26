@@ -1,4 +1,5 @@
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
+import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { BRIDGE_BACK_FRAME } from '../bridge/page-lifecycle/bridge-page-back'
 
@@ -7,6 +8,7 @@ export type BridgeSessionBack = {
   readonly claimed: boolean
   /** The negotiated storage keys the page's `ready` named; absent for a page that named none. */
   readonly storageKeys?: readonly string[]
+  readonly storageWriteId?: number
   /** The page's `ready` said it reads `connectionPath` frames. */
   readonly connectionPathFrames?: true
   /** The page's `ready` said it reads `appInactive` frames. */
@@ -14,6 +16,12 @@ export type BridgeSessionBack = {
   /** The page's `ready` said it answers `appResumed` frames. */
   readonly appResumedFrames?: true
   readonly botItemLinks?: true
+  readonly relayedGroupRooms?: true
+  readonly workspacePeerRoutes?: true
+  /** The page's `ready` said it reads `connectorReturn` frames. */
+  readonly connectorReturnFrames?: true
+  /** Connector sources the live document claimed before a client-driven host rebuild. */
+  readonly connectorReturnSources?: readonly ConnectorLinkSource[]
   readonly terminalKeyRailClaim?: { readonly inputOwner?: string }
 }
 

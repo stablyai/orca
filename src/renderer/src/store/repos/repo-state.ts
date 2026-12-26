@@ -2,7 +2,7 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../../shared/folder-workspaces/folder-workspace-create'
-import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -45,6 +45,8 @@ export type FolderWorkspaceDeleteOptions = {
   allowFailedArchiveHook?: boolean
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
+  /** Unsaved texts the user confirmed discarding; the removal then closes them. */
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 }
 export const ERROR_TOAST_DURATION = 60_000
 
@@ -83,6 +85,10 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  /** The import list the write started from, so main applies only its change. */
+  importedExternalWorktreePathsBase?: string[]
+  /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
+  forgottenWorktreePathsRestore?: string[]
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
@@ -168,13 +174,7 @@ export type DeleteProjectGroupWithContainedProjectsResult =
 /** The owner of the folder being probed: its server's environment id, or `null` for this app. */
 export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: string | null }
 
-export type AddRepoPathOptions = {
-  runtimeEnvironmentId?: string | null
-  /** Overrides the host's basename naming for the new project. */
-  displayName?: string
-  /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
-  onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
-}
+export type { AddRepoPathOptions }
 
 export type RuntimeCatalogFetchOptions = {
   /** Whose catalog to fetch: a server's environment id, or `null` for this app's own. */
@@ -204,15 +204,24 @@ export type RepoSlice = {
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
   pendingSshRepoReadoptions: readonly SshRepoReadoption[]
+  /** SSH hosts of which this computer still lists projects, by target id: the server that lists the moved ones. */
+  serverByUnmovedSshHost: Readonly<Record<string, string>>
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>
   awaitLocalRepoCatalogSettlement: () => Promise<void>
-  fetchRuntimeEnvironmentRepos: (environmentId: string) => Promise<Repo[]>
+  fetchRuntimeEnvironmentRepos: (
+    environmentId: string,
+    discoverWorkspaces?: (repos: readonly Repo[]) => Promise<void>
+  ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspaces: (options: RuntimeCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspacesForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
+  fetchFolderWorkspaces: (
+    options: RuntimeCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
+  fetchFolderWorkspacesForAllHosts: (
+    options?: AllHostCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
   addRepo: () => Promise<Repo | null>
   addRepoPath: (
     path: string,
@@ -246,7 +255,7 @@ export type RepoSlice = {
     connectionId?: string
     scanId?: string
     runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
+    mode: 'project' | 'group' | 'separate'
   }) => Promise<ProjectGroupImportResult | null>
   /** `hostId` is the host of the project that seeds the group. */
   createProjectGroup: (name: string, hostId: ExecutionHostId) => Promise<ProjectGroup | null>
@@ -293,7 +302,9 @@ export type RepoSlice = {
   moveProjectToGroup: (
     project: RepoHostTarget,
     groupId: string | null,
-    order?: number
+    order?: number,
+    // options.errorFeedback defaults to 'toast'; 'silent' is for bulk callers that report their own summary.
+    options?: { errorFeedback?: 'toast' | 'silent' }
   ) => Promise<boolean>
   // options.hostId is required: a bare id can resolve to another host's row (#13071). Removes nothing when that host has no row.
   // options.errorFeedback defaults to 'silent' so bulk/background callers keep their own aggregate reporting.
@@ -317,7 +328,7 @@ export type RepoSlice = {
   updateRepo: (
     projectId: string,
     updates: RepoUpdate,
-    options?: { hostId?: ExecutionHostId }
+    options?: { hostId?: ExecutionHostId; expectedRepo?: Repo }
   ) => Promise<boolean>
   setActiveRepo: (projectId: string | null) => void
   reorderRepos: (orderedIds: string[]) => Promise<void>

@@ -1,3 +1,12 @@
+import { retitleOpenTab, type RetitleOpenTab } from './conversation-tab-title-batch'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  BOT_HOME_NAME,
+  botHomeOfSession,
+  legacyTeammateHomeNames
+} from '../../../../shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -5,6 +14,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -14,6 +24,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
+import {
+  canChatAgentGenerateName,
+  usesChatAgentForNaming
+} from '../../../native-chat/conversation-naming/structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -28,11 +42,13 @@ type StructuredChatNamingRuntime = {
   resolveNamingEnvironment: (agent: string) => Promise<Record<string, string>>
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
-  retitleOpenTab: StructuredChatNamingDeps['onNamed']
+  isWorkerChat?: StructuredChatNamingDeps['isWorkerChat']
+  retitleOpenTab: RetitleOpenTab
 }
 
 export function structuredChatNamingDeps(
   getStore: () => {
+    getBots?: () => readonly Bot[]
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
@@ -41,18 +57,49 @@ export function structuredChatNamingDeps(
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
 ): StructuredChatNamingDeps {
+  const project: RetitleOpenTab = (workspaceId, sessions) => {
+    try {
+      runtime.retitleOpenTab(workspaceId, sessions)
+    } catch (error) {
+      logger.warn('Chat tab title publication failed', {
+        scope: 'conversation-name',
+        workspaceId,
+        error
+      })
+    }
+  }
   return {
     getStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
+    readOwnTitle: async (sessionId) =>
+      (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
+    isWorkerChat: runtime.isWorkerChat,
+    isBotHomeChat: (record) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return bot
+        ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
+        : false
+    },
+    isBotHomeName: (record, name) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return (
+        bot !== null &&
+        (name === BOT_HOME_NAME ||
+          (bot.shares ?? []).some(
+            (share) =>
+              share.kind === 'account' && legacyTeammateHomeNames(bot, share).includes(name)
+          ))
+      )
+    },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
@@ -71,37 +118,15 @@ export function structuredChatNamingDeps(
         settings: current,
         actionId: 'conversationName'
       })
-      const useChatAgent = !recipe.agentId && !recipe.agentArgs?.trim()
+      const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      // These save every CLI run, so a naming run would sit in the user's own history.
-      if (
-        useChatAgent &&
-        [
-          'copilot',
-          'kimi',
-          'cursor',
-          'hermes',
-          'kiro',
-          'goose',
-          'aug',
-          'kilo',
-          'mimo-code',
-          'droid',
-          'qwen-code',
-          'cline',
-          'devin',
-          'codebuddy'
-        ].includes(record.provider)
-      ) {
+      if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
         return null
       }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (useChatAgent && record.provider === 'antigravity' && !agyNamingAllowed()) {
-        return null
-      }
-      if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+      if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
@@ -168,7 +193,15 @@ export function structuredChatNamingDeps(
             runtime.resolveNamingEnvironment,
             current
           )
-        : await resolveGenerationTarget(workspace.path, settings.params.agentId, runtime)
+        : await resolveGenerationTarget(
+            { worktreeId: record.location.workspaceId, cwd: workspace.path },
+            settings.params.agentId,
+            // WSL sessions returned above; a host session names on the host, with the host account.
+            {
+              getAgentEnvResolvers: runtime.getAgentEnvResolvers,
+              getGenerationRuntime: () => ({ kind: 'host' })
+            }
+          )
       if (!target) {
         const failure = chatNamingFailure('noAgentAvailable')
         logger.warn(failure.error, log)
@@ -177,14 +210,16 @@ export function structuredChatNamingDeps(
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         settings.params,
-        target,
+        { ...target, laneId: record.sessionId },
         shouldExecute
       )
       if (result.success) {
         return { name: result.name }
       }
       logger.warn(result.error, log)
-      return result.canceled ? null : { error: result.error, failureOutput: result.failureOutput }
+      return result.canceled
+        ? null
+        : { error: result.error, errorCode: result.errorCode, failureOutput: result.failureOutput }
     },
     onNamed: (workspaceId, sessionId) => {
       try {
@@ -197,7 +232,7 @@ export function structuredChatNamingDeps(
           error
         })
       }
-      runtime.retitleOpenTab(workspaceId, sessionId)
+      retitleOpenTab(project, workspaceId, sessionId)
     },
     logger
   }

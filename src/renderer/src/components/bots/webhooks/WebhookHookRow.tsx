@@ -8,7 +8,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
-import { ConnectorStatus } from '../BotConnectorRow'
+import { ConnectorStatus } from '../connectors/BotConnectorRow'
 import { askBotInChat } from './ask-bot-in-chat'
 import { useWebhookActions } from './use-webhook-actions'
 import { WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
@@ -156,7 +156,7 @@ function HookDetail({
         {webhookChecks(summary.adapter)}
       </WebhookField>
       <WebhookField label={t('bots.webhooks.starts', 'Starts')}>
-        {webhookStarts(summary)}
+        {webhookStarts(summary, t)}
       </WebhookField>
       <WebhookField
         label={t('bots.webhooks.onlyWhen', 'Only when')}

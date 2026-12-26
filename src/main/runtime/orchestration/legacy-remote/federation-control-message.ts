@@ -1,6 +1,9 @@
 import { MESSAGE_TYPES, type MessagePriority, type MessageType } from '../db/orchestration-records'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { callerMailProvenance } from '../db/messages/message-orca-provenance'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/items/bot-item-mail-sender'
+import {
+  BOT_SIDE_CHAT_NOTICE_SENDER,
+  callerMailProvenance
+} from '../db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 
@@ -60,19 +63,22 @@ export function importFederatedControlMessage(
     payload: string
   }
 ): { imported: boolean; type: MessageType } {
-  const attachment = db.getRemoteDispatchAttachment(params.dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(params.dispatchId)
   if (!attachment) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Remote Dispatch ${params.dispatchId} was not found.`
     )
   }
-  db.requireRun(attachment.home_run_id)
+  db.runs.requireRun(attachment.home_run_id)
   const parsed = parseFederatedControlMessage(params.payload)
   // An older home may have queued the reserved sender; refusing it here would stall the relay behind it.
-  const message = parsed.from === BOT_ITEM_MAIL_SENDER ? { ...parsed, from: 'unknown' } : parsed
+  const message =
+    parsed.from === BOT_ITEM_MAIL_SENDER || parsed.from === BOT_SIDE_CHAT_NOTICE_SENDER
+      ? { ...parsed, from: 'unknown' }
+      : parsed
   const recipient = `dispatch:${params.dispatchId}`
-  const existing = db.getMessageById(params.messageId)
+  const existing = db.inbox.getMessageById(params.messageId)
   if (existing) {
     // A replay is compared with what the first import stored, after insert dropped any claimed provenance.
     const stored =
@@ -97,7 +103,7 @@ export function importFederatedControlMessage(
     }
     return { imported: false, type: message.type }
   }
-  db.insertMessage({
+  db.messages.insertMessage({
     id: params.messageId,
     runId: attachment.home_run_id,
     from: message.from,

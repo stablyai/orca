@@ -27,7 +27,6 @@ export type SourceControlAiControllerParams = {
   commitMessage: string
   commitError: string | null
   pushRecoveryPrompt: string | null
-  updateSettings: AppState['updateSettings']
   updateSettingsOrThrow: AppState['updateSettingsOrThrow']
   updateRepo: AppState['updateRepo']
   openSettingsTarget: AppState['openSettingsTarget']

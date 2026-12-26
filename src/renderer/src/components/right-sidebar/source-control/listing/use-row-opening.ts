@@ -8,6 +8,7 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -21,20 +22,52 @@ import {
   type SourceControlRowOpenEvent
 } from './split-open'
 
+// Keep row indexes out of the memoized host lookup's closure.
+function availableRowKeys(
+  entries: ReadonlyMap<string, FlatEntry>,
+  branchPaths: ReadonlySet<string>
+) {
+  const prefix = 'branch::'
+  return {
+    has: (key: string) =>
+      entries.has(key) || (key.startsWith(prefix) && branchPaths.has(key.slice(prefix.length)))
+  }
+}
+
+function useActiveOpenRowKeys(
+  activeOpenFileSignature: string | null,
+  flatEntriesByKey: ReadonlyMap<string, FlatEntry>,
+  visibleBranchPaths: ReadonlySet<string>,
+  activeWorktreeId: string | null,
+  worktreePath: string | null
+) {
+  return useMemo(
+    () =>
+      buildActiveOpenRowKeys(
+        activeOpenFileSignature,
+        availableRowKeys(flatEntriesByKey, visibleBranchPaths),
+        () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+      ),
+    [flatEntriesByKey, visibleBranchPaths, activeOpenFileSignature, activeWorktreeId, worktreePath]
+  )
+}
+
 export function useSourceControlRowOpening({
   isMac,
   activeWorktreeId,
   worktreePath,
-  visibleSelectionEntries,
-  visibleBranchRowKeys,
-  branchSummary
+  flatEntriesByKey,
+  visibleBranchPaths,
+  branchSummary,
+  scopeCommitOid
 }: {
   isMac: boolean
   activeWorktreeId: string | null
   worktreePath: string | null
-  visibleSelectionEntries: FlatEntry[]
-  visibleBranchRowKeys: readonly string[]
+  flatEntriesByKey: ReadonlyMap<string, FlatEntry>
+  visibleBranchPaths: ReadonlySet<string>
   branchSummary: GitBranchCompareSummary | null
+  scopeCommitOid: string | null
 }) {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
@@ -81,20 +114,18 @@ export function useSourceControlRowOpening({
           activeFile.diffSource,
           activeFile.relativePath,
           activeFile.branchCompare,
-          branchSummary
+          branchSummary,
+          activeFile.commitCompare?.commitOid,
+          scopeCommitOid
         )
       : null
   })
-  const activeOpenAvailableRowKeys = useMemo(() => {
-    const keys = new Set(visibleBranchRowKeys)
-    for (const entry of visibleSelectionEntries) {
-      keys.add(entry.key)
-    }
-    return keys
-  }, [visibleSelectionEntries, visibleBranchRowKeys])
-  const activeOpenRowKeys = useMemo(
-    () => buildActiveOpenRowKeys(activeOpenFileSignature, activeOpenAvailableRowKeys),
-    [activeOpenAvailableRowKeys, activeOpenFileSignature]
+  const activeOpenRowKeys = useActiveOpenRowKeys(
+    activeOpenFileSignature,
+    flatEntriesByKey,
+    visibleBranchPaths,
+    activeWorktreeId,
+    worktreePath
   )
 
   const handleOpenDiff = useCallback(

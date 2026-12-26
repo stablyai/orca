@@ -25,16 +25,19 @@ export function useServerRepos<Repo extends ListedRepo>(
     }
     let stale = false
     for (const [executionHostId, serverClient] of serverClients) {
-      void listServerRepos<Repo>(executionHostId, serverClient).then((listed) => {
-        if (!stale && listed) {
+      void listServerRepos<Repo>(executionHostId, serverClient)
+        .catch(() => null)
+        .then((listed) => {
+          if (stale || !listed) {
+            return
+          }
           // An unchanged answer keeps the map, so readers keyed on it do not reload.
           setReposByHost((previous) =>
             JSON.stringify(previous.get(executionHostId)) === JSON.stringify(listed)
               ? previous
               : new Map(previous).set(executionHostId, listed)
           )
-        }
-      })
+        })
     }
     return () => {
       stale = true

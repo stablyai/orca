@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
-import { applyAcpSessionOption } from './acp-session-option-write'
-import { syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import { assertAcpOpenModelList, syncAcpResumeCursor } from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -10,125 +9,6 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 describe('mid-session ACP resumeCursor sync', () => {
-  it('syncs resumeCursor.model on model and effort switches so cold resume keeps B when A leaves catalog', async () => {
-    const persisted: string[] = []
-    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-    options.adoptSession(
-      {
-        models: {
-          currentModelId: 'gemini-4-carbon-medium',
-          availableModels: [
-            { modelId: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' },
-            { modelId: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
-            { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }
-          ]
-        },
-        configOptions: [
-          {
-            id: 'model',
-            category: 'model',
-            name: 'Model',
-            type: 'select',
-            currentValue: 'gemini-4-carbon',
-            options: [
-              { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
-              { value: 'gemini-4-neon', name: 'Gemini 4 Neon' }
-            ]
-          },
-          {
-            id: 'thought_level',
-            category: 'thought_level',
-            name: 'Thought Level',
-            type: 'select',
-            currentValue: 'medium',
-            options: [
-              { value: 'medium', name: 'Medium' },
-              { value: 'high', name: 'High' }
-            ]
-          }
-        ]
-      },
-      'new'
-    )
-    const session: {
-      sessionId: string
-      fence: number
-      spec: typeof ANTIGRAVITY_LAUNCH_SPEC
-      options: AcpStructuredOptions
-      lane: { translator: { providerSessionId: string } }
-      resumeCursor?: string
-      persistedResumeCursor?: string
-      resumeCursorWriteRevision?: number
-      resumeCursorWrite?: Promise<void>
-      connection: {
-        setConfigOption: (
-          configId: string,
-          value: string
-        ) => Promise<{ configOptions: typeof options.configOptions }>
-        setModel: () => Promise<Record<string, never>>
-      }
-      syncResumeCursor: () => void
-    } = {
-      sessionId: 'chat-sync',
-      fence: 1,
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
-      options,
-      lane: { translator: { providerSessionId: 'native-sync' } },
-      resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium"}',
-      persistedResumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium"}',
-      connection: {
-        setConfigOption: async (configId, value) => ({
-          configOptions: options.configOptions.map((opt) =>
-            opt.id === configId && opt.type === 'select' ? { ...opt, currentValue: value } : opt
-          )
-        }),
-        setModel: async () => ({})
-      },
-      syncResumeCursor: () => {}
-    }
-    session.syncResumeCursor = () =>
-      syncAcpResumeCursor(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: syncAcpResumeCursor reads only these fields.
-        session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
-        {
-          persistResumePoint: async ({ handle }) => {
-            if (handle.resumeCursor) {
-              persisted.push(handle.resumeCursor)
-            }
-          }
-        }
-      )
-
-    await applyAcpSessionOption(
-      session,
-      { key: 'model', value: 'gemini-4-neon' },
-      { agent: 'antigravity', timeoutMs: 5_000 }
-    )
-    await applyAcpSessionOption(
-      session,
-      { key: 'effort', value: 'high' },
-      { agent: 'antigravity', timeoutMs: 5_000 }
-    )
-    await session.resumeCursorWrite
-
-    expect(persisted).toEqual([
-      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-medium"}',
-      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high"}'
-    ])
-
-    // Cold resume when catalog dropped gemini-4-carbon-medium keeps gemini-4-neon-high without replacing.
-    const moved = ANTIGRAVITY_LAUNCH_SPEC.conversationBackend?.movedAfterResume?.(
-      persisted.at(-1),
-      {
-        models: {
-          currentModelId: 'gemini-4-neon-high',
-          availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
-        }
-      }
-    )
-    expect(moved).toBe(false)
-  })
-
   it('drains pending resumeCursorWrite on close and uses monotonic revisions so older failures cannot roll back newer selections', async () => {
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(
@@ -358,7 +238,7 @@ describe('mid-session ACP resumeCursor sync', () => {
           launch,
           connection,
           options,
-          prompts: { withdrawAll: () => {} },
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
           child: {
             sessionId: 'chat-kept',
             fence: 2,
@@ -394,4 +274,31 @@ describe('mid-session ACP resumeCursor sync', () => {
       })
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
   })
+})
+
+describe('assertAcpOpenModelList', () => {
+  it.each([
+    ['a worker chat', 'antigravity', 'chat-1', true, 'safe', 'acp-empty-model-list'],
+    ['a one-to-one chat', 'antigravity', 'chat-1', false, 'never', undefined],
+    [
+      'a group member',
+      'antigravity',
+      'bot-group-member-r-b',
+      false,
+      'safe',
+      'acp-empty-model-list'
+    ],
+    ['another agent', 'grok', 'chat-1', true, 'never', undefined]
+  ] as const)(
+    'replays an empty model list only when nobody can resend: %s (#82065)',
+    (_chat, agent, sessionId, dispatched, retry, replayOnce) => {
+      const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
+      expect(() =>
+        assertAcpOpenModelList({ agent, dialect }, false, new AcpStructuredOptions(dialect), {
+          sessionId,
+          hasActiveWorkerDispatch: () => dispatched
+        })
+      ).toThrow(expect.objectContaining({ retry, replayOnce }))
+    }
+  )
 })

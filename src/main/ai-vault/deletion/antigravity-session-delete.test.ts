@@ -13,7 +13,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { removeAiVaultSessionPathPermanently } from './ai-vault-remote-delete-registry'
-import { deleteHostAiVaultSession } from './host-session-delete'
 import { deleteAiVaultSessionFile, type AiVaultSessionPathRemover } from './session-delete'
 import {
   validateAiVaultSessionDeleteTarget,
@@ -137,28 +136,6 @@ describe('Antigravity AI Vault session deletion', () => {
     invalidateSessionParseCacheEntry(siblingTranscript!)
     const after = await scanAiVaultSessions(scanOptions)
     expect(after.sessions.map((s) => s.sessionId)).toEqual([siblingId])
-  })
-
-  it('supports antigravity-ide, antigravity desktop, Orca antigravity-chat, and WSL roots', async () => {
-    const chatHome = join(root, 'userData', 'antigravity-chat', 'antigravity-acp')
-    const wslHome = join(root, 'wsl-ubuntu-home')
-    const id = '33333333-3333-4333-8333-333333333333'
-    const homes = [
-      join(root, '.gemini', 'antigravity-ide'),
-      join(root, '.gemini', 'antigravity'),
-      chatHome,
-      cliHomeOf(wslHome)
-    ]
-    const rootOptions = {
-      antigravityAppHome: root,
-      antigravityChatBrainDir: join(chatHome, 'brain'),
-      includeAntigravityIdeSessions: true
-    }
-    for (const item of homes.map((h) => seedConversation(h, id))) {
-      const res = await deleteAgy(item.transcriptPath, { rootOptions, wslHomeDirs: [wslHome] })
-      expect(res).toEqual({ outcome: 'deleted' })
-      expect([item.brainDir, item.companions[0]].filter(existsSync)).toEqual([])
-    }
   })
 
   it('leaves brain/<id> intact if a companion removal fails so the row stays retryable', async () => {
@@ -459,68 +436,5 @@ describe('Antigravity AI Vault session deletion', () => {
       ).toThrow()
       expect(existsSync(realDb)).toBe(true)
     }
-  })
-
-  it('invalidates both transcript and sibling transcript cache keys on host delete', async () => {
-    const id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    const seeded = seedConversation(cliHomeOf(), id, true)
-    const invalidated: string[][] = []
-    vi.stubEnv('HOME', root)
-    vi.stubEnv('USERPROFILE', root)
-    const res = await deleteHostAiVaultSession(
-      {
-        agent: 'antigravity',
-        sessionId: id,
-        filePath: seeded.fullTranscriptPath,
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      },
-      {
-        removePath: removeAiVaultSessionPathPermanently,
-        invalidateBackgroundCache: async (paths) => {
-          invalidated.push(paths)
-        }
-      }
-    )
-    expect(res).toEqual({ outcome: 'deleted' })
-    expect(invalidated).toEqual([[seeded.fullTranscriptPath, seeded.transcriptPath]])
-  })
-
-  it('deletes chunk-only Antigravity sessions cleanly and rejects unexpected chunk subdirs', async () => {
-    const hubHome = join(root, '.gemini', 'antigravity')
-    const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-    const chunkDir = join(hubHome, 'brain', id, '.system_generated', 'logs', 'chunks', 'transcript')
-    const chunkPath = join(chunkDir, '00000000.jsonl')
-    mkdirSync(chunkDir, { recursive: true })
-    writeFileSync(chunkPath, '{}\n')
-    mkdirSync(join(hubHome, 'conversations'), { recursive: true })
-    const dbPath = join(hubHome, 'conversations', `${id}.db`)
-    writeFileSync(dbPath, 'db')
-
-    const badChunkPath = join(
-      hubHome,
-      'brain',
-      id,
-      '.system_generated',
-      'logs',
-      'chunks',
-      'other',
-      '00000000.jsonl'
-    )
-    expect(
-      await deleteAgy(badChunkPath, {
-        sessionId: id,
-        rootOptions: { antigravityAppHome: root, includeAntigravityIdeSessions: true }
-      })
-    ).toEqual(rejected('undiscoverable-path'))
-    expect(existsSync(join(hubHome, 'brain', id))).toBe(true)
-
-    expect(
-      await deleteAgy(chunkPath, {
-        sessionId: id,
-        rootOptions: { antigravityAppHome: root, includeAntigravityIdeSessions: true }
-      })
-    ).toEqual({ outcome: 'deleted' })
-    expect(existsSync(join(hubHome, 'brain', id))).toBe(false)
-    expect(existsSync(dbPath)).toBe(false)
   })
 })

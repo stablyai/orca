@@ -159,8 +159,14 @@ export function updateContextMenuItem(
       ([key, value]) => value !== undefined && !(unchecksRadio && key === 'checked')
     )
   )
-  next[index] = { ...next[index], ...definedChanges, id: next[index].id }
-  return settleRadios(next, next[index], properties.checked === true)
+  const updated = { ...next[index], ...definedChanges, id: next[index].id }
+  if (properties.parentId === undefined) {
+    next[index] = updated
+  } else {
+    next.splice(index, 1)
+    next.push(updated)
+  }
+  return settleRadios(next, updated, properties.checked === true)
 }
 
 export function removeContextMenuItem(

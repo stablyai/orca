@@ -10,6 +10,32 @@ import type {
   StructuredAgentSessionInputAdmission
 } from './structured-agent-session-input-admission'
 
+export async function accountSwitchRefreshDue(
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'childOnOtherAccount' | 'retainedWork'>,
+  sessionId: string,
+  continuingId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted || !deps.childOnOtherAccount) {
+    return false
+  }
+  try {
+    const other = await waitForPromiseWithSignal(deps.childOnOtherAccount(sessionId), signal)
+    if (!other || signal?.aborted) {
+      return false
+    }
+    const retained = deps.retainedWork
+      ? await waitForPromiseWithSignal(deps.retainedWork(sessionId, continuingId), signal)
+      : false
+    return retained !== true
+  } catch (error) {
+    if (signal?.aborted) {
+      return false
+    }
+    throw error
+  }
+}
+
 export function createFreshInputAdmission(
   deps: StructuredAgentSessionDeliveryLoopDeps,
   sessionId: string,
@@ -39,6 +65,9 @@ export function createFreshInputAdmission(
         return { kind: 'acquire' as const, reason: 'tools' as const }
       }
       const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
+      if (retained !== true && (await deps.childOnOtherAccount?.(sessionId))) {
+        return { kind: 'acquire' as const, reason: 'account' as const }
+      }
       await validate(signal)
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission
