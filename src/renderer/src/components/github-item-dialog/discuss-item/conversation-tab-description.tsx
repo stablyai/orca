@@ -53,7 +53,7 @@ export function ConversationTabDescription({
   bodyEditStartedHere: boolean
   onStartEdit: () => void
   onCancelEdit: () => void
-  onSaveBody: (text: string) => void
+  onSaveBody: (readDraft: (original: string) => string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -61,7 +61,7 @@ export function ConversationTabDescription({
   const mergedMarkdownRef = useRef<(original: string) => string>(null)
   const save = () => {
     if (!uploading) {
-      onSaveBody(mergedMarkdownRef.current?.(body) ?? resolvedBodyDraft)
+      onSaveBody((original) => mergedMarkdownRef.current?.(original) ?? resolvedBodyDraft)
     }
   }
   return (
