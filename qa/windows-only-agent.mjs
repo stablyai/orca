@@ -16,6 +16,30 @@ const enter = async () => { const W = await q.win(), e = { key: 'Enter', code: '
 export async function run(mode) {
   app(); try { await parts(mode) } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
+/** #83969: the New Workspace window for a Git project, Claude as CLI and as Chat, first only on Windows, then in the distro */
+async function gitWindow(repo, w, H, state) {
+  const DLG = `[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length&&/Create worktree/.test(e.innerText))`, POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
+  const NAME = `[...(${DLG}?.querySelectorAll('input')||[])].find(e=>e.getClientRects().length&&/name/i.test(e.placeholder))`, FIELD = `[...(${DLG}?.querySelectorAll('[data-contextual-tour-target=workspace-creation-agent] button')||[])].find(b=>b.innerText.trim())`
+  const seen = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null; true').split('\n').filter(Boolean).map((x) => x.slice(0, 240))
+  const now = (name) => js(`const vis=e=>e.getClientRects().length,b=document.body.innerText;return {window:(${DLG})?.innerText.replace(/\\n+/g,' | ').slice(0,700)??'closed',notices:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,700)),reason:[...new Set(b.split('\\n').filter(x=>/only on Windows|Couldn.t create|Couldn.t open|Install it inside/i.test(x)))],buttons:[...document.querySelectorAll('button')].filter(vis).map(b=>b.innerText.trim()).filter(t=>/^(Retry|Try again|Back|Dismiss|Edit)/.test(t)),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),known:Object.values(g().worktreesByRepo).flat().map(x=>x.path).filter(p=>p.includes(A.name)),tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label])}`, { name })
+  const disk = (name) => user(`git -C ${H}/cw worktree list | grep -c ${name}; true`)
+  async function make(title, name, how) {
+    log(`\n##### ${title}`); await js(`g().closeModal();await zz(800);g().openModal('new-workspace-composer',{initialRepoId:A.repo,telemetrySource:'sidebar'});await zz(7000);return 1`, { repo }); log('name ' + await q.click(q.rect(NAME))); await q.type(name); await sleep(1200)
+    log('agent field ' + await js(`return (${FIELD})?.innerText??'NO FIELD'`) + ' ' + await q.click(q.rect(FIELD))); await sleep(5000)
+    log('Claude ' + await q.click(q.rect(`${POP}.flatMap(e=>[...e.querySelectorAll('[role=tab],[role=menuitem],[role=menuitemradio],[role=option]')]).find(e=>/^Claude/.test((e.getAttribute('aria-label')||e.title||e.innerText).trim()))`))); await sleep(2000)
+    if (!await js(`return ${POP}.length>0`)) { await q.click(q.rect(FIELD)); await sleep(3000) }
+    const WAY = `${POP}.flatMap(e=>[...e.querySelectorAll('[role=radio],[role=menuitemradio],[role=tab],button')]).filter(e=>e.innerText.trim()===${JSON.stringify(how)}).at(-1)`; log(`open in ${how}: ` + await q.click(q.rect(WAY))); await sleep(1500); const chosen = await js(`const e=${WAY};return e?[e.getAttribute('aria-checked'),e.getAttribute('aria-selected'),e.getAttribute('data-state'),e.getAttribute('aria-pressed')]:null`); await q.shot(`git-${name}-picker`)
+    if (await js(`return ${POP}.length>0`)) { await q.esc(); await sleep(1000) } const field = await js(`return [(${FIELD})?.innerText,(${NAME})?.value]`); await q.shot(`git-${name}-filled`); log(`chosen ${short(chosen)}, field and name ${short(field)}`)
+    if (!/Claude/.test(field?.[0] ?? '') || field[1] !== name || !/true|on|active|checked/.test(short(chosen) ?? '')) { log(`RESULT ${title}: NO RESULT, the window was not filled in as wanted`); await js(`g().closeModal();await zz(1000);return 1`); return false }
+    const was = seen().length; log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
+    const said = new Set(); for (let i = 0; i < 50; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.slice(0,700))`).catch(() => [])) said.add(m); await sleep(500) }
+    await q.shot(`git-${name}-after`); log(`RESULT ${title}: on disk ${disk(name)}, notices ${short([...said], 2500)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}\n  processes ${short(await state(), 900)}`); return true
+  }
+  const install = () => { linuxAgent(); log('claude in the distro now: ' + user('command -v claude')) }, retry = async (name) => { const was = seen().length; log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`git-${name}-retried`); log(`RESULT ${name}, Retry with Claude in the distro: on disk ${disk(name)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}`) }
+  if (await make('1 only on Windows, CLI', `gone${w}`, 'Terminal')) { install(); await retry(`gone${w}`) } else install()
+  root('rm -f /usr/local/bin/claude'); log(`claude taken away again: "${user('command -v claude')}"`); await sleep(3000); await make('3 only on Windows, Chat', `gchat${w}`, 'Chat')
+  install(); await sleep(3000); await make('4 in the distro, CLI', `hcli${w}`, 'Terminal'); await make('4 in the distro, Chat', `hchat${w}`, 'Chat')
+}
 async function parts(mode) {
   mkdirSync(q.bin, { recursive: true })
   // npm puts a shim without an extension on the Windows PATH; that is what the distro's shell finds.
@@ -30,6 +54,7 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
+  if (mode === 'gitwin') return gitWindow(repo, w, H, state)
   if (mode === 'cli') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
     await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
