@@ -67,7 +67,7 @@ jobs:
       - name: Runner facts and WSL2 distros
         run: ./qa/distros.ps1
       - name: Junction into a distro
-        run: node qa/junction.mjs
+        run: node qa/sync-links.mjs
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

@@ -175,3 +175,5 @@ async function folderBefore() {
   m = mark(); await step('new message after the Move', () => q.say('turn-1 edit-4', 15000), 900); await q.shot('fb-said'); verdict('folder chat, a new message after the Move is answered with its memory', answered(both(m), 'edit-4') && /I remember [^"]*edit-1[^"]*edit-4/.test(JSON.stringify(await pane())), [both(m), await pane()])
 }
 export async function folderChat() { await cases(['a folder workspace chat from before the bridge went offline', folderBefore]) }
+
+export { OFFLINE, P, STRIP, TAG, W, answered, both, chat, install, linux, mark, root, setup, shell, since, termTab, until }
