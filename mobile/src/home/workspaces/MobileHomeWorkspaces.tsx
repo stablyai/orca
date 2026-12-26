@@ -143,6 +143,11 @@ export function MobileHomeWorkspaces(props: {
         ),
       hasRemote: optionHosts.length > 1
     },
+    orderHosts: listed.targets.map(({ hostId, client }) => ({
+      hostId,
+      client,
+      label: computerTitles.get(hostId) ?? hostId
+    })),
     uniqueRepos: listed.uniqueRepos,
     projectOrderBy: listed.projectOrderBy,
     activeFilterCount: listed.activeFilterCount,

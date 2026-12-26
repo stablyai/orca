@@ -1239,7 +1239,6 @@
       "manual": "Manual",
       "agentActivitySortDescription": "Agents that need attention, then most recent activity.",
       "manualWorkspaceOrderDescription": "Drag workspaces to arrange them within each group.",
-      "manualProjectOrderDescription": "Drag projects to arrange them",
       "recentProjectOrderDescription": "Most recent workspace activity",
       "detailed": "Detailed",
       "compact": "Compact",
@@ -1265,7 +1264,8 @@
       "searchProjectsPlaceholder": "Search projects…",
       "searchProjects": "Search projects",
       "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "agentActivityLayout": "Agent activity layout",
+      "manualProjectOrderHint": "Use the arrows to move projects on each computer"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
@@ -1294,7 +1294,8 @@
       "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…",
-      "clearProjectFilter": "Clear project filter"
+      "clearProjectFilter": "Clear project filter",
+      "orderFailed": "Could not confirm the order. Check the computer and try again."
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",

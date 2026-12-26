@@ -9,6 +9,7 @@ type StorePart<Name extends keyof StoreParts> = Partial<
 >
 
 export type RuntimeStoreParts = {
+  repos?: Pick<StorePart<'repos'>, 'reorderReposForHost'>
   sessionSnapshots?: StorePart<'sessionSnapshots'>
   ptyBindings?: StorePart<'ptyBindings'>
   remoteLayoutSnapshots?: StorePart<'remoteLayoutSnapshots'>

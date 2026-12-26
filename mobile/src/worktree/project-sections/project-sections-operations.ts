@@ -6,10 +6,31 @@ import {
   type ServedProjectSections
 } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
 import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  bindDeferredRpcOperation,
+  defineRpcOperation,
+  runRpcOperation
+} from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+
+const reorderProject = defineRpcOperation({
+  name: 'mobileRelay.reorderProject',
+  method: 'mobileRelay.reorderProject',
+  acceptance: 'success-result-or-skip',
+  barrier: 'on-settle',
+  read: rpcResultVariant('project-order', z.object({ applied: z.boolean() }))
+})
+
+export async function moveProject(client: RpcClient, id: string, expected: string, delta: 1 | -1) {
+  if (client.getState() !== 'connected') {
+    return false
+  }
+  const result = await runRpcOperation(client, reorderProject, { id, expected, delta })
+  return result.accepted && result.value.applied
+}
 
 export const projectSectionsRead = bindDeferredRpcOperation(
   defineRpcOperation({

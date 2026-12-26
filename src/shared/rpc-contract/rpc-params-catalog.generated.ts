@@ -933,6 +933,7 @@ import {
   ProjectUpdate
 } from './projects/project-runtime-params'
 import {
+  MobileProjectMove,
   ProjectGroupCreate,
   ProjectGroupHooksCheck,
   ProjectGroupImportNested,
@@ -2288,6 +2289,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mobileRelay.hosts.unwatchRows': null,
   'mobileRelay.hosts.worktrees': MobileRelayHostWorktreesParamsSchema,
   'mobileRelay.projectSections': null,
+  'mobileRelay.reorderProject': MobileProjectMove,
   'mobileWeb.bundle.brotliRange': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.localeCatalog': MobileWebBundleLocaleCatalogParamsSchema,
