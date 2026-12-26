@@ -13,6 +13,10 @@ import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-
 
 export { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
 
+export function shouldShowCalendarRailPage(settings: AppState['settings'] | undefined): boolean {
+  return settings?.showCalendarButton === true
+}
+
 // The same visibility preferences the list rows read.
 const DESTINATION_VISIBLE: Record<
   AppRailDestinationId,
@@ -20,6 +24,7 @@ const DESTINATION_VISIBLE: Record<
 > = {
   tasks: (settings) => settings?.showTasksButton !== false,
   automations: shouldShowAutomationsButton,
+  calendar: shouldShowCalendarRailPage,
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,
   plugins: shouldShowPluginsRailPage,
@@ -31,6 +36,7 @@ const DESTINATION_SETTING: Record<
   AppRailDestinationId,
   | 'showTasksButton'
   | 'showAutomationsButton'
+  | 'showCalendarButton'
   | 'showArtifactsButton'
   | 'showSkillsButton'
   | 'showPluginsButton'
@@ -38,6 +44,7 @@ const DESTINATION_SETTING: Record<
 > = {
   tasks: 'showTasksButton',
   automations: 'showAutomationsButton',
+  calendar: 'showCalendarButton',
   artifacts: 'showArtifactsButton',
   skills: 'showSkillsButton',
   plugins: 'showPluginsButton',
@@ -52,6 +59,7 @@ export function setRailDestinationShown(id: AppRailDestinationId, shown: boolean
 const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> = {
   tasks: (state) => state.openTaskPage(),
   automations: (state) => state.openAutomationsPage(),
+  calendar: (state) => state.openCalendarPage(),
   artifacts: (state) => state.openArtifactsPage(),
   skills: (state) => state.openSkillsPage(),
   plugins: (state) => state.openPluginsPage(),

@@ -10,6 +10,7 @@ const trackedSwitches = [
   'appRailAutoHide',
   'showTasksButton',
   'showAutomationsButton',
+  'showCalendarButton',
   'showMobileButton',
   'showPluginsButton',
   'showSkillsButton',
