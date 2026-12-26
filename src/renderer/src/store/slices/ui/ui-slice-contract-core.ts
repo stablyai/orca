@@ -2,6 +2,11 @@ import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
 } from '@/attention/agent-subject-read-actions'
+import type {
+  FleetViewIntent,
+  FleetViewRequest
+} from '#shared/orchestration/fleet-dashboard/fleet-view-request'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
@@ -145,6 +150,7 @@ export type UiViewHistory =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | 'fleet'
 
 export type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
@@ -194,6 +200,9 @@ export type UISliceCore = {
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
+  previousViewBeforeFleet: Exclude<UiViewHistory, 'fleet'>
+  /** Whose fleet the Fleet page shows: this coordinator or a paired server's. */
+  fleetView: FleetViewRequest
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
   taskResumeState: TaskResumeState | undefined
@@ -273,6 +282,13 @@ export type UISliceCore = {
   closeArtifactsPage: () => void
   openMobilePage: () => void
   closeMobilePage: () => void
+  openFleetPage: (request?: {
+    target?: RuntimeClientTarget
+    intent?: FleetViewIntent
+    label?: string
+    hostId?: string
+  }) => void
+  closeFleetPage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void

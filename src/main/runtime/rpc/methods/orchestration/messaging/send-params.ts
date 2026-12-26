@@ -57,6 +57,9 @@ export const SendParams = lazyZodSchema(() =>
       /** With `to: dispatch:<id>`, the question this worker is directed to answer (`--for <message id>`),
        *  linked when the caller took it or reads the mailbox it sits in; otherwise the send goes ahead unlinked. */
       forQuestion: z.string().trim().min(1, SEND_FOR_QUESTION_EMPTY_ERROR).optional(),
+      /** From the paired Orca coordinating this Run only: the `dispatch:<id>` of its worker on another
+       *  host this status mail comes from, so a reply goes back to it. */
+      teammateFrom: OptionalString,
       /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
       /** Delivery mode: `queue` (default) queues when busy/held; `immediate` refuses busy, held, or settled workers. */

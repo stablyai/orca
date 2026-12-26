@@ -42,7 +42,9 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
-  const summary = props.ownPage ? trigger : `${status} · ${trigger}`
+  const ranOn = run.ranOn?.host
+  const lead = props.ownPage ? trigger : `${status} · ${trigger}`
+  const summary = ranOn ? `${lead} · ${ranOn}` : lead
   const precheck = automationRunPrecheckSkipText(run, t)
   const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
     title: run.title,

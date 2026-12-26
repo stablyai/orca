@@ -32,6 +32,8 @@ import {
   resolveCodexConfigMirrorHomes
 } from './codex-config-mirror-source'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
+import type { CodexConfigMirrorResult } from './codex-config-mirror-result'
+import { isCredentialGatewayCodexHome } from '../homes/codex-credential-gateway-home'
 import {
   getLegacySharedHomeOwnership,
   mergeSystemConfigIntoLegacySharedConfig
@@ -46,7 +48,10 @@ export function syncSystemConfigIntoManagedCodexHome(
     systemHomePath: getSystemCodexHomePath()
   }
 ): boolean {
-  const result = mirrorSystemConfigIntoManagedCodexHome(homes)
+  // Mirroring ~/.codex would drop the gateway provider and leave Codex at its sign-in screen.
+  const result = isCredentialGatewayCodexHome(homes.runtimeHomePath)
+    ? { ran: false, complete: true }
+    : mirrorSystemConfigIntoManagedCodexHome(homes)
   if (!result.ran) {
     // Apply the daemon guard even on mirror stalls so long home paths can still launch Codex.
     ensureCodexDaemonSocketGuard(homes.runtimeHomePath)
@@ -195,18 +200,6 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
     editStoredCodexBaseline(homes.runtimeHomePath, recordMirroredCodexRefusals(changedRefusals))
   }
 }
-
-type CodexConfigMirrorResult =
-  | { status: 'skipped-missing-source' }
-  | { status: 'superseded' }
-  | { status: 'refused-indeterminate'; error: unknown }
-  | {
-      status: 'mirrored'
-      preservedConflictKeys: ReadonlySet<string>
-      mirroredMcpServerNames: ReadonlySet<string>
-      mirroredMcpServerRoot: boolean
-      mirroredRefusals: ReadonlySet<string>
-    }
 
 function syncSystemConfigIntoManagedCodexHomeUnsafe(
   homes: CodexSettingsPromotionHomes,

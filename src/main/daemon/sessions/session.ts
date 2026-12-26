@@ -197,7 +197,7 @@ export class Session extends SessionProcessInspection {
   forceKillAndWaitForExit = (timeoutMs?: number, idleGuard?: PosixIdlePtyGuard): Promise<void> =>
     this.termination.forceKillAndWaitForExit(timeoutMs, idleGuard)
   cancelTermination = (): void => this.termination.cancelTermination()
-  signal = (sig: string): void => this.termination.signal(sig)
+  signal = (sig: string): Promise<boolean | null> => this.termination.signal(sig)
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
     const firstViewer = !this.output.hasAttachedClients

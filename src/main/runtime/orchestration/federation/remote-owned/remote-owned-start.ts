@@ -21,6 +21,8 @@ import {
 } from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
+import { recordStartRepo } from '../../db/hosts/host-repo-store'
+import { recordPortableHostRepo } from '../../hosts/host-repo-selector'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
@@ -36,9 +38,11 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { serverSupports } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import { withRemoteWorktreeDefault } from './remote-owned-start-defaults'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
+import { serverSupports } from './remote-owned-server-capability'
+import { grantRemoteOwnedWorkerAccount } from '../../worker-accounts/worker-account-grant-send'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
@@ -106,10 +110,11 @@ function adoptedTaskId(key: string): string {
 /** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
-  startParams: StartParams,
+  requested: StartParams,
   ctx: StartContext,
   callerRequestId: string | undefined
 ): Promise<unknown> {
+  const startParams = await withRemoteWorktreeDefault(runtime, requested, ctx.orchestrationCaller)
   if (startParams.terminal) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -139,6 +144,8 @@ export async function startRemoteOwnedWorker(
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
+  await recordPortableHostRepo(runtime, db, server.environmentId, params.repo)
+  recordStartRepo(db, taskId, server.environmentId, params, ctx.orchestrationCaller)
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
@@ -195,7 +202,18 @@ export async function startRemoteOwnedWorker(
   }
   let retryWarning = launch.warning
   let receipt: unknown
+  let accountNote: string | undefined
   try {
+    // After the reservation, so a refused start puts no login; its key makes a retry put the same one.
+    const { accountNote: note, ...account } = await grantRemoteOwnedWorkerAccount(
+      runtime,
+      server,
+      link,
+      launch.params,
+      forward.key,
+      ctx.orchestrationCaller
+    )
+    accountNote = note
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
       retryWorktree: params,
@@ -204,7 +222,7 @@ export async function startRemoteOwnedWorker(
       send: ({ model, effort }) =>
         callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
-          params: { ...baseParams, model, effort },
+          params: { ...baseParams, ...account, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open']
@@ -270,6 +288,7 @@ export async function startRemoteOwnedWorker(
           runId: run.id,
           runCreated: bindRun().created,
           keepOpenByDefault,
+          ...(accountNote ? { accountNote } : {}),
           ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
         }
       : answer

@@ -39,6 +39,8 @@ export type BotLinkComputerAnswer<A extends BotLinkAnswer = BotLinkAnswer> = {
   separateRuntime?: true
   installationEpoch?: string
   peer?: string
+  /** A down relayed server's bots as its desktop knows them; absent from an older desktop. */
+  knownBots?: number
   answer: A
 }
 
@@ -169,6 +171,9 @@ export async function readBotComputerAnswers(
         serverLabel: server.label,
         ...(peer ? { peer } : {}),
         ...(server.installationId ? { installationId: server.installationId } : {}),
+        ...(answer.kind === 'unreachable' && server.bots !== undefined
+          ? { knownBots: server.bots }
+          : {}),
         answer
       }
     })

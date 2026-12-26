@@ -45,6 +45,7 @@ export function renderResourceUsagePopoverBody(
     appCollapsed,
     setAppCollapsed,
     daemonUnreachable,
+    appNote = null,
     hostRecovery = null
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
@@ -69,6 +70,7 @@ export function renderResourceUsagePopoverBody(
     appCollapsed: boolean
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
+    appNote?: React.ReactNode
     hostRecovery?: React.ReactNode
   },
   t: Translate = translate
@@ -155,6 +157,7 @@ export function renderResourceUsagePopoverBody(
             onToggle={() => setAppCollapsed((v) => !v)}
           />
         )}
+        {appNote}
 
         {/* Why: after the always-present Orca row, on the text edge, so it reads as a note rather than a row. */}
         {listsNothing && resourceSnapshot && (

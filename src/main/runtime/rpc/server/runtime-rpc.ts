@@ -97,6 +97,10 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     return this.parts.listener.exposureBindHost
   }
 
+  getServePairingAddress(): string | null {
+    return this.parts.listener.servePairingAddress
+  }
+
   // The host the listener answers on right now, before any widening; null until it starts.
   getBoundWebSocketHost(): string | null {
     return this.parts.listener.bound

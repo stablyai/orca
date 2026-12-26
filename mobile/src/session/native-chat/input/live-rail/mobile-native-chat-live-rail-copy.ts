@@ -67,6 +67,33 @@ export function liveRailWorkerDetail(t: Translate, worker: LiveRailWorker): stri
   )
 }
 
+/** Where the worker runs, in the words the row shows; null when the host did not say. */
+function liveRailWorkerPlace(t: Translate, worker: LiveRailWorker): string | null {
+  const where = worker.where
+  if (!where) {
+    return worker.placement?.host ?? null
+  }
+  switch (where.kind) {
+    case 'local':
+      return t('components.native-chat.workerDock.thisComputer', 'This computer')
+    case 'pool':
+      return where.pool
+        ? t('components.native-chat.workerDock.poolNamedPod', '{{pool}} pod', { pool: where.pool })
+        : t('components.native-chat.workerDock.poolPod', 'Pool pod')
+    case 'host':
+      return where.name ?? t('components.native-chat.workerDock.pairedHost', 'Paired host')
+  }
+}
+
+/** The sheet's worker line: its detail with where it runs, when the host says; a question stays alone. */
+export function liveRailWorkerPlacedDetail(t: Translate, worker: LiveRailWorker): string {
+  const state = liveRailWorkerDetail(t, worker)
+  const place = worker.question?.trim() ? null : liveRailWorkerPlace(t, worker)
+  return place
+    ? t('components.native-chat.workerDock.statePlace', '{{state}} · {{place}}', { state, place })
+    : state
+}
+
 export function liveRailTaskName(t: Translate, task: LiveRailTask): string {
   return mobileAgentChildRowName(task.row, t)
 }

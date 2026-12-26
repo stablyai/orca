@@ -1,8 +1,6 @@
-import { realpath as realpathCallback, realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -219,35 +217,6 @@ export function readCodexHookHashes(
 
 function describeCodexVersion(codexVersion: string): string {
   return codexVersion.replace(/^codex-cli\s+/, 'Codex ')
-}
-
-// Match realpathSync's spelling on Windows SUBST drives so existing fingerprints still match.
-const resolveFingerprintPath = promisify(realpathCallback)
-
-// Detect binary replacement by updates/reinstalls, including equal-size atomic replacements via inode.
-export async function fingerprintCodex(codexPath: string): Promise<string | null> {
-  try {
-    const realPath = await resolveFingerprintPath(codexPath)
-    return formatFingerprint(realPath, await stat(realPath))
-  } catch {
-    return null
-  }
-}
-
-export function fingerprintCodexSync(codexPath: string): string | null {
-  try {
-    const realPath = realpathSync(codexPath)
-    return formatFingerprint(realPath, statSync(realPath))
-  } catch {
-    return null
-  }
-}
-
-function formatFingerprint(
-  realPath: string,
-  info: { size: number; mtimeMs: number; ino: number }
-): string {
-  return `${realPath}:${info.size}:${info.mtimeMs}:${info.ino}`
 }
 
 export async function probeCodexVersion(codexCommand: string): Promise<string | null> {

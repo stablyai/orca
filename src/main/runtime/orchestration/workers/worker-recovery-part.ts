@@ -13,6 +13,10 @@ import type { LegacyWorkerTerminalRecoveryResult } from '../terminal-authority/s
 import { continueChatsAfterRestoration } from './restart-resume/restart-chat-continuation'
 import type { PaneRestartOwner } from './restart-resume/restart-resume-holds'
 import type { TerminalWorkerRestartOffers } from './restart-resume/terminal-worker-restart-offers'
+import type {
+  WorkerAccountSwitchChange,
+  WorkerAccountSwitchOutcome
+} from './restart-resume/terminal-worker-restart-resume'
 import type { WorkerRecovery, WorkerRecoveryDeps } from './worker-recovery-contract'
 import { createWorkerRecoveryControls } from './worker-recovery-controls'
 
@@ -44,6 +48,16 @@ export class WorkerRecoveryPart implements WorkerRecovery {
     this.legacyWorkerRecovery = this.controls.sweep
     this.terminalWorkerRestartResume = this.controls.restartResume
     this.terminalWorkerRestartOffers = this.controls.offers
+  }
+
+  /** Its coordinator moves this resting worker to another account: it resumes there and goes on once. */
+  resumeWorkerOnSwitchedAccount(
+    dispatchId: string,
+    change: WorkerAccountSwitchChange
+  ): Promise<WorkerAccountSwitchOutcome> {
+    return this.terminalWorkerRestartResume.resumeOnSwitchedAccount(dispatchId, change, () =>
+      this.deps.workers.failLostRestartWorker(dispatchId)
+    )
   }
 
   // After a restart

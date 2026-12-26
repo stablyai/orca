@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useContext, useId, type ComponentProps } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { WorkerDockNewWorker } from './WorkerDockNewWorker'
+import { WorkerDockStartContext } from './worker-dock-move'
 
 /** What the chat's own untargeted stop ends, as its button names it. */
 export type WorkerDockStopAllScope = 'all' | 'subagents-and-commands'
@@ -117,6 +119,22 @@ export function WorkerDockHeadActions({
         </Button>
       ) : null}
       {stopAll ? <WorkerDockStopAll stopAll={stopAll} scope={stopAllScope} /> : null}
+    </div>
+  )
+}
+
+/** The open panel's top row: New worker where the chat can start workers, and the bulk actions. */
+export function WorkerDockHeader(props: ComponentProps<typeof WorkerDockHeadActions>) {
+  const starts = useContext(WorkerDockStartContext) !== null
+  if (!starts && props.clearable < 2 && !props.stopAll) {
+    return null
+  }
+  return (
+    <div className="@container/dock-header flex items-center justify-end gap-1 border-b border-border px-1.5 py-1">
+      <span className="mr-auto">
+        <WorkerDockNewWorker />
+      </span>
+      <WorkerDockHeadActions {...props} />
     </div>
   )
 }

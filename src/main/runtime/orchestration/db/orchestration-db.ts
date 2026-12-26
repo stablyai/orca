@@ -43,6 +43,7 @@ import { StructuredMailSendStore } from './messages/structured-mail-send-store'
 import { MutationReceiptStore } from './mutation-receipts/mutation-receipt-store'
 import { PeerRunStore } from './peer-runs/peer-run-store'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { remoteOwnedDockNotice } from '../dock/worker-dock-remote-owned'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
 import { OrchestrationConnection } from './orchestration-connection'
 import { RunStore } from './runs/run-store'
@@ -257,7 +258,7 @@ export class OrchestrationDb extends OrchestrationConnection {
     createCoordinatorMailRoutingTrigger(this.db)
     rememberCurrentRunCoordinatorHandles(this.db)
     installOrchestrationCacheRevisions(this.db)
-    this.installNotices()
+    this.installNotices(remoteOwnedDockNotice(this))
     hardenOrchestrationDatabaseFiles(dbPath)
     this.watchIdleness()
   }

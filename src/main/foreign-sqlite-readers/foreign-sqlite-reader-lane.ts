@@ -22,6 +22,7 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
   codexStateDbIndexedThreads: 20_000,
+  codexThreadProviderAdopt: 10_000,
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000,
   // Detects every browser profile and snapshots each cookie database.

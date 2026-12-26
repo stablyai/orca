@@ -10,13 +10,16 @@ import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definit
 import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
 import {
   deriveCodexHookHashes,
-  fingerprintCodex,
-  fingerprintCodexSync,
   probeCodexVersion,
   sweepStaleCodexScratchHomes,
   type CodexHookAnswer,
   type CodexHookHashes
 } from './codex-hook-trust-derivation'
+import {
+  CODEX_DIGEST_PENDING,
+  fingerprintCodex,
+  fingerprintCodexSync
+} from './codex-binary-fingerprint'
 import {
   memoizeCodexHookAnswer,
   readEveryMemoizedCodexHookHashes,
@@ -62,7 +65,8 @@ export async function lookupCodexHookAnswer(
   zeroWait = false
 ): Promise<CodexHookAnswer> {
   // A warm answer must still be able to beat the existing zero-wait timer.
-  const fingerprint = zeroWait ? fingerprintCodexSync(codexPath) : await fingerprintCodex(codexPath)
+  const warm = zeroWait ? fingerprintCodexSync(codexPath) : CODEX_DIGEST_PENDING
+  const fingerprint = warm === CODEX_DIGEST_PENDING ? await fingerprintCodex(codexPath) : warm
   if (fingerprint === null) {
     // Do not cache absence: PATH hydration or an install may make the binary available.
     return codexNotFound(codexPath)
@@ -154,6 +158,9 @@ export function readKnownCodexHookAnswer(
   const fingerprint = fingerprintCodexSync(codexPath)
   if (fingerprint === null) {
     return codexNotFound(codexPath)
+  }
+  if (fingerprint === CODEX_DIGEST_PENDING) {
+    return CODEX_ANSWER_AWAITED
   }
   const command = getManagedCommand(getManagedScriptPath())
   const current = readCurrentAnswer(codexPath, command, fingerprint)

@@ -133,6 +133,26 @@ const COPY: Record<RemoteServerPairingFailureCode, (name: string | null) => stri
     translate(
       'runtime.remoteServerPairingErrors.repairCloudWorkspace',
       REMOTE_SERVER_PAIRING_FAILURE_COPY.repairCloudWorkspace
+    ),
+  installLinkStarting: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.installLinkStarting',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.installLinkStarting
+    ),
+  installLinkNotOffered: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.installLinkNotOffered',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.installLinkNotOffered
+    ),
+  installLinkExpired: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.installLinkExpired',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.installLinkExpired
+    ),
+  installLinkProofMismatch: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.installLinkProofMismatch',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.installLinkProofMismatch
     )
 }
 

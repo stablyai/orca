@@ -48,6 +48,12 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
     optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
   },
+  // Fleet needs navigate/storage for Back and the shared layout wall; its actions are coordinator RPCs only.
+  {
+    pathname: '/h/[hostId]/fleet',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
   // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants.
   {
     pathname: '/h/[hostId]/new-workspace',

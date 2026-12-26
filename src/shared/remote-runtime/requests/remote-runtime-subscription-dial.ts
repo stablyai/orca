@@ -9,14 +9,9 @@ import {
 } from '../remote-runtime-client-handshake'
 import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import {
-  remoteRuntimeConnectFailureMessage,
-  remoteRuntimeConnectOptions
-} from '../remote-runtime-connect-bound'
-import {
-  isRemoteRuntimeBinaryFrameWithinLimit,
-  REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES
-} from '../remote-runtime-memory-limits'
+import { remoteRuntimeConnectFailureMessage } from '../remote-runtime-connect-bound'
+import { isRemoteRuntimeBinaryFrameWithinLimit } from '../remote-runtime-memory-limits'
+import { remoteRuntimeSocketOptions } from './remote-runtime-tunnel-dialer'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import { RemoteRuntimeSubscriptionFrameRouter } from './remote-runtime-subscription-frame-router'
 import { RemoteRuntimeSubscriptionOutbound } from './remote-runtime-subscription-outbound'
@@ -208,11 +203,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
       return
     }
     const perMessageDeflate = method === 'browser.screencast' ? false : options?.perMessageDeflate
-    const connectOptions = remoteRuntimeConnectOptions(
-      {
-        maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(perMessageDeflate !== undefined ? { perMessageDeflate } : {})
-      },
+    const connectOptions = remoteRuntimeSocketOptions(
+      connection.endpoint,
+      perMessageDeflate !== undefined ? { perMessageDeflate } : undefined,
       options?.connectTimeoutMs
     )
     try {

@@ -143,13 +143,14 @@ export async function chooseWorkerFollowUpPlacement(
           ...inheritedLaunchPreferencesFor(session.agent, options),
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId, launchPreferences) =>
+          reopen: (dispatchId, launchPreferences, accountEnv) =>
             reopenWorkerTerminal(
               runtime.parts.mobileTerminals,
               worktreeId,
               session,
               dispatchId,
-              launchPreferences
+              launchPreferences,
+              accountEnv
             )
         }
   }

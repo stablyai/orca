@@ -1,4 +1,4 @@
-import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { blockedAgentText } from './automation-run-blocked-agent-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -8,6 +8,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { FLEET_RUN_FAILURE_COPY } from './automation-run-fleet-error-copy'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
@@ -57,6 +58,7 @@ const COPY: Record<
     withParam(params, 'host', (host) =>
       translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
     ),
+  ...FLEET_RUN_FAILURE_COPY,
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),
@@ -217,37 +219,29 @@ const COPY: Record<
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
     ),
   newWorkspaceDidNotStart: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.newWorkspaceDidNotStart', EN.newWorkspaceDidNotStart, {
         seconds
       })
     ),
   chatDidNotTakeRun: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.chatDidNotTakeRun', EN.chatDidNotTakeRun, { seconds })
     ),
   terminalDidNotStart: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.terminalDidNotStart', EN.terminalDidNotStart, { seconds })
     )
-}
-
-function withSeconds(
-  params: AutomationRun['errorParams'],
-  copy: (seconds: string) => string
-): string | null {
-  const seconds = params?.seconds
-  return typeof seconds === 'string' ? copy(seconds) : null
 }
 
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: AutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine' | 'distro' | 'host' | 'bot',
+  name: 'agent' | 'missingCommandLine' | 'distro' | 'host' | 'bot' | 'seconds',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]

@@ -15,6 +15,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
+import { WorkerHostChip } from '@/components/host-run-location/WorkerHostChip'
 import { cardElement } from './card-template-compiler'
 
 const LinearAgentSkillSetupPrompt = lazy(() =>
@@ -70,6 +71,9 @@ function detailsHover(
 }
 
 export const CARD_ACTIVITY_PARTS = {
+  WorkerHost: part([], (_props, _children, { worktree }) => (
+    <WorkerHostChip worktreeId={worktree.id} />
+  )),
   StatusLane: part(['unreadAction'], (props, _children, card) => (
     <WorktreeCardStatusLane card={card} showUnreadAction={props.unreadAction === true} />
   )),

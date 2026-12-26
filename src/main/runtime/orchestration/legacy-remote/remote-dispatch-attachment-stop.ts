@@ -10,6 +10,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { potentiallyLiveRemoteAttachmentSql } from '../db/federation/remote-attachment-liveness'
 import { REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST } from '../db/row-column-lists'
 import { refuseStopWhileKeptOpen } from '../db/worker-terminal/worker-terminal-user-keep'
+import { settleStopUnknownWorkerTerminalAutoRelease } from '../db/worker-terminal/worker-terminal-auto-release'
 
 function findRemoteAttachmentForPane(
   db: OrchestrationDb,
@@ -85,9 +86,13 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
     })
   }
 
-  markRemoteAttachmentStopUnknown(dispatchId: string, reason: string): RemoteDispatchAttachmentRow {
+  markRemoteAttachmentStopUnknown(
+    dispatchId: string,
+    reason: string,
+    processGone = false
+  ): RemoteDispatchAttachmentRow {
     return this.notifyCrewAfter('markRemoteAttachmentStopUnknown', dispatchId, () => {
-      this.db
+      const { changes } = this.db
         .prepare(
           `UPDATE remote_dispatch_attachments
        SET state = 'stop_unknown', stage = 'stop_outcome_unknown', last_error = ?,
@@ -95,6 +100,9 @@ export class RemoteAttachmentStopStore extends OrchestrationStore {
        WHERE dispatch_id = ? AND state = 'stopping'`
         )
         .run(reason, dispatchId)
+      if (changes > 0) {
+        settleStopUnknownWorkerTerminalAutoRelease(this.orchestration, dispatchId, processGone)
+      }
       return this.orchestration.remoteAttachments.getRemoteDispatchAttachment(dispatchId)!
     })
   }

@@ -23,6 +23,7 @@ import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   WorktreeContextMenuPortalScope,
+  agentRowPaneKey,
   isFromWorkspaceAgentRow,
   isOwnedWorktreeContextMenuPortal,
   shouldIgnoreNestedWorktreeContextMenuScope,
@@ -65,6 +66,7 @@ export default function WorktreeContextMenuView({
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [agentPaneKey, setAgentPaneKey] = useState<string | null>(null)
   const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
     null
   )
@@ -100,7 +102,9 @@ export default function WorktreeContextMenuView({
       ? [worktree]
       : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    const fromAgentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(fromAgentRow)
+    setAgentPaneKey(fromAgentRow ? agentRowPaneKey(event.target) : null)
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
     setMenuPoint({
@@ -181,6 +185,7 @@ export default function WorktreeContextMenuView({
           <LazyWorktreeContextMenuPopup
             model={model}
             openedFromAgentRow={openedFromAgentRow}
+            agentPaneKey={agentPaneKey}
             agentRow={matchedRow}
             // Keyboard-opened contextmenu events carry no pointer type.
             openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}

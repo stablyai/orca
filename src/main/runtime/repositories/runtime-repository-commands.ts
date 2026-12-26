@@ -26,7 +26,7 @@ export type RuntimeRepositoryCommandHost = {
   countLiveTerminalsForRepo: (repo: Repo) => number
 } & Pick<
   RepositorySettingsDependencies,
-  'forgetTerminalTopology' | 'stopProjectTerminals' | 'notifyWorktreesChanged'
+  'selectRepos' | 'forgetTerminalTopology' | 'stopProjectTerminals' | 'notifyWorktreesChanged'
 >
 
 /** The host's projects: adding, cloning, importing, setting up and removing their repositories. */
@@ -67,7 +67,7 @@ export class RuntimeRepositoryCommands {
     this.clones = new LazyRuntimeRepositoryCloneController(catalog)
     this.settings = new LazyRuntimeRepositorySettingsController({
       ...catalog,
-      resolveRepo,
+      selectRepos: host.selectRepos,
       forgetTerminalTopology: host.forgetTerminalTopology,
       stopProjectTerminals: host.stopProjectTerminals,
       notifyWorktreesChanged: host.notifyWorktreesChanged

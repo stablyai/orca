@@ -57,10 +57,9 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
-  import.meta.url
-)('./config/dark-build-switches.cjs')
-const DARK_BUILD_DEFINES = darkBuildDefines()
+const DARK_BUILD_DEFINES: Record<string, string> = createRequire(import.meta.url)(
+  './config/dark-build-switches.cjs'
+).darkBuildDefines()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
@@ -234,6 +233,9 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      // The worker image and oci:// pool chart a release pipeline built with this version; empty otherwise.
+      ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
+      ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
       ...DARK_BUILD_DEFINES
     },
     resolve: {

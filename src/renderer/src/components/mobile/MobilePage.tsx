@@ -10,7 +10,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
-import { useMobilePageEscape } from './use-mobile-page-escape'
+import { useRailPageEscape } from '../rail-page/use-rail-page-escape'
 import { MobilePageContent } from './MobilePageContent'
 import { useMobileInstallQr } from './use-mobile-install-qr'
 import {
@@ -335,7 +335,7 @@ export default function MobilePage(): React.JSX.Element {
     }
   }, [showMobileButton])
 
-  useMobilePageEscape(closeMobilePage)
+  useRailPageEscape(closeMobilePage)
 
   // Show address waiting as busy separately from pairLoading, or a mode switch could regenerate before address resolution.
   const awaitingPairingAddress =

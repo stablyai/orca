@@ -10,6 +10,7 @@ import type {
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
@@ -89,6 +90,32 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
   threadIds: readonly string[]
 }): Promise<CodexStateDbIndexedThreadsResult | null> {
   return sharedClient.readCodexStateDbIndexedThreads(request)
+}
+
+// Its own lane, made on the first move: most hosts never adopt a moved Codex thread.
+let adoptLane: ForeignSqliteReaderLane<boolean> | null = null
+
+/** Sets a moved Codex thread's provider to the home's own, in the worker: an open can wait on a
+ *  WAL rebuild or a busy writer. */
+export function adoptCodexThreadProviderInWorker(request: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+  rolloutPath: string | null
+}): Promise<boolean> {
+  adoptLane ??= new ForeignSqliteReaderLane(
+    'codexThreadProviderAdopt',
+    (value: unknown) => (typeof value === 'boolean' ? value : null),
+    () => false,
+    ForeignSqliteReaderLane.settingsFactory({ workerFactory: defaultWorkerFactory })(
+      'codexThreadProviderAdopt'
+    )
+  )
+  return adoptLane.read(JSON.stringify(request), (id) => ({
+    id,
+    kind: 'codexThreadProviderAdopt',
+    ...request
+  }))
 }
 
 export function readForeignBrowserHistory(

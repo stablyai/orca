@@ -29,6 +29,7 @@ import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
 import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
+import { isStopUnknownProcessGone } from '../../../../../orchestration/db/worker-terminal/worker-terminal-auto-release'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
@@ -180,7 +181,9 @@ async function stopLocalWorker(
       dispatchId,
       db.workerStops.markWorkerStopUnknown(
         dispatchId,
-        'The Dispatch has no recorded agent terminal.'
+        'The Dispatch has no recorded agent terminal.',
+        // No agent terminal was ever recorded, so any terminal row is never-started; the release still proves it.
+        true
       ),
       'unknown'
     )
@@ -217,7 +220,11 @@ async function stopLocalWorker(
       dispatchId,
       db.workerStops.markWorkerStopUnknown(
         dispatchId,
-        `The recorded worker process is ${observation.status}; no terminal was closed.`
+        `The recorded worker process is ${observation.status}; no terminal was closed.`,
+        isStopUnknownProcessGone(
+          observation.status,
+          db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+        )
       ),
       'none'
     )

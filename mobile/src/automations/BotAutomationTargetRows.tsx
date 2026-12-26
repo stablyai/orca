@@ -40,7 +40,7 @@ function setupLine(agent: AgentType, model: string | undefined): string {
 }
 
 /** A row that reads as its choice, opening the choices in a sheet. */
-function ChoiceRow<Value extends string>(props: {
+export function ChoiceRow<Value extends string>(props: {
   title: string
   subtitle?: string
   sheetTitle: string

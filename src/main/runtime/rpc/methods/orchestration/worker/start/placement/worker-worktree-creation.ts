@@ -3,7 +3,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
+import { resolveWorkerWorktreeName } from './worker-worktree-name'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
@@ -97,40 +97,6 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   }
 }
 
-/** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
-export async function resolveWorkerWorktreeName(
-  runtime: {
-    listManagedWorktrees(
-      repoSelector: undefined,
-      limit: number
-    ): Promise<{ worktrees: readonly { path: string }[] }>
-    listRetiredWorktreeNames(repoSelector: string): Promise<{
-      retiredNamesByRepo: Record<string, readonly string[]>
-      retiredNameTiersByRepo: Record<string, number>
-    }>
-  },
-  repoSelector: string,
-  name: string | undefined
-): Promise<{ name: string; nameWasGenerated?: true }> {
-  if (name) {
-    return { name }
-  }
-  // Live names dedupe across projects like the sidebar's; retired names only within this one.
-  const [listed, retired] = await Promise.all([
-    runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
-    runtime.listRetiredWorktreeNames(repoSelector)
-  ])
-  const generated = suggestCreatureNameForPaths(
-    listed.worktrees.map((worktree) => worktree.path),
-    undefined,
-    {
-      names: Object.values(retired.retiredNamesByRepo).flat(),
-      exhaustedTiers: Math.max(0, ...Object.values(retired.retiredNameTiersByRepo))
-    }
-  )
-  return { name: generated, nameWasGenerated: true }
-}
-
 const SESSION_ADDRESS = 'orca_session_id:'
 
 export async function createWorkerWorktree(args: {
@@ -158,6 +124,8 @@ export async function createWorkerWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
+  /** This worker's own account (`--account` or a coordinator's grant); absent keeps the host's. */
+  accountEnv?: Record<string, string>
   effects: WorkerEffect[]
 }): Promise<{
   worktree: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>
@@ -217,7 +185,8 @@ export async function createWorkerWorktree(args: {
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
           ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
+          ...(args.accountEnv ? { startupAccountEnv: { ...args.accountEnv } } : {})
         }
       : {}),
     activate: false,
@@ -249,7 +218,8 @@ export async function createWorkerWorktree(args: {
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
     hostScope: repoWorktreeHostScope(repo),
-    baseRef: created.worktree.baseRef
+    baseRef: created.worktree.baseRef,
+    ...(created.worktree.branch ? { branch: created.worktree.branch } : {})
   })
   db.workerStages.recordWorkerStage({
     dispatchId,

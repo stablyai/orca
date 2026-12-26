@@ -23,6 +23,7 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import type {
   IPtyProvider,
   PtyProviderBufferSnapshotOptions,
+  PtySignalDelivery,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
@@ -122,8 +123,12 @@ export class DaemonPtyAdapter implements IPtyProvider {
   resetInputModes = (id: string): Promise<void> => this.parts.input.resetInputModes(id)
   reportFocusLost = (id: string): Promise<void> => this.parts.input.reportFocusLost(id)
 
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.client.request('signal', { sessionId: id, signal })
+  async sendSignal(id: string, signal: string): Promise<PtySignalDelivery> {
+    const result = await this.client.request<{ applied?: boolean | null } | undefined>('signal', {
+      sessionId: id,
+      signal
+    })
+    return typeof result?.applied === 'boolean' ? result.applied : null
   }
 
   async requestRepaint(id: string): Promise<void> {

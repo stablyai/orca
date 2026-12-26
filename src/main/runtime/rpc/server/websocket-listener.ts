@@ -103,6 +103,11 @@ export class WebSocketListener {
     return this.options.pinnedBindHost ?? WS_BIND_HOST_ALL_INTERFACES
   }
 
+  // What `orca serve --pairing-address` advertised; null on the desktop and when not given.
+  get servePairingAddress(): string | null {
+    return this.options.networkSources?.pairingAddress ?? null
+  }
+
   // The host the listener answers on right now, before any widening; null until it starts.
   get bound(): string | null {
     return this.boundHost

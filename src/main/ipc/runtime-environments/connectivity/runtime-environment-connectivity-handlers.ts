@@ -1,3 +1,4 @@
+import { probeBootstrapPairing } from '../pairing/bootstrap-pairing-resolve'
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
@@ -141,6 +142,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       }
       return result
     }
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:probeBootstrapPairing',
+    (_event, args: { pairingCode: unknown }) => probeBootstrapPairing(args?.pairingCode)
   )
   ipcMain.handle(
     'runtimeEnvironments:bindTeammateView',

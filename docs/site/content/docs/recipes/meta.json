@@ -6,6 +6,8 @@
     "review-ai-diff",
     "jump-worktrees",
     "design-mode-fix",
-    "remote-worktrees"
+    "remote-worktrees",
+    "kubernetes-workers",
+    "spread-workers"
   ]
 }

@@ -77,9 +77,13 @@ import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-hos
 import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import {
+  fleetCapabilitiesMask,
+  switchedRuntimeCapabilities,
+  type FleetSettings
+} from './runtime-status-fleet'
 import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-switch'
 import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
-import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
 
@@ -93,6 +97,7 @@ export type AdvertisedCapabilityFacts = {
   floatingWorkspaceEnabled: boolean
   /** Whether this host asks before touching agent CLIs. */
   consent: boolean
+  fleetSettings: FleetSettings
 }
 
 /** The capability list this host advertises, rebuilt only when an input it depends on changes. */
@@ -104,6 +109,7 @@ export class AdvertisedRuntimeCapabilities {
   read(facts: AdvertisedCapabilityFacts): Capabilities {
     const { hasRenderer, hasOffscreen, hasUsageRateLimits, floatingWorkspaceEnabled, consent } =
       facts
+    const settings = facts.fleetSettings
     const hasHeadlessCommands = runtimeBrowserCommandsFactoryIsHeadless()
     const canBrowse = hasRenderer || hasOffscreen
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
@@ -176,11 +182,13 @@ export class AdvertisedRuntimeCapabilities {
       // cliCapabilityMask holds bits 27 to 29. All 32 bits are used, so the next input needs its own key.
       (linkLanes ? 1 << 30 : 0) |
       (reconnectsWslHosts ? 1 << 31 : 0)
+    // The 32 int bits are taken; the fleet's bits ride above them (exact as a double).
+    const capabilitiesKey = capabilitiesMask + fleetCapabilitiesMask(settings) * 2 ** 32
 
     let capabilities = this.capabilities
     if (
       capabilities === null ||
-      capabilitiesMask !== this.mask ||
+      capabilitiesKey !== this.mask ||
       supportsStreamedFind !== this.streamedFind
     ) {
       capabilities = RUNTIME_CAPABILITIES.filter(
@@ -216,9 +224,7 @@ export class AdvertisedRuntimeCapabilities {
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
-        ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),
-        ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
-        ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
+        ...host.cliRuntimeCapabilities(consent, autoUpdate),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
@@ -240,13 +246,13 @@ export class AdvertisedRuntimeCapabilities {
         ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
         ...(reconnectsWslHosts ? [HOST_WSL_RECONNECT_CAPABILITY] : []),
         ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
-        ...darkSwitchRuntimeCapabilities(),
+        ...switchedRuntimeCapabilities(settings),
         ...(linkLanes ? [RELAY_LINK_LANES_CAPABILITY] : []),
         // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
         ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
       )
       Object.freeze(capabilities)
-      this.mask = capabilitiesMask
+      this.mask = capabilitiesKey
       this.streamedFind = supportsStreamedFind
       this.capabilities = capabilities
     }

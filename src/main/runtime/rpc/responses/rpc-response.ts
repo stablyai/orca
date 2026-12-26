@@ -68,7 +68,7 @@ import {
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { stripRequestSentData } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import { stripRequestSentData } from '#shared/remote-runtime/remote-runtime-client-error'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -183,6 +183,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   ARTIFACT_RATE_LIMITED_CODE,
   AGENT_SKILL_SHARING_DISABLED_CODE,
   BOTS_DISABLED_CODE,
+  // FLEET_FEATURE_OFF_CODE: the coordinator's owner turned the Fleet page off; the phone leaves its Fleet screen.
+  'feature_off',
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   AGENT_SKILL_NOT_SHAREABLE_CODE,
   AGENT_SKILL_SELECTOR_AMBIGUOUS_CODE,

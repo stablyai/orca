@@ -102,7 +102,8 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
     contextMenuIsChatView,
     handleContextMenuToggleNativeChat,
     handleContextMenuResumeInChat,
-    menuAgentIds
+    menuAgentIds,
+    menuChatMovePaneKey
   } = groups.chatView
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
   const paneOnClient = useAppStoreFieldsWhen(
@@ -324,6 +325,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
             onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}
+            chatMove={menuChatMovePaneKey && { paneKey: menuChatMovePaneKey, worktreeId }}
           />
         </Suspense>
       ) : null}

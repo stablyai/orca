@@ -42,11 +42,11 @@ import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
-import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
-import { botGroupRouteHref } from '../bots/bot-group-room-host'
-import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
+import { homeNewBotComputers } from './bots/home-bot-rows'
+import { useHomeOpenBot } from './use-home-open-bot'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
+import { MobileHomeFleetTab } from './tabs/MobileHomeFleetTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
@@ -76,7 +76,6 @@ export function MobileHomeScreen() {
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
-  const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
@@ -180,24 +179,7 @@ export function MobileHomeScreen() {
     [router]
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
-  const openBot = useCallback(
-    (row: HomeBotRow, paneKey?: string) =>
-      // A shared agent opens while its owner's computer is away: its page says so.
-      row.kind === 'shared'
-        ? router.push(
-            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
-          )
-        : row.offline
-          ? Alert.alert(
-              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-                host: row.hostLabel
-              })
-            )
-          : row.kind === 'bot'
-            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
-            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
-    [openBotHome, router, t]
-  )
+  const openBot = useHomeOpenBot()
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
@@ -273,6 +255,13 @@ export function MobileHomeScreen() {
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
                     segment={sessionsTab.segment}
                     onSegmentChange={sessionsTab.setSegment}
+                  />
+                ) : id === 'fleet' ? (
+                  <MobileHomeFleetTab
+                    active={id === tab}
+                    hosts={data.sortedHosts}
+                    hostStates={data.hostStates}
+                    bottomInset={spacing.xl}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab

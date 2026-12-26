@@ -86,7 +86,6 @@ export function sanitizeRepoUpdatesForPersistence<
       | 'worktreeBasePath'
       | 'projectHostSetupMethod'
       | 'forkSyncMode'
-      | 'agentWorkspaceTrust'
       | 'defaultJiraProject'
       | 'customWorktreeVisibilitySources'
       | 'worktreeVisibilitySourcePreferences'
@@ -94,6 +93,7 @@ export function sanitizeRepoUpdatesForPersistence<
   > & {
     ghAccount?: GhAccountBinding | null
     browserProfileId?: string | null
+    agentWorkspaceTrust?: Repo['agentWorkspaceTrust'] | null
   }
 >(updates: T): T {
   const sanitized = { ...updates }
@@ -164,7 +164,7 @@ export function sanitizeRepoUpdatesForPersistence<
       sanitized.forkSyncMode = forkSyncMode
     }
   }
-  if ('agentWorkspaceTrust' in sanitized) {
+  if ('agentWorkspaceTrust' in sanitized && sanitized.agentWorkspaceTrust !== null) {
     const agentWorkspaceTrust = sanitizeAgentWorkspaceTrustDecision(sanitized.agentWorkspaceTrust)
     if (agentWorkspaceTrust === undefined) {
       delete sanitized.agentWorkspaceTrust

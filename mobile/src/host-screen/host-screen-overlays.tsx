@@ -28,6 +28,8 @@ import { useRepoLookById } from './catalog/host-repo-looks'
 import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { useMobileChatMove } from '../session/chat-move/use-mobile-chat-move'
 
 // The sheet's one muted line: the project, then the branch when the name doesn't already say it.
 function workspaceSubjectLine(row: Worktree): string {
@@ -98,11 +100,38 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     onHandToBot: handToBot.open,
     onChooseHandOff: setHandOffChoices
   })
+  const moveToast = useTransientToast()
+  // The desktop coordinates the move, so only its own workspaces offer it.
+  const chatMove = useMobileChatMove({
+    client,
+    source:
+      actionTarget && !actionServer.server
+        ? { kind: 'workspace', worktreeId: actionTarget.worktreeId }
+        : null,
+    showToast: moveToast.showToast,
+    label: t('hostScreen.hostScreenOverlays.moveToComputer', 'Move to computer…'),
+    pickerMessage: t(
+      'hostScreen.hostScreenOverlays.moveToComputerMessage',
+      'The workspace moves there with its uncommitted files, its chats with their history and its terminals; the target is checked first. It is removed here once it opens there, and stays if anything fails.'
+    ),
+    onMoved: () => void catalog.fetchWorktrees({ allowDuringModal: true })
+  })
+  const menuActions = [
+    ...rowMenuActions,
+    ...chatMove.actions.map((action) => ({
+      ...action,
+      closeBeforePress: false,
+      skipAutoClose: true,
+      onPress: () => menuFollowUp.closeThen(action.onPress)
+    }))
+  ]
   const repoLook = actionTarget ? repoLookById.get(actionTarget.repoId) : undefined
 
   return (
     <>
       <WorkspaceOptionsSheet controller={controller} />
+      {chatMove.sheet}
+      <TransientToast message={moveToast.message} bottomInset={insets.bottom} />
       <HostNewBotSheet controller={controller} />
       {handToBot.newBotSheet}
 
@@ -165,7 +194,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             />
           ) : (
             <ActionSheetContent
-              actions={rowMenuActions}
+              actions={menuActions}
               title={actionTarget ? actionTarget.displayName || actionTarget.repo : undefined}
               message={actionTarget ? workspaceSubjectLine(actionTarget) : undefined}
               headerIcon={

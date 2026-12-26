@@ -2,6 +2,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
+  workerDockPlaceLabel,
   workerDockSpokenTitle,
   workerDockStateLabel
 } from './worker-dock-labels'
@@ -192,21 +193,32 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     !workflow && !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
       ? (row.reason?.replace(/\s+/g, ' ').trim() ?? '')
       : ''
+  // Why the scheduler chose its host, for a worker a selector or spread placed.
+  const placed = row?.placement
+    ? t('components.native-chat.workerDock.placedOn', 'Placed on {{host}}: {{why}}', {
+        host: row.placement.host,
+        why: row.placement.why
+      })
+    : ''
+  const place = row ? workerDockPlaceLabel(t, row.where) : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     workflowSummary ? workflowSummary.spoken : state,
+    place,
     progress,
     failure || (workflow && row?.reason),
     facts,
-    remote
+    remote,
+    placed
   ]
     .filter(Boolean)
     .join(' · ')
   // The label above always has the state, and says when the note was written.
+  // Where it runs follows, so every row says which computer it is on.
   const lead = row ? workerDockLineLead(row, state, progressNote) : ''
-  const detail = [lead, failure || doing].filter(Boolean).join(' · ')
+  const detail = [lead, failure || doing, place].filter(Boolean).join(' · ')
   const details: WorkerDockRowDetails | null =
     row && !expandedDetail && (detail || facts || (workflow && !treeOpen))
       ? {
@@ -229,6 +241,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
+      title={placed || undefined}
       data-worker-dock-expanded={expandedDetail ? 'true' : undefined}
       className={cn(
         '@container/dock-row min-w-0 rounded-md text-foreground',

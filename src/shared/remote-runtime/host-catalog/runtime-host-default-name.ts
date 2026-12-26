@@ -1,4 +1,4 @@
-import { parseHostAccessLink } from '../pairing/remote-pairing-address'
+import { parseHostAccessDestination } from '../pairing/remote-pairing-address'
 import { findCollidingEnvironmentName } from './runtime-environment-name-collision'
 
 /** Choose host, host:port, then numbered suffixes so servers sharing a machine/address still get unique blank-name defaults. */
@@ -6,7 +6,7 @@ export function defaultServerNameForAccessLink(
   accessLink: string,
   existing: readonly { name: string }[] = []
 ): string {
-  const parsed = parseHostAccessLink(accessLink)
+  const parsed = parseHostAccessDestination(accessLink)
   if (!parsed.ok) {
     return ''
   }

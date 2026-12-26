@@ -268,3 +268,15 @@ export function getRequiredFiniteNumber(
   }
   return value
 }
+
+export function getOptionalNullableNumberFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | null | undefined {
+  const value = flags.get(name)
+  rejectValuelessFlag(value, name)
+  if (value === 'null' || value === 'none') {
+    return null
+  }
+  return getOptionalNumberFlag(flags, name)
+}

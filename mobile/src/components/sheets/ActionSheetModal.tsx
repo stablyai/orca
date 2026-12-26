@@ -55,6 +55,8 @@ type Props = {
   onDismissChange?: (dismissing: boolean) => void
   /** Runs once the sheet has slid away, after any closeBeforePress action. */
   onAfterClose?: () => void
+  /** Drawn between the header and the actions. */
+  children?: ReactNode
 }
 
 function iconForAction(label: string, destructive?: boolean, icon?: LucideIcon): LucideIcon {
@@ -248,7 +250,8 @@ export function ActionSheetModal({
   cancelLabel,
   onClose,
   onDismissChange,
-  onAfterClose
+  onAfterClose,
+  children
 }: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
   const sequencedActions = actions.map((action) =>
@@ -287,7 +290,9 @@ export function ActionSheetModal({
         actions={sequencedActions}
         cancelLabel={cancelLabel}
         onClose={onClose}
-      />
+      >
+        {children}
+      </ActionSheetContent>
     </BottomDrawer>
   )
 }

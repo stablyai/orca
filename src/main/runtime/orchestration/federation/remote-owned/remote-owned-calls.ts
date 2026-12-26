@@ -1,6 +1,8 @@
+import type { LeaseSourceRuntime } from '../../hosts/host-lease-states'
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
+import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
@@ -22,6 +24,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'getRuntimeId'
   | 'notifyMessageArrived'
 > &
+  LeaseSourceRuntime &
   Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>>
 
 /**
@@ -41,6 +44,11 @@ export async function callRemoteOwnedServer(
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
+  if (isOrchestrationMutation(call.method, call.params)) {
+    // A pool member suspended while idle wakes for a command or mail; reads never wake it.
+    const { wakePoolMember } = await import('../../hosts/pools/host-pool-growth')
+    await wakePoolMember(runtime, link.environment_id)
+  }
   const db = runtime.getOrchestrationDb()
   const server = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
   const pairingChanged = (now: OrchestrationWorkerServer): OrchestrationError =>

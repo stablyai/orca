@@ -10,9 +10,12 @@ import {
   buildWorktreeStartupForDraft,
   resolveWorktreeStartupDraftAgent
 } from './runtime-worktree-agent-startup'
+import type { WorkspaceAgentLaunchContext } from './managed-worktree-create-startup'
 
 export type WorktreeStartupPlansHost = {
   getStore(): RuntimeStore | null
+  /** The host's selected-account env for a launch of this agent. */
+  launchEnvFor(agent: TuiAgent): Readonly<Record<string, string>>
   resolveLaunchRuntime(
     repo: Repo,
     agent: TuiAgent,
@@ -82,19 +85,21 @@ export class WorktreeStartupPlans {
       forceLine?: true
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
-    }
+    } & WorkspaceAgentLaunchContext
   ): ReturnType<typeof buildWorktreeStartupForAgent> {
     const store = this.host.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const { launchScope, ...startupInputs } = launchInputs ?? {}
+    const { launchScope, accountEnv, baseRef, ...startupInputs } = launchInputs ?? {}
     return buildWorktreeStartupForAgent({
       repo,
       agent,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
       ...startupInputs,
+      launchEnv: { ...this.host.launchEnvFor(agent), ...accountEnv },
+      baseRef: baseRef ?? repo.worktreeBaseRef,
       settings: store.getSettings(),
       getLaunchRuntime: (agent) => this.host.resolveLaunchRuntime(repo, agent, launchScope),
       toSessionOptions: toAgentSessionOptions

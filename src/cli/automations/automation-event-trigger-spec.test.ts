@@ -61,6 +61,24 @@ describe('--on trigger specs', () => {
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(spaced))).toEqual(spaced)
   })
 
+  it('reads a fleet rule with its hosts and pools, and formats it back', () => {
+    const rule = parseAutomationEventTrigger(
+      'fleet.host_offline host=build-box-2,build-box-1 pool=ci-pool'
+    )
+    expect(rule).toMatchObject({
+      source: 'fleet',
+      event: 'host_offline',
+      hosts: ['build-box-1', 'build-box-2'],
+      pools: ['ci-pool']
+    })
+    expect(formatAutomationEventTrigger(rule)).toBe(
+      'fleet.host_offline host=build-box-1,build-box-2 pool=ci-pool'
+    )
+    expect(() => parseAutomationEventTrigger('fleet.pipeline_finished host=build-box-1')).toThrow(
+      'takes no host='
+    )
+  })
+
   it('keeps one id for the same rule however it is written', () => {
     const a = parseAutomationEventTrigger('slack.message in=C1,C2')
     const b = parseAutomationEventTrigger('  slack.message   in=C2,C1,C2 ')

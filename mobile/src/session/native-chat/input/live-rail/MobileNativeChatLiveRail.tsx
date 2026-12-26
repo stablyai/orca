@@ -60,6 +60,10 @@ import {
 import { MobileNativeChatLivePill, type LivePillStop } from './MobileNativeChatLivePill'
 import { MobileNativeChatRunningSheet } from './MobileNativeChatRunningSheet'
 import { MobileNativeChatLiveSheetContext } from './mobile-native-chat-live-sheet-context'
+import {
+  useMobileWorkerDockActions,
+  type MobileWorkerDockOwner
+} from '../tasks/use-mobile-worker-dock-actions'
 
 type Props = {
   taskList: NativeChatTaskList | null
@@ -67,6 +71,8 @@ type Props = {
   workerDock: readonly WorkerDockEntry[]
   /** Open worker approvals: their workers read as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
+  /** The chat and host the phone reads it from, for Move and New worker; absent, the sheet offers neither. */
+  workerDockOwner?: MobileWorkerDockOwner | null
 }
 
 const NO_TASKS: readonly LiveRailTask[] = []
@@ -150,6 +156,7 @@ function Rail({
   taskList,
   workerDock,
   workerApprovals,
+  workerDockOwner,
   tasks,
   finished,
   workflows,
@@ -172,6 +179,7 @@ function Rail({
   const [localOpen, setLocalOpen] = useState(false)
   const open = shared?.open ?? localOpen
   const setOpen = shared?.setOpen ?? setLocalOpen
+  const dockActions = useMobileWorkerDockActions(workerDockOwner, open)
   // A worker opens once the sheet is gone.
   const afterClose = useRef<(() => void) | null>(null)
   const scrollRef = useRef<ScrollViewInstance>(null)
@@ -264,9 +272,23 @@ function Rail({
               afterClose.current = opener
               setOpen(false)
             }
-          }
+          },
+          onMoveWorker: dockActions.canMove
+            ? (worker) => {
+                // The picker opens once this sheet is gone, as a worker opens.
+                afterClose.current = () => dockActions.move(worker)
+                setOpen(false)
+              }
+            : null,
+          onNewWorker: dockActions.newWorker
+            ? () => {
+                afterClose.current = dockActions.newWorker
+                setOpen(false)
+              }
+            : null
         }}
       />
+      {dockActions.sheets}
     </>
   )
 }

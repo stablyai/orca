@@ -26,6 +26,10 @@ import {
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 import { getWindowsDefaultRouteInterfaceNames } from './network/windows-default-route-interfaces'
+import {
+  isWorkerRole,
+  WORKER_ROLE_PAIRING_GUIDANCE
+} from '../../../orchestration/worker-join/worker-role'
 
 export type PairingOfferServer = Pick<
   OrcaRuntimeRpcServer,
@@ -97,6 +101,9 @@ export async function requestMobilePairingOffer(
   | PairingOfferUnavailable
   | (Omit<MobilePairingOfferAvailable, 'endpoint'> & { endpoint: string | null })
 > {
+  if (isWorkerRole()) {
+    return pairingUnavailable('role_worker', WORKER_ROLE_PAIRING_GUIDANCE)
+  }
   const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
   const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
   if (args.isCurrent?.() === false) {
@@ -139,6 +146,9 @@ export async function requestRuntimePairingOffer(
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
+  if (isWorkerRole()) {
+    return pairingUnavailable('role_worker', WORKER_ROLE_PAIRING_GUIDANCE)
+  }
   const ip = await pairingAddress(server, args.address, lookup)
   if (!ip) {
     return noPairingAddress(server, 'runtime')

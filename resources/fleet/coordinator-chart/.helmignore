@@ -1,0 +1,2 @@
+# Golden render inputs and outputs for CI; not part of the package.
+ci/

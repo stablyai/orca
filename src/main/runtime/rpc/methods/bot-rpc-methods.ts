@@ -40,6 +40,7 @@ import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers/mcp-servers-sign-in'
 import { MCP_SERVER_PASTE_METHODS } from './mcp-servers/mcp-servers-paste'
 import { BOT_COMPOSIO_METHODS } from './bots/composio/bots-composio'
 import { BOT_COMPOSIO_EVENTS_METHODS } from './bots/composio/composio-events'
+import { BOT_HOST_COPY_METHODS } from './bots-host-copies'
 import { WEBHOOK_METHODS } from './webhooks'
 
 export const BOT_RPC_METHODS = [
@@ -71,6 +72,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_TEMPLATE_METHODS,
   ...BOT_IMPORT_METHODS,
   ...BOT_SHARE_METHODS,
+  ...BOT_HOST_COPY_METHODS,
   ...BOT_TEAM_SHARES_METHODS,
   ...BOT_SHARE_PHONE_METHODS,
   ...BOT_SHARE_RECEIVE_METHODS,

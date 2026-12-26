@@ -93,6 +93,21 @@ export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v2' as const
 
+/** Takes a paired Orca's account grant (`orchestration.accountGrantPut`) and launches the worker it
+ *  names (`accountGrant`) on that account alone, without changing this host's own selection. */
+export const ORCHESTRATION_WORKER_ACCOUNT_GRANT_RUNTIME_CAPABILITY =
+  'orchestration.worker-account-grant.v1' as const
+
+/** Starts an agent attached to one of its workers (`with`, `role`, `keep` on worker-start): on that
+ *  worker's worktree, or a snapshot of it for a reviewer, with the role's git limits. */
+export const ORCHESTRATION_WORKER_ATTACH_RUNTIME_CAPABILITY =
+  'orchestration.worker-attach.v1' as const
+
+/** Packs, receives and lands a worker's commits and files for its coordinator (share, send-files),
+ *  and starts a reviewer or tester on a shared copy of a worker on another host (`attachedCopy`). */
+export const ORCHESTRATION_WORKER_TRANSFER_RUNTIME_CAPABILITY =
+  'orchestration.worker-transfer.v1' as const
+
 /** `orchestration.check` reads the Dispatch it names; an older runtime ignores the name and consumes another mailbox. */
 export const ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY =
   'orchestration.check-dispatch.v1' as const
@@ -103,6 +118,9 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_ATTACH_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_TRANSFER_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_ACCOUNT_GRANT_RUNTIME_CAPABILITY,
   ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,

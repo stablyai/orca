@@ -33,6 +33,11 @@ function changed(): void {
   }
 }
 
+/** The Orca installation a paired host last reported this launch; null before it answers. */
+export function hostInstallationId(hostId: string): string | null {
+  return pairingByHost.get(hostId)?.installationId ?? null
+}
+
 function clearStaleExpiryTimer(): void {
   if (staleExpiryTimer !== null) {
     clearTimeout(staleExpiryTimer)

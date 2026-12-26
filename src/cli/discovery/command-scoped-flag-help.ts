@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { MOVE_COMMAND_SCOPED_FLAG_HELP } from './command-scoped-move-flag-help'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
 import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-flag-help'
@@ -200,6 +201,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'automations watch-pr': {
     for: '--for <length>         Deadline this long from now, like 45m, 2h or 1h30m, up to a year (default 2h; not with --by)'
   },
+  ...MOVE_COMMAND_SCOPED_FLAG_HELP,
   'worktree rm': {
     force:
       '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and continues even if Orca cannot prove that stopped terminals and agent sessions exited; does not force branch deletion',

@@ -1,0 +1,152 @@
+# Orca fills these values in for one joinable pool. The join link is either join.link (the chart
+# then makes the Secret; Orca's install command sets it with --set-string) or a Secret you manage,
+# named by join.existingSecret (key join.key), for GitOps where no secret may sit in values.
+
+coordinator:
+  # The coordinator's private address and serve port; members dial out to it (no Service, no ingress).
+  address: ""
+  port: 6768
+  # The coordinator's pairing public key, pinned by the join link too (not secret).
+  publicKey: ""
+
+pool:
+  name: ""
+
+# fixed: a StatefulSet of `replicas` long-lived members. on-demand: a small manager makes pods as
+# agents need them (sized per start, warm pods and limits set in Orca, applied live), fills each pod's
+# agent slots before it adds one, and deletes a pod once its agents ended.
+mode: fixed
+
+# on-demand mode: a limit on agents one pod runs at once (1 to 16), each in its own worktree on the
+# pod's volume. Empty or 0: no limit, the pod takes agents while its own requests have room (pods are
+# planned at one per 1 CPU and 2 GiB); 1: a pod per agent. "Limit workers" set in Orca wins. Size persistence.size for them (about 20 Gi per agent).
+agentsPerPod: ""
+
+# fixed mode only.
+replicas: 1
+
+# on-demand mode: the manager Deployment. It joins with the pool link, takes no work, and may only
+# create, label and delete this pool's pods and volumes in this namespace. Its Role still covers every pod,
+# volume and new Secret in the namespace: give the pool its own namespace (namespace.create).
+manager:
+  # A ValidatingAdmissionPolicy (Kubernetes 1.30+) that lets the manager's account touch only this pool's
+  # objects and create only worker pods from this chart's template (service account, image, command, args,
+  # securityContext, every volume source as rendered, never hostPath), new empty volumes and its pods' token
+  # Secrets. extraVolumes may not use hostPath with it. Cluster-scoped: installing it needs cluster-wide rights.
+  admissionPolicy:
+    enabled: false
+  # It runs a full Orca server (about 500 MiB at rest): 512Mi fails its start every time.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+
+image:
+  # Orca's worker image; the published chart pins the delivery's digest below. Override both to use another.
+  repository: ghcr.io/stablyai/orca-worker
+  # sha256:<64 hex>; wins over tag when set.
+  digest: ""
+  # Used only without a digest; empty = the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+join:
+  # The pool join link; the chart stores it in Secret <pool.name>-join. Ignored with existingSecret.
+  link: ""
+  # A Secret you manage instead; defaults to <pool.name>-join.
+  existingSecret: ""
+  key: link
+  # on-demand mode: the manager's own link, in the same Secret under managerKey. Only the manager
+  # mounts it, so no worker pod can join as the manager.
+  managerLink: ""
+  managerKey: manager-link
+
+serve:
+  port: 6768
+  command: orca-ide
+  # Reaps the agents' child processes; [] when the image's entrypoint already does.
+  init: [/usr/bin/tini, --]
+  homePath: /var/lib/orca
+  projectRoot: workspaces
+
+# fixed mode; on-demand pods get the size each start asks for (Orca sets it).
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    memory: 2Gi
+
+# enabled: a volume per pod for workspaces and agent state, kept across restarts (on-demand: one per
+# workspace's host, reattached when its worker starts again). false: temporary disk (emptyDir); a
+# restarted pod starts empty and its work moves to another host.
+persistence:
+  enabled: true
+  storageClass: ""
+  # on-demand: the default pod (2 CPU, 4 GiB) runs 2 agents on Auto, 20 Gi each.
+  size: 40Gi
+  # on-demand mode: what happens to a pod's volume when the manager retires the pod.
+  # reuse: the volume stays; the next new pod takes a free one (its host comes back with its clones)
+  #   before a new volume is made, so the pool never holds more volumes than its most pods at once.
+  # delete: the volume (and its host in Orca) goes with the pod; no host comes back on it.
+  # With a storage class whose reclaim policy is Retain, a deleted claim leaves its PersistentVolume
+  # Released: reclaim those in the cluster.
+  onRetire: reuse
+
+priorityClassName: ""
+terminationGracePeriodSeconds: 60
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podLabels: {}
+podAnnotations: {}
+
+# Render the release namespace itself, labelled to enforce the restricted Pod Security Standard (helm's
+# --create-namespace cannot label it). Install without --create-namespace; the namespace is kept on uninstall.
+namespace:
+  create: false
+
+serviceAccount:
+  create: true
+  name: ""
+
+# One member at a time may go (node drains and upgrades); drain it in Orca first for a clean move.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# A pod resumes its orchestration workers once after it is recreated on its volume.
+resumeWorkOnRestart: true
+
+# On by default: agents run arbitrary code, so pods reach only the coordinator, DNS and public addresses,
+# never private ranges or the cloud metadata endpoint (169.254.169.254). enabled: false opts out.
+networkPolicy:
+  enabled: true
+  # Defaults to coordinator.address/32 (/128 for IPv6).
+  coordinatorCIDR: ""
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # Agents call model and git hosts: public egress except private ranges.
+  allowPublicEgress: true
+  extraEgressCIDRs: []
+  # The coordinator's credential gateway when it listens on a private address the egress rules above
+  # block: its address as a CIDR (e.g. <address>/32) and its port. The gateway sees the pods' traffic
+  # from their node's address (SNAT): list the nodes in ORCA_CREDENTIAL_GATEWAY_ALLOW_SOURCES there.
+  credentialGateway:
+    cidr: ""
+    port: 0
+  # on-demand: the manager's policy always denies ingress. It calls the Kubernetes API, usually on a private address
+  # a NetworkPolicy cannot name: set its endpoint (e.g. 10.0.0.5/32, and apiServerPort 6443 on kubeadm) to also
+  # limit the manager's egress to the rules above plus the API. Empty leaves the manager's (agent-free) egress open.
+  apiServerCIDR: ""
+  apiServerPort: 443
+
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

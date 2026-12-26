@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import {
@@ -10,6 +11,9 @@ import {
 } from './workspace-space-format'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { selectActiveUsageHostId } from '../host-usage/host-usage-active-host'
+import { openSpaceReclaim } from './reclaim/space-reclaim-open-store'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 
 export function WorkspaceSpaceCompactPanel({
@@ -26,6 +30,8 @@ export function WorkspaceSpaceCompactPanel({
   const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
   const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)
+  // Why: Free up follows the host of the focused workspace; Review stays this computer's full page.
+  const activeHostId = useAppStore(selectActiveUsageHostId)
 
   const scan = useCallback((): void => {
     void refreshWorkspaceSpace().catch(() => {
@@ -153,6 +159,13 @@ export function WorkspaceSpaceCompactPanel({
           ) : (
             t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')
           )}
+        </Button>
+        <Button
+          variant="secondary-pill"
+          size="xs"
+          onClick={() => openSpaceReclaim(activeHostId ?? LOCAL_EXECUTION_HOST_ID)}
+        >
+          {t('workspaceSpace.compact.freeUp', 'Free up')}
         </Button>
         <Button
           variant={analysis && !isScanning ? 'default' : 'secondary-pill'}

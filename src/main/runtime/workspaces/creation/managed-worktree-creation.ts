@@ -95,7 +95,7 @@ export class ManagedWorktreeCreation {
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveManagedWorktreeCreateStartup, withWorkspaceAgentContext },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -103,10 +103,11 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
+    const builders = withWorkspaceAgentContext(args, {
       agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
       draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
     })
+    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, builders)
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),

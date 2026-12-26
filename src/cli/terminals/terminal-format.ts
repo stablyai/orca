@@ -1,4 +1,8 @@
 import {
+  formatHostRunLocation,
+  type WithRunLocation
+} from '#shared/execution-host/host-run-location'
+import {
   PTY_LIVE_NOTE,
   describeUnconfirmedCloseStop
 } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
@@ -11,10 +15,6 @@ import type {
   RuntimeTerminalClose,
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
-  RuntimeTerminalVisualLayout,
-  RuntimeTerminalVisualLayoutNode,
-  RuntimeTerminalVisualPaneNode,
-  RuntimeTerminalVisualTab,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle,
@@ -26,10 +26,15 @@ import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtim
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { formatTerminalVisualLayouts } from './terminal-visual-layout-format'
 
-export function formatTerminalList(
-  result: WithAnnotatedHostScope<RuntimeTerminalListResult>
-): string {
+export type TerminalListWithHosts = WithAnnotatedHostScope<
+  Omit<RuntimeTerminalListResult, 'terminals'> & {
+    terminals: WithRunLocation<RuntimeTerminalListResult['terminals'][number]>[]
+  }
+>
+
+export function formatTerminalList(result: TerminalListWithHosts): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.terminals.length === 0) {
     return `No terminals listed.\n${scope}`
@@ -37,7 +42,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}${terminal.host ? `  runs-on=${JSON.stringify(formatHostRunLocation(terminal.host))}` : ''}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -48,67 +53,16 @@ export function formatTerminalList(
     : bodyWithScope
 }
 
-function formatTerminalVisualLayouts(
-  layouts: readonly RuntimeTerminalVisualLayout[] | undefined
-): string | null {
-  if (!layouts || layouts.length === 0) {
-    return null
-  }
-  return layouts
-    .map((layout) =>
-      [
-        `worktree: ${layout.worktreePath || layout.worktreeId}`,
-        ...formatVisualLayoutNode(layout.root, 0)
-      ].join('\n')
-    )
-    .join('\n\n')
-}
-
-function formatVisualLayoutNode(node: RuntimeTerminalVisualLayoutNode, depth: number): string[] {
-  const indent = '  '.repeat(depth)
-  if (node.type === 'split') {
-    return [
-      `${indent}split ${node.direction}`,
-      ...formatVisualLayoutNode(node.first, depth + 1),
-      ...formatVisualLayoutNode(node.second, depth + 1)
-    ]
-  }
-  return [
-    `${indent}group ${node.groupId ?? '(default)'}`,
-    ...node.tabs.flatMap((tab) => formatVisualTab(tab, depth + 1))
-  ]
-}
-
-function formatVisualTab(tab: RuntimeTerminalVisualTab, depth: number): string[] {
-  const indent = '  '.repeat(depth)
-  return [
-    `${indent}tab ${tab.tabId}  ${tab.title ?? '(untitled)'}`,
-    ...formatVisualPaneNode(tab.panes, depth + 1)
-  ]
-}
-
-function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number): string[] {
-  const indent = '  '.repeat(depth)
-  if (node.type === 'pane-split') {
-    return [
-      `${indent}pane split ${node.direction}`,
-      ...formatVisualPaneNode(node.first, depth + 1),
-      ...formatVisualPaneNode(node.second, depth + 1)
-    ]
-  }
-  const marker = node.active ? '* ' : '  '
-  return [
-    `${indent}${marker}${node.handle}  ${node.paneTitle ?? node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
-  ]
-}
-
-export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): string {
+export function formatTerminalShow(result: {
+  terminal: WithRunLocation<RuntimeTerminalShow>
+}): string {
   const terminal = result.terminal
   return [
     `handle: ${terminal.handle}`,
     `title: ${terminal.title ?? '(untitled)'}`,
     ...(terminal.paneTitle ? [`paneTitle: ${terminal.paneTitle}`] : []),
     `worktree: ${terminal.worktreePath}`,
+    ...(terminal.host ? [`host: ${formatHostRunLocation(terminal.host)}`] : []),
     `branch: ${terminal.branch}`,
     `leaf: ${terminal.leafId}`,
     `ptyId: ${terminal.ptyId ?? 'none'}`,

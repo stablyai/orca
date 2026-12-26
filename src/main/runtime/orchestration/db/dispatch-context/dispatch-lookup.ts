@@ -9,6 +9,7 @@ import {
 } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 import {
   activeDispatchMailboxBranch,
   equivalentDispatchMailboxOwners
@@ -182,6 +183,19 @@ export class DispatchLookupStore extends OrchestrationStore {
          WHERE creator_dispatch_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
         )
         .get(dispatchId) !== undefined
+    )
+  }
+
+  /** An attached agent whose worker still runs: its idle turns wait on that worker, not the coordinator. */
+  hasRunningAttachedParent(dispatchId: string): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM worker_attachments a
+         JOIN worker_dispatches w ON w.dispatch_id = a.parent_dispatch_id
+         WHERE a.dispatch_id = ? AND w.state NOT IN (${WORKER_SETTLED_STATES.map(() => '?').join(', ')})`
+        )
+        .get(dispatchId, ...WORKER_SETTLED_STATES) !== undefined
     )
   }
 

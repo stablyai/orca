@@ -124,7 +124,7 @@
 2 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 1 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
 2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
-2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
+2 src/main/codex/trust/hooks/codex-binary-fingerprint.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 2 src/main/codex/trust/hooks/hook-trust-promotion.ts # rmSync runs only on the Codex trust worker, once per install or refresh pass
 1 src/main/codex/trust/identity/codex-trust-identity.ts

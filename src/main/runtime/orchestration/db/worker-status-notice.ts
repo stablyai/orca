@@ -5,6 +5,7 @@ import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 const DELETE_NOTICE_FUNCTION = 'orca_worker_status_deleted'
 const ARMED_AUTO_RELEASE_FUNCTION = 'orca_armed_auto_release_changed'
+const REMOTE_CREATOR_FUNCTION = 'orca_remote_dispatch_creator_changed'
 const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
 const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
   OR OLD.display_name IS NOT NEW.display_name OR (${SHARED_RESULT_CHANGED})`
@@ -29,7 +30,9 @@ export type DispatchRowNotice = (
 export function installWorkerStatusNotice(
   db: Database.Database,
   notice: DispatchRowNotice,
-  onArmedAutoReleaseChanged?: () => void
+  onArmedAutoReleaseChanged?: () => void,
+  /** The creator session of a paired server's own worker whose record here was written. */
+  onRemoteDispatchCreator?: (sessionId: string) => void
 ): void {
   const tell = (
     dispatchId: unknown,
@@ -59,6 +62,16 @@ export function installWorkerStatusNotice(
       onArmedAutoReleaseChanged?.()
     } catch (error) {
       console.warn('[orchestration] armed auto-release cache notice failed', error)
+    }
+    return null
+  })
+  db.function(REMOTE_CREATOR_FUNCTION, (sessionId: unknown) => {
+    try {
+      if (typeof sessionId === 'string') {
+        onRemoteDispatchCreator?.(sessionId)
+      }
+    } catch (error) {
+      console.warn('[orchestration] remote dispatch notice failed', error)
     }
     return null
   })
@@ -129,13 +142,16 @@ export function installWorkerStatusNotice(
     -- A paired server's own Dispatch: its insert is 'written', as it creates no Dispatch here.
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_insert_notice
     AFTER INSERT ON main.remote_dispatches
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written');
+      SELECT ${REMOTE_CREATOR_FUNCTION}(NEW.creator_orca_session_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_update_notice
     AFTER UPDATE ON main.remote_dispatches
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written');
+      SELECT ${REMOTE_CREATOR_FUNCTION}(NEW.creator_orca_session_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
-    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL);
+      SELECT ${REMOTE_CREATOR_FUNCTION}(OLD.creator_orca_session_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_task_display_update_notice
     AFTER UPDATE ON main.tasks
     WHEN ${TASK_DISPLAY_CHANGED}

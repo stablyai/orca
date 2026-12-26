@@ -36,7 +36,14 @@ export const REMOTE_SERVER_PAIRING_FAILURE_COPY = {
   repairSaveFailed:
     'Orca verified the server but could not save the new pairing. Check local settings storage and try again.',
   repairCloudWorkspace:
-    'This server belongs to a cloud workspace, which pairs it again when it resumes.'
+    'This server belongs to a cloud workspace, which pairs it again when it resumes.',
+  installLinkStarting:
+    'The new server does not answer yet. Wait until it has started, then try again.',
+  installLinkNotOffered:
+    'The server offers no pairing for this link: it is still starting, or the link was used already.',
+  installLinkExpired: 'This install link has expired. Make a new install command.',
+  installLinkProofMismatch:
+    'The server at this address could not prove it was installed with this link. Nothing was paired.'
 } as const
 
 export type RemoteServerPairingFailureCode = keyof typeof REMOTE_SERVER_PAIRING_FAILURE_COPY

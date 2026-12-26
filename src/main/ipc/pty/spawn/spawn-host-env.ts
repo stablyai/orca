@@ -16,6 +16,8 @@ import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
+import { resolvePinnedCodexLaunchHome } from '../../../pty/host-env/codex-pinned-launch-home'
+import { applyGrantedLaunchLogin } from '../../../runtime/orchestration/worker-accounts/worker-account-grant-spawn'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -70,13 +72,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.noCodexResumeLaunch(args.preAdopted ? undefined : args.command)
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
-  const codexResumeHome = codexResumeLaunch.codexResumeHome
-  const launchCommand = codexResumeLaunch.command
+  const { codexResumeHome, command: launchCommand } = codexResumeLaunch
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
+  const pinnedCodexHome = await resolvePinnedCodexLaunchHome(args, baseEnv)
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-  let selectedCodexHomePath = !args.preAdopted
+  let selectedCodexHomePath = !(args.preAdopted || pinnedCodexHome)
     ? getCompatibleSelectedCodexHomePath(
         target,
         codexResumeHome
@@ -85,18 +87,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
             )
           : await selectLaunchCodexHome()
       )
-    : null
-  if (!args.preAdopted && launchesCodex && !args.callerNamedSession) {
+    : pinnedCodexHome
+  if (!pinnedCodexHome && !args.preAdopted && launchesCodex && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,
       getSettings: () => deps.getSettings?.(),
       requiredCodexHomePath: codexResumeHome?.codexHomePath,
       target,
       resolveCurrent: async () =>
-        getCompatibleSelectedCodexHomePath(
-          target,
-          (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-        ),
+        getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome()),
       resolveAfterUnavailable: async (unavailableManagedHomePath) =>
         getCompatibleSelectedCodexHomePath(
           target,
@@ -235,6 +234,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     )
     stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime, userDataPath))
     promoteAgentTeamsShimPath(env, args.requestedAgentTeamsPath)
+    await applyGrantedLaunchLogin(env, getAppEnvironment().getPath('userData'))
     if (process.platform === 'win32' && env[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]) {
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.
       addWslEnvKeys(env, [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV])

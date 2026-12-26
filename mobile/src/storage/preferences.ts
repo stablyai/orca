@@ -250,3 +250,54 @@ export function saveTerminalSplitLayout(layout: TerminalSplitLayout): Promise<vo
   })
   return write
 }
+
+/** Resources opened from a workspace: that workspace's own usage, or every workspace on its host. */
+export type FleetResourcesScope = 'workspace' | 'all'
+
+const FLEET_RESOURCES_SCOPE_KEY = 'orca:fleetResourcesScope'
+
+/** Null until this device picks one. */
+export async function loadFleetResourcesScope(): Promise<FleetResourcesScope | null> {
+  try {
+    const raw = await AsyncStorage.getItem(FLEET_RESOURCES_SCOPE_KEY)
+    return raw === 'workspace' || raw === 'all' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+export function saveFleetResourcesScope(scope: FleetResourcesScope): Promise<void> {
+  // Mirrored: the Resources page runs inside the app's page shell.
+  return persistMirrored(FLEET_RESOURCES_SCOPE_KEY, scope)
+}
+
+/** What Home's Fleet tab shows: each coordinator's hosts, or CPU and memory on every host. */
+export type HomeFleetView = 'hosts' | 'resources'
+
+const HOME_FLEET_VIEW_KEY = 'orca:homeFleetView'
+const HOME_FLEET_COORDINATOR_KEY = 'orca:homeFleetCoordinator'
+
+export async function loadHomeFleetView(): Promise<HomeFleetView> {
+  try {
+    return (await AsyncStorage.getItem(HOME_FLEET_VIEW_KEY)) === 'resources' ? 'resources' : 'hosts'
+  } catch {
+    return 'hosts'
+  }
+}
+
+export async function saveHomeFleetView(view: HomeFleetView): Promise<void> {
+  await AsyncStorage.setItem(HOME_FLEET_VIEW_KEY, view)
+}
+
+/** The paired computer whose Fleet the tab last showed; null when none was picked. */
+export async function loadHomeFleetCoordinator(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(HOME_FLEET_COORDINATOR_KEY)
+  } catch {
+    return null
+  }
+}
+
+export async function saveHomeFleetCoordinator(hostId: string): Promise<void> {
+  await AsyncStorage.setItem(HOME_FLEET_COORDINATOR_KEY, hostId)
+}

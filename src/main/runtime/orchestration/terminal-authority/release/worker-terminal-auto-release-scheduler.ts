@@ -24,10 +24,14 @@ export function getWorkerTerminalAutoReleaseScheduler(
   return scheduler
 }
 
-/** One timer for the nearest settled-worker deadline, local or one the home keeps for an older host. */
+export type WorkerTerminalAutoReleaseRearm = { sweepKeptLimit?: boolean }
+
+/** One timer for the nearest settled-worker deadline, local or one the home keeps for an older host;
+ *  a rearm asked to also closes kept-open finished workers past the kept-open limit. */
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  private keptLimitSweepQueued = false
   /** Panes a start waits to use, by its Dispatch, with the worker whose close came due meanwhile. */
   private readonly startHolds = new Map<
     string,
@@ -36,7 +40,10 @@ export class WorkerTerminalAutoReleaseScheduler {
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
-  rearm(): void {
+  rearm(options?: WorkerTerminalAutoReleaseRearm): void {
+    if (options?.sweepKeptLimit) {
+      this.queueKeptLimitSweep()
+    }
     const next = this.runtime
       .getOrchestrationDb()
       .terminalAutoRelease.nextWorkerTerminalAutoReleaseAtMs()
@@ -99,6 +106,34 @@ export class WorkerTerminalAutoReleaseScheduler {
     }
   }
 
+  // Deferred, so a settlement whose transaction rearmed has committed before the sweep reads it.
+  private queueKeptLimitSweep(): void {
+    if (this.keptLimitSweepQueued) {
+      return
+    }
+    this.keptLimitSweepQueued = true
+    setTimeout(() => {
+      this.keptLimitSweepQueued = false
+      void this.releaseOverKeptLimit()
+    }, 0).unref?.()
+  }
+
+  private async releaseOverKeptLimit(): Promise<void> {
+    try {
+      const claimed = this.runtime
+        .getExistingOrchestrationDb()
+        ?.terminalAutoRelease.claimWorkerTerminalsOverKeptLimit(
+          (resource) =>
+            this.runtime.isWorkerAgentInTurn(resource) || this.findStartHold(resource) !== undefined
+        )
+      if (claimed) {
+        await reconcileRequestedWorkerTerminalReleases(this.runtime)
+      }
+    } catch (error) {
+      warnAutoReleaseFailure(error)
+    }
+  }
+
   /** Keeps the pane's terminal open while this start waits to use it, as behind a draft a close would lose. */
   holdForStart(dispatchId: string, paneKey: string | null): void {
     if (paneKey) {
@@ -130,13 +165,22 @@ export class WorkerTerminalAutoReleaseScheduler {
   }
 
   private isHeldForStart(resource: WorkerTerminalResourceRow): boolean {
+    const hold = this.findStartHold(resource)
+    if (hold) {
+      hold.deferred = resource
+    }
+    return hold !== undefined
+  }
+
+  private findStartHold(
+    resource: WorkerTerminalResourceRow
+  ): { paneKey: string; deferred?: WorkerTerminalResourceRow } | undefined {
     for (const hold of this.startHolds.values()) {
       if (resource.pane_key !== null && isEquivalentPaneKey(hold.paneKey, resource.pane_key)) {
-        hold.deferred = resource
-        return true
+        return hold
       }
     }
-    return false
+    return undefined
   }
 
   clear(): void {

@@ -41,8 +41,8 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
   setLaunchNote: NonNullable<IPtyProvider['setLaunchNote']> = (id, change) =>
     this.providerFor(id).setLaunchNote?.(id, change)
 
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.providerFor(id).sendSignal(id, signal)
+  sendSignal(id: string, signal: string): ReturnType<IPtyProvider['sendSignal']> {
+    return this.providerFor(id).sendSignal(id, signal)
   }
 
   async getCwd(id: string): Promise<string> {

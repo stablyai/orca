@@ -35,7 +35,7 @@ import {
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
-import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
+import { hostFlagNamesFleetHost, ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT,
@@ -46,6 +46,7 @@ import {
   useInlineEnvironmentStoreForCli
 } from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
 
+type SshTarget = { id: string; label: string }
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
 // Defer the runtime graph until after help and validation; await it to keep ctx.client synchronous.
@@ -171,7 +172,7 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
+    const listSshTargetsForSuggestion = async (): Promise<SshTarget[]> =>
       listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
     const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
@@ -179,23 +180,22 @@ export async function runCliMain(
         : null
     environmentId = storeEnvironment?.id
     // Select the paired connection before constructing the client; reject conflicting environments.
-    const hostEnvironmentId = ignoreRemoteSelection
-      ? null
-      : await resolveHostFlagEnvironmentId(parsed.flags, {
-          // SSH targets belong to this machine, even when the missing name was a paired server.
-          listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () => {
-            const client = await loadLocalRuntimeClient()
-            return (await fetchSshTargetSummaries<{ id: string; label: string }>(client)).targets
-          },
-          pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
-          environmentSelector:
-            typeof environmentSelector === 'string'
-              ? { value: environmentSelector, label: '--environment' }
-              : process.env.ORCA_ENVIRONMENT
-                ? { value: process.env.ORCA_ENVIRONMENT, label: 'ORCA_ENVIRONMENT' }
-                : null
-        })
+    const hostEnvironmentId =
+      ignoreRemoteSelection || hostFlagNamesFleetHost(parsed.commandPath)
+        ? null
+        : await resolveHostFlagEnvironmentId(parsed.flags, {
+            // SSH targets belong to this machine, even when the missing name was a paired server.
+            listSshTargets: listSshTargetsForSuggestion,
+            verifySshTargets: async () =>
+              (await fetchSshTargetSummaries<SshTarget>(await loadLocalRuntimeClient())).targets,
+            pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
+            environmentSelector:
+              typeof environmentSelector === 'string'
+                ? { value: environmentSelector, label: '--environment' }
+                : process.env.ORCA_ENVIRONMENT
+                  ? { value: process.env.ORCA_ENVIRONMENT, label: 'ORCA_ENVIRONMENT' }
+                  : null
+          })
     // Stored host identities use ids, so canonicalize names before any downstream comparison.
     if (hostEnvironmentId !== null) {
       parsed.flags.set('host', `runtime:${hostEnvironmentId}`)

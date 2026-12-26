@@ -154,8 +154,10 @@ export class DaemonRequestRouter {
         }
         return handleDaemonTerminalKill(clientId, request.payload, this.options)
       case 'signal':
-        this.options.host.signal(request.payload.sessionId, request.payload.signal)
-        return {}
+        // applied: delivered or not; daemons from earlier builds answer {} (unknown).
+        return {
+          applied: await this.options.host.signal(request.payload.sessionId, request.payload.signal)
+        }
       case 'detach':
         this.options.attachments.detachSessionForClient(request.payload.sessionId, clientId)
         this.options.log.log('session-detached', { sessionId: request.payload.sessionId })

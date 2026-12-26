@@ -68,6 +68,12 @@
 8 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
+1 src/main/automations/fleet/automation-fleet-dispatches.ts
+1 src/main/automations/fleet/automation-fleet-slot.ts
+3 src/main/automations/fleet/automation-fleet-start.ts
+2 src/main/automations/fleet/automation-fleet-watch.ts
+2 src/main/automations/fleet/automation-fleet-wiring.ts
+7 src/main/automations/fleet/fleet-trigger-sightings.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
@@ -94,6 +100,8 @@
 1 src/main/bots/core/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
 1 src/main/bots/groups/bot-group-mail-root.ts
 2 src/main/bots/groups/bot-group-peer-requests.ts
+2 src/main/bots/host-bot-copies/host-bot-copy-read.ts
+1 src/main/bots/host-bot-copies/host-bot-copy-store.ts # one orchestration-db write transaction per host copy read (at most every 10 min per fleet host)
 1 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
@@ -372,6 +380,7 @@
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
+7 src/main/runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime.ts
 6 src/main/cursor/hook-service.ts
 2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -1040,7 +1049,7 @@
 1 src/main/runtime/agent-session/records/agent-session-record-store-slot.ts
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
-2 src/main/runtime/agent-session/runtime-bots-part.ts
+3 src/main/runtime/agent-session/runtime-bots-part.ts # pairedBotRosterCacheKeepingCopies moved here from orca-runtime-bots.ts
 1 src/main/runtime/agent-session/status/follow-agent-changes.ts
 1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
@@ -1058,6 +1067,7 @@
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
+1 src/main/runtime/mobile-desktop-relay/mobile-relay-host-descriptions.ts
 1 src/main/runtime/orchestration/addressing/orchestration-fleet-agent-status-snapshot.ts
 4 src/main/runtime/orchestration/addressing/orchestration-party-location.ts
 1 src/main/runtime/orchestration/coordinator/coordinator.ts
@@ -1098,11 +1108,25 @@
 3 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-lineage.ts
 13 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
 6 src/main/runtime/orchestration/db/dispatch-depth.ts
+4 src/main/runtime/orchestration/db/federation/gateway-pause-store.ts
 1 src/main/runtime/orchestration/db/federation/paired-server-access-migration.ts # one-shot transaction carrying over paired_server_allowances to paired_server_access at orchestration DB open
+2 src/main/runtime/orchestration/db/federation/restart-hold-store.ts
+1 src/main/runtime/orchestration/db/fleet/fleet-event-store.ts
+1 src/main/runtime/orchestration/db/fleet/fleet-history-store.ts
+1 src/main/runtime/orchestration/db/fleet/queued-move-store.ts
+1 src/main/runtime/orchestration/db/hosts/host-gateway-cert-store.ts
+2 src/main/runtime/orchestration/db/hosts/host-job-store.ts
+1 src/main/runtime/orchestration/db/hosts/host-load.ts
+1 src/main/runtime/orchestration/db/hosts/host-placement-store.ts
+3 src/main/runtime/orchestration/db/hosts/host-pool-store.ts
+4 src/main/runtime/orchestration/db/hosts/host-registry-store.ts
+1 src/main/runtime/orchestration/db/hosts/host-repo-store.ts
+6 src/main/runtime/orchestration/db/hosts/joinable-pool-store.ts
+2 src/main/runtime/orchestration/db/hosts/work-usage-store.ts
 2 src/main/runtime/orchestration/db/legacy/legacy-question-lookup.ts
 1 src/main/runtime/orchestration/db/lifecycle-transition.ts
 3 src/main/runtime/orchestration/db/lifecycle-write-transaction-runner.ts
-3 src/main/runtime/orchestration/db/maintenance/orchestration-db-maintenance.ts
+4 src/main/runtime/orchestration/db/maintenance/orchestration-db-maintenance.ts
 1 src/main/runtime/orchestration/db/maintenance/run-retirement-write-watch.ts
 3 src/main/runtime/orchestration/db/maintenance/settled-run-retention.ts
 1 src/main/runtime/orchestration/db/maintenance/settled-run-retirement-holds.ts
@@ -1123,15 +1147,16 @@
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 1 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
 1 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
-4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
+5 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms); withReviewerCloneSources: one-shot install at DB open, runs no SQL (its lookup runs at reviewer-clone trust checks)
 24 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
 1 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
 18 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
-5 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
-20 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
+6 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
+16 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
+5 src/main/runtime/orchestration/db/remote-owned/remote-owned-worker-mail-import.ts # moved from remote-owned-import.ts when it split; the same synchronous orchestration DB attempt adoption
 3 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 38 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
@@ -1142,7 +1167,7 @@
 2 src/main/runtime/orchestration/db/runs/run-binding.ts
 3 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
 1 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
-12 src/main/runtime/orchestration/db/schema/create-tables.ts
+13 src/main/runtime/orchestration/db/schema/create-tables.ts
 10 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
 1 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
 1 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
@@ -1171,26 +1196,30 @@
 16 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
 3 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
+4 src/main/runtime/orchestration/db/session-archive/session-archive-records.ts
 4 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
 10 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
 4 src/main/runtime/orchestration/db/tasks/task-store.ts
+1 src/main/runtime/orchestration/db/worker-dispatch/restart-cut-mail.ts
+5 src/main/runtime/orchestration/db/worker-dispatch/worker-attachment-store.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts
 17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
 9 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
-19 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
-4 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
+20 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
+6 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
+2 src/main/runtime/orchestration/db/worker-dispatch/worker-transfer-store.ts
 4 src/main/runtime/orchestration/db/worker-presence/worker-presence-store.ts
 1 src/main/runtime/orchestration/db/worker-terminal/session-party-rows.ts
 3 src/main/runtime/orchestration/db/worker-terminal/worker-bound-terminals.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-report-wait-rows-read.ts
 3 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-archive.ts
 1 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-attention-query.ts
-7 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-auto-release.ts
+8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-auto-release.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-list-page-read.ts
 13 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-listing.ts
 2 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
@@ -1207,13 +1236,21 @@
 12 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint
 1 src/main/runtime/orchestration/dock/worker-dock-elsewhere-activity.ts
 3 src/main/runtime/orchestration/dock/worker-dock-elsewhere.ts
+2 src/main/runtime/orchestration/dock/worker-dock-placement.ts
 2 src/main/runtime/orchestration/dock/worker-dock-provider-failures.ts # only when a provider subagent or command fails: one transaction per failure batch, so a failure stays until the user clears it; successful child events never reach the database
 3 src/main/runtime/orchestration/dock/worker-dock-read-snapshot.ts # one consistent read transaction (BEGIN, never IMMEDIATE) per dock read: the cold seed of a visible unknown source, subscribe, a lifecycle or visible activity change of this chat's own workers, or a roster window the user loads; unrelated wakes skip it by version and hidden chats never read
-15 src/main/runtime/orchestration/dock/worker-dock-read.ts # the dock reads described for worker-dock-read-snapshot.ts, through that one helper
+17 src/main/runtime/orchestration/dock/worker-dock-read.ts # the dock reads described for worker-dock-read-snapshot.ts, through that one helper
 5 src/main/runtime/orchestration/dock/worker-dock-stream.ts
 9 src/main/runtime/orchestration/federation/client-asks/client-ask-queue.ts
 3 src/main/runtime/orchestration/federation/client-asks/client-ask-replies.ts
 2 src/main/runtime/orchestration/federation/client-asks/client-reply-conversation.ts
+12 src/main/runtime/orchestration/federation/lease/federation-lease-commit.ts
+7 src/main/runtime/orchestration/federation/lease/federation-lease-decisions.ts
+24 src/main/runtime/orchestration/federation/lease/federation-lease-monitor.ts
+5 src/main/runtime/orchestration/federation/lease/federation-lease-probe-targets.ts
+5 src/main/runtime/orchestration/federation/lease/federation-lease-quiet-servers.ts
+2 src/main/runtime/orchestration/federation/lease/federation-lease-replay.ts
+1 src/main/runtime/orchestration/federation/lease/runtime-federation-leases.ts
 6 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-admission.ts
 13 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-decisions.ts # one savepoint around orchestration DB writes that were already synchronous, so a card's answer and its decline or allowance commit together
 16 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-import.ts
@@ -1222,20 +1259,90 @@
 22 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-asks-loop.ts
 4 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-asks-pull.ts
 5 src/main/runtime/orchestration/federation/peer-mail/paired-server-changes.ts # moved unchanged out of peer-mail-relay.ts: closing a removed or re-paired server's Run links
+7 src/main/runtime/orchestration/federation/peer-mail/peer-mail-fleet-import.ts
 2 src/main/runtime/orchestration/federation/peer-mail/peer-mail-listening-pull.ts
 1 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay-environments.ts
 16 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts
 2 src/main/runtime/orchestration/federation/peer-mail/peer-questions-out.ts # one savepoint per asker told on an unpair, around orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/federation/peer-mail/peer-reply-store.ts
 1 src/main/runtime/orchestration/federation/remote-owned/remote-forward-caller.ts
-12 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts
-2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
+13 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts
+3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
-3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
+1 src/main/runtime/orchestration/federation/remote-owned/remote-owned-local-retry.ts
+5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
 27 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
-9 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
-6 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
+13 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
+8 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
+7 src/main/runtime/orchestration/federation/remote-owned/remote-owned-subject.ts
 8 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous
+7 src/main/runtime/orchestration/federation/remote-owned/remote-worker-reply.ts
+12 src/main/runtime/orchestration/federation/remote-owned/teammate-mail-relay.ts
+3 src/main/runtime/orchestration/federation/remote-owned/teammate-mail-send.ts
+2 src/main/runtime/orchestration/federation/remote-owned/teammate-sender-identity.ts
+9 src/main/runtime/orchestration/federation/wake/host-gateway-pause.ts
+15 src/main/runtime/orchestration/federation/wake/host-wake-freeze.ts
+8 src/main/runtime/orchestration/federation/wake/restart-holds.ts
+2 src/main/runtime/orchestration/federation/wake/runtime-host-wake-freeze.ts
+15 src/main/runtime/orchestration/fleet-dashboard/fleet-drain-runner.ts
+1 src/main/runtime/orchestration/fleet-dashboard/fleet-event-bus.ts
+6 src/main/runtime/orchestration/fleet-dashboard/fleet-event-recorder.ts
+4 src/main/runtime/orchestration/fleet-dashboard/fleet-history.ts
+8 src/main/runtime/orchestration/fleet-dashboard/fleet-host-actions.ts
+17 src/main/runtime/orchestration/fleet-dashboard/fleet-host-drain.ts
+11 src/main/runtime/orchestration/fleet-dashboard/fleet-host-role.ts
+2 src/main/runtime/orchestration/fleet-dashboard/fleet-host-workers.ts
+5 src/main/runtime/orchestration/fleet-dashboard/fleet-pool-suspend-idle.ts
+1 src/main/runtime/orchestration/fleet-dashboard/fleet-refresh.ts
+15 src/main/runtime/orchestration/fleet-dashboard/fleet-snapshot.ts
+2 src/main/runtime/orchestration/fleet-dashboard/fleet-stream.ts
+4 src/main/runtime/orchestration/fleet-dashboard/fleet-worker-accounts.ts
+1 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-notice.ts
+5 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-precheck.ts
+9 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-queue.ts
+17 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-runner.ts
+2 src/main/runtime/orchestration/hosts/credential-gateway/gateway-client-authorization.ts
+13 src/main/runtime/orchestration/hosts/credential-gateway/gateway-client-issuer.ts
+3 src/main/runtime/orchestration/hosts/credential-gateway/gateway-git-mapping.ts
+1 src/main/runtime/orchestration/hosts/credential-gateway/gateway-host-address.ts
+1 src/main/runtime/orchestration/hosts/credential-gateway/gateway-job-env.ts
+10 src/main/runtime/orchestration/hosts/fleet-host-fencing.ts # one-shot owner action: a forced host removal releases its workers' placements once
+10 src/main/runtime/orchestration/hosts/fleet-host-removal.ts
+20 src/main/runtime/orchestration/hosts/fleet-host-retirement.ts
+7 src/main/runtime/orchestration/hosts/host-attach-cross-host.ts
+6 src/main/runtime/orchestration/hosts/host-attach-placement.ts
+11 src/main/runtime/orchestration/hosts/host-fit-inputs.ts
+7 src/main/runtime/orchestration/hosts/host-fleet-role.ts
+6 src/main/runtime/orchestration/hosts/host-job-attach.ts
+22 src/main/runtime/orchestration/hosts/host-job-launch.ts
+7 src/main/runtime/orchestration/hosts/host-job-pool-worktree.ts
+3 src/main/runtime/orchestration/hosts/host-job-seed.ts
+17 src/main/runtime/orchestration/hosts/host-job-watch.ts
+24 src/main/runtime/orchestration/hosts/host-job.ts
+14 src/main/runtime/orchestration/hosts/host-liveness-hooks.ts
+5 src/main/runtime/orchestration/hosts/host-named-placement.ts
+4 src/main/runtime/orchestration/hosts/host-pool-placement.ts
+5 src/main/runtime/orchestration/hosts/host-registry-startup.ts
+10 src/main/runtime/orchestration/hosts/host-registry.ts
+4 src/main/runtime/orchestration/hosts/host-repo-links.ts
+1 src/main/runtime/orchestration/hosts/host-repo-selector.ts
+5 src/main/runtime/orchestration/hosts/host-run-location-read.ts
+7 src/main/runtime/orchestration/hosts/host-settings-update.ts
+7 src/main/runtime/orchestration/hosts/host-start-placement.ts
+6 src/main/runtime/orchestration/hosts/host-start-routing.ts
+3 src/main/runtime/orchestration/hosts/host-start-target.ts
+3 src/main/runtime/orchestration/hosts/host-target-pick.ts
+10 src/main/runtime/orchestration/hosts/host-worker-start-placement.ts
+9 src/main/runtime/orchestration/hosts/orphaned-joined-hosts.ts
+12 src/main/runtime/orchestration/hosts/pools/host-pool-admin.ts
+11 src/main/runtime/orchestration/hosts/pools/host-pool-growth.ts
+25 src/main/runtime/orchestration/hosts/pools/host-pool-members.ts
+9 src/main/runtime/orchestration/hosts/pools/host-pool-startup.ts
+14 src/main/runtime/orchestration/hosts/pools/host-pool-sweep.ts
+6 src/main/runtime/orchestration/hosts/project-limit-admin.ts
+6 src/main/runtime/orchestration/hosts/project-worker-limit.ts
+11 src/main/runtime/orchestration/hosts/spread-plan-sweep.ts
+7 src/main/runtime/orchestration/hosts/work-usage-sampler.ts
 1 src/main/runtime/orchestration/legacy-remote-home/federated-dispatch-store.ts
 1 src/main/runtime/orchestration/legacy-remote-home/federated-fleet-observation-cache.ts
 4 src/main/runtime/orchestration/legacy-remote-home/federated-fleet-snapshot.ts
@@ -1257,7 +1364,7 @@
 4 src/main/runtime/orchestration/legacy-remote/remote-attachment-proven-exit-release.ts
 2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
 2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-release.ts
-2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-stop.ts
+3 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-stop.ts
 1 src/main/runtime/orchestration/mailbox/agent-mail-part.ts
 1 src/main/runtime/orchestration/mailbox/notifications/helper-mail-hand-back.ts
 5 src/main/runtime/orchestration/mailbox/notifications/run-coordinator-bind-redrive.ts
@@ -1283,7 +1390,7 @@
 2 src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility.ts
 1 src/main/runtime/orchestration/mailbox/terminal-pointer/pointer-terminal-access.ts
 1 src/main/runtime/orchestration/restored-worker-mail-startup.ts
-1 src/main/runtime/orchestration/runtime-orchestration-part.ts
+2 src/main/runtime/orchestration/runtime-orchestration-part.ts # ensureGatewayClientCert moved here from get-runtime-id.ts
 2 src/main/runtime/orchestration/structured-mail-owner-narrowing.ts
 3 src/main/runtime/orchestration/terminal-authority/release/in-process-worker-exit-evidence.ts
 3 src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts
@@ -1291,9 +1398,49 @@
 1 src/main/runtime/orchestration/terminal-authority/release/worker-terminal-process-exit-proof.ts
 1 src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence.ts
 2 src/main/runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody.ts
+11 src/main/runtime/orchestration/transfer/worker-transfer-commands.ts
+6 src/main/runtime/orchestration/transfer/worker-transfer-endpoints.ts # once per share or send-files to a named host: opens that Run's server link, the same orchestration.db write a remote start makes
+7 src/main/runtime/orchestration/transfer/worker-transfer-home-request.ts
+9 src/main/runtime/orchestration/transfer/worker-transfer-host.ts
+1 src/main/runtime/orchestration/transfer/worker-transfer-notes.ts
+10 src/main/runtime/orchestration/transfer/worker-transfer-relay.ts
+6 src/main/runtime/orchestration/worker-accounts/worker-account-continue.ts
+1 src/main/runtime/orchestration/worker-accounts/worker-account-dispatch-env.ts
+2 src/main/runtime/orchestration/worker-accounts/worker-account-grant-send.ts
+2 src/main/runtime/orchestration/worker-accounts/worker-account-grant-sweep.ts
+4 src/main/runtime/orchestration/worker-accounts/worker-account-handouts.ts
+7 src/main/runtime/orchestration/worker-accounts/worker-account-limit-switch.ts
+1 src/main/runtime/orchestration/worker-accounts/worker-account-report-facts.ts
+2 src/main/runtime/orchestration/worker-accounts/worker-account-switch.ts
+20 src/main/runtime/orchestration/worker-join/coordinator-join-admission.ts
+2 src/main/runtime/orchestration/worker-join/join-link-store.ts
+6 src/main/runtime/orchestration/worker-join/join-pool-seats.ts
+26 src/main/runtime/orchestration/worker-join/joinable-pool-admin.ts
+7 src/main/runtime/orchestration/worker-join/joinable-pool-edit.ts
+6 src/main/runtime/orchestration/worker-join/joined-worker-removal.ts
+4 src/main/runtime/orchestration/worker-join/joined-worker-store.ts
+2 src/main/runtime/orchestration/worker-join/pool-join-links.ts
+4 src/main/runtime/orchestration/worker-join/pool-manager/on-demand-pool-admission.ts
+10 src/main/runtime/orchestration/worker-join/pool-manager/on-demand-pool-controller.ts
+6 src/main/runtime/orchestration/worker-join/pool-manager/on-demand-pool-placement.ts
+3 src/main/runtime/orchestration/worker-join/pool-manager/pool-manager-hosts.ts
+2 src/main/runtime/orchestration/worker-join/pool-manager/pool-member-pruning.ts
+2 src/main/runtime/orchestration/worker-join/pool-manager/pool-plan-effects.ts
+2 src/main/runtime/orchestration/worker-join/pool-manager/pool-pod-closing.ts
+1 src/main/runtime/orchestration/worker-join/pool-manager/pool-pod-free.ts
+7 src/main/runtime/orchestration/worker-join/pool-manager/pool-pod-members.ts
+2 src/main/runtime/orchestration/worker-join/pool-manager/pool-pod-sizes.ts
+1 src/main/runtime/orchestration/worker-join/pool-manager/pool-volume-reuse.ts
+7 src/main/runtime/orchestration/worker-join/worker-join-wiring.ts
+1 src/main/runtime/orchestration/worker-join/worker-machine-key.ts # worker join: machine id read once per tunnel start
+1 src/main/runtime/orchestration/worker-join/worker-tunnel-client.ts # worker join: machine key once per tunnel connect
+1 src/main/runtime/orchestration/workers/agent-workers-part.ts # decideAttachedRest moved here from floating-session-liveness.ts
 1 src/main/runtime/orchestration/workers/approvals/chat-worker-approval-watch.ts
 2 src/main/runtime/orchestration/workers/approvals/terminal-approval-orphans.ts
-1 src/main/runtime/orchestration/workers/approvals/terminal-helper-approval-hold.ts
+2 src/main/runtime/orchestration/workers/approvals/terminal-helper-approval-hold.ts
+7 src/main/runtime/orchestration/workers/attach/attached-lifecycle.ts
+4 src/main/runtime/orchestration/workers/attach/attached-rest-report.ts
+5 src/main/runtime/orchestration/workers/attach/attached-start.ts
 3 src/main/runtime/orchestration/workers/identity/worker-identity.ts
 1 src/main/runtime/orchestration/workers/launch/worker-runtime.ts
 1 src/main/runtime/orchestration/workers/launch/worker-start-card.ts
@@ -1305,34 +1452,42 @@
 4 src/main/runtime/orchestration/workers/lifecycle/worker-exit-settlement.ts
 2 src/main/runtime/orchestration/workers/reports/report-follow-up-action.ts
 7 src/main/runtime/orchestration/workers/reports/unread-worker-mail-bounce.ts
+2 src/main/runtime/orchestration/workers/restart-resume/account-switch-restart-resume.ts
+1 src/main/runtime/orchestration/workers/restart-resume/reopened-worker-terminals.ts # withDispatchAccount moved here from orca-runtime-terminal-worker-restart-resume.ts
+3 src/main/runtime/orchestration/workers/restart-resume/restart-home-answer.ts
 1 src/main/runtime/orchestration/workers/restart-resume/restart-resume-holds.ts
 1 src/main/runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers.ts
 4 src/main/runtime/orchestration/workers/restart-resume/terminal-worker-restart-resume.ts
+7 src/main/runtime/orchestration/workers/session-archive/session-archive-writer.ts
+7 src/main/runtime/orchestration/workers/session-archive/worker-turn-archiving.ts
+3 src/main/runtime/orchestration/workers/session-archive/workspace-folder-archive.ts
 3 src/main/runtime/orchestration/workers/turn-stops/awaiting-worker-start-report.ts
 1 src/main/runtime/orchestration/workers/turn-stops/chat-request-error-read.ts
 8 src/main/runtime/orchestration/workers/turn-stops/chat-worker-background-fallback.ts
-11 src/main/runtime/orchestration/workers/turn-stops/chat-worker-error-escalation.ts
+12 src/main/runtime/orchestration/workers/turn-stops/chat-worker-error-escalation.ts
 1 src/main/runtime/orchestration/workers/turn-stops/chat-worker-model-wait-report.ts
 3 src/main/runtime/orchestration/workers/turn-stops/chat-worker-provider-death.ts
 1 src/main/runtime/orchestration/workers/turn-stops/chat-worker-runtime-events.ts
 6 src/main/runtime/orchestration/workers/turn-stops/chat-worker-turn-stops.ts
 1 src/main/runtime/orchestration/workers/turn-stops/chat-worker-usage-limit-stall-read.ts
+1 src/main/runtime/orchestration/workers/turn-stops/chat-worker-usage-limit-stall-report.ts
 5 src/main/runtime/orchestration/workers/turn-stops/chat-worker-usage-limit-stall.ts
 2 src/main/runtime/orchestration/workers/turn-stops/failed-worker-start-report.ts
 3 src/main/runtime/orchestration/workers/turn-stops/held-mail-notice-report.ts
 1 src/main/runtime/orchestration/workers/turn-stops/reported-failed-lead-fence.ts
 16 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
 3 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-reporter.ts
-8 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts
+9 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts
 3 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start-reporter.ts
 5 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start.ts
 5 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.ts
 1 src/main/runtime/orchestration/workers/turn-stops/worker-model-wait-report.ts
-19 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
+20 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 6 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
-3 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
+1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-fence-archive.ts
+4 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 4 src/main/runtime/orchestration/workers/turn-stops/worker-working-observation.ts
-1 src/main/runtime/orchestration/workers/worker-recovery-controls.ts
+2 src/main/runtime/orchestration/workers/worker-recovery-controls.ts # reopenedWorkerTerminals reopen moved here from orca-runtime-terminal-worker-restart-resume.ts
 1 src/main/runtime/parts/runtime-subscriptions.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
@@ -1343,6 +1498,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
+5 src/main/runtime/rpc/methods/bots-host-copies.ts
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
@@ -1363,15 +1519,30 @@
 1 src/main/runtime/rpc/methods/google/google-files.ts
 1 src/main/runtime/rpc/methods/mcp-servers/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 2 src/main/runtime/rpc/methods/mcp-servers/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
+1 src/main/runtime/rpc/methods/host-management/status.ts
 1 src/main/runtime/rpc/methods/orcad/orcad-migration.ts
 4 src/main/runtime/rpc/methods/orchestration/access/orchestration-method-access.ts
 4 src/main/runtime/rpc/methods/orchestration/access/peer-run-access.ts
 7 src/main/runtime/rpc/methods/orchestration/caller-show.ts
+1 src/main/runtime/rpc/methods/orchestration/chat/move/chat-archive-restore.ts
+7 src/main/runtime/rpc/methods/orchestration/chat/move/chat-archive-seal.ts
+2 src/main/runtime/rpc/methods/orchestration/chat/move/chat-archive-settle.ts
+3 src/main/runtime/rpc/methods/orchestration/chat/move/chat-move-peer-access.ts
+13 src/main/runtime/rpc/methods/orchestration/chat/move/chat-move.ts
 3 src/main/runtime/rpc/methods/orchestration/crew-methods.ts
+6 src/main/runtime/rpc/methods/orchestration/federation/federation-lease-methods.ts
+6 src/main/runtime/rpc/methods/orchestration/federation/peer-account-grant-methods.ts
 6 src/main/runtime/rpc/methods/orchestration/federation/peer-mail-methods.ts
 2 src/main/runtime/rpc/methods/orchestration/federation/peer-mail-return-method.ts
 3 src/main/runtime/rpc/methods/orchestration/federation/peer-run-methods.ts
+2 src/main/runtime/rpc/methods/orchestration/federation/wake-answer-method.ts
+25 src/main/runtime/rpc/methods/orchestration/fleet-dashboard-methods.ts
+5 src/main/runtime/rpc/methods/orchestration/fleet-host-role-methods.ts
 5 src/main/runtime/rpc/methods/orchestration/gates/gates.ts
+6 src/main/runtime/rpc/methods/orchestration/host-job-methods.ts
+6 src/main/runtime/rpc/methods/orchestration/host-pool-methods.ts
+17 src/main/runtime/rpc/methods/orchestration/host-registry-methods.ts
+12 src/main/runtime/rpc/methods/orchestration/joinable-pool-methods.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/agent-question-notices.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/ask-methods.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-handoff-end.ts
@@ -1399,7 +1570,7 @@
 2 src/main/runtime/rpc/methods/orchestration/messaging/mailbox-message-receipt.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-reply.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
-4 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-send.ts
+5 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-send.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/recipient-routing.ts
 5 src/main/runtime/rpc/methods/orchestration/messaging/remote-ask-notices.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/reply-access.ts
@@ -1416,6 +1587,7 @@
 6 src/main/runtime/rpc/methods/orchestration/messaging/sent-session-request-recovery.ts
 20 src/main/runtime/rpc/methods/orchestration/messaging/settled-worker-follow-through.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/superseded-reply-warning.ts
+1 src/main/runtime/rpc/methods/orchestration/messaging/teammate-reply-home.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/worker-follow-up-item.ts
 5 src/main/runtime/rpc/methods/orchestration/messaging/worker-follow-up.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/worker-status-note.ts
@@ -1424,10 +1596,36 @@
 1 src/main/runtime/rpc/methods/orchestration/runs/mutation-request-show.ts
 4 src/main/runtime/rpc/methods/orchestration/runs/reset-methods.ts
 6 src/main/runtime/rpc/methods/orchestration/runs/runs.ts
+2 src/main/runtime/rpc/methods/orchestration/spread-methods.ts
 13 src/main/runtime/rpc/methods/orchestration/worker-dock-methods.ts
+10 src/main/runtime/rpc/methods/orchestration/worker-join-methods.ts
+16 src/main/runtime/rpc/methods/orchestration/worker-transfer-methods.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/fleet/worker-list-projection.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-choice.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/follow-up/worker-structured-resume-session.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/move/host-move-work.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/move/remote-turn-pull.ts
+11 src/main/runtime/rpc/methods/orchestration/worker/move/resume-candidates.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/move/session-archive-relay.ts
+6 src/main/runtime/rpc/methods/orchestration/worker/move/session-archive-transfer-methods.ts
+16 src/main/runtime/rpc/methods/orchestration/worker/move/worker-auto-resume.ts
+9 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-attachments.ts
+7 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-basis.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-caller.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-cancel.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-carry-check.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-coordinator.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-leases.ts
+3 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-lost-source.ts
+13 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-plan.ts # once per worker move: the Task's move claim and its Run's server link, the same orchestration.db writes a remote start makes
+3 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-seal-source.ts
+8 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-stuck-resume.ts # once per stuck re-placement rolled back: frees its reservation, the same orchestration.db write a refused remote start makes
+7 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-target-check.ts
+4 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-target-list.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move-target-room.ts
+29 src/main/runtime/rpc/methods/orchestration/worker/move/worker-move.ts
+16 src/main/runtime/rpc/methods/orchestration/worker/move/worker-session-seal.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/release/chat-worker-release-sleep.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/release/retried-worker-terminal-release.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/release/structured-worker-release-stop.ts
@@ -1437,30 +1635,44 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/release/worker-release-proven-exit.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/session-workers-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/admission/worker-start-authority.ts
+5 src/main/runtime/rpc/methods/orchestration/worker/start/attached-worker-start.ts
+6 src/main/runtime/rpc/methods/orchestration/worker/start/chat-worker-start-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-prepare.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-receipt.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start.ts
-3 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts
+5 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-code-work-tip.ts
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-archive-resume.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
-4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
+5 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
 7 src/main/runtime/rpc/methods/orchestration/worker/worker-keep-open.ts
-2 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
+3 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
 8 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
-6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
+7 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
+2 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-archive-restore.ts
+11 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-archive-seal.ts
+1 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-move-calls.ts
+1 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-move-chats.ts
+2 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-move-precheck.ts
+13 src/main/runtime/rpc/methods/orchestration/workspace/move/workspace-move.ts
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
 3 src/main/runtime/rpc/methods/terminal/terminal-lifecycle-methods.ts
+2 src/main/runtime/rpc/methods/terminal/terminal-query-methods.ts
+1 src/main/runtime/rpc/methods/workspace-space/space-reclaim-methods.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
+1 src/main/runtime/rpc/server/paired-server-relay.ts # moved from runtime-rpc-pairing.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
@@ -1588,9 +1800,10 @@
 2 src/main/startup/profile-startup/single-instance-lock.ts
 10 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
+17 src/main/fleet/fleet-integration-wiring.ts
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
-3 src/main/startup/runtime-startup/main-process-runtime-service.ts
+6 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
 2 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts

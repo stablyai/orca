@@ -66,7 +66,30 @@ export function rewriteAgentChoiceSettings(
   if (!effective || !settings) {
     return [...tokens]
   }
-  const edited = JSON.stringify({ ...settings, [key]: value })
+  return replaceSettingsValue(tokens, effective, JSON.stringify({ ...settings, [key]: value }))
+}
+
+/** Edits the inline settings the launch uses, or adds them; a settings file argument is left as
+ *  it is (null), since Claude reads only one `--settings`. */
+export function editAgentChoiceSettings(
+  agent: AgentType,
+  names: readonly string[],
+  tokens: readonly string[],
+  edit: (settings: Record<string, unknown>) => Record<string, unknown>
+): string[] | null {
+  const effective = agentChoiceSettingsOccurrences(agent, names, tokens).at(-1)
+  if (!effective) {
+    return [...tokens, names[0], JSON.stringify(edit({}))]
+  }
+  const settings = readAgentChoiceSettings(effective.value)
+  return settings ? replaceSettingsValue(tokens, effective, JSON.stringify(edit(settings))) : null
+}
+
+function replaceSettingsValue(
+  tokens: readonly string[],
+  effective: { index: number; consumed: number },
+  edited: string
+): string[] {
   const result = [...tokens]
   if (effective.consumed === 2) {
     result[effective.index + 1] = edited

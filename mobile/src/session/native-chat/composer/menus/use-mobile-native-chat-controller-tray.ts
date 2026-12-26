@@ -8,7 +8,8 @@ import {
 /** The tray above a chat's composer, from what its controller holds. */
 export function useMobileNativeChatControllerTray(
   controller: MobileNativeChatController,
-  taskList: NativeChatTaskList | null
+  taskList: NativeChatTaskList | null,
+  onToast?: (message: string) => void
 ): MobileNativeChatComposerTray {
   const queued = controller.nativeChatQueued
   return useMobileNativeChatComposerTray({
@@ -33,6 +34,7 @@ export function useMobileNativeChatControllerTray(
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,
     workerDock: controller.nativeChatWorkerDock,
-    workerApprovals: controller.nativeChatWorkerApprovals.open
+    workerApprovals: controller.nativeChatWorkerApprovals.open,
+    workerDockOwner: { source: controller.nativeChatItemSource ?? null, onToast }
   })
 }

@@ -28,7 +28,8 @@ export function createCrewOrchestrationChanges(
     repliesChanged: () => agents.agentProjections.orchestrationReply.invalidate(),
     // Paired desktops re-read this host's worker lineage on it, whether a chat or a terminal created the Dispatch.
     lineageChanged: () => events.emitClientEvent({ type: 'agentOrchestrationChanged' }),
-    rearmAutoRelease: () => getWorkerTerminalAutoReleaseScheduler(host.service).rearm()
+    rearmAutoRelease: (options) =>
+      getWorkerTerminalAutoReleaseScheduler(host.service).rearm(options)
   })
 }
 

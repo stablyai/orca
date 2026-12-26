@@ -15,6 +15,7 @@ import type { WorkerTerminalResourceRow } from '../terminal-authority/release/wo
 import { resolveStructuredWorkerIdentity } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import type { AgentWorkers, AgentWorkersDeps } from './agent-workers-contract'
 import { createAgentWorkersControls } from './agent-workers-controls'
+import { decideAttachedRest } from './attach/attached-rest-report'
 import type { WorkerAgentLaunchers } from './launch/worker-agent-launchers'
 import type { TerminalExitFacts } from './lifecycle/external-worker-terminal-exit'
 import { disposeStrandedWorkerMailMonitor } from './reports/unread-worker-mail-bounce'
@@ -215,6 +216,11 @@ export class AgentWorkersPart implements AgentWorkers {
 
   confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void {
     this.controls.exitConfirmation.confirm(ptyId, recoverCompletedHook)
+  }
+
+  /** A worker that ended no longer holds back the idle turn of an agent attached to it. */
+  decideAttachedRest(dispatchId: string): void {
+    decideAttachedRest(dispatchId, this.workerTurnStopReportDeps)
   }
 
   // Workers lost across a restart

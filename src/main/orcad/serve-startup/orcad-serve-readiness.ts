@@ -7,12 +7,16 @@ import type { OrcadOptions } from './orcad-start-contract'
 export async function buildOrcadServeReadiness(input: {
   options: OrcadOptions
   runtimeId: string
-  rpc: Pick<OrcaRuntimeRpcServer, 'getWebSocketEndpoint' | 'createPairingOffer'>
+  rpc: Pick<
+    OrcaRuntimeRpcServer,
+    'getWebSocketEndpoint' | 'createPairingOffer' | 'getDeviceRegistry' | 'getE2EEPublicKey'
+  >
   collectHealth: () => Promise<OrcadHealth>
 }): Promise<ServeReadiness> {
   return {
     runtimeId: input.runtimeId,
-    ...(await buildServePairingReadiness(input.options, input.rpc)),
+    // orcad never joins a coordinator itself; only a join file in its environment makes it a worker.
+    ...(await buildServePairingReadiness(input.options, input.rpc, null)),
     // WSL CLI reconciliation runs only in desktop launch, so no repair is pending here.
     managedWslCliReconciliation: 'settled',
     // Deployers inspect readiness health to reject hosts whose terminal daemon is unavailable.

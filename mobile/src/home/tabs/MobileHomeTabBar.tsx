@@ -27,6 +27,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.sessions', 'Sessions'),
+    fleet: t('home.tabs.fleet', 'Fleet'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),
@@ -112,7 +113,12 @@ function TabButton(props: {
         <Icon size={24} color={tint} active={props.selected} />
         <TabBadge count={props.badge} />
       </View>
-      <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+      <Text
+        style={[styles.label, { color: tint }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+      >
         {props.label}
       </Text>
     </Pressable>

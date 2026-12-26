@@ -105,6 +105,11 @@ export class RuntimeHostPart implements RuntimeHost {
     return this.store
   }
 
+  /** Where this host puts worktrees, for the free-disk figure placement reads; unset reads home. */
+  readWorktreeRoot(): string | undefined {
+    return this.store?.getSettings?.().workspaceDir || undefined
+  }
+
   readStoreInstallationId(): Promise<string | undefined> {
     return this.deps.projects().worktreeLineage.readStoreInstallationId()
   }

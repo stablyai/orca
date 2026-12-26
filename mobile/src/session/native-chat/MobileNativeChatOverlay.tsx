@@ -142,7 +142,7 @@ export function MobileNativeChatOverlayContent({
   const dockWorkers = controller.nativeChatWorkerDock
   useLayoutEffect(() => senderSource?.updateDock(dockWorkers), [senderSource, dockWorkers])
   useLayoutEffect(() => () => senderSource?.updateDock(), [senderSource])
-  const composerTray = useMobileNativeChatControllerTray(controller, taskList)
+  const composerTray = useMobileNativeChatControllerTray(controller, taskList, onToast)
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource

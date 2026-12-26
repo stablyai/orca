@@ -7,6 +7,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { RpcContext } from '../../../core'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
+import { admitRelayedTeammate } from '../../../../orchestration/federation/remote-owned/relayed-teammate-admission'
 import type {
   OrchestrationMethodAccessDeclaration,
   OrchestrationSubjectKind
@@ -45,6 +46,9 @@ export function checkPeerAccess<P>(
   }
   const values: Record<string, unknown> =
     params && typeof params === 'object' ? { ...(params as Record<string, unknown>) } : {}
+  if (typeof values.teammateFrom === 'string') {
+    admitRelayedTeammate(db, peer, values.teammateFrom, relayedDispatchTargets(access, values))
+  }
   for (const [field, kind] of access.kind === 'reads' ? [] : Object.entries(access.targets)) {
     for (const subject of subjectsOf(values[field])) {
       const subjectRunId = kind && resolveSubjectRunId(db, kind, subject, peer)
@@ -66,6 +70,22 @@ export function checkPeerAccess<P>(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same params with at most the declared Run field set to a string, which every Run field accepts.
   return (params && typeof params === 'object' ? values : params) as P
+}
+
+/** The workers a call relayed from a worker on another host acts on, as its targets name them. */
+function relayedDispatchTargets(
+  access: OrchestrationMethodAccessDeclaration,
+  values: Record<string, unknown>
+): string[] {
+  return Object.entries(access.targets).flatMap(([field, kind]) => {
+    const value = values[field]
+    if (kind === 'dispatch') {
+      return subjectsOf(value)
+    }
+    return kind === 'party' && typeof value === 'string' && value.startsWith('dispatch:')
+      ? [value.slice('dispatch:'.length)]
+      : []
+  })
 }
 
 function subjectsOf(value: unknown): string[] {

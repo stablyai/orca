@@ -21,6 +21,7 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { RuntimeMobileTerminalCommands } from '../../terminal/launch/mobile-terminal-startup'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
+import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 
 export type AgentSessionResumeRefusal =
   | 'window_owns_wake'
@@ -71,6 +72,10 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      /** The account login this resume runs under, as a fresh launch's; never recorded with the pane. */
+      accountEnv?: Readonly<Record<string, string>>
+      /** The transcript was recorded in another folder (another host); resume it in this workspace's. */
+      resumeInWorktree?: boolean
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -121,6 +126,8 @@ export class WorkspaceAgentSessionResume {
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
+      accountEnv?: Readonly<Record<string, string>>
+      resumeInWorktree?: boolean
       signal?: AbortSignal
     },
     create: {
@@ -177,7 +184,8 @@ export class WorkspaceAgentSessionResume {
           request.launchConfig === undefined
             ? record?.launchConfig
             : (request.launchConfig ?? undefined),
-        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {})
+        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {}),
+        ...(request.resumeInWorktree ? { resumeInWorktree: true } : {})
       })
     } catch (error) {
       if (error instanceof WslHostWindowsOnlyAgentError) {
@@ -204,7 +212,7 @@ export class WorkspaceAgentSessionResume {
       // A resume the user asked for (a vault or external-conversation reopen).
       wslUserAct: true,
       command: resume.command,
-      env: resume.env,
+      env: withAgentSessionAccountEnv(resume.env, request.accountEnv),
       startupCommandDelivery: resume.startupCommandDelivery,
       launchConfig: resume.launchConfig,
       launchAgent: resume.launchAgent,

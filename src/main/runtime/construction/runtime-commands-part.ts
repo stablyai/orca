@@ -1,3 +1,5 @@
+import { resolveTuiAgentLaunchArgs } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -135,6 +137,11 @@ export class RuntimeCommandsPart implements RuntimeCommands {
     worktreeSelector: string
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
     return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  /** The launch args a fresh terminal worker of this agent gets here, permission mode included. */
+  hostAgentLaunchArgs(agent: TuiAgent): string {
+    return resolveTuiAgentLaunchArgs(agent, this.deps.host.requireStore().getSettings())
   }
 
   listHostPRCacheWorktrees(

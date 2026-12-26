@@ -3,11 +3,9 @@ import {
   type RemoteOwnedWorkerMail,
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
-import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
-import type { MessageType, RunRow } from '../orchestration-records'
+import type { RunRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { presentImportedPeerItem } from '../../mailbox/formatting/imported-peer-item-presentation'
 import {
   reconcileTaskAfterDispatchInterruption,
   settleTaskAfterLostWorker
@@ -17,15 +15,12 @@ import {
   abandonRemoteDispatchStop,
   getRemoteDispatch,
   isRemoteDispatchTerminal,
-  recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
-import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
-import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -33,6 +28,7 @@ import {
   type RemoteRunLinkRow,
   type RemoteServerPin
 } from './remote-run-links'
+import { importWorkerMail, type ImportedRemoteOwnedMail } from './remote-owned-worker-mail-import'
 
 export type PulledRemoteOwnedItem = {
   conversationId: string
@@ -42,8 +38,7 @@ export type PulledRemoteOwnedItem = {
   payload: string
 }
 
-/** Mail to wake its mailbox for once the import commits. */
-export type ImportedRemoteOwnedMail = { to: string; type: MessageType }
+export type { ImportedRemoteOwnedMail } from './remote-owned-worker-mail-import'
 
 /**
  * Imports one item of a link's queue, with everything it implies, in one transaction that also
@@ -170,66 +165,6 @@ function advanceImportPosition(
   db.db
     .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
     .run(sequence, link.conversation_id)
-}
-
-function importWorkerMail(
-  db: OrchestrationDb,
-  link: RemoteRunLinkRow,
-  mail: RemoteOwnedWorkerMail,
-  deletedChat: ((run: RunRow) => string | undefined) | undefined
-): ImportedRemoteOwnedMail | undefined {
-  if (mail.dispatchId && mail.taskId) {
-    adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
-    if (mail.message.type === 'worker_done') {
-      recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
-    }
-    if (mail.message.type === 'question') {
-      db.db
-        .prepare(
-          `INSERT OR IGNORE INTO remote_owned_questions (
-             message_id, conversation_id, run_id, environment_id, dispatch_id
-           ) VALUES (?, ?, ?, ?, ?)`
-        )
-        .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
-    }
-  }
-  if (db.inbox.getMessageById(mail.id)) {
-    return undefined
-  }
-  const to = `run:${link.run_id}`
-  const presented = presentImportedPeerItem({
-    kind: 'worker_mail',
-    from: mail.message.from,
-    body: mail.message.body
-  })
-  // The server can only say "this computer"; here it has the name this Orca paired it under.
-  const signIn = workerReportSignInMessage(
-    mail.message.payload,
-    link.server_name ?? link.environment_id
-  )
-  db.messages.insertMessage({
-    id: mail.id,
-    from: presented.from,
-    to,
-    subject: mail.message.subject,
-    body: signIn ? `${signIn}\n${presented.body}` : presented.body,
-    type: mail.message.type,
-    priority: mail.message.priority,
-    threadId: mail.message.threadId ?? undefined,
-    replyTo: mail.message.replyTo ?? undefined,
-    payload: mail.message.payload ?? undefined,
-    runId: link.run_id
-  })
-  if (mail.dispatchId && mail.taskId) {
-    // After the insert, so its peer-Run queue trigger never carries a server's Dispatch onward.
-    recordMessageSenderDispatch(db, mail.id, mail.dispatchId)
-  }
-  if (mail.message.type === 'question') {
-    // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
-    const run = db.runs.getRun(link.run_id)
-    dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
-  }
-  return { to, type: mail.message.type }
 }
 
 function importWorkerState(

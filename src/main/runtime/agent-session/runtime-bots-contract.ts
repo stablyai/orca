@@ -22,6 +22,7 @@ import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { AgentMail } from '../orchestration/mailbox/agent-mail-contract'
+import type { QuestionReconciler } from '../orchestration/mailbox/questions/question-reconciler'
 import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questions/question-reconciler-install'
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
@@ -90,6 +91,8 @@ export type RuntimeBots = {
   botOfWorkspace(worktreeId: string): string | null
   onChatMessageAdmitted(message: AdmittedMessage): void
   agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined
+  /** Null until a database opens. */
+  readonly questionReconciler: QuestionReconciler | null
   startQuestionReconciler(db: OrchestrationDb, notices: QuestionReconcilerInstall['notices']): void
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
   scrubBotToolSecrets(bot: Bot, agent?: BotAgent): Promise<void>

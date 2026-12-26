@@ -34,6 +34,7 @@ import { MobileBotWorkerLine } from '../../bots/chat-tree/MobileBotChatRows'
 import { groupBotLineAgents } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
+import { isWorkerWorkspace } from './worktree-host-context-labels'
 import { BotLineAgentMore } from './BotLineAgentMore'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { HostContextPill } from './HostContextPill'
@@ -126,7 +127,9 @@ function WorktreeListRowComponent({
   // A bot's worker line names its computer only when it isn't the bot's (the Bots list sets that).
   const showHostBadge = view.botWorkspace
     ? Boolean(view.hostContextLabel)
-    : cardDetails.host && Boolean(view.hostContextLabel || view.hostContextHealthLabel)
+    : (cardDetails.host && Boolean(view.hostContextLabel || view.hostContextHealthLabel)) ||
+      // A worker names where it runs even with host labels off, so a parent's children scan by host.
+      (lineageDepth > 0 && isWorkerWorkspace(item) && Boolean(view.hostContextLabel))
   // Each host row is a pane. Provider subagents nest inside it.
   const lineAgent =
     view.botWorkspace && !view.botChatLine && !view.botFacts

@@ -16,6 +16,7 @@ type ReopenedWorkerRuntime = Pick<
   | 'waitForTerminal'
   | 'waitForFreshWorkerComposer'
   | 'sendTerminalAgentPrompt'
+  | 'sendTerminal'
   | 'getExistingOrchestrationDb'
   | 'closeTerminal'
 >
@@ -25,6 +26,7 @@ type TerminalSteps =
   | 'closeTerminal'
   | 'setTimer'
   | 'reopen'
+  | 'stopAgent'
   | 'terminalAuthority'
   | 'handleForPane'
   | 'paneConversation'
@@ -41,11 +43,16 @@ export function reopenedWorkerTerminals(
     getDb: () => runtime.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.closeTerminal(handle),
     setTimer: startUnrefTimeout,
-    reopen: async (worktreeId, session, mutationId) => {
+    reopen: async (worktreeId, session, mutationId, dispatchId, switchTo) => {
       const { reopenWorkerTerminal } =
         await import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement')
-      return reopenWorkerTerminal(mobileTerminals, worktreeId, session, mutationId)
+      const { withDispatchAccount } =
+        await import('../../worker-accounts/worker-account-dispatch-env')
+      const db = runtime.getExistingOrchestrationDb()
+      const resumed = await withDispatchAccount(db, dispatchId, session, switchTo)
+      return reopenWorkerTerminal(mobileTerminals, worktreeId, resumed, mutationId)
     },
+    stopAgent: (handle) => stopWorkerAgent(runtime, handle),
     terminalAuthority: (handle) => {
       const authority = runtime.getOrchestrationDispatchAuthority(handle)
       const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(handle)
@@ -78,4 +85,27 @@ export function reopenedWorkerTerminals(
     sendPrompt: (handle, prompt, requestId) =>
       sendRestartContinuePrompt(runtime, handle, prompt, requestId)
   }
+}
+
+const AGENT_STOP_WAIT_MS = 15_000
+
+/** Ends the agent in a worker's terminal (two interrupts end an idle agent CLI): proven only when its
+ *  pane reported a live conversation before and none after, so a resume never shares one with it. */
+async function stopWorkerAgent(runtime: ReopenedWorkerRuntime, handle: string): Promise<boolean> {
+  const paneKey = runtime.getTerminalPaneKey(handle)
+  // Proof needs a pane that reported its live conversation before; without it nothing is proven.
+  if (!paneKey || paneLiveSessions(runtime, paneKey).length === 0) {
+    return false
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await runtime.sendTerminal(handle, { interrupt: true }, { inputKind: 'orchestration' })
+  }
+  const deadline = Date.now() + AGENT_STOP_WAIT_MS
+  while (paneLiveSessions(runtime, paneKey).length > 0) {
+    if (Date.now() > deadline) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return true
 }

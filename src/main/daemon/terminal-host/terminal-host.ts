@@ -214,8 +214,8 @@ export class TerminalHost {
     this.onSessionReaped?.(sessionId)
   }
 
-  signal(sessionId: string, sig: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).signal(sig)
+  signal(sessionId: string, sig: string): Promise<boolean | null> {
+    return getAliveTerminalHostSession(this.sessions, sessionId).signal(sig)
   }
 
   detach(sessionId: string, token: symbol): void {

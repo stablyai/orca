@@ -1,0 +1,17 @@
+mode: on-demand
+join:
+  managerLink: link
+namespace:
+  create: true
+manager:
+  admissionPolicy:
+    enabled: true
+extraVolumes:
+  - name: ca-bundle
+    configMap:
+      name: corp-ca
+      defaultMode: 0444
+extraVolumeMounts:
+  - name: ca-bundle
+    mountPath: /etc/ssl/corp
+    readOnly: true

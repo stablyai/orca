@@ -1,0 +1,96 @@
+{{- $name := include "orca-coordinator.name" . }}
+# The coordinator's ServiceAccount. Its token is projected only into the keys init container and the HA
+# supervisor (never the Orca container), and reaches only this coordinator's objects, by name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+rules:
+# keys: fills the empty identity and SSH Secrets once (optimistic update), then only reads them.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [{{ $name }}-identity, {{ $name }}-ssh]
+  verbs: [get, update]
+# The single coordinator's start guard reads HA's term; the HA supervisor hands state over in it.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [{{ $name }}-state]
+  verbs: {{ if .Values.ha.enabled }}[get, update]{{ else }}[get]{{ end }}
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  resourceNames: [{{ $name }}-leader]
+  verbs: {{ if .Values.ha.enabled }}[get, update]{{ else }}[get]{{ end }}
+{{- if .Values.ha.enabled }}
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  resourceNames: [{{ $name }}-leader]
+  verbs: [get, update]
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+subjects:
+- kind: ServiceAccount
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ $name }}
+  apiGroup: rbac.authorization.k8s.io
+---
+# Pairing identity, filled by the keys container on first start. Kept on uninstall: a new one would
+# unpair every client and host.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-identity
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-ssh
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+---
+# HA's term and state hand-over; kept so a later single coordinator still sees which terms HA used.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-state
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: {{ $name }}-leader
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec: {}

@@ -14,11 +14,18 @@ import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
 import {
+  armWorkerTerminalAutoReleaseIfEnabled,
+  settleStopUnknownWorkerTerminalAutoRelease
+} from '../worker-terminal/worker-terminal-auto-release'
+import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
   rollbackLifecycleWriteTransaction,
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
+
+// Its helpers, and the agents attached to it without --keep.
+const HELPERS_SQL = `SELECT id FROM dispatch_contexts WHERE creator_dispatch_id = ?1 OR id IN (SELECT dispatch_id FROM worker_attachments WHERE parent_dispatch_id = ?1 AND keep = 0) ORDER BY rowid`
 
 export class WorkerStopStore extends OrchestrationStore {
   isDispatchProcessCurrent(params: {
@@ -44,10 +51,10 @@ export class WorkerStopStore extends OrchestrationStore {
     )
   }
 
-  /** Every Dispatch this one started as its helper, oldest first. */
+  /** The workers that stop with this one: its helpers, and the agents attached to it without --keep. */
   listHelperDispatchIds(creatorDispatchId: string): string[] {
     return this.db
-      .prepare('SELECT id FROM dispatch_contexts WHERE creator_dispatch_id = ? ORDER BY rowid')
+      .prepare(HELPERS_SQL)
       .all(creatorDispatchId)
       .map((row) => String(row.id))
   }
@@ -168,6 +175,7 @@ export class WorkerStopStore extends OrchestrationStore {
         if (end?.processExited !== false) {
           releaseExitedWorkerTerminalInTransaction(this.orchestration, dispatchId)
         }
+        armWorkerTerminalAutoReleaseIfEnabled(this.orchestration, dispatchId)
         this.db.exec('COMMIT')
         return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {
@@ -270,7 +278,12 @@ export class WorkerStopStore extends OrchestrationStore {
     }
   }
 
-  markWorkerStopUnknown(dispatchId: string, reason: string): WorkerDispatchRow {
+  /** `processGone`: the stop proved the worker never started or its process absent, so its terminal closes. */
+  markWorkerStopUnknown(
+    dispatchId: string,
+    reason: string,
+    processGone = false
+  ): WorkerDispatchRow {
     return this.notifyCrewAfter('markWorkerStopUnknown', dispatchId, () => {
       const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
       if (!worker || worker.state !== 'stopping') {
@@ -289,6 +302,7 @@ export class WorkerStopStore extends OrchestrationStore {
             updated_at: new Date().toISOString()
           }
         })
+        settleStopUnknownWorkerTerminalAutoRelease(this.orchestration, dispatchId, processGone)
         this.db.exec('RELEASE mark_worker_stop_unknown')
         return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {

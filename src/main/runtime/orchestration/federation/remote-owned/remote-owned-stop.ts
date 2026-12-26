@@ -8,6 +8,7 @@ import type { RemoteForwardKey } from './remote-forward-caller'
 import { inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { sendOwedRemoteStop } from './remote-owed-actions'
 import { remoteServerName } from './remote-owned-reads'
+import { revokeGatewayTokensOfDispatch } from '../../worker-accounts/worker-account-limit-switch'
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
 export async function stopRemoteWorker(
@@ -25,6 +26,8 @@ export async function stopRemoteWorker(
       `Worker Dispatch ${dispatchId} was not found.`
     )
   }
+  // Its agent stops getting answers on this coordinator's accounts at once, before the server answers.
+  revokeGatewayTokensOfDispatch(db, link.conversation_id, dispatchId)
   runtime.ensureOrchestrationFederationRelay(link.run_id)
   // The server knows this attempt by its stop key; the caller knows only its own request ID.
   const stopKey = forward && { key: remoteStopKey(owed.record), requestId: forward.requestId }
@@ -69,6 +72,8 @@ export async function settleUnansweredAbandon(
 ) {
   const server = await remoteServerName(runtime, link.environment_id)
   settleRemoteAttemptHere(runtime.getOrchestrationDb(), dispatchId, 'abandoned')
+  // Left to run there, but no longer on this coordinator's accounts.
+  revokeGatewayTokensOfDispatch(runtime.getOrchestrationDb(), link.conversation_id, dispatchId)
   return {
     dispatchId,
     state: 'abandoned',

@@ -34,6 +34,8 @@ export type MobileRelayHost = {
   managedOverSsh?: true
   /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
   vmState?: ExecutionHostVmState
+  /** Bots the desktop knows this server holds (0: none); absent from an older desktop, which can't tell. */
+  bots?: number
   /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
   wsl?: {
     distro: string

@@ -5,20 +5,18 @@ import {
   hookRowAgentPhase,
   hookRowTransition
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { RuntimeTerminalRead } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   TerminalAgentTurnNews,
   type TerminalAgentTurnNewsItem
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { workerTurnStopDispatchId } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
 import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
@@ -30,26 +28,11 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import { terminalRequestError } from './terminal-request-error'
+import { archiveWorkerTurnAtFence } from './worker-turn-fence-archive'
+import type { TerminalWorkerTurnStopsDeps } from './terminal-worker-turn-stops-deps'
 export { resolveTerminalWorkerDispatch }
-
-export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
-  readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
-  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  getHandle: (paneKey: string) => string | null
-  getProcessIncarnation: (handle: string) => string | null
-  readScreen: (handle: string) => Promise<RuntimeTerminalRead>
-  /** The pane's open approval Orca can answer. */
-  takeOpenApproval: (paneKey: string, dispatchId: string) => Promise<WorkerApprovalPayload | null>
-  /** Called only once the approval's escalation went out. */
-  markApprovalReported: (approvalId: string) => void
-}
+export type { TerminalWorkerTurnStopsDeps }
 
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
 type PreparedStop = TerminalAgentTurnNewsItem & {
@@ -281,6 +264,15 @@ export class TerminalWorkerTurnStops {
     )
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
+    }
+    // A pending prompt is a fence too: the tool call it asks about has not run.
+    if (resolved.target.kind === 'local') {
+      const dispatchId = resolved.target.dispatch.id
+      archiveWorkerTurnAtFence(
+        this.deps.getDb,
+        dispatchId,
+        () => this.stillStopped(stop, moved) !== null
+      )
     }
   }
 

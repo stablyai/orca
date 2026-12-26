@@ -16,6 +16,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
+import { AutomationRunsOnSchema } from '../../automations/automation-runs-on'
 import {
   AutomationPrecheck,
   AutomationSchedule,
@@ -124,6 +125,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      runsOn: AutomationRunsOnSchema.nullable().optional(),
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule,
@@ -163,6 +165,8 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      // null clears it: runs go back to this computer (or follow the bot's choice).
+      runsOn: AutomationRunsOnSchema.nullable().optional(),
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule.optional(),

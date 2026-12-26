@@ -1,9 +1,10 @@
 // WebSocket transport letting mobile clients reach the Orca runtime over LAN (ws://); auth is per-device tokens, and E2EE runs above this layer.
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
 import type { Socket } from 'node:net'
-import { WebSocketServer, type WebSocket } from 'ws'
+import type { WebSocketServer, WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
-import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
+import { createStaticWebClientHandler } from './static-web-client-handler'
+import { withProbeEndpoints } from './probe-endpoints'
 import {
   attachNodeWebSocketLifecycle,
   clearNodeWebSocketPreAuthTimer,
@@ -23,6 +24,7 @@ import {
 } from './source-admission/network-source-class'
 import { UnauthenticatedSourceCap } from './source-admission/ws-unauthenticated-source-cap'
 import type { WebSocketSourceGuard } from './source-admission/ws-network-source-guard'
+import { closeWebSocketUpgradeRoutes, createRoutedWebSocketServer } from './ws-upgrade-routes'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
 export const WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES = REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
@@ -227,9 +229,8 @@ export class WebSocketTransport implements RpcTransport {
   private async tryListen(port: number): Promise<void> {
     await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
-    const httpServer = createHttpServer(
-      this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient
-    )
+    const web = createStaticWebClientHandler(this.staticRoot)
+    const httpServer = createHttpServer(withProbeEndpoints(web, () => this.messageHandler !== null))
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)
@@ -253,8 +254,7 @@ export class WebSocketTransport implements RpcTransport {
       socket.setNoDelay(true)
     })
 
-    const wss = new WebSocketServer({
-      server: httpServer,
+    const wss = createRoutedWebSocketServer(httpServer, this.sourceCap, {
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
     })
     // ws re-emits server errors here; without a listener, a failed accept (EMFILE) would crash the runtime.
@@ -298,6 +298,7 @@ export class WebSocketTransport implements RpcTransport {
     const releaseTunnelReservation = this.releaseTunnelReservation
     this.releaseTunnelReservation = () => {}
     try {
+      closeWebSocketUpgradeRoutes(httpServer)
       await stopNodeWebSocketTransport({
         wss,
         httpServer,

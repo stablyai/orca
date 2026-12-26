@@ -37,6 +37,7 @@ export class StartupPromptsPart implements StartupPrompts {
       this.nativeChatDraftResolutions.snapshot.bind(this.nativeChatDraftResolutions)
     this.startupPlans = new WorktreeStartupPlans({
       getStore: () => deps.host.store,
+      launchEnvFor: (agent) => deps.host.accounts.hostLaunchEnvFor(agent),
       resolveLaunchRuntime: (...args) => deps.launches().resolveStartupAgentLaunchRuntime(...args)
     })
   }

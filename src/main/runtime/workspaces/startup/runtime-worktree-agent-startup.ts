@@ -28,7 +28,7 @@ import {
 } from '../../terminal/launch/agent-launch-typed-line-shell'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
 export type WorktreeStartupFollowup = {
@@ -191,6 +191,9 @@ export async function buildWorktreeStartupForAgent(
     onPromptCarry?: (carried: boolean) => void
     /** Plan the full line at any size; onPromptCarry still reports a prompt the plan moved after startup. */
     forceLine?: true
+    /** Host account routing and this launch's account, over Orca's env; the new worktree's base. */
+    launchEnv?: Readonly<Record<string, string>>
+    baseRef?: string | undefined
   }
 ): Promise<{
   agent: TuiAgent
@@ -203,7 +206,7 @@ export async function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const settingsInputs = resolveAgentStartupPlanInputs({
     agent,
     settings,
     platform,
@@ -215,6 +218,12 @@ export async function buildWorktreeStartupForAgent(
     sessionOptions:
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
     listedEfforts: environment.launchPreferences?.listedEfforts
+  })
+  const resolvedInputs = await declineUndecidedProjectMcpServers(settingsInputs, {
+    launchSource: environment.launchSource,
+    projectDir: repo.path,
+    newWorktree: { baseRef: environment.baseRef },
+    env: environment.launchEnv
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
@@ -270,53 +279,4 @@ export async function buildWorktreeStartupForAgent(
         }
       : {})
   }
-}
-
-export async function resolveWorktreeCreateAgentStartup(
-  args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
-  build: (
-    agent: TuiAgent,
-    prompt: string | undefined,
-    preferences: AgentLaunchPreferences | undefined,
-    inputs: {
-      agentArgs?: string | null
-      sessionOptions?: Readonly<Record<string, SessionOptionValue>>
-      extraAgentArgs?: string
-      suppressStartupUpdatePrompt?: boolean
-      launchSource?: string
-      onPromptCarry?: (carried: boolean) => void
-      forceLine?: true
-    }
-  ) =>
-    | Promise<{
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }>
-    | {
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }
-) {
-  if (args.startup || !args.startupAgent) {
-    return null
-  }
-  const built = await build(args.startupAgent, args.startupPrompt, args.startupLaunchPreferences, {
-    ...(args.startupAgentArgs !== undefined ? { agentArgs: args.startupAgentArgs } : {}),
-    ...(args.startupSessionOptions ? { sessionOptions: args.startupSessionOptions } : {}),
-    ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
-    ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-    ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
-    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
-    ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
-  })
-  return args.startupAccountEnv
-    ? {
-        ...built,
-        startup: { ...built.startup, env: { ...built.startup.env, ...args.startupAccountEnv } }
-      }
-    : built
 }

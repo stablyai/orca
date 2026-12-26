@@ -19,7 +19,11 @@ const WorktreeEffects = lazyZodSchema(() =>
   })
 )
 const WorktreeEffect = lazyZodSchema(() =>
-  z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
+  z.object({
+    kind: z.literal('worktree'),
+    id: z.string().min(1),
+    branch: z.string().min(1).max(512).optional()
+  })
 )
 
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */

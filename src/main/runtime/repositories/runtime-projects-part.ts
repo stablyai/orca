@@ -63,6 +63,7 @@ export class RuntimeProjectsPart implements RuntimeProjects {
     invalidateWorktreeScan: (repoId) =>
       this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId),
     notifyReposChanged: () => this.deps.events.notifyReposChanged(),
+    selectRepos: (selector) => this.deps.catalog.workspaceSelectors.selectRepos(selector),
     countLiveTerminalsForRepo: (repo) =>
       countRepoTerminalsNotKnownExited(repo, this.deps.records.ptysById.values(), (ptyId) =>
         this.deps.ptyHost.isPtyKnownExited(ptyId)

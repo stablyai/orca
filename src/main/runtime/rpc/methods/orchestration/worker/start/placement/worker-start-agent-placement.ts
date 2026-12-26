@@ -22,11 +22,15 @@ import {
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
+import { archivedResumeSpec, reopenArchivedWorker } from '../worker-start-archive-resume'
+import { trustMovedWorkerFolder } from '../moved-worker-folder-trust'
+import { adoptMovedCodexThread } from '../moved-codex-thread-provider'
 import {
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
+import { requireAgent, requirePlacement } from './worker-placement-guards'
 import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
@@ -75,6 +79,8 @@ type WorkerAgentPlacementArgs = {
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
+    /** This worker's own account env; never part of a receipt, since it can hold a token. */
+    accountEnv?: Record<string, string>
   }
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -96,6 +102,12 @@ export const EXISTING_WORKTREE_SETUP: WorkerSetupReceipt = {
 export async function placeWorkerAgent(
   args: WorkerAgentPlacementArgs
 ): Promise<WorkerAgentPlacement> {
+  return placeWorkerAgentInWorktree(args)
+}
+
+async function placeWorkerAgentInWorktree(
+  args: WorkerAgentPlacementArgs
+): Promise<WorkerAgentPlacement> {
   const existing = args.creationTarget ? undefined : requirePlacement(args.resolvedWorktree)
   if (existing && args.params.terminal) {
     args.effects.push({
@@ -113,8 +125,33 @@ export async function placeWorkerAgent(
       setupReceipt: EXISTING_WORKTREE_SETUP
     }
   }
+  if (existing && args.params.archivedResume) {
+    await trustMovedWorkerFolder({
+      agent: args.params.archivedResume.session.agent,
+      worktreeId: existing.id,
+      accountEnv: args.launch.accountEnv,
+      store: args.runtime.requireStore()
+    })
+    await adoptMovedCodexThread({
+      session: args.params.archivedResume.session,
+      worktreeId: existing.id,
+      accountEnv: args.launch.accountEnv,
+      store: args.runtime.requireStore()
+    })
+  }
   const reopened =
-    existing && (await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
+    existing &&
+    (args.params.archivedResume
+      ? await reopenArchivedWorker(args.runtime.parts.mobileTerminals, args.db, {
+          ...args,
+          worktreeId: existing.id
+        })
+      : await args.followUp?.reopen?.(
+          args.dispatchId,
+          args.launch.preferences,
+          args.launch.accountEnv
+        ))
+  const archivedSpec = archivedResumeSpec(args.params.archivedResume, Boolean(reopened))
   if (existing && reopened) {
     args.effects.push({
       kind: 'terminal',
@@ -130,10 +167,11 @@ export async function placeWorkerAgent(
       terminalHandle: reopened.handle,
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP,
-      reopened
+      reopened,
+      ...(archivedSpec ? { extraSpec: archivedSpec } : {})
     }
   }
-  const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined
+  const extraSpec = archivedSpec ?? (reopened === null ? args.followUp?.earlierWork : undefined)
   if (extraSpec) {
     // Persist before spawn so `orchestration brief` sees earlierWork immediately on fresh launch.
     args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, { extraSpec })
@@ -215,6 +253,7 @@ async function launchWorkerAgent(
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
+            ...(args.launch.accountEnv ? { accountEnv: args.launch.accountEnv } : {}),
             effects: args.effects
           })
           return {
@@ -294,13 +333,3 @@ function chatWorkerReceipt(
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
 }
-
-const requireResolved = <T>(value: T | undefined, label: string): T => {
-  if (!value) {
-    throw new Error(`Worker topology did not resolve ${label}.`)
-  }
-  return value
-}
-const requirePlacement = <T>(placement: T | undefined): T =>
-  requireResolved(placement, 'a placement')
-const requireAgent = (agent: TuiAgent | undefined): TuiAgent => requireResolved(agent, 'an agent')

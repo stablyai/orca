@@ -97,7 +97,8 @@ export type SubprocessHandle = {
   forceKill(idleGuard?: PosixIdlePtyGuard): void | Promise<void>
   /** Cover detached descendants via the PTY job; unavailable requires fallback and never proves death. */
   terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome>
-  signal(sig: string): void
+  /** A pause or resume may resolve whether it was delivered; other handles and signals return nothing. */
+  signal(sig: string): void | Promise<boolean>
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void
   /** Release the native PTY handle idempotently, including after child exit. */

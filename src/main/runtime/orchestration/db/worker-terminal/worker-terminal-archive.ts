@@ -57,6 +57,10 @@ function retainOwnedTerminalResource(
       resource.id
     ) as WorkerTerminalResourceRow
     database.db.exec('COMMIT')
+    // A coordinator keep may push an older kept-open worker past the kept-open limit.
+    if (retained && updated.retained_reason === 'user_requested') {
+      database.workerTerminalAutoReleaseListener?.({ sweepKeptLimit: true })
+    }
     return retained
       ? { disposition: 'retained', resource: updated }
       : { disposition: 'release_committed', resource: updated }

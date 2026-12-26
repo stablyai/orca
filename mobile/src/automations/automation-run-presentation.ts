@@ -11,6 +11,7 @@ import {
   offlineWslProjectText
 } from './automation-offline-wsl-project-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
+import { FLEET_RUN_FAILURE_COPY } from './automation-run-fleet-presentation'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
   const runStatusLabels: Record<string, string> = {
@@ -107,6 +108,7 @@ const COPY: Record<
       ? t('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
       : null
   },
+  ...FLEET_RUN_FAILURE_COPY,
   missedGraceWindow: (_params, t) =>
     t('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: (_params, t) => t('automations.runFailures.targetMissing', EN.targetMissing),

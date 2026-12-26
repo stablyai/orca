@@ -1,4 +1,4 @@
-import { Activity, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Gauge, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Translate } from '@/i18n/use-translate'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -133,6 +133,11 @@ export function statusBarVisibilityItems(
       id: 'git-blame',
       icon: <GitCommitHorizontal className="size-3.5" />,
       label: t('editor.gitBlame.statusBarItem', 'Git Blame')
+    },
+    {
+      id: 'host-usage',
+      icon: <Gauge className="size-3.5" />,
+      label: t('statusBar.hostUsage.menuItem', 'Host Usage')
     }
   ]
   return items.filter(({ id }) => {

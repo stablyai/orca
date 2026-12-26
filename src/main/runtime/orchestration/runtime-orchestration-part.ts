@@ -21,6 +21,11 @@ import type {
   OrchestrationWorkerServer
 } from './federation/environment-transport'
 import { LazyRuntimeOrchestrationFederation } from './federation/lazy-runtime-orchestration-federation'
+import {
+  runtimeFederationLeases,
+  stopRuntimeFederationLeases
+} from './federation/lease/runtime-federation-leases'
+import type { WorkerTargetPick, WorkerTargetRequest } from './hosts/host-target-pick'
 import { structuredMailboxCustody } from './mailbox/routing/structured-session-mail-target'
 import type {
   RuntimeOrchestration,
@@ -194,6 +199,44 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   stopOrchestrationFederationRelay(): void {
     this.orchestrationFederation.stopRelay()
     this.deps.mail().stopOrchestrationPeerMailRelay()
+    // Liveness leases stop with the relay, also on a coordinator whose peer-mail relay never started.
+    stopRuntimeFederationLeases(this.deps.host.service)
+  }
+
+  /** Leases on the paired servers that run this Orca's work: list, subscribe to lost/restarted, resolve. */
+  getFederationLeases() {
+    const { host } = this.deps
+    return runtimeFederationLeases(
+      host.service,
+      () => host.inputs.orchestrationEnvironmentTransport
+    )
+  }
+
+  /** Where a worker may be (re)started, best first, by the host registry's placement filters. */
+  async pickWorkerTarget(request: WorkerTargetRequest): Promise<WorkerTargetPick> {
+    const { pickWorkerTarget } = await import('./hosts/host-target-pick')
+    return pickWorkerTarget(this.deps.host.service, request)
+  }
+
+  /** The credential gateway address a paired host should use, for the pairing it was given to. */
+  async gatewayUrlFor(environmentId: string, peerFingerprint: string): Promise<string | null> {
+    const [{ gatewayUrlFor }, server] = await Promise.all([
+      import('./hosts/credential-gateway/gateway-host-address'),
+      this.resolveOrchestrationWorkerServer(environmentId)
+    ])
+    return gatewayUrlFor(
+      this.getOrchestrationDb(),
+      environmentId,
+      peerFingerprint,
+      server.peerFingerprint
+    )
+  }
+
+  /** Issues or renews the host's credential gateway client certificate (trust above none only). */
+  async ensureGatewayClientCert(environmentId: string) {
+    const { ensureGatewayClientCert } =
+      await import('./hosts/credential-gateway/gateway-client-issuer')
+    return ensureGatewayClientCert(this.deps.host.service, environmentId)
   }
 
   verifyOrchestrationCompatibilityCaller(

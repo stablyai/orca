@@ -1,3 +1,4 @@
+import type { LeaseSourceRuntime } from '../../../../orchestration/hosts/host-lease-states'
 /** A question a worker on a paired computer asked this Orca's coordinator, under a Run whose
  *  workers that computer runs: the notice goes there the way the answer would, as coordinator mail
  *  to the worker's Dispatch, and its outcome is recorded once the computer has taken it. */
@@ -48,7 +49,8 @@ export function remoteAskNotices(
     | 'readMachineName'
     | 'getRuntimeId'
     | 'notifyMessageArrived'
-  >,
+  > &
+    LeaseSourceRuntime,
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()

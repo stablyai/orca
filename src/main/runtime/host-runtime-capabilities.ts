@@ -10,6 +10,14 @@ export function cliCapabilityMask(consent: boolean, auto: boolean) {
   return (consent && auto ? 1 << 29 : 0) | (consent ? 1 << 28 : 0) | (auto ? 1 << 27 : 0)
 }
 
+export function cliRuntimeCapabilities(consent: boolean, auto: boolean): string[] {
+  return [
+    ...(consent && auto ? ['agent-cli-receipts.v1'] : []),
+    ...(consent ? [AGENT_CLI_CONSENT_CAPABILITY] : []),
+    ...(auto ? [AGENT_CLI_AUTO_UPDATE_CAPABILITY] : [])
+  ]
+}
+
 export const AGENT_CLI_CONSENT_CAPABILITY = 'agent-cli-consent.v1'
 export type AgentCliConsentOwner = { store: Store; active: boolean }
 const consentOwners = new WeakMap<object, AgentCliConsentOwner>()

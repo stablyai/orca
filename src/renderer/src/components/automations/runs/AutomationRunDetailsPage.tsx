@@ -15,6 +15,7 @@ import { sayAutomationRun } from '../../native-chat/automation-run/automation-ru
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
+import { AutomationRunMetaPart, AutomationRunRanOn } from './AutomationRunRanOn'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { automationRunSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -221,12 +222,8 @@ export function AutomationRunDetailsPage({
                 {dot}
               </span>
             )}
-            {agentLabel ? (
-              <span>
-                {agentLabel}
-                {dot}
-              </span>
-            ) : null}
+            <AutomationRunMetaPart text={agentLabel} separator={dot} />
+            <AutomationRunRanOn ranOn={run.ranOn} separator={dot} />
             {run.outputSnapshot?.truncated ? (
               <span>
                 {t(

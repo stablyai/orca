@@ -8,6 +8,7 @@ import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-run
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
 import type { RemoteCreatorColumns } from './remote-placement-hold'
+import { noteDispatchSettled } from '../worker-dispatch/worker-settle-observers'
 
 export type RemoteDispatchRow = {
   dispatch_id: string
@@ -139,6 +140,7 @@ export function recordRemoteDispatchState(
   state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
+  const before = terminal ? getRemoteDispatch(db, dispatchId) : undefined
   db.db
     .prepare(
       `UPDATE remote_dispatches SET
@@ -157,6 +159,12 @@ export function recordRemoteDispatchState(
       terminal ? 1 : 0,
       dispatchId
     )
+  if (before && !isRemoteDispatchTerminal(before)) {
+    const succeeded =
+      state.worker_state === 'succeeded' ||
+      (state.worker_state === null && state.status === 'completed')
+    noteDispatchSettled({ dispatchId, outcome: succeeded ? 'succeeded' : 'failed' })
+  }
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)
 }
 

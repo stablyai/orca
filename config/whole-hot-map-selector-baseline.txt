@@ -139,6 +139,7 @@
 1 src/renderer/src/components/feature-wall/setup/integrations/use-integration-connection-status.ts:wildcard
 2 src/renderer/src/components/file-actions/OpenInContextSubmenu.tsx:wildcard
 1 src/renderer/src/components/file-actions/quick-open/use-quick-open-interaction.ts:wildcard
+1 src/renderer/src/components/fleet/fleet-coordinators.ts:wildcard
 1 src/renderer/src/components/floating-terminal/state/use-floating-terminal-panel-store-state.ts:wildcard
 1 src/renderer/src/components/floating-terminal/trigger/FloatingTerminalToggleButton.tsx:wildcard
 2 src/renderer/src/components/floating-terminal/use-floating-terminal-panel-controller.ts:wildcard
@@ -152,6 +153,9 @@
 1 src/renderer/src/components/github-project/cells/ProjectCellIssueType.tsx:wildcard
 1 src/renderer/src/components/github/PRAssigneesPanel.tsx:wildcard
 1 src/renderer/src/components/github/github-duplicate-issue-candidates.ts:wildcard
+2 src/renderer/src/components/host-run-location/WorkerHostChip.tsx:wildcard
+1 src/renderer/src/components/host-run-location/tab-group-hosts.ts:wildcard
+1 src/renderer/src/components/host-run-location/use-host-run-location.ts:wildcard
 1 src/renderer/src/components/integrations/source-control/source-control-preflight-card-status.ts:wildcard
 1 src/renderer/src/components/languages/use-ui-language-selection.ts:wildcard
 1 src/renderer/src/components/managed-runtime/ManagedRuntimeRemoveDialog.tsx:wildcard
@@ -171,6 +175,7 @@
 1 src/renderer/src/components/native-chat/messages/notices/use-native-chat-structured-pane-notices.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/actions/NativeChatPaneHeader.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/actions/NativeChatResumeInCliButton.tsx:wildcard
+1 src/renderer/src/components/native-chat/pane/move/ChatMoveToHostMenuItem.tsx:wildcard
 2 src/renderer/src/components/native-chat/pane/ownership/use-structured-agent-session-host-label.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/NativeChatSurfaceHost.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer.tsx:wildcard
@@ -307,6 +312,7 @@
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/deletion/DeleteNestedWorktreesDialog.tsx:wildcard
 4 src/renderer/src/components/sidebar/workspace-actions/deletion/RemoveFolderDialog.tsx:wildcard
+1 src/renderer/src/components/sidebar/workspace-actions/host-move/WorktreeMoveToHostMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeOpenInMenu.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRowOpenInSubMenu.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/parenting/ParentMachineBadge.tsx:wildcard
@@ -357,10 +363,12 @@
 1 src/renderer/src/components/status-bar/attention/use-status-bar-attention.ts:wildcard
 1 src/renderer/src/components/status-bar/composition/StatusBarAccountControls.tsx:wildcard
 1 src/renderer/src/components/status-bar/composition/use-status-bar-controller.ts:wildcard
+2 src/renderer/src/components/status-bar/host-usage/HostUsageStatusSegment.tsx:wildcard
 2 src/renderer/src/components/status-bar/plugins/PluginStatusBarItems.tsx:wildcard
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
+1 src/renderer/src/components/status-bar/workspace-storage/WorkspaceSpaceCompactPanel.tsx:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:agentStatusByPaneKey
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:browserTabsByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:ptyIdsByTabId

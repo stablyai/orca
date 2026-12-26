@@ -28,6 +28,7 @@ import {
   warmTabBarNewTabMenu
 } from '../create-menu/tab-bar-new-tab-menu-preload'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
+import { TabStripHostChip } from '../../host-run-location/TabHostChips'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
@@ -270,6 +271,7 @@ export function renderTabBarSurface(
           botGroup={botGroup}
         />
       </DropdownMenu>
+      <TabStripHostChip worktreeId={worktreeId} groupId={resolvedGroupId} />
     </div>
   )
 }

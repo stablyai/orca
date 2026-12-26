@@ -45,12 +45,8 @@ type OrcadAccountServices = {
   }
   listCodexSessionHomes: () => string[]
   attachToRuntime: (
-    runtime: Pick<
-      OrcaRuntimeService,
-      | 'setAccountServices'
-      | 'setCommitMessageAgentEnvironmentResolvers'
-      | 'getAutomaticSwitchRuntime'
-    >
+    // The whole runtime: the fleet's pieces bind to it here too.
+    runtime: OrcaRuntimeService
   ) => void
 }
 
@@ -161,6 +157,10 @@ export function createOrcadAccountServices(args: {
         prepareForClaudeLaunch: prepareClaudeAuth,
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
       })
+      // The fleet's host, pool and worker-account pieces bind once the runtime has its accounts.
+      void import('../../fleet/fleet-integration-wiring')
+        .then((m) => m.wireFleetPieces(runtime, args.registerCleanup))
+        .catch((error: unknown) => console.warn('[fleet] wiring failed', error))
     }
   }
 }

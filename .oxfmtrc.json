@@ -27,6 +27,8 @@
     "cloud/apps/relay/src/observability/relay-observability.ts",
     "cloud/packages/cloud-database/src/cloud-database.ts",
     "resources/licenses/**",
+    "resources/fleet/worker-pool-chart/**",
+    "resources/fleet/coordinator-chart/**",
     "resources/plugins/launch/*/**",
     ".github/actions/cloud-sql-rollout-lease/**",
     ".anti-slop-plugin/**",
