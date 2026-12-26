@@ -150,6 +150,10 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeUnavailable: state.codexResumeUnavailable,
     codexResumeArgvDropped: input.resumeArgvDropped
   })
+  if (input.preAllocatedHandle && !result.isReattach) {
+    // Saving the binding shows the pane; without this, a reader issues a handle that registration replaces.
+    runtime?.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+  }
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
