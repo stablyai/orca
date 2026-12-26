@@ -37,21 +37,24 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
   const status =
     hooks && agentHookRuntimeDeps(hooks, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
   const pty = { ...makePty('pty-other'), incarnationId: 'inc-1', paneKey: OTHER }
-  const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
+    getPaneAgentIdentity: status?.getPaneAgentIdentity,
+    checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
+  })
   runtime.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
     probePtyLiveness: async () => other.live
   })
-  Object.assign(runtime, {
-    ptysById: new Map([[pty.ptyId, pty]]),
-    captureTerminalPaneReader: () => (terminal: typeof pty) => terminal,
+  const { host, records, agents } = runtime.parts
+  records.terminalIdentity.createPty(pty)
+  Object.assign(records['panes'], { captureReader: () => (terminal: typeof pty) => terminal })
+  Object.assign(agents, {
     getAgentRowsForProviderSession: status?.getAgentProviderSessionRowsForSession ?? (() => [row]),
-    getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row]),
-    getPaneAgentIdentityFn: status?.getPaneAgentIdentity ?? null,
-    checkHookAgentPresenceFn:
-      status?.checkHookAgentPresence ?? (async () => other.presence ?? null),
+    getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row])
+  })
+  Object.assign(host, {
     openAgentSessionRecordStore: async () => ({
       listConversations: () => [],
       getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
