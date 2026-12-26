@@ -5,6 +5,11 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { wslHostMovableDistroOfPath } from '../../../../../../shared/file-access/wsl-paths'
+import { wslMappedDrivePathToShare } from '../../../../../../shared/wsl-move/wsl-mapped-drive-share-path'
+import {
+  readWslMappedDriveShare,
+  wslMappedDriveLetterOf
+} from '@/components/wsl-move/wsl-mapped-drive-share-store'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
 
 /** An add of a folder saved on this computer opens that project, so it is never held back. */
@@ -15,8 +20,17 @@ export function isSavedLocalProject(...paths: (string | null)[]): boolean {
     .repos.some(
       (repo) =>
         getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        keys.includes(normalizeRuntimePathForComparison(repo.path))
+        [repo.path, mappedSharePathOf(repo.path)].some(
+          (saved) => saved !== null && keys.includes(normalizeRuntimePathForComparison(saved))
+        )
     )
+}
+
+/** The share spelling of a project saved on a mapped drive, as last answered. */
+function mappedSharePathOf(path: string): string | null {
+  const letter = wslMappedDriveLetterOf(path)
+  const share = readWslMappedDriveShare(path)
+  return letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
 }
 
 /** The picked folders this computer can add; while the bridge is offline, none new in a distro. */

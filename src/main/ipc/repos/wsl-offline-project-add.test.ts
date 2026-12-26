@@ -104,4 +104,24 @@ it('writes nothing into a distro project that is already saved', async () => {
       projectPaths: [`${DISTRO_FOLDER}\\api`]
     })
   ).rejects.toThrow("Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore.")
+  expect(() => store.addRepo({ ...saved, id: 'other' })).toThrow(
+    "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore."
+  )
+})
+
+it('uses the drive path once a folder is saved there, also for an import below it', async () => {
+  const store = createSqliteTestStore(Store)
+  const share = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
+  await addLocalRepoFromPath(store, share, 'folder')
+  noteWslBridgeOffline(true)
+  await addLocalRepoFromPath(store, 'C:\\src\\app', 'folder')
+  expect(await addLocalRepoFromPath(store, share, 'folder')).toMatchObject({
+    alreadyExisted: true,
+    repo: { path: 'C:\\src\\app' }
+  })
+  const { args } = await admitNestedImport(store, {
+    parentPath: share,
+    projectPaths: [`${share}\\api`]
+  })
+  expect(args).toEqual({ parentPath: 'C:\\src\\app', projectPaths: ['C:\\src\\app\\api'] })
 })

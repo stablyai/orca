@@ -44,9 +44,11 @@ function folderKey(path: string): string {
   return normalizeRuntimePathForComparison(drivePathOf(sharePath) ?? sharePath)
 }
 
+/** Saved under both spellings, the one that still opens wins. */
 function findSavedProject(store: ProjectCatalog, path: string): Repo | undefined {
   const key = folderKey(path)
-  return store.getRepos().find((repo) => !isOnSsh(repo) && folderKey(repo.path) === key)
+  const saved = store.getRepos().filter((repo) => !isOnSsh(repo) && folderKey(repo.path) === key)
+  return saved.find((repo) => !bridgeDistroOf(repo.path)) ?? saved[0]
 }
 
 function refusalOf(sharePath: string, distro: string, drive: boolean): Error {
@@ -68,11 +70,11 @@ async function refusedBridgeOf(
   if (!wslBridgeRefusesNewProjects()) {
     return null
   }
-  // A mapped drive or a junction can lead into a distro too.
-  const sharePath = parseWslUncPath(folder)
-    ? win32.normalize(folder)
-    : await resolveCreatePathAlias(folder)
-  return bridgeDistroOf(sharePath) ?? bridgeDistroOf(folder)
+  if (parseWslUncPath(folder)) {
+    return bridgeDistroOf(win32.normalize(folder))
+  }
+  // The known drives first: reading a folder on one could start its distro. A junction needs a read.
+  return bridgeDistroOf(folder) ?? bridgeDistroOf(await resolveCreatePathAlias(folder))
 }
 
 /** The Windows drive folder behind a new pick; throws the refusal for a folder inside the distro. */
