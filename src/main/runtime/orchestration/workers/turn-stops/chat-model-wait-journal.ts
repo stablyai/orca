@@ -82,6 +82,7 @@ export const hostJournal: ChatModelWaitJournal = {
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
+          onSeed('ready')
         }
       } finally {
         if (seed === current) {
