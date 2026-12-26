@@ -6,6 +6,7 @@ import {
   platformModifiers,
   resolveModifierToken
 } from './matching-key'
+import { isDoubleTapBinding } from './normalization'
 import {
   MODIFIER_TOKEN_NAMES,
   normalizeKeyToken,
@@ -70,8 +71,7 @@ export function buildKeybindingSearchMatcher(
       )
   }
   if (query.trim().toLowerCase() === 'doubletap') {
-    return (_actionId, bindings) =>
-      bindings.some((binding) => Boolean(parseKeybinding(binding)?.doubleTapModifier))
+    return (_actionId, bindings) => bindings.some(isDoubleTapBinding)
   }
   const words = query.split('+').map((word) => word.trim())
   // Only the last segment of a chord can be half typed; a lone word must name a modifier.
