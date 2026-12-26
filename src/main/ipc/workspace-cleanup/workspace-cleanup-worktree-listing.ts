@@ -54,7 +54,7 @@ import {
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
-import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
+import { readDesktopWorktreeCatalog } from '../../workspaces/catalog/detected-worktree-scan-cache'
 import { peekWorktreeCatalog } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { WorktreeCatalogObservation } from '../../workspaces/catalog/repo-worktree-catalog-observation'
 
