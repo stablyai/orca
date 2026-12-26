@@ -9,6 +9,8 @@ import { registerRepoCloneHandlers } from './repo-clone-lifecycle'
 
 // Stands for Windows reporting an existing WSL folder missing: it looks absent and mkdir "makes" it.
 const missed = vi.hoisted(() => ({ path: '' }))
+// Stands for \\wsl.localhost, where a folder's creation time changes once Git writes into it.
+const share = vi.hoisted(() => ({ on: false, birthtimeMs: 0 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -16,7 +18,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     lstat: (path: string) =>
       path === missed.path
         ? Promise.reject(Object.assign(new Error('missing'), { code: 'ENOENT' }))
-        : actual.lstat(path),
+        : actual
+            .lstat(path)
+            .then((stats) =>
+              share.on ? Object.assign(stats, { birthtimeMs: ++share.birthtimeMs }) : stats
+            ),
     mkdir: (path: string, options?: Parameters<typeof actual.mkdir>[1]) => {
       if (path !== missed.path) {
         return actual.mkdir(path, options)
@@ -35,6 +41,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   missed.path = ''
+  share.on = false
   await rm(parent, { recursive: true, force: true })
 })
 
@@ -75,3 +82,11 @@ it.each(['a clone that works', 'a clone that fails'])(
     expect((await readdir(parent)).toSorted()).toEqual(['source', 'target'])
   }
 )
+
+it('leaves no folder behind when a clone fails on a share that changes creation times', async () => {
+  share.on = true
+
+  await expect(clone(join(parent, 'nowhere'))).rejects.toThrow('Clone failed')
+
+  expect(await readdir(parent)).toEqual([])
+})
