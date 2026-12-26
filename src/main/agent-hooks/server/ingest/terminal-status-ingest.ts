@@ -301,7 +301,7 @@ export class TerminalStatusIngest {
         tabId,
         worktreeId,
         connectionId,
-        ...(providerSession ? { providerSession } : {}),
+        ...(providerSession ? { providerSession, launchToken: report.previous?.launchToken } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
         payload: {
           ...payload,
