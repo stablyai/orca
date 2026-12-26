@@ -156,8 +156,8 @@ export async function isCaptureIndexUnchanged(input: {
         maxBuffer: LIST_MAX_BUFFER
       }
     )
-    // A file as last captured, but not as in HEAD.
-    if (lfsFilters.length === 0 && /(?:^|\0)1 M\. /.test(status.stdout)) {
+    // A file (not a submodule) as last captured, but not as in HEAD.
+    if (lfsFilters.length === 0 && /(?:^|\0)1 M\. N/.test(status.stdout)) {
       input.onDiffersFromHead?.()
     }
     let head: string | undefined
