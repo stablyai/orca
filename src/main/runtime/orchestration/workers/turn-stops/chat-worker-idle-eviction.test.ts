@@ -48,6 +48,7 @@ const SESSION = testOrcaSessionId('3a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const COORDINATOR_SESSION = '22222222-2222-4222-8222-222222222222'
 const HANDLE = mintStructuredWorkerHandle()
 const IDLE_MS = 30 * 60_000
+const DAY_MS = 24 * 60 * 60_000
 
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
@@ -355,7 +356,16 @@ it('idle-stops a worker whose open task is at a reported rest, and mail starts i
   await rested.sweepPastIdleWindow()
   expect(rested.agentRunning()).toBe(false)
   expect(structuredWorkerOwesWork(rested.database, rested.record())).toBe(true)
+  // Its dock row leaves a day after the stop, however long ago the worker became ready.
+  const stoppedAt = NOW + IDLE_MS + 1
+  rested.database.db
+    .prepare('UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?')
+    .run(stoppedAt - 2 * DAY_MS, rested.dispatch.id)
+  vi.useFakeTimers({ toFake: ['Date'], now: stoppedAt + DAY_MS - 1 })
   expect(rested.readDock()?.state).toBe('idle')
+  vi.setSystemTime(stoppedAt + DAY_MS)
+  expect(rested.readDock()).toBeUndefined()
+  vi.useRealTimers()
   expect(rested.project(true).worker).toMatchObject({
     stage: { dispatch: 'dispatched', activity: 'done' },
     attention: { requiresAction: false },
