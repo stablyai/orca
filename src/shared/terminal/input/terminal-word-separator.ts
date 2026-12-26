@@ -1,15 +1,12 @@
 // xterm's default `wordSeparator`; desktop leaves the option unset unless the user customizes it.
 export const TERMINAL_DEFAULT_WORD_SEPARATOR = ' ()[]{}\',"`'
 
-/** Renders a stored separator set for the settings field: control characters
- *  become visible escapes, so a tab cannot hide in the input. */
+/** Shows control characters as escapes, so a tab cannot hide in the settings field. */
 export function formatTerminalWordSeparatorForEditing(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('\t', '\\t').replaceAll('\n', '\\n')
 }
 
-/** Parses the settings field back: `\t`, `\n` and `\\` become the characters
- *  they name. Without this, typing `\t` made `\` and the letter `t` word
- *  separators, silently breaking double-click selection on words containing t. */
+/** Reads `\t`, `\n` and `\\` as the characters they name; any other backslash stays literal. */
 export function parseTerminalWordSeparatorDraft(draft: string): string {
   let parsed = ''
   for (let index = 0; index < draft.length; index += 1) {
