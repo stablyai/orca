@@ -2,7 +2,7 @@ import { senderAddressName } from '../../../../../shared/orchestration/mailbox/s
 import {
   systemSenderDisplayLabel,
   unnamedSenderLabel
-} from '../../native-chat/messages/agent-senders/native-chat-agent-message-sender-label'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { useTranslate } from '@/i18n/use-translate'
