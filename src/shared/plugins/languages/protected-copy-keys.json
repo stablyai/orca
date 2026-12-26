@@ -683,6 +683,7 @@
     "auto.components.sidebar.HostRemoveDialog.advanced",
     "auto.components.sidebar.HostRemoveDialog.alsoForgetLocalHint",
     "auto.components.sidebar.HostRemoveDialog.alsoRemoveWorkspaces",
+    "auto.components.sidebar.HostRemoveDialog.automationsStop",
     "auto.components.sidebar.HostRemoveDialog.hostKeepsWorkspaces",
     "auto.components.sidebar.HostRemoveDialog.workspacesFailed",
     "auto.components.sidebar.HostRemoveDialog.wslHostEndsTerminalsUnlessShared",

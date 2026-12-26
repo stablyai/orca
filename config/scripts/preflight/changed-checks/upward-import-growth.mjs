@@ -22,7 +22,7 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|memory|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|ripgrep|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces|wsl|zcode)(?:\/|$)/,
+      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces\/removal\/execution|wsl|zcode)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
