@@ -10,6 +10,7 @@ export type BotOfferKey = z.infer<typeof BotOfferKey>
 
 export const BotRemoteOfferCreateParams = lazyZodSchema(() =>
   BotCreate.omit({
+    clientWriteId: true,
     fromOffer: true,
     fromShare: true,
     handOff: true,
