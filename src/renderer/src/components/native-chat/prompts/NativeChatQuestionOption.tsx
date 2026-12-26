@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -39,6 +40,7 @@ export function NativeChatQuestionOption({
   onAddNote?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const labelId = useId()
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
   const addNoteLabel = t('components.native-chat.question.addNote', 'Add a note')
   return (
@@ -98,6 +100,7 @@ export function NativeChatQuestionOption({
         </span>
         <span className="min-w-0 flex-1">
           <span
+            id={labelId}
             dir={detectMarkdownTextDirection(shown)}
             className="block break-words text-sm font-normal"
           >
@@ -140,6 +143,8 @@ export function NativeChatQuestionOption({
               variant="muted-field-icon"
               size="icon-xs"
               aria-label={addNoteLabel}
+              // Every row's button has one name, so the row's words tell them apart.
+              aria-describedby={labelId}
               disabled={disabled}
               onClick={onAddNote}
               // Its own line on a row too narrow to give up a column beside the text.

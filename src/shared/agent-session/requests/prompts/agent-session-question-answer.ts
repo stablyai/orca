@@ -219,7 +219,7 @@ export function isValidAgentSessionQuestionAnswers(
     return (
       question.multiSelect ||
       answerCount === 1 ||
-      (answer.optionIds.length === 1 && (hasOther || attachments > 0) && answerCount <= 2)
+      (answer.optionIds.length === 1 && (hasOther || attachments > 0))
     )
   })
   return (
