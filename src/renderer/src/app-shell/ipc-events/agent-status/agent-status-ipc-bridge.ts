@@ -75,10 +75,10 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     try {
       const now = Date.now()
       const held = pendingAgentStatusEvents.splice(0)
-      const candidates = held.filter(
-        (event) => now - event.firstSeenAt <= PENDING_AGENT_STATUS_TTL_MS
-      )
-      missedPanes.note(held.filter((event) => !candidates.includes(event)))
+      const isExpired = (event: PendingAgentStatusEvent): boolean =>
+        now - event.firstSeenAt > PENDING_AGENT_STATUS_TTL_MS
+      const candidates = held.filter((event) => !isExpired(event))
+      missedPanes.note(held.filter(isExpired))
       let results: AgentStatusApplyResult[]
       try {
         results = applyAgentStatusBatch(
