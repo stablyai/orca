@@ -75,3 +75,21 @@ function enumValues(p: Property): string[] | undefined {
 export function listedChoiceCount(p: Property): number {
   return (choiceList(p) ?? enumValues(p))?.length ?? 0
 }
+
+/** The text a choice field's "other" box sends. Droid's AskUser reads `<key>_other` only when the
+ *  choice is "other", so a single pick with a note (its values end in "other") goes as "other",
+ *  the picked choice's label leading the trimmed note. */
+export function otherText(
+  question: { multiSelect: boolean },
+  choices: { value: string; label: string }[],
+  values: string[],
+  key: string,
+  otherKey: string,
+  note: string
+): Record<string, string> {
+  if (question.multiSelect || values.length < 2) {
+    return { [otherKey]: note }
+  }
+  const label = choices.find((choice) => choice.value === values[0])!.label
+  return { [key]: OTHER_CHOICE, [otherKey]: `${label}, ${note.trim()}` }
+}

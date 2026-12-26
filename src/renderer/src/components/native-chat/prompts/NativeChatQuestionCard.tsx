@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { NativeChatQuestionOption } from './NativeChatQuestionOption'
 import { CONFIRM_LABEL, NativeChatQuestionConfirmButton } from './NativeChatQuestionConfirmButton'
 import {
   NativeChatQuestionCardHeader,
@@ -19,6 +18,7 @@ import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
 import {
   foldNativeChatQuestionOnEscape,
+  NativeChatQuestionOptionList,
   confirmNativeChatQuestionOnCardEnter,
   nativeChatQuestionFooterClassName,
   nativeChatQuestionSurfaceClassName,
@@ -37,9 +37,11 @@ import {
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
-
-// Reserve a non-option index so single-select holds either an option or typed text.
-const TYPED_ANSWER = -1
+import {
+  nativeChatQuestionShownPicks,
+  TYPED_ANSWER,
+  withNativeChatQuestionTypedAnswer
+} from './native-chat-question-pick-and-note'
 
 /** Single-select advances after a pick; multi-select confirms explicitly, and multi-question prompts retain earlier answers. */
 export function NativeChatQuestionCard({
@@ -48,6 +50,7 @@ export function NativeChatQuestionCard({
   isCancelling = false,
   onAnswer,
   allowOther = true,
+  singlePickTakesNote = true,
   freeTextInputs,
   onCancel,
   requiresEveryAnswer = false,
@@ -114,23 +117,21 @@ export function NativeChatQuestionCard({
   const typedText = (qi: number, oth = otherText): string =>
     askTypedText(oth[qi] ?? '', freeTextInputs?.[qi])
 
-  // Picking an option deselects typed text without erasing it from the field.
   const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean =>
     acceptsEmpty(qi) || ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
 
-  const chooseTypedAnswer = (qi: number): void => {
-    setSelections((prev) => {
-      const cur = prev[qi] ?? []
-      if (cur.includes(TYPED_ANSWER)) {
-        return prev
-      }
-      const chosen = prompt.questions[qi]?.multiSelect ? [...cur, TYPED_ANSWER] : [TYPED_ANSWER]
-      return prev.map((s, i) => (i === qi ? chosen : s))
-    })
-  }
+  // Whether a step holds picks and typed text together; otherwise each clears the other.
+  const takesPickAndNote = (qi: number): boolean =>
+    prompt.questions[qi]?.multiSelect === true || singlePickTakesNote
+  // Rows, digits, Enter, the footer and stepping all read the choices as shown, never as kept.
+  const shownPicks = (qi: number, sel = selections, oth = otherText): number[] =>
+    nativeChatQuestionShownPicks(sel[qi] ?? [], takesPickAndNote(qi), typedText(qi, oth).length > 0)
 
-  const pickedOptions = (qi: number, sel = selections): number[] =>
-    (sel[qi] ?? []).filter((choice) => choice !== TYPED_ANSWER)
+  const chooseTypedAnswer = (qi: number): void =>
+    setSelections((prev) => withNativeChatQuestionTypedAnswer(prev, qi, takesPickAndNote(qi)))
+
+  const pickedOptions = (qi: number, sel = selections, oth = otherText): number[] =>
+    shownPicks(qi, sel, oth).filter((choice) => choice !== TYPED_ANSWER)
   const attachedPaths = (qi: number): string[] =>
     (attachments?.list(qi) ?? []).flatMap(({ path }) => (path ? [path] : []))
 
@@ -149,7 +150,7 @@ export function NativeChatQuestionCard({
   // By picked option, not label: a provider may offer a choice whose label is empty.
   // A file alone answers the question, through its typed answer.
   const answeredAt = (qi: number, sel = selections, oth = otherText): boolean =>
-    pickedOptions(qi, sel).length > 0 ||
+    pickedOptions(qi, sel, oth).length > 0 ||
     typedAnswerChosen(qi, sel, oth) ||
     attachedPaths(qi).length > 0
   const currentAnswered = answeredAt(index)
@@ -177,7 +178,7 @@ export function NativeChatQuestionCard({
       return
     }
     const resolved: AskAnswerSelection[] = prompt.questions.map((_, i) => ({
-      indices: pickedOptions(i, sel),
+      indices: pickedOptions(i, sel, oth),
       other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : '',
       attachments: attachments?.sentPaths(i)
     }))
@@ -212,37 +213,57 @@ export function NativeChatQuestionCard({
   }
 
   // Briefly show a single-select pick before advancing; clicking it again retracts it, while Enter on
-  // the chosen row confirms. With previews, a pick stays put and a digit only focuses its row.
+  // the chosen row confirms. With previews or a typed note, a pick stays put until confirmed; where a
+  // pick takes no note, it clears the typed text from the answer (not the field) and advances. With
+  // previews, a digit only focuses its row.
   const pickOption = (
     optionIndex: number,
-    via: 'pointer' | 'digit' | 'enter' = 'pointer'
+    via: 'pointer' | 'digit' | 'enter' | 'note' = 'pointer'
   ): void => {
     if (blocked) {
       return
     }
-    const cur = selections[index] ?? []
+    const cur = shownPicks(index)
     // Focus first, so Enter after any digit acts on the row that digit named.
     if (showsPreviews && via === 'digit') {
       cardRef.current
         ?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]')
         [optionIndex]?.focus()
     }
+    const hasNote = takesPickAndNote(index) && typedAnswerChosen(index)
     // Enter on a chosen single-select row does what the footer says (Next/Submit), never deselects.
-    if (cur.includes(optionIndex) && (showsPreviews || (via === 'enter' && !q.multiSelect))) {
+    // A preview row clicked again stays, unless there is a note to send alone.
+    const keepsRow =
+      via === 'note' || (showsPreviews && !hasNote) || (via === 'enter' && !q.multiSelect)
+    autoAdvance.cancel()
+    if (cur.includes(optionIndex) && keepsRow) {
       if (via === 'enter') {
         confirm(true)
       }
       return
     }
     const picked = !cur.includes(optionIndex)
-    const chosen = toggleAskOption(cur, optionIndex, q.multiSelect)
+    // A single-select swap replaces the other pick, not the note beside it.
+    const chosen = toggleAskOption(pickedOptions(index), optionIndex, q.multiSelect)
+    if (takesPickAndNote(index)) {
+      chosen.push(...cur.filter((choice) => choice === TYPED_ANSWER))
+    }
     const next = selections.map((s, i) => (i === index ? chosen : s))
     setSelections(next)
-    autoAdvance.cancel()
-    if (picked && !q.multiSelect && !showsPreviews) {
+    if (picked && !q.multiSelect && !showsPreviews && !hasNote && via !== 'note') {
       autoAdvance.schedule(() => advanceOrSubmit(next, otherText))
     }
   }
+
+  // Picks without sending, and hands the note field the cursor; a blocked card, which picks
+  // nothing, keeps the cursor where it is.
+  const addNote = (optionIndex: number): void => {
+    pickOption(optionIndex, 'note')
+    const card = blocked ? null : cardRef.current
+    card?.querySelector<HTMLElement>('[data-native-chat-answer-field]')?.focus()
+  }
+  const offersNote =
+    questionAllowsOther && !q.multiSelect && !showsPreviews && takesPickAndNote(index)
 
   const confirm = (fromKeyboard = false): void => {
     autoAdvance.cancel()
@@ -372,28 +393,13 @@ export function NativeChatQuestionCard({
                 className="native-chat-question-card-body flex min-h-0 shrink-0 flex-col overflow-visible"
               >
                 {q.options.length > 0 ? (
-                  <div
-                    // Two choices stay in view to compare before the transcript keeps its larger share.
-                    data-native-chat-dock-floor-items={2}
-                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-2 py-0.5"
-                  >
-                    <div data-native-chat-dock-content className="flex flex-col gap-0.5">
-                      {q.options.map((opt, i) => (
-                        <NativeChatQuestionOption
-                          key={`${i}:${opt.label}`}
-                          badge={i < 9 ? String(i + 1) : undefined}
-                          multiSelect={q.multiSelect}
-                          label={opt.label}
-                          description={opt.description}
-                          preview={opt.preview}
-                          selected={(selections[index] ?? []).includes(i)}
-                          disabled={isSubmitting}
-                          onSelect={() => pickOption(i)}
-                          onEnter={() => pickOption(i, 'enter')}
-                        />
-                      ))}
-                    </div>
-                  </div>
+                  <NativeChatQuestionOptionList
+                    question={q}
+                    picked={shownPicks(index)}
+                    disabled={isSubmitting}
+                    onPick={pickOption}
+                    onAddNote={offersNote ? addNote : undefined}
+                  />
                 ) : null}
                 {!inlineAnswerSubmit ? answerField : null}
                 {!inlineAnswerSubmit ? attachmentChips : null}

@@ -7,7 +7,11 @@ import {
 } from '../../../../../shared/native-chat/input/questions/structured-agent-question-card'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   useNativeChatQuestionAttachments,
   type NativeChatQuestionAttachments,
@@ -26,25 +30,38 @@ type Props = {
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
   joinedAbove?: React.ReactNode
   attachTo?: NativeChatQuestionAttachTo
+  /** The host answering, where there is no attachTo (a bot group's card). */
+  target?: RuntimeClientTarget
   collapsed?: boolean
 }
 
 export function NativeChatStructuredQuestionCard(props: Props): React.JSX.Element {
+  const target = props.target ?? props.attachTo?.target ?? null
   // Probed only while a question is open, so empty and approval slots watch nothing.
   const takesFiles =
     useStructuredAgentSessionHostCapabilityState(
       props.attachTo?.target ?? null,
       AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
     ) === 'supported'
+  // An older or unverified host takes a single pick or typed words, never both.
+  const takesNote =
+    useStructuredAgentSessionHostCapabilityState(
+      target,
+      AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
+    ) === 'supported'
   return props.attachTo && takesFiles ? (
-    <StructuredQuestionCardWithFiles {...props} attachTo={props.attachTo} />
+    <StructuredQuestionCardWithFiles
+      {...props}
+      attachTo={props.attachTo}
+      singlePickTakesNote={takesNote}
+    />
   ) : (
-    <StructuredQuestionCard {...props} />
+    <StructuredQuestionCard {...props} singlePickTakesNote={takesNote} />
   )
 }
 
 function StructuredQuestionCardWithFiles(
-  props: Props & { attachTo: NativeChatQuestionAttachTo }
+  props: Props & { attachTo: NativeChatQuestionAttachTo; singlePickTakesNote: boolean }
 ): React.JSX.Element {
   const attachments = useNativeChatQuestionAttachments({
     memoryKey: props.memoryKey,
@@ -65,14 +82,19 @@ function StructuredQuestionCard({
   answerInputRef,
   memoryKey,
   joinedAbove,
-  attachments
-}: Props & { attachments?: NativeChatQuestionAttachments }): React.JSX.Element {
+  attachments,
+  singlePickTakesNote
+}: Props & {
+  attachments?: NativeChatQuestionAttachments
+  singlePickTakesNote: boolean
+}): React.JSX.Element {
   const card = structuredQuestionCard(questions)
   return (
     <NativeChatQuestionCard
       prompt={card.prompt}
       memoryKey={memoryKey}
       allowOther={card.allowOther}
+      singlePickTakesNote={singlePickTakesNote}
       freeTextInputs={card.freeTextInputs}
       onAnswer={(selections) => {
         const answers = structuredQuestionAnswers(questions, selections)

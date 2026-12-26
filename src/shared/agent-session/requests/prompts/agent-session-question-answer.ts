@@ -215,10 +215,11 @@ export function isValidAgentSessionQuestionAnswers(
     if (answerCount === 0) {
       return question.skippable === true
     }
+    // A single pick may carry a note beside it; each host delivers the two the way it can.
     return (
       question.multiSelect ||
       answerCount === 1 ||
-      (answer.optionIds.length === 1 && !hasOther && attachments > 0)
+      (answer.optionIds.length === 1 && (hasOther || attachments > 0))
     )
   })
   return (
@@ -227,7 +228,15 @@ export function isValidAgentSessionQuestionAnswers(
   )
 }
 
-/** No provider's reply carries a file: each path joins the typed text, a single pick's label first. */
+export function isAgentSessionPickWithNote(
+  question: Pick<AgentJournalQuestion, 'multiSelect'> | undefined,
+  answer: AgentSessionQuestionAnswer
+): boolean {
+  return !question?.multiSelect && answer.optionIds.length > 0 && Boolean(answer.other?.trim())
+}
+
+/** No provider's reply carries a file: each path joins the typed text, a single pick's label first.
+ *  A pick with a note stays picked, and its files join the note. */
 export function agentSessionProviderQuestionAnswers(
   questions: readonly AgentJournalQuestion[],
   answers: readonly AgentSessionQuestionAnswer[]
@@ -238,7 +247,7 @@ export function agentSessionProviderQuestionAnswers(
     }
     const question = questions.find((entry) => entry.id === answer.questionId)
     const picked =
-      question && !question.multiSelect
+      question && !question.multiSelect && !isAgentSessionPickWithNote(question, answer)
         ? answer.optionIds.flatMap((id) => {
             const label = question.options.find((option) => option.id === id)?.label
             return label === undefined ? [] : [nativeChatQuestionOptionLabel(label).shown]

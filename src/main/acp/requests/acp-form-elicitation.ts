@@ -14,6 +14,7 @@ import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialec
 import { AcpRpcError } from '../transport/acp-errors'
 import {
   OTHER_CHOICE,
+  otherText,
   choiceList,
   fieldChoices,
   listedChoiceCount,
@@ -255,7 +256,10 @@ export function acpFormElicitationPresentation(
           values.push(OTHER_CHOICE)
         }
         if (writeIn && answer.other?.trim()) {
-          values.push(answer.other)
+          // A single choice with no text companion has one value, so a pick and its note join, the
+          // note trimmed.
+          const at = !question.multiSelect && values.length > 0 ? 0 : values.length
+          values[at] = at < values.length ? `${values[at]}, ${answer.other.trim()}` : answer.other
         }
         if (question.multiSelect) {
           content[key] = values
@@ -263,7 +267,7 @@ export function acpFormElicitationPresentation(
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
-          content[otherKey] = answer.other
+          Object.assign(content, otherText(question, choices, values, key, otherKey, answer.other))
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {
