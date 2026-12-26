@@ -1,4 +1,5 @@
 import type { CreateWorktreeResult } from '../../../../../shared/worktree/create-types'
+import type { ManualOrderRankUpdate } from '../../../../../shared/worktree/metadata/created-worktree-manual-order'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { LocalWorktreeCheckout } from '../../../../workspaces/creation/worktree-create-checkout'
 import type { MaterializedTaskFolder } from '../../../../workspaces/creation/worktree-create-task-folder'
@@ -21,6 +22,7 @@ export function buildLocalCreateResult(
     includeCopyWarning: string | undefined
     preparedSetup: PreparedLocalSetup
     stagedStartup: StagedStartupResult
+    companionManualOrderUpdates?: readonly ManualOrderRankUpdate[]
   }
 ): CreateWorktreeResult {
   const { addResult, baseFallback, stagedStartup } = created
@@ -67,6 +69,9 @@ export function buildLocalCreateResult(
     ...(baseFallback ? { baseFallback } : {}),
     ...(trustMismatch ? { setupTrustMismatch: trustMismatch } : {}),
     ...(warning ? { warning } : {}),
+    ...(created.companionManualOrderUpdates && created.companionManualOrderUpdates.length > 0
+      ? { companionManualOrderUpdates: created.companionManualOrderUpdates }
+      : {}),
     timing: timing.finish()
   }
 }

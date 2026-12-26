@@ -66,6 +66,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
+  isNested?: boolean
   createdWithAgent: RuntimeManagedWorktreeCreateArgs['createdWithAgent']
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
   refreshRemoteTrackingBase: (
@@ -271,6 +272,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         registered = true
         return args.onWorktreeMetadataPersisted(worktree)
       },
+      isNested: args.isNested,
       timing: args.timing
     })
     const staleBaseWarning = [git.staleBaseWarning, materialized.staleBaseWarning]

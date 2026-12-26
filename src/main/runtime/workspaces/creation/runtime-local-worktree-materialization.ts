@@ -18,8 +18,9 @@ import {
   rollBackMaterializedTaskFolder
 } from '../../../workspaces/creation/worktree-create-task-folder'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
-import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { ProjectMultiMemberWorktreePlan } from '../task-folder/project-worktree-companion-members'
+import type { ManualOrderRankUpdate } from '../../../../shared/worktree/metadata/created-worktree-manual-order'
+import { persistRuntimeCreatedWorktreeMeta } from './runtime-created-worktree-manual-order'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -44,10 +45,12 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   multiMemberPlan?: ProjectMultiMemberWorktreePlan | null
   taskFolderRootPath?: string
   onMetadataPersisted: (worktree: Worktree) => T
+  isNested?: boolean
   timing: WorktreeCreateTimingRecorder
 }): Promise<{
   worktree: Worktree
   metadataResult: T
+  companionManualOrderUpdates: readonly ManualOrderRankUpdate[]
   staleBaseWarning?: string
   includeCopyWarning?: string
 }> {
@@ -89,46 +92,54 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         })
       : null
   const now = Date.now()
-  let meta: ReturnType<RuntimeStore['setWorktreeMeta']>
+  let persistedMeta: ReturnType<typeof persistRuntimeCreatedWorktreeMeta>
   try {
-    meta = timing.timeSync('persist_metadata', () =>
-      store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-        ...buildCreatedWorktreeMeta({
-          request,
-          source: 'runtime',
-          repo,
-          projectHostSetups: store.getProjectHostSetups(),
-          settings,
-          createdAt: now,
-          taskFolder: materializedTaskFolder,
-          baseRef: remoteTrackingBase?.ref ?? baseBranch,
-          branchName,
-          checkoutExistingBranch,
-          pushTarget: configuredPushTarget,
-          sparseDirectories,
-          sparsePresetId: attributedSparsePresetId(
-            () => store.parts?.sparsePresets?.getSparsePresets?.(repo.id) ?? [],
-            repo.id,
-            request.sparseCheckout?.presetId,
-            sparseDirectories
-          ),
-          displayName: {
-            requested: requestedDisplayName,
-            kind: displayNameKind,
-            fallback: {
-              requestedName: effectiveRequestedName,
-              sanitizedName: effectiveSanitizedName
-            }
-          },
-          createdWithAgent: effectiveCreatedWithAgent
-        }),
-        automationProvenance: request.automationProvenance,
-        cliProvenance: request.cliProvenance,
-        orchestrationProvenance: request.orchestrationProvenance,
-        botOwner: request.botOwner,
-        creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
-        ...(request.comment !== undefined ? { comment: request.comment } : {})
-      })
+    persistedMeta = timing.timeSync('persist_metadata', () =>
+      persistRuntimeCreatedWorktreeMeta(
+        store,
+        repo,
+        worktreeId,
+        request,
+        now,
+        {
+          ...buildCreatedWorktreeMeta({
+            request,
+            source: 'runtime',
+            repo,
+            projectHostSetups: store.getProjectHostSetups(),
+            settings,
+            createdAt: now,
+            taskFolder: materializedTaskFolder,
+            baseRef: remoteTrackingBase?.ref ?? baseBranch,
+            branchName,
+            checkoutExistingBranch,
+            pushTarget: configuredPushTarget,
+            sparseDirectories,
+            sparsePresetId: attributedSparsePresetId(
+              () => store.parts?.sparsePresets?.getSparsePresets?.(repo.id) ?? [],
+              repo.id,
+              request.sparseCheckout?.presetId,
+              sparseDirectories
+            ),
+            displayName: {
+              requested: requestedDisplayName,
+              kind: displayNameKind,
+              fallback: {
+                requestedName: effectiveRequestedName,
+                sanitizedName: effectiveSanitizedName
+              }
+            },
+            createdWithAgent: effectiveCreatedWithAgent
+          }),
+          automationProvenance: request.automationProvenance,
+          cliProvenance: request.cliProvenance,
+          orchestrationProvenance: request.orchestrationProvenance,
+          botOwner: request.botOwner,
+          creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
+          ...(request.comment !== undefined ? { comment: request.comment } : {})
+        },
+        args.isNested === true
+      )
     )
   } catch (error) {
     if (materializedTaskFolder) {
@@ -137,6 +148,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     throw error
   }
   releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
+  const { meta, companionManualOrderUpdates } = persistedMeta
   const worktree = {
     ...mergeWorktree(repo.id, created, meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
@@ -151,6 +163,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   return {
     worktree,
     metadataResult,
+    companionManualOrderUpdates,
     ...(materializedTaskFolder?.staleBaseWarning
       ? { staleBaseWarning: materializedTaskFolder.staleBaseWarning }
       : {}),
