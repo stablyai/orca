@@ -23,6 +23,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
   getLastInboundAt?: () => number | null
+  onInbound?: (listener: () => void) => () => void
   // Optional logical authority epoch for scoping cached work across migrateTo; physical clients need no counter.
   getGeneration?: () => number
   // Logical clients name the path they use and the one they are dialing; physical clients have one path.
@@ -32,10 +33,22 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   onConnectionPathChange?: (listener: () => void) => () => void
   // A page's client: the status its shell's gate already proved, so the page need not ask again.
   getShellHostStatus?: () => unknown
+  // True only when getShellHostStatus() is a full fresh desktop reply from this host mount (not an N-1 partial or stale seed).
+  isShellHostStatusComplete?: () => boolean
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
+  /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */
+  getTranscriptHashB64?: () => string | null
+  /** True when the current physical socket authenticated with an Ed25519 device key. */
+  isDeviceKeyAuthenticated?: () => boolean
+  /** Device id the current physical socket signed in with by key; null for bearer auth. */
+  getAuthenticatedDeviceKeyId?: () => string | null
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
   notifyForeground: (reason?: ForegroundNudgeReason) => void
+  // False while no screen holds this client, so its timed reconnect retries pause.
+  setHeld?: (held: boolean) => void
+  // A screen opened this host: restart reconnect backoff and dial now if it is down.
+  notifyDemand?: () => void
   // A caller that stopped hearing back asks for one decisive probe, so a silently dead socket ends in seconds.
   probeLivenessNow?: () => void
   // Settle every pending request before returning; only the physical sender knows which reached the wire.

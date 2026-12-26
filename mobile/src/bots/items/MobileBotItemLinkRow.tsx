@@ -14,24 +14,21 @@ import {
   Link2,
   X
 } from 'lucide-react-native'
-import { Text, View } from 'react-native'
 import {
   botItemWorkerRow,
-  botItemWorkerState,
   type BotItemGitHubRow,
   type BotItemLinkRow
-} from '../../../../src/shared/bots/bot-item-link-rows'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/items/bot-item-link-rows'
+import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
+import { MobileConnectorLogo } from '../connectors/MobileConnectorSourceIcon'
+import { botWorkerStateWord, MobileBotWorkerRow } from '../chat-tree/MobileBotWorkerRow'
 
 const ICON = 15
 
@@ -85,16 +82,11 @@ function automationTitle(
   row: Extract<BotItemLinkRow, { kind: 'automation' }>,
   t: Translate
 ): string {
-  return row.name ?? t('bots.items.link.automation', 'Automation')
+  return itemAutomationRowLabel(row, t)
 }
 
-function automationStatusLine(
-  row: Extract<BotItemLinkRow, { kind: 'automation' }>,
-  t: Translate
-): string {
-  return row.active
-    ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-    : t('bots.items.link.automationEnded', 'Ended')
+function automationStatusLine(t: Translate): string {
+  return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
 function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
@@ -153,17 +145,11 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'server-pr':
       return serverPrTitle(t)
     case 'automation':
-      return [row.name ? null : automationTitle(row, t), automationStatusLine(row, t)]
-        .filter(Boolean)
-        .join('\n')
+      return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
-      const state = botItemWorkerState(row.link.state)
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord =
-        state === 'unreachable'
-          ? t('bots.chats.statusUnknown', 'Status unknown')
-          : botWorkerStateWord(state, t)
+      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':
@@ -190,7 +176,6 @@ export function MobileBotItemLinkRow({
   onLongPress: (press: BotItemLinkPress) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (entry.kind) {
     case 'worker': {
@@ -200,6 +185,7 @@ export function MobileBotItemLinkRow({
           bot={bot}
           worker={worker}
           nested={false}
+          compactText
           onOpen={worker.neverStarted ? undefined : () => onOpenWorker(worker)}
         />
       )
@@ -207,17 +193,27 @@ export function MobileBotItemLinkRow({
     case 'github': {
       const title = gitHubTitle(entry, t)
       const line = gitHubStateLine(entry, t)
-      const where = `${entry.showRepo ? entry.repo : ''}#${entry.number}`
+      const reference = entry.showRepo ? `${entry.repo}#${entry.number}` : `#${entry.number}`
+      const summary = [
+        entry.title || entry.showRepo ? reference : null,
+        entry.state === 'open' || entry.state === 'draft'
+          ? (checksWord(entry.checks, t) ?? stateWord(entry, t))
+          : stateWord(entry, t)
+      ]
+        .filter(Boolean)
+        .join(' · ')
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={title}
+          wrapTitle
+          titleLines={3}
+          subtitle={summary || undefined}
+          subtitleLines={0}
+          leadingAlign="firstLine"
           leading={<GitHubIcon row={entry} />}
-          accessory={
-            <View style={styles.trail}>
-              {entry.title ? <Text style={styles.label}>{where}</Text> : null}
-              <CiMark row={entry} />
-            </View>
-          }
+          accessory={<CiMark row={entry} />}
           accessibilityLabel={`${title}, ${line}`}
           onPress={() => openExternalLink(entry.url)}
           onLongPress={() => onLongPress({ title, message: line, url: entry.url, copy: entry.url })}
@@ -227,6 +223,8 @@ export function MobileBotItemLinkRow({
     case 'server-pr':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={serverPrTitle(t)}
           leading={<GitPullRequest size={ICON} color={colors.textMuted} />}
           disabled
@@ -235,6 +233,8 @@ export function MobileBotItemLinkRow({
     case 'web':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={entry.title}
           leading={
             entry.brand ? (
@@ -258,6 +258,8 @@ export function MobileBotItemLinkRow({
     case 'file':
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={entry.name}
           leading={<FileText size={ICON} color={colors.textMuted} />}
           accessibilityLabel={`${entry.name}, ${entry.path}`}
@@ -269,20 +271,16 @@ export function MobileBotItemLinkRow({
       )
     case 'automation': {
       const title = automationTitle(entry, t)
-      const line = automationStatusLine(entry, t)
+      const line = automationStatusLine(t)
       return (
         <ListRow
+          emphasis="content"
+          compactText
           title={title}
           subtitle={line}
           leading={<Hourglass size={ICON} color={colors.textMuted} />}
-          disabled={!entry.active}
         />
       )
     }
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
-}))

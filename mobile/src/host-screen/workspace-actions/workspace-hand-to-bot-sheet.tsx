@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
-import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/bot-take-over'
-import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../../src/shared/bots/bot-homes'
+import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/work/bot-take-over'
+import {
+  sortBotsBySidebarOrder,
+  type BotHomeOwner
+} from '../../../../src/shared/bots/workspaces/bot-homes'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -14,11 +17,11 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import type { ListedBot } from '../../bots/host-bots-operations'
-import { useBotPurposes } from '../../bots/use-bot-purposes'
+import type { ListedBot } from '../../bots/core/host-bots-operations'
+import { useBotPurposes } from '../../bots/create/use-bot-purposes'
 import {
   handToBotFailureLine,
   handToBotName,
@@ -43,6 +46,7 @@ export function WorkspaceHandToBotSheet({
   rows,
   listing,
   client,
+  pairedHostId,
   seed,
   onBusy,
   onNewBot,
@@ -53,6 +57,7 @@ export function WorkspaceHandToBotSheet({
   rows: readonly Worktree[]
   listing: ListedHostBots
   client: RpcClient
+  pairedHostId: string | undefined
   seed: HandToBotSeed | null
   onBusy: (busy: boolean) => void
   onNewBot: (goal: string) => void
@@ -67,7 +72,7 @@ export function WorkspaceHandToBotSheet({
   const [pickedId, setPickedId] = useState<string | null>(made?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(seed?.made?.failure ?? null)
-  const purposes = useBotPurposes(client)
+  const purposes = useBotPurposes(client, pairedHostId)
   // A bot just made may not be listed yet.
   const bots = sortBotsBySidebarOrder<SortableBot>(
     made && !listing.bots.some((bot) => bot.id === made.id) ? [made, ...listing.bots] : listing.bots
@@ -125,7 +130,6 @@ export function WorkspaceHandToBotSheet({
                 <Plus size={16} color={colors.textSecondary} />
               </View>
             }
-            navigates
             disabled={busy}
             onPress={() => onNewBot(goal)}
           />

@@ -1,0 +1,41 @@
+# Work passed to an optional import.meta.hot call must not be needed in production; builds skip its arguments.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-side-effect-in-optional-hmr-call
+language: typescript
+severity: error
+message: Production builds define import.meta.hot as undefined, so `import.meta.hot?.method(...)` never evaluates its arguments (#66388). Run the call first, then pass its result, e.g. `const dispose = install(); import.meta.hot?.dispose(dispose)`.
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^import\.meta\.hot\?\.' }
+    - has:
+        field: arguments
+        has:
+          stopBy: { any: [{ kind: arrow_function }, { kind: function_expression }] }
+          any:
+            - kind: call_expression
+            - kind: new_expression
+            - kind: assignment_expression
+            - kind: augmented_assignment_expression
+            - kind: update_expression
+            - kind: await_expression
+---
+id: no-side-effect-in-optional-hmr-call-tsx
+language: tsx
+severity: error
+message: Production builds define import.meta.hot as undefined, so `import.meta.hot?.method(...)` never evaluates its arguments (#66388). Run the call first, then pass its result, e.g. `const dispose = install(); import.meta.hot?.dispose(dispose)`.
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^import\.meta\.hot\?\.' }
+    - has:
+        field: arguments
+        has:
+          stopBy: { any: [{ kind: arrow_function }, { kind: function_expression }] }
+          any:
+            - kind: call_expression
+            - kind: new_expression
+            - kind: assignment_expression
+            - kind: augmented_assignment_expression
+            - kind: update_expression
+            - kind: await_expression

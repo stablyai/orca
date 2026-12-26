@@ -1,6 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
+  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -17,47 +17,94 @@ import { translate } from '../../i18n/mobile-i18n'
 export type TrackerAccountDestination =
   | { kind: 'host'; host: ExecutionHostId }
   | { kind: 'legacy' }
-  | { kind: 'unconfirmed' }
+  | { kind: 'unconfirmed'; unsupportedRoute?: true }
 
 export async function readTrackerAccountDestination(
-  client: RpcClient
+  client: RpcClient,
+  mode: 'shared' | 'fresh' = 'shared'
 ): Promise<TrackerAccountDestination> {
-  const settings = await settingsRead
-    .request(client)
-    .then((reply) => settingsRead.interpret(reply))
-    .catch(() => null)
-  if (!settings?.accepted) {
+  // A settings read already in flight may predate the user's change of destination.
+  const request =
+    mode === 'fresh'
+      ? client.sendRequest(settingsRead.operation.method, undefined, { failWhenDisconnected: true })
+      : settingsRead.request(client)
+  const settings = await request.then((reply) => settingsRead.interpret(reply)).catch(() => null)
+  if (
+    !settings?.accepted ||
+    !settings.value ||
+    typeof settings.value !== 'object' ||
+    Array.isArray(settings.value)
+  ) {
     return { kind: 'unconfirmed' }
   }
   const raw = settingsField(settings.value, 'trackerAccountHost')
-  if (raw === undefined) {
+  if (!Object.hasOwn(settings.value, 'trackerAccountHost')) {
     return { kind: 'legacy' }
   }
-  const host = normalizeExecutionHostId(typeof raw === 'string' ? raw : null)
-  return host ? { kind: 'host', host } : { kind: 'unconfirmed' }
+  const host = parseRoutableExecutionHostId(typeof raw === 'string' ? raw : null)
+  return host && host.kind !== 'ssh' && host.id === raw
+    ? { kind: 'host', host: host.id }
+    : { kind: 'unconfirmed', unsupportedRoute: true }
 }
 
-/** Taken as setup opens, so a later change of the desktop's default cannot move the account. */
+export async function isCurrentTrackerTarget(
+  client: RpcClient,
+  target: RpcClient
+): Promise<boolean> {
+  const current = await readTrackerAccountDestination(client, 'fresh')
+  if (current.kind === 'unconfirmed') {
+    throw new TrackerAccountDestinationError()
+  }
+  if (current.kind === 'legacy') {
+    return target === client
+  }
+  return scopeRpcClientToExecutionHost(client, current.host) === target
+}
+
+/** Taken as setup opens, so a later change of the paired host or desktop default cannot move the account. */
 export type TrackerAccountBinding = {
+  pairedHostId?: string | null
   destination: Promise<TrackerAccountDestination>
   hostCapabilities: readonly string[]
 }
 
+export type TrackerAccountWriteContext = {
+  pairedHostId?: string | null
+  hostCapabilities?: readonly string[]
+}
+
+export type TrackerAccountDestinationFailure = 'changed' | 'unconfirmed'
+
 export function bindTrackerAccount(
   client: RpcClient,
-  hostCapabilities: readonly string[]
+  hostCapabilities: readonly string[],
+  pairedHostId?: string | null
 ): TrackerAccountBinding {
-  return { destination: readTrackerAccountDestination(client), hostCapabilities }
+  return {
+    pairedHostId: pairedHostId ?? null,
+    destination: readTrackerAccountDestination(client),
+    hostCapabilities
+  }
 }
 
 export class TrackerAccountDestinationError extends Error {
-  constructor() {
+  readonly reason: TrackerAccountDestinationFailure
+  readonly requiresReopen: boolean
+
+  constructor(reason: TrackerAccountDestinationFailure = 'unconfirmed', requiresReopen = false) {
     super(
-      translate(
-        'tasks.trackerAccount.destinationUnconfirmed',
-        "Couldn't confirm which computer saves this account. Reconnect, then try again."
-      )
+      reason === 'changed'
+        ? translate(
+            'tasks.trackerAccount.destinationChanged',
+            'The computer saving this account changed. Reopen setup to confirm the new destination.'
+          )
+        : translate(
+            'tasks.trackerAccount.destinationUnconfirmed',
+            "Couldn't confirm which computer saves this account. Reconnect, then try again."
+          )
     )
+    this.reason = reason
+    this.requiresReopen = requiresReopen
   }
 }
 
@@ -66,6 +113,9 @@ function clientOnHost(
   hostCapabilities: readonly string[],
   host: ExecutionHostId
 ): RpcClient | null {
+  if (client.carriesRpcEnvelope?.() === false) {
+    return null
+  }
   // Tag this computer too: an untagged call would follow the desktop's current default.
   return host === LOCAL_EXECUTION_HOST_ID
     ? scopeRpcClientToExecutionHost(client, host)
@@ -73,33 +123,50 @@ function clientOnHost(
 }
 
 /** The client an account write (a token, a workspace choice) goes through. It refuses unless the
- *  destination bound at setup is confirmed and still the desktop's tracker host right now. A refusal
- *  rebinds to the current destination, so trying again in the same sheet checks against it. */
+ *  destination bound at setup is confirmed and still the active paired host's tracker host right now.
+ *  It never rebinds to a different destination; callers must explicitly reopen setup to confirm one. */
 export async function trackerAccountWriteClient(
   binding: { current: TrackerAccountBinding | null },
-  client: RpcClient
+  client: RpcClient,
+  context?: TrackerAccountWriteContext
 ): Promise<RpcClient> {
-  const hostCapabilities = binding.current?.hostCapabilities ?? []
-  const bound = await binding.current?.destination
-  const current = await readTrackerAccountDestination(client)
-  if (
-    !bound ||
-    bound.kind === 'unconfirmed' ||
-    current.kind === 'unconfirmed' ||
-    !sameDestination(bound, current)
-  ) {
-    // A confirmed new destination becomes the one the next attempt checks; a failed read keeps the old.
-    if (current.kind !== 'unconfirmed') {
-      binding.current = { destination: Promise.resolve(current), hostCapabilities }
-    }
-    throw new TrackerAccountDestinationError()
+  const currentBinding = binding.current
+  if (!currentBinding) {
+    throw new TrackerAccountDestinationError('unconfirmed', true)
   }
-  // Untagged, the desktop pins account setup to its tracker host, just confirmed as the bound one.
-  // Legacy desktops store the account themselves; older phone apps cannot tag a host at all.
-  if (bound.kind === 'legacy' || client.carriesRpcEnvelope?.() === false) {
+  if ((currentBinding.pairedHostId ?? null) !== (context?.pairedHostId ?? null)) {
+    throw new TrackerAccountDestinationError('changed', true)
+  }
+  const bound = await currentBinding.destination
+  if (binding.current !== currentBinding) {
+    throw new TrackerAccountDestinationError('changed', true)
+  }
+  if (bound.kind === 'unconfirmed') {
+    throw new TrackerAccountDestinationError('unconfirmed', true)
+  }
+  const current = await readTrackerAccountDestination(client, 'fresh')
+  if (binding.current !== currentBinding) {
+    throw new TrackerAccountDestinationError('changed', true)
+  }
+  if (current.kind === 'unconfirmed') {
+    if (current.unsupportedRoute) {
+      throw new TrackerAccountDestinationError('changed', true)
+    }
+    throw new TrackerAccountDestinationError('unconfirmed', false)
+  }
+  if (!sameDestination(bound, current)) {
+    throw new TrackerAccountDestinationError('changed', true)
+  }
+  // Legacy desktops predate per-host tracker accounts and store the account themselves.
+  if (bound.kind === 'legacy') {
     return client
   }
-  return clientOnHost(client, hostCapabilities, bound.host) ?? client
+  const hostCapabilities = context?.hostCapabilities ?? currentBinding.hostCapabilities
+  const target = clientOnHost(client, hostCapabilities, bound.host)
+  if (!target) {
+    throw new TrackerAccountDestinationError('unconfirmed', false)
+  }
+  return target
 }
 
 function sameDestination(a: TrackerAccountDestination, b: TrackerAccountDestination): boolean {

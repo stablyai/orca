@@ -3,7 +3,6 @@ import type Database from '../../../sqlite/sync-database'
 import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../database/profile-state-database-schema'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -18,6 +17,7 @@ import {
   type PartsNode,
   type PartsTreeLeafDelta
 } from './profile-state-parts-tree'
+import { planNestedAppendOrdinals } from './profile-state-parts-tree-nested-append'
 import { PROFILE_STATE_PART_ORDINAL_GAP } from './profile-state-document-part-ordinals'
 import type { PartsHashCheckpoint } from './profile-state-parts-tree-hash'
 import {
@@ -26,6 +26,7 @@ import {
   type StoredPartRow,
   type StoredProfileStateDomainParts
 } from './profile-state-document-parts-storage'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** A split domain as the writer last committed it: the tree to patch and the rows it is stored as. */
 export type CommittedPartsTree = {
@@ -104,7 +105,7 @@ export function readCommittedPartsTree(
     )
     .iterate(domain)) {
     if (
-      !isRecord(row) ||
+      !isPlainRecord(row) ||
       typeof row.part_key !== 'string' ||
       typeof row.payload !== 'string' ||
       row.content_hash !== hashProfileStatePayload(row.payload)
@@ -178,12 +179,14 @@ export function writeCommittedPartsTree(
   leafDelta?: PartsTreeLeafDelta,
   hashCheckpoints?: PartsHashCheckpoint[]
 ): CommittedPartsTree {
-  if (
+  const nestedPlan =
     leafDelta &&
     hasProfileStateDocumentPartsTables(db) &&
     canApplyLeafDelta(previous.rows, leafDelta)
-  ) {
-    let { maxOrdinal } = previous
+      ? planNestedAppendOrdinals(previous.rows, leafDelta.nestedAppends, previous.maxOrdinal)
+      : undefined
+  if (leafDelta && nestedPlan !== undefined) {
+    let { maxOrdinal } = nestedPlan
     if (leafDelta.updated.size > 0) {
       const updatePayload = db.prepare(
         `UPDATE ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} SET payload = ?, content_hash = ?
@@ -195,11 +198,17 @@ export function writeCommittedPartsTree(
         previous.rows.set(key, { ordinal: prev.ordinal, hash: leaf.hash })
       }
     }
-    if (leafDelta.appended.size > 0) {
+    if (leafDelta.nestedAppends.length > 0 || leafDelta.appended.size > 0) {
       const insert = db.prepare(
         `INSERT INTO ${PROFILE_STATE_DOCUMENT_PARTS_TABLE}
          (domain, part_key, ordinal, payload, content_hash) VALUES (?, ?, ?, ?, ?)`
       )
+      for (let i = 0; i < leafDelta.nestedAppends.length; i++) {
+        const { key, leaf } = leafDelta.nestedAppends[i]!
+        const ordinal = nestedPlan.ordinals[i]!
+        insert.run(domain, key, ordinal, leaf.payload, leaf.hash)
+        previous.rows.set(key, { ordinal, hash: leaf.hash })
+      }
       for (const [key, leaf] of leafDelta.appended) {
         maxOrdinal += PROFILE_STATE_PART_ORDINAL_GAP
         insert.run(domain, key, maxOrdinal, leaf.payload, leaf.hash)

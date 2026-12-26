@@ -4,6 +4,7 @@ import type { CatalogOptionApply } from '../../agent-session/options/catalog-pro
 import type { AgentDedicatedChoices } from './agent-launch-choices'
 import { normalizeAgentModelOptionChoices } from './agent-launch-choices'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { isAntigravityDashLeveledModel } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -90,10 +91,11 @@ export function resolveAgentChoiceLayers(input: AgentChoiceLayersInput): AgentDe
       (index === 1 && input.argumentOwner === 'launch') ||
       (index === 2 && input.launchPreferencesYieldToAgentArgs)
     const model = layer.model
-    const changingModel = model !== undefined && model !== result.model
+    const replacesOptions =
+      model !== undefined && (model !== result.model || isAntigravityDashLeveledModel(agent, model))
     const selectedModel = model ?? result.model
     const merged = {
-      ...(changingModel ? {} : result.options),
+      ...(replacesOptions ? {} : result.options),
       ...layer.options,
       ...(selectedModel ? { model: selectedModel } : {})
     }

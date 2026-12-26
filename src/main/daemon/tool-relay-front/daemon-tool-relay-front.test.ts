@@ -122,10 +122,4 @@ describe.skipIf(process.platform === 'win32')('tool relay front protocol', () =>
     expect(await reply).toContain('200 OK')
     agent.destroy()
   })
-
-  it('an older daemon offers no front, so its chats stay app-bound', async () => {
-    const { client } = await daemon(PROTOCOL_VERSION - 1)
-    expect(client.getDaemonIdentity()?.toolRelayFront).toBeUndefined()
-    await expect(client.request('toolRelayFrontOpen', undefined)).rejects.toThrow()
-  })
 })

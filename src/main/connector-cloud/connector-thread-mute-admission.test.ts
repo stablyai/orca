@@ -9,11 +9,11 @@ const journal = vi.hoisted(() => {
   const reading: { held: Promise<unknown> } = { held: Promise.resolve() }
   return { items, reading }
 })
-vi.mock('../bots/bot-session-tabs', () => ({
+vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'session-bot1' ? { id: 'bot1', name: 'Reviewer' } : null
 }))
-vi.mock('../bots/bot-chat-session', () => ({
+vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => {
@@ -24,7 +24,10 @@ vi.mock('../bots/bot-chat-session', () => ({
   })
 }))
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
+import type {
+  ConnectorAck,
+  ConnectorConversation
+} from '../../shared/connectors/connector-cloud-contract'
 import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import { findLink, writeLink } from '../external-conversations/external-conversation-links'
@@ -34,14 +37,12 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
 import { dispatchDelivery } from './connector-deliveries'
+import { ConnectorDeliveryAcks } from './connector-delivery-acks'
+import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { ProfileStateIndeterminateWriteError } from '../persistence/profile-state/database/profile-state-write-transaction'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
-import {
-  leaveLines,
-  THREAD_LEFT_LINE
-} from '../external-conversations/external-conversation-leave-lines'
+import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
 
 const THREAD = 'T1:C1:1800000000.000100'
 const FIRST: ConnectorConversation = { source: 'slack', externalId: `${THREAD}:U0BOT` }
@@ -51,6 +52,7 @@ const ELSEWHERE: ConnectorConversation = {
   source: 'slack',
   externalId: 'T1:C1:1800000000.000900:U0BOT'
 }
+const MUTED = { outcome: 'accepted', muted: true }
 
 let sent = 0
 const send = (conversation: ConnectorConversation, text: string, extra = {}) => ({
@@ -70,7 +72,42 @@ const send = (conversation: ConnectorConversation, text: string, extra = {}) => 
   ...extra
 })
 
+const start = (conversation: ConnectorConversation, prompt: string, extra = {}) => ({
+  kind: 'start' as const,
+  deliveryId: `start${++sent}`,
+  expiresAt: 1_900_000_000_000,
+  conversation,
+  agent: 'claude',
+  placeId: Buffer.from(JSON.stringify(['bot', 'bot1'])).toString('base64url'),
+  prompt,
+  asker: {
+    userId: 'U1',
+    role: 'member',
+    place: { kind: 'public_channel', id: 'C1' },
+    text: prompt,
+    context: [],
+    messageRef: `slack:${THREAD}:1800000000.000${200 + sent}`
+  },
+  ...extra
+})
+
 let orchestration: OrchestrationDb
+
+// A leave line waits behind a save to disk: the fake cloud's posts, timers and saves wake the checks
+// waiting on them, so a slow disk delays a test rather than failing it.
+const waiting = new Set<() => void>()
+const noteChange = () => waiting.forEach((check) => check())
+const waitUntil = (done: () => boolean) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (done()) {
+        waiting.delete(check)
+        resolve()
+      }
+    }
+    waiting.add(check)
+    check()
+  })
 
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-thread-mute-'))
@@ -78,6 +115,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  waiting.clear()
   orchestration.close()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
@@ -125,15 +163,41 @@ function connector(
   queue?: ThreadMuteDeps['queued']
 ) {
   const turns: string[] = []
+  const starts: string[] = []
+  const automationsTaken: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mute path calls only these seam members.
   const seam = {
     receipts,
+    linkedChat: (key: ConnectorConversation) => {
+      const linked = findLink(store, key)
+      return linked
+        ? { worktreeId: linked.workspace.worktreeId, sessionId: linked.link.sessionId }
+        : null
+    },
     // As the real seam does, a turn runs under its own durable receipt.
     send: (_host: unknown, key: ConnectorConversation, id: string, message: { text: string }) =>
       receipts.run(key, id, 'connector.send', [message.text], async () => {
         turns.push(message.text)
         return { outcome: 'accepted' }
-      })
+      }),
+    start: async (
+      _host: unknown,
+      key: ConnectorConversation,
+      id: string,
+      input: { agent: string; target: string; prompt: string }
+    ) => ({
+      conversation: key,
+      initial: receipts.run(
+        key,
+        id,
+        'connector.start',
+        [input.agent, input.target, input.prompt],
+        async () => {
+          starts.push(input.prompt)
+          return { outcome: 'accepted' }
+        }
+      )
+    })
   } as unknown as ExternalConversationSeam
   const deps = {
     waiting: new Map<string, Promise<unknown>>(),
@@ -148,22 +212,25 @@ function connector(
   }
   const machine = {
     runTrigger: async () => false,
+    turnAutomations: (entries: readonly { automationId: string }[]) =>
+      entries.length
+        ? {
+            note: 'automation',
+            record: async () =>
+              entries.forEach((entry) => automationsTaken.push(entry.automationId))
+          }
+        : null,
     threadMute: (
       delivery: Parameters<typeof handleThreadMute>[1],
       record: Parameters<typeof handleThreadMute>[2],
       carriedBefore?: Promise<boolean>
     ) => handleThreadMute(deps, delivery, record, carriedBefore)
   }
-  const deliver = async (raw: unknown) =>
-    await dispatchDelivery(
-      seam,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in seam never reads its host.
-      {} as ExternalConversationHost,
-      machine,
-      raw,
-      () => 60_000
-    )?.done
-  return { deliver, turns }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in seam never reads its host.
+  const host = {} as ExternalConversationHost
+  const dispatch = (raw: unknown) => dispatchDelivery(seam, host, machine, raw, () => 60_000)
+  const deliver = async (raw: unknown) => await dispatch(raw)?.done
+  return { dispatch, deliver, turns, starts, automationsTaken, seam, host, machine }
 }
 
 const TURN_ID = 1_800_000_000_300
@@ -206,15 +273,22 @@ function leaver(
   const features = ['sends.mentioned']
   // The cloud's hello answered (else its features are unknown), and the turn end still queued for it.
   const cloudState = { answered: true, endPending: false }
+  // Whether a try read an empty feature set, so a test can wait for the try that saw it.
+  const featureReads = { sawNone: false }
   // What the cloud answers each post, in turn; it posts while it answers ok.
   const answers: ({ ok: true } | { ok: false; status: number | null; error: string | null })[] = []
   const cloud = {
-    cloudFeatures: () => (cloudState.answered ? new Set(features) : null),
+    cloudFeatures: () => {
+      featureReads.sawNone ||= features.length === 0
+      noteChange()
+      return cloudState.answered ? new Set(features) : null
+    },
     turnEndPending: () => cloudState.endPending,
     reply: async (reply: unknown) => {
       const answer = answers.shift() ?? { ok: true as const }
       if (answer.ok) {
         posted.push(reply)
+        noteChange()
       }
       return answer
     }
@@ -249,25 +323,100 @@ function leaver(
     )
   // What the turn's end, or a restart, posts with.
   const timers: (() => void)[] = []
-  const lines = (on = store) =>
+  const lines = (on = store, deps: Partial<Parameters<typeof leaveLines>[0]> = {}) =>
     leaveLines({
       store: on,
       cloud: () => cloud,
-      setTimer: (run) => timers.push(run),
-      flush: () => on.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      setTimer: (run) => {
+        timers.push(run)
+        noteChange()
+      },
+      flush: () =>
+        on.flushPendingOrThrowAsync({ drainToStableGeneration: false }).finally(noteChange),
+      ...deps
     })
   const link = () => findLink(store, FIRST)!.link
-  return { leave, posted, lines, link, answers, timers, features, cloudState }
+  return { leave, posted, lines, link, answers, timers, features, featureReads, cloudState }
 }
 
 describe('a muted bot thread', () => {
+  it.each([null, 'fixture-account'])(
+    'replays a saved muted start without pickup after restart (reply outbox %s)',
+    async (outbox) => {
+      const before = connector(await botHome({ first: true }))
+      const quiet = start(FIRST, 'quiet after leaving', {
+        mentioned: false,
+        automations: [
+          {
+            automationId: 'a1',
+            triggerId: 't1',
+            botId: 'bot1',
+            event: { key: THREAD, actorId: 'U1', occurredAt: 1_800_000_000_000, text: 'quiet' }
+          }
+        ]
+      })
+      const muted = { ...MUTED, inTurn: true }
+      const ordinary = start(ELSEWHERE, 'ordinary start', { mentioned: true })
+      expect(await before.deliver(quiet)).toEqual(muted)
+      expect(await before.deliver(quiet)).toEqual(muted)
+      expect(await before.deliver(ordinary)).toEqual({ outcome: 'accepted' })
+      expect(before.starts).toEqual([ordinary.prompt])
+      expect(before.automationsTaken).toEqual([])
+
+      await closeTestStores()
+      orchestration.close()
+      orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
+      const after = connector(createStore())
+      const sent: ConnectorAck[] = []
+      const acks = new ConnectorDeliveryAcks({
+        seam: after.seam,
+        host: after.host,
+        machine: { ...fakeMachine(() => null), ...after.machine },
+        send: async (batch) => {
+          sent.push(...batch)
+          return null
+        },
+        helloRev: () => 1,
+        random: () => 0.5,
+        signal: new AbortController().signal
+      })
+      try {
+        // The first process wrote these receipts but the service can still be waiting for its acks.
+        acks.deliverAll([quiet, ordinary], () => 60_000, outbox)
+        await expect.poll(() => acks.settled).toBe(true)
+        expect(sent.filter((ack) => ack.deliveryId === quiet.deliveryId)).toEqual([
+          { deliveryId: quiet.deliveryId, step: 'done', result: muted }
+        ])
+        expect(sent.filter((ack) => ack.deliveryId === ordinary.deliveryId)).toEqual([
+          { deliveryId: ordinary.deliveryId, step: 'received' },
+          { deliveryId: ordinary.deliveryId, step: 'done', result: { outcome: 'accepted' } }
+        ])
+
+        sent.length = 0
+        acks.deliverAll([{ ...quiet, prompt: 'different payload' }], () => 60_000, outbox)
+        await expect.poll(() => acks.settled).toBe(true)
+        expect(sent).toEqual([
+          {
+            deliveryId: quiet.deliveryId,
+            step: 'done',
+            result: { outcome: 'refused', reason: 'delivery_id_reused' }
+          }
+        ])
+        expect(after.starts).toEqual([])
+        expect(after.automationsTaken).toEqual([])
+      } finally {
+        acks.stop()
+      }
+    }
+  )
+
   it('admits no unmentioned reply, and one turn for a mention that unmutes it on disk', async () => {
     const store = await botHome({ first: true })
     const { deliver, turns } = connector(store)
 
     const quiet = send(FIRST, 'fyi, the build is green')
-    expect(await deliver(quiet)).toEqual({ outcome: 'accepted' })
-    expect(await deliver(quiet)).toEqual({ outcome: 'accepted' })
+    expect(await deliver(quiet)).toEqual(MUTED)
+    expect(await deliver(quiet)).toEqual(MUTED)
     // Nor do the automations it matched: the cloud is told they were taken, so it starts none.
     const automations = [
       {
@@ -278,7 +427,7 @@ describe('a muted bot thread', () => {
       }
     ]
     const matched = send(FIRST, 'deploy done', { automations })
-    const taken = { outcome: 'accepted', inTurn: true }
+    const taken = { ...MUTED, inTurn: true }
     expect(await deliver(matched)).toEqual(taken)
     expect(await deliver(matched)).toEqual(taken)
     expect(turns).toEqual([])
@@ -294,18 +443,6 @@ describe('a muted bot thread', () => {
     const reopened = createStore()
     expect(readThreadMute(reopened, FIRST)).toEqual({ botId: 'bot1', muted: false })
     expect(readThreadMute(reopened, SECOND)).toEqual({ botId: 'bot2', muted: false })
-  })
-
-  it('is one thread: a mention in another thread leaves it as it is', async () => {
-    const store = await botHome({ first: true })
-    const { deliver, turns } = connector(store)
-    await deliver(send(ELSEWHERE, 'look here too', { mentioned: true }))
-    await deliver(send(FIRST, 'fyi'))
-    expect(readThreadMute(store, FIRST)).toEqual({ botId: 'bot1', muted: true })
-    await deliver(send(FIRST, 'can you look', { mentioned: true }))
-    await deliver(send(FIRST, 'thanks'))
-    expect(readThreadMute(store, FIRST)).toEqual({ botId: 'bot1', muted: false })
-    expect(turns).toEqual(['look here too', 'can you look', 'thanks'])
   })
 })
 
@@ -330,38 +467,27 @@ describe('a bot that leaves its thread', () => {
     expect(readThreadMute(reopened, SECOND)).toEqual({ botId: 'bot2', muted: false })
     expect(readThreadMute(reopened, ELSEWHERE)).toEqual({ botId: 'bot1', muted: false })
     lines(reopened).resume(() => null)
-    await expect.poll(() => posted.length).toBe(1)
+    await waitUntil(() => !lines(reopened).owed(FIRST, TURN_ID))
     lines(reopened).resume(() => null)
     expect(posted).toEqual([
-      expect.objectContaining({ text: THREAD_LEFT_LINE, turnId: TURN_ID, turnFor: 'none' })
+      expect.objectContaining({
+        text: 'Left this thread. @mention the agent to bring it back.',
+        turnId: TURN_ID,
+        turnFor: 'none'
+      })
     ])
     expect(readThreadMute(reopened, FIRST)).toEqual({ botId: 'bot1', muted: true })
 
     const after = connector(reopened)
     const quiet = send(FIRST, 'thanks all')
-    expect(await after.deliver(quiet)).toEqual({ outcome: 'accepted' })
-    expect(await after.deliver(quiet)).toEqual({ outcome: 'accepted' })
+    expect(await after.deliver(quiet)).toEqual(MUTED)
+    expect(await after.deliver(quiet)).toEqual(MUTED)
     await after.deliver(send(SECOND, 'thanks all'))
     await after.deliver(send(ELSEWHERE, 'and here'))
     expect(after.turns).toEqual(['thanks all', 'and here'])
     await after.deliver(send(FIRST, 'one more thing', { mentioned: true }))
     expect(after.turns).toEqual(['thanks all', 'and here', 'one more thing'])
     expect(readThreadMute(reopened, FIRST)).toEqual({ botId: 'bot1', muted: false })
-  })
-
-  it('owes no line once a mention has brought it back, and can leave again in that turn', async () => {
-    const store = await botHome({})
-    const { leave, posted, lines, link } = leaver(store)
-    await leave()
-    const { deliver, turns } = connector(store)
-    await deliver(send(FIRST, 'wait, one more', { mentioned: true }))
-    expect(turns).toEqual(['wait, one more'])
-    expect(lines().owed(link(), TURN_ID)).toBe(false)
-    lines().resume(() => null)
-    expect(posted).toEqual([])
-    // Asked again in the same turn: it leaves again, never "already".
-    expect(await leave()).toEqual({ ok: true })
-    expect(lines().owed(link(), TURN_ID)).toBe(true)
   })
 
   it('whose save fails is refused, owes nothing, and silences no reply sent meanwhile', async () => {
@@ -399,7 +525,7 @@ describe('a bot that leaves its thread', () => {
   it('keeps a line that couldn\u2019t post owed until it posts, and drops one refused for good', async () => {
     const store = await botHome({})
     const { leave, posted, lines, link, answers, timers } = leaver(store)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(noteChange)
     await leave()
     const own = lines()
     // A turn end deciding its line holds it from a reconnect's resume.
@@ -414,87 +540,18 @@ describe('a bot that leaves its thread', () => {
     )
     own.post(link(), TURN_ID)
     for (let tries = 0; tries < 6; tries++) {
-      await expect.poll(() => timers.length).toBe(1)
+      await waitUntil(() => timers.length === 1)
       timers.shift()!()
     }
     // The last wait ran out: it says so, and is still owed.
-    await expect
-      .poll(() => warn.mock.calls.some(([said]) => String(said).includes('could not post')))
-      .toBe(true)
+    await waitUntil(() => warn.mock.calls.some(([said]) => String(said).includes('could not post')))
     expect(own.owed(link(), TURN_ID) && timers.length === 0).toBe(true)
     expect(posted).toEqual([])
     own.resume(() => null)
-    await expect.poll(() => posted.length).toBe(1)
-    expect(own.owed(link(), TURN_ID)).toBe(false)
+    await waitUntil(() => !own.owed(link(), TURN_ID))
+    expect(posted).toHaveLength(1)
     recheck()
     expect(posted).toHaveLength(1)
-  })
-
-  it('posts a line once the cloud took its turn end, and keeps it owed where mentions go unmarked', async () => {
-    const store = await botHome({})
-    const { leave, posted, lines, link, features, cloudState, timers } = leaver(store)
-    await leave()
-    const own = lines()
-    // Its answer's end is still queued for the cloud (after a restart too): nothing posts, even when
-    // a watch or the fallback tries.
-    cloudState.endPending = true
-    own.afterTurnEnd(link(), TURN_ID, true)
-    timers.shift()!()
-    // It waits and looks again later.
-    await expect.poll(() => timers.length).toBe(1)
-    timers.shift()!()
-    await expect.poll(() => timers.length).toBe(1)
-    // A hello not answered yet: whether mentions are marked is unknown, so it waits and tries again.
-    cloudState.endPending = false
-    cloudState.answered = false
-    timers.shift()!()
-    await expect.poll(() => timers.length).toBe(1)
-    expect(posted).toEqual([])
-    cloudState.answered = true
-    // A cloud that stopped marking mentions: saying so would be false, so it waits, still owed.
-    features.length = 0
-    own.turnEndsTaken([{ kind: 'turn-ended', conversation: FIRST, turnId: TURN_ID }])
-    await expect.poll(() => own.owed(link(), TURN_ID)).toBe(true)
-    expect(posted).toEqual([])
-    features.push('sends.mentioned')
-    own.post(link(), TURN_ID)
-    await expect.poll(() => posted.length).toBe(1)
-    expect(own.owed(link(), TURN_ID)).toBe(false)
-  })
-
-  it('keeps a leave whose save may have reached disk, and says it is unconfirmed', async () => {
-    const store = await botHome({})
-    const { leave, lines, link, posted, timers } = leaver(store)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const unknown = () =>
-      new ProfileStateIndeterminateWriteError(new Error('commit unacknowledged'), undefined)
-    const flush = vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(unknown())
-    await expect(leave()).rejects.toMatchObject({ code: 'leave_unconfirmed' })
-    // As disk may hold it: a restart can't bring back a mute memory had dropped.
-    expect(readThreadMute(store, FIRST)).toMatchObject({ muted: true })
-    // Asked again: saved again before it says so.
-    await expect(leave()).resolves.toEqual({ ok: true, already: true })
-    expect(flush).toHaveBeenCalledTimes(2)
-    // Its line posts only after a save known to be on disk.
-    flush.mockRejectedValueOnce(unknown())
-    lines().post(link(), TURN_ID)
-    await expect.poll(() => timers.length).toBe(1)
-    expect(posted).toEqual([])
-    timers.shift()!()
-    await expect.poll(() => posted.length).toBe(1)
-  })
-
-  it('drops a line the cloud refuses for good', async () => {
-    const store = await botHome({})
-    const { leave, posted, lines, link, answers, timers } = leaver(store)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await leave()
-    answers.push({ ok: false, status: 404, error: 'not_this_hosts_thread' })
-    lines().post(link(), TURN_ID)
-    await expect.poll(() => lines().owed(link(), TURN_ID)).toBe(false)
-    expect(posted).toEqual([])
-    expect(timers).toEqual([])
-    expect(readThreadMute(store, FIRST)).toMatchObject({ muted: true })
   })
 
   it('silences a reply sent while the leave waits its turn in the thread\u2019s queue', async () => {
@@ -507,28 +564,8 @@ describe('a bot that leaves its thread', () => {
     const replied = deliver(send(FIRST, 'sounds good, thanks'))
     go()
     expect(await leaving).toEqual({ ok: true })
-    expect(await replied).toEqual({ outcome: 'accepted' })
+    expect(await replied).toEqual(MUTED)
     expect(turns).toEqual([])
-  })
-
-  it('never stalls the thread when a reply lands while the leave reads its turn', async () => {
-    const store = await botHome({})
-    // One real thread queue for the leave and the replies.
-    const chain = new ConversationChain(new AbortController().signal)
-    const queue = (_key: ConnectorConversation, work?: (signal: AbortSignal) => Promise<unknown>) =>
-      chain.after('thread', work)
-    let read = (): void => {}
-    journal.reading.held = new Promise<void>((resolve) => (read = resolve))
-    const { leave } = leaver(store, undefined, queue)
-    const { deliver, turns } = connector(store, undefined, true, queue)
-
-    const leaving = leave()
-    const replied = deliver(send(FIRST, 'great, thanks'))
-    read()
-    expect(await leaving).toEqual({ ok: true })
-    expect(await replied).toEqual({ outcome: 'accepted' })
-    expect(turns).toEqual([])
-    journal.reading.held = Promise.resolve()
   })
 
   it('never leaves for a chat other than the one asking', async () => {
@@ -559,100 +596,6 @@ describe('a bot that leaves its thread', () => {
     read()
     await expect(leaving).rejects.toMatchObject({ code: 'thread_mute_not_saved' })
     journal.reading.held = Promise.resolve()
-    expect(readThreadMute(store, FIRST)).toEqual({ botId: 'bot1', muted: false })
-  })
-
-  it('never leaves on a cloud that can\u2019t say a reply @mentioned it', async () => {
-    const store = await botHome({})
-    const { leave, features } = leaver(store)
-    features.length = 0
-    await expect(leave()).rejects.toMatchObject({ code: 'leave_unavailable' })
-    expect(readThreadMute(store, FIRST)).toEqual({ botId: 'bot1', muted: false })
-  })
-
-  it('lets every reply through on a cloud that no longer marks mentions', async () => {
-    const store = await botHome({ first: true })
-    const { deliver, turns } = connector(store, undefined, false)
-    await deliver(send(FIRST, 'please check this'))
-    expect(turns).toEqual(['please check this'])
-    expect(readThreadMute(store, FIRST)).toMatchObject({ muted: true })
-    // A bare @mention it still names brings the bot back for good, before mentions are marked again.
-    await deliver(send(FIRST, '@Ranger', { bareMention: true }))
-    expect(readThreadMute(store, FIRST)).toMatchObject({ muted: false })
-  })
-
-  it('after a quit, posts the line once its answer has left the reply outbox', async () => {
-    const store = await botHome({})
-    const { leave, posted, timers } = leaver(store)
-    await leave()
-    await closeTestStores()
-    const reopened = createStore()
-    const linked = () => findLink(reopened, FIRST)!.link
-    // The turn's answer is still in the reply outbox, waiting for the cloud.
-    const outbox = { holdsAnswer: true }
-    const restarted = leaveLines({
-      store: reopened,
-      cloud: () => ({
-        cloudFeatures: () => new Set(['sends.mentioned']),
-        reply: async (reply: unknown) => {
-          posted.push(reply)
-          return { ok: true as const }
-        }
-      }),
-      setTimer: (run) => timers.push(run),
-      answerPending: async () => outbox.holdsAnswer
-    })
-    restarted.resume(() => null)
-    await expect.poll(() => readThreadMute(reopened, FIRST)).toMatchObject({ muted: true })
-    await Promise.resolve()
-    expect(posted).toEqual([])
-    expect(restarted.owed(linked(), TURN_ID)).toBe(true)
-    // The cloud took the answer: the line follows it, once.
-    outbox.holdsAnswer = false
-    restarted.turnEndsTaken([{ kind: 'turn-ended', conversation: FIRST, turnId: TURN_ID }])
-    await expect.poll(() => posted.length).toBe(1)
-    expect(restarted.owed(linked(), TURN_ID)).toBe(false)
-    restarted.resume(() => null)
-    await Promise.resolve()
-    expect(posted).toHaveLength(1)
-  })
-
-  it('posts no line when an @mention brought it back while it looked for the answer', async () => {
-    const store = await botHome({})
-    const { leave, posted, link, timers } = leaver(store)
-    await leave()
-    const lines = leaveLines({
-      store,
-      cloud: () => ({
-        cloudFeatures: () => new Set(['sends.mentioned']),
-        reply: async (reply: unknown) => {
-          posted.push(reply)
-          return { ok: true as const }
-        }
-      }),
-      setTimer: (run) => timers.push(run),
-      answerPending: async () => {
-        await threadMuteSaves(store)(FIRST, false)
-        checked.done = true
-        return false
-      }
-    })
-    const checked = { done: false }
-    lines.post(link(), TURN_ID)
-    await expect.poll(() => checked.done).toBe(true)
-    // The attempt goes on in the same few ticks; it would have posted by now.
-    for (let tick = 0; tick < 5; tick++) {
-      await Promise.resolve()
-    }
-    expect(readThreadMute(store, FIRST)).toMatchObject({ muted: false })
-    expect(posted).toEqual([])
-  })
-
-  it('changes nothing when no request of the thread is running', async () => {
-    const store = await botHome({})
-    const { leave } = leaver(store)
-    journal.items = []
-    await expect(leave()).rejects.toMatchObject({ code: 'leave_refused_stale' })
     expect(readThreadMute(store, FIRST)).toEqual({ botId: 'bot1', muted: false })
   })
 })

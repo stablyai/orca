@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../../shared/agent-session/agent-session-attachments'
-import { botItemEventId } from '../../../../shared/bots/bot-items'
+import { botItemEventId } from '../../../../shared/bots/items/bot-items'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
@@ -19,7 +19,6 @@ import {
   pruneAgentSessionAttachmentClaims
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
-import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -110,7 +109,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
       })
     )
     if (replaceDuringClaim && sessionId === ORIGINAL) {
-      reset = runtimeBotChats(context.runtime).withChat(bot.id, async () => {
+      reset = runtimeBotChats(context.runtime).withChat(bot.id, 'owner', async () => {
         chats.delete(ORIGINAL)
         retired.resolve()
         await successorReady.promise
@@ -137,11 +136,13 @@ it('claims an item answer for the chat it actually mails and replays the same an
     pairedDeviceId: 'owner-phone',
     runtime: {
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       publishStructuredAgentSessionTab: async () => {},
+      chatTabPersonOf: () => 'owner',
       notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot], assertEnabled: () => {} },
+      bots: { list: () => [bot], assertEnabled: () => {}, setHome: async () => bot },
       botItems: {
         store: () => items,
         openedStore: () => items,
@@ -201,9 +202,21 @@ it('claims an item answer for the chat it actually mails and replays the same an
       sweepAgentSessionAttachments(
         attachments,
         {
+          legacyCustodyKnown: () => true,
+          endLegacyCustody: () => {},
+          candidate: (id, now, mark) =>
+            mark
+              ? journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now))
+                ? 'unclaimed'
+                : 'protected'
+              : 'unclaimed',
+          resume: (id) =>
+            journal.db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
+              .get(id)
+              ? 'protected'
+              : 'unclaimed',
           listBeingSwept: () => listUploadsBeingSwept(journal.db),
-          markForSweep: (id, now) =>
-            journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>
@@ -212,13 +225,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
                 recordedSessionIds: chats
               })
             )
+            return true
           },
           retention: {
-            isUnclaimed: (uploadId) =>
-              applyJournalWriterEffect(journal.db, dir, {
-                kind: 'sweep',
-                operation: { kind: 'unclaimed', uploadId }
-              }) === true,
             uploads: async () => {
               retentionReads++
               return new Set(items.owedCommentAttachmentUploads(attachments.rootDir))
@@ -240,9 +249,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
         })
       ])
       await sweep()
-      expect(retentionReads).toBe(0)
-      await sweep()
       expect(retentionReads).toBe(1)
+      await sweep()
+      expect(retentionReads).toBe(2)
     } finally {
       successorReady.resolve()
       await Promise.allSettled([sending, reset])
@@ -250,7 +259,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     expect(await sending).toBe(true)
     await reset
     expect(await sendBotItemMail(context.runtime, owed!)).toBe(true)
-    const sent = mail.getMessageById(botItemMailId(owed!.id))!
+    const sent = mail.inbox.getMessageById(botItemMailId(owed!.id))!
     expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
     expect(JSON.parse(sent.payload!)).toMatchObject({ images: [path] })
     expect(await readFile(path, 'utf8')).toBe('test')
@@ -306,7 +315,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     expect(items.get(uid)).toMatchObject({ status: 'working', questionEvent: null })
     const [nextMail] = items.owedMail(0).mails
     expect(await sendBotItemMail(context.runtime, nextMail!)).toBe(true)
-    expect(mail.getMessageById(botItemMailId(nextMail!.id))?.to_handle).toBe(
+    expect(mail.inbox.getMessageById(botItemMailId(nextMail!.id))?.to_handle).toBe(
       `orca_session_id:${HOME}`
     )
     // Delivery to the chat admission just claimed for doesn't claim the same uploads again.
@@ -326,7 +335,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     )
     const [legacy] = items.owedMail(0).mails
     expect(await sendBotItemMail(context.runtime, legacy!)).toBe(true)
-    const delivered = mail.getMessageById(botItemMailId(legacy!.id))!
+    const delivered = mail.inbox.getMessageById(botItemMailId(legacy!.id))!
     expect(JSON.parse(delivered.payload!)).toMatchObject({ images: [surviving] })
     expect(delivered.body).toContain(
       'Use [Orca: image expired]. [Image #1] is the rejected design.'

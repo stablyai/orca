@@ -3,6 +3,7 @@ import type { RuntimeGitCommands } from './orca-runtime-git'
 type RuntimeGitCommandName =
   | 'getRuntimeGitStatus'
   | 'getRuntimeGitSubmoduleStatus'
+  | 'runRuntimeGitUserAct'
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitRefs'
   | 'getRuntimeGitHistory'
@@ -22,6 +23,9 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitUpstreamStatus'
   | 'fetchRuntimeGit'
   | 'syncRuntimeGitForkDefaultBranch'
+  | 'syncRuntimeLocalBaseBranch'
+  | 'undoRuntimeLocalBaseBranchSync'
+  | 'readRuntimeLocalBaseBranchSyncStatus'
   | 'pullRuntimeGit'
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
@@ -60,6 +64,7 @@ export function installRuntimeGitCommandSurface(
   Object.assign(target, {
     getRuntimeGitStatus: commands.getRuntimeGitStatus.bind(commands),
     getRuntimeGitSubmoduleStatus: commands.getRuntimeGitSubmoduleStatus.bind(commands),
+    runRuntimeGitUserAct: commands.runRuntimeGitUserAct.bind(commands),
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitRefs: commands.getRuntimeGitRefs.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
@@ -80,6 +85,10 @@ export function installRuntimeGitCommandSurface(
     getRuntimeGitUpstreamStatus: commands.getRuntimeGitUpstreamStatus.bind(commands),
     fetchRuntimeGit: commands.fetchRuntimeGit.bind(commands),
     syncRuntimeGitForkDefaultBranch: commands.syncRuntimeGitForkDefaultBranch.bind(commands),
+    syncRuntimeLocalBaseBranch: commands.syncRuntimeLocalBaseBranch.bind(commands),
+    undoRuntimeLocalBaseBranchSync: commands.undoRuntimeLocalBaseBranchSync.bind(commands),
+    readRuntimeLocalBaseBranchSyncStatus:
+      commands.readRuntimeLocalBaseBranchSyncStatus.bind(commands),
     pullRuntimeGit: commands.pullRuntimeGit.bind(commands),
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),

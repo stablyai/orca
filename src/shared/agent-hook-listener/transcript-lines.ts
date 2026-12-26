@@ -1,6 +1,7 @@
 import { parseAgentHookJson } from './request-body'
 import {
   readLastAssistantFromTranscriptOnce,
+  readLastTextFromTranscriptAsync,
   readLastTextFromTranscriptOnce,
   type AssistantTranscriptFormat
 } from './transcript-reader'
@@ -9,7 +10,8 @@ export function extractAntigravityUserRequest(content: string): string | undefin
   const opener = '<USER_REQUEST>'
   const startIndex = content.indexOf(opener)
   const bodyStartIndex = startIndex === -1 ? -1 : startIndex + opener.length
-  const endIndex = bodyStartIndex === -1 ? -1 : content.indexOf('</USER_REQUEST>', bodyStartIndex)
+  const closerIndex = bodyStartIndex === -1 ? -1 : content.lastIndexOf('</USER_REQUEST>')
+  const endIndex = bodyStartIndex === -1 || closerIndex < bodyStartIndex ? -1 : closerIndex
   const text =
     bodyStartIndex === -1 || endIndex === -1 ? content : content.slice(bodyStartIndex, endIndex)
   const trimmed = text.trim()
@@ -84,4 +86,22 @@ export function readLastUserPromptFromTranscript(transcriptPath: unknown): strin
     return undefined
   }
   return readLastTextFromTranscriptOnce(transcriptPath, extractUserPromptTextFromLine)
+}
+
+export async function readLastUserPromptFromTranscriptAsync(
+  transcriptPath: unknown,
+  keepReading?: () => boolean,
+  floor?: number,
+  onError?: () => void
+): Promise<string | undefined> {
+  if (typeof transcriptPath !== 'string' || transcriptPath.length === 0) {
+    return undefined
+  }
+  return readLastTextFromTranscriptAsync(
+    transcriptPath,
+    extractUserPromptTextFromLine,
+    keepReading,
+    floor,
+    onError
+  )
 }

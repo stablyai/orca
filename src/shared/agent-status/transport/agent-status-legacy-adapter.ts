@@ -100,8 +100,16 @@ export type AgentStatusLegacyAdapterOptions = {
   rowChanged?: (key: string, entry: AgentHookEventPayload | undefined) => void
 }
 
+const deeplyFrozenObjects = new WeakSet<object>()
+
 function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
-  if (typeof value !== 'object' || value === null || seen.has(value)) {
+  // Only skip subtrees this deep path has already frozen; shallow-frozen external objects are still walked.
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    deeplyFrozenObjects.has(value) ||
+    seen.has(value)
+  ) {
     return
   }
   seen.add(value)
@@ -112,9 +120,13 @@ function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
     }
   }
   Object.freeze(value)
+  deeplyFrozenObjects.add(value)
 }
 
 function freezeStatusEntry(entry: AgentHookEventPayload): void {
+  if (deeplyFrozenObjects.has(entry)) {
+    return
+  }
   freezeRecursively(entry, new WeakSet())
 }
 

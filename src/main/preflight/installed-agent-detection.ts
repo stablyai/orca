@@ -8,11 +8,8 @@ import {
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
 } from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
@@ -28,6 +25,8 @@ export type InstalledAgentDetectionOptions = {
   agentCmdOverrides?: Partial<Record<TuiAgent, string>> | null
   /** Probe only this agent, for a caller that checks one agent rather than listing them all. */
   onlyTuiAgent?: TuiAgent
+  /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
+  useCachedPathOnly?: boolean
 }
 
 function activeDetectionCommands(
@@ -114,7 +113,10 @@ export async function detectInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
-  const found = await detectAgentCommandsOnHost(probeCommands, { context })
+  const found = await detectAgentCommandsOnHost(probeCommands, {
+    context,
+    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
+  })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.
   if (runtime !== 'wsl') {

@@ -3,7 +3,7 @@
 import { createReadStream } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeAll } from './runtime-archive-download'
+import { writeAll } from '../../shared/archives/archive-file-write'
 
 export async function extractPinnedZipMembers(
   archivePath: string,

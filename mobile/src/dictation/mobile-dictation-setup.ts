@@ -3,6 +3,7 @@ import {
   hostDictationErrorMessage
 } from '../../../src/shared/speech/dictation/host-dictation-error-messages'
 import { translate, type Translate } from '../i18n/mobile-i18n'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from './recording/mobile-dictation-pending-audio-budget'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -13,6 +14,7 @@ import {
   dictationModelDownload,
   dictationSetupRead
 } from './mobile-dictation-operations'
+import { phoneSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import type { MobileSpeechModelReply, MobileSpeechSetupReply } from './dictation-reply-schema'
 
 // Expose the reader’s salvaged shape; guarded members need not satisfy the host’s full setup type.
@@ -47,9 +49,37 @@ export function isSpeechlessServerError(message: string): boolean {
   return message.startsWith('speech_unavailable')
 }
 
+/** A dictation refusal only a newer Orca on the computer, or the server it reaches, fixes. */
+export function isDictationHostUpdateRefusal(message: string): boolean {
+  return isSpeechlessServerError(message) || message === 'dictation_already_active'
+}
+
 /** A setup read only a newer Orca on the computer, or on the server it reaches, can answer. Its
  *  message is the old sentence, for a screen that doesn't show the shared update notice. */
 export class DictationHostUpdateError extends Error {}
+
+/** Translates host speech catalog error tokens into localized guidance; other messages pass through. */
+export function dictationSetupErrorMessage(message: string, t: Translate): string {
+  switch (message) {
+    case 'voice_model_in_use':
+      return t(
+        'dictation.setup.modelInUse',
+        'This speech model is busy. Wait a moment and try again.'
+      )
+    case 'voice_model_not_downloadable':
+      return t('dictation.setup.modelNotDownloadable', 'This speech model cannot be downloaded.')
+    case 'voice_model_unknown':
+      return t('dictation.setup.modelUnknown', 'This speech model is no longer available.')
+    case 'voice_model_not_deletable':
+      return t('dictation.setup.modelNotDeletable', 'This speech model cannot be deleted.')
+    case 'voice_model_delete_failed':
+      return t('dictation.setup.deleteFailed', 'Failed to delete model')
+    case 'voice_dictation_unavailable':
+      return t('dictation.setup.dictationUnavailable', 'Voice dictation is unavailable right now.')
+    default:
+      return message
+  }
+}
 
 /**
  * Why dictation failed, in words. `hostUpdate` is the shared update line for the computer or server
@@ -72,9 +102,15 @@ export function dictationFailureMessage(
       { update: hostUpdate }
     )
   }
+  if (message === MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE) {
+    return t(
+      'dictation.setup.connectionTooSlow',
+      'Connection is too slow for voice dictation. Try again when the connection improves.'
+    )
+  }
   const fallback = hostDictationErrorMessage(message)
   if (fallback === undefined) {
-    return message
+    return dictationSetupErrorMessage(message, t)
   }
   switch (message) {
     case 'dictation_already_active':
@@ -151,7 +187,10 @@ export async function fetchDictationSetup(
   client: UnvalidatedRpcRequestPort,
   worktreeId?: string
 ): Promise<MobileSpeechSetup> {
-  const reply = await requestDictationSetupReply(client, worktreeId ? { worktreeId } : null)
+  const reply = await requestDictationSetupReply(client, {
+    ...(worktreeId ? { worktreeId } : {}),
+    locale: phoneSpeechLocale()
+  })
   if (isLegacyDesktopSpeechSetupReply(reply)) {
     throw new DictationHostUpdateError(
       translate(
@@ -171,7 +210,7 @@ export async function fetchDictationSetup(
 
 async function requestDictationSetupReply(
   client: UnvalidatedRpcRequestPort,
-  params: { worktreeId: string } | null
+  params: { worktreeId?: string; locale: string | undefined }
 ): Promise<RpcResponse> {
   try {
     return await dictationSetupRead.request(client, params)
@@ -199,7 +238,10 @@ export async function deleteDictationModel(
   client: UnvalidatedRpcRequestPort,
   modelId: string
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationModelDelete.request(client, { modelId })
+  const reply = await dictationModelDelete.request(client, {
+    modelId,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationModelDelete.interpret(reply),
     translate('dictation.setup.deleteFailed', 'Failed to delete model')
@@ -215,7 +257,10 @@ export async function setDictationConfig(
     dictationHoldToRecord?: boolean
   }
 ): Promise<MobileSpeechSetup> {
-  const reply = await dictationConfigWrite.request(client, params)
+  const reply = await dictationConfigWrite.request(client, {
+    ...params,
+    locale: phoneSpeechLocale()
+  })
   return interpretOrThrowRefusalMessage(
     () => dictationConfigWrite.interpret(reply),
     translate('dictation.setup.updateFailed', 'Failed to update dictation settings')
@@ -223,7 +268,18 @@ export async function setDictationConfig(
 }
 
 export function isModelInFlight(model: MobileSpeechModel): boolean {
-  return model.status === 'downloading' || model.status === 'extracting'
+  return (
+    model.status === 'downloading' ||
+    model.status === 'extracting' ||
+    (model.status === 'not-downloaded' && model.restoring === true)
+  )
+}
+
+export function modelPolling(models: readonly MobileSpeechModel[]): boolean | 'restoring' {
+  if (models.some((m) => m.status !== 'not-downloaded' && isModelInFlight(m))) {
+    return true
+  }
+  return models.some(isModelInFlight) && 'restoring'
 }
 
 // Hide the mic only when dictation was turned off with a model chosen; with none chosen a tap explains setup.
@@ -245,6 +301,16 @@ export function cloudModelNeedsKey(t: Translate): string {
   return t('dictation.setup.cloudModelNeedsKey', 'Needs an OpenAI key')
 }
 
+export function dictationModelLabel(
+  model: Pick<MobileSpeechModel, 'id' | 'label'>,
+  t: Translate
+): string {
+  if (model.id === 'openai-compatible') {
+    return t('dictation.setup.openAiCompatibleLabel', 'OpenAI-compatible')
+  }
+  return model.label ?? model.id
+}
+
 export type DictationModelRowAction =
   | 'in-use'
   | 'use'
@@ -263,5 +329,6 @@ export function dictationModelRowAction(
   if (model.provider === 'openai') {
     return 'needs-api-key'
   }
-  return isModelInFlight(model) ? 'downloading' : 'download'
+  // Continue polling a slow restore even after a manual download becomes available.
+  return model.status !== 'not-downloaded' && isModelInFlight(model) ? 'downloading' : 'download'
 }

@@ -12,11 +12,16 @@ export type ProviderRelayItemContinuation = {
   /** The streamed item a line belongs to, and whether the line starts it or ends it. `follows`:
    *  a line that may also be a whole item by itself, so an item seen only through such lines
    *  holds the continuation open no longer than its replay. */
-  item(line: string): { key: string; start: boolean; end: boolean; follows?: boolean } | null
+  item(
+    line: string
+  ): { key: string; start: boolean; end: boolean; follows?: boolean; inPlace?: boolean } | null
   /** The line with its item moved to the continuation named by `tag` (stable across attaches). */
   rekey(line: string, tag: string): string
   /** A start of that continuation, as the ack floor reads one, so it is kept from its first line. */
   start(line: string, tag: string): string
+  /** For an `inPlace` item (one whose row the rest continues, past its saved lines): a line the
+   *  ack floor reads as that item cut, so later acks still name it. */
+  cut?(line: string): string
   /**
    * The lines that end a moved item, in place of its end: by default the end, re-keyed. A provider
    * whose end carries the whole item can put it on the saved row and retire the continuation.
@@ -73,6 +78,8 @@ export class RelayedProviderContinuation {
   private pruned = false
   /** Moved items seen only through `follows` lines: maybe whole already, so they hold nothing open. */
   private readonly whole = new Set<string>()
+  /** `inPlace` items seen without their start, told to the floor once. */
+  private readonly continuedInPlace = new Set<string>()
 
   /**
    * Nothing is left to move: past the replay with no item moved and none named still to come (a
@@ -133,9 +140,26 @@ export class RelayedProviderContinuation {
       this.whole.delete(item.key)
       return [line]
     }
+    if (item.inPlace) {
+      if (item.end) {
+        // Ended: nothing of it is left to continue, so a long run keeps no record of it.
+        this.started.delete(item.key)
+        this.continuedInPlace.delete(item.key)
+      } else if (named && !this.started.has(item.key) && !this.continuedInPlace.has(item.key)) {
+        this.continuedInPlace.add(item.key)
+        const cut = this.hook.cut?.(line)
+        if (cut) {
+          floor?.observe(seq, cut)
+        }
+      }
+      return [line]
+    }
     let tag = this.moved.get(item.key)
     if (tag === undefined) {
       if (this.started.has(item.key) || !named) {
+        if (item.end) {
+          this.started.delete(item.key)
+        }
         return [line]
       }
       tag = `relay:${this.relayId}:${seq}`

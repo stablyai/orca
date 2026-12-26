@@ -18,14 +18,37 @@ export function automationOutcomeUnknownMessage(t: Translate): string {
   )
 }
 
-/** The catalog's error says the computer's Orca predates mobile automations. */
-export function automationHostOutdated(message: string | null, t: Translate): boolean {
-  return message !== null && message === automationHostUnavailableMessage(t)
+export const AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE =
+  'This host cannot verify agents for this project. Update the host and try again.'
+const AGENT_DISCOVERY_UNAVAILABLE =
+  'Agent discovery is unavailable for this project host. Saved agent choices are preserved.'
+
+/**
+ * A failure only a newer Orca fixes, read from the failure itself so it holds in any language:
+ * `host` predates mobile automations, `agent-verification` can't check this project's agents.
+ */
+export function automationUpdateRefusal(error: unknown): 'host' | 'agent-verification' | null {
+  if (
+    !(error instanceof Error) ||
+    error instanceof AutomationDraftValidationError ||
+    isRpcDeliveryUnknown(error) ||
+    matchAutomationOwnerConflict(error)
+  ) {
+    return null
+  }
+  const { message } = error
+  if (message === AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE) {
+    return 'agent-verification'
+  }
+  if (message === AUTOMATION_OUTCOME_UNKNOWN || message === AGENT_DISCOVERY_UNAVAILABLE) {
+    return null
+  }
+  return /forbidden|method_not_found/.test(message) ? 'host' : null
 }
 
 /** The project's host is too old to check which agents it can run. */
-export function automationAgentVerificationOutdated(message: string | null, t: Translate): boolean {
-  return message !== null && message === automationAgentVerificationUnavailableMessage(t)
+export function isAgentVerificationRefusal(error: unknown): boolean {
+  return automationUpdateRefusal(error) === 'agent-verification'
 }
 
 function automationAgentVerificationUnavailableMessage(t: Translate): string {
@@ -91,21 +114,17 @@ export function automationErrorMessage(error: unknown, t: Translate): string {
   if (message === AUTOMATION_OUTCOME_UNKNOWN) {
     return automationOutcomeUnknownMessage(t)
   }
-  if (
-    message ===
-    'Agent discovery is unavailable for this project host. Saved agent choices are preserved.'
-  ) {
+  if (message === AGENT_DISCOVERY_UNAVAILABLE) {
     return t(
       'automations.mobile.agentDiscoveryUnavailable',
       'Agent discovery is unavailable for this project host. Saved agent choices are preserved.'
     )
   }
-  if (
-    message === 'This host cannot verify agents for this project. Update the host and try again.'
-  ) {
+  const refusal = automationUpdateRefusal(error)
+  if (refusal === 'agent-verification') {
     return automationAgentVerificationUnavailableMessage(t)
   }
-  if (/forbidden|method_not_found/.test(message)) {
+  if (refusal === 'host') {
     return automationHostUnavailableMessage(t)
   }
   if (/disconnect|connection|cutover|closed|timeout/i.test(message)) {

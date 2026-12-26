@@ -9,6 +9,11 @@ import { STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY } f
 import { parseStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 
@@ -73,8 +78,11 @@ export async function askHostCreateSupport(
   target: RuntimeClientTarget,
   worktree: string,
   agent: TuiAgent,
-  resumeFrom?: StructuredLaunchResumeAdmission
+  resumeFrom?: StructuredLaunchResumeAdmission,
+  options?: { signal?: AbortSignal }
 ): Promise<HostCreateSupport> {
+  const signal = options?.signal
+  throwIfSignalAborted(signal)
   // An older host's strict params reject the field, and one whose capabilities could not be read
   // may be older: both get the plain question, and create still refuses, only later. The answer
   // says which, so only a caller about to act irreversibly withholds it on an unread capability.
@@ -84,21 +92,24 @@ export async function askHostCreateSupport(
         STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY
       )
     : undefined
+  throwIfSignalAborted(signal)
   const asksWriters = capability === 'supported'
   const writers: { writers?: ResumeWritersAnswer } = capability
     ? { writers: asksWriters ? 'checked' : capability === 'unknown' ? 'unknown' : 'legacy' }
     : {}
+  const rpcOptions = signal ? { signal, abortableLocal: true } : undefined
   for (let attempt = 0; ; attempt += 1) {
     try {
       const support = await callStructuredAgentSession<{
         supported: boolean
         reason?: string
         seedOptions?: unknown
-      }>(target, 'agentSession.createSupport', {
-        worktree,
-        agent,
-        ...(asksWriters ? { resumeFrom } : {})
-      })
+      }>(
+        target,
+        'agentSession.createSupport',
+        { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },
+        rpcOptions
+      )
       if (support.supported !== true) {
         return {
           kind: 'declined',
@@ -110,12 +121,15 @@ export async function askHostCreateSupport(
       const seedOptions = parseStructuredLaunchSeedOptions(support.seedOptions)
       return { kind: 'admitted', ...(seedOptions ? { seedOptions } : {}), ...writers }
     } catch (error) {
+      if (signal?.aborted) {
+        throw error
+      }
       if (hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)) {
         const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
         if (retryDelayMs === undefined) {
           return { kind: 'workspace-unresolved' }
         }
-        await delay(retryDelayMs)
+        await waitForPromiseWithSignal(delay(retryDelayMs), signal)
         continue
       }
       const refusal = readAgentSessionErrorRefusal(error)
@@ -126,7 +140,7 @@ export async function askHostCreateSupport(
       if (isDefinitiveAgentSessionCreateRefusal(code)) {
         return { kind: 'declined' }
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { kind: 'unreachable', code, message, error }
     }
   }

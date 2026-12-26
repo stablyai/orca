@@ -15,6 +15,8 @@ export type AcpHistoryCandidate = { source: AcpIdentifiedHistoryTurn; items: Acp
 export type AcpHistoryReadJournal = {
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
+  selfOpenedTurns: ReadonlySet<string>
+  latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
   adoptedAny: boolean
   /** Adopted rows a candidate names: record ID to sequence. */
@@ -22,7 +24,7 @@ export type AcpHistoryReadJournal = {
   /** Saved candidate turn rows and their openers. */
   item: (key: string) => AgentJournalRenderItem | null
   /** The turn a saved candidate row is placed in. */
-  placement: (key: string) => { turnItemId: string | null } | null
+  placement: (key: string) => { turnItemId: string | null; sequence: number } | null
 }
 
 /** The adopted record IDs that can stand for a replayed turn's messages. */
@@ -32,6 +34,178 @@ export function acpAdoptedRecordIds(messageIds: readonly string[]): string[] {
       ['', ':reasoning', ':omission'].map((suffix) => `${prefix}${id}${suffix}`)
     )
   )
+}
+
+type MatchedTurnKind = 'native' | 'imported' | 'adopted'
+type TurnMatches = {
+  kind: Map<string, MatchedTurnKind>
+  /** Replayed turn to the index of the chat-sent turn it is. */
+  matched: Map<string, number>
+}
+/** What this chat's own rows say about one replayed turn. */
+type SavedTurn = {
+  owners: ReadonlySet<number>
+  /** Earliest output of it filed under a turn the agent opened itself. */
+  selfOpenedSequence: number | undefined
+  heldTurn: AgentJournalRenderItem | undefined
+}
+
+function readSavedTurn(
+  journal: AcpHistoryReadJournal,
+  nativeIndex: ReadonlyMap<string, number>,
+  items: readonly AcpHistoryItem[],
+  check: () => void
+): SavedTurn {
+  const owners = new Set<number>()
+  let selfOpenedSequence: number | undefined
+  let heldTurn: AgentJournalRenderItem | undefined
+  for (const item of items) {
+    check()
+    const ownKey = agentJournalItemKey(item.identity)
+    if (item.body.kind === 'turn') {
+      heldTurn = journal.item(ownKey) ?? undefined
+      const native = heldTurn && nativeIndex.get(heldTurn.itemId)
+      if (native !== undefined) {
+        owners.add(native)
+      }
+    } else if (acpHistoryHasOutput(item.body)) {
+      const placement = journal.placement(ownKey)
+      const native = nativeIndex.get(placement?.turnItemId ?? '')
+      if (native !== undefined) {
+        owners.add(native)
+      } else if (placement?.turnItemId && journal.selfOpenedTurns.has(placement.turnItemId)) {
+        selfOpenedSequence = Math.min(selfOpenedSequence ?? Infinity, placement.sequence)
+      }
+    }
+  }
+  return { owners, selfOpenedSequence, heldTurn }
+}
+
+function latestSequence(sequences: readonly number[], check: () => void): number {
+  let latest = -Infinity
+  for (const sequence of sequences) {
+    check()
+    latest = Math.max(latest, sequence)
+  }
+  return latest
+}
+
+/** The first chat-sent turn at or after `sequence`. */
+function firstNativeFrom(
+  natives: readonly AcpNativeTurn[],
+  sequence: number,
+  check: () => void
+): number {
+  let low = 0
+  let high = natives.length
+  while (low < high) {
+    check()
+    const middle = Math.floor((low + high) / 2)
+    if (natives[middle].sequence < sequence) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+  return low
+}
+
+/** Chat-sent turns that can be named only by their text: they saved no output and nothing else claimed them. */
+function unclaimedNativesByText(
+  natives: readonly AcpNativeTurn[],
+  claimed: ReadonlySet<number>,
+  check: () => void
+): Map<string, OrderedAvailability> {
+  const byText = new Map<string, number[]>()
+  for (const [index, native] of natives.entries()) {
+    check()
+    if (!native.output && native.text !== null && !claimed.has(index)) {
+      const ranks = byText.get(native.text) ?? []
+      ranks.push(index)
+      byText.set(native.text, ranks)
+    }
+  }
+  const available = new Map<string, OrderedAvailability>()
+  for (const [text, ranks] of byText) {
+    check()
+    available.set(text, new OrderedAvailability(ranks, check))
+  }
+  return available
+}
+
+/** Pairs leftover replayed prompts with same-text chat-sent turns, never crossing a turn already placed. */
+function matchByPromptText(
+  natives: readonly AcpNativeTurn[],
+  candidates: readonly AcpHistoryCandidate[],
+  { kind, matched }: TurnMatches,
+  boundaries: ReadonlyMap<string, number>,
+  check: () => void
+): void {
+  const claimed = new Set(matched.values())
+  const edges = new Map<string, number>()
+  for (const [id, sequence] of boundaries) {
+    edges.set(id, firstNativeFrom(natives, sequence, check))
+  }
+  const occurrences = new Map<string, number[]>()
+  const positions: number[] = []
+  for (const [index, { source }] of candidates.entries()) {
+    check()
+    const held = occurrences.get(source.turn) ?? []
+    held.push(index)
+    occurrences.set(source.turn, held)
+    positions.push(index)
+  }
+  const anchors = new OrderedAvailability(positions, check, false)
+  for (const [index, { source }] of candidates.entries()) {
+    check()
+    if (matched.has(source.turn) || edges.has(source.turn)) {
+      anchors.set(index, true)
+    }
+  }
+  const available = unclaimedNativesByText(natives, claimed, check)
+  let floor = -1
+  for (const [index, candidate] of candidates.entries()) {
+    check()
+    const id = candidate.source.turn
+    const exact = matched.get(id)
+    if (exact !== undefined) {
+      floor = exact
+      continue
+    }
+    const edge = edges.get(id)
+    if (edge !== undefined) {
+      floor = edge - 1
+      continue
+    }
+    if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
+      continue
+    }
+    const text = candidate.source.textOnly ? acpPromptDigest(candidate.source.user.blocks) : null
+    if (text === null) {
+      continue
+    }
+    const nextAnchor = anchors.after(index)
+    const nextId = nextAnchor && candidates[nextAnchor.value].source.turn
+    const ceiling =
+      nextId === undefined
+        ? natives.length
+        : (matched.get(nextId) ?? edges.get(nextId) ?? natives.length)
+    const group = available.get(text)
+    const next = group?.after(floor)
+    if (!group || !next || next.value >= ceiling) {
+      continue
+    }
+    kind.set(id, 'native')
+    matched.set(id, next.value)
+    floor = next.value
+    group.set(next.index, false)
+    for (const position of occurrences.get(id) ?? []) {
+      check()
+      if (position > index) {
+        anchors.set(position, true)
+      }
+    }
+  }
 }
 
 /** One source index supplies both exact coverage proof and the candidate bodies to reconcile. */
@@ -46,166 +220,63 @@ export function matchAcpHistoryTurns(
 ) {
   const { natives, adopted } = journal
   const nativeIndex = new Map(natives.map((native, index) => [native.itemId, index]))
-  if (scope.identity === 'prompt-id' && journal.adoptedAny && importedAt === null) {
+  const byPromptId = scope.identity === 'prompt-id'
+  if (byPromptId && journal.adoptedAny && importedAt === null) {
     throw new Error('no-legacy-origin')
   }
-  const kind = new Map<string, 'native' | 'imported' | 'adopted'>()
-  const matched = new Map<string, number>()
+  const kind: TurnMatches['kind'] = new Map()
+  const matched: TurnMatches['matched'] = new Map()
+  // Journal sequences that turns placed without a chat-sent match hold.
   const boundaries = new Map<string, number>()
+  const predatesImport = ({ startedAt }: AcpIdentifiedHistoryTurn): boolean =>
+    byPromptId && importedAt !== null && startedAt !== null && startedAt <= importedAt
+
   for (const { source, items } of candidates) {
     check()
-    if (covered?.has(source.turn)) {
-      kind.set(source.turn, 'adopted')
+    const { turn } = source
+    if (covered?.has(turn)) {
+      kind.set(turn, 'adopted')
       continue
     }
-    const owners = new Set<number>()
-    let heldTurn: AgentJournalRenderItem | undefined
-    for (const candidate of items) {
-      check()
-      const ownKey = agentJournalItemKey(candidate.identity)
-      if (candidate.body.kind === 'turn') {
-        const held = journal.item(ownKey)
-        heldTurn = held ?? undefined
-        const native = held && nativeIndex.get(held.itemId)
-        if (native !== undefined && native !== null) {
-          owners.add(native)
-        }
-      } else if (acpHistoryHasOutput(candidate.body)) {
-        const native = nativeIndex.get(journal.placement(ownKey)?.turnItemId ?? '')
-        if (native !== undefined) {
-          owners.add(native)
-        }
-      }
-    }
-    const native = [...owners][0]
+    const { owners, selfOpenedSequence, heldTurn } = readSavedTurn(
+      journal,
+      nativeIndex,
+      items,
+      check
+    )
+    const [native] = owners
     const historical =
       heldTurn && isHistoricalProviderTimelineItem(heldTurn, journal.item) ? heldTurn : undefined
     if (owners.size > 1 || (historical && native !== undefined)) {
       throw new Error('conflicting-history-owners')
     }
-    if (native !== undefined || (scope.identity === 'prompt-id' && requests.has(source.turn))) {
-      kind.set(source.turn, 'native')
-      if (native !== undefined) {
-        matched.set(source.turn, native)
-      }
+    if (native !== undefined) {
+      kind.set(turn, 'native')
+      matched.set(turn, native)
+    } else if (byPromptId && requests.has(turn)) {
+      kind.set(turn, 'native')
+    } else if (selfOpenedSequence !== undefined) {
+      kind.set(turn, 'native')
+      boundaries.set(turn, Math.min(selfOpenedSequence, historical?.sequence ?? Infinity))
     } else if (historical) {
-      kind.set(source.turn, 'imported')
-      boundaries.set(source.turn, historical.sequence)
+      kind.set(turn, 'imported')
+      boundaries.set(turn, historical.sequence)
     } else if (heldTurn) {
       throw new Error('unowned-history-turn')
     } else {
-      const adoptedSequence = acpAdoptedRecordIds(source.messageIds).flatMap((recordId) => {
-        const sequence = adopted.get(recordId)
-        return sequence === undefined ? [] : [sequence]
-      })
-      if (
-        adoptedSequence.length ||
-        (scope.identity === 'prompt-id' &&
-          importedAt !== null &&
-          source.startedAt !== null &&
-          source.startedAt <= importedAt)
-      ) {
-        kind.set(source.turn, 'adopted')
-        if (scope.identity === 'user-message-id') {
-          let sequence = -Infinity
-          for (const value of adoptedSequence) {
-            check()
-            sequence = Math.max(sequence, value)
-          }
-          boundaries.set(source.turn, sequence)
-        }
+      const adoptedSequences = acpAdoptedRecordIds(source.messageIds).flatMap(
+        (recordId) => adopted.get(recordId) ?? []
+      )
+      if (adoptedSequences.length || predatesImport(source)) {
+        kind.set(turn, 'adopted')
+      }
+      if (adoptedSequences.length && !byPromptId) {
+        boundaries.set(turn, latestSequence(adoptedSequences, check))
       }
     }
   }
-  if (scope.identity === 'user-message-id') {
-    const used = new Set(matched.values())
-    for (const [id, sequence] of boundaries) {
-      let low = 0
-      let high = natives.length
-      while (low < high) {
-        check()
-        const middle = Math.floor((low + high) / 2)
-        if (natives[middle].sequence < sequence) {
-          low = middle + 1
-        } else {
-          high = middle
-        }
-      }
-      boundaries.set(id, low)
-    }
-    const occurrences = new Map<string, number[]>()
-    const byText = new Map<string, number[]>()
-    const positions: number[] = []
-    for (const [index, { source }] of candidates.entries()) {
-      check()
-      const held = occurrences.get(source.turn) ?? []
-      held.push(index)
-      occurrences.set(source.turn, held)
-      positions.push(index)
-    }
-    const anchors = new OrderedAvailability(positions, check, false)
-    for (const [index, { source }] of candidates.entries()) {
-      check()
-      if (matched.has(source.turn) || boundaries.has(source.turn)) {
-        anchors.set(index, true)
-      }
-    }
-    for (const [index, native] of natives.entries()) {
-      check()
-      if (!native.output && native.text !== null && !used.has(index)) {
-        const ranks = byText.get(native.text) ?? []
-        ranks.push(index)
-        byText.set(native.text, ranks)
-      }
-    }
-    const available = new Map<string, OrderedAvailability>()
-    for (const [text, ranks] of byText) {
-      check()
-      available.set(text, new OrderedAvailability(ranks, check))
-    }
-    let floor = -1
-    for (const [index, candidate] of candidates.entries()) {
-      check()
-      const id = candidate.source.turn
-      const exact = matched.get(id)
-      const edge = boundaries.get(id)
-      if (exact !== undefined) {
-        floor = exact
-        continue
-      }
-      if (edge !== undefined) {
-        floor = edge - 1
-        continue
-      }
-      if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
-        continue
-      }
-      const text = candidate.source.textOnly ? acpPromptDigest(candidate.source.user.blocks) : null
-      if (text === null) {
-        continue
-      }
-      const nextAnchor = anchors.after(index)
-      const nextId = nextAnchor && candidates[nextAnchor.value]?.source.turn
-      const ceiling =
-        nextId === undefined
-          ? natives.length
-          : (matched.get(nextId) ?? boundaries.get(nextId) ?? natives.length)
-      const group = available.get(text)
-      const next = group?.after(floor)
-      if (next && next.value < ceiling) {
-        kind.set(id, 'native')
-        matched.set(id, next.value)
-        used.add(next.value)
-        floor = next.value
-        group?.set(next.index, false)
-        for (const position of occurrences.get(id) ?? []) {
-          check()
-          if (position > index) {
-            anchors.set(position, true)
-          }
-        }
-      }
-    }
+  if (!byPromptId) {
+    matchByPromptText(natives, candidates, { kind, matched }, boundaries, check)
   }
   return { natives, kind, matched }
 }

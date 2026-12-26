@@ -3,11 +3,12 @@ import {
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import { tokenizeWindowsStartupCommand } from './windows-startup-command-tokenizer'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
 
-type WindowsStartupShell = Extract<AgentStartupShell, 'powershell' | 'cmd'>
+export type WindowsStartupShell = Extract<AgentStartupShell, 'powershell' | 'cmd'>
 
 /** The emitted Unix forms use env prefixes, sh -c and semicolon chaining accepted by fish too. */
 export function isPosixStartupShell(shell: AgentStartupShell): boolean {
@@ -21,114 +22,6 @@ function isWindowsStartupShell(shell: AgentStartupShell): shell is WindowsStartu
 export type StartupCommandTokens =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
   | { ok: false; error: string }
-
-/** Odd backslashes make the quote literal to CommandLineToArgvW, so cmd/tokenizer word boundaries diverge. */
-function hasOddBackslashRun(value: string, quoteIndex: number): boolean {
-  let backslashes = 0
-  while (value[quoteIndex - 1 - backslashes] === '\\') {
-    backslashes += 1
-  }
-  return backslashes % 2 === 1
-}
-
-function tokenizeWindowsStartupCommand(
-  value: string,
-  shell: WindowsStartupShell
-): StartupCommandTokens {
-  const tokens: string[] = []
-  const spans: CommandTokenSpan[] = []
-  let token = ''
-  let tokenStart = 0
-  let divergesFromShell = false
-  let quote: "'" | '"' | null = null
-  let tokenStarted = false
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index]
-    const escape = shell === 'cmd' ? '^' : '`'
-    if (char === escape && index + 1 < value.length) {
-      // cmd strips carets outside quotes, allowing the child parser to split/reopen tokens, and keeps them inside quotes.
-      // PowerShell treats continuations, single quotes, recognized escapes and leading escaped whitespace differently; mark these unmodelable.
-      // Treat bare CR conservatively too: pwsh 7 retains it and Windows PowerShell 5.1 is unverified.
-      divergesFromShell ||=
-        (shell === 'cmd' ? /[\s"]/.test(value[index + 1]) : /[\n\r]/.test(value[index + 1])) ||
-        (shell === 'cmd' && quote === '"') ||
-        (shell === 'powershell' && quote === "'") ||
-        // Leading backtick-whitespace disappears without producing a token.
-        (shell === 'powershell' && !tokenStarted && /\s/.test(value[index + 1])) ||
-        // Recognized PowerShell escapes change values in both bare and quoted arguments.
-        (shell === 'powershell' && '0abefnrtuv'.includes(value[index + 1]))
-      token += value[index + 1]
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      tokenStarted = true
-      index += 1
-      continue
-    }
-    if (quote) {
-      // Nested quoting inside PowerShell $(…) is outside this tokenizer’s model.
-      divergesFromShell ||=
-        shell === 'powershell' &&
-        quote === '"' &&
-        char === '$' &&
-        (value[index + 1] === '(' || value[index + 1] === '{')
-      if (char === quote) {
-        divergesFromShell ||= shell === 'cmd' && char === '"' && hasOddBackslashRun(value, index)
-        if (shell === 'powershell' && quote === "'" && value[index + 1] === "'") {
-          token += "'"
-          index += 1
-        } else {
-          quote = null
-        }
-      } else {
-        token += char
-      }
-      tokenStarted = true
-      continue
-    }
-    if (char === "'" || char === '"') {
-      divergesFromShell ||= shell === 'cmd' && char === '"' && hasOddBackslashRun(value, index)
-      quote = char
-      // cmd treats single quotes literally; grouped tokens cannot be trusted as argv.
-      divergesFromShell ||= shell === 'cmd' && char === "'"
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      tokenStarted = true
-    } else if (/\s/.test(char)) {
-      if (tokenStarted) {
-        tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell })
-        token = ''
-        tokenStarted = false
-        divergesFromShell = false
-      }
-    } else {
-      if (!tokenStarted) {
-        tokenStart = index
-      }
-      // A trailing escape would swallow a separator appended after this command.
-      divergesFromShell ||= char === escape && index + 1 >= value.length
-      divergesFromShell ||=
-        ';&|<>'.includes(char) ||
-        (shell === 'powershell' &&
-          // Bare parentheses evaluate and braces create script blocks; span splicing cannot model them.
-          ('(){}'.includes(char) ||
-            (char === '#' && !tokenStarted) ||
-            (char === '$' && (value[index + 1] === '(' || value[index + 1] === '{'))))
-      token += char
-      tokenStarted = true
-    }
-  }
-  if (quote) {
-    return { ok: false, error: 'Unclosed quote in command template.' }
-  }
-  if (tokenStarted) {
-    tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell })
-  }
-  return { ok: true, tokens, spans }
-}
 
 export function tokenizeStartupCommand(
   value: string,
@@ -176,12 +69,30 @@ function quotePortableUnixArg(value: string): string {
   return parts.join('')
 }
 
+function quoteCmdStartupArg(value: string): string {
+  if (!value) {
+    return '""'
+  }
+  // Inside "...", cmd.exe treats ^&|<>() literally; double quotes/trailing backslashes for
+  // CommandLineToArgvW, and keep % outside quotes so cmd never expands %VAR%.
+  return value
+    .split('%')
+    .map((part) => {
+      if (!part) {
+        return ''
+      }
+      const escaped = part.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')
+      return `"${escaped}"`
+    })
+    .join('^%')
+}
+
 export function quoteStartupArg(value: string, shell: AgentStartupShell): string {
   if (shell === 'powershell') {
     return quotePowerShellLiteral(value)
   }
   if (shell === 'cmd') {
-    return `"${value.replace(/([\^&|<>()%!"])/g, '^$1')}"`
+    return quoteCmdStartupArg(value)
   }
   return quotePortableUnixArg(value)
 }

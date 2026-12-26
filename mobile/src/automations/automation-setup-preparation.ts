@@ -1,5 +1,5 @@
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../src/shared/hashing/orca-hook-content-hash'
-import { isOrcaHookRepoTrusted } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { canUseRepoWideTrust } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -59,7 +59,9 @@ export async function prepareAutomationSetup(args: {
   }
   let rawRepos: ReturnType<typeof newTabRepoListRead.interpret>
   try {
-    rawRepos = newTabRepoListRead.interpret(await newTabRepoListRead.request(client))
+    rawRepos = newTabRepoListRead.interpret(
+      await newTabRepoListRead.request(client, { deferInlineIcons: true })
+    )
   } catch {
     return current() ? { ...draft, setupDecision: 'skip' } : null
   }
@@ -124,7 +126,7 @@ export async function prepareAutomationSetup(args: {
   if (!setupTrust) {
     // As desktop: approving no shared setup in an untrusted repo pins empty content, so setup the base
     // branch adds later is skipped for review instead of running unseen.
-    if (isOrcaHookRepoTrusted(trust, repos, setup.repoId)) {
+    if (canUseRepoWideTrust(trust, repos, setup.repoId)) {
       return readRepoHooksSetupCommand(details.value)
         ? { ...draft, setupDecision: 'run', setupTrustHash: undefined }
         : { ...draft, setupDecision: 'inherit', setupTrustHash: undefined }
@@ -132,7 +134,13 @@ export async function prepareAutomationSetup(args: {
     return { ...draft, setupDecision: 'run', setupTrustHash: EMPTY_ORCA_HOOK_CONTENT_HASH }
   }
   if (isOrcaHookTrusted(trust, repos, setup.repoId, 'setup', setupTrust.contentHash)) {
-    return { ...draft, setupDecision: 'run', setupTrustHash: undefined }
+    return {
+      ...draft,
+      setupDecision: 'run',
+      setupTrustHash: canUseRepoWideTrust(trust, repos, setup.repoId)
+        ? undefined
+        : setupTrust.contentHash
+    }
   }
   const approved = await args.confirm(
     {
@@ -149,8 +157,8 @@ export async function prepareAutomationSetup(args: {
   if (!approved || !current()) {
     return null
   }
-  // A runtime host can't save repo trust, so later runs may only run the content approved here.
-  return approved === 'run' && runtimeHost
+  // A runtime host or multi-host repo can't save repo-wide trust, so later runs stay pinned to the approved content.
+  return approved === 'run' && (runtimeHost || usesVersionedOrcaHookTrust(repos, setup.repoId))
     ? { ...draft, setupDecision: 'run', setupTrustHash: setupTrust.contentHash }
     : { ...draft, setupDecision: approved, setupTrustHash: undefined }
 }

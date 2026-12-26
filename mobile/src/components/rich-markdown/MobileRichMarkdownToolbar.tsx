@@ -202,7 +202,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.chatCanvas
   },
   scroll: { flex: 1, minWidth: 0 },
   scrollContent: { alignItems: 'center' },
