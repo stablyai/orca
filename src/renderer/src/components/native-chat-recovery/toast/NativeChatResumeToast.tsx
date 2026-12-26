@@ -200,9 +200,9 @@ export function NativeChatResumeToast({
             <NativeChatResumeToastList
               rows={listed}
               rowName={rowName}
-              busy={view.phase === 'resuming'}
               onOpen={onOpen}
-              onDismiss={onDismiss}
+              // A dismissal waits for a resume in flight.
+              onDismiss={view.phase === 'resuming' ? undefined : onDismiss}
               onDismissAll={offering ? onDismissAll : undefined}
             />
           )}

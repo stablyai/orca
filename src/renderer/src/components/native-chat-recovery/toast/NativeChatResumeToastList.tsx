@@ -4,6 +4,8 @@ import { ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { restartActivityOnlyWaitsOnPerson } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
@@ -18,15 +20,12 @@ const QUIET =
 export function NativeChatResumeToastList({
   rows,
   rowName,
-  busy,
   onOpen,
   onDismiss,
   onDismissAll
 }: {
   rows: readonly ResumeToastRow[]
   rowName: (row: ResumeToastRow) => string
-  /** A dismissal waits for a resume in flight. */
-  busy: boolean
   onOpen: (sessionId: string) => void
   onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
@@ -57,18 +56,20 @@ export function NativeChatResumeToastList({
         aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
       >
-        {shown.map((row) => (
-          <li key={row.candidate.sessionId} className="flex items-center">
-            <Row row={row} name={rowName(row)} onOpen={onOpen} />
-            {onDismiss && row.state === 'needs-you' && !row.openOnly && (
-              <DismissButton
-                name={rowName(row)}
-                disabled={busy}
-                onDismiss={() => onDismiss(row.candidate.sessionId)}
-              />
-            )}
-          </li>
-        ))}
+        {shown.map((row) => {
+          const dismiss = dismissible(row) ? onDismiss : undefined
+          return (
+            <li key={row.candidate.sessionId} className="group/agent relative">
+              <Row row={row} name={rowName(row)} dismissible={!!dismiss} onOpen={onOpen} />
+              {dismiss && (
+                <DismissButton
+                  name={rowName(row)}
+                  onDismiss={() => dismiss(row.candidate.sessionId)}
+                />
+              )}
+            </li>
+          )
+        })}
       </ul>
       {rows.length > shown.length && (
         <button type="button" className={QUIET} onClick={revealAll}>
@@ -86,13 +87,20 @@ export function NativeChatResumeToastList({
   )
 }
 
+/** Failed, or waiting on the person: that holds for a report reopened after closing too. */
+function dismissible(row: ResumeToastRow): boolean {
+  return (
+    !row.openOnly &&
+    (row.state === 'needs-you' || restartActivityOnlyWaitsOnPerson(row.candidate.activity))
+  )
+}
+
+/** Takes the chevron's place while its row is hovered or focused, and always on touch. */
 function DismissButton({
   name,
-  disabled,
   onDismiss
 }: {
   name: string
-  disabled: boolean
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -103,8 +111,8 @@ function DismissButton({
         <Button
           variant="ghost-muted-inset"
           size="icon-xs"
+          className="absolute inset-y-0 right-0.75 my-auto can-hover:opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100"
           aria-label={`${label}: ${name}`}
-          disabled={disabled}
           onClick={(event) => {
             // A dismissed row leaves, so a double-click's second click can land on another agent.
             if (event.detail > 1) {
@@ -128,10 +136,12 @@ function DismissButton({
 function Row({
   row,
   name,
+  dismissible,
   onOpen
 }: {
   row: ResumeToastRow
   name: string
+  dismissible: boolean
   onOpen: (sessionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -168,7 +178,7 @@ function Row({
   )
   // A terminal worker's chat has no chat view to open; its coordinator already heard it stopped.
   if (row.candidate.surface === 'terminal') {
-    return <div className={ROW}>{body}</div>
+    return <div className={cn(ROW, dismissible && 'pr-8')}>{body}</div>
   }
   return (
     <button
@@ -179,7 +189,11 @@ function Row({
       {body}
       <ChevronRight
         aria-hidden="true"
-        className="size-3.5 shrink-0 self-center text-muted-foreground"
+        className={cn(
+          'size-3.5 shrink-0 self-center text-muted-foreground',
+          dismissible &&
+            'not-can-hover:invisible group-hover/agent:invisible group-focus-within/agent:invisible'
+        )}
       />
     </button>
   )
