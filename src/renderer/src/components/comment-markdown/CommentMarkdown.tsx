@@ -52,7 +52,7 @@ import {
   type GitHubRepoReference,
   type IssueReferenceTarget
 } from '../../../../shared/github/markdown/github-reference-links'
-import type { ProjectSlug } from '../../../../shared/new-workspace/gitlab-links'
+import type { ProjectSlug } from '#shared/new-workspace/gitlab-links'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>

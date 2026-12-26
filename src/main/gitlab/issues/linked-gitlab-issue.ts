@@ -26,6 +26,45 @@ function isSameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
   )
 }
 
+function issueProject(
+  url: string | undefined,
+  number: number,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): ProjectRef | null {
+  const link = url ? parseGitLabIssueOrMRLink(url) : null
+  return url && link?.type === 'issue' && link.number === number
+    ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
+    : null
+}
+
+/** Whether a bare `#number` written in this checkout means the linked issue: GitLab reads it in origin's project. */
+export async function isLinkedGitLabIssueInOriginProject(
+  repoPath: string,
+  number: number,
+  linkedItems: readonly (WorkspaceAttachment | null | undefined)[],
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<boolean> {
+  const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
+  const linked = linkedItems
+    .map((item) =>
+      item?.provider === 'gitlab'
+        ? issueProject(item.url, number, connectionId, localGitOptions)
+        : null
+    )
+    .find((project) => project !== null)
+  // The saved link proves its host is GitLab, even when glab is missing or signed out.
+  const hosts = linked ? [...knownHosts, linked.host.replace(/:\d+$/, '')] : knownHosts
+  const [upstream, origin] = await Promise.all(
+    ['upstream', 'origin'].map((remote) =>
+      getProjectRefForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
+    )
+  )
+  // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+  return isSameProject(linked ?? upstream ?? origin, origin)
+}
+
 /** `undefined` when the linked issue belongs to a project that is not a remote of this checkout. */
 export async function getLinkedGitLabIssue(
   repoPath: string,
@@ -40,12 +79,8 @@ export async function getLinkedGitLabIssue(
       getProjectRefForRemote(repoPath, remote, knownHosts, connectionId, localGitOptions)
     )
   )
-  const projectOf = (url: string | undefined): ProjectRef | null => {
-    const link = url ? parseGitLabIssueOrMRLink(url) : null
-    return url && link?.type === 'issue' && link.number === number
-      ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
-      : null
-  }
+  const projectOf = (url: string | undefined): ProjectRef | null =>
+    issueProject(url, number, connectionId, localGitOptions)
   const read = (project?: ProjectRef): Promise<GitLabIssueInfo | null> =>
     getIssue(repoPath, number, connectionId, localGitOptions, project)
 

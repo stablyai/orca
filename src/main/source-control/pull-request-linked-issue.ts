@@ -13,7 +13,7 @@ import { getIssue as getGitHubIssue } from '../github/issues/issues'
 import { resolveGitHubApiRepositoryCandidates } from '../github/repositories/github-api-repository'
 import {
   inferIssueProvider,
-  linkedIssueNumberForTemplate,
+  linkedForgeIssueNumber,
   type PullRequestLinkedIssueMeta
 } from './linked-issue-provider'
 
@@ -30,7 +30,7 @@ function fallbackTitle(
     : '(title unavailable)'
 }
 
-type LinkedIssueRequest = {
+export type LinkedIssueRequest = {
   meta: PullRequestLinkedIssueMeta | null | undefined
   provider?: HostedReviewProvider | null
   repoPath: string
@@ -76,6 +76,31 @@ async function readGitHubIssue(
   return undefined
 }
 
+/** The number {linkedIssue} expands to; null for a GitLab issue of another project, where `Fixes #N` closes the wrong one. */
+export async function linkedIssueNumberForTemplate({
+  meta,
+  provider,
+  repoPath,
+  connectionId,
+  localGitOptions
+}: LinkedIssueRequest): Promise<number | null> {
+  const number = linkedForgeIssueNumber(meta, provider)
+  if (!meta || number === null || inferIssueProvider(meta, provider) !== 'gitlab') {
+    return number
+  }
+  const { isLinkedGitLabIssueInOriginProject } =
+    await import('../gitlab/issues/linked-gitlab-issue')
+  return (await isLinkedGitLabIssueInOriginProject(
+    repoPath,
+    number,
+    [meta.linkedWorkItem, ...(meta.linkedItems ?? [])],
+    connectionId,
+    localGitOptions
+  ))
+    ? number
+    : null
+}
+
 export async function loadPullRequestLinkedIssue(
   args: LinkedIssueRequest
 ): Promise<PullRequestLinkedIssue | null> {
@@ -83,7 +108,7 @@ export async function loadPullRequestLinkedIssue(
     return null
   }
   const provider = inferIssueProvider(args.meta, args.provider)
-  const number = linkedIssueNumberForTemplate(args.meta, args.provider)
+  const number = linkedForgeIssueNumber(args.meta, args.provider)
   if (!provider || number === null) {
     return null
   }

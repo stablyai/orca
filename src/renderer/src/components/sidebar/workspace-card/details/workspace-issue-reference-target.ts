@@ -1,13 +1,7 @@
-import {
-  parseGitHubIssueOrPRLink,
-  type RepoSlug
-} from '../../../../../../shared/github/repositories/links'
-import {
-  parseGitLabIssueOrMRLink,
-  type ProjectSlug
-} from '../../../../../../shared/new-workspace/gitlab-links'
-import { isLinkedIssueNumber } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { parseGitHubIssueOrPRLink, type RepoSlug } from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink, type ProjectSlug } from '#shared/new-workspace/gitlab-links'
+import { isLinkedIssueNumber } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
+import type { Worktree } from '#shared/worktree/types'
 
 export type IssueReferenceProps = { githubRepo?: RepoSlug; gitlabProject?: ProjectSlug }
 
@@ -82,9 +76,6 @@ export function resolveWorkspaceIssueReferenceProps(
       candidate.number === current.number &&
       candidate.url
   )
-  return (
-    propsFromLink(item) ??
-    (review?.provider === current.provider ? propsFromLink(review) : null) ??
-    {}
-  )
+  // A review can live in another project than the issue, so it does not say where `#N` points.
+  return propsFromLink(item) ?? {}
 }

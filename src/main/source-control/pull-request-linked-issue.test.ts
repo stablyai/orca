@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
 import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
-import { loadPullRequestLinkedIssue } from './pull-request-linked-issue'
+import {
+  linkedIssueNumberForTemplate,
+  loadPullRequestLinkedIssue
+} from './pull-request-linked-issue'
 
 let checkout: string
 
@@ -79,4 +82,29 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     undefined,
     undefined
   ])
+})
+
+it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issue', async () => {
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockRejectedValue(new Error('glab is not installed'))
+  const numberFor = (url?: string) =>
+    linkedIssueNumberForTemplate({
+      meta: {
+        linkedGitLabIssue: 12,
+        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
+      },
+      repoPath: checkout
+    })
+
+  expect(await numberFor('https://gitlab.com/me/old-fork/-/issues/12')).toBe(12)
+  expect(await numberFor('https://gitlab.com/group/planning/-/issues/12')).toBeNull()
+  // The checkout is a fork, so the upstream issue is not `#12` in a merge request of origin.
+  expect(await numberFor('https://gitlab.com/group/sub/app/-/issues/12')).toBeNull()
+  expect(await numberFor()).toBeNull()
+
+  const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
+  git('remote', 'remove', 'upstream')
+  expect(await numberFor()).toBe(12)
+  git('remote', 'set-url', 'origin', 'git@git.acme.dev:team/app.git')
+  expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
+  expect(await numberFor('https://git.acme.dev:8443/team/planning/-/issues/12')).toBeNull()
 })

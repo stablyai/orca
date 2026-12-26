@@ -10,8 +10,10 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
-import { linkedIssueNumberForTemplate } from '../../../source-control/linked-issue-provider'
-import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
+import {
+  linkedIssueNumberForTemplate,
+  loadPullRequestLinkedIssue
+} from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
 import { assertWslDistroRunningForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -41,8 +43,7 @@ import {
 } from './runtime-git-command-target'
 import {
   getRuntimeGitGenerationSettings,
-  linkedIssueForTarget,
-  linkedIssueMetaForTarget,
+  linkedIssueRequestForTarget,
   localAgentRuntimeTargetForTarget,
   localTextGenerationTargetForTarget,
   localWslDistroForModelDiscovery,
@@ -109,7 +110,10 @@ export class RuntimeGitGenerationCommands {
         if (!context) {
           return { success: false, ...textGenerationFailure('noStagedChanges') }
         }
-        context = withLinkedIssueDraftContext(context, linkedIssueForTarget(this.host, target))
+        context = withLinkedIssueDraftContext(
+          context,
+          await linkedIssueNumberForTemplate(linkedIssueRequestForTarget(this.host, target))
+        )
         const localEnv = await prepareLocalCommitMessageAgentEnv(
           resolvedSettings.params.agentId,
           this.host.getCommitMessageAgentEnvironment?.(),
@@ -188,16 +192,8 @@ export class RuntimeGitGenerationCommands {
     if (route.kind === 'ssh') {
       return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
-    const issueMeta = linkedIssueMetaForTarget(this.host, target)
-    const linkedIssueDetailsPromise = loadPullRequestLinkedIssue({
-      meta: issueMeta,
-      provider: input.provider,
-      repoPath: target.worktree.path,
-      localGitOptions: {
-        ...localGitOptionsForTarget(target),
-        admissionTier: 'interactive'
-      }
-    })
+    const linkedIssueRequest = linkedIssueRequestForTarget(this.host, target, input.provider)
+    const linkedIssueDetailsPromise = loadPullRequestLinkedIssue(linkedIssueRequest)
     void linkedIssueDetailsPromise.catch(() => undefined)
     let context: Awaited<ReturnType<typeof getPullRequestDraftContext>>
     try {
@@ -226,7 +222,7 @@ export class RuntimeGitGenerationCommands {
     context = {
       ...withLinkedIssueDraftContext(
         context,
-        linkedIssueNumberForTemplate(issueMeta, input.provider)
+        await linkedIssueNumberForTemplate(linkedIssueRequest)
       ),
       ...(input.provider ? { provider: input.provider } : {}),
       ...(linkedIssueDetails ? { linkedIssueDetails } : {})
