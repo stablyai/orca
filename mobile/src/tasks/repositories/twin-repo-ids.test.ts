@@ -19,7 +19,7 @@ it('routes a twin repo to its own host, under the id that host knows', async () 
       sent.push({ params, options })
     }
   }
-  const listed = [...desktop, ...aliasTwinRepos(desktop, server)]
+  const listed = [...desktop, ...aliasTwinRepos(['repo'], server)]
   let reachable = listed
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing only calls sendRequest here.
   const client = routeTaskRepoCalls(base as unknown as RpcClient, () => reachable)
@@ -55,7 +55,7 @@ it('routes a twin repo to its own host, under the id that host knows', async () 
 })
 
 it('still counts an aliased twin when deciding whether repo-wide hook trust applies', () => {
-  const listed = [...desktop, ...aliasTwinRepos(desktop, server)]
+  const listed = [...desktop, ...aliasTwinRepos(['repo'], server)]
 
   expect(usesVersionedOrcaHookTrust(listed, 'repo')).toBe(true)
   expect(usesVersionedOrcaHookTrust(listed, listed[1].id)).toBe(true)
@@ -64,7 +64,7 @@ it('still counts an aliased twin when deciding whether repo-wide hook trust appl
 it("asks before creating in a desktop repo whose Always trust may be its twin's", async () => {
   const setupTrust = { contentHash: 'hash', scriptContent: 'run-me' }
   const base = { sendRequest: async () => ({ ok: true, result: { setupTrust } }) }
-  const repos = [...desktop, ...aliasTwinRepos(desktop, server)]
+  const repos = [...desktop, ...aliasTwinRepos(['repo'], server)]
 
   const approval = await resolveCreateSetupApproval({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check only calls sendRequest.

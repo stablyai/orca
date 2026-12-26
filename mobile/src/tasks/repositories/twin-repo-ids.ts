@@ -23,10 +23,10 @@ export function twinRepoServer(repoId: string): ExecutionHostId | undefined {
 }
 
 export function aliasTwinRepos<T extends ListedRepo>(
-  desktopRepos: readonly T[],
+  takenIds: Iterable<string>,
   serverRepos: readonly T[]
 ): T[] {
-  const taken = new Set(desktopRepos.map((repo) => repo.id))
+  const taken = new Set(takenIds)
   return serverRepos.map((repo) => {
     if (!taken.has(repo.id)) {
       taken.add(repo.id)

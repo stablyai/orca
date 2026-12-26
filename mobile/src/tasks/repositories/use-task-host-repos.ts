@@ -30,9 +30,18 @@ export function useTaskHostRepos(args: {
     serverListGeneration
   )
   const desktopRepos = desktopRepoList.state.repos
+  const listedServerRepos = useMemo(() => [...reposByHost.values()].flat(), [reposByHost])
+  // Keyed by the ids, not the desktop array: the task lists reload whenever serverRepoList changes identity.
+  const desktopTwinIds = useMemo(() => {
+    const desktopIds = new Set(desktopRepos.map((repo) => repo.id))
+    return listedServerRepos
+      .filter((repo) => desktopIds.has(repo.id))
+      .map((repo) => repo.id)
+      .join('\n')
+  }, [desktopRepos, listedServerRepos])
   const serverRepoList = useMemo(
-    () => aliasTwinRepos(desktopRepos, [...reposByHost.values()].flat()),
-    [desktopRepos, reposByHost]
+    () => aliasTwinRepos(desktopTwinIds.split('\n'), listedServerRepos),
+    [desktopTwinIds, listedServerRepos]
   )
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
