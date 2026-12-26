@@ -110,7 +110,11 @@ export function telemetryEventSampleRate(
     }
     return day === utcDayNumber(now) ? 0.1 : 1
   }
-  if (name === 'agent_prompt_sent' || name === 'native_chat_prompt_submitted') {
+  if (
+    name === 'agent_prompt_sent' ||
+    name === 'native_chat_prompt_submitted' ||
+    name === 'codex_server_started'
+  ) {
     return 0.01
   }
   if (name === 'daemon_audit_eligibility') {
