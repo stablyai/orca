@@ -1,10 +1,12 @@
+import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
 } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { makeReading } from './automatic-switch.test-fixture'
+import { makeReading, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
 import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +23,7 @@ vi.mock('../../telemetry/client', async (original) => ({
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
 }))
 
+const limitHits = () => tracked.filter((e) => e.event === 'automatic_account_switch_limit_reached')
 const DAY = 24 * HOUR
 const UNTIL = NOW + DAY
 const RENEWED_UNTIL = UNTIL + 48 * HOUR
@@ -421,3 +424,160 @@ describe('provider-dated marks after an early reset', () => {
     }
   })
 })
+
+it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
+  const batch = scenario === 'fresh chat joins'
+  const hand = scenario === 'person picked'
+  const t = await start(provider, ['a', 'b', 'c'].slice(0, count), 'a', {})
+  const end = NOW + 3 * HOUR
+  if (unnamed) {
+    t.readWindows('b', 10, 99)
+  } else {
+    t.readInactive('b', 99, UNTIL)
+  }
+  if (count === 3) {
+    t.readInactive('c', 8, UNTIL)
+  }
+  const resetAt = unnamed ? unnamed.hours && NOW + unnamed.hours * HOUR : end
+  await t.stop(SESSION, resetAt, NOW, !unnamed)
+  t.enable()
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.acceptLast(SESSION)
+  t.setClock(NOW + 5000)
+  if (batch) {
+    await t.attachOn('session-b', 'b')
+  }
+  t.updateSettings({ automaticAccountSwitching: false })
+  const second = scenario === 'b signs out' ? 'signed-out' : NOW + 4.5 * HOUR
+  await t.stop(SESSION, second, NOW + 4000, !unnamed, 'second', true)
+  if (batch) {
+    await t.stop('session-b', NOW + 4.5 * HOUR, NOW + 4000, true)
+  }
+  const follow = hand || scenario === 'host moved' || scenario === 'upgrade'
+  t.updateSettings({
+    automaticAccountSwitching: true,
+    ...(batch || follow || unnamed ? { accountCooldowns: {} } : {}),
+    ...(follow && {
+      activeCodexManagedAccountId: 'a',
+      activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+    }),
+    ...(hand && { automaticAccountSwitchFloors: { codex: NOW + 2000 } })
+  })
+  if (unnamed) {
+    t.readWindows('a', unnamed.session, unnamed.weekly)
+  } else if (follow) {
+    t.readLive(used, end)
+  } else {
+    const stale = scenario === 'both refuse' || scenario === 'b signs out'
+    const reset = scenario === 'new period' ? RENEWED_UNTIL : stale ? UNTIL : end
+    t.readInactive('a', used, reset, stale ? NOW : t.now())
+  }
+  await t.sweep()
+  if (batch) {
+    await eventually(() => expect(t.sends('session-b')).toBe(1))
+    expect(t.active()).toBe('a')
+    await eventually(() => expect(t.sends()).toBe(2))
+    return
+  }
+  if (scenario === 'both refuse' || unnamed?.blocked) {
+    expect(t.moves).toEqual(['b'])
+    expect(t.sends()).toBe(1)
+    if (unnamed) {
+      return
+    }
+    t.setClock(end + 1000)
+    await t.sweep()
+  }
+  await eventually(() => expect(t.sends()).toBe(2))
+  await t.sweep()
+  expect(t.active()).toBe('a')
+  expect(t.sends()).toBe(2)
+  if (scenario === 'host moved') {
+    await t.acceptLast(SESSION)
+    t.setClock(NOW + 10_000)
+    await t.stop(SESSION, end, NOW + 9000, true, 'third', true)
+    await t.sweep()
+    expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
+  }
+})
+
+it.each(['codex', 'claude'] as const)(
+  'excludes a refused early %s retry on its own account from repeat switches',
+  async (provider) => {
+    const t = await start(provider, ['a', 'b'], 'a', { 'v1:m:b:all': UNTIL })
+    t.enable()
+    await t.stop(SESSION, UNTIL, NOW, true)
+    t.setClock(NOW + 60_000)
+    t.readLive(8, UNTIL)
+    await t.sweep()
+    t.setClock(NOW + 80_000)
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.acceptLast(SESSION)
+    expect(limitHits()).toHaveLength(0)
+    t.setClock(NOW + 85_000)
+    await t.stop(SESSION, UNTIL, NOW + 84_000, true, 'second', true)
+    await t.sweep()
+    expect(limitHits()).toHaveLength(1)
+    expect(limitHits()[0].props).not.toHaveProperty('repeat_account')
+  }
+)
+
+it.each([
+  ['claude', '5 hours', ['5h'], 'session', 300, true],
+  ['claude', 'week', ['7d'], 'weekly', 10080, true],
+  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true],
+  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false],
+  ['claude', 'credits', ['credits'], 'weekly', 10080, false],
+  ['claude', 'spend cap only', [], 'monthly', 43200, false],
+  ['claude', 'unnamed', [], 'weekly', 10080, true],
+  ['claude', '5 hours and Fable', ['5h', 'fableWeekly'], 'fableWeekly', 10080, true],
+  ['codex', '5 hours', [300], 'session', 300, true],
+  ['codex', 'week', [10080], 'weekly', 10080, true],
+  ['codex', 'month', [43200], 'monthly', 43200, true],
+  ['codex', 'other duration', [120], 'session', 120, true],
+  ['codex', 'rounded session length', [299], 'session', 300, true],
+  ['codex', 'rounded week length', [10079], 'weekly', 10080, true],
+  ['codex', 'rounded 5 hours and week', [299, 10079], 'weekly', 10080, true],
+  ['codex', 'unusual session length', [120], 'session', 300, true],
+  ['codex', 'credits', ['credits'], 'weekly', 10080, false],
+  ['codex', 'spend cap only', [], 'monthly', 43200, false],
+  ['codex', 'unnamed', [], 'weekly', 10080, false],
+  ['codex', '5 hours and week', [300, 10080], 'weekly', 10080, true],
+  ['codex', 'week and credits', [10080, 'credits'], 'weekly', 10080, false]
+] as const)(
+  'checks %s refusals against the matching meter for %s',
+  (provider, name, scopes, meter, windowMinutes, releases) => {
+    for (const resetsAt of [undefined, UNTIL]) {
+      const blockers = scopes.map((scope) =>
+        typeof scope === 'number'
+          ? { provider, scope: 'window', minutes: scope, resetsAt }
+          : { provider, scope, resetsAt }
+      )
+      const limit = blockers.length ? usageLimitFromBlockers(blockers)! : { resetsAt }
+      const cut = { ...limit, id: 'b', turnEndedAt: NOW - 1 }
+      for (const usedPercent of [10, 50, 99, undefined]) {
+        const reading = makeReading(provider, 'b', {
+          updatedAt: NOW,
+          ...(meter !== 'monthly' && { session: [10, UNTIL], weekly: [10, UNTIL] })
+        })
+        reading[meter] =
+          usedPercent === undefined
+            ? null
+            : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
+        const obs = indexAccountUsageObservations(reading, [])
+        const excluded = standingRefusals(
+          [cut],
+          NOW,
+          provider,
+          { automaticAccountSwitching: true },
+          obs
+        )
+        expect(excluded.has('b'), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
+          !releases || usedPercent === undefined || usedPercent === 99
+        )
+      }
+    }
+  }
+)

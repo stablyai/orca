@@ -26,10 +26,12 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
+import { standingRefusals } from './account-refusals'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
+  recoverySubject,
   type AutomaticAccountSwitchCut,
   type HostAutomaticAccountSwitchRequest,
   type AutomaticAccountSwitchResult
@@ -211,25 +213,29 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const next = await bound(
+    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+    const lists = affected.map((c) =>
+      standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
+    )
+    const pick = (mode: 'some' | 'every') =>
       resolveNextHostAccountLogged({
         provider,
         settings: deps.settings(),
-        observations: deps.rateLimits?.cachedAccountUsage(provider, true),
+        refused: (account) => lists[mode]((list) => list.has(account)),
+        observations: obs,
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats: affected.map((c) =>
-          c.record
-            ? { record: c.record }
-            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
-        ),
+        affectedChats: affected.map(recoverySubject),
         skipHistoryCheck: true,
         recordsRenewed: true,
         now,
         assertCurrent
       })
-    )
+    let next = await bound(pick('some'))
+    if ('reason' in next && lists.length > 1 && lists.some((list) => list.size)) {
+      next = await bound(pick('every'))
+    }
     if (!preparing()) {
       return stop?.('person_or_newer_work')
     }

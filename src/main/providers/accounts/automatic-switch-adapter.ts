@@ -165,6 +165,9 @@ export type AutomaticAccountSwitchCut = {
   }
 }
 
+export const recoverySubject = ({ record, home, subject }: AutomaticAccountSwitchCut) =>
+  record ? { record } : { accountHome: home, model: subject?.model }
+
 export type AutomaticSwitchStop =
   | AutomaticAccountSwitchReason
   | 'waiting'
@@ -219,6 +222,7 @@ export type AutomaticSwitchTerminalPane = {
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
+  refused?: HostUsageLimitCut['refused']
   group?: string
   cause?: 'quota' | 'prediction-denied'
 }
@@ -269,6 +273,7 @@ export type AutomaticSwitchAdapter = {
     group: string | AccountQuotaDemand | undefined,
     now: number
   ): number | null | undefined
+  standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number
   idle(): boolean
