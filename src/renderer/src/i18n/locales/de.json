@@ -21636,7 +21636,7 @@
           "unknownHost": "dieser Host",
           "hostLoading": "Host wird geladen…",
           "hostLoadingDetail": "Es wird darauf gewartet, dass {{hostLabel}} seine Automatisierungen meldet.",
-          "hostError": "Automatisierungen von {{hostLabel}} konnten nicht geladen werden",
+          "hostError": "Automatisierungen konnten nicht geladen werden ({{hostLabel}})",
           "hostUnavailableDetail": "Der Host konnte nicht erreicht werden, daher sind seine Automatisierungen unbekannt.",
           "hostIncompatibleDetail": "Dieser Server ist zu alt, um Automatisierungen nach Host einzugrenzen.",
           "hostStaleDetail": "Die letzte Aktualisierung wurde nicht abgeschlossen.",
@@ -21649,7 +21649,7 @@
         },
         "hostNotice": {
           "loading": "Host wird geladen…",
-          "unavailable": "{{hostLabel}} konnte nicht erreicht werden. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
+          "unavailable": "Nicht erreichbar: {{hostLabel}}. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
           "ghost": "{{hostLabel}} wurde entfernt. Weiterhin zugeordnete Automatisierungen bleiben aufgelistet.",
           "removed": "Der ausgewählte Host ist nicht mehr verfügbar. Alle Hosts werden angezeigt."
         },
@@ -26661,8 +26661,8 @@
         "credentials": {
           "dialog": {
             "createToken": "Token erstellen",
-            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier eines zu speichern.",
-            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull-Requests.",
+            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier Zugangsdaten zu speichern.",
+            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull Requests.",
             "atlassianEmail": "Atlassian-E-Mail",
             "requiredScopes": "Erforderliche Bereiche",
             "apiBaseUrl": "API-Basis-URL",
@@ -26776,7 +26776,7 @@
         "account": {
           "signedOutHeading": "Von Orca abgemeldet",
           "expiredHeading": "Anmeldung abgelaufen",
-          "signedOutDetail": "Für den direkten Smartphone-Zugriff erforderlich.",
+          "signedOutDetail": "Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
           "updateFirst": "Aktualisiere Orca, um dich für den direkten Smartphone-Zugriff anzumelden.",
           "cantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}",
           "confirmCode": "Bestätige <userCode>{{code}}</userCode> in deinem Browser.",
@@ -26786,10 +26786,10 @@
           "mobileSignedOutShort": "Abgemeldet",
           "mobileExpiredShort": "Anmeldung abgelaufen",
           "mobileUpdateFirstShort": "Zuerst Orca aktualisieren",
-          "mobileSingleSignedOut": "ist nicht angemeldet – für den direkten Smartphone-Zugriff erforderlich.",
-          "mobileSingleExpired": "Anmeldung abgelaufen – für den direkten Smartphone-Zugriff erforderlich.",
+          "mobileSingleSignedOut": "ist nicht angemeldet. Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
+          "mobileSingleExpired": "braucht für den direkten Smartphone-Zugriff eine neue Anmeldung, weil die bisherige abgelaufen ist.",
           "mobileSingleUpdateFirst": "benötigt ein Orca-Update für den direkten Smartphone-Zugriff.",
-          "mobileSingleCantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}"
+          "mobileSingleCantSave": "kann die Anmeldung nicht speichern: {{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -30815,7 +30815,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
-      "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
+      "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
       "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
