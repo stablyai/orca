@@ -6,6 +6,32 @@ import {
   openUsageLimitChats
 } from './structured-agent-session-usage-limit-disposition'
 
+export function subscribeUsageLimitSettings(args: {
+  subscribe: ((listener: () => void) => () => void) | undefined
+  enabled: () => boolean
+  switchingOn: () => boolean
+  onEnabledChanged: () => void
+  onDisabled: () => void
+  onPublish: () => void
+}): (() => void) | undefined {
+  let prev = `${args.enabled()}:${args.switchingOn()}`
+  return args.subscribe?.(() => {
+    const enabled = args.enabled()
+    const switching = args.switchingOn()
+    const next = `${enabled}:${switching}`
+    if (next !== prev) {
+      if (prev.startsWith('true:') !== enabled) {
+        args.onEnabledChanged()
+      }
+      prev = next
+      if (!enabled || !switching) {
+        args.onDisabled()
+      }
+      args.onPublish()
+    }
+  })
+}
+
 export async function publishScheduledUsageLimits(
   deps: UsageLimitSweepDeps,
   cold: UsageLimitColdCuts,

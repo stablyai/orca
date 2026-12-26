@@ -59,6 +59,8 @@ export type GitWorktreeInfo = {
   /** Git 2.36+ reports prunable registration; older Git needs a directory-existence probe. */
   prunable?: boolean
   prunableReason?: string
+  /** Read from Git's records without touching its folder: this WSL distro (true: one Orca can't name) is not known to run. */
+  uncheckedInWslDistro?: string | true
   /** Git lists the main checkout first; linked worktrees set false. */
   isMainWorktree: boolean
   /** Local delete failed after Git deregistration; list the leftover so Delete can retry. */
@@ -176,6 +178,8 @@ export type Worktree = {
   taskFolderId?: string
   taskFolderRoot?: string
   taskFolderMembers?: TaskFolderMemberCheckout[]
+  /** This window has not listed the row yet: fit to show, not to judge a branch switch or start work from. */
+  unverified?: true
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
@@ -207,7 +211,7 @@ export type WorkspaceBotOwner = {
   placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
-  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  /** Bot chat session that created or took over this workspace, so it groups under that chat without a Dispatch. */
   originChatSessionId?: string
 }
 
@@ -227,12 +231,6 @@ export type AutomationWorkspaceProvenance = {
   origin?: 'client'
 }
 
-/** What another owner sends a host; the host stamps `createdAt` and `origin` itself. */
-export type ClientAutomationWorkspaceProvenance = Omit<
-  AutomationWorkspaceProvenance,
-  'kind' | 'createdAt' | 'origin'
->
-
 export type AutomationWorkspaceProvenanceRequest = {
   automationId: string
   automationRunId: string
@@ -240,12 +238,18 @@ export type AutomationWorkspaceProvenanceRequest = {
   createRequestId: string
 }
 
+export type GitPushLease = { upstreamName: string; upstreamOid: string }
+
 export type GitPushTarget = {
   remoteName: string
   branchName: string
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
+  /** The checked-out branch was renamed from `branchName`, whose remote tip was this; never stored, and the host verifies it before use. */
+  formerBranchTip?: string
 }
 
 export type GitHubPrStartPoint = {
@@ -261,9 +265,17 @@ export type GitHubPrStartPoint = {
   maintainerCanModify?: boolean
 }
 
+export type GitLabMrStartPoint = {
+  baseBranch: string
+  compareBaseRef?: string
+  pushTarget?: GitPushTarget
+  /** Exact local branch name to create/reuse: the MR source branch. */
+  branchNameOverride?: string
+}
+
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
-export type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
+type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
 
 export type DetectedWorktree = Worktree & {
   ownership: WorktreeOwnership
@@ -292,4 +304,8 @@ export type DetectedWorktreeListResult = {
   workspaceMetadata?: { epoch: string; seq: number }
   /** The repo's WSL distro is stopped or unverifiable, so rows are stored ones; additive, older hosts omit it. */
   wslDistroStopped?: { distro: string; state: 'stopped' | 'unverifiable' }
+  /** Workspaces the user removed from this repo: their absence is a removal, any other's may pass. */
+  removedInOrca?: string[]
+  /** Archived without a checkout: they keep their unsaved texts until they are restored. */
+  archivedInOrca?: string[]
 }

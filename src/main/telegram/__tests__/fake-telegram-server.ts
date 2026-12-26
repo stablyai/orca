@@ -15,8 +15,6 @@ import {
   parseMultipartFields
 } from './fake-telegram-updates'
 
-export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
-
 export type FakeTelegramFault = {
   status: number
   errorCode: number
@@ -39,6 +37,8 @@ type FakeBotSlot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  lastUpdateId?: number
+  lastPoll?: { offset: number; at: number }
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
@@ -116,6 +116,7 @@ export class FakeTelegramServer {
     }
     const updateId = partial.update_id ?? this.nextUpdateId++
     bot.queue.push({ ...partial, update_id: updateId })
+    bot.lastUpdateId = updateId
     bot.waiters.splice(0).forEach((wake) => wake())
     return updateId
   }

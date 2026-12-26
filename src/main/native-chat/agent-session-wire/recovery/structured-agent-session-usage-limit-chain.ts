@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionProvenUnwritten } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseReleasedFrom } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
@@ -16,6 +16,7 @@ import {
   readAgentJournalTurn
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
@@ -68,6 +69,7 @@ export type HostUsageLimitFailedContinue = {
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
@@ -136,6 +138,12 @@ export function failedContinueFence(
     ? owner
     : undefined
 }
+
+/** What an account hold reads of a cut with a known reset. */
+export type UsageLimitHoldCut = Pick<
+  HostUsageLimitCut,
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
+> & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(

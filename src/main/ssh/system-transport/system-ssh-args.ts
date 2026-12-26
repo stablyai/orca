@@ -8,6 +8,8 @@ export type SystemSshBuildArgsOptions = {
   suppressOrcaControlMaster?: boolean
   gssapiOnly?: boolean
   nonInteractive?: boolean
+  /** OpenSSH asks for a FIDO PIN and touch even under BatchMode. OpenSSH older than 8.2 rejects this option. */
+  skipSecurityKeys?: boolean
   /** Keeps OpenSSH's channel-open failures on stderr even under a quieter configured LogLevel. */
   logChannelFailures?: boolean
   /** Only proven absence of a matching Host/Match block permits stored endpoint overrides; unknown keeps the alias authoritative. */
@@ -34,6 +36,9 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-F', options.configFile)
   }
   args.push('-o', options?.gssapiOnly || options?.nonInteractive ? 'BatchMode=yes' : 'BatchMode=no')
+  if (options?.skipSecurityKeys) {
+    args.push('-o', 'SecurityKeyProvider=none')
+  }
   if (options?.logChannelFailures) {
     // Why INFO: OpenSSH logs a refused forward channel at that level, below ERROR/QUIET.
     args.push('-o', 'LogLevel=INFO')
@@ -97,7 +102,7 @@ export function appendSshTargetDestinationArgs(
   }
 
   if (!useConfigHost && target.identityFile) {
-    args.push('-i', target.identityFile)
+    args.push(...targetIdentityFiles(target).flatMap((file) => ['-i', file]))
   } else if (!useConfigHost && target.identityFileNone) {
     args.push('-o', 'IdentityFile=none')
   }
@@ -294,6 +299,18 @@ function shouldUseOpenSshConfigHost(target: SshTarget): boolean {
     return false
   }
   return isOpenSshConfigBackedTarget(target)
+}
+
+/** The saved keys in order. An older Orca can edit identityFile alone, so a list it no longer heads is stale. */
+export function targetIdentityFiles(
+  target: Pick<SshTarget, 'identityFile' | 'identityFiles'>
+): string[] {
+  if (!target.identityFile) {
+    return []
+  }
+  return target.identityFiles?.[0] === target.identityFile
+    ? target.identityFiles
+    : [target.identityFile]
 }
 
 export function isOpenSshConfigBackedTarget(

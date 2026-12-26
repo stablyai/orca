@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import {
   observeLinearIssueRead,
   type LinearIssueRead
@@ -5,11 +7,9 @@ import {
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageGlobalEffectsModel } from '../../use-task-page-global-effects'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
-import { saveLinearIssueView } from '../filters/linear-issue-view-storage'
-import { serializeLinearIssueViewResumeState } from '../../../../../../shared/linear/issue-view-resume-state'
+import { useTaskPageLinearViewPersistence } from './use-task-page-linear-view-persistence'
 import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
 import {
   buildLinearIssueListReadArgs,
@@ -21,97 +21,60 @@ import { linearIssueAttributeFilterSignature } from '../../../../../../shared/li
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
-  reconcileTaskPageLinearIssuesAfterLandingRefresh
+  reconcileTaskPageLinearIssuesAfterLandingRefresh,
+  shouldRetainTaskPageLinearIssues,
+  updateRetainedTaskPageLinearIssues
 } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
-export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) {
+export function useTaskPageLinearListEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'linearIssueList'
+    | 'linearFilterState'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearRequests'
+    | 'linearCustomViews'
+  >
+) {
+  const { linearConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
   const {
-    setTaskResumeState,
-    searchLinearIssues,
-    listLinearIssues,
-    getCachedLinearIssues,
-    linearConnected,
-    selectedLinearWorkspaceId,
-    taskSource,
-    linearTaskSourceContext,
-    linearSearchPersistReadyRef,
-    linearViewPersistReadyRef,
-    taskResumeApplied,
-    linearMode,
-    setLinearIssues,
     linearIssueResult: {
       read: consumeLinearRead,
       setLoading: finishLinearLoading,
-      data: retainedLinearRows
+      data: linearRows
     },
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
-    setLinearIssuesHasMore,
     setLinearLoading,
     setLinearError,
     linearSearchInput,
     appliedLinearSearch,
-    setAppliedLinearSearch,
-    linearIssueFiltersByWorkspaceId,
-    linearAttributeFilterWorkspaceId,
-    linearAttributeFilter,
-    linearAttributeFilterReadRef,
-    linearViewMode,
-    linearGroupBy,
-    linearOrderBy,
-    linearDisplayProperties,
-    linearTeamPropertyTouched,
-    linearRefreshNonce,
-    selectedLinearProject,
-    selectedLinearCustomView,
-    lastLinearRequestRef,
-    landingLinearRefreshKeysRef
-  } = model
+    setAppliedLinearSearch
+  } = groups.linearIssueList
+  const { linearAttributeFilterWorkspaceId, linearAttributeFilter, linearAttributeFilterReadRef } =
+    groups.linearFilterState
+  const { linearMode, linearRefreshNonce } = groups.linearView
+  const { selectedLinearProject } = groups.linearProject
+  const { lastLinearRequestRef, landingLinearRefreshKeysRef } = groups.linearRequests
+  const { selectedLinearCustomView } = groups.linearCustomViews
+  const { searchLinearIssues, listLinearIssues, getCachedLinearIssues } = appStoreActions
+  const getLinearRows = useEffectEvent(() => linearRows)
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).
   useTaskSearchDebouncedApply(linearSearchInput, taskResumeApplied, setAppliedLinearSearch)
-  useEffect(() => {
-    if (!taskResumeApplied) {
-      return
-    }
-    if (!linearSearchPersistReadyRef.current) {
-      linearSearchPersistReadyRef.current = true
-      return
-    }
-    setTaskResumeState({
-      linearQuery: appliedLinearSearch.trim()
-    })
-  }, [appliedLinearSearch, setTaskResumeState, taskResumeApplied, linearSearchPersistReadyRef])
-  useEffect(() => {
-    if (!taskResumeApplied) {
-      return
-    }
-    if (!linearViewPersistReadyRef.current) {
-      linearViewPersistReadyRef.current = true
-      return
-    }
-    saveLinearIssueView(
-      serializeLinearIssueViewResumeState({
-        viewMode: linearViewMode,
-        groupBy: linearGroupBy,
-        orderBy: linearOrderBy,
-        displayProperties: linearDisplayProperties,
-        teamPropertyTouched: linearTeamPropertyTouched,
-        filtersByWorkspaceId: linearIssueFiltersByWorkspaceId
-      })
-    )
-  }, [
-    linearDisplayProperties,
-    linearGroupBy,
-    linearIssueFiltersByWorkspaceId,
-    linearOrderBy,
-    linearTeamPropertyTouched,
-    linearViewMode,
-    taskResumeApplied,
-    linearViewPersistReadyRef
-  ])
+  useTaskPageLinearViewPersistence(groups)
   useEffect(() => {
     setLinearIssueLimit(LINEAR_ITEM_LIMIT)
     setLinearIssuePage(0)
@@ -227,17 +190,19 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
           }
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
+          const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
+          const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
             ...(issues
               ? {
-                  data: shouldProbeOnLanding
-                    ? reconcileTaskPageLinearIssuesAfterLandingRefresh(retainedLinearRows, issues)
-                    : issues
+                  data: retainRows
+                    ? updateRetainedTaskPageLinearIssues(getLinearRows(), issues)
+                    : shouldProbeOnLanding
+                      ? reconcileTaskPageLinearIssuesAfterLandingRefresh(getLinearRows(), issues)
+                      : issues
                 }
-              : view.kind === 'loading'
-                ? { data: [] }
-                : {}),
-            ...(result
+              : {}),
+            ...(result && !retainRows
               ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
               : {}),
             ...(view.kind === 'data' || view.kind === 'error'
@@ -245,12 +210,12 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
                   error:
                     view.kind === 'error'
                       ? taskProviderErrorText(linearIssueReadError(view.error))
-                      : result && !Array.isArray(result) && result.errors?.length
-                        ? taskProviderErrorText(linearIssueReadError(result.errors[0].message))
+                      : collectionError
+                        ? taskProviderErrorText(linearIssueReadError(collectionError.message))
                         : null
                 }
               : {}),
-            loading: view.kind === 'loading' && (forceRefresh || result === null)
+            loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)
           })
         }
       )
@@ -274,7 +239,6 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
       cancelled = true
       release()
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: the descriptor captures landing rows; publishing a result must not restart its own read.
   }, [
     taskSource,
     linearMode,
@@ -296,11 +260,6 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     consumeLinearRead,
     finishLinearLoading,
     setLinearError,
-    setLinearIssues,
-    setLinearIssuesHasMore,
     setLinearLoading
   ])
-
-  return model
 }
-export type TaskPageLinearListEffectsModel = ReturnType<typeof useTaskPageLinearListEffects>

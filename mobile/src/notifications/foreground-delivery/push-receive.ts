@@ -1,5 +1,5 @@
 import { wasPushDismissed } from '../dismissal/push-dismissal-watermarks'
-import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/bot-access-request'
+import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/access/bot-access-request'
 import { dismissPresentedPushNotification } from '../dismissal/push-tray-dismissal'
 import { shouldSuppressNotificationWhileViewing } from '../delivery-policy/notification-viewing-policy'
 import { loadPushNotificationsEnabled } from '../../storage/preferences'

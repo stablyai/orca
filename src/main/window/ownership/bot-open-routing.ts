@@ -10,7 +10,8 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
-import { appWindowByKey } from '../app-window-registry'
+import type { AppWindowEntry } from '../app-window-registry'
+import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
@@ -62,12 +63,16 @@ export function resetBotOpenRoutingState(): void {
   pendingByWebContentsId.clear()
 }
 
+function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
+  return isAppWindowRendererCrashed(entry) && !entry.window.webContents.isLoadingMainFrame()
+}
+
 async function resolveOwnerWindow(
   ownerKey: string
 ): Promise<{ readonly window: BrowserWindow; readonly created: boolean } | null> {
   const live = appWindowByKey(ownerKey)
-  if (live && !live.window.isDestroyed() && !live.window.webContents.isDestroyed()) {
-    return { window: live.window, created: false }
+  if (live) {
+    return isCrashedWithoutReload(live) ? null : { window: live.window, created: false }
   }
   if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
@@ -76,7 +81,7 @@ async function resolveOwnerWindow(
     return null
   }
   const reopened = appWindowByKey(MAIN_WINDOW_KEY)
-  if (!reopened || reopened.window.isDestroyed() || reopened.window.webContents.isDestroyed()) {
+  if (!reopened || isCrashedWithoutReload(reopened)) {
     return null
   }
   return { window: reopened.window, created: true }
@@ -85,7 +90,10 @@ async function resolveOwnerWindow(
 async function deliverBotOpenToOwner(
   ownerKey: string,
   request: BotOpenRequest,
-  options: { readonly focus: boolean }
+  options: {
+    readonly focus: boolean
+    readonly beforeOpen?: (window: BrowserWindow) => void
+  }
 ): Promise<boolean> {
   const resolved = await resolveOwnerWindow(ownerKey)
   if (!resolved) {
@@ -116,6 +124,7 @@ async function deliverBotOpenToOwner(
     return true
   }
   pendingByWebContentsId.delete(webContentsId)
+  options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
 }
@@ -130,9 +139,12 @@ async function routePoppedOutChatTab(
   }
   const tabId = structuredAgentSessionTabId(request.target.sessionId)
   const tabOwnerKey = ownerOfTab(homeIdentity, tabId)
-  // A chat popped out into its own tab window lives there rather than in the home's window (§8).
+  // A chat popped out into its own tab window lives there rather than in the home's window.
   if (tabOwnerKey === homeOwnerKey) {
     return false
+  }
+  if (request.reviewId) {
+    return deliverBotOpenToOwner(tabOwnerKey, request, { focus: true })
   }
   const selected = await selectWorkspace(homeIdentity, { focus: true, tabId })
   if (!selected) {
@@ -144,8 +156,12 @@ async function routePoppedOutChatTab(
   return true
 }
 
-/** Route a cross-window bot surface open request to the window owning the bot's home (or tab). */
-export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boolean> {
+/** Route a cross-window bot surface open request to the window owning the bot's home (or tab).
+ *  `beforeOpen` runs on a ready home window; a just-loaded one has nothing on screen to prepare. */
+export async function routeBotOpenInMain(
+  request: BotOpenRequest,
+  beforeOpen?: (window: BrowserWindow) => void
+): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
 
@@ -157,7 +173,8 @@ export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boole
   }
 
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background
+    focus: request.target.kind !== 'web' || !request.target.background,
+    beforeOpen
   })
 }
 

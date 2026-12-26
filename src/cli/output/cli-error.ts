@@ -21,6 +21,7 @@ import {
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
 import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
+import { errorMessage } from '../../shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
@@ -30,7 +31,7 @@ type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
   const code = cliErrorCode(error)
   if (code === 'selector_not_found' && context.worktreeSelector) {
-    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error))
+    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error), context)
   }
   // No selector can name one of two folders sharing an id; only the error's repair step applies.
   if (code === 'selector_ambiguous' && !isDuplicateFolderIdData(errorData(error))) {
@@ -212,7 +213,7 @@ function cliErrorJsonResponse(
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
       message: withInvokedCliCommandInNextStep(
-        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
+        stripAutomationOwnerConflictCode(errorMessage(error))
       ),
       data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },

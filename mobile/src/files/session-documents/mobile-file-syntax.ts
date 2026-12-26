@@ -6,6 +6,7 @@ import {
 import { detectMobileFileLanguage, mobileSyntaxAlias } from './mobile-file-language'
 import { tokenKindForClasses } from './mobile-file-syntax-tokens'
 import { trimSyntaxSegmentsToLineBoundary } from './mobile-code-line-display'
+import { cachedMobileCodeHighlight } from './mobile-file-syntax-cache'
 
 export type MobileSyntaxTokenKind =
   | 'plain'
@@ -50,7 +51,7 @@ export function highlightMobileCode(
   language: string,
   maxHighlightChars = MAX_FILE_HIGHLIGHT_CHARS,
   maxHighlightSegments = MAX_FILE_HIGHLIGHT_SEGMENTS
-): { segments: MobileSyntaxSegment[]; highlighted: boolean } {
+): { segments: readonly MobileSyntaxSegment[]; highlighted: boolean } {
   const normalizedLanguage = mobileSyntaxAlias(language)
   if (
     code.length === 0 ||
@@ -60,33 +61,43 @@ export function highlightMobileCode(
   ) {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
-  const engine = ensureLowlightLanguage(normalizedLanguage)
-  if (!engine) {
-    return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
-  }
-
-  const highlightLength = getHighlightBoundary(code, maxHighlightChars)
-  try {
-    const tree = engine.highlight(normalizedLanguage, code.slice(0, highlightLength))
-    const segments: MobileSyntaxSegment[] = []
-    // Reserve one slot for the plain remainder when the AST exceeds the segment budget, keeping the highlighted prefix.
-    const cursor = { consumedChars: 0, limitReached: false }
-    flattenLowlightNodesInto(tree.children, 'plain', segments, maxHighlightSegments - 1, cursor)
-    if (segments.length === 0) {
-      return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
+  return cachedMobileCodeHighlight(
+    normalizedLanguage,
+    maxHighlightChars,
+    maxHighlightSegments,
+    code,
+    MAX_FILE_HIGHLIGHT_CHARS,
+    () => {
+      const engine = ensureLowlightLanguage(normalizedLanguage)
+      if (!engine) {
+        return null
+      }
+      const highlightLength = getHighlightBoundary(code, maxHighlightChars)
+      try {
+        const tree = engine.highlight(normalizedLanguage, code.slice(0, highlightLength))
+        const segments: MobileSyntaxSegment[] = []
+        // Reserve one slot for the plain remainder when the AST exceeds the segment budget, keeping the highlighted prefix.
+        const cursor = { consumedChars: 0, limitReached: false }
+        flattenLowlightNodesInto(tree.children, 'plain', segments, maxHighlightSegments - 1, cursor)
+        if (segments.length === 0) {
+          return null
+        }
+        const end = Math.min(cursor.consumedChars, highlightLength)
+        const plainStart = cursor.limitReached
+          ? trimSyntaxSegmentsToLineBoundary(code, segments, end)
+          : highlightLength
+        if (plainStart < code.length) {
+          appendSegmentText(segments, code.slice(plainStart), 'plain')
+        }
+        return {
+          segments,
+          highlighted: !cursor.limitReached || segments.some((segment) => segment.kind !== 'plain')
+        }
+      } catch {
+        return null
+      }
     }
-    const end = Math.min(cursor.consumedChars, highlightLength)
-    const plainStart = cursor.limitReached
-      ? trimSyntaxSegmentsToLineBoundary(code, segments, end)
-      : highlightLength
-    if (plainStart < code.length) {
-      appendSegmentText(segments, code.slice(plainStart), 'plain')
-    }
-    const highlighted = !cursor.limitReached || segments.some((segment) => segment.kind !== 'plain')
-    return { segments, highlighted }
-  } catch {
-    return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
-  }
+  )
 }
 
 const isDeleteKind = (kind: string | undefined): boolean =>
@@ -132,7 +143,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
       excludedLines.add(index)
       continue
     }
-    if (line.text.trim().length > 0) {
+    if (line.kind !== 'no-final-newline' && line.text.trim().length > 0) {
       eligible.push(index)
       if (isDeleteKind(line.kind)) {
         hasDelete = true

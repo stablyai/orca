@@ -18,8 +18,9 @@ import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-o
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
 import {
   assertBackgroundStillRunning,
-  assertNoHeldBackgroundStop,
-  isBackgroundFenced
+  assertNoBackgroundStopAtSpawn,
+  isBackgroundFenced,
+  proveBackgroundRunningNow
 } from './wsl-orcad-background-stop-fences'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
@@ -43,12 +44,15 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
+      // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
+      // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
+      // first proves the distro runs: a live loop's answer, else a running list.
       const connection = createWslOrcadHostTransport({ target })
-      // A no-boot connect's repair runs after its deploy: its stop fence, still held, gates every
-      // wsl.exe here, loop or direct, so a terminate heard meanwhile can't boot it (E9). Only then:
-      // a gated transport notes its loop's exits as stops, which a user's transport never does.
       if (isBackgroundFenced(target.distro)) {
-        connection.gateSpawns(() => assertNoHeldBackgroundStop(target.distro))
+        connection.gateSpawns(
+          () => assertNoBackgroundStopAtSpawn(target.distro),
+          (requestedAt) => proveBackgroundRunningNow(target.distro, requestedAt)
+        )
       }
       return { target, connection }
     },

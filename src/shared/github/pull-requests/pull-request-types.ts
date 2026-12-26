@@ -12,6 +12,8 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 
 export type PRConflictSummary = {
   baseRef: string
+  /** The remote that holds baseRef; absent when it is origin. */
+  baseRemote?: string
   baseCommit: string
   commitsBehind: number
   files: string[]
@@ -96,6 +98,8 @@ export type IssueInfo = {
   state: IssueState
   url: string
   labels: string[]
+  /** 6-digit hex color per label name; absent on older hosts or uncolored labels. */
+  labelColors?: Record<string, string>
   /** Full markdown body when fetched through the single-issue endpoint. */
   description?: string
 }

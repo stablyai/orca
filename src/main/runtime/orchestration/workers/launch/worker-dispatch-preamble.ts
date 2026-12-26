@@ -81,12 +81,17 @@ function windowsSandboxLine(
 }
 
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
+// The file flags stay out of its auto-approval list: a bypassed CLI could mail any file the user can read (#71607).
 function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
   if (!runsInAntigravity) {
     return ''
   }
   return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+\`--body-file\` and \`--note-file\` can stop to ask the user, so keep \`--body\` and \`--note\` to one plain line without
+apostrophes, backslashes, $, % or backticks. On Windows, put values and paths in double quotes, not single quotes.
+For a longer report, write a file and add \`--report-path <path>\` to worker_done, with the key results in \`--body\`.
+Only if your coordinator is on another computer, where it cannot open that path, send the report with \`--body-file <path>\`.
 
 `
 }
@@ -139,8 +144,9 @@ The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestra
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
 the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
-If your work is waiting on CI or a review, send worker_done now and say what is still pending.
-${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
+Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
@@ -186,7 +192,13 @@ ${params.taskSpec}`
 
 export type DispatchPreambleSendOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'leadLine' | 'acceptQueued' | 'observationTimeoutMs' | 'requestId' | 'inputKind' | 'beforeWrite'
+  | 'leadLine'
+  | 'workerBrief'
+  | 'acceptQueued'
+  | 'observationTimeoutMs'
+  | 'requestId'
+  | 'inputKind'
+  | 'beforeWrite'
 >
 
 export function dispatchPreambleSendOptions(requestId: string): DispatchPreambleSendOptions {
@@ -194,6 +206,7 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   return {
     inputKind: 'orchestration',
     leadLine: ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    workerBrief: true,
     acceptQueued: true,
     observationTimeoutMs: 0,
     requestId
@@ -235,7 +248,7 @@ start other work, do NOT run a sleep/poll loop, and do NOT keep calling
 
 A direct instruction from the user takes precedence over this idle rule: it is
 new work, so do it without the settled task or Dispatch IDs.
-Never refuse a direct user request because you were a worker.
+Handle a direct user request normally even though you previously ran as a worker.
 
 ${chat ? CHAT_REDISPATCH_PARAGRAPH : TERMINAL_REDISPATCH_PARAGRAPH}`
 }

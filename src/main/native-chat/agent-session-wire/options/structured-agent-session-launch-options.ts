@@ -1,14 +1,21 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
 import {
-  shallowOptionsEqual,
-  type AtRestAgentSessionOptionsReplacement
+  buildAtRestLaunchPatch,
+  buildLaunchOptionsPatch,
+  type AtRestAgentSessionOptionsReplacement,
+  type LaunchOptionsStageTarget
 } from '../../../runtime/agent-session/records/agent-session-record-options'
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-session-provider-handoff'
+import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
+import {
+  computeNextLaunchOptions,
+  type LaunchOptionsEdit
+} from './structured-agent-session-next-launch-options'
 import {
   beginChildResetUpdate,
   childResetKeys,
@@ -18,16 +25,15 @@ import {
   sessionClearedOptions
 } from './structured-agent-session-launch-reset'
 
-const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
 let nextSyncId = 0
 type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
   publishRecordNotes: (sessionId: string) => void
 }
-type LaunchOptionsInput = {
+type LaunchOptionsInput = LaunchOptionsEdit & {
   provider: string
-  options: Readonly<Record<string, string>>
-  previousOptions?: Readonly<Record<string, string>>
+  changedBy?: AgentSessionChangeOrigin
+  stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
 const warnSync = (
@@ -47,39 +53,6 @@ const readEligibleRecord = (
     ? null
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
 
-function computeNextLaunchOptions(
-  previous: Readonly<Record<string, string>>,
-  provider: string,
-  def: { restingOptions: { acceptsKey: (key: string) => boolean } },
-  { options, previousOptions: prevLaunch }: LaunchOptionsInput
-) {
-  const accepts = (key: string) => def.restingOptions.acceptsKey(key)
-  const nextModel = options.model !== undefined && accepts('model') ? options.model : undefined
-  const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
-  const modelChanged = nextModel !== undefined && nextModel !== previous.model
-  const nextOptions = Object.fromEntries(
-    Object.entries(previous).filter(([key]) => !LAUNCH_SEED_KEY_SET.has(key))
-  )
-  const clearedKeys: string[] = []
-  const fastHandledInPlace = unpickedFastModeIsOff(provider) && accepts('fastMode')
-  for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const next = options[key] !== undefined && accepts(key) ? options[key] : undefined
-    const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
-    if (next !== undefined) {
-      nextOptions[key] = next
-    } else if (wasPinned || (key !== 'model' && (modelCleared || modelChanged))) {
-      if (previous[key] !== undefined && !(key === 'fastMode' && fastHandledInPlace)) {
-        clearedKeys.push(key)
-      }
-    } else if (previous[key] !== undefined) {
-      nextOptions[key] = previous[key]
-    }
-  }
-  return shallowOptionsEqual(previous, nextOptions)
-    ? null
-    : { nextOptions, clearedKeys, fastHandledInPlace }
-}
-
 async function applySingleLaunchOptions(
   context: LaunchOptionsContext,
   sessionId: string,
@@ -96,6 +69,9 @@ async function applySingleLaunchOptions(
         older.previousOptions && mine
           ? { ...rest, previousOptions: { ...older.previousOptions, ...mine } }
           : rest
+      if (older.editedKeys && rest.editedKeys) {
+        input = { ...input, editedKeys: [...older.editedKeys, ...rest.editedKeys] }
+      }
     }
     pendingSync.set(sessionId, { syncId, input })
   }
@@ -149,8 +125,10 @@ async function applySingleLaunchOptions(
       )
       const persist = (options: Record<string, string>) =>
         store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
+      const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
+      const meta = { now: context.now(), by: input.changedBy, label }
       try {
-        await persist(nextOptions)
+        await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
         rollbackChild?.()
         throw error
@@ -221,6 +199,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   sessionIds: readonly string[],
   input: LaunchOptionsInput
 ): Promise<void> {
+  await stageOp.stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
   const { store, agents } = context.deps
   const def = agents.definition(input.provider)
   if (!def || sessionIds.length === 0) {
@@ -230,6 +209,8 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const liveIds: string[] = []
   const atRestBatch: AtRestAgentSessionOptionsReplacement[] = []
   const atRestCleared = new Map<string, string[]>()
+  const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
+  const meta = { now, by: input.changedBy, label, cache: new Map<string, string | undefined>() }
   for (const sessionId of sessionIds) {
     if (
       context.sessions.has(sessionId) ||
@@ -251,14 +232,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
     const previous = record.options ?? {}
     const computed = computeNextLaunchOptions(previous, record.provider, def, input)
     if (computed) {
-      atRestBatch.push({
-        sessionId,
-        fence: record.lease.runtimeFence,
-        expectedUpdatedAt: record.updatedAt,
-        expectedOptions: previous,
-        options: computed.nextOptions,
-        now
-      })
+      atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
       if (computed.clearedKeys.length > 0) {
         atRestCleared.set(sessionId, computed.clearedKeys)
       }

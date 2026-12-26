@@ -12,6 +12,7 @@ const LAST_OUTPUT_MAX_CHARS = 2_000
 
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
+  interrupted: 'Worker turn interrupted without reporting',
   errored: 'Worker stopped on an error without reporting',
   'needs-input': 'Worker is waiting on a prompt',
   exited: 'Worker exited without reporting',
@@ -36,7 +37,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
             ? "Worker's mailbox notice may not have been submitted"
             : stop.startEvidence?.continuePrompt
               ? "Worker's continue prompt may not have been submitted"
-              : WORKER_STOP_SUBJECTS[stop.reason]
+              : stop.closedBy
+                ? 'Worker closed by the user'
+                : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -120,9 +123,10 @@ function describeUsageLimitNextStep(
     limit?.resetsAt !== undefined
       ? `the limit resets at ${at(limit.resetsAt)}`
       : 'the agent gave no reset time'
-  return [
-    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
-  ]
+  const status = limit?.mayContinue
+    ? `Its terminal or account is not ready yet, so Orca could not switch it now (${reset}). If automatic switching has an account with usage left, the worker may continue by itself later. Check on it before giving the task to another agent.`
+    : `Orca has not scheduled a continue for this worker (${reset}).`
+  return [`${status} To move the task, ${move}, or wait until the limit resets.`]
 }
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
@@ -150,6 +154,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ].join('\n')
   }
   const { task, dispatchId } = context
+  if (stop.reason === 'interrupted') {
+    return `Worker ${stop.from}'s last turn was stopped before it finished, and Orca has not seen it continue. It has not sent worker_done for task ${task}. The Dispatch is still open and its chat is kept. Check the worker, then send it a message to continue or stop it.`
+  }
   if (stop.reason === 'background-wait') {
     return describeBackgroundWait(stop, context)
   }
@@ -174,7 +181,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
             : stop.startEvidence?.mailNotice
               ? `Your worker's mailbox notice may not have been submitted; check it. Orca typed a notice of new mail into worker ${stop.from} on task ${task} and pressed Enter, but never saw its turn start: the notice may still be waiting in its prompt.`
               : stop.startEvidence?.continuePrompt
-                ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                ? stop.startEvidence.withheld
+                  ? `Your worker's continue prompt may not have been submitted; check it. Orca resumed worker ${stop.from} on task ${task} after a restart and typed its continue prompt, but did not press Enter: the prompt may still be waiting.`
+                  : `Orca resumed worker ${stop.from} on task ${task} after an account change but could not confirm that work continued.`
                 : `Your worker's brief may not have been submitted; check it. Orca typed task ${task} into worker ${stop.from}, but never saw its turn start: the brief may still be waiting in its prompt.`
           : stop.reason === 'needs-input'
             ? stop.approval
@@ -243,6 +252,9 @@ function describeNextStep(
       'Its Dispatch is closed as failed, and its task has failed too many times to be retried automatically. Tell the user.'
     ]
   }
+  if (stop.closedBy) {
+    return ['Do not start it again unless the user asks.']
+  }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.
     const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}`
@@ -262,13 +274,22 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-blocked') {
-    const by = stop.blockedStart ? ` by ${new Date(stop.blockedStart.readyBy).toISOString()}` : ''
+    const readyBy = stop.blockedStart?.readyBy
+    const limit =
+      readyBy === undefined
+        ? ''
+        : ` If it isn't ready by ${new Date(readyBy).toISOString()}, the start fails and you're told then.`
     return [
-      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports. If it isn't ready${by}, the start fails and you're told then. Meanwhile, carry on with other work or end your turn.`,
+      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports.${limit} Meanwhile, carry on with other work or end your turn.`,
       `If the user doesn't want to, stop it with your Orca CLI's \`orchestration worker-stop --dispatch ${dispatchId}\`.`
     ]
   }
   if (stop.reason === 'start-unconfirmed') {
+    if (stop.startEvidence?.continuePrompt && !stop.startEvidence.withheld) {
+      return [
+        'Check the terminal before continuing. Leave any draft or open question for the user.'
+      ]
+    }
     const check =
       stop.startSurface === 'chat'
         ? `See where it is with your Orca CLI's \`orchestration worker-show --dispatch ${dispatchId}\`.`

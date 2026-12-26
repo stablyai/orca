@@ -1,5 +1,5 @@
 import { AppState, Platform } from 'react-native'
-import { setKeptBotsRevoked } from '../../bots/kept-server-bot-listings'
+import { setKeptBotsRevoked } from '../../bots/hosts/kept-server-bot-listings'
 import { processDeviceStore } from '../../device-store/device-store'
 import { connect } from '../rpc/direct-rpc-connect'
 import type { RpcClient } from '../rpc/rpc-client-contract'
@@ -11,8 +11,10 @@ import { startMobileEndpointLifecycle } from './mobile-endpoint-lifecycle'
 import { watchHostRevocation } from './host-revocation-watch'
 import {
   setHostPairingRefused,
-  setHostReachesOffLan
+  setHostReachesOffLan,
+  setHostUsesRelay
 } from '../../host-descriptors/direct-pairing-installations'
+import { clearPersistedHostInstallation } from '../../host-descriptors/host-descriptor-persistence'
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
@@ -50,6 +52,7 @@ export function openHostLogicalClient(
   }
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
+  setHostUsesRelay(host.id, host.relay !== undefined)
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)
@@ -64,7 +67,7 @@ export function openHostLogicalClient(
     }
     endpointLifecycle.setForeground(active, fromBackground)
   })
-  // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
+  // A definite revocation: cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
   const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)
@@ -74,6 +77,7 @@ export function openHostLogicalClient(
     setKeptBotsRevoked(host.id, revoked)
     setHostPairingRefused(host.id, revoked)
     if (revoked) {
+      void clearPersistedHostInstallation(host.id)
       void store.wipeHost(host.id, ['cache']).catch(() => undefined)
     }
   })

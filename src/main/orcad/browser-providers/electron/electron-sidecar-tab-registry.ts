@@ -6,7 +6,6 @@ import {
   sidecarTabMetaPatch
 } from './electron-sidecar-session-tabs'
 import {
-  ElectronSidecarTabSchema,
   rewriteSidecarResult,
   rewriteSidecarTab,
   type ElectronSidecarPage,
@@ -14,7 +13,7 @@ import {
   type ElectronSidecarTab
 } from './electron-sidecar-tab-schemas'
 
-export { ElectronSidecarTabSchema, type ElectronSidecarPage, type ElectronSidecarPageMetaPatch }
+export type { ElectronSidecarPage, ElectronSidecarPageMetaPatch }
 
 const EMPTY_WORKTREE_PAGES: ReadonlySet<ElectronSidecarPage> = new Set()
 const EMPTY_PROJECTED_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
@@ -29,12 +28,18 @@ export class ElectronSidecarTabRegistry {
     readonly RuntimeMobileSessionBrowserTab[]
   >()
 
+  constructor(private readonly onTabsChanged?: () => void) {}
+
   clear(): void {
+    const hadPages = this.pagesByPublicId.size > 0
     this.pagesByPublicId.clear()
     this.pagesBySidecarId.clear()
     this.pagesByWorktree.clear()
     this.activePageIdByWorktree.clear()
     this.projectedTabsByWorktree.clear()
+    if (hadPages) {
+      this.onTabsChanged?.()
+    }
   }
 
   register(
@@ -63,11 +68,11 @@ export class ElectronSidecarTabRegistry {
   ) {
     const previousPublic = this.pagesByPublicId.get(publicPageId)
     if (previousPublic) {
-      this.delete(previousPublic)
+      this.remove(previousPublic)
     }
     const previousSidecar = this.pagesBySidecarId.get(sidecarPageId)
     if (previousSidecar) {
-      this.delete(previousSidecar)
+      this.remove(previousSidecar)
     }
     const page: ElectronSidecarPage = {
       publicPageId,
@@ -90,6 +95,7 @@ export class ElectronSidecarTabRegistry {
     }
     bucket.add(page)
     this.projectedTabsByWorktree.delete(worktreeId ?? '')
+    this.onTabsChanged?.()
     return page
   }
 
@@ -193,8 +199,14 @@ export class ElectronSidecarTabRegistry {
   }
 
   delete(page: ElectronSidecarPage): void {
+    if (this.remove(page)) {
+      this.onTabsChanged?.()
+    }
+  }
+
+  private remove(page: ElectronSidecarPage): boolean {
     if (this.pagesByPublicId.get(page.publicPageId) !== page) {
-      return
+      return false
     }
     this.pagesByPublicId.delete(page.publicPageId)
     this.pagesBySidecarId.delete(page.sidecarPageId)
@@ -215,6 +227,7 @@ export class ElectronSidecarTabRegistry {
         this.activePageIdByWorktree.delete(key)
       }
     }
+    return true
   }
 
   publicPageId(sidecarPageId: string): string {

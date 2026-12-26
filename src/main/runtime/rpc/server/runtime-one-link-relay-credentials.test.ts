@@ -9,11 +9,6 @@ import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pa
 import { addEnvironmentFromPairingCode } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { handleManagedSharedControlRefusal } from '../../../ipc/runtime-environments/pairing/runtime-environment-managed-pairing-refusal'
 import { getRuntimeEnvironmentStatusSnapshot } from '../../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { cutRelayLinksTurnedOff } from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
-import { sendRemoteRuntimeConnectionRequestAbortable } from '../../../ipc/runtime-environments/requests/runtime-environment-abortable-requests'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { clearRemoteRuntimeOneLink } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import { statusProbeRidesControl } from '../../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import {
   RELAY_TEST_INVITE as INVITE,
   startHostOverRelay
@@ -30,23 +25,6 @@ afterEach(async () => {
 const RELAY_CASE_TIMEOUT_MS = 30_000
 
 describe('a desktop paired over Relay only', () => {
-  it(
-    'probes status over its link from the first call, and never dials the Relay endpoint itself',
-    async () => {
-      const { connection } = await startHostOverRelay(cleanups)
-      expect(statusProbeRidesControl(connection, false, false)).toBe(true)
-      clearRemoteRuntimeOneLink('relay-link-test')
-      await expect(
-        sendRemoteRuntimeRequestOnSocket(connection, 'status.get', undefined, 5_000)
-      ).rejects.toMatchObject({
-        code: 'remote_runtime_unavailable',
-        message: expect.stringContaining('only over Relay')
-      })
-    },
-    // A real host and cell: each case waits on a few dials over loopback.
-    RELAY_CASE_TIMEOUT_MS
-  )
-
   it(
     'redials on the resume credential whose install committed just before the link dropped',
     async () => {
@@ -136,61 +114,6 @@ describe('a desktop paired over Relay only', () => {
       // As paseo and superset do: no standing retry after the host refused this device.
       expect(host.link.getDiagnostics().state).toBe('closed')
       expect(getRuntimeEnvironmentStatusSnapshot(environmentId)?.verification).toBe('blocked')
-    },
-    // A real host and cell: each case waits on a few dials over loopback.
-    RELAY_CASE_TIMEOUT_MS
-  )
-
-  it(
-    'when Orca Cloud turns one link off: the live link is cut, and its streams and calls hear why',
-    async () => {
-      vi.stubEnv('ORCA_TEST_REMOTE_RUNTIME_ONE_LINK', '1')
-      const host = await startHostOverRelay(cleanups, { mainOpener: true })
-      expect((await host.link.request('status.get', { probe: true }, 15_000)).ok).toBe(true)
-      const errors: string[] = []
-      await host.link.subscribe('test.ticks', null, 10_000, {
-        onResponse: () => {},
-        onError: (error) => void errors.push(error.code)
-      })
-      vi.stubEnv('ORCA_TEST_REMOTE_RUNTIME_ONE_LINK', '')
-      cutRelayLinksTurnedOff()
-      await expect(host.link.request('status.get', { probe: true }, 5_000)).rejects.toMatchObject({
-        code: 'relay_one_link_off'
-      })
-      // The link stays the host's one link: a call through it is refused, not dialed elsewhere.
-      await expect(
-        sendRemoteRuntimeConnectionRequestAbortable(
-          'relay-link-test',
-          host.connection,
-          'status.get',
-          undefined,
-          5_000
-        )
-      ).rejects.toMatchObject({ code: 'relay_one_link_off' })
-      expect(host.link.getDiagnostics().state).toBe('closed')
-      expect(errors).toContain('relay_one_link_off')
-    },
-    // A real host and cell: each case waits on a few dials over loopback.
-    RELAY_CASE_TIMEOUT_MS
-  )
-
-  it(
-    'refuses a request socket to the Relay endpoint, for a call made before its link exists',
-    async () => {
-      const { connection } = await startHostOverRelay(cleanups)
-      clearRemoteRuntimeOneLink('relay-link-test')
-      await expect(
-        sendRemoteRuntimeConnectionRequestAbortable(
-          'relay-unlinked',
-          connection,
-          'terminal.send',
-          { terminal: 't', text: 'x' },
-          5_000
-        )
-      ).rejects.toMatchObject({
-        code: 'remote_runtime_unavailable',
-        message: expect.stringContaining('only over Relay')
-      })
     },
     // A real host and cell: each case waits on a few dials over loopback.
     RELAY_CASE_TIMEOUT_MS

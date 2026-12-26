@@ -10,14 +10,13 @@ import type {
   NativeChatTurnLifecycle
 } from '../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
-import { buildNativeChatSubscriptionId } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-stream-unsubscribe'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
 import {
   applyMobileNativeChatStreamFrame,
   type MobileNativeChatStreamFrame
 } from '../transcript/ingestion/mobile-native-chat-stream-frame'
-import { randomV4Uuid } from '../../../platform/random-v4-uuid'
+import { keepMobileNativeChatStreamOpen } from '../transcript/ingestion/mobile-native-chat-stream-keeper'
 import {
   useMobileOlderPageLoader,
   type OlderPagePhase
@@ -150,7 +149,6 @@ export function useMobileNativeChatSession(args: {
     if (cached && !cache.mobileNativeChatTranscriptCache.has(identity)) {
       cache.cacheMobileNativeChatTranscript(identity, cached)
     }
-    const resumeAfter = cached ? cache.mobileNativeChatResumePoint(cached.messages) : null
     const holdsCachedRows = Boolean(cached?.messages.length)
     setList(cached?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
     setRead(null)
@@ -161,25 +159,20 @@ export function useMobileNativeChatSession(args: {
       return
     }
 
-    const unsubscribe = client.subscribe(
-      'nativeChat.subscribe',
-      {
-        agent,
-        sessionId,
-        limit: limitRef.current,
-        // Use a distinct token per screen so another viewer cannot evict this host feed.
-        subscriptionId: buildNativeChatSubscriptionId(agent, sessionId, randomV4Uuid()),
-        capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 },
-        ...(transcriptPath ? { transcriptPath } : {}),
-        ...(resumeAfter ? { resumeAfter } : {})
-      },
-      (raw) => {
+    const unsubscribe = keepMobileNativeChatStreamOpen({
+      client,
+      agent,
+      sessionId,
+      transcriptPath,
+      limit: INITIAL_LIMIT,
+      heldRows: () => mergerRef.current.list,
+      onFrame: (raw, resuming) => {
         if (cancelled) {
           return
         }
         const frame = raw as MobileNativeChatStreamFrame
         // No file yet says nothing about rows this subscription already holds: unsettle the read, keep the rows.
-        if (resumeAfter && frame.type === 'snapshot' && frame.pending) {
+        if (resuming && frame.type === 'snapshot' && frame.pending) {
           setRead({ client, identity, status: 'awaiting-transcript' })
           return
         }
@@ -238,7 +231,7 @@ export function useMobileNativeChatSession(args: {
         }
         setRead({ client, identity, status: applied.pending ? 'awaiting-transcript' : 'ready' })
       }
-    )
+    })
 
     return () => {
       cancelled = true

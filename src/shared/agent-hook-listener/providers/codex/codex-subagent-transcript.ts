@@ -24,6 +24,11 @@ import {
   isCodexStatusTranscriptLine
 } from './codex-status-transcript-line'
 
+import {
+  reconcileCodexOpenQuestion,
+  withCodexQuestionLines,
+  type CodexOpenQuestion
+} from './codex-open-question'
 import { readApprovalsReviewer } from './codex-subagent-reviewer'
 import type { CodexApprovalsReviewer } from './codex-subagent-reviewer'
 
@@ -64,6 +69,8 @@ export type CodexSubagentTranscriptState = {
   rootTurn: CodexTranscriptTurn
   turnEnds: Map<string, CodexTrackedTurnEnd>
   rateLimits?: CodexRolloutRateLimitsSnapshot
+  /** The question the root's last hook asked, if any. */
+  openQuestion?: CodexOpenQuestion
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -126,6 +133,7 @@ function beginCodexTranscriptReconcile(
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
   state.rateLimits = undefined
+  state.openQuestion = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -142,6 +150,7 @@ export function applyCodexParentTranscript(
 ): boolean {
   let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
+  reconcileCodexOpenQuestion(state.openQuestion, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.
   state.approvalsReviewer =
     parentRecords === undefined
@@ -207,6 +216,19 @@ export function applyCodexParentTranscript(
   return changed
 }
 
+function settleCodexSubagentQuestion(
+  roster: CodexSubagentRoster,
+  id: string,
+  records: readonly JsonRecord[]
+): void {
+  const child = roster.get(id)
+  reconcileCodexOpenQuestion(child?.openQuestion, records)
+  if (child?.openQuestion?.over && child.state === 'waiting') {
+    child.state = 'working'
+    child.openQuestion = undefined
+  }
+}
+
 /** `deferred` skips a child whose rollout was not read this pass. */
 type ChildTranscriptReader = (
   id: string,
@@ -245,6 +267,7 @@ export function applyCodexChildTranscripts(
       tracked.model = readChildModel(records) ?? tracked.model
       // Reapply each poll because parent activity can rebuild the child row and erase its discovered model.
       setCodexSubagentModel(roster, id, tracked.model)
+      settleCodexSubagentQuestion(roster, id, records)
       if (childTurnState(records, tracked.interrupted) !== 'ended') {
         continue
       }
@@ -276,7 +299,10 @@ export function reconcileCodexSubagentTranscript(
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()
   } else {
-    const parentRecords = readJsonlCursor(state.parent, isCodexParentStatusTranscriptLine)
+    const parentRecords = readJsonlCursor(
+      state.parent,
+      withCodexQuestionLines(isCodexParentStatusTranscriptLine, state.openQuestion)
+    )
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
   const entriesByDirectory = new Map<string, string[]>()
@@ -296,7 +322,10 @@ export function reconcileCodexSubagentTranscript(
       tracked.filePath ??= resolveChildTranscript(begun.path, id, tracked.startedAt, entriesFor)
       return rolloutCursorReadDeferred(tracked)
         ? 'deferred'
-        : readJsonlCursor(tracked, isCodexStatusTranscriptLine)
+        : readJsonlCursor(
+            tracked,
+            withCodexQuestionLines(isCodexStatusTranscriptLine, roster.get(id)?.openQuestion)
+          )
     }) || changed
   return changed
 }

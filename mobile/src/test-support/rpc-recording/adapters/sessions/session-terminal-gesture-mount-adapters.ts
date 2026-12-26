@@ -47,36 +47,52 @@ export function sessionTerminalGestureMountAdapters(
       const screen = hookScreenMount(() => {
         input = useTerminalInput(
           mountFixture<Parameters<typeof useTerminalInput>[0]>({
-            client,
-            sendTerminalOrderedInput: terminalInputSend.request,
-            connState: 'connected',
-            activeHandle: HANDLE,
-            clientRef: { current: client },
-            connStateRef: { current: 'connected' },
-            deviceTokenRef: { current: DEVICE_TOKEN },
-            activeHandleRef: { current: HANDLE },
-            activeSessionTabTypeRef: { current: 'terminal' },
-            ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
-            terminalGestureInputBucketsRef: buckets,
-            terminalGestureInputQueuesRef: queues,
-            terminalGestureInputInFlightRef: inFlight,
-            liveInputRef: { current: null },
-            liveInputFocusTimerRef: { current: null },
-            terminalUnsubsRef: { current: new Map([[HANDLE, () => {}]]) },
-            hostQueryReplyInputSupportedRef: { current: false },
-            hostProgramStatusSupportedRef: { current: false },
-            clearPendingLiveInputCommit: () => {},
-            getTerminalRef: () => undefined,
-            unsubscribeTerminal: (handle) => effect('terminal-unsubscribe', { handle }),
-            subscribeToTerminal: (handle) => {
-              effect('terminal-subscribe', { handle })
-              return true
+            connection: {
+              client,
+              connState: 'connected'
             },
-            showToast: (toast: string | ToastContent, durationMs?: number) =>
-              effect('toast', {
-                message: toastContent(toast).message,
-                durationMs: durationMs ?? null
-              })
+            connectionRefs: {
+              clientRef: { current: client },
+              connStateRef: { current: 'connected' },
+              deviceTokenRef: { current: DEVICE_TOKEN }
+            },
+            streams: {
+              ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
+              terminalUnsubsRef: { current: new Map([[HANDLE, () => {}]]) }
+            },
+            gestureQueues: {
+              terminalGestureInputBucketsRef: buckets,
+              terminalGestureInputQueuesRef: queues,
+              terminalGestureInputInFlightRef: inFlight
+            },
+            selection: {
+              activeHandleRef: { current: HANDLE },
+              activeSessionTabTypeRef: { current: 'terminal' }
+            },
+            liveInput: {},
+            feedback: {
+              showToast: (toast: string | ToastContent, durationMs?: number) =>
+                effect('toast', {
+                  message: toastContent(toast).message,
+                  durationMs: durationMs ?? null
+                })
+            },
+            subscriptions: {
+              unsubscribeTerminal: (handle) => effect('terminal-unsubscribe', { handle })
+            },
+            terminalSubscriber: {
+              subscribeToTerminal: (handle) => {
+                effect('terminal-subscribe', { handle })
+                return true
+              }
+            },
+            tabReconciliation: {
+              hostQueryReplyInputSupportedRef: { current: false },
+              hostProgramStatusSupportedRef: { current: false }
+            },
+            terminalWebview: {
+              sendTerminalOrderedInput: terminalInputSend.request
+            }
           })
         )
       }, effect)

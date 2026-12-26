@@ -1,13 +1,13 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Brain } from 'lucide-react'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
   botMemoryUpdatedRows,
   botMemoryUpdatedSummary,
   type BotMemoryUpdatedNote,
   type BotMemoryUpdatedRow
-} from '../../../../shared/bots/bot-memory-updated-note'
+} from '../../../../shared/bots/soul-memory/bot-memory-updated-note'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 
 function ReceiptRow({ row }: { row: BotMemoryUpdatedRow }): React.JSX.Element {

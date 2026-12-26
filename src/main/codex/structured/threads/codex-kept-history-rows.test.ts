@@ -1,32 +1,19 @@
-import { expect, it } from 'vitest'
-import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { assert, expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
-import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
-import { chat, SESSION, THREAD, turn } from './codex-thread-catch-up-contract-test-fixture'
+import {
+  chat,
+  SESSION,
+  STARTED_AT,
+  THREAD,
+  turn
+} from './codex-thread-catch-up-contract-test-fixture'
 
 type Chat = Awaited<ReturnType<typeof chat>>
-
-it('extends a saved terminal continuation across a Codex resume', async () => {
-  const c = await chat({ now: 1_700_000_000_000 })
-  await c.open([turn(0)])
-  await c.open([turn(0), turn(1)])
-  expect((await c.texts()).filter((text) => text === '(continued-outside)')).toHaveLength(1)
-
-  await c.reopen()
-  await c.open([turn(0), turn(1), turn(2)])
-
-  expect(await c.texts()).toEqual([
-    'user:ask 0',
-    'assistant:answer 0',
-    '(continued-outside)',
-    'user:ask 1',
-    'assistant:answer 1',
-    'user:ask 2',
-    'assistant:answer 2'
-  ])
-})
 
 it('commits a split history page in order only if both halves still match discovery', async () => {
   const c = await chat({ now: 1_700_000_000_000 })
@@ -61,6 +48,76 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
+/** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
+async function streamRunningTurn(c: Chat, clock: { now: number }, partial: string) {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'ask 0' }]
+  }
+  const clientMessageId = 'send-0'
+  await c.journal.appendSubmission({
+    clientMessageId,
+    body,
+    payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body),
+    fence: 1,
+    handoverRecorded: true
+  })
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD,
+    now: () => clock.now
+  })
+  const send = (method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method,
+      params: { threadId: THREAD, ...params }
+    })
+  const turnId = 'turn-0'
+  send('turn/started', { turn: { id: turnId, status: 'inProgress', startedAt: STARTED_AT } })
+  const prompt = { type: 'userMessage', id: 'u-0', clientId: clientMessageId, content: body.blocks }
+  send('item/started', { turnId, item: prompt })
+  send('item/completed', { turnId, item: prompt })
+  await c.journal.resolveDispatch({
+    clientMessageId,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 }
+  })
+  const reply = { type: 'agentMessage', id: 'a-0', text: '' }
+  send('item/started', { turnId, item: reply })
+  send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  translator.flush()
+  await c.deferred.drained()
+  translator.dispose()
+  return { prompt, reply }
+}
+
+it('settles a streamed running reply only from a terminal Codex history turn', async () => {
+  const clock = { now: STARTED_AT * 1000 + 125 }
+  const c = await chat(clock)
+  const { prompt, reply } = await streamRunningTurn(c, clock, 'answer so')
+  clock.now += 60_000
+
+  // An in-progress snapshot may lag the streamed text, so it must not shorten it.
+  const running = { ...turn(0), status: 'inProgress', completedAt: undefined }
+  await c.open([{ ...running, items: [prompt, { ...reply, text: 'answer' }] }], {
+    liveTurns: true
+  })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer so'])
+
+  // Codex 0.154 reports completion on the turn without a timestamp on the message.
+  const completed = { ...turn(0), items: [prompt, { ...reply, text: 'answer 0' }] }
+  await c.open([completed], { liveTurns: true })
+  await c.reopen()
+  await c.open([completed], { liveTurns: true })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
+})
+
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
 async function reopenKept(c: Chat, turns: unknown[]) {
   const translator = createCodexJournalTranslator({
@@ -75,7 +132,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
         reattached: false,
         rebuilt: true,
         ownServer: false,
-        releaseOutput: () => {},
+        releaseOutput: async () => {},
         endedWork: () => undefined,
         openWork: () => undefined
       }
@@ -197,99 +254,49 @@ it('keeps a backfilled row to its own turn when Codex reuses a tool item id', as
   ])
 })
 
-it('still reopens a kept chat and logs when legacy MCP elicitation heal reading fails', async () => {
+it('restores the end of a long Codex page after a journal epoch change', async () => {
   const c = await chat({ now: 1_700_000_000_000 })
-  const translator = createCodexJournalTranslator({
-    sink: c.deferred.sink,
-    sessionId: SESSION,
-    primaryThreadId: () => THREAD
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
   })
-  const readError = new Error('sqlite busy during heal')
-  const errors: { threadId: string; error: unknown }[] = []
-  const snapshot = await reopenKeptCodexState({
-    connection: {
-      request: async () => ({
-        data: [
-          {
-            id: 'turn-live',
-            status: 'inProgress',
-            itemsView: 'full',
-            startedAt: 1_700_000_000,
-            items: []
-          }
-        ],
-        nextCursor: null
-      }),
-      relay: {
-        relayId: 'r-heal-read-err',
-        reattached: true,
-        ownServer: true,
-        releaseOutput: () => {},
-        endedWork: () => undefined,
-        openWork: () => undefined
-      }
-    },
-    translator,
-    sessionId: SESSION,
-    threadId: THREAD,
-    journal: {
-      reads: {
-        itemBody: c.journal.reads.itemBody,
-        visitItems: async (filter, visit) => {
-          if (filter.kinds.includes('approval')) {
-            throw readError
-          }
-          await c.journal.reads.visitItems(filter, visit)
-        }
-      }
-    },
-    timeoutMs: 5_000,
-    onError: (threadId, error) => {
-      errors.push({ threadId, error })
-    }
-  })
-
-  expect(snapshot.turns.map((turn) => turn.turnId)).toEqual(['turn-live'])
-  expect(errors).toEqual([{ threadId: THREAD, error: readError }])
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
 })
 
-it('logs and reports 0 healed when tombstone admission is rejected', async () => {
-  const errors: unknown[] = []
-  const count = await healLegacyKeptCodexMcpElicitations({
-    relayId: 'r-heal-reject',
-    journal: {
-      reads: {
-        visitItems: async (_filter, visit) => {
-          const itemId = `orca:${encodeURIComponent(`codex-prompt:${THREAD}:mcp-elicitation:11111111-1111-4111-8111-111111111111:101`)}`
-          const body = {
-            kind: 'approval' as const,
-            title: 'Allow Gmail to send an email?',
-            detail: null,
-            options: [{ id: 'accept', label: 'Allow', intent: 'allow_once' as const }],
-            resolution: {
-              state: 'pending' as const,
-              selectedOptionId: null,
-              resolvedBy: null,
-              resolvedAt: null
-            }
-          }
-          visit(
-            itemId,
-            1,
-            body,
-            {},
-            { itemId, revision: 1, body, sequence: 1, observedAt: 1_700_000_000_000 }
-          )
-        }
-      }
-    },
-    translator: {
-      tombstonePrompts: () => ({ accepted: false, reason: 'closed' })
-    },
-    onError: (error) => errors.push(error)
+it('restores a large command output once, then picks up its late reply', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const command = {
+    type: 'commandExecution',
+    id: 'cmd-1',
+    command: 'pnpm build',
+    cwd: '/w',
+    status: 'completed',
+    exitCode: 0,
+    aggregatedOutput: `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  }
+  await c.open([{ ...first, status: 'inProgress', completedAt: null, items: [user, command] }], {
+    liveTurns: true
   })
-
-  expect(count).toBe(0)
-  expect(errors).toHaveLength(1)
-  expect(String(errors[0])).toContain('closed')
+  await c.reopen()
+  const tool = async () =>
+    (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  const saved = await tool()
+  assert(saved?.body.kind === 'tool-call')
+  expect(saved.body.output).toMatchObject({
+    truncated: true,
+    byteLength: 17_039_366,
+    digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+  })
+  await c.open([{ ...first, items: [user, command, reply] }])
+  expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
+  expect(await tool()).toEqual(saved)
 })

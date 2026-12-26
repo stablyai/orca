@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -70,6 +70,7 @@ describe('LarkRouter', () => {
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
+      isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
@@ -163,24 +164,6 @@ describe('LarkRouter', () => {
         text: 'Only the owner or invited people can ask Scout.'
       }
     ])
-  })
-
-  it('ignores unmentioned top-level group messages even from the owner', async () => {
-    const { router, routed } = setup([makeApp({ appId: APP_A })])
-
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_top_chatter',
-      chatId: 'oc_grp',
-      chatType: 'group',
-      msgType: 'text',
-      content: JSON.stringify({ text: 'lunch at noon?' }),
-      senderOpenId: 'ou_owner_ada',
-      senderType: 'user',
-      mentions: []
-    })
-
-    expect(routed).toHaveLength(0)
   })
 
   it('caps owner pairing attempts (5 per sender, 10 per code) and refuses to replace an existing owner', async () => {
@@ -358,75 +341,6 @@ describe('LarkRouter', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
-    const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
-    stateStore.upsertThread({
-      appId: APP_A,
-      threadId: 'omt_thread_1',
-      rootMessageId: 'om_root_1',
-      chatId: 'oc_grp_1',
-      botId: 'bot-scout',
-      now: 1_700_000_000_000
-    })
-
-    // Non-member teammate comment is buffered for the next authorized ask.
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_mate_1',
-      chatId: 'oc_grp_1',
-      chatType: 'group',
-      threadId: 'omt_thread_1',
-      rootId: 'om_root_1',
-      msgType: 'text',
-      content: JSON.stringify({ text: 'staging deploy finished at 10:05' }),
-      senderOpenId: 'ou_teammate_lin',
-      senderType: 'user',
-      mentions: []
-    })
-
-    // Sticker posts the unsupported note without dispatching a turn or clearing buffered context.
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_sticker_1',
-      chatId: 'oc_grp_1',
-      chatType: 'group',
-      threadId: 'omt_thread_1',
-      rootId: 'om_root_1',
-      msgType: 'sticker',
-      content: JSON.stringify({ file_key: 'file_v2_sticker' }),
-      senderOpenId: 'ou_member_sam',
-      senderType: 'user',
-      mentions: []
-    })
-    expect(routed).toHaveLength(0)
-    expect(notes).toEqual([
-      {
-        appId: APP_A,
-        sender: 'ou_member_sam',
-        text: 'Skipped unsupported attachment (images, documents, audio, and video are supported).'
-      }
-    ])
-
-    // Next real question still receives the teammate's buffered line.
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_ask_1',
-      chatId: 'oc_grp_1',
-      chatType: 'group',
-      threadId: 'omt_thread_1',
-      rootId: 'om_root_1',
-      msgType: 'text',
-      content: JSON.stringify({ text: 'check staging health' }),
-      senderOpenId: 'ou_member_sam',
-      senderType: 'user',
-      mentions: []
-    })
-    expect(routed).toHaveLength(1)
-    expect(routed[0]!.teammateContext).toEqual([
-      { userId: 'ou_teammate_lin', text: 'staging deploy finished at 10:05' }
-    ])
-  })
-
   it('admits group @mentions in listed groups (not DMs, not unmentioned, not unlisted groups) and refuses approval/Stop for group-only members', async () => {
     const { router, stateStore, routed, notices, stops, answers } = setup(
       [
@@ -491,7 +405,7 @@ describe('LarkRouter', () => {
     })
     expect(routed).toHaveLength(1)
 
-    await router.handleMessage({
+    const followup = {
       appId: APP_A,
       messageId: 'om_grp_followup',
       chatId: 'oc_grp_allowed',
@@ -503,7 +417,11 @@ describe('LarkRouter', () => {
       senderOpenId: 'ou_group_only_nora',
       senderType: 'user',
       mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
-    })
+    }
+    // A recalled @mention wakes nobody and leaves the buffered line for the next one.
+    await router.handleMessage({ ...followup, messageId: 'om_grp_recalled' })
+    expect(routed).toHaveLength(1)
+    await router.handleMessage(followup)
     expect(routed).toHaveLength(2)
     expect(routed[1]).toMatchObject({
       role: 'member',

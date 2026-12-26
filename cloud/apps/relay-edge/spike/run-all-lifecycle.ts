@@ -1,7 +1,20 @@
 // Later run-all.ts checks against the same host: rebind, orphan grace, silence,
 // forced resets.
 import WebSocket from 'ws'
-import { GRACE_MS, ORIGIN, PING_MS, PORT, SILENCE_MS, makeControl, openPhone, record, sleep, waitFor, type Ctx, type Control } from './run-all-harness'
+import {
+  GRACE_MS,
+  ORIGIN,
+  PING_MS,
+  PORT,
+  SILENCE_MS,
+  makeControl,
+  openPhone,
+  record,
+  sleep,
+  waitFor,
+  type Ctx,
+  type Control
+} from './run-all-harness'
 
 type Ack = Awaited<ReturnType<Control['client']['connect']>>
 
@@ -19,17 +32,27 @@ export async function runLifecycleChecks(ctx: Ctx, main: Control, mainAck: Ack):
     await sleep(300)
     live.ws.send('after-rebind')
     const echoed = await waitFor(() => live.inbox.some((m) => m.data === 'after-rebind'), 3000)
-    record('R5 rebind with resume secret keeps generation and live splice',
-      !(r instanceof Error) && r.generation === generation && echoed && main.events.closes.includes(4408),
-      r instanceof Error ? r.message : `gen ${generation}->${r.generation} spliceEcho=${echoed} oldClosed=${main.events.closes.join(',')}`)
+    record(
+      'R5 rebind with resume secret keeps generation and live splice',
+      !(r instanceof Error) &&
+        r.generation === generation &&
+        echoed &&
+        main.events.closes.includes(4408),
+      r instanceof Error
+        ? r.message
+        : `gen ${generation}->${r.generation} spliceEcho=${echoed} oldClosed=${main.events.closes.join(',')}`
+    )
 
     // Orphan then return after grace: new generation, persisted floor (not reset to 1).
     rebind.client.closeNow()
     await sleep(GRACE_MS + 1500)
     const fresh = makeControl(ctx, ORIGIN)
     const f = await fresh.client.connect()
-    record('R2 orphan grace expiry closes splices 4408; generation floor persists', f.generation === generation + 1 && live.closed === 4408,
-      `gen=${f.generation} phoneClosedWith=${live.closed}`)
+    record(
+      'R2 orphan grace expiry closes splices 4408; generation floor persists',
+      f.generation === generation + 1 && live.closed === 4408,
+      `gen=${f.generation} phoneClosedWith=${live.closed}`
+    )
 
     // Silence: a control that never pongs is closed 4408 within the silence window.
     const mute = new WebSocket(`ws://127.0.0.1:${PORT}/v1/host/control`, {
@@ -39,19 +62,41 @@ export async function runLifecycleChecks(ctx: Ctx, main: Control, mainAck: Ack):
     mute.on('close', (c) => (muteClose = c))
     await new Promise((res) => mute.on('open', res))
     // Complete the handshake by hand with the shipped proof answerer, then never pong.
-    const { answerRelayHostChallenge } = await import('../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-host-proof')
-    mute.send(JSON.stringify({ type: 'host-hello', v: 1, relayHostId: ctx.relayHostId, assignmentEpoch: 7,
-      hostPublicKeyB64: ctx.keypair.publicKeyB64, appVersion: 'spike' }))
+    const { answerRelayHostChallenge } =
+      await import('../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-host-proof')
+    mute.send(
+      JSON.stringify({
+        type: 'host-hello',
+        v: 1,
+        relayHostId: ctx.relayHostId,
+        assignmentEpoch: 7,
+        hostPublicKeyB64: ctx.keypair.publicKeyB64,
+        appVersion: 'spike'
+      })
+    )
     mute.on('message', (raw) => {
       const m = JSON.parse(raw.toString())
       if (m.type === 'host-challenge') {
-        const proofB64 = answerRelayHostChallenge(m, { relayOrigin: ORIGIN, ...ctx.identity, relayHostId: ctx.relayHostId,
-          hostPublicKey: ctx.keypair.publicKey, hostSecretKey: ctx.keypair.secretKey, assignmentEpoch: 7, resumeRequested: false })
-        mute.send(JSON.stringify({ type: 'host-challenge-ack', challengeId: m.challengeId, proofB64 }))
+        const proofB64 = answerRelayHostChallenge(m, {
+          relayOrigin: ORIGIN,
+          ...ctx.identity,
+          relayHostId: ctx.relayHostId,
+          hostPublicKey: ctx.keypair.publicKey,
+          hostSecretKey: ctx.keypair.secretKey,
+          assignmentEpoch: 7,
+          resumeRequested: false
+        })
+        mute.send(
+          JSON.stringify({ type: 'host-challenge-ack', challengeId: m.challengeId, proofB64 })
+        )
       }
     })
     await waitFor(() => muteClose !== 0, SILENCE_MS + PING_MS * 3 + 2000)
-    record('R2 silent control closed 4408 by alarm silence check', muteClose === 4408, `close=${muteClose}`)
+    record(
+      'R2 silent control closed 4408 by alarm silence check',
+      muteClose === 4408,
+      `close=${muteClose}`
+    )
   }
 
   // R2: forced object reset (ctx.abort). Locally this drops every socket (1006); the durable
@@ -64,9 +109,11 @@ export async function runLifecycleChecks(ctx: Ctx, main: Control, mainAck: Ack):
     await sleep(300)
     const after = makeControl(ctx, ORIGIN)
     const a2 = await after.client.connect().catch((e: Error) => e)
-    record('R2 forced reset: sockets drop locally (expected for abort), storage keeps generation floor',
+    record(
+      'R2 forced reset: sockets drop locally (expected for abort), storage keeps generation floor',
       !(a2 instanceof Error) && a2.generation === b.generation + 1,
-      `dropped=${dropped} close=${before.events.closes.join(',')} gen ${b.generation}->${a2 instanceof Error ? a2.message : a2.generation}`)
+      `dropped=${dropped} close=${before.events.closes.join(',')} gen ${b.generation}->${a2 instanceof Error ? a2.message : a2.generation}`
+    )
     after.client.closeNow()
   }
 
@@ -83,10 +130,11 @@ export async function runLifecycleChecks(ctx: Ctx, main: Control, mainAck: Ack):
       controlResumeSecret: b.controlResumeSecret
     })
     const r = await back.client.connect().catch((e: Error) => e)
-    record('F1 rebind after forced reset keeps generation',
+    record(
+      'F1 rebind after forced reset keeps generation',
       !(r instanceof Error) && r.generation === b.generation,
-      r instanceof Error ? r.message : `gen ${b.generation}->${r.generation}`)
+      r instanceof Error ? r.message : `gen ${b.generation}->${r.generation}`
+    )
     back.client.closeNow()
   }
-
 }

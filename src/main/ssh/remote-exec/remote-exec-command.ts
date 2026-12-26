@@ -7,7 +7,9 @@ import type {
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
 import {
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
-  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT
+  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT,
+  REMOTE_COMMAND_STDIN_INCOMPLETE,
+  REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT
 } from './ssh-posix-command-wrapper'
 import {
   redactRelayInstallMarkerError,
@@ -15,6 +17,7 @@ import {
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
 const COMMAND_CLOSE_GRACE_MS = 5_000
@@ -92,39 +95,6 @@ type ExecTransport = Pick<
   'exec' | 'execWithClosedStdin' | 'usesSystemSshTransport'
 >
 
-// Remember missing decoders across reconnect by target id; transports without ids use object identity.
-const targetsWithoutCommandDecoder = new Set<string>()
-const transportsWithoutCommandDecoder = new WeakSet<ExecTransport>()
-
-function commandDecoderTargetId(conn: ExecTransport): string | null {
-  if (!('getTarget' in conn) || typeof conn.getTarget !== 'function') {
-    return null
-  }
-  const target: unknown = conn.getTarget()
-  return typeof target === 'object' &&
-    target !== null &&
-    'id' in target &&
-    typeof target.id === 'string'
-    ? target.id
-    : null
-}
-
-function lacksCommandDecoder(conn: ExecTransport): boolean {
-  const id = commandDecoderTargetId(conn)
-  return id === null
-    ? transportsWithoutCommandDecoder.has(conn)
-    : targetsWithoutCommandDecoder.has(id)
-}
-
-function rememberLacksCommandDecoder(conn: ExecTransport): void {
-  const id = commandDecoderTargetId(conn)
-  if (id === null) {
-    transportsWithoutCommandDecoder.add(conn)
-  } else {
-    targetsWithoutCommandDecoder.add(id)
-  }
-}
-
 function isCommandDecoderUnavailable(error: unknown): boolean {
   return (
     isSshCommandExitError(error) &&
@@ -133,7 +103,31 @@ function isCommandDecoderUnavailable(error: unknown): boolean {
   )
 }
 
+function isCommandStdinIncomplete(error: unknown): boolean {
+  return (
+    isSshCommandExitError(error) &&
+    error.exitCode === REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT &&
+    error.message.includes(REMOTE_COMMAND_STDIN_INCOMPLETE)
+  )
+}
+
 export async function execCommand(
+  conn: ExecTransport,
+  command: string,
+  options?: ExecCommandOptions
+): Promise<string> {
+  try {
+    return await execCommandWithDecoderFallback(conn, command, options)
+  } catch (error) {
+    // The stdin reader rejects a short script before running it, so the exec-request wrapper can retry safely.
+    if (options?.commandOverStdin === false || !isCommandStdinIncomplete(error)) {
+      throw error
+    }
+    return execCommandWithDecoderFallback(conn, command, { ...options, commandOverStdin: false })
+  }
+}
+
+async function execCommandWithDecoderFallback(
   conn: ExecTransport,
   command: string,
   options?: ExecCommandOptions
@@ -181,7 +175,10 @@ async function execCommandOnce(
     // Use closed stdin only when no input will be piped.
     channel =
       !stdin && conn.execWithClosedStdin
-        ? await conn.execWithClosedStdin(fence?.command ?? command, execOptions)
+        ? await conn.execWithClosedStdin(fence?.command ?? command, {
+            ...execOptions,
+            commandOverStdin: execOptions.commandOverStdin ?? true
+          })
         : await conn.exec(fence?.command ?? command, execOptions)
   } catch (error) {
     // Preserve identity/classifier fields while removing install-owner tokens.

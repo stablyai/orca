@@ -2,10 +2,7 @@ import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
-import {
-  readWindowsProcessTable,
-  readWindowsProcessTableFresh
-} from '../windows/windows-process-table'
+import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
@@ -58,11 +55,19 @@ const NETSTAT_LISTENER_FOREIGN_ADDRESSES = new Set(['0.0.0.0:0', '[::]:0'])
 
 export function parseNetstatListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
-  for (const line of output.split('\n')) {
-    // Why: `-ano` can be MBs of connection rows; skip any row without a ":0 " foreign port before tokenizing.
-    if (!line.includes(':0 ')) {
+  // Find the next candidate listener, then slice just that row.
+  let offset = 0
+  let marker = output.indexOf(':0 ')
+  while (marker !== -1) {
+    const newline = output.indexOf('\n', offset)
+    const end = newline === -1 ? output.length : newline
+    if (end < marker) {
+      offset = end + 1
       continue
     }
+    const line = output.slice(offset, end)
+    offset = end + 1
+    marker = output.indexOf(':0 ', offset)
     const fields = getProcessOutputFields(line, 8)
     if (
       fields.length < 5 ||
@@ -79,9 +84,15 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
     ports.push({ ...parsed, pid: Number.isFinite(pid) ? pid : undefined })
   }
   // Why: a server bound to "localhost" listens on 127.0.0.1 and ::1; keep one row per pid+port like the IPv4-only scan did.
-  const ipv4Listeners = new Set(
-    ports.filter((port) => !port.host.includes(':')).map((port) => `${port.pid}:${port.port}`)
-  )
+  if (!ports.some((port) => port.host.includes(':'))) {
+    return dedupeRawPorts(ports)
+  }
+  const ipv4Listeners = new Set<string>()
+  for (const port of ports) {
+    if (!port.host.includes(':')) {
+      ipv4Listeners.add(`${port.pid}:${port.port}`)
+    }
+  }
   return dedupeRawPorts(
     ports.filter(
       (port) => !port.host.includes(':') || !ipv4Listeners.has(`${port.pid}:${port.port}`)
@@ -117,14 +128,19 @@ async function dispatchPlatformListeningPortScan(
   throw new Error(`Port scanning is not supported on ${process.platform}`)
 }
 
+let darwinAttributionFailed = false
+
 async function scanDarwinLsofPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
-  const listeners = options.requireMetadata
-    ? null
-    : await runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(
-        () => null
-      )
+  const readFallback = () =>
+    runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(() => null)
+  const deferFallback =
+    !options.requireMetadata &&
+    options.deadline === undefined &&
+    !darwinAttributionFailed &&
+    (process.env.ORCA_MACOS_DEFER_PORT_NETSTAT ?? '1') === '1'
+  let listeners = options.requireMetadata || deferFallback ? null : await readFallback()
   try {
     const { stdout, spawnMs } = await runPortScanCommand(
       '/usr/sbin/lsof',
@@ -157,10 +173,20 @@ async function scanDarwinLsofPorts(
       metadataAvailable: true
     }
   } catch (error) {
-    if (options.requireMetadata || !listeners) {
+    if (deferFallback) {
+      // After any attribution failure, prefetch the fallback again for the rest of this session.
+      darwinAttributionFailed = true
+      listeners = await readFallback()
+    }
+    if (!listeners) {
       throw error
     }
-    return { ports: parseDarwinNetstatListeners(listeners.stdout), metadataAvailable: false }
+    try {
+      return { ports: parseDarwinNetstatListeners(listeners.stdout), metadataAvailable: false }
+    } catch (parseError) {
+      // A malformed deferred reply must not mask an attribution timeout and skip backoff.
+      throw deferFallback ? error : parseError
+    }
   }
 }
 
@@ -246,32 +272,6 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
     commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
     cwd
   }
-}
-
-async function loadWindowsProcessMetadata(
-  pids: Set<number>,
-  requireFresh = false
-): Promise<Map<number, ProcessMetadata>> {
-  const result = new Map<number, ProcessMetadata>()
-  if (pids.size === 0) {
-    return result
-  }
-  try {
-    // Native snapshots avoid ~700ms PowerShell startup, visible conhost windows and Group Policy failures.
-    const readTable = requireFresh ? readWindowsProcessTableFresh : readWindowsProcessTable
-    for (const row of await readTable()) {
-      if (pids.has(row.pid)) {
-        result.set(row.pid, {
-          processName: row.name,
-          creationTimeMs: row.creationTimeMs,
-          commandLine: row.command || undefined
-        })
-      }
-    }
-  } catch {
-    // Process metadata is optional; port rows still render without attribution.
-  }
-  return result
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {

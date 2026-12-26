@@ -1,4 +1,4 @@
-// Mirror src/shared/relay-host-close-reason.ts; record host socket reasons for later phone refusals.
+// Mirror src/shared/remote-runtime/relay/relay-host-close-reason.ts; record host socket reasons for later phone refusals.
 // Unknown/empty reasons, including abrupt 1006 and older peers, mean unknown.
 export const RELAY_HOST_CLOSE_REASON = {
   SIGNED_OUT: 'signed-out'

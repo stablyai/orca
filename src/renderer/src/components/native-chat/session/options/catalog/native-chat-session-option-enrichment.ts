@@ -2,7 +2,8 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  expiresAgentModelListing
+  expiresAgentModelListing,
+  scopesListedModelsByWorkspace
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
@@ -15,6 +16,8 @@ import type {
 type CatalogEnrichmentEntry = {
   state: 'idle' | 'pending' | 'settled'
   settledAt: number | null
+  /** Whether the last finished run returned models. */
+  listed: boolean
   models: CatalogModel[] | null
   listeners: Set<(models: CatalogModel[]) => void>
   cancel: CancelNativeChatModelDiscovery | null
@@ -22,7 +25,8 @@ type CatalogEnrichmentEntry = {
 }
 
 const enrichmentByAgentHost = new Map<string, CatalogEnrichmentEntry>()
-export const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
+const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
+const FAILED_LISTING_RETRY_MS = 30_000
 
 function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void {
   enrichmentByAgentHost.delete(key)
@@ -38,6 +42,17 @@ function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void
   }
 }
 
+/** Workspaces on a host share one list, unless the agent scopes its models per workspace. */
+export function nativeChatModelListKey(
+  agent: AgentType,
+  hostKey: string,
+  worktreeId: string | null | undefined
+): string {
+  return scopesListedModelsByWorkspace(agent) && worktreeId
+    ? JSON.stringify([hostKey, worktreeId])
+    : hostKey
+}
+
 function enrichmentKey(agent: AgentType, hostKey: string): string {
   return JSON.stringify([agent, hostKey])
 }
@@ -47,15 +62,21 @@ function shouldRefreshSettledEntry(
   entry: CatalogEnrichmentEntry,
   now: number
 ): boolean {
-  // Only expiring local host-catalog agents re-read after settling; SSH/WSL and non-expiring agents stay settled.
-  if (args.usesHostCatalog !== true || !expiresAgentModelListing(args.agent)) {
+  // Elsewhere (WSL, a wrapper command) the login-renewal check can miss the login used; relisting could sign Claude out.
+  if (args.agent === 'claude' && args.usesHostCatalog !== true) {
     return false
   }
-  if (args.refreshOnDemand === true || entry.settledAt === null) {
+  // The host caches these listings itself, and OMP's workspace config can change at any time.
+  const hostDecidesFreshness =
+    scopesListedModelsByWorkspace(args.agent) ||
+    (args.usesHostCatalog === true && expiresAgentModelListing(args.agent))
+  if ((args.refreshOnDemand === true && hostDecidesFreshness) || entry.settledAt === null) {
     return true
   }
   const age = now - entry.settledAt
-  return age < 0 || age >= EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+  return (
+    age < 0 || age >= (entry.listed ? EXPIRING_AGENT_MODEL_LISTING_TTL_MS : FAILED_LISTING_RETRY_MS)
+  )
 }
 
 export function readNativeChatEnrichedModels(
@@ -75,6 +96,7 @@ export function subscribeNativeChatEnrichedModels(
   const entry = enrichmentByAgentHost.get(key) ?? {
     state: 'idle' as const,
     settledAt: null,
+    listed: false,
     models: null,
     listeners: new Set<(models: CatalogModel[]) => void>(),
     cancel: null,
@@ -115,6 +137,7 @@ export function ensureNativeChatModelEnrichment(args: {
   const entry: CatalogEnrichmentEntry = existing ?? {
     state: 'idle',
     settledAt: null,
+    listed: false,
     models: null,
     listeners: new Set(),
     cancel: null,
@@ -125,7 +148,20 @@ export function ensureNativeChatModelEnrichment(args: {
   entry.activeRun = run
   retainEnrichmentEntry(key, entry)
 
-  // Render and launch from the seed while background discovery (or host catalog refresh) runs.
+  let listed = false
+  const settle = (): void => {
+    if (entry.activeRun !== run) {
+      return
+    }
+    entry.activeRun = null
+    entry.cancel = null
+    entry.state = 'settled'
+    entry.settledAt = Date.now()
+    entry.listed = listed
+    retainEnrichmentEntry(key, entry)
+  }
+
+  // Render and launch from the seed or last listing while background discovery runs.
   let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
@@ -133,6 +169,7 @@ export function ensureNativeChatModelEnrichment(args: {
         if (entry.activeRun !== run || discovered.length === 0) {
           return
         }
+        listed = true
         const merged = mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
         if (entry.models && structuralValuesEqual(entry.models, merged)) {
           return
@@ -143,38 +180,13 @@ export function ensureNativeChatModelEnrichment(args: {
           listener([...merged])
         }
       },
-      onSettled: () => {
-        if (entry.activeRun !== run) {
-          return
-        }
-        entry.activeRun = null
-        entry.cancel = null
-        entry.state = 'settled'
-        entry.settledAt = Date.now()
-        retainEnrichmentEntry(key, entry)
-      }
+      onSettled: settle
     })
   } catch {
-    if (entry.activeRun === run) {
-      entry.activeRun = null
-      entry.cancel = null
-      entry.state = 'settled'
-      entry.settledAt = Date.now()
-      retainEnrichmentEntry(key, entry)
-    }
+    settle()
     return
   }
   if (entry.activeRun === run) {
     entry.cancel = cancel
   }
-}
-
-export function resetNativeChatModelEnrichmentForTests(): void {
-  for (const entry of enrichmentByAgentHost.values()) {
-    entry.activeRun = null
-    const cancel = entry.cancel
-    entry.cancel = null
-    cancel?.()
-  }
-  enrichmentByAgentHost.clear()
 }

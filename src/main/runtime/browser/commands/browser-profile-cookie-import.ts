@@ -1,10 +1,14 @@
-import { BROWSER_FAMILY_LABELS } from '../../../../shared/browser/browser-family-labels'
+import {
+  BROWSER_FAMILY_LABELS,
+  resolveBrowserFamilyInput
+} from '../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import {
   MAX_AGENT_COOKIE_IMPORT_SITES,
   parseCookieImportSites
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { BrowserError } from '../../../browser/browser-error'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
@@ -54,8 +58,9 @@ export async function importCookiesIntoRuntimeProfile(
     import('../../../browser/cookies/sources/browser-cookie-detection'),
     import('../../../browser/cookies/browser-cookie-import')
   ])
+  const requestedFamily = resolveBrowserFamilyInput(params.browserFamily)
   const browsers = await det.detectInstalledBrowsers()
-  let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
+  let browser = browsers.find((candidate) => candidate.family === requestedFamily)
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
   }
@@ -156,4 +161,13 @@ export async function refreshCookiesInRuntimeProfile(
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }
     : (result ?? browserCookieImportFailure('noRefreshSource'))
+}
+
+export function setDefaultRuntimeBrowserProfile(profileId: string | null) {
+  const p = browserSessionRegistry.setDefaultProfile(profileId)
+  if (!p) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  const defaultProfileId = browserSessionRegistry.getDefaultProfileId()
+  return { defaultProfileId, profileId: p.id, profileLabel: p.label }
 }

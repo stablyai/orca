@@ -1,3 +1,4 @@
+import { recordRelayHistory } from '../../../observability/relay-history'
 import { RELAY_HOST_ATTACH_DEADLINE_MS } from '../control-channel/relay-control-protocol'
 
 // Edge keepalives are answered without the host being seated, so a live control does not prove
@@ -35,6 +36,7 @@ export class RelayDataAttachHealth {
     }
     this.failedConnections.add(connectionId)
     const streak = this.failedConnections.size
+    recordRelayHistory('phone-attach-failed', openedAfterMs === null ? 'unopened' : 'slow')
     const dial = openedAfterMs === null ? 'unopened' : `slow openMs=${openedAfterMs}`
     console.warn(`[relay] data attach failed cell=${this.cellUrl} dial=${dial} streak=${streak}`)
     if (streak >= FAILED_CONNECTION_LIMIT) {

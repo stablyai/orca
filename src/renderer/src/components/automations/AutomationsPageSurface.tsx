@@ -108,7 +108,7 @@ export function AutomationsPageSurface({
             setOwnerAction(null)
             hostCatalog.recover(action, ownerAction.host)
             if (action === 'retry') {
-              void pageRefresh.refresh()
+              void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
             }
           }}
           onDismiss={() => setOwnerAction(null)}
@@ -258,6 +258,7 @@ export function AutomationsPageSurface({
           hostLabel={selectedHostLabel}
           workspaceName={runPage.selectedAutomationRunPageWorkspaceName}
           workspaceActionLabel={runPage.selectedAutomationRunPageWorkspaceActionLabel}
+          linkTarget={runPage.selectedAutomationRunPageLinkTarget}
           canRerun={runPage.canRerunSelectedAutomationRunPage}
           isRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
           onRerun={() =>

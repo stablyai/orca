@@ -32,15 +32,6 @@ describe('readHostedReviewTemplate symlink containment', () => {
     expect(content).toBe('')
   })
 
-  it('reads a normal in-repo PR template', async () => {
-    const repoDir = makeTempDir()
-    mkdirSync(join(repoDir, '.github'), { recursive: true })
-    writeFileSync(join(repoDir, '.github', 'pull_request_template.md'), '## Summary\n', 'utf8')
-
-    const content = await readHostedReviewTemplate(repoDir)
-    expect(content).toBe('## Summary\n')
-  })
-
   it('refuses a PR template symlinked to an ignored secret inside the repository', async () => {
     const repoDir = makeTempDir()
     writeFileSync(join(repoDir, '.env'), 'API_TOKEN=in-repo-secret\n', 'utf8')

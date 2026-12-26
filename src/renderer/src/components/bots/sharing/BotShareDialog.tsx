@@ -7,10 +7,10 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareFlagLabel } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { BotShareListPage } from './BotShareLists'
 import { pageTitle } from './BotShareOverview'
@@ -77,13 +77,11 @@ export function BotShareHero({
 export function BotShareLinkBlock({
   url,
   copied,
-  meta,
-  onCopy
+  meta
 }: {
   url: string | null
   copied: boolean
   meta: React.ReactNode
-  onCopy: () => void
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
@@ -99,7 +97,7 @@ export function BotShareLinkBlock({
               <SkeletonBar width={200} />
             </span>
           )}
-          {url ? <ShareLinkCopyButton onCopy={onCopy} copied={copied} /> : null}
+          {url ? <ShareLinkCopyButton url={url} copied={copied} /> : null}
         </div>
       </SettingsInsetGroup>
       {url && meta ? (

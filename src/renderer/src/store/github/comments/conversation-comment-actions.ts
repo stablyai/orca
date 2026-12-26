@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
@@ -18,8 +17,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createConversationCommentActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'addPRConversationComment'> => ({
   addPRConversationComment: async (repoPath, prNumber, body, options) => {
     try {
@@ -50,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

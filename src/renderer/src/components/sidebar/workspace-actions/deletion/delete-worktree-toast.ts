@@ -1,15 +1,32 @@
+import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   isLockedWorktreeRemovalError,
   isProvenLivePtyRemovalError,
   isStructuredSessionForceDeleteReason,
-  type WorktreeForceDeleteReason
+  type WorktreeForceDeleteReason,
+  type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+
 export type DeleteWorktreeToastCopy = {
   title: string
   description?: string
   isDestructive: boolean
+}
+
+/** How long a failure toast that offers no destructive choice stays up. */
+export const DELETE_WORKTREE_FAILURE_TOAST_MS = 10000
+
+// Qualify toast IDs by host because worktree IDs may repeat across machines.
+export function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
+  return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
+}
+
+/** A workspace deleted from another surface must not keep a toast offering to delete it. */
+export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
+  toast.dismiss(deleteWorktreeFailureToastId(target))
 }
 
 export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string {

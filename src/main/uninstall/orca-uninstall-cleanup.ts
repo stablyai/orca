@@ -84,7 +84,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
       detail: null
     }))
   const pluginAgents: OrcaUninstallAgentEntry[] = (
-    await findPluginHookFiles({ homeDir: host.homeDir })
+    await findPluginHookFiles({ homeDir: host.homeDir, launchSettings: host.launchSettings })
   ).map((entry) => ({
     ...entry,
     paths: entry.paths.map((path) => describeOrcaUninstallPath(path, host)),
@@ -166,6 +166,7 @@ async function runAgentHooks(
     (
       await removePluginHookFiles({
         homeDir: host.homeDir,
+        launchSettings: host.launchSettings,
         agents: pending.map((entry) => entry.agent)
       })
     ).map((removal) => [removal.agent, removal])

@@ -1,4 +1,4 @@
-/** One in-memory connection per distro: C4 launch, C5 stdio bridge and loopback-rewritten pairing. Rebind when orcad moves ports; C7 persists onChange results. */
+/** One in-memory connection per distro: launch, stdio bridge and loopback-rewritten pairing. Rebind when orcad moves ports; the WSL host service persists onChange results. */
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
@@ -8,15 +8,14 @@ import {
   isQuietConnectFailure,
   WslOrcadConnectionSupersededError,
   WslOrcadLaunchDeferredError,
-  joinUnlessRefused
+  joinUnlessRefused,
+  wslConnectFailureStatus
 } from './wsl-orcad-connection-errors'
 import type { WslHostUpdateIntent } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { errorMessage } from '../../../shared/errors/error-message'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import {
-  wslConnectFailedStatus,
   wslAddProgressReporter,
   type WslOrcadConnectionStatus
 } from './wsl-orcad-connection-status'
@@ -24,6 +23,7 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { toSetAsideRefusal } from './wsl-orcad-set-aside-leftovers'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
 import * as pairing from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
@@ -44,7 +44,7 @@ export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   signal?: AbortSignal
   /** What `onChange` reports while this connect runs and once it is ready (liveness recovery). */
   status?: WslOrcadConnectStatus
-  /** E9 no-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
+  /** No-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
   requireRunning?: (distro: string) => Promise<boolean>
 }
 
@@ -98,12 +98,11 @@ export class WslOrcadConnectionManager {
     if (options.status || (!this.active.has(key) && !options.requireRunning)) {
       this.dependencies.onChange?.(name, this.get(name), status.pending)
     }
-    const operation = this.connect(name, key, options, status).catch((error: unknown) => {
+    const operation = this.connect(name, key, options, status).catch((failure: unknown) => {
+      const error = options.setAsideLeftovers ? toSetAsideRefusal(failure, name) : failure
       // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing.
       if (!options.status && !isQuietConnectFailure(error)) {
-        const deferral = error instanceof WslOrcadLaunchDeferredError ? error.launch : null
-        const failed = wslConnectFailedStatus(errorMessage(error), deferral)
-        this.dependencies.onChange?.(name, this.get(name), failed)
+        this.dependencies.onChange?.(name, this.get(name), wslConnectFailureStatus(error))
       }
       throw error
     })
@@ -212,7 +211,7 @@ export class WslOrcadConnectionManager {
     // Only a connect that showed "Connecting" says what it waits for and which step it is on.
     const quietProgress = Boolean(options.status || options.requireRunning)
     // A no-boot connect stays fenced until it ends: its listener's dials (pairing check) and a
-    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them (E9).
+    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them.
     try {
       // Relaunch stopped orcad on each connect so distro restarts recover.
       const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {
@@ -220,7 +219,9 @@ export class WslOrcadConnectionManager {
         label,
         intent: options.intent,
         pastLiveTerminals: options.pastLiveTerminals,
+        setAsideLeftovers: options.setAsideLeftovers,
         pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
+        recordedDistroId: await pairing.distroIdToHold(this.dependencies, options, environmentId),
         signal: options.signal,
         ...wslAddProgressReporter((pending) => {
           if (!quietProgress && !this.active.has(key) && stillCurrent()) {

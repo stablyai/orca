@@ -8,9 +8,14 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { savedAgentSessionCatalogModels } from '../options/structured-agent-session-pick-reply'
 import {
   encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
@@ -18,11 +23,15 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import {
+  switchedChatPermissionMode,
+  type ConfiguredChatPermission
+} from '../../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
-  chatAsksNoApprovals,
+  savableChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -33,7 +42,7 @@ import {
   readMissingContinuedExcerpts,
   withContinuedTranscriptHead
 } from '../../conversation-context/agent-session-continued-transcript'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
@@ -123,7 +132,7 @@ export function resolveCompatiblePermissionMode(
   explicitMode: string | undefined,
   currentMode: string | undefined
 ): string | undefined {
-  const supported = agentChatPermissionModes(provider)
+  const supported = savableChatPermissionModes(provider)
   if (!supported) {
     return undefined
   }
@@ -138,9 +147,6 @@ export function resolveCompatiblePermissionMode(
     ? savedChatPermissionMode(supported, currentMode)
     : undefined
 }
-
-// 'own' defers to the agent's own configuration, which can be unrestricted.
-const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
 
 /** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
  *  chat asks for. Undefined when it can. */
@@ -160,48 +166,36 @@ export function queuedPickApprovalRefusal(
   return `${name(agent)} can't ask before it acts, so this chat stays on ${name(current.provider)} while it asks for approval.`
 }
 
+export type ConfiguredPermissionModeReader = (
+  agent: StructuredAgentId,
+  record: AgentSessionRecord
+) => ConfiguredChatPermission
+
 /** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
   current: AgentSessionRecord,
-  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
+  configuredMode?: ConfiguredPermissionModeReader
 ): string | undefined {
-  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
-  const currentMode = chatAsksNoApprovals(current.provider)
-    ? (configuredMode?.(agent, current) ?? undefined)
-    : current.permissionMode
-  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
-  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
-  return breadth(picked) > Math.max(breadth(currentMode), 0)
-    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
-    : picked
+  return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
 }
 
-export async function appendHarnessSwitchDivider(
-  journal: AgentSessionJournal,
-  args: {
-    dividerItemId: string
-    fromProvider: StructuredAgentId
-    toProvider: StructuredAgentId
-    toModel?: string
-    fence: number
-  }
-): Promise<void> {
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: args.dividerItemId },
-    {
-      kind: 'status',
-      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
-      harnessSwitch: {
-        fromAgent: args.fromProvider,
-        toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
-      }
-    },
-    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+export async function resolveSwitchModelDisplayLabel(
+  deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
+  agent: StructuredAgentId,
+  modelId: string | undefined,
+  sessionId?: string,
+  workspacePath?: string | null
+): Promise<string | undefined> {
+  type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
+  const pick = (r?: readonly R[]) =>
+    (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
+      ?.label
+  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
+  const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
+  return raw ? raw.slice(0, 512) : undefined
 }
 
 /** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
@@ -220,13 +214,16 @@ export async function writeOwedProviderSwitchDivider(
   if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
     return false
   }
-  await appendHarnessSwitchDivider(journal, {
-    dividerItemId: identity.clientMessageId,
-    fromProvider: divider.fromAgent,
-    toProvider: divider.toAgent,
-    toModel: divider.toModel,
-    fence: record.lease.runtimeFence
-  })
+  await journal.appendItem(
+    identity,
+    {
+      kind: 'status',
+      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+      text: `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`,
+      harnessSwitch: divider
+    },
+    { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
   return true
 }
 
@@ -267,7 +264,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     excludeSubmission: currentClientMessageId,
     maxReplyBytes: HANDOFF_CONTEXT_MAX_REPLY_BYTES,
     excludeStatus: true,
-    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS
+    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS,
+    fillEarlierMessages: true
   })
   if (context.items.length === 0) {
     return null
@@ -283,7 +281,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
       item.itemId !== currentItemId &&
       !(
         item.body.kind === 'status' &&
-        item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+        (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+          item.body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION)
       )
   )
   if (priorItems.length === 0) {

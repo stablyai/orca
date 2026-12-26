@@ -3,11 +3,11 @@ import { findStructuredLaunchTab } from './structured-agent-session-launch-surfa
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { moveNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
-import type { NativeChatComposerDraftChange } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
-import { promptTextContent } from '@/components/native-chat/composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import type { NativeChatComposerDraftChange } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import type { StructuredAgentLaunchOptions } from './structured-agent-session-launch-callers'
 import type { StructuredLaunchState } from './structured-agent-session-launch-state-store'
 
