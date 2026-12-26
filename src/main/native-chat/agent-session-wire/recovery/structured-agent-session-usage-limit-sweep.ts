@@ -277,6 +277,17 @@ export async function runUsageLimitContinueSweep(args: {
   } else {
     await publishScheduled()
   }
+  const sendCtx = { deps, holds, cold, attempts, eligible }
+  const sendContinue = (id: string, cut: send.UsageLimitContinueSendCut) => {
+    const binding = holds.attributionBinding(id)
+    let early: 'named' | 'unnamed' | undefined
+    try {
+      early = holds.verdict(id, cut, deps.now()).early
+    } catch {}
+    const onResetGate = (g: Parameters<NativeChatResetContinueTracker['report']>[1]) =>
+      resetContinue?.report(id, g, holds.attributionBinding(id) === binding ? early : undefined)
+    return send.sendSwitchedUsageLimitContinue({ ...sendCtx, id, cut, onResetGate })
+  }
   await send.sendDueUsageLimitContinues({
     due,
     deps,
@@ -284,19 +295,7 @@ export async function runUsageLimitContinueSweep(args: {
     onDeferred: (entry, reason) =>
       entry.kind === 'continue' && resetContinue?.report(entry.id, reason),
     send: (id, _cut, entry) =>
-      entry.kind === 'mail'
-        ? entry.wake()
-        : (entry.send?.() ??
-          send.sendSwitchedUsageLimitContinue({
-            deps,
-            holds,
-            cold,
-            attempts,
-            eligible,
-            id,
-            cut: entry.cut,
-            onResetGate: (g) => resetContinue?.report(id, g)
-          }))
+      entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined

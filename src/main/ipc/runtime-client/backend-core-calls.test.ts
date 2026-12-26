@@ -32,7 +32,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
 import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
-import { PATH_ACCESS_DENIED_MESSAGE } from '../filesystem/access/filesystem-auth'
+import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
 import { createBackendDesktopCoreCalls } from './backend-core-calls'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 

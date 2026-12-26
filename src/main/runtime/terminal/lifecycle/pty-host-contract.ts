@@ -101,7 +101,7 @@ export type PtyHostDeps = {
   startupPrompts: Late<StartupPrompts, 'watchLaunchComposer'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty' | 'workerExitProof'>
   sidebar: Late<SidebarInputs, 'sidebarFacts'>
-  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords'>
+  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords' | 'resetStateLeftByExitedProcess'>
   registry: Late<
     PtyRegistry,
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'

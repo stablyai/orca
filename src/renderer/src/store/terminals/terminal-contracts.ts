@@ -63,6 +63,8 @@ export type HydrateWorkspaceSessionOptions = {
   contestedHostWorkspaceSessions?: HostSessionSlices
   /** Partition each restored session key was read from; omitted leaves the store's copy. */
   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
+  /** Restored session keys whose terminal tabs came from a paired server's saved session. */
+  serverSavedTerminalKeys?: ReadonlySet<string>
   /** Runtime partitions the cold read loaded; omitted leaves the store's copy. */
   hydratedRuntimeSessionHostIds?: ExecutionHostId[]
 } & WorkspaceSessionHydrationOptions

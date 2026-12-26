@@ -31,7 +31,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       const req = BackendDesktopCoreCallSchema.parse(raw)
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
-          await import('../ipc/filesystem/access/local-file-access-resolution')
+          await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
       }
       const [

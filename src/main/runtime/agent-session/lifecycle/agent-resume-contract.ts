@@ -76,6 +76,7 @@ export type AgentResumeDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const AGENT_RESUME_API = [
+  'agentSessionResumeClaims',
   'assertAgentSleepAdmitted',
   'forgetHookStatusResume',
   'forgetRefusedSavedResume',
@@ -94,6 +95,7 @@ export const AGENT_RESUME_API = [
   'retrySleptMailboxWakes',
   'shutdownReconnectFactsFor',
   'sleptAgentHandleForPane',
+  'sleptAgentWakes',
   'sleptAgents',
   'wakeRecordsForWorktree',
   'wakeSleptAgentHandle',
