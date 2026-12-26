@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 
 /** The usage stores Orca reads a run's tokens from, by provider. */
 export type AgentUsageClients = {
@@ -20,9 +20,7 @@ export function agentUsageProvider(
 
 /** The agent a chat runs, from its record on this host. */
 export function chatProvider(chatSessionId: string | null | undefined): string | null {
-  return chatSessionId
-    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.provider ?? null)
-    : null
+  return chatSessionId ? (readChatRecords()?.getRecord(chatSessionId)?.provider ?? null) : null
 }
 
 /** A chat's provider-native session id (Claude's session id, Codex's thread id), when it runs that provider. */
@@ -33,7 +31,7 @@ export function chatProviderSessionId(
   if (!chatSessionId || !provider) {
     return null
   }
-  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
+  const record = readChatRecords()?.getRecord(chatSessionId)
   if (record?.provider !== provider) {
     return null
   }
