@@ -1,0 +1,84 @@
+---
+title: Workspace Board
+description: Organize Git worktrees on a kanban board by workspace status — open the board, customize status columns, drag cards, filter workspaces, and sync with Linear or the CLI.
+keywords: ['workspace board', 'kanban', 'workspace status', 'columns', 'worktrees', 'linear']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+The **Workspace Board** is a kanban view of your Git worktrees, grouped into columns by **workspace status**, retained for existing profiles rather than enabled on newly initialized desktop profiles. Use it to see what is queued, underway, in review, or done across projects and to move workspaces between phases.
+
+The board is separate from the [Agent Dashboard](/docs/model/agents-sessions#agent-dashboard), which groups live agent sessions by agent activity. Workspace status is workspace metadata, independent of its branch, linked review, and agent state.
+
+<Callout title="Availability">
+  The board is retained for existing profiles, including profiles created from them. Newly
+  initialized desktop profiles start with the board unavailable and do not show the board button,
+  the **Toggle Workspace Board** shortcut row, or the board. Environments where that setting has not
+  been recorded, such as older hosts or paired web clients, leave the board available.
+</Callout>
+
+## Open and close the board
+
+- Click the **Workspace board** button at the bottom of the workspace sidebar. With the app rail enabled, the same button sits on the rail below **Reveal current** while the workspace list is showing.
+- Or assign **Toggle Workspace Board** under [Settings → Shortcuts](/docs/settings#shortcuts). It ships unbound, works while a terminal, editor, or browser tab has focus, and keeps existing bindings for `workspace.openBoard`.
+
+The board opens as a drawer beside the workspace list, or beside the app rail when the sidebar is collapsed; the shortcut does not force a hidden sidebar open. Press `Escape` to close it when a menu, dialog, or text field is not open; in the search field, `Escape` clears the query first. Clicking outside to the board's right, clicking a workspace card to open that workspace, or navigating to another page also closes it.
+
+## Columns and statuses
+
+The default columns are:
+
+| Column          | Status id     |
+| --------------- | ------------- |
+| **Todo**        | `todo`        |
+| **In progress** | `in-progress` |
+| **In review**   | `in-review`   |
+| **Done**        | `completed`   |
+
+Workspaces without a recorded status appear under **In progress**, or the first remaining column if that status was removed. Board cards are Git worktrees; [folder workspaces](/docs/model/worktrees#multi-repo-project-groups--folder-workspaces) are not currently shown on the board, though their workspace status can still be changed from the sidebar context menu and the CLI.
+
+Open **Board settings** (the gear at the right of the board header) to manage columns:
+
+- **Sync board and issue status** — off by default. When on, moving a linked workspace on the board updates its Linear issue when the target column's label matches exactly one Linear workflow state, case-insensitively. If no state matches, more than one matches, the issue cannot be read, or the update fails, Orca reports the sync as skipped or failed. Only linked Linear issues are synced.
+- **Statuses** — rename a column inline (press `Enter` to commit), change its color and icon in **Appearance**, move it left or right, or remove it. The remove button is disabled for the last remaining column; cards in a removed column move to a neighboring column. **Add status** appends a custom column. Renaming changes only the label; the status id stays fixed.
+- Column order, labels, colors, and icons are saved in your profile.
+
+### Paired hosts and statuses
+
+Each paired [Remote Orca Server](/docs/remote-servers) keeps its own status columns. The board adds a paired host's extra custom columns when that host's workspaces use them; those columns appear under **Host-managed statuses** in Board settings and are read-only here — edit them on their host. A workspace can use local statuses or its own host's custom statuses; dropping a card into another paired host's custom column is refused with a warning.
+
+## Move and order cards
+
+- Drag a card into another column to change its workspace status. Drop it on the **Pinned** target at the top of the board to pin it without changing status.
+- Drag a card to a new position within a column to reorder it. When the workspace sort is not already **Manual**, this switches the shared sort to **Manual** and shows a toast with a restore action.
+- When the board is closed, dragging a workspace from the sidebar opens a board preview so you can drop it on a column or the **Pinned** target; releasing elsewhere cancels the preview.
+- Hold `Cmd` (`Ctrl` on Windows / Linux) while clicking to add cards to a selection, hold `Shift` to select a range, or drag a marquee across empty board space. The header shows **N selected**; dragging or context-menu actions apply to every selected card.
+- Right-click a card for the same workspace context menu as the sidebar, including **Move to Status** (or **Move Statuses To** for a selection), **Pin** / **Unpin**, **Edit Details…**, read/unread, sleep, links, copy, and delete actions. On the board, status moves trigger the Linear sync above when it is enabled.
+
+## Cards, search, and filters
+
+Cards use the same workspace card layout, card style, and visible properties as the sidebar, plus a pin badge on pinned workspaces. They show the workspace name, project, branch and linked metadata, notes, host badge, unread/attention styling, and inline agent indicators according to your card settings; see [Agents & sessions](/docs/model/agents-sessions#state-indicators) for the status glyphs. Outside Manual sort, pinned cards come first and the rest sort by recent activity.
+
+- **Search** — the board header field filters cards by text shown for them: workspace name, branch, project, and comment. A column shows matched / total counts while filtering, and reads **No matches** when a search empties it (a naturally empty column reads **Empty**). Search narrows only the workspaces already visible on the board.
+- **Filter** — the filter button in the board header opens the same workspace filters as the sidebar: **Hide sleeping** (with **Except default branch**), **Hide default branch**, **Hide automation-created**, **Hide CLI-created**, **Hide detached HEAD**, **Hide popped-out workspaces** where supported, and project selection. Board cards obey these filters.
+- **Column width** — drag the right edge of a column header, or focus the separator and press `ArrowLeft` / `ArrowRight`, to resize columns; the width is remembered.
+
+## Create, open, and manage workspaces
+
+- Click a card to activate its workspace and close the board.
+- Click the **+** button in a column header or at the bottom of a column to open the New Workspace composer; created Git workspaces are assigned that column's status.
+- Use the card context menu or drag actions to move, pin, edit, sleep, copy, or delete workspaces with the same actions available in the sidebar.
+
+## CLI and workspace status
+
+Workspace status can also be set from the [Orca CLI](/docs/cli/reference):
+
+```bash
+orca worktree set --worktree active --workspace-status in-review --json
+```
+
+- Built-in status ids are `todo`, `in-progress`, `in-review`, and `completed`; custom columns use the id generated when they were added (renaming a column does not change its id).
+- `--workspace-status` applies to Git worktrees and folder workspaces. On a folder workspace, only `--display-name`, `--comment`, `--workspace-status`, and `--unread` / `--read` apply; see the [worktree set notes](/docs/cli/reference) for selector details.
+- `orca worktree ps --json` includes each workspace's `workspaceStatus`.
+- For a Git worktree, an unknown status id is saved with a warning that lists the valid ids; the board falls back to the default column until the card is given a valid status.
+- Changes from the CLI appear on the board for Git worktrees. See [Worktree checkpoints](/docs/cli/worktree-checkpoints) for status comments and examples.
