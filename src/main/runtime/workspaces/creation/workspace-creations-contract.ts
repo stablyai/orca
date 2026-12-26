@@ -23,6 +23,8 @@ export type WorkspaceCreations = {
   clearPendingCreatedWorktrees(): void
   forgetPendingCreatedWorktree(gone: Parameters<typeof prunePendingWorktreesForItemGone>[1]): void
   prunePendingCreatedWorktreesFromScan(): void
+  /** A removed workspace no longer answers a retry of its create. */
+  forgetWorktreeCreate(worktreeId: string): void
 }
 
 export type WorkspaceCreationsDeps = {

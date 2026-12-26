@@ -636,6 +636,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
+      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -644,6 +645,7 @@
       "renameBotPage": "A página de um bot ou grupo não é um worktree. Para renomeá-lo, use Renomear no menu da linha.",
       "renameUnlisted": "Este espaço de trabalho não aparece na barra lateral agora, então não pode ser renomeado lá."
     },
+    "workspaceChangeNotSaved": "Não foi possível salvar a alteração. Tente novamente.",
     "startupWorktreeRefresh": {
       "loading": "Descobrindo espaços de trabalho…"
     },
@@ -3097,6 +3099,7 @@
     },
     "general": {
       "settingsFile": {
+        "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
         "unreadable": "O Orca não consegue ler este arquivo e continua usando as configurações anteriores.",
         "unwritable": "O Orca não consegue salvar as alterações neste arquivo.",
@@ -15708,7 +15711,10 @@
           "hostKeepsWorkspaces_many": "Remove {{host}} e suas credenciais deste computador. Seus {{count}} espaços de trabalho permanecem no Orca — os arquivos remotos não são alterados.",
           "alsoRemoveWorkspaces_one": "Também remover este espaço de trabalho do Orca",
           "alsoRemoveWorkspaces_other": "Também remover estes {{count}} espaços de trabalho do Orca",
-          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca"
+          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca",
+          "automationsStop_one": "{{count}} automação deixará de ser executada.",
+          "automationsStop_other": "{{count}} automações deixarão de ser executadas.",
+          "automationsStop_many": "{{count}} automações deixarão de ser executadas."
         },
         "AddRepoSteps": {
           "569326d9cc": "Escolher pasta",
@@ -20464,6 +20470,7 @@
             "e4aa243f8c": "Reiniciar daemon",
             "retry": "Tentar novamente",
             "retrying": "Tentando novamente…",
+            "wslStartRetryHint": "O WSL demorou demais para responder. Quando o WSL estiver pronto, Tentar novamente inicia este terminal de novo e executa qualquer comando ainda pendente.",
             "retryUnavailable": "Não foi possível reconectar ainda. Tente novamente em breve.",
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
@@ -20546,7 +20553,8 @@
             "failedTitle": "O terminal foi encerrado",
             "endedDetail": "O terminal não está mais em execução.",
             "close": "Fechar",
-            "restart": "Reiniciar"
+            "restart": "Reiniciar",
+            "inputClosedRestart": "Reiniciar"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
@@ -27009,6 +27017,7 @@
           "uncommittedFiles_many": "{{count}} arquivos não confirmados",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
+          "wslNotRunning": "{{distro}} não está em execução, por isso o estado do Git não foi verificado.",
           "wslStopped": "Não é possível verificar o estado do Git enquanto a distribuição WSL estiver indisponível."
         },
         "group": {
@@ -27706,6 +27715,7 @@
           "unpushedCommits": "Commits não enviados",
           "ignoredFiles": "Arquivos ignorados",
           "gitUnknown": "Não foi possível ler o status do Git",
+          "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
           "archiveScript": "Tem um script de arquivamento",
           "removing": "Já está sendo removido",
@@ -28975,6 +28985,7 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
+      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo Claude que você iniciar usará essa conta. Sessões em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
@@ -29504,6 +29515,9 @@
     "unavailable": "Não foi possível reproduzir este arquivo de mídia. O arquivo pode estar indisponível ou usar um codec incompatível."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Não foi possível pesquisar em {{value0}}."
+    },
     "branchChoice": {
       "title": "Branch para esta árvore de trabalho",
       "existing": "Branch existente",
@@ -31061,7 +31075,9 @@
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
       "remove": "Remover do Orca…",
-      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "noLongerOpens": "O Orca não abre mais projetos do WSL pelo Windows. Seus arquivos continuam onde estão.",
+      "finishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e depois mova este projeto.",
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "driveProjectRefusal": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. Remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
@@ -31133,7 +31149,7 @@
       "agentInterrupted": "O agente foi interrompido antes de terminar esta execução.",
       "watchTimedOut": "O Orca parou de monitorar esta execução após 6 horas sem um sinal de conclusão.",
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
-      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "projectSetupState": {
         "notSetUp": "O projeto não está configurado no host selecionado para a automação.",
@@ -37118,6 +37134,9 @@
     "noticeSettingsLink": "Configurações › Agentes",
     "turnOff": "Desativar",
     "gotIt": "Entendi"
+  },
+  "links": {
+    "openRequestFailed": "O Orca não conseguiu abrir isso. Tente novamente."
   },
   "repoClone": {
     "guidance": {

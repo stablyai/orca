@@ -12,7 +12,7 @@ import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
   acpHostProgramTakesNewChats,
-  resolveAcpLaunchCommandAsync,
+  resolveAcpLaunchCommand,
   selectAcpHostAccountHome,
   selectAcpHostAccountHomeForCatalog
 } from '../../../acp/launch/acp-launch-command'
@@ -64,7 +64,7 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
       const env = { ...shellEnv, ...spec.env }
       inheritWindowsDiscoveryPath(shellEnv, env)
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
-      return { ...(await resolveAcpLaunchCommandAsync(spec, env, options)), env }
+      return { ...(await resolveAcpLaunchCommand(spec, env, options)), env }
     },
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.
@@ -116,7 +116,7 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
             resolveLaunch: async (shellEnv, commandSettings) => {
               const env = { ...shellEnv, ...spec.env }
               inheritWindowsDiscoveryPath(shellEnv, env)
-              const invocation = await resolveAcpLaunchCommandAsync(spec, env, {
+              const invocation = await resolveAcpLaunchCommand(spec, env, {
                 commandSettings,
                 dataDirectory: null
               })
