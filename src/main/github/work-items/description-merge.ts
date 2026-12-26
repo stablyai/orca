@@ -69,12 +69,7 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   // A static import would make every pull request refresh load the chunk where diff lives.
   const { diffArrays } = await import('diff')
   await yieldToEventLoop()
-  const parts = diffArrays([...from.keys()], [...to.keys()], {
-    maxEditLength: MAX_CHANGED_LINES,
-    // comparableLines cut the spaces after the last line, so their absence there is no edit.
-    comparator: (old, now) =>
-      from[old] === to[now] || (now === to.length - 1 && from[old].trimEnd() === to[now])
-  })
+  const parts = diffArrays(from, to, { maxEditLength: MAX_CHANGED_LINES })
   if (!parts) {
     return null
   }
@@ -91,10 +86,24 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
       edits.push(edit)
     }
     if (part.added) {
-      edit.lines.push(...part.value.map((line) => to[line]))
+      edit.lines.push(...part.value)
     } else {
       at += part.value.length
       edit.end = at
+    }
+  }
+  // comparableLines cut the spaces after the last line, so their absence there is no edit.
+  const last = edits.at(-1)
+  if (
+    last?.lines.length === 1 &&
+    last.start < last.end &&
+    last.end === from.length &&
+    from[last.start].trimEnd() === last.lines[0]
+  ) {
+    last.start += 1
+    last.lines = []
+    if (last.start === last.end) {
+      edits.pop()
     }
   }
   return joinSplitEdits(from, edits)
