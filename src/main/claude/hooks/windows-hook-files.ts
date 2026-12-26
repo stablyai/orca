@@ -17,15 +17,16 @@ import {
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   resolveBundledWindowsNativeHookExecutable,
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
+  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
 } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
-import { probeClaudeCliVersion } from '../cli-capabilities/claude-hook-event-versions'
-import { CLAUDE_HOOK_SETTINGS, getManagedScriptPath } from './hook-settings'
 import {
   isWindowsClaudeHookHelperBlocked,
-  recordWindowsClaudeHookHelperProblem
+  recordWindowsClaudeHookHelperProblem,
+  setWindowsHookHelperPostUnsupported
 } from './windows-hook-helper-state'
 
 const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
@@ -34,10 +35,9 @@ const HELPER_CHECK_TIMEOUT_MS = 3_000
 let helperCheck: Promise<void> | null = null
 let placedExecutablePath: string | null = null
 
-/** Run the bundled helper once per Windows process so blocked hosts fall back to .cmd quietly. */
-function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
+/** Copy and test-run `orca-agent-hook.exe post` once per Windows process before writing scripts. */
+function checkWindowsHookHelperExecutable(exePath: string): Promise<void> {
   return (helperCheck ??= (async () => {
-    const exePath = getWindowsClaudeHookExecutablePath(entryPath)
     placedExecutablePath = exePath
     try {
       await rm(getLockedExecutableAsidePath(exePath), { force: true }).catch(() => undefined)
@@ -48,20 +48,32 @@ function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
       const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT
       const out = await runProcess({
         program: exePath,
-        args: [],
+        args: ['post'],
         env: systemRoot ? { SystemRoot: systemRoot } : {},
         input: '',
         timeoutMs: HELPER_CHECK_TIMEOUT_MS,
         maxOutputBytes: 4_096,
         terminationBarrier: true
       })
-      const reason = out.timedOut
-        ? 'timeout'
-        : out.signal !== null || out.code !== 0 || out.stdoutTruncated || out.stdout.trim() !== '{}'
-          ? 'bad_result'
-          : null
-      if (reason) {
-        recordWindowsClaudeHookHelperProblem(reason)
+      if (out.timedOut) {
+        recordWindowsClaudeHookHelperProblem('timeout')
+      } else if (
+        out.signal === null &&
+        out.code === WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE &&
+        !out.stdoutTruncated &&
+        out.stdout.trim() === ''
+      ) {
+        setWindowsHookHelperPostUnsupported(false)
+      } else if (
+        out.signal === null &&
+        out.code === 0 &&
+        !out.stdoutTruncated &&
+        out.stdout.trim() === '{}'
+      ) {
+        // Older helper lacks `post`: keep curl in scripts, keep direct exe for Claude.
+        setWindowsHookHelperPostUnsupported(true)
+      } else {
+        recordWindowsClaudeHookHelperProblem('bad_result')
       }
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? error.code : null
@@ -76,20 +88,32 @@ function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
   })())
 }
 
-/** Probe Claude's CLI version and, on Windows startup, wait for the one-shot helper check. */
-export async function probeClaudeHookInstall(
-  executablePath: string | undefined,
-  options?: { probeHelper?: boolean }
-): Promise<string | null> {
-  const version = executablePath ? probeClaudeCliVersion(executablePath) : null
-  if (options?.probeHelper && process.platform === 'win32') {
-    const check = checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS))
-    const result = await withTimeout<void | 'timeout'>(check, HELPER_CHECK_TIMEOUT_MS, 'timeout')
-    if (result === 'timeout') {
-      recordWindowsClaudeHookHelperProblem('timeout')
-    }
+/** Await the once-per-start Windows helper check before writing or refreshing managed hook scripts. */
+export async function ensureWindowsHookHelperChecked(options?: {
+  onlyIfHooksDirExists?: boolean
+}): Promise<void> {
+  if (process.platform !== 'win32') {
+    return
   }
-  return version
+  const exePath = getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)
+  if (
+    options?.onlyIfHooksDirExists &&
+    !(await scriptStillExists(dirname(exePath)).catch(() => false))
+  ) {
+    return
+  }
+  if (
+    !helperCheck &&
+    !resolveBundledWindowsNativeHookExecutable() &&
+    !(await scriptStillExists(exePath).catch(() => false))
+  ) {
+    return
+  }
+  const check = checkWindowsHookHelperExecutable(exePath)
+  const result = await withTimeout<void | 'timeout'>(check, HELPER_CHECK_TIMEOUT_MS, 'timeout')
+  if (result === 'timeout') {
+    recordWindowsClaudeHookHelperProblem('timeout')
+  }
 }
 
 export function getWindowsClaudeHookPayloadPath(entryPath: string): string {

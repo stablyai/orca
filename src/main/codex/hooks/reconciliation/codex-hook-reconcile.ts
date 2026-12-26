@@ -11,6 +11,7 @@ import {
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
+import { ensureWindowsHookHelperChecked } from '../../../claude/hooks/windows-hook-files'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type HookStatus = AgentHookInstallStatus | void
@@ -160,7 +161,10 @@ function scheduleAccountRepair(): void {
   if (home.kind === 'managed' && current.prepareManagedHome) {
     prepareManagedRequested = false
     managedRepair = managedRepair
-      .then(async () => failureIn(home, await current.prepareManagedHome?.(home.path)))
+      .then(async () => {
+        await ensureWindowsHookHelperChecked()
+        return failureIn(home, await current.prepareManagedHome?.(home.path))
+      })
       .catch((error: unknown) => {
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
         return failureIn(home, errorStatus('codex', error))
@@ -210,6 +214,10 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
     findingCodexAnswer = false
   }
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
+    return
+  }
+  await ensureWindowsHookHelperChecked()
+  if (!current.isEnabled()) {
     return
   }
   const convertOlderForms = convertRequested

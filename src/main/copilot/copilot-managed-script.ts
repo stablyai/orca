@@ -2,11 +2,9 @@ import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scrip
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine,
-  buildWindowsHookCoordinateGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 export function getManagedScriptFileName(): string {
@@ -27,12 +25,9 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       buildWindowsCmdPaneEarlyExitLine(),
       // Why: the direct registration passes the event as %1; the encoded fallback sets the env var.
       'if not "%~1"=="" set "ORCA_COPILOT_HOOK_EVENT=%~1"',
-      // Why: refresh endpoint coordinates for PTYs surviving an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookCoordinateGuardLines(),
-      buildWindowsAgentHookPostCommand('copilot', [
-        '  --data-urlencode "hookEventName=%ORCA_COPILOT_HOOK_EVENT%" ^'
-      ]),
+      buildWindowsAgentHookPostCommand('copilot', {
+        extraFields: [['hookEventName', 'ORCA_COPILOT_HOOK_EVENT']]
+      }),
       'exit /b 0',
       ''
     ].join('\r\n')

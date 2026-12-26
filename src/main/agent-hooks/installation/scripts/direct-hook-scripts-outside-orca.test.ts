@@ -558,20 +558,17 @@ describe('direct hook scripts outside Orca', () => {
 
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const codexWin = getCodexScript('local')
-    expect(
-      codexWin.startsWith(
-        [
-          '@echo off',
-          'setlocal DisableDelayedExpansion',
-          'set "ORCA_AGENT_HOOK_CURL_CONFIG="',
-          'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul',
-          'if "%ORCA_AGENT_HOOK_PORT%"=="" exit /b 0',
-          'if "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
-          'if "%ORCA_PANE_KEY%"=="" exit /b 0',
-          ''
-        ].join('\r\n')
-      )
-    ).toBe(true)
-    expect(codexWin).not.toContain('if not defined ORCA_PANE_KEY exit /b 0')
+    expectOrderedSubstrings(
+      codexWin,
+      'if not defined ORCA_PANE_KEY exit /b 0',
+      '"%~dp0orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      'codex windows pane guard before helper'
+    )
+    expectOrderedSubstrings(
+      codexWin,
+      '"%~dp0orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul',
+      'codex windows helper before endpoint load'
+    )
   })
 })

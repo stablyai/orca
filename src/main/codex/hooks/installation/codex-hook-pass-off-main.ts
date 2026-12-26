@@ -11,6 +11,7 @@ import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
 import type { CodexHookPassRequest } from './codex-hook-pass-worker'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
+import { isWindowsHookHelperPostSupported } from '../../../claude/hooks/windows-hook-helper-state'
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 
 /**
@@ -32,6 +33,7 @@ export async function runCodexHookPassEffectsOffMain(
       ...request,
       configMirror,
       observation,
+      ...(isWindowsHookHelperPostSupported() ? {} : { windowsHookHelperPostSupported: false }),
       ...(configPreparation?.guard ? { guard: configPreparation.guard } : {})
     })
   } catch (error) {

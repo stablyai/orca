@@ -2,12 +2,17 @@ import type { WindowsClaudeHookHelperCheckReason } from '../../../shared/telemet
 
 type Sink = (reason: WindowsClaudeHookHelperCheckReason) => void
 let blocked = false
+let postUnsupported = false
 let reported = false
 let telemetry: Sink = () => {}
 
 export const isWindowsClaudeHookHelperBlocked = (): boolean => blocked
+export const isWindowsHookHelperPostSupported = (): boolean => !blocked && !postUnsupported
 export const setWindowsClaudeHookHelperBlocked = (value: boolean): void => {
   blocked = value
+}
+export const setWindowsHookHelperPostUnsupported = (value: boolean): void => {
+  postUnsupported = value
 }
 export const setWindowsClaudeHookHelperTelemetry = (sink: Sink): void => {
   telemetry = sink

@@ -19,6 +19,7 @@ import {
   type CodexHookPassEffects
 } from './codex-hook-install-effects'
 import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
+import { setWindowsHookHelperPostUnsupported } from '../../../claude/hooks/windows-hook-helper-state'
 import { writeCodexOffStripEffects } from './codex-hook-off-strip'
 
 export type CodexHookPassRequest =
@@ -34,6 +35,8 @@ export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
   observation: CapturedFileObservation | null
+  /** False when the main-thread helper check found a blocked or older helper on Windows. */
+  windowsHookHelperPostSupported?: boolean
 }
 
 export type TransportedError = { name: string; message: string; code?: string; path?: string }
@@ -86,6 +89,7 @@ function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult
     }
   }
   try {
+    setWindowsHookHelperPostUnsupported(request.windowsHookHelperPostSupported === false)
     return { config, effects: writeEffects(request) }
   } catch (error) {
     return { config, effectsError: toTransportedError(error) }

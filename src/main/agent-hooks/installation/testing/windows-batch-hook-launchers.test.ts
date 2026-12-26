@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { writeEndpointFile } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { getManagedScript as getCodexManagedScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
 import { JcodeHookService } from '../../../jcode/hook-service'
 import { getJcodeManagedScriptPath } from '../../../jcode/hook-settings'
@@ -156,5 +157,91 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests[0].get('worktreeId')).toBe(worktreeId)
     expect(requests[0].get('tabId')).toBe('fixture!tab')
     expect(requests[0].get('payload')?.trim()).toBe(payload)
+  })
+
+  it('posts once for helper outcomes 17, 0 and missing, and zero times on a helper crash', async () => {
+    const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
+    const whereNode = await runProcess({
+      program: join(systemRoot, 'System32', 'where.exe'),
+      args: ['node.exe'],
+      env: process.env,
+      timeoutMs: 5000,
+      terminationBarrier: true
+    })
+    const nodeExe =
+      whereNode.code === 0
+        ? (whereNode.stdout
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .find((line) => line.length > 0 && existsSync(line)) ?? process.execPath)
+        : process.execPath
+
+    const script = join(root, 'codex-hook.cmd')
+    const helperPath = join(root, 'orca-agent-hook.exe')
+    writeFileSync(script, getCodexManagedScript())
+    copyFileSync(nodeExe, helperPath)
+    writeFileSync(
+      join(root, 'post.js'),
+      [
+        "const http = require('node:http')",
+        'const mode = process.env.ORCA_TEST_HELPER_MODE',
+        "if (mode === 'crash') process.exit(-1073741819)",
+        "if (mode === '0') process.exit(0)",
+        "let body = ''",
+        "process.stdin.setEncoding('utf8')",
+        "process.stdin.on('data', (chunk) => { body += chunk })",
+        "process.stdin.on('end', () => {",
+        '  const form = new URLSearchParams({',
+        "    paneKey: process.env.ORCA_PANE_KEY || '',",
+        '    payload: body,',
+        "    source: 'helper'",
+        '  }).toString()',
+        '  const req = http.request(',
+        '    {',
+        "      hostname: '127.0.0.1',",
+        '      port: Number(process.env.ORCA_AGENT_HOOK_PORT),',
+        '      path: `/hook/${process.argv[2]}`,',
+        "      method: 'POST',",
+        '      headers: {',
+        "        'Content-Type': 'application/x-www-form-urlencoded',",
+        "        'Content-Length': Buffer.byteLength(form),",
+        "        'X-Orca-Agent-Hook-Token': process.env.ORCA_AGENT_HOOK_TOKEN || ''",
+        '      }',
+        '    },',
+        '    (res) => {',
+        '      res.resume()',
+        "      res.on('end', () => process.exit(17))",
+        '    }',
+        '  )',
+        '  req.end(form)',
+        '})'
+      ].join('\n')
+    )
+
+    // Exit 17: helper handled and posted the event; curl must not run a second time.
+    await launch(script, { ORCA_TEST_HELPER_MODE: '17' })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('source')).toBe('helper')
+    expect(requests[0].get('payload')).toBe(payload)
+
+    // Exit 0: helper declined (older helper or missing coordinates); curl posts once.
+    requests.length = 0
+    await launch(script, { ORCA_TEST_HELPER_MODE: '0' })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('source')).toBeNull()
+    expect(requests[0].get('payload')).toBe(payload)
+
+    // Negative NTSTATUS crash: helper may have consumed stdin; curl must not post.
+    requests.length = 0
+    await launch(script, { ORCA_TEST_HELPER_MODE: 'crash' })
+    expect(requests).toHaveLength(0)
+
+    // Missing helper: script skips directly to curl and posts once.
+    requests.length = 0
+    rmSync(helperPath)
+    await launch(script)
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('source')).toBeNull()
+    expect(requests[0].get('payload')).toBe(payload)
   })
 })
