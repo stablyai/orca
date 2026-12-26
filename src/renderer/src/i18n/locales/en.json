@@ -2088,7 +2088,16 @@
       "editor": {
         "sideBySide": "Side-by-side diffs",
         "inline": "Inline diffs",
-        "description": "Saving, editor, diff and Markdown options"
+        "description": "Saving, editor, diff and Markdown options",
+        "richMarkdownTypingShortcuts": {
+          "title": "Rich Markdown typing shortcuts",
+          "description": "Turn typed Markdown such as **bold**, # and - into formatting, and web addresses into links, in the rich editor."
+        },
+        "search": {
+          "shortcuts": "shortcuts",
+          "autoformat": "autoformat",
+          "autolink": "autolink"
+        }
       },
       "workspaces": {
         "title": "Workspaces"

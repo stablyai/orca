@@ -77,6 +77,7 @@ export function buildDefaultSettings(args: {
     editorWordWrap: true,
     editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
+    richMarkdownTypingShortcutsEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,
     primarySelectionMiddleClickPaste: args.primarySelectionMiddleClickPaste,

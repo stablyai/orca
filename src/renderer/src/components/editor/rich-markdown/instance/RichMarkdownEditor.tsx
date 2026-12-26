@@ -26,6 +26,7 @@ import {
   runRichMarkdownContextCommand
 } from '../commands/rich-markdown-context-command-routing'
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
+import { useRichMarkdownTypingShortcuts } from './rich-markdown-typing-shortcuts'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
 import { useRichMarkdownPendingAnchor } from './useRichMarkdownPendingAnchor'
 import { useRichMarkdownSuperscriptLinkSetup } from '../citations/useRichMarkdownSuperscriptLinkSetup'
@@ -249,6 +250,7 @@ export default function RichMarkdownEditor({
       getSelectedHtmlSuperscriptLinkStatus(snapshot.editor, htmlSuperscriptLinkContext)
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useRichMarkdownTypingShortcuts(editor)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
   useRichMarkdownSelectionSnapshot(editor, scrollCacheKey, fileId, viewStateId)

@@ -6,6 +6,7 @@ import { CollapseUnchangedRegionsSetting } from './CollapseUnchangedRegionsSetti
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
+import { RichMarkdownTypingShortcutsSetting } from './RichMarkdownTypingShortcutsSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
 import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
@@ -115,6 +116,7 @@ export function GeneralEditorSettingsSection({
       <SettingsGroup title={t('settings.general.editorGroups.markdown', 'Markdown')}>
         <MarkdownDefaultViewSetting settings={settings} />
         <RichMarkdownSpellcheckSetting settings={settings} updateSettings={updateSettings} />
+        <RichMarkdownTypingShortcutsSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.reviewNotes}
           title={t(
