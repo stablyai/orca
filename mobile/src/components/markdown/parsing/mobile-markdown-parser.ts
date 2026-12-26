@@ -3,6 +3,7 @@ import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import { mobileMarkdownMath } from '../math/mobile-markdown-math'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
 import { mobileMarkdownUnknownTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 
@@ -15,6 +16,7 @@ const parser = (): MarkdownIt =>
     .use(mobileMarkdownMath)
     .use(mobileMarkdownWindowsPaths)
     .use(mobileMarkdownUnknownTags)
+    .use(mobileMarkdownGitHubStrikethrough)
 export const markdown = parser()
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true

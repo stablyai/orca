@@ -194,9 +194,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
       case 'inline':
         parent.children.push(...phrasing(token.children ?? [], 0).nodes)
         noteInlineHtml(
-          (token.children ?? []).flatMap((child) =>
-            child.type === 'html_inline' ? [child.content] : []
-          ),
+          (token.children ?? []).flatMap((c) => (c.type === 'html_inline' ? [c.content] : [])),
           stack
         )
         break
