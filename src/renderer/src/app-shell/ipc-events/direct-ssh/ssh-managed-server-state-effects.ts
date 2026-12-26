@@ -1,39 +1,45 @@
-import type {
-  SshConnectionState,
-  SshManagedServerLinkedProject
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { splitWorktreeId } from '../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
-  type ExecutionHostId,
-  getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { toastSshHostMoveRefused } from '@/hooks/ipc-events/direct-ssh/ssh-managed-server-refusal-toast'
 import { useAppStore } from '@/store/index'
-import { withoutConvertedSshHostRows } from '@/store/repos/converted-ssh-host-rows'
+import {
+  sshRepoIdsOnServer,
+  withoutConvertedSshHostRows
+} from '@/store/repos/converted-ssh-host-rows'
 import { rekeyWorktreeVisitHost } from '@/lib/workspace/activation/worktree-visit-recency'
 import { preserveConvertedSshBrowserPages } from '@/store/repos/converted-ssh-browser-pages'
 import {
-  selectDetectedWorktreesByRepo,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+  fetchServerWorktrees,
+  linkedServerRepoIds,
+  rehomeActiveWorkspaceWhenKnown,
+  type HostServer
+} from './converted-ssh-active-workspace'
 
 type ManagedServerStatus = SshConnectionState['managedServer']
 
 export function applySshManagedServerTransition(
   targetId: string,
   previous: ManagedServerStatus,
-  next: ManagedServerStatus
+  {
+    managedServer: next,
+    unmovedProjectsServerId
+  }: Pick<SshConnectionState, 'managedServer' | 'unmovedProjectsServerId'>
 ): void {
-  if (next?.kind === 'managed') {
-    // Starts and wakes keep the same owner; only a new server or a failed load needs a refresh.
+  const environmentId = next?.kind === 'managed' ? next.environmentId : unmovedProjectsServerId
+  if (
+    environmentId &&
+    (next?.kind === 'managed' || (next?.kind === 'relay' && next.reason === 'source_changed'))
+  ) {
+    // Starts and wakes keep the same owner; only a new server, a move or a failed load needs a refresh.
     const current = catalogLoadByTarget.get(targetId)
-    if (current?.environmentId !== next.environmentId) {
-      startManagedServerCatalogLoad(targetId, next.environmentId, next.linked ?? [])
+    const holdsUnmoved = unmovedProjectsServerId === environmentId
+    if (current?.environmentId !== environmentId || current.holdsUnmoved !== holdsUnmoved) {
+      const linked = next.kind === 'managed' ? (next.linked ?? []) : []
+      startManagedServerCatalogLoad(targetId, { environmentId, holdsUnmoved, linked })
     } else if (current.pending && previous?.kind !== 'managed') {
       // Why: a reconnect during a doomed read must not be lost; replay it once if that read fails.
       current.reconnectedWhilePending = true
@@ -81,21 +87,15 @@ function remountBridgedTabsOnce(targetId: string, next: ManagedServerStatus): vo
   )
 }
 
-type CatalogLoad = {
-  environmentId: string
-  linked: readonly SshManagedServerLinkedProject[]
+type CatalogLoad = HostServer & {
   pending: boolean
   reconnectedWhilePending: boolean
 }
 
 const catalogLoadByTarget = new Map<string, CatalogLoad>()
 
-function startManagedServerCatalogLoad(
-  targetId: string,
-  environmentId: string,
-  linked: readonly SshManagedServerLinkedProject[]
-): void {
-  const load: CatalogLoad = { environmentId, linked, pending: true, reconnectedWhilePending: false }
+function startManagedServerCatalogLoad(targetId: string, server: HostServer): void {
+  const load: CatalogLoad = { ...server, pending: true, reconnectedWhilePending: false }
   catalogLoadByTarget.set(targetId, load)
   void loadManagedServerCatalogs(targetId, load).then(
     () => {
@@ -110,14 +110,14 @@ function startManagedServerCatalogLoad(
       }
       catalogLoadByTarget.delete(targetId)
       if (load.reconnectedWhilePending) {
-        startManagedServerCatalogLoad(targetId, environmentId, load.linked)
+        startManagedServerCatalogLoad(targetId, server)
       }
     }
   )
 }
 
 async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): Promise<void> {
-  const { environmentId } = load
+  const { environmentId, holdsUnmoved } = load
   const isCurrent = (): boolean => catalogLoadByTarget.get(targetId) === load
   // Pin existing desktop pages before the catalogs change their workspace owner.
   useAppStore.setState((state) => {
@@ -159,166 +159,30 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
     return
   }
   // Read before the source rows go: a linked project keeps the server's id, not this desktop's.
-  const linkedRepoIds = linkedServerRepoIds(
-    useAppStore.getState().repos,
-    targetId,
-    environmentId,
-    load.linked
-  )
+  const { repos } = useAppStore.getState()
+  const movedRepoIds = holdsUnmoved ? sshRepoIdsOnServer(repos, targetId, environmentId) : undefined
+  const serverRepoIds =
+    movedRepoIds ?? linkedServerRepoIds(repos, targetId, environmentId, load.linked)
   useAppStore.setState((state) => {
+    const { [targetId]: _, ...otherServers } = state.serverByUnmovedSshHost
     // Move recency with server-owned workspaces or mount pruning drops it.
     const lastVisitedAtByWorktreeId = rekeyWorktreeVisitHost(
       state.lastVisitedAtByWorktreeId,
       toSshExecutionHostId(targetId),
-      toRuntimeExecutionHostId(environmentId)
+      toRuntimeExecutionHostId(environmentId),
+      movedRepoIds && ((worktreeId) => movedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)))
     )
     return {
-      ...withoutConvertedSshHostRows(state, targetId),
-      // Rows no move took go too, until startup reads the list again.
+      ...withoutConvertedSshHostRows(state, targetId, movedRepoIds),
+      serverByUnmovedSshHost: holdsUnmoved
+        ? { ...otherServers, [targetId]: environmentId }
+        : otherServers,
+      // Rows no move took can go too, until startup reads the list again.
       startupLocalProjectsRead: false,
       ...(lastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
         ? {}
         : { lastVisitedAtByWorktreeId })
     }
   })
-  rehomeActiveWorkspaceWhenKnown(targetId, environmentId, linkedRepoIds, isCurrent)
-}
-
-async function fetchServerWorktrees(environmentId: string): Promise<void> {
-  const executionHostId = toRuntimeExecutionHostId(environmentId)
-  const state = useAppStore.getState()
-  const repos = state.repos.filter((repo) => getRepoExecutionHostId(repo) === executionHostId)
-  await Promise.all(repos.map((repo) => state.fetchWorktrees(repo.id, { executionHostId })))
-}
-
-// Watch later scans: startup may precede server rows or fail, so missing rows cannot prove absence.
-function rehomeActiveWorkspaceWhenKnown(
-  targetId: string,
-  environmentId: string,
-  linkedRepoIds: ReadonlyMap<string, string>,
-  isCurrent: () => boolean
-): void {
-  if (rehomeActiveWorkspace(targetId, environmentId, linkedRepoIds) !== 'pending') {
-    return
-  }
-  const unsubscribe = useAppStore.subscribe((state, previous) => {
-    if (!isCurrent()) {
-      unsubscribe()
-      return
-    }
-    const startupScanFinished =
-      state.startupWorktreeRefreshCompleted && !previous.startupWorktreeRefreshCompleted
-    if (
-      !startupScanFinished &&
-      selectWorktreesByRepo(state) === selectWorktreesByRepo(previous) &&
-      selectDetectedWorktreesByRepo(state) === selectDetectedWorktreesByRepo(previous) &&
-      state.activeWorktreeId === previous.activeWorktreeId &&
-      state.activeWorkspaceExecutionHostId === previous.activeWorkspaceExecutionHostId
-    ) {
-      return
-    }
-    if (rehomeActiveWorkspace(targetId, environmentId, linkedRepoIds) !== 'pending') {
-      unsubscribe()
-    } else if (startupScanFinished) {
-      // Why: that scan may have started before the server's projects loaded, or failed for them.
-      fetchServerWorktrees(environmentId).catch((error: unknown) => {
-        console.warn('[ssh] Could not list the managed server worktrees:', error)
-      })
-    }
-  })
-}
-
-function linkedServerRepoIds(
-  repos: readonly Repo[],
-  targetId: string,
-  environmentId: string,
-  linked: readonly SshManagedServerLinkedProject[]
-): Map<string, string> {
-  const linkedPaths = new Set(linked.map((entry) => normalizeRuntimePathForComparison(entry.path)))
-  const sshHostId = toSshExecutionHostId(targetId)
-  const runtimeHostId = toRuntimeExecutionHostId(environmentId)
-  const serverIdByPath = new Map(
-    repos
-      .filter((repo) => getRepoExecutionHostId(repo) === runtimeHostId)
-      .map((repo) => [normalizeRuntimePathForComparison(repo.path), repo.id])
-  )
-  const mapping = new Map<string, string>()
-  for (const repo of repos) {
-    const path = normalizeRuntimePathForComparison(repo.path)
-    const serverId = serverIdByPath.get(path)
-    if (getRepoExecutionHostId(repo) === sshHostId && linkedPaths.has(path) && serverId) {
-      mapping.set(repo.id, serverId)
-    }
-  }
-  return mapping
-}
-
-type ServerCopy = { kind: 'found'; worktreeId: string } | { kind: 'absent' } | { kind: 'pending' }
-
-/** Match server workspace by ID or linked checkout path; only a project absent from the loaded server catalog proves absence. */
-function serverCopyOfWorkspace(
-  worktreeId: string,
-  runtimeHostId: ExecutionHostId,
-  linkedRepoIds: ReadonlyMap<string, string>
-): ServerCopy {
-  const state = useAppStore.getState()
-  if (state.getKnownWorktreeById(worktreeId, runtimeHostId)) {
-    return { kind: 'found', worktreeId }
-  }
-  const source =
-    parseWorkspaceKey(worktreeId)?.type === 'folder' ? null : splitWorktreeId(worktreeId)
-  if (!source) {
-    return { kind: 'absent' }
-  }
-  const serverRepoId = state.repos.some(
-    (repo) => repo.id === source.repoId && getRepoExecutionHostId(repo) === runtimeHostId
-  )
-    ? source.repoId
-    : linkedRepoIds.get(source.repoId)
-  if (!serverRepoId) {
-    return { kind: 'absent' }
-  }
-  const path = normalizeRuntimePathForComparison(source.worktreePath)
-  // Why detected too: a checkout the server's visibility settings hide still exists there.
-  const row = [
-    ...(selectWorktreesByRepo(state)[serverRepoId] ?? []),
-    ...(selectDetectedWorktreesByRepo(state)[serverRepoId]?.worktrees ?? [])
-  ].find(
-    (worktree) =>
-      worktree.hostId === runtimeHostId && normalizeRuntimePathForComparison(worktree.path) === path
-  )
-  return row ? { kind: 'found', worktreeId: row.id } : { kind: 'pending' }
-}
-
-// Move active ownership off SSH or mounted panes keep dialing the stopped relay.
-function rehomeActiveWorkspace(
-  targetId: string,
-  environmentId: string,
-  linkedRepoIds: ReadonlyMap<string, string>
-): 'settled' | 'pending' {
-  const state = useAppStore.getState()
-  const runtimeHostId = toRuntimeExecutionHostId(environmentId)
-  if (
-    !state.activeWorktreeId ||
-    state.activeWorkspaceExecutionHostId !== toSshExecutionHostId(targetId)
-  ) {
-    return 'settled'
-  }
-  const copy = serverCopyOfWorkspace(state.activeWorktreeId, runtimeHostId, linkedRepoIds)
-  if (copy.kind === 'pending') {
-    return 'pending'
-  }
-  if (copy.kind === 'found') {
-    state.setActiveWorktree(copy.worktreeId, runtimeHostId)
-    return 'settled'
-  }
-  state.setActiveWorktree(null, undefined, {
-    stateTransition: (current) => ({
-      patch: current.repos.some((repo) => repo.id === current.activeRepoId)
-        ? {}
-        : { activeRepoId: null },
-      activate: true
-    })
-  })
-  return 'settled'
+  rehomeActiveWorkspaceWhenKnown(targetId, load, serverRepoIds, isCurrent)
 }
