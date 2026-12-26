@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
@@ -15,6 +15,10 @@ import {
   getWorktreeCardReviewCacheKeys,
   resolveWorktreeCardReview
 } from '../review/worktree-card-review-resolution'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from '../review/worktree-card-current-review'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -129,8 +133,23 @@ export function useWorktreeCardReviewDetails({
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     cachedBranchFallbackGitHubPRNumber,
-    prDisplay
+    prDisplay: branchPrDisplay,
+    prDisplayFetchedAt
   } = resolveWorktreeCardReview(worktree, hostedReviewEntry, prCacheEntry, t)
+  const linkedReviewRequest = getCardReviewReferenceRequest(worktree, repo, branchPrDisplay)
+  const linkedReviewKey = linkedReviewRequest?.key ?? ''
+  const linkedReviewEntry = useAppStoreKeyWhen(
+    Boolean(linkedReviewKey),
+    'hostedReviewCache',
+    (cache) => cache[linkedReviewKey],
+    undefined
+  )
+  const prDisplay = pickCurrentCardReview(
+    branchPrDisplay,
+    prDisplayFetchedAt,
+    linkedReviewRequest,
+    linkedReviewEntry
+  )
 
   return {
     detachedHeadDisplay,

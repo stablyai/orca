@@ -3,12 +3,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript-api'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
-import { listTrackedFiles, readTrackedSources } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import {
+  listTrackedFiles,
+  readTrackedSourcesConcurrently
+} from '../ratchet-baseline/ratchet-baseline.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
   isMainBlockingSource,
   MAIN_BLOCKING_WORKER_ENTRIES
 } from './main-blocking-source-paths.mjs'
+import { createRepoSourceResolver } from './repo-source-resolver.mjs'
+import { scanStaticImports } from './source-import-scan.mjs'
 
 const EXTERNAL = [
   'electron',
@@ -31,19 +37,59 @@ const externalNativeAddons = {
   }
 }
 
-/** Repo-relative file -> repo-relative files it imports, for every scanned source in one bundle pass. */
-export async function collectImportGraph(root, files) {
+const KNOWN_TARGET = 'main-blocking-known-target'
+// Hides the extension: esbuild would treat a stub named `.mts` as an ES module and check its export names.
+const STUB_SUFFIX = '#stub'
+const ENTRY_NAME = 'main-blocking-import-graph-entry.js'
+
+/** Edges of `files` from a real esbuild bundle. `resolveKnown` answers keep it from loading files beyond `files`. */
+async function collectEsbuildImportGraph(
+  root,
+  files,
+  resolveKnown = undefined,
+  onExternalImport = undefined
+) {
   const workspace = createWorkspaceSourceResolver(root)
+  const relative = (file) => path.relative(root, path.resolve(root, file)).split(path.sep).join('/')
+  const sourceFiles = {
+    name: 'main-blocking-source-files',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /.*/ }, (args) => {
+        const { path: specifier, importer, kind } = args
+        // From the entry: read the file's imports but keep its code out of the unused bundle.
+        if (!path.isAbsolute(importer)) {
+          return { path: specifier, sideEffects: false }
+        }
+        // esbuild never follows require.resolve(), and checks import attributes against the loaded file.
+        if (kind === 'require-resolve' || Object.keys(args.with ?? {}).length > 0) {
+          return undefined
+        }
+        const target = resolveKnown(relative(importer), specifier)
+        if (target === undefined) {
+          return undefined
+        }
+        return target === null
+          ? { path: specifier, external: true }
+          : { path: target + STUB_SUFFIX, namespace: KNOWN_TARGET }
+      })
+      // Not external: esbuild lists even unused imports of external files. CommonJS accepts any imported name.
+      pluginBuild.onLoad({ filter: /.*/, namespace: KNOWN_TARGET }, () => ({
+        contents: 'module.exports = {}',
+        loader: 'js'
+      }))
+    }
+  }
   const result = await build({
     stdin: {
       contents: files
         .map(
-          (file, index) => `export * as m${index} from ${JSON.stringify(path.resolve(root, file))}`
+          (file, index) => `import * as m${index} from ${JSON.stringify(path.resolve(root, file))}`
         )
         .join('\n'),
       resolveDir: root,
-      loader: 'ts',
-      sourcefile: 'main-blocking-import-graph-entry.ts'
+      // As TypeScript, esbuild would drop these unused imports without reading the files.
+      loader: 'js',
+      sourcefile: ENTRY_NAME
     },
     bundle: true,
     write: false,
@@ -57,6 +103,7 @@ export async function collectImportGraph(root, files) {
     absWorkingDir: root,
     logLevel: 'silent',
     plugins: [
+      ...(resolveKnown ? [sourceFiles] : []),
       externalNativeAddons,
       {
         name: 'main-blocking-workspace-sources',
@@ -69,13 +116,97 @@ export async function collectImportGraph(root, files) {
       }
     ]
   })
-  const relative = (file) => path.relative(root, path.resolve(root, file)).split(path.sep).join('/')
   const graph = new Map()
+  const knownPrefix = `${KNOWN_TARGET}:`
   for (const [file, info] of Object.entries(result.metafile.inputs)) {
-    graph.set(
-      relative(file),
-      (info.imports ?? []).filter((edge) => !edge.external).map((edge) => relative(edge.path))
-    )
+    if (file === ENTRY_NAME || file.startsWith(knownPrefix)) {
+      continue
+    }
+    const targets = []
+    for (const edge of info.imports ?? []) {
+      if (edge.path.startsWith(knownPrefix)) {
+        targets.push(edge.path.slice(knownPrefix.length, -STUB_SUFFIX.length))
+      } else if (!edge.external) {
+        targets.push(relative(edge.path))
+      } else if (edge.path !== '<runtime>') {
+        // `<runtime>` is esbuild's own helper code.
+        onExternalImport?.(relative(file), edge.path, edge.kind)
+      }
+    }
+    graph.set(relative(file), targets)
+  }
+  const unread = files.filter((file) => !graph.has(file))
+  if (unread.length > 0) {
+    throw new Error(`main-blocking-import-graph: esbuild did not read ${unread.join(', ')}`)
+  }
+  return graph
+}
+
+/**
+ * Repo-relative file -> repo-relative files it imports, for `files` and everything they reach.
+ * Bun's scanner reads plain static imports without bundling. Files it cannot answer exactly, or with a specifier
+ * the resolver is unsure of, go to esbuild, which also reports unresolvable imports and syntax errors.
+ * `onExternalImport(file, specifier, kind)` hears each import left out of the graph: packages, builtins, addons.
+ */
+export async function collectImportGraph(
+  root,
+  files,
+  sources = undefined,
+  onExternalImport = undefined
+) {
+  if (typeof Bun === 'undefined') {
+    return collectEsbuildImportGraph(root, files, undefined, onExternalImport)
+  }
+  const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
+  await preload(files)
+  const graph = new Map()
+  const seen = new Set(files)
+  const pending = [...seen]
+  const follow = (targets) => {
+    for (const target of targets) {
+      if (!seen.has(target)) {
+        seen.add(target)
+        pending.push(target)
+      }
+    }
+  }
+  while (pending.length > 0) {
+    const uncertain = []
+    while (pending.length > 0) {
+      const file = pending.pop()
+      const specifiers = usesRootConfig(file)
+        ? scanStaticImports(file, sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8'))
+        : null
+      const targets = specifiers?.map((specifier) => resolve(file, specifier))
+      if (!targets || targets.includes(undefined)) {
+        uncertain.push(file)
+        continue
+      }
+      if (onExternalImport) {
+        for (const [index, target] of targets.entries()) {
+          if (target === null) {
+            onExternalImport(file, specifiers[index], 'import-statement')
+          }
+        }
+      }
+      graph.set(
+        file,
+        targets.filter((target) => target !== null)
+      )
+      follow(graph.get(file))
+    }
+    if (uncertain.length > 0) {
+      for (const [file, targets] of await collectEsbuildImportGraph(
+        root,
+        uncertain,
+        resolve,
+        onExternalImport
+      )) {
+        seen.add(file)
+        graph.set(file, targets)
+        follow(targets)
+      }
+    }
   }
   return graph
 }
@@ -105,17 +236,16 @@ function createRequireTargets(file, contents, sources) {
       (isCreateRequire(node.expression) ||
         (ts.isIdentifier(node.expression) && loaders.has(node.expression.text))) &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0]) &&
-      node.arguments[0].text.startsWith('.')
+      ts.isStringLiteralLike(node.arguments[0])
     ) {
-      const base = path.posix.normalize(
-        path.posix.join(path.posix.dirname(file), node.arguments[0].text)
-      )
-      const resolved = [
-        base,
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
-      ].find((candidate) => sources.has(candidate))
+      const base = sourceImportPath(file, node.arguments[0].text)
+      const resolved =
+        base !== null &&
+        [
+          base,
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
+        ].find((candidate) => sources.has(candidate))
       if (resolved) {
         targets.push(resolved)
       }
@@ -221,10 +351,14 @@ export function workerOnlyFiles(graph, files, eventLoopEntries = []) {
 
 /** Tracked event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
 export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
-  const sources = readTrackedSources(root, EVENT_LOOP_SOURCE_ROOTS, isMainBlockingSource)
+  const sources = await readTrackedSourcesConcurrently(
+    root,
+    EVENT_LOOP_SOURCE_ROOTS,
+    isMainBlockingSource
+  )
   // Worker entries themselves are not main-blocking sources, but the graph must start from them.
   const entries = new Set(listTrackedFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
-  const graph = await collectImportGraph(root, [...sources.keys(), ...entries])
+  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], sources)
   for (const [file, contents] of sources) {
     if (contents.includes('createRequire')) {
       graph.set(file, [
@@ -237,21 +371,4 @@ export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_R
   const inPathspecs = (file) =>
     pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
   return new Map([...sources].filter(([file]) => inPathspecs(file) && !workerOnly.has(file)))
-}
-
-const parsedSourceCache = new WeakMap()
-
-/** Lazily parses each file in a `sources` Map at most once so multi-pass ratchets share ASTs. */
-export function getParsedEventLoopSource(sources, file, contents) {
-  let byFile = parsedSourceCache.get(sources)
-  if (!byFile) {
-    byFile = new Map()
-    parsedSourceCache.set(sources, byFile)
-  }
-  let parsed = byFile.get(file)
-  if (!parsed) {
-    parsed = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
-    byFile.set(file, parsed)
-  }
-  return parsed
 }

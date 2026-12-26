@@ -4,11 +4,11 @@
 // confirmation, saved with the mute, which the turn's end posts.
 import type { SlackPlace } from '../../../../shared/connectors/external-conversation-link'
 import { ConnectorLeaveThread } from '../../../../shared/rpc-contract/connectors/connector-params'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { sameSession } from '../../../bots/bot-turn-for'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { sameSession } from '../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import { requireStructuredHost } from '../../../bots/bot-chat-session'
-import { leaveThreadRefusal } from '../../../bots/bot-leave-thread-authority'
+import { requireStructuredHost } from '../../../bots/chats/bot-chat-session'
+import { leaveThreadRefusal } from '../../../bots/connectors/bot-leave-thread-authority'
 import { REPLY_ONLY_REFUSAL, LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { isBotSlackChannelThread } from '../../../connector-cloud/connector-thread-mute'
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../../connector-cloud/connector-thread-mute-saves'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import {
-  isLarkGroupThread,
+  isKnownLarkGroupThread,
   isTelegramGroupThread,
   parseDiscordGuildThread
 } from '../../../external-conversations/external-conversation-leave-eligibility'
@@ -81,7 +81,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
         : key.source === 'discord'
           ? parseDiscordGuildThread(key) !== null
           : key.source === 'lark'
-            ? isLarkGroupThread(key)
+            ? isKnownLarkGroupThread(key, runtime.larkHost?.stateStore)
             : key.source === 'telegram' && isTelegramGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)

@@ -19,13 +19,13 @@ export abstract class RuntimeBotConstructionHooks extends RuntimeConstructionSer
   protected structuredMailOwner?(): Parameters<typeof createStructuredMailboxPointerHost>[0]
 
   // What a chat's mail offers in place of `[Reply:]`, by the rule `reply` applies to bot mail.
-  protected structuredMailReplyFollowUp?: StructuredMailFollowUp
+  protected abstract structuredMailReplyFollowUp?: StructuredMailFollowUp
 
   // The open item a finished worker's report was started for, from this host's item store.
-  protected structuredMailReportItem?: StructuredMailReportItem
+  protected abstract structuredMailReportItem?: StructuredMailReportItem
 
   // The owning bot of Orca-authored item mail, read synchronously from persisted payload metadata.
-  protected structuredMailItemOwner?: StructuredMailItemOwner
+  protected abstract structuredMailItemOwner?: StructuredMailItemOwner
 
   // The chat's bound conversation and whether its answer to this mail lands there; null if unbound.
   protected chatConversationPlace?(
