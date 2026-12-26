@@ -40,36 +40,33 @@ export async function withMacBundlePublishLock<T>(
   }
   let observed = ''
   let deadline = 0
-  try {
-    while (true) {
-      if (signal.aborted) {
-        throw new Error('Aborted while waiting for macOS bundle publish lock')
-      }
-      await mkdir(join(candidate, owner), { recursive: true, mode: 0o700 })
-      try {
-        // Atomic, and only succeeds when lockDir is missing or empty.
-        await rename(candidate, lockDir)
-        break
-      } catch (error) {
-        if (!hasErrorCode(error, 'ENOTEMPTY') && !hasErrorCode(error, 'EEXIST')) {
-          throw error
-        }
-      }
-      const owners = await readdir(lockDir).catch((): string[] => [])
-      if (owners.join() !== observed) {
-        observed = owners.join()
-        deadline = Date.now() + timeoutMs
-      }
-      const expired = Date.now() >= deadline
-      const abandoned = owners.filter(
-        (name) => expired || (/^\d+\./.test(name) && !isProcessAlive(Number.parseInt(name, 10)))
-      )
-      await Promise.all(abandoned.map(removeOwner))
-      await new Promise((r) => setTimeout(r, 40))
+  while (true) {
+    if (signal.aborted) {
+      throw new Error('Aborted while waiting for macOS bundle publish lock')
     }
-  } catch (error) {
-    await rm(candidate, { recursive: true, force: true }).catch(() => {})
-    throw error
+    try {
+      await mkdir(join(candidate, owner), { recursive: true, mode: 0o700 })
+      // Atomic, and only succeeds when lockDir is missing or empty.
+      await rename(candidate, lockDir)
+      break
+    } catch (error) {
+      // Not kept while waiting: nothing would clean it up if this process were killed.
+      await rm(candidate, { recursive: true, force: true }).catch(() => {})
+      if (!hasErrorCode(error, 'ENOTEMPTY') && !hasErrorCode(error, 'EEXIST')) {
+        throw error
+      }
+    }
+    const owners = await readdir(lockDir).catch((): string[] => [])
+    if (owners.join() !== observed) {
+      observed = owners.join()
+      deadline = Date.now() + timeoutMs
+    }
+    const expired = Date.now() >= deadline
+    const abandoned = owners.filter(
+      (name) => expired || (/^\d+\./.test(name) && !isProcessAlive(Number.parseInt(name, 10)))
+    )
+    await Promise.all(abandoned.map(removeOwner))
+    await new Promise((r) => setTimeout(r, 40))
   }
   try {
     return await fn((path) => rename(path, join(lockDir, owner, 'discarded')))
