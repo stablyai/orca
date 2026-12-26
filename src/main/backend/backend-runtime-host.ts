@@ -50,11 +50,13 @@ import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
@@ -98,11 +100,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
-    }
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      isHostSendChannel(channel) ? hostSend(senderId, channel, sendArgs) : undefined
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -112,10 +111,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  let pendingNotebookShutdown: Promise<void> | undefined
+  registerCleanup(() => pendingNotebookShutdown)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      initializeHomeWorkspace: true,
+      desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
@@ -138,6 +141,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         await prepareBackendFirstRunEducation(store, config)
       },
+      startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
@@ -169,7 +173,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const onCoreIpcSenderCleanup = registerBackendIpcRows({
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
     coreIpcHost,
     runtime,
@@ -178,7 +182,10 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave: (pending) => {
+      pendingNotebookShutdown = pending
+    }
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
@@ -210,6 +217,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
+      }
+      if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
+        const { readBackendMediaPreviewRange } =
+          await import('../media/backend-media-preview-server')
+        return readBackendMediaPreviewRange(params, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)

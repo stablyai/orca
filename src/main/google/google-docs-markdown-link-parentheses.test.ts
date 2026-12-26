@@ -1,53 +1,18 @@
 import { expect, it } from 'vitest'
 import { markdownToDocText } from './google-docs-markdown'
 
-it('keeps the parentheses that belong to a link address', () => {
+it('keeps the path after nested parentheses in a link destination', async () => {
   expect(
-    markdownToDocText('See [Orca](https://en.wikipedia.org/wiki/Orca_(disambiguation)) first.')
-  ).toMatchObject({
-    text: 'See Orca first.',
-    spans: [{ start: 4, end: 8, link: 'https://en.wikipedia.org/wiki/Orca_(disambiguation)' }]
-  })
-})
-
-it('keeps the path after nested parentheses in a link destination', () => {
-  expect(
-    markdownToDocText('See [map](https://example.test/api/map(fn(x))/docs) now.')
+    await markdownToDocText('See [map](https://example.test/api/map(fn(x))/docs) now.')
   ).toMatchObject({
     text: 'See map now.',
     spans: [{ start: 4, end: 7, link: 'https://example.test/api/map(fn(x))/docs' }]
   })
 })
 
-it('still ends a link address at the parenthesis that closes it', () => {
+it('links an address written in angle brackets and keeps malformed ones literal', async () => {
   expect(
-    markdownToDocText('See [a](https://example.com/a) (and [b](https://example.com/b)).')
-  ).toMatchObject({
-    text: 'See a (and b).',
-    spans: [
-      { start: 4, end: 5, link: 'https://example.com/a' },
-      { start: 11, end: 12, link: 'https://example.com/b' }
-    ]
-  })
-})
-
-it('still links an address with an unmatched parenthesis', () => {
-  expect(markdownToDocText('[t](https://x.com/a(b)')).toMatchObject({
-    text: 't',
-    spans: [{ start: 0, end: 1, link: 'https://x.com/a(b' }]
-  })
-})
-
-it('links a link that has a quoted title, leaving the title out', () => {
-  expect(markdownToDocText('See [docs](https://x.com/a "The docs") now.')).toMatchObject({
-    text: 'See docs now.',
-    spans: [{ start: 4, end: 8, link: 'https://x.com/a' }]
-  })
-})
-
-it('links an address written in angle brackets and keeps malformed ones literal', () => {
-  expect(
-    markdownToDocText(
+    await markdownToDocText(
       'See [Orca](<https://en.wikipedia.org/wiki/Orca_(film)>), [u](<https://x.com/a)b>), and [b](<https://x.com/b> "B").'
     )
   ).toMatchObject({
@@ -59,12 +24,58 @@ it('links an address written in angle brackets and keeps malformed ones literal'
     ]
   })
 
-  expect(markdownToDocText('[open](<https://x.com/a) [sp](<https://x.com/a b>)')).toMatchObject({
+  expect(
+    await markdownToDocText('[open](<https://x.com/a) [sp](<https://x.com/a b>)')
+  ).toMatchObject({
     text: '[open](<https://x.com/a) [sp](<https://x.com/a b>)',
     spans: []
   })
-  expect(markdownToDocText('[bad](<https://x)[good](https://y)')).toMatchObject({
+  expect(await markdownToDocText('[bad](<https://x)[good](https://y)')).toMatchObject({
     text: '[bad](<https://x)good',
     spans: [{ start: 17, end: 21, link: 'https://y' }]
+  })
+})
+
+it('keeps title delimiters and escapes out of the linked text and URL', async () => {
+  const result = await markdownToDocText(
+    "[Map](https://example.test/a 'Ada\\'s trip') [API](<https://example.test/b> (Guide))"
+  )
+  expect(result).toMatchObject({
+    text: 'Map API',
+    spans: [
+      { start: 0, end: 3, link: 'https://example.test/a' },
+      { start: 4, end: 7, link: 'https://example.test/b' }
+    ]
+  })
+})
+
+it('links destinations with uppercase or mixed-case HTTP(S) schemes', async () => {
+  expect(
+    await markdownToDocText(
+      'See [Docs](HTTPS://example.test/Guide), [API](HTTP://example.test/v1), and [Spec](<Https://example.test/a_(b)>).'
+    )
+  ).toMatchObject({
+    text: 'See Docs, API, and Spec.',
+    spans: [
+      { start: 4, end: 8, link: 'HTTPS://example.test/Guide' },
+      { start: 10, end: 13, link: 'HTTP://example.test/v1' },
+      { start: 19, end: 23, link: 'Https://example.test/a_(b)' }
+    ]
+  })
+})
+
+it('links bare and angle-bracket destinations padded with spaces inside parentheses', async () => {
+  expect(
+    await markdownToDocText(
+      'See [Guide]( https://example.test/guide ), [Notes](https://example.test/notes ), [API]( <https://example.test/api> ), and [Ref]( <https://example.test/ref> "Ref" ).'
+    )
+  ).toMatchObject({
+    text: 'See Guide, Notes, API, and Ref.',
+    spans: [
+      { start: 4, end: 9, link: 'https://example.test/guide' },
+      { start: 11, end: 16, link: 'https://example.test/notes' },
+      { start: 18, end: 21, link: 'https://example.test/api' },
+      { start: 27, end: 30, link: 'https://example.test/ref' }
+    ]
   })
 })

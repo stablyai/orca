@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { botItemUidOfPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
-import type { BotPanelOpen } from '../bots/MobileBotPanel'
-import { BOT_ITEMS_OPEN_PANE_KEY, readBotSettingsPaneKey } from '../bots/bot-items-page-host'
+import { botItemUidOfPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
+import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
+import { BOT_ITEMS_OPEN_PANE_KEY, readBotSettingsPaneKey } from '../bots/items/bot-items-page-host'
 
 type PaneRequest = { value: string } | null
 

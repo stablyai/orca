@@ -18,13 +18,13 @@ import { Pressable, Text, View, type HostInstance, type TextInputInstance } from
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/bot-items'
-import type { BotItemWaitingLine } from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItemReplyMarkState } from '../../../../src/shared/bots/bot-item-reply-target'
+import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemWaitingLine } from '../../../../src/shared/bots/items/bot-item-question-answers'
+import type { BotItemReplyMarkState } from '../../../../src/shared/bots/items/bot-item-reply-target'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { SkillRefLimitError } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { sentBotItemCommentSkills } from '../../../../src/shared/bots/bot-item-comment-skills'
-import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/bot-item-held-answers'
+import { sentBotItemCommentSkills } from '../../../../src/shared/bots/items/bot-item-comment-skills'
+import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/items/bot-item-held-answers'
 import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SKILL_DISCOVER_COMPACT_CAPABILITY,
@@ -37,6 +37,7 @@ import { shownDictationPreview } from '../../session/native-chat/composer/menus/
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
+import { InputFocusBackdrop } from '../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerAttachButton } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton'
 import { MobileNativeChatComposerAttachments } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachments'
 import { composerInputStylesSheet as inputStylesSheet } from '../../components/composer-input/composer-input-styles'
@@ -57,12 +58,13 @@ import {
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
 import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
+import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotItemCommentBox.styles'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
-import { useBotDraftImages } from '../use-bot-draft-images'
+import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDraftKey,
   botItemCommentDrafts as drafts,
@@ -332,35 +334,38 @@ export function MobileBotItemCommentBox({
               collapse.fade
             ]}
           >
-            <MobileNativeChatComposerField
-              ref={input}
-              value={menu.display.text}
-              skillToken={menu.skillToken}
-              mentionBots={mentionBots}
-              imageCount={photos.images.length}
-              draftScopeKey={scope}
-              dictationPreview={dictationPreview}
-              onChangeText={menu.onFieldChange}
-              {...fieldFocusProps}
-              // Controlled only transiently right after an autocomplete insert.
-              selection={menu.pendingSelection ?? undefined}
-              onSelectionChange={(event) => {
-                dictation.readSelection(menu.dictationAnchor(event))
-                menu.onSelectionChange(event.nativeEvent.selection)
-              }}
-              onKeyboardSubmit={() => void (menu.submit() || send())}
-              multiline
-              textAlignVertical="top"
-              accessibilityLabel={
-                collapsed ? placeholderText : t('bots.items.comment.label', 'Comment')
-              }
-              placeholder={collapsed ? undefined : placeholderText}
-              placeholderTextColor={colors.textMuted}
-              selectionColor={colors.textPrimary}
-            />
-            {collapsed && !dictationPreview ? (
-              <MobileNativeChatComposerPillPlaceholder text={placeholderText} />
-            ) : null}
+            {collapsed ? <InputFocusBackdrop inputRef={input} /> : null}
+            <View>
+              <MobileNativeChatComposerField
+                ref={input}
+                value={menu.display.text}
+                skillToken={menu.skillToken}
+                mentionBots={mentionBots}
+                imageCount={photos.images.length}
+                draftScopeKey={scope}
+                dictationPreview={dictationPreview}
+                onChangeText={menu.onFieldChange}
+                {...fieldFocusProps}
+                // Controlled only transiently right after an autocomplete insert.
+                selection={menu.pendingSelection ?? undefined}
+                onSelectionChange={(event) => {
+                  dictation.readSelection(menu.dictationAnchor(event))
+                  menu.onSelectionChange(event.nativeEvent.selection)
+                }}
+                onKeyboardSubmit={() => void (menu.submit() || send())}
+                multiline
+                textAlignVertical="top"
+                accessibilityLabel={
+                  collapsed ? placeholderText : t('bots.items.comment.label', 'Comment')
+                }
+                placeholder={collapsed ? undefined : placeholderText}
+                placeholderTextColor={colors.textMuted}
+                selectionColor={colors.textPrimary}
+              />
+              {collapsed && !dictationPreview ? (
+                <MobileNativeChatComposerPillPlaceholder text={placeholderText} />
+              ) : null}
+            </View>
           </Animated.View>
           <View style={[inputStyles.actionRow, collapsed && chatStyles.pillActionRow]}>
             <MobileNativeChatDictationLeading
@@ -413,17 +418,3 @@ export function MobileBotItemCommentBox({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { marginTop: spacing.sm },
-  quote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  quoteText: { flex: 1, minWidth: 0 },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  noticeText: { ...type.chatMeta, flex: 1, color: colors.textSecondary },
-  errorText: { color: colors.statusRed }
-}))

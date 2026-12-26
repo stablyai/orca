@@ -1,19 +1,26 @@
 import type { ChildProcess } from 'node:child_process'
+import { realpath } from 'node:fs/promises'
 import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-diagnostics'
 import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
 import {
   throwIfSignalAborted,
-  abortSignalReason
+  abortSignalReason,
+  waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   buildRgArgs,
   createAccumulator,
   DEFAULT_SEARCH_MAX_RESULTS,
   finalize,
   ingestRgJsonLine,
-  SEARCH_TIMEOUT_MS
+  SEARCH_TIMEOUT_MS,
+  type SearchOptionsLike
 } from '../../shared/file-search/text-search'
+import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
+import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
   absorbPendingRipgrepSpawnError,
   classifySynchronousRipgrepSpawnFailure,
@@ -35,15 +42,15 @@ const POSIX_UNOPENABLE_PATH_OS_ERRORS: ReadonlySet<number> = new Set([1, 2, 13])
 
 function ignoreCompletedSearchTerminationError(): void {}
 
-export function runBundledRipgrepTextSearch({
-  options,
-  rootPath,
-  resultRootPath,
-  wslDistro,
-  wslDistroForOutput,
-  signal,
-  onSpawn
-}: {
+const FOLDER_CHECK_TIMEOUT_MS = 2_000
+
+async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise<boolean> {
+  // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
+  const fsRoot = windowsFsPath(rootPath)
+  return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
+}
+
+type BundledTextSearch = {
   options: SearchOptions
   rootPath: string
   resultRootPath: string
@@ -51,14 +58,56 @@ export function runBundledRipgrepTextSearch({
   wslDistroForOutput?: string
   signal?: AbortSignal
   onSpawn: (child: ChildProcess) => () => void
-}): Promise<SearchResult> {
+}
+
+export async function runBundledRipgrepTextSearch(
+  search: BundledTextSearch
+): Promise<SearchResult> {
+  const { options, rootPath, signal } = search
   throwIfSignalAborted(signal)
+  const includePattern = options.includePattern ?? ''
+  const folder = singleIncludeFolderSegments(includePattern)
+  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
+  const searchesFolder =
+    folder !== null &&
+    (await waitForPromiseWithSignal(
+      withTimeout(isRealFolderInRoot(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, false),
+      signal
+    ))
+  throwIfSignalAborted(signal)
+  if (searchesFolder) {
+    const target = `./${folder.join('/')}`
+    const result = await runRipgrepProcess(search, target, {
+      ...options,
+      includePattern: undefined
+    })
+    // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
+    if (result.totalMatches > 0 || result.truncated || includePattern.trim().endsWith('/**')) {
+      return result
+    }
+  }
+  return runRipgrepProcess(search, '.', options)
+}
+
+function runRipgrepProcess(
+  {
+    options,
+    rootPath,
+    resultRootPath,
+    wslDistro,
+    wslDistroForOutput,
+    signal,
+    onSpawn
+  }: BundledTextSearch,
+  target: string,
+  argOptions: SearchOptionsLike
+): Promise<SearchResult> {
   const maxResults = Math.max(
     1,
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = buildRgArgs(options.query, '.', options)
+    const rgArgs = buildRgArgs(options.query, target, { ...argOptions, maxResults })
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')

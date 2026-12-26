@@ -33,7 +33,8 @@ import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgent
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
 import { homeBotSettingsTarget } from '../bots/home-bot-row-settings'
 import type { HomeBotRow } from '../bots/home-bot-rows'
-import { useBotSettingsMenu } from '../../bots/use-bot-settings-menu'
+import { useBotSettingsMenu } from '../../bots/settings/use-bot-settings-menu'
+import { useHomeBotFaces } from '../bots/use-home-bot-pins'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -121,6 +122,7 @@ export function MobileHomeFeedTab(
   const preview = usePreviewLayout(revealed)
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
   const botsTotal = data.bots.rows.length
+  const faces = useHomeBotFaces(data.bots, askingBotIds)
   useEffect(() => {
     if (botsDone) {
       recordFeedPreviewLayout({ botsTotal })
@@ -198,7 +200,7 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection hold={!botsDone} bleed>
               <MobileHomeBotStrip
-                rows={data.bots.rows}
+                rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
@@ -215,6 +217,7 @@ export function MobileHomeFeedTab(
               <MobileHomeFeedAgents
                 rows={data.activeAgents}
                 pending={!agentsDone}
+                known={data.activeKnown}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}

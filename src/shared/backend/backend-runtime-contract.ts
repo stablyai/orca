@@ -3,6 +3,10 @@ import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
 } from './backend-filesystem-ipc-channels'
 import {
+  BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  NOTEBOOK_IPC_CHANNELS
+} from './backend-notebook-ipc-channels'
+import {
   BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
@@ -18,6 +22,7 @@ import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
+import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -56,7 +61,6 @@ export {
   type BackendTerminalNotifyChannel
 } from './backend-terminal-ipc-channels'
 
-export { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc-channels'
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'stats:summary',
@@ -90,6 +94,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  ...NOTEBOOK_IPC_CHANNELS,
+  ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
 ] as const
 
@@ -133,8 +139,10 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:legacyWorkerTerminalRecovery',
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
+  'preflight:wslDistroRunning',
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
@@ -174,8 +182,6 @@ export const BackendRuntimeSubscribeParamsSchema = lazyZodSchema(() =>
     })
     .strip()
 )
-export type BackendRuntimeSubscribeParams = z.infer<typeof BackendRuntimeSubscribeParamsSchema>
-
 export const BackendRuntimeStreamEventParamsSchema = lazyZodSchema(() =>
   z
     .object({
@@ -287,7 +293,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
-    })
+    }),
+    z.object({ op: z.literal('shownVisibleWindow') })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

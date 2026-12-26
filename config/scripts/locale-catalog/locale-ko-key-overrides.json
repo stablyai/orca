@@ -1835,9 +1835,6 @@
   "auto.components.settings.RepositoryPane.projectRuntime": {
     "ko": "프로젝트 런타임"
   },
-  "auto.components.settings.RepositoryPane.projectRuntimeDescription": {
-    "ko": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다."
-  },
   "auto.components.settings.RepositoryPane.settingUpHost": {
     "ko": "가져오는 중..."
   },
@@ -2107,18 +2104,6 @@
   },
   "auto.components.settings.WarpThemeImportModal.found_theme": {
     "ko": "테마 {{value0}}개를 찾았습니다"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.1a2b3c4d5e": {
-    "ko": "클라이언트 기본값"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f": {
-    "ko": "적용 대상"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.3c4d5e6f7a": {
-    "ko": "클라이언트 기본값 재정의"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.4d5e6f7a8b": {
-    "ko": "클라이언트 기본값 상속"
   },
   "auto.components.settings.WorktreeSymlinksSection.d72ba8dc68": {
     "ko": "경로 {{value0}}개"
@@ -2690,9 +2675,6 @@
   "auto.components.settings.repository.search.projectRuntime": {
     "ko": "프로젝트 런타임"
   },
-  "auto.components.settings.repository.search.projectRuntimeDescription": {
-    "ko": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다."
-  },
   "auto.components.settings.runtime.environments.search.09568ccc65": {
     "ko": "서버"
   },
@@ -2717,9 +2699,6 @@
   "auto.components.settings.settingOwnership.clientDefault": {
     "ko": "클라이언트 기본값"
   },
-  "auto.components.settings.settingOwnership.hostOverride": {
-    "ko": "호스트 재정의"
-  },
   "auto.components.settings.settingOwnership.projectOnThisHost": {
     "ko": "이 호스트의 프로젝트"
   },
@@ -2734,9 +2713,6 @@
   },
   "auto.components.settings.settingOwnership.sourceControlAiDefaults": {
     "ko": "이 기기는 호스트 간 레시피, 프롬프트 및 리뷰 기본값을 공유합니다. 각 호스트는 자체 모델 선택과 탐색 설정을 유지합니다."
-  },
-  "auto.components.settings.settingOwnership.workspaceDirectory": {
-    "ko": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다."
   },
   "auto.components.settings.shortcuts.search.0ecba9aa5f": {
     "ko": "키보드"
@@ -3904,15 +3880,6 @@
   },
   "dashboardPopout.terminal.close": {
     "ko": "닫기"
-  },
-  "components.native-chat.backgroundTasks.countShellCommandOne": {
-    "ko": "셸 명령 1개"
-  },
-  "components.native-chat.backgroundTasks.countShellMany": {
-    "ko": "셸 {{value0}}개"
-  },
-  "components.native-chat.backgroundTasks.countShellOne": {
-    "ko": "셸 1개"
   },
   "components.native-chat.backgroundTasks.groupShell": {
     "ko": "셸"
@@ -5178,7 +5145,7 @@
     "ko": "터미널에서 명령을 사용할 수 있도록 Orca가 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.EphemeralVmCleanupStopDialog.title": {
-    "ko": "정리를 중지하시겠습니까?"
+    "ko": "{{name}} 정리를 중지할까요?"
   },
   "auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed": {
     "ko": "클라우드 VM 정리를 중지할 수 없습니다."

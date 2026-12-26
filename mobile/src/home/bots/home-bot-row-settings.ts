@@ -1,5 +1,5 @@
-import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
-import type { BotSettingsMenuTarget } from '../../bots/use-bot-settings-menu'
+import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
+import type { BotSettingsMenuTarget } from '../../bots/settings/use-bot-settings-menu'
 import type { HomeBotRow } from './home-bot-rows'
 
 /** Whether a row is a reachable bot whose computer opens its settings for phones. */

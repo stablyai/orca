@@ -1,4 +1,4 @@
-import { Users } from 'lucide-react-native'
+import { Pin, Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
@@ -7,19 +7,18 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
-import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
-import { homeBotRowSettings } from './home-bot-row-settings'
 import type { HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
-import { BOT_LANE, type BotFaceState } from '../../bots/BotFace'
+import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
+import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
+import { homeBotTakesSettings } from './home-bot-row-settings'
 import { LineageRail } from '../list-style/LineageRail'
 
 /** Where a folder's line runs down its tile's middle. */
 export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
 // A folder's bot starts where the folder's name does.
-const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
+export const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
 
 /** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
 export type HomeBotAskLine = {
@@ -42,9 +41,10 @@ function HomeBotListRowComponent(props: {
   nameComputer?: boolean
   /** Inside an open folder: indented under its line, which fades out after the last bot. */
   nested?: 'middle' | 'last'
+  place?: PinnableProps['place']
+  marksPin?: boolean
+  onPin: PinnableProps['onPin']
   onOpen: (row: HomeBotRow, paneKey?: string) => void
-  /** Shows the list's menu with the bot's settings. */
-  onLongPress?: (row: HomeBotRow) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -66,36 +66,25 @@ function HomeBotListRowComponent(props: {
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
-  const onSettings = homeBotRowSettings(row, true, props.onOpen)
-  const settingsLabel = `${row.title}, ${t('bots.sheet.settings', 'Settings')}`
-  const { onLongPress } = props
   return (
     <View style={styles.cell}>
       {props.nested ? (
         <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
       ) : null}
       <Pressable
+        {...pinRowProps(row.key, { ...props, settings: homeBotTakesSettings(row) }, t)}
         accessibilityRole="button"
-        {...mobileBotRowActions(undefined, settingsLabel, onSettings)}
         accessibilityLabel={[
           row.title,
           line,
           more,
           age,
-          state === 'new' ? t('bots.chats.unread', 'Unread') : null
+          state === 'new' ? t('bots.chats.unread', 'Unread') : null,
+          pinPlaceLabel(props.place, t)
         ]
           .filter(Boolean)
           .join(', ')}
         onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
-        onLongPress={
-          onSettings && onLongPress
-            ? () => {
-                triggerMediumImpact()
-                onLongPress(row)
-              }
-            : undefined
-        }
-        delayLongPress={400}
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
@@ -118,6 +107,7 @@ function HomeBotListRowComponent(props: {
             {row.kind === 'shared' ? (
               <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
             ) : null}
+            {props.marksPin && props.place ? <Pin size={14} color={colors.textMuted} /> : null}
           </View>
           <View style={styles.subLine}>
             <Text numberOfLines={1} style={styles.sub}>

@@ -1,7 +1,7 @@
 // The file reads a teammate may make in a shared bot's home folder. Admission already confined the
 // call (bot-share-folder.ts); these check again once a read has run, and end a watch whose folder moved
 // or was replaced, so nothing swapped in between admission and the read reaches the teammate.
-import { SHARE_BY_BOT_FOLDER } from '../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT_FOLDER } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   confineBotShareFolderRead,
   folderIdentity

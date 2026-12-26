@@ -1,4 +1,9 @@
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import { randomUUID } from 'node:crypto'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
+import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -11,14 +16,14 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
@@ -108,7 +113,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
 
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session) {
+    if (this.disposed || !session || moving.has(session.journal)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
@@ -128,6 +133,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
       ? (card) => {
           try {
+            const switchesAgent =
+              !!card.targetSelection &&
+              (this.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+              structuredAgentSessionSendSwitchesAgent(
+                card.targetSelection.agent,
+                this.deps.getRecord(sessionId)?.provider
+              )
+            if (!updateAllowsSend(this.deps, sessionId, switchesAgent)) {
+              throw new QueuedMessageAdmissionUnavailableError(
+                new TerminalUpdateAdmissionClosedError()
+              )
+            }
             admitQueuedMessage(this.deps, sessionId, card.messageId, card.body)
             return true
           } catch (error) {

@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useRef } from 'react'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 
 /** For an open the host answers late: a check taken at the tap that turns false once this screen
  *  blurs (another screen over it, or left) or unmounts, as the computer screen's list drops one. */

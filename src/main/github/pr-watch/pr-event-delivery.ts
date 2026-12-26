@@ -6,9 +6,9 @@ import {
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PRWatchStorage } from './pr-watch-storage'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 import type { PRPendingDelivery } from './pr-check-event-tables'
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
 

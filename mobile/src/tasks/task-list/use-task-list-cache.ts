@@ -2,7 +2,16 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import { taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import {
+  hostedReposSignature,
+  parseTaskRepoKey,
+  taskStreamSourceSignature
+} from '../repositories/hosted-repo-selection'
+import { readTaskList, taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import { beginStreamInFlightSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
 import {
   taskLastListKey,
   taskLastListStorage,
@@ -34,7 +43,16 @@ const LAST_LIST_META = { streamBacked: true, persist: taskLastListStorage.persis
 /** The lists each filter read last, and which of them a read in flight is standing on. */
 export function useTaskListCache(view: TaskListView) {
   const queryClient = useQueryClient()
-  const { hostId, provider, taskUiReady } = view
+  const {
+    hostId,
+    provider,
+    setError,
+    setGithubPages,
+    setGithubRepoSources,
+    setGithubSourceErrors,
+    setGithubSourceFallbacks,
+    taskUiReady
+  } = view
   // Set while kept rows stand in for a read in flight; drives the header's refresh line, not the list spinner.
   const [revalidating, setRevalidating] = useState(false)
   // When the rows on screen were read from the host, possibly at an earlier launch.
@@ -167,15 +185,43 @@ export function useTaskListCache(view: TaskListView) {
   )
   // A read landed and its rows are on screen.
   const shown = useCallback(
-    (provider: string, params: HostQueryParams): void => {
+    (
+      provider: string,
+      params: HostQueryParams,
+      hostedRepos?: readonly RepoSummary[],
+      snapshot?: TaskListSnapshot,
+      keepPages = false
+    ): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
       queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
-      shownListRef.current = hashKey(key)
+      const queryHash = hashKey(key)
+      shownListRef.current = queryHash
+      if (hostedRepos !== undefined) {
+        recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(hostedRepos))
+      }
+      if (snapshot) {
+        setError(snapshot.notice ?? '')
+      }
+      if (snapshot?.github) {
+        const { github } = snapshot
+        setGithubRepoSources((current) => ({ ...current, ...github.sources }))
+        setGithubSourceErrors(github.sourceErrors)
+        setGithubSourceFallbacks(github.sourceFallbacks)
+        setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
+      }
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
     },
-    [hostId, queryClient]
+    [
+      hostId,
+      queryClient,
+      setError,
+      setGithubPages,
+      setGithubRepoSources,
+      setGithubSourceErrors,
+      setGithubSourceFallbacks
+    ]
   )
   const settle = useCallback((): void => {
     awaitingStoredRef.current = null
@@ -201,14 +247,53 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
+  const beginInFlight = useCallback(
+    (params: HostQueryParams | null, savedRepoKey: string, currentRepos?: readonly TaskRepo[]) => {
+      if (!params) {
+        return null
+      }
+      const initialSignature =
+        currentRepos && currentRepos.length > 0
+          ? taskStreamSourceSignature(currentRepos, parseTaskRepoKey(savedRepoKey), null, false)
+          : undefined
+      const queryHash = hashKey(taskListKey(hostId, params))
+      const handle = beginStreamInFlightSource(queryClient, queryHash, initialSignature)
+      return {
+        setRepos: (repos: readonly TaskRepo[]) => handle.setSource(hostedReposSignature(repos)),
+        read: (
+          requestClient: RpcClient,
+          repos: readonly TaskRepo[],
+          isCurrent: () => boolean,
+          run: (signal: AbortSignal) => Promise<TaskListSnapshot>
+        ) =>
+          readTaskList(queryClient, { hostId, client: requestClient }, params, async (signal) => {
+            const next = await run(signal)
+            if (signal.aborted || !isCurrent()) {
+              throw new Error('Aborted')
+            }
+            recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(repos))
+            return next
+          }),
+        clear: handle.clear
+      }
+    },
+    [hostId, queryClient]
+  )
+  const isListShown = useCallback(
+    (params: HostQueryParams | null): boolean =>
+      params !== null && shownListRef.current === hashKey(taskListKey(hostId, params)),
+    [hostId]
+  )
   return {
     revalidating,
     rowsReadAt,
     begin,
+    beginInFlight,
     shown,
     settle,
     clearShown,
     cancelRead,
-    rememberPageCount
+    rememberPageCount,
+    isListShown
   }
 }

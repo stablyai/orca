@@ -26,17 +26,21 @@ import {
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
-import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+import type { HeldPaneReopenOutcome } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PaneStartGate } from '../pane-session-field-groups'
 
 export const NOT_REOPENED: HeldPaneReopenOutcome = { reopened: false, agentResumed: false }
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
 /** The agent session a cold restore of this pane would resume; read-only, so pre-spawn checks can share it. */
-export function findColdRestoreResumeSource(session: ConnectPanePtySession, state: AppState) {
+export function findColdRestoreResumeSource(
+  session: Pick<ConnectPanePtySession, 'cacheKey' | 'getSleepingRecordForPane'>,
+  state: AppState
+) {
   const entry = state.agentStatusByPaneKey.get(session.cacheKey)
   const sleepingRecordEntry = session.getSleepingRecordForPane(state)
   const sleepingRecord = sleepingRecordEntry?.record
@@ -51,7 +55,21 @@ export function findColdRestoreResumeSource(session: ConnectPanePtySession, stat
   return providerSession ? { agent, providerSession, liveEntry, sleepingRecordEntry } : null
 }
 
-export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySession): void {
+export type ColdRestoreResumeStartup = {
+  buildColdRestoreAgentResumeStartup: () => ColdRestoreAgentResumeStartup | null
+}
+
+type ColdRestoreResumeStartupSession = PaneSessionBase &
+  PaneStartGate &
+  ColdRestoreResumeStartup &
+  Pick<
+    ConnectPanePtySession,
+    'pendingStartupCommand' | 'projectRuntime' | 'worktree' | 'shellOverride'
+  >
+
+export function bindBuildColdRestoreAgentResumeStartup(
+  session: ColdRestoreResumeStartupSession
+): void {
   session.buildColdRestoreAgentResumeStartup = (): ColdRestoreAgentResumeStartup | null => {
     if (session.pendingStartupCommand) {
       return null
@@ -119,7 +137,13 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       agent,
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+      ...resolveResumeLaunchRecipe(
+        launchConfig,
+        agent,
+        providerSession,
+        // Why null: this client's proxy and CA paths are wrong on a paired server.
+        session.runtimeEnvironmentId ? null : state.settings
+      ),
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,
@@ -166,7 +190,7 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
 
 /** Keeps the reattach fallback's actual fresh-agent outcome with the pane's start. */
 export function reopenPaneAfterMissingReattach(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'startFreshColdRestoreAgentResume'>,
   startup: ColdRestoreAgentResumeStartup | null,
   resumedAgent: (ptyId: string) => boolean
 ): Promise<HeldPaneReopenOutcome> {

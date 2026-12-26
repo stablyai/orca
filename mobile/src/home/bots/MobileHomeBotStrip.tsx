@@ -4,12 +4,12 @@ import {
   AgentRowVisibilityContext,
   useAgentListViewability
 } from '../../agents/presentation/agent-spinner-visibility'
-import { BotFace, type BotFaceState } from '../../bots/BotFace'
+import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
