@@ -4341,7 +4341,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Мобильный эмулятор"
+            "372d21d428": "Мобильный эмулятор",
+            "shuttingDown": "Выключение…"
           }
         }
       },
@@ -19633,6 +19634,7 @@
             "listLabel": "Проекты",
             "noProjects": "Проектов пока нет.",
             "projectDetail": "Проект",
+            "hostsConfigured": "Настроено хостов: {{count}}",
             "manageProjects": "Управлять проектами"
           },
           "RunTargetCombobox": {

@@ -12,6 +12,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { subscribeAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import {
   reopenClosedUnsavedFiles,
   withdrawClosedUnsavedFiles
@@ -60,11 +61,13 @@ export function recoverStrandedEditorDrafts(): void {
         void moveStrandedDrafts()
       }
     })
-    subscribeSharedBotHosts(() => {
+    const moveIfPlacesChanged = (): void => {
       if (draftWorkspaces(useAppStore.getState()) !== lastWorkspaces) {
         void moveStrandedDrafts()
       }
-    })
+    }
+    subscribeSharedBotHosts(moveIfPlacesChanged)
+    subscribeAwaitedServerFrames(moveIfPlacesChanged)
     useAppStore.subscribe((state, prev) => {
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return

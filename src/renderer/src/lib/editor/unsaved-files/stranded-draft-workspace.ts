@@ -15,6 +15,7 @@ import {
 } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
+import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -91,6 +92,10 @@ export function strandedDraftWorkspace(
   const host = parseExecutionHostId(executionHostId)
   // Creating its file on a server that is not connected could start that server.
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
+    return 'wait'
+  }
+  // The server's layout can still bring the file's own tab, with this text.
+  if (host.kind === 'runtime' && awaitsServerFrames(state, host.environmentId, worktreeId)) {
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.

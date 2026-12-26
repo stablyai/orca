@@ -2994,7 +2994,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "모바일 에뮬레이터"
+            "372d21d428": "모바일 에뮬레이터",
+            "shuttingDown": "종료 중…"
           }
         }
       },
@@ -17820,6 +17821,7 @@
             "listLabel": "프로젝트",
             "noProjects": "아직 프로젝트가 없습니다.",
             "projectDetail": "프로젝트",
+            "hostsConfigured": "호스트 {{count}}개 구성됨",
             "manageProjects": "프로젝트 관리"
           },
           "RunTargetCombobox": {
