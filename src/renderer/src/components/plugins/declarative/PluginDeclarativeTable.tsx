@@ -194,7 +194,7 @@ export function PluginDeclarativeTable({
       aria-multiselectable={mode === 'multiple' || undefined}
       aria-activedescendant={rows.length > 0 ? `${id}-row-${activeIndex}` : undefined}
       tabIndex={0}
-      className="group/grid flex min-w-0 flex-col overflow-hidden rounded-md border border-border text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/grid isolate flex min-w-0 flex-col overflow-hidden rounded-md border border-border text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       onKeyDown={(event) => {
         const row = rows[activeIndex]
         if (event.key === 'Enter' && row) {
