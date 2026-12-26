@@ -1,14 +1,17 @@
-import { AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY } from '../../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import {
+  AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,
+  AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { getDecorativeAgentTitleSignature } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import {
   isAiVaultTitleAgent,
   sameAiVaultSessionTitle
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   readRecordChanges,
   readTabMapChanges
@@ -16,10 +19,23 @@ import {
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
+import { owningPaneId, titleKey } from './ai-vault-owning-pane-title'
 import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
 
 export function aiVaultTitleRequestKey(request: AiVaultTitleRequest): string {
   return `${request.tabId}\0${request.paneKey}\0${request.executionHostId}\0${request.agent}\0${request.providerSession.id}\0${request.providerSession.transcriptPath ?? ''}`
+}
+
+function runtimeHasCapability(
+  statuses: RuntimeStatuses,
+  environmentId: string,
+  capability: string
+): boolean {
+  return Boolean(
+    lastVerifiedRuntimeStatus(
+      runtimeHostStatusEntry(statuses, environmentId)
+    )?.capabilities?.includes(capability)
+  )
 }
 
 export function supportsSessionTitleRefresh(
@@ -29,22 +45,34 @@ export function supportsSessionTitleRefresh(
   const host = request.executionHostId
   return (
     host === 'local' ||
-    (host.startsWith('runtime:') && runtimeSupportsSessionTitleRefresh(statuses, host.slice(8)))
+    (host.startsWith('runtime:') &&
+      runtimeHasCapability(
+        statuses,
+        host.slice(8),
+        AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
+      ))
   )
 }
 
-function runtimeSupportsSessionTitleRefresh(
+/** Older paired hosts reject `antigravity` in `aiVault.resolveSessionTitles`; skip until advertised. */
+export function supportsAiVaultTitleRequest(
   statuses: RuntimeStatuses,
-  environmentId: string
+  request: AiVaultTitleRequest
 ): boolean {
-  return Boolean(
-    lastVerifiedRuntimeStatus(statuses.get(environmentId))?.capabilities?.includes(
-      AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
+  if (request.agent !== 'antigravity' || request.executionHostId === 'local') {
+    return true
+  }
+  return (
+    request.executionHostId.startsWith('runtime:') &&
+    runtimeHasCapability(
+      statuses,
+      request.executionHostId.slice(8),
+      AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY
     )
   )
 }
 
-/** Execution hosts whose title-refresh support flipped. Host-status pings arrive constantly, so callers check this
+/** Execution hosts whose title-refresh or agent support flipped. Host-status pings arrive constantly, so callers check this
  * before paying for a full tab/conversation catalog walk. */
 export function changedTitleRefreshHosts(
   current: RuntimeStatuses,
@@ -57,8 +85,26 @@ export function changedTitleRefreshHosts(
   for (const environmentId of new Set([...current.keys(), ...prior.keys()])) {
     if (
       current.get(environmentId) !== prior.get(environmentId) &&
-      runtimeSupportsSessionTitleRefresh(current, environmentId) !==
-        runtimeSupportsSessionTitleRefresh(prior, environmentId)
+      (runtimeHasCapability(
+        current,
+        environmentId,
+        AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
+      ) !==
+        runtimeHasCapability(
+          prior,
+          environmentId,
+          AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
+        ) ||
+        runtimeHasCapability(
+          current,
+          environmentId,
+          AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY
+        ) !==
+          runtimeHasCapability(
+            prior,
+            environmentId,
+            AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY
+          ))
     ) {
       changed.add(`runtime:${environmentId}`)
     }
@@ -168,11 +214,6 @@ export function titleRefreshInterval(
   return missing || supportsSessionTitleRefresh(statuses, request) ? 20_000 : 5 * 60_000
 }
 
-function titleKey(title: string): string {
-  const folded = title.replace('[ . ] Action Required', '[ ! ] Action Required')
-  return getDecorativeAgentTitleSignature(folded) ?? folded
-}
-
 function changedPaneTitleTabIds(state: AppState, previous: AppState): Iterable<string> {
   const current = state.runtimePaneTitlesByTabId ?? {}
   const prior = previous.runtimePaneTitlesByTabId ?? {}
@@ -197,11 +238,8 @@ function owningPaneTitleChanged(
   worktreeId: string,
   request: AiVaultTitleRequest
 ): boolean {
-  const leafId = parsePaneKey(request.paneKey)?.leafId
-  const paneId = leafId
-    ? findRegisteredTerminalTab(tabId, worktreeId)?.tab.getManager()?.getNumericIdForLeaf(leafId)
-    : null
-  if (paneId === null || paneId === undefined) {
+  const paneId = owningPaneId(tabId, worktreeId, request)
+  if (paneId === null) {
     return false
   }
   const current = state.runtimePaneTitlesByTabId?.[tabId]?.[paneId] ?? ''

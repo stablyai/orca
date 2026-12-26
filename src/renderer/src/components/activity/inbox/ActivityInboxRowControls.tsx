@@ -1,7 +1,8 @@
 // Per-row read/unread, clear and pick, handed to every row through context so rows stay memoized: the handlers
 // are stable and the pick state is read per row from the selection store.
 import React, { createContext, useContext } from 'react'
-import { Check, CircleDot, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
+import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -38,6 +39,9 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     handlers?.selection ?? NULL_SELECTION,
     news ? entry.key : NO_PICK_KEY
   )
+  if (entry.gone) {
+    return { readState: 'read', readLabel: t('activityInbox.rowRead', 'Read') }
+  }
   if (!handlers || !news) {
     return {}
   }
@@ -60,7 +64,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
           }
           onClick={() => handlers.toggleRead(entry)}
         >
-          {unread ? <Check className="size-3.5" /> : <CircleDot className="size-3.5" />}
+          {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
         </RowAction>
         {isActivityInboxEntryClearable(entry) ? (
           <RowAction

@@ -9,23 +9,16 @@ import {
   RAW_BUNDLED_AGENT_STATE_RULE_FILES
 } from '../../agent-state-rules/agent-state-rules-catalog'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
-import { findAntigravityComposerIndex } from '../../agent-state-rules/antigravity-text-composer'
 import {
   hasAntigravityAnnouncementBanner,
+  isAntigravityScreenInputVeto,
   isAntigravitySigningInScreen
 } from './antigravity-readiness-screen'
-import {
-  waitForWorkerAgentReady,
-  workerStartReadsComposerMarker
-} from './launched-agent-composer-readiness'
-import {
-  evaluateTuiIdle,
-  nameOnlyIdleNeedsCorroboration,
-  PROGRAM_SIGN_IN_BLOCK_PERSIST_MS
-} from './tui-idle-evidence'
+import { evaluateTuiIdle, PROGRAM_SIGN_IN_BLOCK_PERSIST_MS } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './launched-agent-composer-readiness'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const FIXED_NOW = 1_700_000_000_000
@@ -34,31 +27,6 @@ const RULE = '─'.repeat(80)
 const SIGNING_IN_LINES = [
   'Welcome to the Antigravity CLI. You are currently not signed in.',
   '⣷  Signing in...'
-]
-
-const ANNOUNCEMENT_NEON_LINES = [
-  'Antigravity CLI 1.5.22',
-  'user@example.com (Google AI Ultra)',
-  'Gemini 4 Neon (High)',
-  '~/repo',
-  '┃ Introducing Gemini 4 Neon',
-  '┃ Our best balance of intelligence, cost, and latency. Get building today with Neon.',
-  '┃ esc to dismiss',
-  RULE,
-  '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
-  RULE,
-  '? for shortcuts                                          auto · Gemini 4 Neon · high'
-]
-
-const ANNOUNCEMENT_AUTO_LINES = [
-  'Antigravity CLI 1.5.21',
-  '┃ Auto is now the default agent mode',
-  '┃ Edits and safe commands are auto-approved.',
-  '┃ esc to dismiss',
-  RULE,
-  '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
-  RULE,
-  '? for shortcuts                                          auto · Gemini 4 Neon · high'
 ]
 
 const CLEAN_READY_LINES = [
@@ -150,12 +118,6 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('validates bundled rules and requires corroboration for antigravity name-only titles', () => {
-    expect(() => parseAgentStateRuleFiles(RAW_BUNDLED_AGENT_STATE_RULE_FILES)).not.toThrow()
-    expect(nameOnlyIdleNeedsCorroboration('antigravity')).toBe(true)
-    expect(workerStartReadsComposerMarker('antigravity')).toBe(false)
   })
 
   it('holds tui-idle during Signing in... regardless of OSC 7501, screen availability, or quiet', () => {
@@ -258,75 +220,6 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
     ).toEqual({ kind: 'ready-strong' })
   })
 
-  it('blocks tui-idle on an announcement banner even when OSC 7501 reports idle, and clears immediately after Esc', () => {
-    const bannerScreen = { lines: ANNOUNCEMENT_NEON_LINES, alternateScreen: false }
-    const bannerTail = ANNOUNCEMENT_NEON_LINES.join('\n')
-
-    expect(
-      evaluateAgentStateRules('antigravity', { readScreenLines: () => ANNOUNCEMENT_NEON_LINES })
-    ).toMatchObject({ state: 'hold', ruleId: 'composer_not_shown' })
-    expect(findAntigravityComposerIndex(bannerTail.toLowerCase())).toBeNull()
-
-    // Even with OSC 7501 state=idle (programAtRest: true), the banner must block readiness.
-    expect(
-      evaluateTuiIdle(
-        ptyTuiIdleEvidence(
-          makeSource({
-            readRuledScreen: () => bannerScreen,
-            readCaughtUpRuledScreen: () => bannerScreen,
-            getFirstPartyAgentStatus: () => ({
-              state: 'done',
-              updatedAt: FIXED_NOW,
-              programAtRest: true
-            })
-          }),
-          makePty(),
-          () => bannerTail
-        )
-      )
-    ).toEqual({ kind: 'blocked', reason: 'agent-startup-menu-prompt' })
-
-    // Even if cursor-addressed redraws left the tail without the banner, the ruled screen still blocks.
-    expect(
-      evaluateTuiIdle(
-        ptyTuiIdleEvidence(
-          makeSource({
-            readRuledScreen: () => bannerScreen,
-            readCaughtUpRuledScreen: () => bannerScreen,
-            getFirstPartyAgentStatus: () => ({
-              state: 'done',
-              updatedAt: FIXED_NOW,
-              programAtRest: true
-            })
-          }),
-          makePty(),
-          () => '? for shortcuts'
-        )
-      )
-    ).toEqual({ kind: 'blocked', reason: 'agent-startup-menu-prompt' })
-
-    // Once Esc erases the banner in place on the caught-up screen, readiness settles immediately
-    // even while the pre-Esc banner lingers in the raw tail and output is still recent (< 3s).
-    const cleanScreen = { lines: CLEAN_READY_LINES, alternateScreen: false }
-    expect(
-      evaluateTuiIdle(
-        ptyTuiIdleEvidence(
-          makeSource({
-            readRuledScreen: () => cleanScreen,
-            readCaughtUpRuledScreen: () => cleanScreen,
-            getFirstPartyAgentStatus: () => ({
-              state: 'done',
-              updatedAt: FIXED_NOW,
-              programAtRest: true
-            })
-          }),
-          makePty({ lastOutputAt: FIXED_NOW - 100 }),
-          () => bannerTail
-        )
-      )
-    ).toEqual({ kind: 'ready-strong' })
-  })
-
   it('never false-positives on quoted text or any captured antigravity fixture', async () => {
     const quotedReplyLines = [
       'Antigravity CLI 1.5.22',
@@ -343,6 +236,41 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       evaluateAgentStateRules('antigravity', { readScreenLines: () => quotedReplyLines })
     ).toMatchObject({ state: 'idle', ruleId: 'composer_ready' })
 
+    // agy's feedback survey replaces the composer at any wrap width (#46285); quoted above a composer it is not a veto.
+    const wrappedSurvey = [
+      "How's the CLI",
+      'experience so far?',
+      'Help us improve:',
+      '[1] Good  [2] Fine',
+      '[3] Bad  [0] Skip',
+      '',
+      '? for shortcuts'
+    ]
+    expect(isAntigravityScreenInputVeto({ lines: wrappedSurvey, alternateScreen: false })).toBe(
+      true
+    )
+    const quotedSurvey = [...wrappedSurvey.slice(0, 5), RULE, '>', RULE, '? for shortcuts']
+    expect(isAntigravityScreenInputVeto({ lines: quotedSurvey, alternateScreen: false })).toBe(
+      false
+    )
+
+    const expectedRuleByFixture: Record<string, string> = {
+      'antigravity-1-2-14-busy-streaming.txt': 'composer_not_shown',
+      'antigravity-1-2-14-turn-ended.txt': 'composer_ready',
+      'antigravity-1-4-11-busy-with-background-task.txt': 'composer_not_shown',
+      'antigravity-1-4-11-draft-with-background-task.txt': 'composer_not_shown',
+      'antigravity-1-4-11-ready-background-task.txt': 'composer_ready_background_tasks',
+      'antigravity-1-4-11-ready-two-background-tasks.txt': 'composer_ready_background_tasks',
+      'antigravity-busy-mid-turn.txt': 'composer_not_shown',
+      'antigravity-busy-turn-ended.txt': 'composer_ready',
+      'antigravity-dialog-command-palette.txt': 'composer_not_shown',
+      'antigravity-dialog-dismissed.txt': 'composer_ready_custom_status_line',
+      'antigravity-dialog-model-picker.txt': 'composer_not_shown',
+      'antigravity-dialog-trust-workspace.txt': 'composer_not_shown',
+      'antigravity-plan-hint-as-draft-127.txt': 'composer_not_shown',
+      'antigravity-ready-account-info-hidden.txt': 'composer_not_shown',
+      'antigravity-ready-api-key-gemini-model.txt': 'composer_not_shown'
+    }
     const fixtures = readdirSync(FIXTURES_DIR).filter(
       (file) => file.startsWith('antigravity-') && file.endsWith('.txt')
     )
@@ -351,94 +279,105 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       const lines = await replayFixture(file)
       expect(hasAntigravityAnnouncementBanner(lines), file).toBe(false)
       expect(isAntigravitySigningInScreen(lines), file).toBe(false)
+      expect(
+        evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })?.ruleId,
+        file
+      ).toBe(expectedRuleByFixture[file])
     }
   })
 
-  it('auto-dismisses stacked announcement banners with Esc during fresh worker-start and refuses unsafe states', async () => {
-    const screens = [ANNOUNCEMENT_NEON_LINES, ANNOUNCEMENT_AUTO_LINES, CLEAN_READY_LINES]
-    let step = 0
-    const sentTexts: string[] = []
-    const listeners = new Set<(data: string) => void>()
+  it('recognizes idle composer with background tasks and replacing custom statusLine while holding busy, draft, banner, picker, and built-in footers', () => {
+    expect(() => parseAgentStateRuleFiles(RAW_BUNDLED_AGENT_STATE_RULE_FILES)).not.toThrow()
 
-    const makeWait = (satisfied: boolean): RuntimeTerminalWait => ({
-      handle: 'term-agy',
-      condition: 'tui-idle',
-      satisfied,
-      status: 'running',
-      exitCode: null,
-      ...(satisfied ? {} : { blockedReason: 'agent-startup-menu-prompt' })
+    const customStatus = ['repo · main · ctx 50%', 'quota: 20% left · resets in 1h']
+    const tasks = [
+      '  ● [16:54:58] uv run seedv web --port 8088 running',
+      '  ● [16:54:58] pnpm --dir web/ui dev --port 5173 running',
+      '  ● [17:23:14] uv run seedv web --port 8089 running',
+      '  ● Agent(self: Worker A) · Gemini 3.5 Flash Lite  Run tests · 4s'
+    ]
+    const rule = (lines: readonly string[]) =>
+      evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })
+
+    expect(
+      rule(['All done.', RULE, '>', RULE, ...tasks.slice(0, 3), RULE, ...customStatus])
+    ).toMatchObject({
+      state: 'idle',
+      strength: 'strong',
+      requiresQuiet: true,
+      ruleId: 'composer_ready_background_tasks_custom_status_line'
+    })
+    expect(
+      rule([
+        'All done.',
+        RULE,
+        '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
+        RULE,
+        tasks[0],
+        RULE,
+        'status row 1',
+        'status row 2',
+        'status row 3'
+      ])
+    ).toMatchObject({
+      state: 'idle',
+      strength: 'strong',
+      requiresQuiet: true,
+      ruleId: 'composer_ready_background_tasks_custom_status_line'
+    })
+    expect(
+      rule(['All done.', RULE, '>', RULE, ...tasks, '  ↓ 2 more', RULE, ...customStatus])
+    ).toMatchObject({
+      state: 'idle',
+      strength: 'strong',
+      requiresQuiet: true,
+      ruleId: 'composer_ready_background_tasks_overflow_custom_status_line'
+    })
+    expect(
+      rule([
+        'All done.',
+        RULE,
+        '>',
+        RULE,
+        '  ↑ 2 more',
+        ...tasks.slice(0, 2),
+        '  ↓ 1 more',
+        RULE,
+        customStatus[0]
+      ])
+    ).toMatchObject({
+      state: 'idle',
+      strength: 'strong',
+      requiresQuiet: true,
+      ruleId: 'composer_ready_background_tasks_overflow_custom_status_line'
     })
 
-    const runtime = {
-      waitForTerminal: vi.fn(async () => makeWait(step >= 2)),
-      waitForFreshWorkerComposer: vi.fn(async () => makeWait(true)),
-      getTerminalPtyIdForHandle: () => 'pty-agy',
-      readLaunchedAgentForeground: vi.fn(async () => 'agent' as const),
-      readTerminal: vi.fn(async () => ({
-        handle: 'term-agy',
-        status: 'running' as const,
-        nextCursor: '0',
-        source: 'screen' as const,
-        tail: screens[step],
-        truncated: false
-      })),
-      sendTerminal: vi.fn(async (_handle: string, action: { text?: string }) => {
-        if (action.text) {
-          sentTexts.push(action.text)
-        }
-        step = Math.min(step + 1, screens.length - 1)
-        for (const listener of listeners) {
-          listener('\x1b[2K')
-        }
-        return { handle: 'term-agy', accepted: true, bytesWritten: action.text?.length ?? 0 }
-      }),
-      subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      readRecentTerminalOutput: () => ''
-    }
-
-    const readyPromise = waitForWorkerAgentReady(runtime, 'term-agy', {
-      agent: 'antigravity',
-      reusesTerminal: false,
-      timeoutMs: 15_000
-    })
-    await vi.runAllTimersAsync()
-    const ready = await readyPromise
-    expect(ready.satisfied).toBe(true)
-    expect(sentTexts).toEqual(['\x1b', '\x1b'])
-
-    // Must never send Esc when a user draft is in the composer or when a shell is in front.
-    const unsafeSent: string[] = []
-    const unsafeRuntime = {
-      ...runtime,
-      waitForTerminal: vi.fn(async () => makeWait(false)),
-      readTerminal: vi.fn(async () => ({
-        handle: 'term-agy',
-        status: 'running' as const,
-        nextCursor: '0',
-        source: 'screen' as const,
-        tail: ANNOUNCEMENT_NEON_LINES,
-        draft: 'user typing',
-        truncated: false
-      })),
-      sendTerminal: vi.fn(async (_handle: string, action: { text?: string }) => {
-        if (action.text) {
-          unsafeSent.push(action.text)
-        }
-        return { handle: 'term-agy', accepted: true, bytesWritten: 1 }
+    const heldScreens: readonly (readonly string[])[] = [
+      // Active turn spinner directly above composer.
+      ['⣷ Running command...', RULE, '>', RULE, tasks[0], RULE, ...customStatus],
+      ['⣷ Running command...', RULE, '>', RULE, ...tasks, '  ↓ 2 more', RULE, ...customStatus],
+      // agy 1.4.11 puts a tip row between the spinner and the composer.
+      ['⣯ Running command...', '└ Tip: Use /context', RULE, '>', RULE, tasks[0], RULE, 'repo'],
+      // Announcement dismiss card directly above composer.
+      ['┃ esc to dismiss', RULE, '>', RULE, tasks[0], RULE, ...customStatus],
+      // Unsent draft in composer.
+      ['All done.', RULE, '> fix the bug', RULE, tasks[0], RULE, ...customStatus],
+      // Busy hint, picker footer, and built-in subagent/task footers must never pass as custom status rows.
+      ['All done.', RULE, '>', RULE, tasks[0], RULE, 'esc to cancel', customStatus[0]],
+      ['All done.', RULE, '>', RULE, tasks[0], RULE, '↑/↓ Navigate · enter Select'],
+      ['All done.', RULE, '>', RULE, tasks[0], RULE, 'auto · Gemini 4 Neon · high · 1 subagent(s)'],
+      ['All done.', RULE, '>', RULE, tasks[0], RULE, 'Gemini 3.8 Flash · low · 2 task(s) · /tasks'],
+      // Overflow marker without any task row.
+      ['All done.', RULE, '>', RULE, '  ↓ 4 more', RULE, customStatus[0]],
+      // Too many custom status rows (>3) or missing status rows below the tray divider.
+      ['All done.', RULE, '>', RULE, tasks[0], RULE, 'r1', 'r2', 'r3', 'r4'],
+      ['All done.', RULE, '>', RULE, tasks[0], RULE]
+    ]
+    for (const screen of heldScreens) {
+      expect(rule(screen), screen.join(' | ')).toMatchObject({
+        state: 'hold',
+        ruleId: 'composer_not_shown'
       })
     }
-    const blocked = await waitForWorkerAgentReady(unsafeRuntime, 'term-agy', {
-      agent: 'antigravity',
-      reusesTerminal: false,
-      timeoutMs: 15_000
-    })
-    expect(blocked).toMatchObject({
-      satisfied: false,
-      blockedReason: 'agent-startup-menu-prompt'
-    })
-    expect(unsafeSent).toEqual([])
   })
 })

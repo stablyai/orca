@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
 import { makeRepo, makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
@@ -17,7 +18,7 @@ const updateRepo: AppState['updateRepo'] = async (id, updates) => {
 }
 
 function ProjectIconSettings(): React.JSX.Element {
-  const project = useAppStore((state) => state.repos[0]!)
+  const project = useAppStoreKey('repos', (repos) => repos[0]!)
   return (
     <div className="settings-view-shell bg-background p-5 text-foreground">
       <RepositoryIconPicker repo={project} updateRepo={updateRepo} />

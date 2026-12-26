@@ -1,8 +1,5 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import {
@@ -10,15 +7,28 @@ import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-
-const SLASH_CHAR_CODE = '/'.charCodeAt(0)
-const COLON_CHAR_CODE = ':'.charCodeAt(0)
+import {
+  collectStrictAncestorPaths,
+  StrictDescendantPathIndex
+} from '@/lib/workspace/paths/strict-descendant-path-index'
 
 // Ancestor skips remain provisional while blockers remove; authoritative settlement hardens or lifts them.
 export type SkippedWorkspaceCleanupAncestor = {
   candidate: WorkspaceCleanupCandidate
   failure: WorkspaceCleanupFailure
   provisional: boolean
+}
+
+// WSL aliases and Unicode composition can make a parent's raw path longer than its child's.
+export function createCleanupPathLengthOrder(candidates: readonly WorkspaceCleanupCandidate[]) {
+  const lengths = new Map(
+    candidates.map((candidate) => [
+      candidate,
+      normalizeRuntimePathForComparison(candidate.path).length
+    ])
+  )
+  return (a: WorkspaceCleanupCandidate, b: WorkspaceCleanupCandidate) =>
+    lengths.get(a)! - lengths.get(b)!
 }
 
 export function getSkippedAncestorMessage(provisional: boolean): string {
@@ -31,59 +41,6 @@ export function getSkippedAncestorMessage(provisional: boolean): string {
         'auto.components.workspace.cleanup.backgroundRemoval.skippedAncestor',
         'Skipped because a nested workspace could not be removed.'
       )
-}
-
-export function isStrictWorkspaceCleanupDescendant(
-  parent: WorkspaceCleanupCandidate,
-  child: WorkspaceCleanupCandidate
-): boolean {
-  return (
-    getWorkspaceCleanupCandidateHostId(parent) === getWorkspaceCleanupCandidateHostId(child) &&
-    isStrictWorkspaceCleanupDescendantPath(parent.path, child.path)
-  )
-}
-
-function isStrictWorkspaceCleanupDescendantPath(parentPath: string, childPath: string): boolean {
-  return (
-    normalizeRuntimePathForComparison(parentPath) !==
-      normalizeRuntimePathForComparison(childPath) && isPathInsideOrEqual(parentPath, childPath)
-  )
-}
-
-function isAsciiLetter(charCode: number): boolean {
-  return (charCode >= 65 && charCode <= 90) || (charCode >= 97 && charCode <= 122)
-}
-
-/** Every normalized parent path R !== C for which isPathInsideOrEqual(R, C) holds. */
-function collectStrictAncestorPaths(normalizedPath: string): string[] {
-  const ancestors: string[] = []
-  let hasRootSlash = false
-  for (let i = 0; i < normalizedPath.length; i += 1) {
-    if (normalizedPath.charCodeAt(i) !== SLASH_CHAR_CODE) {
-      continue
-    }
-    const prefix = normalizedPath.slice(0, i)
-    if (prefix === '/') {
-      hasRootSlash = true
-    }
-    ancestors.push(prefix)
-  }
-  if (
-    !hasRootSlash &&
-    normalizedPath.length > 1 &&
-    normalizedPath.charCodeAt(0) === SLASH_CHAR_CODE
-  ) {
-    ancestors.push('/')
-  }
-  if (
-    normalizedPath.length > 3 &&
-    normalizedPath.charCodeAt(1) === COLON_CHAR_CODE &&
-    normalizedPath.charCodeAt(2) === SLASH_CHAR_CODE &&
-    isAsciiLetter(normalizedPath.charCodeAt(0))
-  ) {
-    ancestors.push(normalizedPath.slice(0, 3))
-  }
-  return ancestors
 }
 
 export function getWorkspaceCleanupCandidatePathKey(candidate: WorkspaceCleanupCandidate): string {
@@ -110,64 +67,38 @@ export function hasStrictWorkspaceCleanupAncestorIn(
   return false
 }
 
-/** Host-qualified ancestor index: O(depth) add/remove and O(path length + matching descendants) lookup instead of scanning all failed rows. */
 export class WorkspaceCleanupBlockerIndex {
-  private readonly keysByCandidate = new Map<WorkspaceCleanupCandidate, readonly string[]>()
-  private readonly descendantsByAncestor = new Map<string, Set<WorkspaceCleanupCandidate>>()
+  private readonly descendants = new StrictDescendantPathIndex<WorkspaceCleanupCandidate>(
+    getWorkspaceCleanupHostIdentity
+  )
   private readonly candidateByIdentity = new Map<string, WorkspaceCleanupCandidate>()
 
   add(candidate: WorkspaceCleanupCandidate): void {
-    if (this.keysByCandidate.has(candidate)) {
-      return
-    }
-    const hostId = getWorkspaceCleanupCandidateHostId(candidate)
-    const normalizedPath = normalizeRuntimePathForComparison(candidate.path)
-    const ancestorKeys = collectStrictAncestorPaths(normalizedPath).map((ancestorPath) =>
-      getWorkspaceCleanupHostIdentity(hostId, ancestorPath)
-    )
-    this.keysByCandidate.set(candidate, ancestorKeys)
-    this.candidateByIdentity.set(getWorkspaceCleanupCandidateIdentity(candidate), candidate)
-    for (const key of ancestorKeys) {
-      let bucket = this.descendantsByAncestor.get(key)
-      if (!bucket) {
-        bucket = new Set()
-        this.descendantsByAncestor.set(key, bucket)
-      }
-      bucket.add(candidate)
+    if (this.descendants.add(candidate, getWorkspaceCleanupCandidateHostId(candidate))) {
+      this.candidateByIdentity.set(getWorkspaceCleanupCandidateIdentity(candidate), candidate)
     }
   }
 
   remove(candidate: WorkspaceCleanupCandidate): void {
-    const ancestorKeys = this.keysByCandidate.get(candidate)
-    if (!ancestorKeys) {
+    if (!this.descendants.remove(candidate)) {
       return
     }
-    this.keysByCandidate.delete(candidate)
     const identity = getWorkspaceCleanupCandidateIdentity(candidate)
     if (this.candidateByIdentity.get(identity) === candidate) {
       this.candidateByIdentity.delete(identity)
     }
-    for (const key of ancestorKeys) {
-      const bucket = this.descendantsByAncestor.get(key)
-      if (!bucket) {
-        continue
-      }
-      bucket.delete(candidate)
-      if (bucket.size === 0) {
-        this.descendantsByAncestor.delete(key)
-      }
-    }
   }
 
   clear(): void {
-    this.keysByCandidate.clear()
-    this.descendantsByAncestor.clear()
+    this.descendants.clear()
     this.candidateByIdentity.clear()
   }
 
   findBlockingDescendants(parent: WorkspaceCleanupCandidate): WorkspaceCleanupCandidate[] {
-    const bucket = this.descendantsByAncestor.get(getWorkspaceCleanupCandidatePathKey(parent))
-    return bucket && bucket.size > 0 ? Array.from(bucket) : []
+    return this.descendants.findBlockingDescendants(
+      parent.path,
+      getWorkspaceCleanupCandidateHostId(parent)
+    )
   }
 
   findByIdentity(identity: string): WorkspaceCleanupCandidate | undefined {
@@ -175,6 +106,6 @@ export class WorkspaceCleanupBlockerIndex {
   }
 
   values(): IterableIterator<WorkspaceCleanupCandidate> {
-    return this.keysByCandidate.keys()
+    return this.descendants.values()
   }
 }

@@ -6,6 +6,7 @@ import type {
 import { sameId } from './browser-extension-context-menu-model'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
 /** Which extension menu items a right-click (or the toolbar menu) shows, and what a click reports. */
@@ -13,6 +14,8 @@ import type { StoredContextMenuItem } from '../profile-storage/browser-extension
 type MenuItemId = string | number
 
 export const ACTION_MENU_CONTEXTS = ['action', 'browser_action', 'page_action'] as const
+
+const MEDIA_CONTEXTS: ReadonlySet<string> = new Set(['image', 'video', 'audio'])
 
 /** What was right-clicked, in the terms context menu filters use. */
 export type ContextMenuTarget = {
@@ -24,7 +27,7 @@ export type ContextMenuTarget = {
   selectionText?: string
 }
 
-export type ContextMenuParamsLike = {
+type ContextMenuParamsLike = {
   pageURL?: string
   frameURL?: string
   linkURL?: string
@@ -34,20 +37,24 @@ export type ContextMenuParamsLike = {
   isEditable?: boolean
 }
 
-/** Chromium: 'page' applies only when no link, selection, editable or media context does. */
-export function contextMenuTargetFromParams(
-  params: ContextMenuParamsLike,
-  pageUrl: string,
-  inSubframe: boolean
-): ContextMenuTarget {
-  return redactContextMenuTarget(contextMenuTargetForChecks(params, pageUrl, inSubframe))
+function isFileUrl(url: string | undefined): boolean {
+  return url !== undefined && /^file:/i.test(url)
+}
+
+function isActionMenuTarget(target: ContextMenuTarget): boolean {
+  return ACTION_MENU_CONTEXTS.some((context) => target.contexts.has(context))
 }
 
 export function redactContextMenuTarget(target: ContextMenuTarget): ContextMenuTarget {
+  const hasFileDocument = isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl)
+  const { frameUrl, linkUrl, srcUrl, selectionText, ...rest } = target
   return {
-    ...target,
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {})
+    ...rest,
+    pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
+    ...(frameUrl && !isFileUrl(frameUrl) ? { frameUrl: redactKagiSessionToken(frameUrl) } : {}),
+    ...(linkUrl && !isFileUrl(linkUrl) ? { linkUrl } : {}),
+    ...(srcUrl && !isFileUrl(srcUrl) ? { srcUrl } : {}),
+    ...(!hasFileDocument && selectionText ? { selectionText } : {})
   }
 }
 
@@ -67,11 +74,7 @@ export function contextMenuTargetForChecks(
   if (params.selectionText) {
     contexts.add('selection')
   }
-  if (
-    params.mediaType === 'image' ||
-    params.mediaType === 'video' ||
-    params.mediaType === 'audio'
-  ) {
+  if (params.mediaType && MEDIA_CONTEXTS.has(params.mediaType)) {
     contexts.add(params.mediaType)
   }
   if (contexts.size === 0) {
@@ -97,36 +100,41 @@ function matchesAny(patterns: string[] | undefined, url: string | undefined): bo
   )
 }
 
+/** Chromium: target patterns filter only link and media contexts, each by its own URL; one match is enough. */
+function contextApplies(item: StoredContextMenuItem, target: ContextMenuTarget): boolean {
+  return (
+    item.contexts.includes('all') ||
+    item.contexts.some((context) => {
+      if (!target.contexts.has(context)) {
+        return false
+      }
+      if (context === 'link') {
+        return matchesAny(item.targetUrlPatterns, target.linkUrl)
+      }
+      return !MEDIA_CONTEXTS.has(context) || matchesAny(item.targetUrlPatterns, target.srcUrl)
+    })
+  )
+}
+
 function itemApplies(item: StoredContextMenuItem, target: ContextMenuTarget): boolean {
   if (!item.visible) {
     return false
   }
-  const contextMatches =
-    item.contexts.includes('all') || item.contexts.some((context) => target.contexts.has(context))
-  if (!contextMatches) {
+  // Extensions run with allowFileAccess: false, so page/frame menus must never expose file:// pages.
+  if (!isActionMenuTarget(target) && (isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl))) {
     return false
   }
-  if (!matchesAny(item.documentUrlPatterns, target.frameUrl ?? target.pageUrl)) {
-    return false
-  }
-  if (item.targetUrlPatterns) {
-    for (const url of [target.linkUrl, target.srcUrl]) {
-      if (url && !matchesAny(item.targetUrlPatterns, url)) {
-        return false
-      }
-    }
-  }
-  return true
+  return (
+    contextApplies(item, target) &&
+    matchesAny(item.documentUrlPatterns, target.frameUrl ?? target.pageUrl)
+  )
 }
 
 const MAX_SELECTION_IN_TITLE = 50
 
 /** %s → the selection (as Chrome truncates it); in the title, single & are mnemonics and && a literal &. */
-export function formatContextMenuTitle(title: string, selectionText: string | undefined): string {
-  const selection =
-    selectionText && selectionText.length > MAX_SELECTION_IN_TITLE
-      ? `${selectionText.slice(0, MAX_SELECTION_IN_TITLE)}…`
-      : (selectionText ?? '')
+function formatContextMenuTitle(title: string, selectionText: string | undefined): string {
+  const selection = ellipsizeCodeUnits(selectionText ?? '', MAX_SELECTION_IN_TITLE)
   // Why split first: Chrome substitutes %s in the raw title, and only the title's own & are mnemonics.
   return title
     .split('%s')
@@ -164,7 +172,7 @@ export function visibleContextMenuTree(
     })
 }
 
-/** Chrome: one top-level item shows inline; several go under a submenu named after the extension. */
+/** Chrome: one normal top-level item shows inline; others go under a submenu named after the extension. */
 export function arrangeExtensionContextMenuGroup(
   extensionId: string,
   extensionName: string,
@@ -174,7 +182,7 @@ export function arrangeExtensionContextMenuGroup(
   if (items.length === 0) {
     return null
   }
-  if (items.length === 1) {
+  if (items.length === 1 && items[0].type === 'normal') {
     return { extensionId, items }
   }
   return {
@@ -202,7 +210,8 @@ export function buildContextMenuOnClickData(args: {
   wasChecked?: boolean
   checked?: boolean
 }): chrome.contextMenus.OnClickData {
-  const { item, target } = args
+  const { item } = args
+  const target = redactContextMenuTarget(args.target)
   return {
     menuItemId: item.id,
     ...(item.parentId !== undefined ? { parentMenuItemId: item.parentId } : {}),
@@ -211,8 +220,8 @@ export function buildContextMenuOnClickData(args: {
       : {}),
     ...(target.linkUrl ? { linkUrl: target.linkUrl } : {}),
     ...(target.srcUrl ? { srcUrl: target.srcUrl } : {}),
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {}),
+    pageUrl: target.pageUrl,
+    ...(target.frameUrl ? { frameUrl: target.frameUrl } : {}),
     frameId: args.frameId,
     ...(target.selectionText ? { selectionText: target.selectionText } : {}),
     editable: args.editable,

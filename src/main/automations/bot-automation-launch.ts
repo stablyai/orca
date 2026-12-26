@@ -3,27 +3,32 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { onceDueAt } from '../../shared/automation-once'
+import { automationRunMemoryLabel } from '../bots/turns/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
+import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
-import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
   automationEventAsker,
   automationRunPrompt
 } from './automation-event-prompt'
+import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
-import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
-import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
+import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
+import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../shared/errors/error-message'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
 export type BotAutomationSessions = {
@@ -43,22 +48,34 @@ export type BotAutomationSessions = {
       actsFor: BotConversationActsFor
     }
   ): Promise<BotRunSend>
-  /** One of the bot's chats by its id from `orca bot chats`; when it is gone, the bot's Chat with
-   *  `homeIfGone`, else refused. */
+  /** One of the agent's chats by its id from `orca bot chats`; when it is gone, the `homeIfGone` Home
+   *  Chat, else refused. */
   sendToBotChat(
     bot: Bot,
     chatId: string,
     text: string,
     run?: BotRunFields,
-    homeIfGone?: boolean
+    homeIfGone?: BotHomeOf
   ): Promise<BotRunSend>
   /** A chat of the bot's by its session, behind its running turn. */
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
-  release(sessionId: string): Promise<void>
-  /** The bot's Chat, created on first use. */
-  sendToChat(bot: Bot, text: string, run?: BotRunFields): Promise<BotRunSend>
+  release(sessionId: string, reconcile?: BotRunReconcile): Promise<void>
+  /** That person's Home Chat, created on first use. */
+  sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
+  /** Whose Home an automation's "chat" runs use. */
+  homeOf(bot: Bot, target: Automation['bot']): BotHomeOf
+}
+
+/** Closes the usage-limited chats of the automation's runs that this finished run supersedes. */
+export type BotRunReconcile = {
+  automationId: string
+  bot: Bot
+  scheduledFor: number
+  /** A Rerun also supersedes the chats of its own occurrence. */
+  rerun: boolean
+  succeeded: boolean
 }
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */
@@ -69,7 +86,7 @@ export type BotRunResults = {
    *  the run was meant for (else the bot's Chat) shows the card. */
   couldNotStart(
     bot: Bot,
-    automation: Pick<Automation, 'name'>,
+    automation: Pick<Automation, 'name' | 'bot'>,
     notStarted?: { destination: BotRunChat; card: AgentJournalAutomationRunNotStartedItem }
   ): void
 }
@@ -83,11 +100,6 @@ export type BotRunChat =
 
 // Shown word for word; bounded like the chat's other recorded errors.
 const MAX_NOT_STARTED_ERROR_LENGTH = 2000
-
-function notStartedError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
-}
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -138,9 +150,9 @@ async function threadRoute(
  */
 function threadResults(
   threads: BotRunThreads | undefined,
-  run: Pick<AutomationRun, 'event' | 'trigger'>,
-  chat: LinkableChat,
-  title: string
+  run: Pick<AutomationRun, 'event' | 'trigger' | 'title'>,
+  target: { workspaceId: string; bot: Pick<Bot, 'id' | 'agent'> },
+  sessionId: string
 ): AutomationBotResultsTo {
   const { event } = run
   if (run.trigger === 'manual') {
@@ -149,7 +161,17 @@ function threadResults(
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
   }
-  return event?.conversation && threads?.adopt(event.conversation, chat, title) ? 'thread' : 'none'
+  const slackPlace = opaqueSlackPlaceFromEvent(event)
+  const chat: LinkableChat = {
+    worktreeId: target.workspaceId,
+    sessionId,
+    agent: target.bot.agent,
+    bot: { kind: 'bot', botId: target.bot.id },
+    ...(slackPlace ? { slackPlace } : {})
+  }
+  return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
+    ? 'thread'
+    : 'none'
 }
 
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
@@ -159,19 +181,24 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    const text =
-      automation.once?.by !== undefined && run.trigger === 'scheduled'
+    const onceDue = onceDueAt(automation)
+    const prompt =
+      onceDue !== null && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
-            automation.once.by,
-            Boolean(automation.on?.length)
+            onceDue,
+            Boolean(automation.on?.length),
+            automation.once?.by === undefined
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
+    const text = withAutomationRerunContext(prompt, run)
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
+    // A teammate's automation acts for them in every mode; the event stays content.
+    const actsFor = automationActsFor(target.bot, automation.bot)
+    const home = sessions.homeOf(target.bot, automation.bot)
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
@@ -190,17 +217,7 @@ export function createBotAutomationDispatcher(
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(
-                threads,
-                run,
-                {
-                  worktreeId: target.workspaceId,
-                  sessionId: send.sessionId,
-                  agent: target.bot.agent,
-                  bot: { kind: 'bot', botId: target.bot.id }
-                },
-                run.title
-              )
+            ? threadResults(threads, run, target, send.sessionId)
             : saved
       launch = {
         sessionKind: 'chat',
@@ -216,36 +233,20 @@ export function createBotAutomationDispatcher(
         }
       }
       const watch = () =>
-        turns
-          .next(send)
-          .then((ended) => {
-            // A run that timed out before its prompt landed has already failed; nothing posts for it.
-            if (!gate.open()) {
-              return {
-                status: 'dispatch_failed' as const,
-                error: new AutomationLaunchWithdrawnError().message
-              }
-            }
-            return results.deliver({
-              automation,
-              run,
-              bot: target.bot,
-              target: {
-                runsIn,
-                resultsTo,
-                letBotReact: automation.bot?.letBotReact === true,
-                ...(route.kind === 'take' ? {} : { threadPost: route.conversation })
-              },
-              sessionId: send.sessionId,
-              ended
-            })
-          })
-          .finally(() => {
-            // Only a conversation the run started is its own to release.
-            if (route.kind === 'take' && runsIn === 'new') {
-              void sessions.release(send.sessionId)
-            }
-          })
+        watchAndDeliverBotRun({
+          turns,
+          send,
+          results,
+          sessions,
+          automation,
+          run,
+          bot: target.bot,
+          runsIn,
+          resultsTo,
+          ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
+          ownsConversation: route.kind === 'take' && runsIn === 'new',
+          isOpen: gate.open
+        })
       return launch
     }
     const fields: BotRunFields = {
@@ -263,8 +264,13 @@ export function createBotAutomationDispatcher(
         : runsIn === 'chat' && chosenChat
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
+    // Listens on the whole chat host, so nothing that can stall or reject runs before the try below.
+    const turns = await results.watch()
+    // A stalled send may never return, so withdrawal itself lets go of a watch no run took.
+    gate.signal.addEventListener('abort', () => handedOff || turns.dispose(), { once: true })
     let send: BotRunSend
     try {
+      gate.check()
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
@@ -274,19 +280,19 @@ export function createBotAutomationDispatcher(
                 destination.chatId,
                 text,
                 fields,
-                automation.bot?.chat?.homeIfGone
+                automation.bot?.chat?.homeIfGone ? home : undefined
               )
             : runsIn === 'chat'
-              ? await sessions.sendToChat(target.bot, text, fields)
+              ? await sessions.sendToChat(target.bot, home, text, fields)
               : await sessions.startConversation(target.bot, {
                   text,
                   title: run.title,
                   run: fields,
                   beforeDelivery: gate.open,
                   actsFor: {
-                    // Its owner: the event is content, whoever made the automation.
-                    actsFor: [...OWNER_ACTS_FOR],
-                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
+                    actsFor,
+                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
+                    automationId: automation.id
                   }
                 })
     } catch (error) {
@@ -307,8 +313,8 @@ export function createBotAutomationDispatcher(
           card: {
             kind: 'automation-run-not-started',
             run: automationRun,
-            actsFor: [...OWNER_ACTS_FOR],
-            error: notStartedError(error),
+            actsFor,
+            error: sliceAtCodeUnitLimit(errorMessage(error), MAX_NOT_STARTED_ERROR_LENGTH),
             ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
             text,
             at: Date.now()

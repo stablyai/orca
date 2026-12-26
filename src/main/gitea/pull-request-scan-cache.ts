@@ -1,7 +1,8 @@
 import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
-export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPullRequest[] | null>
+export type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
+export type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
 
 type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]
@@ -72,7 +73,7 @@ function reusableScanCacheEntry(repoKey: string): GiteaPullRequestScanEntry | nu
   return entry
 }
 
-/** Gitea/Forgejo lacks head-branch filtering; share pagination so card bursts cannot overload self-hosted servers. */
+/** Share unfiltered pages so card refresh bursts cannot overload self-hosted servers. */
 export async function scanGiteaPullRequests(
   repoKey: string,
   fetchPage: GiteaPullRequestPageFetcher,
@@ -95,13 +96,14 @@ export async function scanGiteaPullRequests(
     const pullRequests: RawGiteaPullRequest[] = []
     let status: GiteaPullRequestScanResult['status'] = 'capped'
     for (let page = 1; page <= maxPages; page++) {
-      const list = await fetchPage(page)
-      if (!list) {
+      const pageResult = await fetchPage(page)
+      if (!pageResult) {
         status = 'failed'
         break
       }
-      pullRequests.push(...list)
-      if (list.length < pageLimit) {
+      pullRequests.push(...pageResult.list)
+      // A server can cap pages below our limit, so a short page proves the end only without a Link header.
+      if (!(pageResult.hasMore ?? pageResult.list.length >= pageLimit)) {
         status = 'complete'
         break
       }
@@ -140,6 +142,13 @@ export function invalidateGiteaPullRequestScan(repoKey: string): void {
   }
 }
 
+/** New credentials can turn any earlier listing around. */
+export function invalidateGiteaPullRequestScans(): void {
+  for (const repoKey of new Set([...scanCache.keys(), ...inFlightScans.keys()])) {
+    invalidateGiteaPullRequestScan(repoKey)
+  }
+}
+
 export function _resetGiteaPullRequestScanCache(): void {
   for (const repoKey of scanCache.keys()) {
     removeScanCacheEntry(repoKey)
@@ -147,8 +156,4 @@ export function _resetGiteaPullRequestScanCache(): void {
   inFlightScans.clear()
   scanGenerations.clear()
   activeScanCounts.clear()
-}
-
-export function _getGiteaPullRequestScanCacheSize(): number {
-  return scanCache.size
 }

@@ -1,0 +1,93 @@
+/**
+ * Whether this install's bridge goes offline this run. Launch records the rollout (a QA override, a
+ * cached policy, or the code's percent); the install's answer waits for desktop main's store load,
+ * where its anonymous id lives, and is decided once. Nothing is offline before then. Offline only
+ * ever reaches an install Stage 2 moves for, where Stage 2 can actually move (main runs the move
+ * orchestrator, WSL hosts on, automatic moves allowed), and goes off for the run if Stage 2 narrows
+ * past it, so a user is never left with the bridge off and no automatic move. A backend core that
+ * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
+ * never touches a distro.
+ */
+// COMPAT(desktop-core-owner): neither this rollout nor Stage 2 runs in backend-owner mode
+// (ORCA_DESKTOP_CORE_OWNER=backend): no process there runs the move orchestrator, so offline stays
+// off. Both must be handed over to the backend before that flip makes it the default.
+import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
+import { wslMoveAutoMoveBucket, wslMoveAutoMovesBucket } from './wsl-move-auto-move-policy'
+
+/** `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install. */
+export type WslBridgeOfflineState = 'off' | 'on' | 'rollout_in' | 'rollout_out'
+
+let launchPercent = 0
+let pendingPercent: number | null = null
+
+/** `qa`: a prerelease override, taken as is (QA must reach it without Stage 2). */
+export function noteWslBridgeOfflineAtLaunch(rollout: { qa: boolean } | { percent: number }): void {
+  if ('qa' in rollout) {
+    launchPercent = rollout.qa ? 100 : 0
+    pendingPercent = null
+    noteWslBridgeOffline(rollout.qa)
+    return
+  }
+  launchPercent = rollout.percent
+  pendingPercent = rollout.percent > 0 ? rollout.percent : null
+  noteWslBridgeOffline(false)
+}
+
+/**
+ * Once the store has loaded: inside the rollout by the Stage 2 bucket, inside Stage 2, and only
+ * where Stage 2 can actually move (`autoMoveEnabled`: the orchestrator runs here, the WSL hosts
+ * setting is on, automatic moves aren't turned off). Decided once: a later store load can't
+ * re-decide. Stage 2 is checked here, at resolve, so the answer doesn't depend on when the first
+ * read lands: a Stage 2 that isn't moving yet (a policy-decided one waiting for its download)
+ * leaves offline off for the run. Offline can only turn off mid-run: if Stage 2 narrows past this
+ * install, offline turns off with it and stays off.
+ */
+export function resolveWslBridgeOfflineForInstall(
+  installId: string | undefined,
+  autoMoveEnabled: boolean
+): void {
+  if (pendingPercent === null) {
+    return
+  }
+  const percent = pendingPercent
+  pendingPercent = null
+  const bucket = wslMoveAutoMoveBucket(installId)
+  // Inside Stage 2 now and on every later use. Stage 2 can still widen once (a download confirms
+  // a policy-decided Stage 2); checking it now, and the sticky latch after, keep offline from
+  // switching on mid-run.
+  const insideStage2 = () => wslMoveAutoMovesBucket(bucket)
+  noteWslBridgeOffline(
+    autoMoveEnabled && wslMoveAutoMovesBridgeProjects(percent, bucket) && insideStage2(),
+    insideStage2
+  )
+}
+
+/** The same, reading the store only while a rollout waits for it. */
+export function resolveWslBridgeOfflineForStore(
+  store: { getSettings(): { telemetry?: { installId?: string } } },
+  autoMoveEnabled: () => boolean
+): void {
+  if (pendingPercent !== null) {
+    resolveWslBridgeOfflineForInstall(store.getSettings().telemetry?.installId, autoMoveEnabled())
+  }
+}
+
+/** A backend core takes main's answer as is: nothing is left for its own store load to decide. */
+export function adoptWslBridgeOffline(on: boolean): void {
+  pendingPercent = null
+  launchPercent = on ? 100 : 0
+  noteWslBridgeOffline(on)
+}
+
+/** This run's state for the daily snapshot; never the install id or bucket behind it. */
+export function wslBridgeOfflineState(): WslBridgeOfflineState {
+  if (launchPercent <= 0) {
+    return 'off'
+  }
+  const offline = wslBridgeOffline()
+  if (launchPercent >= 100 && offline) {
+    return 'on'
+  }
+  return offline ? 'rollout_in' : 'rollout_out'
+}

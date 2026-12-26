@@ -1,8 +1,5 @@
 import type { SshConnection } from '../../../ssh/connection/ssh-connection'
-import {
-  probeTcpForwarding,
-  type TcpForwardingVerdict
-} from '../../../ssh/port-forwarding/ssh-tcp-forwarding-probe'
+import type { TcpForwardingVerdict } from '../../../ssh/port-forwarding/ssh-tcp-forwarding-probe'
 import { lastChannelOpenFailure } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import type { SystemSshDynamicForwardProcess } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { openConnectedSocket } from '../tunnels/browser-network-connected-socket'
@@ -19,10 +16,13 @@ const EGRESS_PROBE_TIMEOUT_MS = 4_000
 const FAILURE_LOG_GRACE_MS = 500
 
 /** `refused` only on the host's own policy answer; anything unclear keeps direct forwarding. */
-export function probeSsh2BrowserEgress(
+export async function probeSsh2BrowserEgress(
   connection: Pick<SshConnection, 'getClient'>
 ): Promise<TcpForwardingVerdict> {
-  return probeTcpForwarding(
+  // Lazy: the probe ships with the managed tunnel's remote chunk; local browsing never reaches it.
+  const { probeTcpForwarding } =
+    await import('../../../ssh/port-forwarding/ssh-tcp-forwarding-probe')
+  return await probeTcpForwarding(
     connection,
     EGRESS_PROBE_TARGET.port,
     EGRESS_PROBE_TIMEOUT_MS,

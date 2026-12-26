@@ -6,26 +6,27 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   connectorOfferBody,
   connectorOfferReply,
+  connectorOfferWorkspace,
   googleOfferReply,
   signInOfferReply,
   type ConnectorOffer
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { BotConnectorOffer } from '../../../../shared/rpc-contract/bots-look-around-params'
-import { hostGoogleBotState } from '../../../bots/bot-google-access'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
+import { refuseBotGroupRoomCard } from '../../../bots/groups/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import {
   connectorOfferThreadNote,
   type ConnectorOfferCardKind
-} from '../../../../shared/bots/bot-connector-offer-thread-note'
+} from '../../../../shared/bots/connectors/bot-connector-offer-thread-note'
 import { findLinksForSession } from '../../../external-conversations/external-conversation-links'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
-import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connector-offer-directions'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connectors/connector-offer-directions'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(
@@ -132,6 +133,7 @@ function answeredThread(
 export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
   name: 'bots.connector.offer',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotConnectorOffer,
   handler: async ({ callerSessionId, source, workspace }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
@@ -158,6 +160,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     if (source === 'webhook') {
       throw new InvalidArgumentError('Webhooks are offered only as Sign in.')
     }
+    const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     let answer: ReturnType<typeof connectorOfferReply>
     let kind: ConnectorOfferCardKind = {}
     if (source === 'google') {
@@ -169,7 +172,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       // Google already on: its Connected card adds another account (googleBotAsk).
       kind = { googleAnotherAccount: google.allowed && google.host === 'connected' }
     } else {
-      answer = connectorOfferReply(bot, source, workspace)
+      answer = connectorOfferReply(bot, source, scopedWorkspace)
     }
     const { addAccess, ...reply } = answer
     if (reply.offered) {
@@ -180,7 +183,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
         {
           botId: bot.id,
           source,
-          ...(workspace ? { workspace } : {}),
+          ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
           ...(addAccess ? { addAccess } : {})
         },
         reply.message,

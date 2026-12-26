@@ -8,10 +8,10 @@ import {
 } from '../actions/browser-extension-action-registry'
 import {
   iconFromPathSpec,
-  parseBrowserExtensionColor,
   type BrowserExtensionActionDetails,
   type BrowserExtensionColor
 } from '../actions/browser-extension-action-state'
+import { parseBrowserExtensionColor } from '../actions/browser-extension-color'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -163,7 +163,9 @@ function createActionNamespace(): BrowserExtensionNamespace {
         z.tuple([tabDetailsSchema.optional()]),
         (caller, details) => {
           const popup = getDetails(caller, details?.tabId).popup
-          return popup === '' ? '' : `${getChromeExtensionOrigin(caller.extension.id)}/${popup}`
+          return popup === ''
+            ? ''
+            : `${getChromeExtensionOrigin(caller.extension.id)}/${popup.replace(/^\/+/, '')}`
         }
       ),
       setBadgeText: defineBrowserExtensionMethod(

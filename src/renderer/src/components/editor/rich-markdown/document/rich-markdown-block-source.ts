@@ -1,9 +1,13 @@
 import type { Editor } from '@tiptap/core'
+import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
 import { extractAbsorbedBlankLines } from '@tiptap/markdown'
-import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import {
+  encodeRawMarkdownHtmlForRichEditor,
+  encodeRawMarkdownHtmlWithEnvelopeEnds
+} from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import {
   reconcileSerializedMarkdown,
@@ -42,19 +46,42 @@ function readSourceDocument(
 ): SourceDocument | null {
   const normalized = source.replace(/\r\n/g, '\n')
   const document = expected ?? parse(editor, context, normalized)
-  const tokens = extractAbsorbedBlankLines(context.codec.marked.lexer(normalized))
+  // Lex like the editor: raw HTML lines become block envelopes that split Markdown tokens.
+  // Reference inlining is skipped so every encoded offset maps back to the source.
+  const { encoded, envelopeEnds } = encodeRawMarkdownHtmlWithEnvelopeEnds(
+    normalized,
+    context.codec,
+    context
+  )
+  // Block spans are all this needs; inline lexing would only fill tokens it never reads.
+  const tokens = extractAbsorbedBlankLines(new context.codec.marked.Lexer().blockTokens(encoded))
   // Definitions and custom source owners may cross token boundaries; never guess their spans.
-  if (tokens.map((token) => token.raw).join('') !== normalized) {
+  if (tokens.map((token) => token.raw).join('') !== encoded) {
     return null
   }
   const blocks: SourceBlock[] = []
   let leading = ''
   const lastContentIndex = tokens.findLastIndex((token) => token.type !== 'space')
+  let encodedEnd = 0
+  let sourceStart = 0
+  let envelope = -1
   for (const [tokenIndex, token] of tokens.entries()) {
-    const raw = token.raw
-    if (raw === undefined) {
+    if (token.raw === undefined) {
       return null
     }
+    encodedEnd += token.raw.length
+    while (envelope + 1 < envelopeEnds.length && envelopeEnds[envelope + 1].encoded <= encodedEnd) {
+      envelope++
+    }
+    // Text after the last envelope ending at or before this token end is copied verbatim.
+    const mapped = envelopeEnds[envelope] ?? { encoded: 0, source: 0 }
+    const sourceEnd = mapped.source + encodedEnd - mapped.encoded
+    // Only a sanity check: a wrong span is rejected later by parse(candidate).eq(document).
+    if (sourceEnd < sourceStart) {
+      return null
+    }
+    const raw = normalized.slice(sourceStart, sourceEnd)
+    sourceStart = sourceEnd
     if (token.type === 'space') {
       const pieces: string[] = []
       let offset = 0
@@ -91,7 +118,16 @@ function readSourceDocument(
       }
       continue
     }
-    const text = raw.replace(/\n+$/, '')
+    // Any non-space token may start with the gap before it (e.g. a task list); move it to the separator.
+    const body = raw.replace(/^\n+/, '')
+    const gap = raw.slice(0, raw.length - body.length)
+    const previous = blocks.at(-1)
+    if (previous) {
+      previous.separator += gap
+    } else {
+      leading += gap
+    }
+    const text = body.replace(/\n+$/, '')
     if (blocks.length >= document.childCount) {
       return null
     }
@@ -99,12 +135,12 @@ function readSourceDocument(
     blocks.push({
       node: document.child(blocks.length),
       source: text,
-      separator: raw.slice(text.length)
+      separator: body.slice(text.length)
     })
   }
   if (
     document.childCount !== blocks.length ||
-    blocks.some((block, index) => !block.node.eq(document.child(index)))
+    blocks.some((block, index) => !reopensAsShown(block.node, document.child(index)))
   ) {
     return null
   }
@@ -183,7 +219,7 @@ export function reconcileRichMarkdownBlockSource(
       baseline.leading + blocks.map((block) => block.source + block.separator).join('')
     let candidate = assemble()
     // Validate the assembled document, including cross-block reference and delimiter interactions.
-    if (!parse(editor, context, candidate).eq(document)) {
+    if (!reopensAsShown(parse(editor, context, candidate), document)) {
       const originalIndices = new Map(baseline.blocks.map((block, index) => [block, index]))
       for (let index = 0; index < blocks.length - 1; index++) {
         const originalIndex = originalIndices.get(blocks[index])
@@ -195,7 +231,7 @@ export function reconcileRichMarkdownBlockSource(
         }
       }
       candidate = assemble()
-      if (!parse(editor, context, candidate).eq(document)) {
+      if (!reopensAsShown(parse(editor, context, candidate), document)) {
         return null
       }
     }

@@ -2,7 +2,11 @@ import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-con
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { dirname } from '@/lib/path'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRelativePath,
+  relativePathInsideRoot
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { MarkdownPreviewSourceOpenFile } from '../render-tree/markdown-preview-types'
 
@@ -38,12 +42,35 @@ export function findMarkdownPreviewSourceOpenFile(
   return openFiles.find((file) => file.filePath === params.filePath && ownerMatches(file))
 }
 
-function normalizeMarkdownPreviewAbsolutePath(absolutePath: string): string {
-  return absolutePath.replaceAll('\\', '/')
+export function findMarkdownPreviewOpenedEditFileId(
+  openFiles: MarkdownPreviewSourceOpenFile[],
+  activeFileIdByWorktree: Record<string, string | null>,
+  params: { filePath: string; worktreeId: string }
+): string {
+  const activeFileId = activeFileIdByWorktree[params.worktreeId]
+  const activeFile = openFiles.find(
+    (file) =>
+      file.id === activeFileId &&
+      file.filePath === params.filePath &&
+      file.worktreeId === params.worktreeId &&
+      file.mode === 'edit'
+  )
+  if (activeFile) {
+    return activeFile.id
+  }
+  return (
+    openFiles.find(
+      (file) =>
+        file.filePath === params.filePath &&
+        file.worktreeId === params.worktreeId &&
+        file.mode === 'edit'
+    )?.id ?? params.filePath
+  )
 }
 
-function normalizeMarkdownPreviewRelativePath(relativePath: string): string {
-  return relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
+function normalizeMarkdownPreviewAbsolutePath(absolutePath: string): string {
+  // Why: a backslash is a file-name character on POSIX, so only Windows-spelled paths split on it.
+  return isWindowsAbsolutePathLike(absolutePath) ? absolutePath.replaceAll('\\', '/') : absolutePath
 }
 
 function isMarkdownPreviewAbsolutePathLike(path: string): boolean {
@@ -67,7 +94,7 @@ export function deriveMarkdownPreviewSourceRoot(
   const normalizedFilePath = normalizeMarkdownPreviewAbsolutePath(filePath)
   const normalizedRelativePath =
     relativePath && !isMarkdownPreviewAbsolutePathLike(relativePath)
-      ? normalizeMarkdownPreviewRelativePath(relativePath)
+      ? normalizeRelativePath(relativePath, filePath)
       : ''
 
   if (normalizedRelativePath) {
@@ -134,11 +161,12 @@ export function resolveMarkdownPreviewSourceWorktree(
   sourceWorktreeId: string | null | undefined,
   filePath: string
 ): Worktree | null {
-  const sourceWorktree = sourceWorktreeId
-    ? (findFirstIndexedWorktree(worktreesByRepo, sourceWorktreeId) ?? null)
-    : null
+  if (sourceWorktreeId) {
+    // Why: an explicit workspace id (e.g. an SSH folder workspace) must never be replaced by a path-only local worktree match.
+    return findFirstIndexedWorktree(worktreesByRepo, sourceWorktreeId) ?? null
+  }
 
-  return sourceWorktree ?? findWorktreeForMarkdownPreviewPath(worktreesByRepo, filePath)
+  return findWorktreeForMarkdownPreviewPath(worktreesByRepo, filePath)
 }
 
 export function getMarkdownPreviewSourceRelativePath(

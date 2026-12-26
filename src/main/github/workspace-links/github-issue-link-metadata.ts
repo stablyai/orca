@@ -1,6 +1,7 @@
 import type { IssueInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../../shared/github/repositories/repository-identity'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { acquire, release } from '../execution/github-operation-slots'
 import {
   getIssueGitHubApiRepository,
@@ -56,14 +57,20 @@ export async function getGitHubIssueLinkMetadata(
       return null
     }
 
-    await acquire()
+    const execution = ownerRepo ? { ...ghOptions, ...githubHostExecOptions(ownerRepo) } : ghOptions
+    if (repositoryRateLimitGuard(ownerRepo, 'graphql', execution).blocked) {
+      return null
+    }
+
+    await acquire(undefined, 'refresh')
     try {
       if (ownerRepo) {
         const { stdout } = await ghExecFileAsync(
           [
             'api',
             'graphql',
-            ...(!repository ? ['--cache', '300s'] : []),
+            '--cache',
+            '300s',
             '-f',
             `query=${ISSUE_LINK_QUERY}`,
             '-f',
@@ -73,8 +80,9 @@ export async function getGitHubIssueLinkMetadata(
             '-F',
             `number=${number}`
           ],
-          { ...ghOptions, ...githubHostExecOptions(ownerRepo) }
+          execution
         )
+        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, execution)
         const result: IssueLinkQueryResponse = JSON.parse(stdout)
         const issue = result.data?.repository?.issue
         return !result.errors?.length && issue?.number === number ? issue : null
@@ -82,8 +90,9 @@ export async function getGitHubIssueLinkMetadata(
 
       const { stdout } = await ghExecFileAsync(
         ['issue', 'view', String(number), '--json', 'number,title,url'],
-        ghOptions
+        execution
       )
+      noteRepositoryRateLimitSpend(null, 'graphql', 1, execution)
       const issue: IssueLinkMetadata = JSON.parse(stdout)
       return issue.number === number && !/\/pull\/\d+$/.test(issue.url) ? issue : null
     } catch {

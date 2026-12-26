@@ -16,18 +16,18 @@ import {
   getStructuredAgentSessionTabsInWorkspace,
   structuredTabsShowingConversation,
   type StructuredTab
-} from './structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs,
   withBotSessions
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import {
   createTabOwnerCache,
   ownerInputChanged,
   ownerInputs
-} from './structured-agent-session-tab-owner-cache'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import {
   createStructuredSessionMembership,
   type HostGroup,
@@ -354,15 +354,18 @@ function installStatusProjection(): () => void {
   const unsubscribeBackground = subscribeBotBackgroundSessionTabs(() =>
     boundary(() => !disposed && reconcile(false))
   )
-  const unsubscribeApp = useAppStore.subscribe((state: AppState, previous: AppState) => {
-    if (disposed) {
-      return
+  const unsubscribeApp = useAppStore.subscribeKeys(
+    ownerInputs,
+    (state: AppState, previous: AppState) => {
+      if (disposed) {
+        return
+      }
+      const ownersChanged = ownerInputChanged(state, previous)
+      if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
+        boundary(() => reconcile(ownersChanged))
+      }
     }
-    const ownersChanged = ownerInputs.some((key) => ownerInputChanged(state, previous, key))
-    if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
-      boundary(() => reconcile(ownersChanged))
-    }
-  })
+  )
   const unsubscribeLaunch = subscribeStructuredAgentLaunchStatus((sessionIds) =>
     boundary(() => {
       if (disposed) {

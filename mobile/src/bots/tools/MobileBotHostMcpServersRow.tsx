@@ -7,9 +7,11 @@ import {
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
 } from '../../../../src/shared/mcp-servers/mcp-servers'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { formatList } from '../../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { mcpServersListRead } from '../../mcp-servers/mcp-server-operations'
 import { mcpServerTitle } from '../../mcp-servers/mcp-server-words'
@@ -22,6 +24,7 @@ export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
   botId: string
   agent: string
+  workspaceKey: string | null
   enabled: boolean
   online: boolean
   onChanged: () => void | Promise<void>
@@ -31,20 +34,27 @@ export function MobileBotHostMcpServersRow(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const relayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
-  const { client } = props
+  const { client, workspaceKey } = props
   const canonicalAgent = normalizeMcpAgentId(props.agent)
   const [loaded, setLoaded] = useState<{
     client: RpcClient
     agent: string
+    workspaceKey: string | null
     names: string[]
   } | null>(null)
   // The flip shows at once; the tools read after it confirms or puts it back.
   const [pending, setPending] = useState<boolean | null>(null)
   const names =
-    loaded && loaded.client === client && loaded.agent === canonicalAgent ? loaded.names : null
+    loaded &&
+    loaded.client === client &&
+    loaded.agent === canonicalAgent &&
+    loaded.workspaceKey === workspaceKey
+      ? loaded.names
+      : null
   const loadedForCurrent = names !== null
   useEffect(() => {
-    if (!relayed || !client || !props.online || loadedForCurrent) {
+    // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
+    if (!relayed || !client || !props.online || workspaceKey === null || loadedForCurrent) {
       return undefined
     }
     let live = true
@@ -56,20 +66,20 @@ export function MobileBotHostMcpServersRow(props: {
           .servers.filter(
             (server) =>
               !server.agentsOff.includes(canonicalAgent) &&
-              isMcpServerOnInWorkspace(server.workspaces, null)
+              isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
           )
           .map(mcpServerTitle)
       )
       .then((read) => {
         if (live) {
-          setLoaded({ client, agent: canonicalAgent, names: read })
+          setLoaded({ client, agent: canonicalAgent, workspaceKey, names: read })
         }
       })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [relayed, client, props.online, canonicalAgent, loadedForCurrent])
+  }, [relayed, client, props.online, canonicalAgent, workspaceKey, loadedForCurrent])
   if (!relayed) {
     return null
   }
@@ -83,9 +93,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) =>
-        props.showToast(caught instanceof Error ? caught.message : String(caught))
-      )
+      .catch((caught: unknown) => props.showToast(errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (
@@ -96,7 +104,7 @@ export function MobileBotHostMcpServersRow(props: {
           ? undefined
           : names.length === 0
             ? t('bots.tools.none', 'None')
-            : new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
+            : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
       }
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}

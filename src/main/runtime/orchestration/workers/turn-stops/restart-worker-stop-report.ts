@@ -16,7 +16,10 @@ import {
   readWorkerPresence,
   recordUndecidedGoneWorker
 } from '../../db/worker-presence/worker-presence-store'
-import { isWorkerStartOrStopUndecided } from '../lifecycle/worker-exit-observation'
+import {
+  armPendingGoneReportRetry,
+  isWorkerStartOrStopUndecided
+} from '../lifecycle/worker-exit-observation'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
@@ -43,6 +46,7 @@ export type RestartWorkerStopReportDeps = {
     open: (sessionId: string) => Promise<unknown>
     /** What the worker last said, for the report. */
     lastOutput: (sessionId: string) => string | undefined
+    startRetryResult?: (id: string) => Promise<boolean> | undefined
     offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
     cutOf: StructuredAgentSessionRestartResume['cutOf']
   } | null
@@ -72,6 +76,9 @@ async function reportCutChat(
   /** The worker's generation before the offers were read. */
   seen: number | undefined
 ): Promise<void> {
+  if (await chats.startRetryResult?.(sessionId)) {
+    return
+  }
   await chats.open(sessionId)
   const cut = await chats.cutOf(sessionId, offered)
   const worker = cut
@@ -119,22 +126,29 @@ function observeCutWorkerGone(
   gone: { from: string; cause: string; lastOutput: string | undefined }
 ): void {
   const fence = `cut:${sessionId}:${cut.turnId}`
-  observeWorker(
-    deps.db,
-    target,
-    {
-      presence: 'gone',
-      fence,
-      legacyStopKey: fence,
-      // An agent a crash may have left running, or that may have taken its continuation, is not known
-      // to have exited, and mail could start a second one beside it.
-      gone:
-        cut.exitUnproven || cut.continuationUnconfirmed
-          ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
-          : { ...gone, reason: 'exited', restartsOnMail: true }
-    },
-    deps.reportDeps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      deps.db,
+      target,
+      {
+        presence: 'gone',
+        fence,
+        legacyStopKey: fence,
+        // An agent a crash may have left running, or that may have taken its continuation, is not known
+        // to have exited, and mail could start a second one beside it.
+        gone:
+          cut.exitUnproven || cut.continuationUnconfirmed
+            ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
+            : { ...gone, reason: 'exited', restartsOnMail: true }
+      },
+      deps.reportDeps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(deps.db, target.dispatch.id, deps.reportDeps)
+    }
+  }
 }
 
 /** A person dismissed these chats' restart offers: their work is abandoned, so each worker's
@@ -206,14 +220,20 @@ export async function reportWorkerStopsAcrossRestart(
   const awaitingDecision = offered && new Set([...offered.keys()].map(root))
   for (const dispatchId of openDispatchIds(db)) {
     // Re-read: an earlier report, a worker's own report or the terminal sweep may have closed it.
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
       continue
     }
-    const state = db.getWorkerDispatch(dispatchId)?.state
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
-      visit(dispatchId, () => deps.reportUnconfirmedStart(dispatchId))
+      visit(dispatchId, async () => {
+        try {
+          await deps.reportUnconfirmedStart(dispatchId)
+        } finally {
+          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        }
+      })
       continue
     }
     // A stop its coordinator asked for is no news, nor is a worker resuming after the restart.
@@ -246,15 +266,23 @@ export async function reportWorkerStopsAcrossRestart(
       continue
     }
     const pending = readWorkerPresence(db, dispatchId)
-    if (pending?.presence === 'gone' && pending.report !== null) {
+    const pendingGone = pending?.presence === 'gone' && pending.report !== null
+    if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
     deps.armBackgroundWait?.(dispatchId)
-    const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+    const session = db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
       visit(dispatchId, () => {
+        let sent = false
+        try {
+          sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        } finally {
+          if (!sent && pendingGone) {
+            armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+          }
+        }
         // An escalation that goes out only now promises a continue too.
-        reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
         deps.armUsageLimitStall?.(dispatchId)
       })
     }

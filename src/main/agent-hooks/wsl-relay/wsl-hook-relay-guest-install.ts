@@ -2,6 +2,7 @@ import {
   WSL_HOOK_FS_METHODS,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
@@ -94,7 +95,7 @@ async function installGuestHooksAndPlugins(
     distro: state.distro,
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
-    settings: deps.managedHookSettings,
+    settings: deps.managedHookSettings(),
     warn: deps.warn
   })
   // Record plugin overlays for PTY environments only while this relay still owns the state.
@@ -164,7 +165,7 @@ export async function maybeRerunWslRelayGuestInstall(
       waited = true
       await runWslRelayGuestInstall(deps, state, mux, guestHome)
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err)
+      const detail = errorMessage(err)
       deps.warn(`[agent-hooks] WSL hook reinstall for '${state.distro}' failed: ${detail}`)
     }
   }

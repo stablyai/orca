@@ -1,5 +1,5 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -14,8 +14,8 @@ import {
 } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import {
   structuredMailBatchSource,
   structuredMailSource,
@@ -63,7 +63,7 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      peerMail: input.db
+      senderRecords: input.db
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]
@@ -113,10 +113,11 @@ export function structuredMailMessage(input: {
   }
 }
 
-/** In a chat bound to a conversation, mail says where the bot's answer lands: there for its own
- *  workers' reports and other bots' answers to its asks, else Orca. Peer agent mail whose answer
- *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
- *  thread never do, so a person's instruction never reads as "answer only if asked".
+/** Mail says where the agent's answer lands: item mail names the item (and its files) if an answer
+ *  is needed, plus where the final message goes on a bound chat; other mail in a bound chat goes
+ *  there for its own workers' reports and other agents' answers to its asks, else Orca. Peer agent
+ *  mail whose answer stays in Orca also carries the agent status and mail rule; owner item mail and
+ *  mail answered in a thread never do, so a person's instruction never reads as "answer only if asked".
  *  Returns the fullest note first, then one without the rule. */
 export function withConversationNotes(
   text: string,
@@ -131,13 +132,23 @@ export function withConversationNotes(
   sender: string
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
-  const place = !bound
-    ? null
-    : bound.answersThere
-      ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
-      : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
+  const itemMail = sender === BOT_ITEM_MAIL_SENDER
+  const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
+  const place = itemMail
+    ? `[Orca: ${itemAnswer}${
+        !bound
+          ? ''
+          : bound.answersThere
+            ? ` Your final message goes to ${bound.place} with the outcome.`
+            : ` This mail did not come from ${bound.place}, so your final message stays in Orca.`
+      }]`
+    : !bound
+      ? null
+      : bound.answersThere
+        ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
+        : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
   const placed = [{ type: 'text' as const, text: place ? `${text}\n\n${place}` : text }]
-  if (sender === BOT_ITEM_MAIL_SENDER || bound?.answersThere) {
+  if (itemMail || bound?.answersThere) {
     return [placed]
   }
   const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`

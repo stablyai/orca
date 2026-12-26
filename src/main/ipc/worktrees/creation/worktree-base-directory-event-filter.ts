@@ -31,7 +31,7 @@ export type WorktreeBaseChangeClass = {
   gitStatusScope: WorktreeHeadIdentityScope
 }
 
-export type WorktreeBaseWatchKind = 'base' | 'git-common'
+export type WorktreeBaseWatchKind = 'base' | 'git-common' | 'git-root-recovery'
 
 export type WorktreeBaseRepoWatchConfig = {
   repoId: string
@@ -39,6 +39,8 @@ export type WorktreeBaseRepoWatchConfig = {
   nestWorkspaces: boolean
   // WSL-mirrored gitdir paths need not match listed rows, so identity patches cannot replace a re-list.
   headMovesNeedListing?: boolean
+  // A separated gitdir's main row is this checkout (core.worktree), not the common dir's parent.
+  primaryCheckoutPath?: string
 }
 
 export type WorktreeBaseWatchTarget = {
@@ -284,11 +286,4 @@ export function classifyWorktreeBaseChange(
   return target.kind === 'git-common'
     ? classifyGitCommonEvent(target, event)
     : classifyBaseEvent(target, event)
-}
-
-export function matchingWorktreeBaseRepoIds(
-  target: WorktreeBaseWatchTarget,
-  event: WorktreeBaseWatcherEvent
-): string[] {
-  return classifyWorktreeBaseChange(target, event).structureRepoIds
 }

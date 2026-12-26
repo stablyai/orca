@@ -1,4 +1,5 @@
 import { translate } from '../i18n/mobile-i18n'
+import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   useCallback,
@@ -9,8 +10,8 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { useMobileDictation } from '../hooks/use-mobile-dictation'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import { useMobileDictation } from './recording/use-mobile-dictation'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -145,6 +146,8 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       if (!current) {
         return
       }
+      // Kept wherever the words land, even if they end up only on the clipboard.
+      recordTerminalInputHistory(text, 'dictation')
       const starting = screenFor(screensRef.current, current, true)
       if (starting?.shown() && starting.insert(text)) {
         return

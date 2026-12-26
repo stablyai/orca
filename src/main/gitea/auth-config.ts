@@ -1,19 +1,43 @@
+import {
+  captureLoginShellEnvironment,
+  type LoginShellEnvironmentCapture
+} from '../startup/shell-environment/login-shell-environment'
+
+const TOKEN_VARIABLE = 'ORCA_GITEA_TOKEN'
+const SERVER_URL_VARIABLE = 'ORCA_GITEA_API_BASE_URL'
+
 export type GiteaAuthConfig = {
   apiBaseUrl: string | null
+  apiBaseUrlFromEnv?: boolean
   token: string | null
 }
 
-let giteaApiBaseUrlResolver: (() => string | null | undefined) | null = null
+// Why unknown: the resolver reads persisted settings, which a hand-edited or older profile can fill with any JSON value.
+let giteaApiBaseUrlResolver: (() => unknown) | null = null
 
-export function setGiteaApiBaseUrlResolver(
-  resolver: (() => string | null | undefined) | null
-): void {
+export function setGiteaApiBaseUrlResolver(resolver: (() => unknown) | null): void {
   giteaApiBaseUrlResolver = resolver
 }
 
-export function giteaEnvValue(name: string): string | null {
-  const value = process.env[name]?.trim() ?? ''
+function environmentValue(environment: NodeJS.ProcessEnv, name: string): string | null {
+  const value = environment[name]?.trim() ?? ''
   return value.length > 0 ? value : null
+}
+
+/**
+ * The one environment to read the token and server URL from, so they stay a pair: Orca's own, else the login shell's, whose exports a Dock start lacks.
+ * Never waits for the shell; `firstRun` is set while it has not answered yet.
+ */
+async function credentialEnvironment(): Promise<
+  Pick<LoginShellEnvironmentCapture, 'env' | 'firstRun'>
+> {
+  // Windows starts desktop apps with the user's variables, so it needs no shell profile.
+  if (process.platform === 'win32' || environmentValue(process.env, TOKEN_VARIABLE) !== null) {
+    return { env: process.env }
+  }
+  // Runs the shell only if nothing has yet: no other startup step is sure to.
+  void captureLoginShellEnvironment()
+  return captureLoginShellEnvironment({ cachedOnly: true })
 }
 
 export function normalizeGiteaApiBaseUrl(value: string): string {
@@ -30,14 +54,38 @@ function isHttpOrHttpsUrl(rawUrl: string): boolean {
   }
 }
 
-export function getGiteaAuthConfig(): GiteaAuthConfig {
-  const configured =
-    giteaEnvValue('ORCA_GITEA_API_BASE_URL') ?? (giteaApiBaseUrlResolver?.()?.trim() || null)
-  const apiBaseUrl =
-    configured && isHttpOrHttpsUrl(configured) ? normalizeGiteaApiBaseUrl(configured) : null
+function validApiBaseUrl(serverUrl: string | null): string | null {
+  return serverUrl && isHttpOrHttpsUrl(serverUrl) ? normalizeGiteaApiBaseUrl(serverUrl) : null
+}
+
+function readResolvedGiteaApiBaseUrl(): string | null {
+  const raw = giteaApiBaseUrlResolver?.()
+  if (typeof raw !== 'string') {
+    return null
+  }
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+export async function getGiteaAuthConfig(): Promise<GiteaAuthConfig> {
+  return (await getGiteaAuthSnapshot()).config
+}
+
+/** What is known now; `firstRun` is set while a login shell that may bring the token is still starting. */
+export async function getGiteaAuthSnapshot(): Promise<{
+  config: GiteaAuthConfig
+  firstRun?: Promise<unknown>
+}> {
+  const { env, firstRun } = await credentialEnvironment()
+  return { config: giteaAuthConfigFrom(env), firstRun }
+}
+
+function giteaAuthConfigFrom(environment: NodeJS.ProcessEnv): GiteaAuthConfig {
+  const envUrl = environmentValue(environment, SERVER_URL_VARIABLE)
   return {
-    apiBaseUrl,
-    token: giteaEnvValue('ORCA_GITEA_TOKEN')
+    apiBaseUrl: validApiBaseUrl(envUrl ?? readResolvedGiteaApiBaseUrl()),
+    apiBaseUrlFromEnv: envUrl !== null,
+    token: environmentValue(environment, TOKEN_VARIABLE)
   }
 }
 
@@ -50,28 +98,39 @@ function sameHostname(configuredUrl: string, repoApiBaseUrl: string): boolean {
 }
 
 /**
- * ORCA_GITEA_API_BASE_URL keeps its documented process-wide reach for uninferable
- * remotes; the Settings server URL only reroutes repos already on its host, so a
- * repo on a second Gitea/Forgejo/Codeberg instance is never read from or written
- * to through the configured server (STA-21656).
+ * ORCA_GITEA_API_BASE_URL in Orca's own environment keeps its documented process-wide
+ * reach for uninferable remotes. A server URL from the login shell or Settings only
+ * reroutes same-host repos whose SSH/scp remote could not state scheme, port, or
+ * subpath, so neither a repo on another host (STA-21656) nor an explicit HTTP(S)
+ * remote of a colocated instance on the same hostname (STA-21868) is read from or
+ * written to through the configured server.
  */
-export function giteaApiBaseUrlForRepo(repo: { apiBaseUrl: string }): string {
-  const env = giteaEnvValue('ORCA_GITEA_API_BASE_URL')
-  if (env) {
-    return isHttpOrHttpsUrl(env) ? normalizeGiteaApiBaseUrl(env) : repo.apiBaseUrl
+export async function giteaApiBaseUrlForRepo(repo: {
+  apiBaseUrl: string
+  explicitHttpRemote?: boolean
+}): Promise<string> {
+  const ownUrl = environmentValue(process.env, SERVER_URL_VARIABLE)
+  if (ownUrl) {
+    return validApiBaseUrl(ownUrl) ?? repo.apiBaseUrl
   }
-  const settings = giteaApiBaseUrlResolver?.()?.trim() || null
-  return settings && isHttpOrHttpsUrl(settings) && sameHostname(settings, repo.apiBaseUrl)
-    ? normalizeGiteaApiBaseUrl(settings)
-    : repo.apiBaseUrl
+  if (repo.explicitHttpRemote) {
+    return repo.apiBaseUrl
+  }
+  const { apiBaseUrl } = await getGiteaAuthConfig()
+  // A login shell URL for another host must not hide the Settings URL of this one.
+  const sameHost = [apiBaseUrl, validApiBaseUrl(readResolvedGiteaApiBaseUrl())].find(
+    (url) => url && sameHostname(url, repo.apiBaseUrl)
+  )
+  return sameHost ?? repo.apiBaseUrl
 }
 
 // Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching the request origin so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
 export function giteaAuthHeadersForBaseUrl(
   baseUrl: string,
-  config: GiteaAuthConfig = getGiteaAuthConfig()
+  config: GiteaAuthConfig
 ): Record<string, string> {
-  if (!config.token || !config.apiBaseUrl) {
+  // Node's fetch quotes a header value with a line break in its error, and that error is logged.
+  if (!config.token || /[\r\n]/.test(config.token) || !config.apiBaseUrl) {
     return {}
   }
   try {

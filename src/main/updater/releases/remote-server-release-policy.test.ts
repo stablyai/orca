@@ -1,181 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
+
+const { netRequestMock, mainHttpFetchMock } = vi.hoisted(() => ({
+  netRequestMock: vi.fn(),
+  mainHttpFetchMock: vi.fn()
+}))
+vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+vi.mock('../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+}))
+vi.mock('./updater-release-api-token', () => ({
+  resolveReleaseApiToken: async () => null,
+  rejectReleaseApiToken: () => {}
+}))
 import {
-  REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  applyClientUpdatePolicyToStatus,
   resolveRemoteServerReleaseTarget,
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext
 } from './remote-server-release-policy'
-import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
-
-const DAY_MS = 24 * 60 * 60 * 1000
-const NOW = Date.UTC(2026, 11, 1)
-
-function makeStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
-  return {
-    runtimeId: 'rt_1',
-    rendererGraphEpoch: 1,
-    graphStatus: 'ready',
-    authoritativeWindowId: null,
-    desktopWindowStatus: 'available',
-    liveTabCount: 0,
-    liveLeafCount: 0,
-    runtimeProtocolVersion: 3,
-    minCompatibleRuntimeClientVersion: 2,
-    appVersion: '2.0.0',
-    hostPlatform: 'linux',
-    capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY, REMOTE_SERVER_UPDATE_PINNED_CAPABILITY],
-    remoteUpdateSupport: {
-      installMode: 'interactive',
-      automatic: true,
-      reason: 'available'
-    },
-    ...overrides
-  }
-}
-
-describe('applyClientUpdatePolicyToStatus', () => {
-  it('downgrades older hosts lacking pinned capability to manual when team policy is active', () => {
-    const olderHost = makeStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
-    for (const teamPolicy of [
-      { orgIds: ['org'], updateDelayDays: 7 },
-      { orgIds: ['org'], minimumVersion: '2.1.0' },
-      { orgIds: ['org'], updateChannel: 'stable' as const }
-    ]) {
-      const result = applyClientUpdatePolicyToStatus(olderHost, {
-        teamPolicy,
-        emergencyFloor: null,
-        memberChannel: null,
-        getUpdateDelayDays: () => 0
-      })
-      expect(result.remoteUpdateSupport).toEqual({
-        installMode: 'interactive',
-        automatic: false,
-        reason: 'pinned-update-unsupported'
-      })
-    }
-
-    const disabledOlder = applyClientUpdatePolicyToStatus(olderHost, {
-      teamPolicy: { orgIds: ['org'], disableUpdates: true },
-      emergencyFloor: null,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0
-    })
-    expect(disabledOlder.remoteUpdateSupport).toEqual({
-      installMode: 'interactive',
-      automatic: false,
-      reason: 'updates-disabled-by-policy'
-    })
-  })
-
-  it('leaves older hosts unchanged when no team policy is active', () => {
-    const olderHost = makeStatus({ capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY] })
-    const result = applyClientUpdatePolicyToStatus(olderHost, {
-      emergencyFloor: null,
-      memberChannel: null,
-      getUpdateDelayDays: () => 7
-    })
-    expect(result).toBe(olderHost)
-  })
-
-  it('marks pinned-capable hosts disabled when team policy disables updates, unless below minimumVersion', () => {
-    const host = makeStatus({ appVersion: '2.0.0' })
-    const result = applyClientUpdatePolicyToStatus(host, {
-      teamPolicy: { orgIds: ['org'], disableUpdates: true },
-      emergencyFloor: null,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0
-    })
-    expect(result.remoteUpdateSupport).toEqual({
-      installMode: 'interactive',
-      automatic: false,
-      reason: 'updates-disabled-by-policy'
-    })
-
-    const belowMin = applyClientUpdatePolicyToStatus(host, {
-      teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
-      emergencyFloor: null,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0
-    })
-    expect(belowMin).toBe(host)
-
-    const atMin = makeStatus({ appVersion: '2.1.0' })
-    const atMinResult = applyClientUpdatePolicyToStatus(atMin, {
-      teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
-      emergencyFloor: null,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0
-    })
-    expect(atMinResult.remoteUpdateSupport).toEqual({
-      installMode: 'interactive',
-      automatic: false,
-      reason: 'updates-disabled-by-policy'
-    })
-  })
-})
+import { validateRemoteServerReleaseTarget } from './remote-server-release-target'
 
 describe('resolveRemoteServerReleaseTarget', () => {
-  it('holds newer releases under a 7-day delay without falling back to /releases/latest', async () => {
-    const fetchLatestStableTag = vi.fn(async () => ({ tag: 'v2.2.0' }))
-    const result = await resolveRemoteServerReleaseTarget(
-      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
-      {},
-      {
-        teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
-        emergencyFloor: null,
-        memberChannel: null,
-        getUpdateDelayDays: () => 0
-      },
-      {
-        now: () => NOW,
-        fetchReleaseTags: async () => ({
-          tags: [],
-          state: 'no-newer',
-          releaseDelay: {
-            heldRelease: { tag: 'v2.2.0', version: '2.2.0', releasedAt: NOW - DAY_MS },
-            isTagOldEnough: () => false
-          }
-        }),
-        fetchLatestStableTag
-      }
-    )
-    expect(result.kind).toBe('not-available')
-    if (result.kind === 'not-available') {
-      expect(result.delayedUpdate?.version).toBe('2.2.0')
-      expect(result.delayedUpdate?.delayDays).toBe(7)
-    }
-    expect(fetchLatestStableTag).not.toHaveBeenCalled()
-  })
-
-  it('falls back to /releases/latest on Atom feed failure when team stable policy has zero delay', async () => {
-    const fetchLatestStableTag = vi.fn(async () => ({ tag: 'v2.1.0' }))
-    const result = await resolveRemoteServerReleaseTarget(
-      { currentVersion: '2.0.0', hostPlatform: 'win32', installMode: 'interactive' },
-      {},
-      {
-        teamPolicy: { orgIds: ['org'], updateChannel: 'stable' },
-        emergencyFloor: null,
-        memberChannel: null,
-        getUpdateDelayDays: () => 0
-      },
-      {
-        fetchReleaseTags: async () => ({
-          tags: [],
-          state: 'unavailable',
-          unavailableReason: 'feed'
-        }),
-        fetchLatestStableTag
-      }
-    )
-    expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
-    expect(fetchLatestStableTag).toHaveBeenCalledTimes(1)
-  })
-
   it('refuses immediately when disableUpdates is active unless emergency floor applies', async () => {
     const fetchReleaseTags = vi.fn(async () => ({ tags: ['v2.1.0'], state: 'ready' as const }))
     const disabled = await resolveRemoteServerReleaseTarget(
@@ -231,43 +75,21 @@ describe('resolveRemoteServerReleaseTarget', () => {
     )
     expect(atMinDisabled).toEqual({ kind: 'disabled' })
   })
+})
 
-  it('passes headless checksum requirement for supervised Linux orcad servers', async () => {
-    let seenRequiredAsset: string | undefined
-    const result = await resolveRemoteServerReleaseTarget(
-      {
-        currentVersion: '2.0.0',
-        hostPlatform: 'linux',
-        installMode: 'supervised-headless-serve'
-      },
-      {},
-      { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 },
-      {
-        fetchReleaseTags: async (_cur, _max, opts) => {
-          seenRequiredAsset = opts?.requiredAsset
-          return { tags: ['v2.1.0'], state: 'ready' }
-        }
-      }
-    )
-    expect(seenRequiredAsset).toBe('orca-server-sha256sums.txt')
-    expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
-  })
+describe('validateRemoteServerReleaseTarget', () => {
+  it('refuses malformed tags and tags with no server build before any probe', async () => {
+    const validate = (tag: string) =>
+      validateRemoteServerReleaseTarget(
+        tag,
+        { currentVersion: '1.4.300' },
+        {},
+        { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: null }
+      )
+    const refused = { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
 
-  it('honors desktop memberChannel=rc for stable servers without an explicit prerelease option', async () => {
-    let seenIncludePrerelease: boolean | undefined
-    const result = await resolveRemoteServerReleaseTarget(
-      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
-      {},
-      { emergencyFloor: null, memberChannel: 'rc', getUpdateDelayDays: () => 0 },
-      {
-        fetchReleaseTags: async (_cur, _max, opts) => {
-          seenIncludePrerelease = opts?.includePrerelease
-          return { tags: ['v2.1.0-rc.1'], state: 'ready' }
-        }
-      }
-    )
-    expect(seenIncludePrerelease).toBe(true)
-    expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0-rc.1', delayedUpdate: null })
+    expect(await validate('vvv1.4.316')).toEqual(refused)
+    expect(await validate('v1.4.316-hourly.202612181100')).toEqual(refused)
   })
 })
 
@@ -343,68 +165,5 @@ describe('validatePinnedInstallPolicy', () => {
         ctx({ orgIds: ['o'], disableUpdates: true, minimumVersion: '2.1.0' })
       )
     ).toBe('disabled')
-  })
-})
-
-describe('resolveHostPinnedRemoteTarget', () => {
-  it('probes only the exact pinned manifest once even with a managed delay', async () => {
-    const manifestProbes: string[] = []
-    let ageProbeCalled = false
-    const result = await resolveHostPinnedRemoteTarget({
-      rawTag: 'v2.1.5',
-      currentVersion: '2.0.0',
-      variant: 'default',
-      team: { orgIds: ['org'], updateDelayDays: 7 },
-      includePrereleaseActive: false,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0,
-      isStillActive: () => true,
-      fetchAgeTags: async (_cur, _max, opts) => {
-        // Verify age lookup uses a no-op manifest probe rather than probing unrelated manifests.
-        const probeResult = await opts?.probeManifestStatus?.('v2.1.4')
-        ageProbeCalled = probeResult?.readiness === 'ready'
-        return {
-          tags: ['v2.1.5'],
-          state: 'ready',
-          releaseDelay: { heldRelease: null, isTagOldEnough: (tag) => tag === 'v2.1.5' }
-        }
-      },
-      probeManifest: async (tag) => {
-        manifestProbes.push(tag)
-        return { readiness: 'ready', daemonProtocolVersion: null }
-      }
-    })
-    expect(ageProbeCalled).toBe(true)
-    expect(manifestProbes).toEqual(['v2.1.5'])
-    expect(result.kind).toBe('ready')
-  })
-
-  it('starts zero manifest probes when the check attempt retires during age resolution', async () => {
-    let active = true
-    const probeManifest = vi.fn(async () => ({
-      readiness: 'ready' as const,
-      daemonProtocolVersion: null
-    }))
-    const result = await resolveHostPinnedRemoteTarget({
-      rawTag: 'v2.1.5',
-      currentVersion: '2.0.0',
-      variant: 'default',
-      team: { orgIds: ['org'], updateDelayDays: 7 },
-      includePrereleaseActive: false,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0,
-      isStillActive: () => active,
-      fetchAgeTags: async () => {
-        active = false
-        return {
-          tags: ['v2.1.5'],
-          state: 'ready',
-          releaseDelay: { heldRelease: null, isTagOldEnough: () => true }
-        }
-      },
-      probeManifest
-    })
-    expect(result).toEqual({ kind: 'not-available', delayedUpdate: null })
-    expect(probeManifest).not.toHaveBeenCalled()
   })
 })

@@ -1,12 +1,21 @@
+import { inlineCommentLineNumber } from './inline-comment-line'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabAssignableUser, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type {
+  GitLabAssignableUser,
+  GitLabMRReviewersUpdateResult,
+  GitLabWorkItem
+} from '../../../../shared/gitlab/gitlab-types'
 import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
-import { dedupeGitLabUsers, showGitLabMutationError } from './gitlab-item-dialog-parts'
+import {
+  dedupeGitLabUsers,
+  gitLabUserKey,
+  showGitLabMutationError
+} from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -15,7 +24,8 @@ export function useGitLabReviewActions(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     claimDetailsOwner,
@@ -42,7 +52,11 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro.
+      const users = await gitLabApiFor(repoSelector).listAssignableUsers({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
@@ -65,32 +79,52 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading
   ])
 
-  const handleSetReviewers = useCallback(
-    async (nextReviewers: GitLabAssignableUser[]): Promise<void> => {
+  const handleChangeReviewer = useCallback(
+    async (reviewer: GitLabAssignableUser, requested: boolean): Promise<void> => {
       if (!repoSelector || !item || !details || item.type !== 'mr') {
         return
       }
-      const reviewerIds = nextReviewers
-        .map((reviewer) => reviewer.id)
-        .filter((id): id is number => typeof id === 'number')
-      if (reviewerIds.length !== nextReviewers.length) {
-        toast.error(
-          translate(
-            'auto.components.GitLabItemDialog.ceaf7c30c7',
-            'Reviewer id is unavailable for this GitLab user.'
-          )
-        )
-        return
+      const target = {
+        ...repoSelector,
+        iid: item.number,
+        projectRef: details.item.projectRef ?? item.projectRef ?? null
       }
       setReviewerUpdating(true)
       const ownsResult = claimDetailsOwner()
       try {
-        const result = await gitLabApiFor(repoSelector).updateMRReviewers({
-          ...repoSelector,
-          iid: item.number,
-          reviewerIds,
-          projectRef: details.item.projectRef ?? item.projectRef ?? null
-        })
+        // GitLab replaces the whole list, so start from who is on it now, not when the dialog opened.
+        const fresh = await gitLabApiFor(repoSelector).workItemDetails({ ...target, type: 'mr' })
+        if (!fresh?.reviewers) {
+          if (ownsResult()) {
+            toast.error(
+              translate(
+                'auto.components.GitLabItemDialog.gitlabActionFailed',
+                'GitLab action failed.'
+              )
+            )
+          }
+          return
+        }
+        const currentReviewers = dedupeGitLabUsers(fresh.reviewers)
+        const reviewerKey = gitLabUserKey(reviewer)
+        const others = currentReviewers.filter((row) => gitLabUserKey(row) !== reviewerKey)
+        const nextReviewers = requested ? [...others, reviewer] : others
+        const reviewerIds = nextReviewers.flatMap((row) => row.id ?? [])
+        if (reviewerIds.length !== nextReviewers.length) {
+          if (ownsResult()) {
+            toast.error(
+              translate(
+                'auto.components.GitLabItemDialog.ceaf7c30c7',
+                'Reviewer id is unavailable for this GitLab user.'
+              )
+            )
+          }
+          return
+        }
+        const alreadyDone = nextReviewers.length === currentReviewers.length
+        const result: GitLabMRReviewersUpdateResult = alreadyDone
+          ? { ok: true, reviewers: currentReviewers }
+          : await gitLabApiFor(repoSelector).updateMRReviewers({ ...target, reviewerIds })
         if (!ownsResult()) {
           return
         }
@@ -111,6 +145,7 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
+        onItemChanged()
         // Only while this item is still shown: a switched-to item keeps its own read and busy state.
         if (ownsResult()) {
           setReviewerUpdating(false)
@@ -125,6 +160,7 @@ export function useGitLabReviewActions(
       handleRefresh,
       item,
       mountedRef,
+      onItemChanged,
       repoSelector,
       setDetails,
       setReviewerDraftId,
@@ -138,24 +174,9 @@ export function useGitLabReviewActions(
       return
     }
     const file = (details.files ?? []).find((row) => row.path === inlineCommentFilePath)
-    const line = Number.parseInt(inlineCommentLine, 10)
+    const line = inlineCommentLineNumber(inlineCommentLine)
     const bodyState = getCommentBodySubmitState(inlineCommentBody)
-    if (!file || !Number.isFinite(line) || line <= 0 || bodyState.status === 'empty') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.00d0d25825',
-          'File, line, and comment are required.'
-        )
-      )
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (!file || line === null || bodyState.status !== 'ready') {
       return
     }
     if (!details.baseSha || !details.startSha || !details.headSha) {
@@ -169,6 +190,7 @@ export function useGitLabReviewActions(
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     setInlineCommentSubmitting(true)
+    const ownsResult = claimDetailsOwner()
     try {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
@@ -189,10 +211,13 @@ export function useGitLabReviewActions(
         return
       }
       if (result.ok) {
-        setDetails((current) =>
-          current ? { ...current, comments: [...current.comments, result.comment] } : current
-        )
-        setInlineCommentBody('')
+        if (ownsResult()) {
+          setDetails((current) =>
+            current ? { ...current, comments: [...current.comments, result.comment] } : current
+          )
+          // Text typed while this comment was sending stays.
+          setInlineCommentBody((current) => (current === inlineCommentBody ? '' : current))
+        }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
           translate('auto.components.GitLabItemDialog.60c13320c4', 'Inline comment added')
@@ -205,11 +230,12 @@ export function useGitLabReviewActions(
         showGitLabMutationError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setInlineCommentSubmitting(false)
       }
     }
   }, [
+    claimDetailsOwner,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -233,7 +259,8 @@ export function useGitLabReviewActions(
           ...repoSelector,
           iid: item.number,
           discussionId: threadId,
-          resolved
+          resolved,
+          projectRef: item.projectRef
         })
         if (res.ok) {
           if (mountedRef.current) {
@@ -266,8 +293,8 @@ export function useGitLabReviewActions(
   )
 
   return {
+    handleChangeReviewer,
     handleResolveDiscussion,
-    handleSetReviewers,
     handleSubmitInlineComment,
     loadGitLabReviewerOptions
   }

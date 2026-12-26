@@ -51,15 +51,17 @@ export function keybindingFromInputWithOptions(
 
   const isMac = getKeybindingPlatform(platform) === 'darwin'
   const parts: string[] = []
-  const primaryModifierPressed = isMac ? hasModifier(input, 'meta') : hasModifier(input, 'control')
-  if (primaryModifierPressed) {
+  const meta = hasModifier(input, 'meta')
+  const control = hasModifier(input, 'control')
+  if (meta && control) {
+    // Why: Mod cannot mix with Cmd or Ctrl, so a chord with both names each key.
+    parts.push('Cmd', 'Ctrl')
+  } else if (isMac ? meta : control) {
     parts.push('Mod')
-  }
-  if (isMac && hasModifier(input, 'control')) {
-    parts.push('Ctrl')
-  }
-  if (!isMac && hasModifier(input, 'meta')) {
+  } else if (meta) {
     parts.push('Cmd')
+  } else if (control) {
+    parts.push('Ctrl')
   }
   if (hasModifier(input, 'alt')) {
     parts.push('Alt')

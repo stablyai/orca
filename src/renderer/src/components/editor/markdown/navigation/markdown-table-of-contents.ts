@@ -4,9 +4,8 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
-import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
-
-export { normalizeMarkdownTocTitle, stripInlineMarkdownForToc }
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
+import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 
@@ -17,7 +16,7 @@ export type MarkdownTocItem = {
   title: string
 }
 
-function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
+export function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
   return value >= 1 && value <= 5
 }
 
@@ -31,7 +30,7 @@ function nearestParent(stack: MarkdownTocItem[], level: MarkdownTocLevel): Markd
   return stack[0]
 }
 
-function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
+export function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
   nearestParent(stack, item.level).children.push(item)
   Reflect.set(stack, item.level, item)
   stack.length = item.level + 1
@@ -57,25 +56,28 @@ function markdownAstNodeToText(node: MarkdownAstNode): string {
   return (node.children ?? []).map(markdownAstNodeToText).join('')
 }
 
+// Hoist frozen parser so TOC rebuilds reuse the assembled micromark/mdast pipeline.
+const markdownTocParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkCjkFriendly)
+  .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+  .freeze()
+
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
   const slugger = new MarkdownHeadingSlugger()
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 
   // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
-  const tree = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
-    .parse(markdown)
+  const tree = markdownTocParser.parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
       const text = markdownAstNodeToText(node)
       const id = slugger.slug(text)
-      const title = normalizeMarkdownTocTitle(text)
+      const title = foldWhitespace(text)
       if (title && isMarkdownTocLevel(node.depth)) {
         appendTocItem(stack, { children: [], id, level: node.depth, title })
       }

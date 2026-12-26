@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import { getWorktreeMetaDialogOwner } from './worktree-meta-dialog-owner'
 import { Plus } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useWorktreeMetaWorkspace } from './use-worktree-meta-workspace'
 import {
   getScreenSubmitShortcutLabel,
@@ -26,28 +28,28 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeProjectIconField } from './WorktreeProjectIconField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
-import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   const isOpen = activeModal === 'edit-meta'
   const dialogOwner = getWorktreeMetaDialogOwner({ activeModal, modalData })
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''
@@ -70,16 +72,20 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     ownerRepoId,
     executionHostId
   })
-  const repo = useAppStore((s) =>
-    worktree && !isFolderWorkspace
-      ? (findIndexedRepoOwnerForHost(
-          s.repos,
-          worktree.repoId,
-          worktree.runtimeOwnerEnvironmentId
-            ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-            : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-        ) ?? undefined)
-      : undefined
+  const repo = useAppStoreKeyWhen(
+    Boolean(worktree && !isFolderWorkspace),
+    'repos',
+    (repos) =>
+      worktree && !isFolderWorkspace
+        ? (findIndexedRepoOwnerForHost(
+            repos,
+            worktree.repoId,
+            worktree.runtimeOwnerEnvironmentId
+              ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+              : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
+          ) ?? undefined)
+        : undefined,
+    undefined
   )
   const [initial] = useState(() => ({
     displayName:
@@ -93,6 +99,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     items: getWorkspaceAttachments(worktree ?? {})
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   // Why: retyping the automatic branch name is still an explicit name, so editing pins it.
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
@@ -101,7 +108,9 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
+  const [awaitingEmoji, setAwaitingEmoji] = useState(false)
   const [iconConverting, setIconConverting] = useState(false)
+  const busy = saving || iconConverting
   const [saveError, setSaveError] = useState<string | null>(null)
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
@@ -113,17 +122,22 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
 
   const handleSave = async (): Promise<void> => {
     // Wait out a pending icon conversion: closing now would unmount the field and drop the icon.
-    if (!worktreeId || !worktree || saving || iconConverting) {
+    if (!worktreeId || !worktree || busy) {
       return
     }
     setSaving(true)
     setSaveError(null)
     await runWithFinally(
       async () => {
+        let settledName = displayNameInput
+        if (displayNameEdited && pendingShortcodes.isAwaited(displayNameInput)) {
+          setAwaitingEmoji(true)
+          settledName = await pendingShortcodes.resolve(displayNameInput)
+          setAwaitingEmoji(false)
+        }
+        const displayName = settledName.trim()
         const updates = {
-          ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
-            ? { displayName: displayNameInput.trim() }
-            : {}),
+          ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
           ...buildWorkspaceAttachmentEdits({
             initial: initial.items,
@@ -184,7 +198,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open && !saving && !iconConverting) {
+        if (!open && !busy) {
           closeModal()
         }
       }}
@@ -233,7 +247,10 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               setDisplayNameInput(value)
               setDisplayNameEdited(true)
             }}
+            pendingShortcodes={pendingShortcodes}
             portalContainer={dialogElement}
+            // Not disabled: that drops focus, so a failed save could not be retried from the keyboard.
+            readOnly={awaitingEmoji}
             value={displayNameInput}
           />
           {repo ? (
@@ -366,19 +383,10 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             <p className="mr-auto text-xs text-muted-foreground">
               {t('workspace.links.saveHint', 'Changes apply when you save')}
             </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={saving || iconConverting}
-              onClick={closeModal}
-            >
+            <Button variant="ghost" size="sm" disabled={busy} onClick={closeModal}>
               {t('auto.components.sidebar.WorktreeMetaDialog.3db0a2a593', 'Cancel')}
             </Button>
-            <Button
-              size="sm"
-              onClick={handleSave}
-              disabled={!worktreeId || !worktree || saving || iconConverting}
-            >
+            <Button size="sm" onClick={handleSave} disabled={!worktreeId || !worktree || busy}>
               {saving
                 ? t('auto.components.sidebar.WorktreeMetaDialog.61d6f612cf', 'Saving...')
                 : t('auto.components.sidebar.WorktreeMetaDialog.2174f17011', 'Save')}

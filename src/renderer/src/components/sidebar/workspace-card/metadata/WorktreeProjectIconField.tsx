@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { RepoMarkTile, useRepoMarkAppearance } from '@/components/repo/RepoMark'
 import { RepositoryIconImageInput } from '@/components/settings/repository/identity/RepositoryIconImageInput'
@@ -17,7 +17,6 @@ export function WorktreeProjectIconField({
 }): React.JSX.Element {
   const t = useTranslate()
   const appearance = useRepoMarkAppearance(repo)
-  const updateRepo = useAppStore((state) => state.updateRepo)
   return (
     // Scoped paste host, so an image paste in the notes textarea cannot set the project icon.
     <div className="space-y-2" data-project-icon-paste="">
@@ -40,7 +39,11 @@ export function WorktreeProjectIconField({
         iconRevision={repoIconChoiceKey(repo.repoIcon)}
         onBusyChange={onBusyChange}
         onImage={(repoIcon) =>
-          updateRepo(repo.id, { repoIcon }, { hostId: getRepoExecutionHostId(repo) })
+          appStoreActions.updateRepo(
+            repo.id,
+            { repoIcon },
+            { hostId: getRepoExecutionHostId(repo) }
+          )
         }
       />
     </div>
