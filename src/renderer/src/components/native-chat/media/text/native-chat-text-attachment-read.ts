@@ -19,7 +19,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachmentTextRead } from '../../../../../../shared/attachment-text/attachment-text-source'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -59,7 +59,7 @@ async function readBlobChunk(
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
-  if (blob.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+  if (blob.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES) {
     throw new AttachmentOverSizeLimitError('This file is too large to preview.')
   }
   if (expectedSnapshot && expectedSnapshot !== snapshot) {
@@ -131,7 +131,7 @@ function createStagedChatAttachmentReader(stagedScope: string): AttachmentTextRe
               })
         signal?.throwIfAborted()
         assertCurrent(request.path)
-        if (meta.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        if (meta.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES) {
           throw new AttachmentOverSizeLimitError('This file is too large to preview.')
         }
         const snapshot = metadataSnapshot(meta.size, meta.mtime, meta.ctime)

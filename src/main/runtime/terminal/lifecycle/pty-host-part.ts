@@ -271,6 +271,11 @@ export class PtyHostPart implements PtyHost {
     return this.wslDistroByPtyId.get(ptyId)
   }
 
+  isLocalWslPty(ptyId: string): boolean {
+    const pty = this.deps.records.ptysById.get(ptyId)
+    return this.wslDistroByPtyId.has(ptyId) || !!pty?.isWsl || !!pty?.wslDistro
+  }
+
   setWslDistro(ptyId: string, distro: string): void {
     this.wslDistroByPtyId.set(ptyId, distro)
   }

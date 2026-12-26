@@ -545,6 +545,7 @@
       "attachedImage": "Imagem anexada",
       "file": "Arquivo",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} de no máximo {{max}} MB",
       "removeFile": "Remover {{name}}",
       "uploadingImage": "Enviando imagem",
       "removeImage": "Remover imagem",
@@ -1770,6 +1771,7 @@
       "attachFailed": "Não foi possível anexar esse arquivo",
       "uploadFailed": "Não foi possível enviar {{name}}",
       "overLimit": "{{fileName}} excede {{max}} MB",
+      "tooLargeToPick": "{{fileName}} é grande demais para ser selecionado",
       "thatFile": "Esse arquivo"
     },
     "promptSend": {
@@ -4655,7 +4657,8 @@
       "files": "Arquivos",
       "photos": "Fotos",
       "skills": "Skills",
-      "workspaceFile": "Arquivo do espaço de trabalho"
+      "workspaceFile": "Arquivo do espaço de trabalho",
+      "videos": "Vídeos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Abrir uma cópia no terminal"
@@ -5267,6 +5270,10 @@
       "needYou_many": "{{count}} precisam de você",
       "needYou_one": "{{count}} precisa de você",
       "needYou_other": "{{count}} precisam de você"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "Este texto colado tem mais de {{max}} MB, por isso não pode ser anexado",
+      "terminalFileReference": "Arquivo do meu telefone, salvo neste computador como {{path}}"
     },
     "terminalChatContinuation": {
       "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente novamente.",

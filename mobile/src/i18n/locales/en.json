@@ -3356,6 +3356,7 @@
       "workspaceFile": "Workspace file",
       "skills": "Skills",
       "commands": "Commands",
+      "videos": "Videos",
       "plan": "Plan first",
       "goal": "Set a goal"
     },
@@ -3981,6 +3982,10 @@
     "orcaCommands": {
       "desktopOnly": "Available in the desktop app"
     },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "This paste is over {{max}} MB, so it cannot be attached",
+      "terminalFileReference": "File from my phone, saved on this computer as {{path}}"
+    },
     "terminalInputActions": {
       "attach": "Attach a photo or file"
     },
@@ -4089,6 +4094,7 @@
     "composerAttachments": {
       "file": "File",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} of {{max}} MB max",
       "attachedImage": "Attached image",
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
@@ -5313,6 +5319,7 @@
       "attachFailed": "Couldn't attach that file",
       "uploadFailed": "Couldn't upload {{name}}",
       "overLimit": "{{fileName}} is over {{max}} MB",
+      "tooLargeToPick": "{{fileName}} is too large to pick",
       "thatFile": "That file"
     },
     "promptSend": {

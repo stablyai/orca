@@ -197,7 +197,7 @@ describe('local chat image attachment intake performance contract', () => {
       expect(io.delta(beforeRefusal).rpc).toBe(4)
       expect(getIntakeRefusals(SCOPE).map(({ id: _id, ...rest }) => rest)).toEqual([
         { kind: 'missing', name: 'missing.png' },
-        { kind: 'over-limit', name: 'huge.png' },
+        { kind: 'over-limit', name: 'huge.png', maxBytes: 50 * 1024 * 1024 },
         { kind: 'permission-denied', name: 'locked.png' }
       ])
     } finally {

@@ -55,6 +55,8 @@ export type PtyHost = {
   /** Unlike clearPtyStopRequest, does not refresh the sidebar. */
   forgetPtyStopRequest(ptyId: string): void
   wslDistroOf(ptyId: string): string | undefined
+  /** A local WSL terminal: its guest can't use this host's file paths as written. */
+  isLocalWslPty(ptyId: string): boolean
   setWslDistro(ptyId: string, distro: string): void
   forgetWslDistro(ptyId: string): void
   refreshEveryWorkspaceInventory(): ReturnType<LiveTerminalPlacementPorts['refreshInventory']>
@@ -120,6 +122,7 @@ export const PTY_HOST_API = [
   'getTerminalSize',
   'hasLocalAgentPty',
   'inspectTerminalProcessIncarnationLiveness',
+  'isLocalWslPty',
   'isPtyStopRequested',
   'markPtyLivenessLive',
   'markPtyLivenessUnverifiable',

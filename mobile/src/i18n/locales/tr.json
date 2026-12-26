@@ -477,6 +477,7 @@
       "attachedImage": "Ekli görsel",
       "file": "Dosya",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} / en fazla {{max}} MB",
       "removeFile": "{{name}} dosyasını kaldır",
       "removeImage": "Görseli kaldır",
       "uploadingFile": "{{name}} yükleniyor",
@@ -1574,6 +1575,7 @@
       "attachFailed": "Bu dosya eklenemedi",
       "uploadFailed": "{{name}} yüklenemedi",
       "overLimit": "{{fileName}}, {{max}} MB sınırını aşıyor",
+      "tooLargeToPick": "{{fileName}} seçilemeyecek kadar büyük",
       "thatFile": "Bu dosya"
     },
     "promptSend": {
@@ -4337,6 +4339,7 @@
       "photos": "Fotoğraflar",
       "skills": "Beceriler",
       "workspaceFile": "Çalışma alanı dosyası",
+      "videos": "Videolar",
       "plan": "Önce planla",
       "goal": "Hedef belirle"
     },
@@ -4942,6 +4945,10 @@
       "skip": "Atla",
       "stop": "Durdur",
       "yes": "Evet"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "Bu yapıştırma {{max}} MB üzerinde, bu yüzden eklenemiyor",
+      "terminalFileReference": "Telefonumdan dosya, bu bilgisayara {{path}} olarak kaydedildi"
     },
     "terminalInputActions": {
       "attach": "Fotoğraf veya dosya ekle"

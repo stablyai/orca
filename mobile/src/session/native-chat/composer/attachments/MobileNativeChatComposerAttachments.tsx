@@ -31,23 +31,29 @@ import { useContext, useState } from 'react'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { MOBILE_PICKED_FILE_MAX_BYTES } from '../../../../platform/media-picking/media-picker-contract'
 
 const THUMB_SIZE = 58
 // Items sit 12pt in from the composer box's edge (box padding plus strip padding).
 const ITEM_RADIUS = concentricRadius(radii.floating, 12)
 
 function composerFileMeta(
-  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
+  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength' | 'path'>,
   t: Translate,
   locale: SupportedUiLocale
 ) {
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]
   const subtype = /^[^/]+\/([a-z0-9]{1,8})$/i.exec(file.mime)?.[1]
   const type = (extension ?? subtype ?? t('chat.composerAttachments.file', 'File')).toUpperCase()
-  return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', {
-    type,
-    size: formatPreviewByteLength(file.byteLength, t, locale)
-  })
+  const size = formatPreviewByteLength(file.byteLength, t, locale)
+  // Until the host stores it, the chip also names the ceiling the upload is held to.
+  return file.path === null
+    ? t('chat.composerAttachments.fileMetaLimit', '{{type}} · {{size}} of {{max}} MB max', {
+        type,
+        size,
+        max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024))
+      })
+    : t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', { type, size })
 }
 
 function imageLabel(path: string, t: Translate): string {

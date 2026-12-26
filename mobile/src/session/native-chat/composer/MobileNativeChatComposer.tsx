@@ -55,9 +55,6 @@ const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
-/** What a chat's composer sends through, which the chat view hands down from its route. */
-export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
-
 export function MobileNativeChatComposer({
   roomReplies,
   inputRef,
@@ -76,6 +73,7 @@ export function MobileNativeChatComposer({
   sessionOptions,
   contextUsage = null,
   onAttachImage,
+  onAttachFiles,
   onPasteImages,
   attachments = NO_ATTACHMENTS,
   imageSource,
@@ -361,7 +359,7 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
+                  onAttachFiles={structured ? structured.onAttachFiles : onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
                   disabled={disabled || offline}

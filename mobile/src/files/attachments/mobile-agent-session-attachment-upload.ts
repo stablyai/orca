@@ -5,6 +5,7 @@ import {
   base64DecodedByteLength,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { agentSessionAttachmentByteAppends } from './mobile-attachment-byte-appends'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -60,6 +61,8 @@ const attachmentUploadAbort = bindDeferredRpcOperation(
   })
 )
 
+type AttachmentAppend = { offset: number; contentBase64: string }
+
 type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadStart.request>[0]
 
 export async function uploadMobileAgentSessionAttachment(
@@ -67,25 +70,56 @@ export async function uploadMobileAgentSessionAttachment(
   args: { sessionId: string; name: string; base64: string; pasteId?: string },
   onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  return uploadAppends(
+    client,
+    {
+      sessionId: args.sessionId,
+      name: args.name,
+      byteLength: base64DecodedByteLength(args.base64),
+      pasteId: args.pasteId
+    },
+    agentSessionAttachmentAppends(args.base64),
+    onAbortFailure
+  )
+}
+
+/** Streams a picked file from its source, so the phone never holds more than one append of it. */
+export async function uploadMobileAgentSessionAttachmentBytes(
+  client: MobileAgentSessionAttachmentRpcSender,
+  args: { sessionId: string; name: string; byteLength: number; bytes: AsyncIterable<Uint8Array> }
+): Promise<AgentSessionAttachmentUploadCommitResult> {
+  return uploadAppends(
+    client,
+    { sessionId: args.sessionId, name: args.name, byteLength: args.byteLength },
+    agentSessionAttachmentByteAppends(args.bytes)
+  )
+}
+
+async function uploadAppends(
+  client: MobileAgentSessionAttachmentRpcSender,
+  start: { sessionId: string; name: string; byteLength: number; pasteId?: string },
+  appends: Iterable<AttachmentAppend> | AsyncIterable<AttachmentAppend>,
+  onAbortFailure?: (abort: () => Promise<unknown>) => void
+): Promise<AgentSessionAttachmentUploadCommitResult> {
   // Phone pastes share a reconnect budget outside the individual requests.
-  const options = args.pasteId ? { failWhenDisconnected: true } : undefined
+  const options = start.pasteId ? { failWhenDisconnected: true } : undefined
   const { uploadId, committed } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(
       client,
       {
-        ...agentSessionAttachmentUploadDestination(args.sessionId),
-        ...(args.pasteId ? { pasteId: args.pasteId } : {}),
-        name: args.name,
-        byteLength: base64DecodedByteLength(args.base64)
+        ...agentSessionAttachmentUploadDestination(start.sessionId),
+        ...(start.pasteId ? { pasteId: start.pasteId } : {}),
+        name: start.name,
+        byteLength: start.byteLength
       },
       options
     )
   )
-  if (args.pasteId && committed) {
+  if (start.pasteId && committed) {
     return committed
   }
   try {
-    for (const chunk of agentSessionAttachmentAppends(args.base64)) {
+    for await (const chunk of appends) {
       attachmentUploadAppend.interpret(
         await attachmentUploadAppend.request(client, { uploadId, ...chunk }, options)
       )

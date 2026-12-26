@@ -487,6 +487,7 @@
       "attachedImage": "已添加的图片",
       "file": "文件",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}}（上限 {{max}} MB）",
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上传图片",
       "removeImage": "移除图片",
@@ -1687,6 +1688,7 @@
       "attachFailed": "无法附加该文件",
       "uploadFailed": "无法上传 {{name}}",
       "overLimit": "{{fileName}} 超过 {{max}} MB",
+      "tooLargeToPick": "{{fileName}} 太大，无法选取",
       "thatFile": "该文件"
     },
     "promptSend": {
@@ -4478,7 +4480,8 @@
       "files": "文件",
       "photos": "照片",
       "skills": "技能",
-      "workspaceFile": "工作区文件"
+      "workspaceFile": "工作区文件",
+      "videos": "视频"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "在终端中打开副本"
@@ -5076,6 +5079,10 @@
     },
     "orcaCommands": {
       "desktopOnly": "可在桌面端使用"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "粘贴的内容超过 {{max}} MB，无法添加为附件",
+      "terminalFileReference": "来自我手机的文件，已在这台电脑上保存为 {{path}}"
     },
     "terminalInputActions": {
       "attach": "附加照片或文件"

@@ -4,7 +4,10 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -132,6 +135,13 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         if (!entry) {
           continue
         }
+        const refuse = (
+          kind: 'over-limit' | 'missing' | 'permission-denied',
+          maxBytes?: number
+        ) => {
+          const refusal = { kind, name: basename(entry.path), ...(maxBytes ? { maxBytes } : {}) }
+          outcomes[index] = { kind: 'refused', refusal, entry }
+        }
         const browserFile = readBrowserAttachmentFile(entry.path)
         const localImage =
           !browserFile &&
@@ -156,11 +166,8 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           } else if (result.reason === 'failed') {
             outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
           } else {
-            outcomes[index] = {
-              kind: 'refused',
-              refusal: { kind: result.reason, name: basename(entry.path) },
-              entry
-            }
+            const inlineLimit = result.reason === 'over-limit'
+            refuse(result.reason, inlineLimit ? AGENT_SESSION_ATTACHMENT_MAX_BYTES : undefined)
           }
           continue
         }
@@ -169,30 +176,21 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             ? { size: browserFile.size, isDirectory: false, mode: undefined }
             : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
           if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
-            outcomes[index] = {
-              kind: 'refused',
-              refusal: { kind: 'permission-denied', name: basename(entry.path) },
-              entry
-            }
+            refuse('permission-denied')
             continue
           }
-          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-            outcomes[index] = {
-              kind: 'refused',
-              refusal: { kind: 'over-limit', name: basename(entry.path) },
-              entry
-            }
+          if (
+            owner.kind === 'runtime-session' &&
+            stats.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+          ) {
+            refuse('over-limit')
             continue
           }
           outcomes[index] = { kind: 'readable', entry }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err ?? '')
           const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
-          outcomes[index] = {
-            kind: 'refused',
-            refusal: { kind, name: basename(entry.path) },
-            entry
-          }
+          refuse(kind)
         }
       }
     }
