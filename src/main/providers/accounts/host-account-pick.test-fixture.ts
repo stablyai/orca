@@ -64,6 +64,7 @@ export function makeClaude(store: ReturnType<typeof createStore>, sync = vi.fn(a
         userConfigDir: personal,
         systemDefaultHome: personal,
         copiedLoginIntoSystemDefault: () => false,
+        copiedLoginIntoSystemDefaultAsync: async () => false,
         coveredBySystemDefault: () => true,
         userHome: homedir(),
         systemDefaultLoginAsync: async () => null
