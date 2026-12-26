@@ -20,9 +20,8 @@ function jwtPartEnd(input: string, start: number): number {
 
 /** Each greedy part ends at its character run's end, so a token starting at `start` fails the same
  *  way for every later "eyJ" in the same run; resuming after the run keeps the scan linear. */
-export function replaceJwts(input: string, marker: string): string {
-  const parts: string[] = []
-  let copiedThrough = 0
+export function findJwtSpans(input: string): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = []
   let from = 0
   for (let start = input.indexOf('eyJ'); start !== -1; start = input.indexOf('eyJ', from)) {
     const header = jwtPartEnd(input, start + 3)
@@ -38,12 +37,22 @@ export function replaceJwts(input: string, marker: string): string {
     if (signature - (payload + 1) < JWT_PART_MIN) {
       continue
     }
-    parts.push(input.slice(copiedThrough, start), marker)
-    copiedThrough = signature
+    spans.push({ start, end: signature })
     from = signature
   }
-  if (parts.length === 0) {
+  return spans
+}
+
+export function replaceJwts(input: string, marker: string): string {
+  const spans = findJwtSpans(input)
+  if (spans.length === 0) {
     return input
+  }
+  const parts: string[] = []
+  let copiedThrough = 0
+  for (const { start, end } of spans) {
+    parts.push(input.slice(copiedThrough, start), marker)
+    copiedThrough = end
   }
   parts.push(input.slice(copiedThrough))
   return parts.join('')

@@ -22,6 +22,7 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useNativeDrawerModalPresence } from './native-drawer-modal-presence'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -109,6 +110,7 @@ export function MountedBottomDrawer({
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
+  useNativeDrawerModalPresence(!insideModalHost)
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
         screenHeight,

@@ -3,8 +3,7 @@
 import {
   findCommandSpec,
   isCommandGroup,
-  normalizeCommandPositionals,
-  parseArgs,
+  parseCommandArgs,
   resolveHelpPath,
   validateCommandAndFlags
 } from './arguments/args'
@@ -90,10 +89,11 @@ export async function runCliMain(
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
-  const parsed = normalizeCommandPositionals(
-    COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
-  )
+  // `orca secret request ... -- <command>`: the command's own words are never Orca flags.
+  const dashesAt = commandArgv.indexOf('--')
+  const parseCommand = (args: string[]) => parseCommandArgs(args, COMMAND_PATHS, COMMAND_SPECS)
+  const head = dashesAt === -1 ? null : parseCommand(commandArgv.slice(0, dashesAt))
+  const parsed = head?.commandPath.join(' ') === 'secret request' ? head : parseCommand(commandArgv)
   const helpPath = resolveHelpPath(parsed)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)

@@ -9,6 +9,7 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { sweepSecretRequestFiles } from '../secret-requests/secret-request-files'
 import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
@@ -121,6 +122,8 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // At every start, so a crash or quit can't leave a handed-over secret's file until a later request.
+  sweepSecretRequestFiles()
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
     runtime.markHeadlessServer()

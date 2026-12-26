@@ -224,7 +224,15 @@ export function dialRemoteRuntimeSubscription<TResult>({
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      let hello: string
+      try {
+        hello = handshake.helloText()
+      } catch (error) {
+        // A legacy hello to a host latched to v2 throws; uncaught here it would quit the app.
+        fail(new RemoteRuntimeClientError('invalid_runtime_response', errorMessage(error)))
+        return
+      }
+      ws?.send(hello)
     }
 
     function onError(error: Error): void {

@@ -1,0 +1,136 @@
+import { accessSync, constants as fsConstants, statSync } from 'node:fs'
+import { constants } from 'node:os'
+import { spawnProcess } from '@orca/process-host'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
+import { createSecretOutputRedactor } from './secret-output-redaction'
+import { errorMessage } from '#shared/errors/error-message'
+
+// A background process can keep the command's pipes open after it exits; trailing output gets this long.
+const OUTPUT_DRAIN_GRACE_MS = 250
+
+export type PreparedLaunch = ReturnType<typeof prepareMcpCommandLaunch>
+
+/** Resolved before anyone types, so a mistyped command never costs the owner's answer. */
+export function prepareLaunch(name: string, command: string[], cwd: string): PreparedLaunch {
+  const [program, ...args] = command
+  const refuse = (why: string): RuntimeClientError =>
+    new RuntimeClientError('invalid_argument', `Couldn't start ${program}: ${why}`)
+  let launch: PreparedLaunch
+  try {
+    // An agent's nested `orca` keeps its session's profile, as `orca mcp connect` does.
+    launch = prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd, {
+      preserveUserDataPath: true
+    })
+  } catch (error) {
+    throw refuse(errorMessage(error))
+  }
+  // A path is returned as written, so check it here too: PATH lookups already found a program.
+  if (!isLaunchableFile(launch.program)) {
+    throw refuse('no program there.')
+  }
+  return launch
+}
+
+function isLaunchableFile(path: string): boolean {
+  try {
+    accessSync(path, fsConstants.X_OK)
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+export async function runWithSecret(
+  name: string,
+  value: string,
+  launch: PreparedLaunch,
+  cwd: string
+): Promise<number> {
+  // Launch messages can quote the environment, so only an errno code reaches the output.
+  const couldntStart = (error: unknown): number => {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    const why = typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : ''
+    process.stderr.write(`orca secret request: couldn't start ${launch.program}${why}.\n`)
+    return 1
+  }
+  if (value.includes('\0')) {
+    process.stderr.write(
+      `orca secret request: ${name} holds a NUL character, which no environment variable can.\n`
+    )
+    return 1
+  }
+  let child: ReturnType<typeof spawnProcess>
+  try {
+    child = spawnProcess({
+      program: launch.program,
+      args: launch.args,
+      cwd,
+      // Windows keeps one case alias, so the answer must replace the uppercased placeholder.
+      env: overlayEnvironmentVariables(launch.env, { [name]: value }, process.platform),
+      stdio: ['inherit', 'pipe', 'pipe']
+    })
+  } catch (error) {
+    return couldntStart(error)
+  }
+  const pipes = [
+    [child.stdout, process.stdout],
+    [child.stderr, process.stderr]
+  ] as const
+  const drains = pipes.map(([from, to]) => {
+    const redactor = createSecretOutputRedactor(name, value)
+    let finished = !from
+    const finish = (): void => {
+      if (!finished) {
+        finished = true
+        from?.destroy()
+        to.write(redactor.end())
+      }
+    }
+    const closed = new Promise<void>((resolve) => {
+      if (!from) {
+        resolve()
+        return
+      }
+      from.on('data', (chunk: Buffer) => {
+        if (!finished) {
+          to.write(redactor.write(chunk))
+        }
+      })
+      from.on('close', () => {
+        finish()
+        resolve()
+      })
+    })
+    return { closed, finish }
+  })
+  // Ctrl+C already reaches the child through the terminal's process group; Orca waits for its exit.
+  const onSigint = (): void => {}
+  const onSigterm = (): void => {
+    child.kill('SIGTERM')
+  }
+  process.on('SIGINT', onSigint)
+  process.on('SIGTERM', onSigterm)
+  try {
+    const code = await new Promise<number>((resolve) => {
+      child.once('error', (error) => resolve(couldntStart(error)))
+      child.once('exit', (exitCode, signal) =>
+        resolve(exitCode ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1))
+      )
+    })
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.all(drains.map(({ closed }) => closed)),
+      new Promise<void>((resolve) => {
+        graceTimer = setTimeout(resolve, OUTPUT_DRAIN_GRACE_MS)
+      })
+    ])
+    clearTimeout(graceTimer)
+    drains.forEach(({ finish }) => finish())
+    return code
+  } finally {
+    process.off('SIGINT', onSigint)
+    process.off('SIGTERM', onSigterm)
+  }
+}

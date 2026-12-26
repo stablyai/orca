@@ -36484,6 +36484,27 @@
       "cancel": "Cancel"
     }
   },
+  "secretRequests": {
+    "card": {
+      "once": "Used for this request only, not kept as a project secret. Orca on this host holds it in memory until it restarts, only to mask it in output.",
+      "keptForProject": "Kept sealed on this host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
+      "title": "An agent asks for {{name}}",
+      "onHost": "On {{hostName}}",
+      "from": "From {{askedFrom}}",
+      "fromOnHost": "From {{askedFrom}} on {{hostName}}",
+      "valueLabel": "Value for {{name}}",
+      "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it.",
+      "decline": "Decline",
+      "provide": "Provide",
+      "verify": "Only checked against the value set on this host and never handed to the agent; it learns only whether it matched. Nothing is saved; a match stays in memory until Orca restarts, only to mask it in output.",
+      "verifyTitle": "An agent asks you to confirm {{name}}",
+      "tryAgain": "That didn't match. Try again ({{left}} of {{total}} left).",
+      "check": "Check",
+      "setsVerifyValue": "Sealed on this host for agents to check your answers against later. They never receive it.",
+      "setTitle": "Set {{name}} to check later",
+      "multiline": "The pasted value has line breaks, which this field would drop, so it wasn't pasted. Give a key or certificate on one line, such as base64-encoded."
+    }
+  },
   "orcaProfiles": {
     "reopenNotice": {
       "okButton": "OK",

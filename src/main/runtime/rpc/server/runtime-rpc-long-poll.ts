@@ -61,6 +61,10 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'terminal.wait') {
     return 'wait'
   }
+  // A dropped connection aborts the wait, which withdraws the requester's open card.
+  if (request.method === 'secretRequests.wait') {
+    return 'wait'
+  }
   if (request.method === 'agent.wait') {
     return 'agent-wait'
   }

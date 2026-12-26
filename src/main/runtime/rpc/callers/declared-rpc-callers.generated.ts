@@ -2453,6 +2453,11 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'runtimeEnvironment.reconnectWslHost': { phone: 'refused', teammate: 'refused' },
   'runtimeEnvironment.unsavedFiles': { phone: 'refused', teammate: 'refused' },
   'runtimeEnvironment.wakeRecipeVm': { phone: 'refused', teammate: 'refused' },
+  'secretRequests.cancel': { phone: 'refused', teammate: 'refused' },
+  'secretRequests.create': { phone: 'refused', teammate: 'refused' },
+  'secretRequests.respond': { phone: 'execution-host', teammate: 'refused' },
+  'secretRequests.subscribe': { phone: 'execution-host', teammate: 'refused' },
+  'secretRequests.wait': { phone: 'refused', teammate: 'refused' },
   'session.readTerminalScrollback': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

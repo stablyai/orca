@@ -1,3 +1,5 @@
+import { replaceMergedSpans, type RedactionSpan } from './known-secret-redaction'
+
 const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
@@ -37,9 +39,9 @@ function credentialValueSpan(
   return { end, quoteSize, closed: false }
 }
 
-export function redactCredentialAssignments(input: string): string {
-  const parts: string[] = []
-  let copiedThrough = 0
+/** Assignment values to mask, plus the label when it is a bare credential name. */
+export function findCredentialAssignmentSpans(input: string): RedactionSpan[] {
+  const spans: RedactionSpan[] = []
   CREDENTIAL_ASSIGNMENT.lastIndex = 0
   for (
     let match = CREDENTIAL_ASSIGNMENT.exec(input);
@@ -53,19 +55,20 @@ export function redactCredentialAssignments(input: string): string {
     const span = credentialValueSpan(input, start)
     const quote = input.slice(start, start + span.quoteSize)
     // Compound labels retain quotes and .env ownership across repeated sink passes.
-    const preserveLabel = !BARE_CREDENTIAL_NAME.test(match[1]!)
-    parts.push(
-      input.slice(copiedThrough, match.index),
-      preserveLabel ? input.slice(match.index, start) + quote : '',
-      '[redacted:labeled-kv]',
-      preserveLabel && span.closed ? quote : ''
+    spans.push(
+      BARE_CREDENTIAL_NAME.test(match[1]!)
+        ? { start: match.index, end: span.end, mask: '[redacted:labeled-kv]' }
+        : {
+            start,
+            end: span.end,
+            mask: `${quote}[redacted:labeled-kv]${span.closed ? quote : ''}`
+          }
     )
-    copiedThrough = span.end
     CREDENTIAL_ASSIGNMENT.lastIndex = span.end
   }
-  if (parts.length === 0) {
-    return input
-  }
-  parts.push(input.slice(copiedThrough))
-  return parts.join('')
+  return spans
+}
+
+export function redactCredentialAssignments(input: string): string {
+  return replaceMergedSpans(input, findCredentialAssignmentSpans(input))
 }
