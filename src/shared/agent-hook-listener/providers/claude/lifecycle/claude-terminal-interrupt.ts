@@ -150,6 +150,18 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     }
   }
 
+  /** One request is the pane's wait again, so an earlier ambiguous or settled binding no longer applies. */
+  rebindPermission(paneKey: string): void {
+    const observed = this.observations.get(paneKey)
+    const row = this.readRow(paneKey)
+    if (!observed?.blocked || !row) {
+      return
+    }
+    observed.permissionCall = undefined
+    observed.permissionAmbiguous = undefined
+    this.bindPermissionCall(observed, row)
+  }
+
   /** Settles an approved dialog; on idle, returns the closed lead call whose transcript may show Esc/No. */
   private settlePermission(
     observed: Observation<Row>,

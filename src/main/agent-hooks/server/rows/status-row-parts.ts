@@ -133,7 +133,12 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     restate
   })
   const childWorkExpiry = new ChildWorkExpiry(state, run, restate)
-  const permissionAlerts = new ClaudePermissionAlertHold(state, { aliases, facets, restate })
+  const permissionAlerts = new ClaudePermissionAlertHold(state, {
+    aliases,
+    facets,
+    restate,
+    waitResumed: (paneKey) => interrupts.rebindClaudePermission(paneKey)
+  })
   const modelWaits = new TerminalModelWaits(state.lastStatusByPaneKey, {
     resolvePaneKey: (paneKey) => aliases.resolve(paneKey),
     screenCheck: () => terminals.lifecycle?.modelWaitElapsed

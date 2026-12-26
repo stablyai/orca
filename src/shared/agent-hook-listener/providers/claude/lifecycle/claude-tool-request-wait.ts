@@ -1,6 +1,9 @@
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import { readClaudeBatchSettledRequests } from '../../../claude-settled-permission-requests'
-import { claudeHasRequestAwaitingUser } from '../../../claude-tool-request-identity'
+import {
+  claudeHasRequestAwaitingUser,
+  type ClaudeToolCall
+} from '../../../claude-tool-request-identity'
 import type { HookListenerState } from '../../../listener-state'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
@@ -106,4 +109,44 @@ export function claudeStateBeforeWait(
       ? { turnCompletedAt: previousLead.turnCompletedAt }
       : {})
   }
+}
+
+/** Makes a still-open permission request the pane's wait again after a parallel one displaced and settled it. */
+export function resumeClaudePermissionWait(
+  state: HookListenerState,
+  paneKey: string,
+  call: ClaudeToolCall
+): ParsedAgentStatusPayload | null {
+  const previousLead = state.claudeLeadStateByPaneKey.get(paneKey)
+  const stateBeforeWait = claudeStateBeforeWait(
+    'PermissionRequest',
+    true,
+    call.toolAgentId,
+    isClaudePluginToolUseId(call.toolUseId),
+    previousLead
+  )
+  const lead = setClaudeMainAgentTurnState(state, paneKey, {
+    state: 'waiting',
+    ...(previousLead?.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
+    ...(call.toolAgentId ? { waitingAgentId: call.toolAgentId } : {}),
+    waitingToolUseId: call.toolUseId,
+    ...(stateBeforeWait ? { stateBeforeWait } : {})
+  })
+  state.lastToolByPaneKey.set(paneKey, {
+    ...state.lastToolByPaneKey.get(paneKey),
+    toolName: call.toolName,
+    toolInput: call.toolInput,
+    interactivePrompt: undefined
+  })
+  return buildClaudeStatusPayload(
+    state,
+    'PermissionRequest',
+    '',
+    paneKey,
+    {},
+    {
+      ...resolveClaudePaneStatus(state, paneKey, lead),
+      updateToolSnapshot: false
+    }
+  )
 }

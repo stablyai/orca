@@ -107,6 +107,18 @@ it('keeps waiting while a second permission dialog is queued', async () => {
   expect(row()?.state).toBe('waiting')
 })
 
+function interrupt(): boolean {
+  const current = row()!
+  return server.inferInterrupt({
+    paneKey: PANE,
+    intent: 'ctrl-c',
+    baselineUpdatedAt: current.receivedAt,
+    baselineStateStartedAt: current.stateStartedAt,
+    baselinePrompt: current.prompt,
+    baselineAgentType: current.agentType
+  })
+}
+
 const activity = (status: 'working' | 'permission' | 'idle') =>
   server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status })
 
@@ -206,8 +218,71 @@ it('alerts for the request still open when a hook answered its parallel sibling'
   expect(row()?.state).toBe('waiting')
   await vi.advanceTimersByTimeAsync(5_000)
   expect(alerts).toHaveLength(1)
-  await post(pending)
+  expect(approve()).toBe(true)
   expect(row()?.state).toBe('working')
+  expect(interrupt()).toBe(true)
+  expect(row()?.state).toBe('done')
+})
+
+it('settles a restored permission wait when Claude reports work after the dialog', async () => {
+  recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('pending')
+  await pre('allowed')
+  await ask('pending')
+  await ask('allowed')
+  activity('permission')
+  await post('allowed')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(row()?.state).toBe('waiting')
+  activity('working')
+  expect(row()?.state).toBe('working')
+})
+
+it("ends a subagent's restored permission wait with its own call", async () => {
+  const alerts = recordAlerts()
+  const child = { agent_id: 'agent-1', agent_type: 'Explore' }
+  const call = (event: string, command: string) =>
+    hook({
+      hook_event_name: event,
+      ...bash(command),
+      ...child,
+      ...(event === 'PermissionRequest' ? {} : { tool_use_id: `toolu_${command}` })
+    })
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await call('PreToolUse', 'pending')
+  await call('PreToolUse', 'allowed')
+  await call('PermissionRequest', 'pending')
+  await call('PermissionRequest', 'allowed')
+  await call('PostToolUse', 'allowed')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(alerts).toEqual(['pending'])
+  expect(row()?.state).toBe('waiting')
+  await call('PostToolUse', 'pending')
+  expect(row()?.state).toBe('working')
+})
+
+it.each([
+  ['after the turn ended', true],
+  ['before any turn', false]
+])('alerts for a plugin call still open %s', async (_when, hadTurn) => {
+  const alerts = recordAlerts()
+  if (hadTurn) {
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+    await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+    await vi.advanceTimersByTimeAsync(5_000)
+  }
+  await pre('plugin_pending')
+  await pre('plugin_allowed')
+  await ask('plugin_pending')
+  await ask('plugin_allowed')
+  await post('plugin_allowed')
+  expect(row()?.state).toBe('done')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(alerts).toEqual(['plugin_pending'])
+  expect(row()?.state).toBe('waiting')
+  await post('plugin_pending')
+  expect(row()?.state).toBe('done')
 })
 
 it('alerts for a second request raised during the hold of an answered one', async () => {
@@ -258,17 +333,8 @@ it('raises no wait for a held request after its turn was interrupted', async () 
   await ask('open')
   await ask('allowed')
   await post('allowed')
-  const current = row()!
-  expect(
-    server.inferInterrupt({
-      paneKey: PANE,
-      intent: 'ctrl-c',
-      baselineUpdatedAt: current.receivedAt,
-      baselineStateStartedAt: current.stateStartedAt,
-      baselinePrompt: current.prompt,
-      baselineAgentType: current.agentType
-    })
-  ).toBe(true)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(interrupt()).toBe(true)
   await vi.advanceTimersByTimeAsync(5_000)
   expect(alerts).toEqual([])
   expect(row()?.state).toBe('done')

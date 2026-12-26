@@ -116,6 +116,10 @@ export class InterruptInference {
     this.terminalInterrupts.observe(paneKey, evidence)
   }
 
+  rebindClaudePermission(paneKey: string): void {
+    this.terminalInterrupts.rebindPermission(paneKey)
+  }
+
   moveClaudeDismissal(from: string, to: string): void {
     this.permissionDismissals.move(from, to)
   }

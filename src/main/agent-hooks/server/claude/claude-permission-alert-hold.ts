@@ -3,7 +3,7 @@ import type {
   ClaudeToolRequest
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
-import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { resumeClaudePermissionWait } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-request-wait'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import { PROMPT_ATTENTION_HOLD_MS } from '#shared/agent-status/lifecycle/prompt-attention-hold'
 import type { AgentStatusApplier } from '../ingest/agent-status-applier'
@@ -27,6 +27,7 @@ export class ClaudePermissionAlertHold {
       aliases: Pick<PaneKeyAliases, 'resolve'>
       facets: Pick<ProgramStatusFacetStore, 'get'>
       restate: AgentStatusApplier['restate']
+      waitResumed: (paneKey: string) => void
     }
   ) {}
 
@@ -103,7 +104,7 @@ export class ClaudePermissionAlertHold {
     }
     if (row.payload.awaitingPermissionHook) {
       this.host.restate({ ...row, payload: { ...row.payload, awaitingPermissionHook: undefined } })
-    } else if (row.payload.state === 'working' && !this.movedOn(row, call, askedAt)) {
+    } else if (row.payload.state !== 'waiting' && !this.movedOn(row, call, askedAt)) {
       this.restoreWait(row, call)
     }
   }
@@ -112,20 +113,16 @@ export class ClaudePermissionAlertHold {
   private movedOn(row: Row, call: ClaudeToolCall, askedAt: number): boolean {
     const report = this.host.facets.get(row.paneKey)
     return (
-      (call.toolAgentId === undefined && row.payload.mainAgent?.state === 'done') ||
+      (call.toolAgentId === undefined &&
+        row.payload.mainAgent?.state === 'done' &&
+        row.payload.mainAgent.stateStartedAt > askedAt) ||
       (report?.state === 'working' && report.observedAt >= askedAt)
     )
   }
 
   /** A parallel request that settled first took the row back to work; this one still waits. */
   private restoreWait(row: Row, call: ClaudeToolCall): void {
-    const payload = normalizeAgentStatusPayload({
-      ...row.payload,
-      state: 'waiting',
-      toolName: call.toolName,
-      toolInput: call.toolInput,
-      interactivePrompt: undefined
-    })
+    const payload = resumeClaudePermissionWait(this.state, row.paneKey, call)
     if (payload) {
       this.host.restate({
         ...row,
@@ -136,6 +133,7 @@ export class ClaudePermissionAlertHold {
         toolAgentType: call.toolAgentType,
         payload
       })
+      this.host.waitResumed(row.paneKey)
     }
   }
 }
