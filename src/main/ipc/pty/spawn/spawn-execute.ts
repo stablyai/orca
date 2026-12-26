@@ -21,7 +21,7 @@ import {
   SavedResumeFreshRefusal,
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
+} from '../../../pty/host-env/saved-resume-admission'
 import { failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'

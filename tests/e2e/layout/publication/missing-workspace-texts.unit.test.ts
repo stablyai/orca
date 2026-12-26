@@ -11,10 +11,12 @@ import {
   getDefaultWorkspaceSession
 } from '../../../../src/shared/orca-profiles/constants'
 import type { DetectedWorktreeListResult } from '../../../../src/shared/worktree/types'
+import type { ReopenedText } from '../../../../src/shared/workspace-session/recovered-text'
 import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
 import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persistence/restoring-sessions/invalid-workspace-layout-purge'
+import { canForgetWaitingText } from '../../../../src/main/persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
 import { getLocalWorktreeCatalogVersion } from '../../../../src/main/workspaces/catalog/local-worktree-scan-generation'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
@@ -435,4 +437,44 @@ it('opens the last typing too, which the editor still held when main dropped the
   await mainScans(HERE, AWAY)
   await windowLists(HERE, AWAY)
   await vi.waitFor(() => expect(shownTexts()).toEqual(['typed last']))
+})
+
+it('keeps a waiting text its own tab shows when that tab closes before main let go of the copy', async () => {
+  const forgetRecoveredTexts = vi
+    .fn(async (texts: ReopenedText[]) => {
+      const partitions = [{ session: store.getWorkspaceSession(), isFenced: false }]
+      const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+      store.parts.sessionSnapshots.retireRecoveredTexts(
+        texts.filter((_, index) => forgettable[index]),
+        LOCAL_EXECUTION_HOST_ID
+      )
+      return forgettable
+    })
+    .mockRejectedValueOnce(new Error('main is busy'))
+  Object.assign(window.api.session, { forgetRecoveredTexts })
+  await typeAfterSave('typed')
+  savedTexts()
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  useAppStore.setState({
+    strandedEditorDrafts: {
+      [AWAY]: [
+        {
+          filePath: FILE,
+          relativePath: 'a.txt',
+          worktreeId: AWAY,
+          language: 'plaintext',
+          dirtyDraftContent: 'typed later'
+        }
+      ]
+    }
+  })
+  await vi.waitFor(() => expect(forgetRecoveredTexts).toHaveBeenCalledOnce())
+  await mainScans(HERE)
+  await windowLists(HERE)
+  await vi.advanceTimersByTimeAsync(60_000)
+  await mainScans(HERE, AWAY)
+  await windowLists(HERE, AWAY)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(shownTexts()).toContain('typed later')
 })

@@ -6,7 +6,7 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findBotByWorkspace, findBotForChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace, findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { selectFolderWorkspaceCopies } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {
@@ -27,7 +27,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
-} from '../events/activity-event-builder-context'
+} from '@/lib/workspace/activity/activity-tab-hosts'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 

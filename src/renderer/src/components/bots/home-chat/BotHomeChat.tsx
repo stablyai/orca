@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
-import { useWorkspaceAgent } from '../workspaces/bot-workspace'
+import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
 import { botErrorMessage } from '../core/bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
