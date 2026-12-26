@@ -11,7 +11,7 @@ import {
 } from './local-image-src-cache'
 import { getLocalImageCacheKey } from './local-image-src-path'
 import { readLocalImagePreview } from './local-image-src-reader'
-import { loadLocalImageAbsolutePath } from './useLocalImageSrc'
+import { acquireLocalImageSrcLease, loadLocalImageAbsolutePath } from './useLocalImageSrc'
 
 vi.mock('./local-image-src-reader', () => ({ readLocalImagePreview: vi.fn() }))
 
@@ -63,6 +63,24 @@ it('reads a changed image once more after its running read, and leaves other rea
   expect(blobUrlCache.get(key)).toBe(lastUrl)
   expect(await otherRead).toMatch(/^blob:/)
   expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
+})
+
+it('keeps the running read of a pinned image that nothing listens to', async () => {
+  let finishRead = (): void => {}
+  vi.mocked(readLocalImagePreview).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishRead = () => resolve({ content: 'AAAA', isBinary: true, mimeType: 'image/png' })
+      })
+  )
+  const release = acquireLocalImageSrcLease('slide.png', '/worktree/notes.md')
+  const read = loadLocalImageAbsolutePath('/worktree/slide.png')
+
+  changeFiles('/worktree', [{ kind: 'update', absolutePath: '/worktree/slide.png' }])
+  finishRead()
+
+  expect(await read).toMatch(/^blob:/)
+  release?.()
 })
 
 it('matches changed paths without case on Windows and with case elsewhere', () => {

@@ -245,9 +245,12 @@ export function invalidateLocalImageCache(): void {
 
 /** One read at a time per image: a running read is followed by the next one when it ends. */
 function rereadChangedImages(keys: Set<string>): void {
-  dropLocalImages((key) => keys.has(key) && !hasLocalImageCacheKeyListeners(key))
+  // An export pins the image it is reading without listening to it.
+  const isInUse = (key: string): boolean =>
+    hasLocalImageCacheKeyListeners(key) || isLocalImageCacheKeyPinned(key)
+  dropLocalImages((key) => keys.has(key) && !isInUse(key))
   for (const key of keys) {
-    if (hasLocalImageCacheKeyListeners(key)) {
+    if (isInUse(key)) {
       changedImageKeys.add(key)
       if (!inFlightBlobUrlLoads.has(key)) {
         requestLocalImageRetry(key)
@@ -258,22 +261,18 @@ function rereadChangedImages(keys: Set<string>): void {
 
 /** Rereads only the matching images: a build writing one image must not wake every other one. */
 function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolean): void {
-  const staleKeys = new Set<string>()
   // A failed image is in neither map, only among the listeners.
-  for (const keys of [
-    blobUrlCache.keys(),
-    inFlightBlobUrlLoads.keys(),
-    listLocalImageCacheKeysWithListeners()
-  ]) {
-    for (const key of keys) {
-      if (
+  const staleKeys = new Set(
+    [
+      ...blobUrlCache.keys(),
+      ...inFlightBlobUrlLoads.keys(),
+      ...listLocalImageCacheKeysWithListeners()
+    ].filter(
+      (key) =>
         matchesPath(normalizeRuntimePathForComparison(localImageCacheKeyPath(key))) &&
         !isImmutableLocalImageCacheKey(key)
-      ) {
-        staleKeys.add(key)
-      }
-    }
-  }
+    )
+  )
   if (staleKeys.size > 0) {
     rereadChangedImages(staleKeys)
   }
@@ -304,6 +303,10 @@ function invalidateWhenShownUnfocused(): void {
 function handleWorktreeFileChange({
   detail: { payload }
 }: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void {
+  // This repeats every few seconds while the watch is down, so it would poll with full image reads.
+  if (payload.watchStillDown) {
+    return
+  }
   if (payload.resync || payload.events.some((event) => event.kind === 'overflow')) {
     invalidateLocalImagesAt(createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
     return
