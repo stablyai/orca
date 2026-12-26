@@ -37,7 +37,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
-import { useMobileBotGroupFiles } from './use-mobile-bot-group-files'
+import { useMobileBotGroupFileOpener } from './use-mobile-bot-group-file-opener'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
@@ -129,14 +129,16 @@ export function MobileBotGroupRoom({
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
-  const filesByBot = useMobileBotGroupFiles({
+  const botFolderById = useMemo(
+    () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
+    [bots]
+  )
+  const openFile = useMobileBotGroupFileOpener({
     bots,
     client,
     place,
     roomId,
     active: visible && connected && !itemsOpen,
-    router,
-    t,
     onError: setError
   })
   const group = data?.group
@@ -273,11 +275,12 @@ export function MobileBotGroupRoom({
                 client={client}
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
-                filesByBot={filesByBot}
+                botFolderById={botFolderById}
                 updates={updates}
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
+                onOpenFile={openFile}
               />
             ))
           }

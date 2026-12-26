@@ -17,15 +17,14 @@ import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
 import type { RoomSessionUpdates } from './MobileBotGroupReader'
-import type { BotGroupFiles } from './use-mobile-bot-group-files'
 
 function MobileBotGroupLiveTurn({
-  files,
   updates,
+  onOpenFile,
   ...props
-}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session' | 'folderId'> & {
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & {
   updates: RoomSessionUpdates
-  files?: BotGroupFiles
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const id = props.turn.sessionId
   const subscribe = useCallback(
@@ -34,9 +33,15 @@ function MobileBotGroupLiveTurn({
   )
   const read = () => updates.read(id)
   const session = useSyncExternalStore(subscribe, read, read)
+  const { botId } = props.turn
+  const listed = props.folderId !== undefined
+  const openFile = useMemo(
+    () => (listed ? (path: string) => onOpenFile(botId, path) : undefined),
+    [listed, onOpenFile, botId]
+  )
   return (
-    <MobileNativeChatOpenFileContext value={files?.openFile}>
-      <MobileBotGroupTurn {...props} session={session} folderId={files?.folderId} />
+    <MobileNativeChatOpenFileContext value={openFile}>
+      <MobileBotGroupTurn {...props} session={session} />
     </MobileNativeChatOpenFileContext>
   )
 }
@@ -46,21 +51,23 @@ export function MobileBotGroupPost({
   client,
   hostKey,
   visible = true,
-  filesByBot,
+  botFolderById,
   updates,
   fontScale,
   onStop,
-  onReply
+  onReply,
+  onOpenFile
 }: {
   message: BotGroupRoomRow
   client: RpcClient
   hostKey?: string
   visible?: boolean
-  filesByBot: ReadonlyMap<string, BotGroupFiles>
+  botFolderById: ReadonlyMap<string, string | undefined>
   updates: RoomSessionUpdates
   fontScale: number
   onStop: (botId: string) => void
   onReply: (botId: string) => void
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -106,11 +113,12 @@ export function MobileBotGroupPost({
           client={client}
           hostKey={hostKey}
           visible={visible}
-          files={filesByBot.get(turn.botId)}
+          folderId={botFolderById.get(turn.botId)}
           updates={updates}
           fontScale={fontScale}
           onStop={onStop}
           onReply={onReply}
+          onOpenFile={onOpenFile}
         />
       ))}
       {message.remoteAsks?.map((ask) => (
