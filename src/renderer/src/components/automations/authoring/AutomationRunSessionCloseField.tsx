@@ -1,6 +1,6 @@
 import { useId } from 'react'
-import type { AutomationRunSessionClose } from '../../../../../shared/automations/history/automation-run-session'
-import { RUN_SESSION_CLOSE_CHOICES } from '../../../../../shared/automations/history/automation-run-session'
+import type { AutomationRunSessionClose } from '#shared/automations/history/automation-run-session'
+import { RUN_SESSION_CLOSE_CHOICES } from '#shared/automations/history/automation-run-session'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {

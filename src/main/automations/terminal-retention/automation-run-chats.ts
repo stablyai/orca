@@ -1,15 +1,15 @@
 // An automation run's own chat as a run session: what its agent does now, whether a person typed in
 // it or has it on screen, and closing it the way its tab's close button does.
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type {
   AutomationRunSessionClosedReason,
   ObservedRunSession
-} from '../../../shared/automations/history/automation-run-session'
-import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+} from '#shared/automations/history/automation-run-session'
+import { automationRunRecency } from '#shared/automations/history/automation-session-reuse'
 import { reusableChatRecord } from '../launch/automation-chat-session-reuse'
 import { resolveAutomationChatRunMessageId } from '../observation/runtime-chat-run-observer'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'

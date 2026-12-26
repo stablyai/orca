@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 function withoutRetention(run: AutomationRun): AutomationRun {
   return {

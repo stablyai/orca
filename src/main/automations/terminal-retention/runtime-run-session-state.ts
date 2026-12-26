@@ -2,12 +2,12 @@ import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import {
   runSessionClosedFailure,
   type AutomationRunSessionState,
   type ObservedRunSession
-} from '../../../shared/automations/history/automation-run-session'
+} from '#shared/automations/history/automation-run-session'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 

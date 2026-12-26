@@ -5,7 +5,7 @@ import {
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
-import { runSessionClosedFailure } from '../../../shared/automations/history/automation-run-session'
+import { runSessionClosedFailure } from '#shared/automations/history/automation-run-session'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'

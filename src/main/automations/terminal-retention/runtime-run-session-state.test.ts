@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import { recordRunSession } from './runtime-run-session-state'
 
 function dispatchedRun(sessionKind: 'chat' | 'terminal'): AutomationRun {

@@ -1,5 +1,5 @@
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
-import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
 
 const TERMINAL_SNAPSHOT_LIMIT = 2_000
 

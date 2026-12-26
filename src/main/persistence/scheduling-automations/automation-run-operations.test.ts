@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 import { keptRunOutcome } from '../../automations/terminal-retention/runtime-run-session-state'
 

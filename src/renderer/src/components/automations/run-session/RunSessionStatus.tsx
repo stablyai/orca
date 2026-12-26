@@ -1,5 +1,5 @@
-import type { AutomationRunSessionState } from '../../../../../shared/automations/history/automation-run-session'
-import { runSessionTimerView } from '../../../../../shared/automations/history/automation-run-session'
+import type { AutomationRunSessionState } from '#shared/automations/history/automation-run-session'
+import { runSessionTimerView } from '#shared/automations/history/automation-run-session'
 import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'

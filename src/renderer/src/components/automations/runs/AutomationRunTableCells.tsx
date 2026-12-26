@@ -22,7 +22,7 @@ import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
 import { automationRunOccurrenceLabel } from './automation-run-occurrences'
 import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
-import type { AutomationRunSessionState } from '../../../../../shared/automations/history/automation-run-session'
+import type { AutomationRunSessionState } from '#shared/automations/history/automation-run-session'
 import { RunSessionStatus } from '../run-session/RunSessionStatus'
 
 // Run | Result | Workspace | Spend — shared by an automation's history and the Runs page.

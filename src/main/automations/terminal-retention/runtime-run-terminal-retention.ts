@@ -1,4 +1,4 @@
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   automationRunTurnEnded,
   isFinalAutomationRunStatus,

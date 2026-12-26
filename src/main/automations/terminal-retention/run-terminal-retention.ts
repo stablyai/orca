@@ -5,7 +5,7 @@ import {
   type AutomationRunStatus
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   applyRunSessionTimers,
   closePreviousRunSessions,
