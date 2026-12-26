@@ -20610,12 +20610,11 @@
           "0e110a3469": "Corre",
           "25060635c6": "Agregar nuevo",
           "d207ab4c25": "Empezar desde una plantilla",
-          "15e0bfb13b": "Borrar",
+          "15e0bfb13b": "Eliminar",
           "f4612e3f78": "Editar",
           "2faecab10b": "Ejecutar ahora",
           "13118faadf": "Proyecto desconocido",
           "73f630b49d": "Cancelar",
-          "1e2e41392f": "no vuelvas a preguntar",
           "19a6e30eae": "Actualizar automatizaciones",
           "77c2778945": "Automatizaciones",
           "e1bf9b1512": "El espacio de trabajo no está disponible.",
@@ -20638,8 +20637,6 @@
           "2430fecf53": "Elija una ubicación de ejecución e ingrese un mensaje antes de guardar.",
           "376631ef2b": "Reanudar",
           "b457436d6a": "Pausa",
-          "8500baacb4": "fuente externa",
-          "36f71740a7": "Espacio de trabajo seleccionado",
           "cd8397cc32": "Nuevo espacio de trabajo en cada ejecución",
           "paused": "Pausada",
           "missingWorkspace": "Espacio de trabajo ausente",
@@ -20657,8 +20654,8 @@
           "rowActions": "Acciones de automatización",
           "tableLastRun": "Última ejecución",
           "ownerChanged": "Esta automatización cambió de host. Actualiza e inténtalo de nuevo.",
-          "deleteAutomationDescription": "Eliminar <name/> y su historial de ejecuciones. No se eliminarán los espacios de trabajo creados por ejecuciones anteriores.",
-          "deleteExternalAutomationDescription": "Eliminar <name/> de <provider/> en <host/>.",
+          "deleteAutomationDescription": "También se elimina su historial de ejecuciones. Los espacios de trabajo se conservan.",
+          "deleteExternalAutomationDescription": "De {{provider}} en {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} aprox. · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} aprox. · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} aprox. · {{tokens}} tokens",
@@ -28643,7 +28640,8 @@
     "delete": "Borrar",
     "close": "Cerrar",
     "save": "Guardar",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "deleteNamed": "¿Eliminar «{{name}}»?"
   },
   "terminal": {
     "codexRestart": {
@@ -34203,7 +34201,7 @@
       "nextAt": "Próxima ejecución: {{time}}",
       "deleting": "Eliminando…",
       "deleteFailed": "No se pudo eliminar {{name}}",
-      "deleteDescription": "Eliminar <name/> y su historial de ejecuciones."
+      "deleteDescription": "También se elimina su historial de ejecuciones."
     },
     "access": {
       "thisComputer": "este equipo",

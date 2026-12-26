@@ -20301,7 +20301,6 @@
           "2faecab10b": "今すぐ実行",
           "13118faadf": "不明なプロジェクト",
           "73f630b49d": "キャンセル",
-          "1e2e41392f": "今後表示しない",
           "19a6e30eae": "オートメーションを更新",
           "77c2778945": "自動化",
           "e1bf9b1512": "ワークスペースが利用できません。",
@@ -20324,8 +20323,6 @@
           "2430fecf53": "実行場所を選択し、プロンプトを入力してから保存してください。",
           "376631ef2b": "再開",
           "b457436d6a": "一時停止",
-          "8500baacb4": "外部ソース",
-          "36f71740a7": "選択したワークスペース",
           "cd8397cc32": "実行ごとに新規ワークスペース",
           "paused": "一時停止中",
           "missingWorkspace": "ワークスペースが見つかりません",
@@ -20344,8 +20341,8 @@
           "tableLastRun": "前回の実行",
           "ownerChanged": "このオートメーションのホストが変更されました。更新して再試行してください。",
           "setupSkippedChanged": "セットアップは実行されませんでした: この実行のブランチにある orca.yaml のセットアップコマンドが、オートメーション保存時に承認されたものと異なります。現在のコマンドを確認するには、オートメーションを再度保存してください。",
-          "deleteAutomationDescription": "<name/> とその実行履歴を削除します。過去の実行で作成されたワークスペースは削除されません。",
-          "deleteExternalAutomationDescription": "<host/> 上の <provider/> から <name/> を削除します。",
+          "deleteAutomationDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+          "deleteExternalAutomationDescription": "{{host}} 上の {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "推定 {{cost}} · {{tokens}} トークン",
           "runUsageSummaryTokens_one": "推定 {{cost}} · {{tokens}} トークン"
         },
@@ -28019,7 +28016,8 @@
     "delete": "削除",
     "close": "閉じる",
     "save": "保存",
-    "undo": "元に戻す"
+    "undo": "元に戻す",
+    "deleteNamed": "「{{name}}」を削除しますか？"
   },
   "fileExplorer": {
     "root": {
@@ -33639,7 +33637,7 @@
       "nextAt": "次回 {{time}}",
       "deleting": "削除中…",
       "deleteFailed": "{{name}} を削除できませんでした",
-      "deleteDescription": "<name/> とその実行履歴を削除します。"
+      "deleteDescription": "実行履歴も削除されます。"
     },
     "access": {
       "thisComputer": "このコンピュータ",
