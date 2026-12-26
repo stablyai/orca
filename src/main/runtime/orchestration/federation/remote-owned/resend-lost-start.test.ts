@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
-} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
-import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import {
@@ -32,8 +32,11 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
   home = createWorkerReleaseFixture()
   server = createWorkerReleaseFixture()
-  vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
-  vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+  vi.spyOn(
+    home.runtime.parts.orchestration,
+    'ensureOrchestrationFederationRelay'
+  ).mockImplementation(() => {})
+  vi.spyOn(home.runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue({
     environmentId: 'env_server',
     name: 'server',
     peerFingerprint: 'fp_server',
@@ -41,7 +44,7 @@ beforeEach(() => {
     pairingRevision: 1
   })
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
-  vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+  vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
     async (_server, method, params, _timeoutMs, envelope) => {
       if (method === 'status.get') {
         return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
@@ -66,7 +69,10 @@ beforeEach(() => {
         }
       )
       if (reply === 'lost') {
-        await vi.waitFor(() => expect(server.runtime.createTerminal).toHaveBeenCalled(), EVENT_WAIT)
+        await vi.waitFor(
+          () => expect(server.runtime.parts.launches.createTerminal).toHaveBeenCalled(),
+          EVENT_WAIT
+        )
         throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
           pairingStage: 'runtime'
         })
@@ -103,7 +109,7 @@ const repliesUsed = () => vi.waitFor(() => expect(replies).toEqual([]), EVENT_WA
 it('joins the start still running on the server when its connection drops', async () => {
   const workerTerminal = deferred<void>()
   const terminal = { handle: 'term_worker', worktreeId: 'repo::worktree', title: 'worker' }
-  vi.mocked(server.runtime.createTerminal).mockImplementation(async () => {
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockImplementation(async () => {
     await workerTerminal.promise
     return terminal
   })
@@ -113,7 +119,7 @@ it('joins the start still running on the server when its connection drops', asyn
   workerTerminal.resolve()
 
   expect(await started).toMatchObject({ state: 'ready' })
-  expect(server.runtime.createTerminal).toHaveBeenCalledTimes(1)
+  expect(server.runtime.parts.launches.createTerminal).toHaveBeenCalledTimes(1)
 })
 
 const heldPlacements = () =>
