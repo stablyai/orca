@@ -109,13 +109,19 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
   ]
 } as const satisfies Record<string, readonly string[]>
 
-const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = [
-  ...new Set<string>(
-    Object.values(ORCA_BROWSER_CLI_COMMAND_KEYS).flatMap((keys) =>
-      keys.map((key) => key.split(' ')[0])
-    )
-  )
-].map((word) => [word])
+// Match full browser command paths (canonical `browser <cmd>` and legacy bare forms) so
+// unrelated root commands sharing a first word (e.g. `orca tab move`) stay non-browser.
+const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = Object.values(
+  ORCA_BROWSER_CLI_COMMAND_KEYS
+).flatMap((keys) =>
+  keys.flatMap((key) => {
+    const words = key.split(' ')
+    if (key === 'open-url' || words[0] === 'browser') {
+      return [words]
+    }
+    return [['browser', ...words], words]
+  })
+)
 const VALUE_FLAGS = [...CLI_GLOBAL_VALUE_FLAGS, 'page']
 
 export type OrcaBrowserCommand = {

@@ -54,3 +54,19 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     ])
   })
 })
+
+describe('parseOrcaBrowserCommand', () => {
+  it('matches full browser command paths and ignores non-browser tab move', () => {
+    expect(parseOrcaBrowserCommand('orca tab move --tab t1 --new-window')).toBeNull()
+    expect(parseOrcaBrowserCommand('orca tab move --tab t1 --window main')).toBeNull()
+    expect(parseOrcaBrowserCommand('orca --json tab move --tab t1 --back')).toBeNull()
+    expect(parseOrcaBrowserCommand('orca browser --help')).toBeNull()
+    expect(parseOrcaBrowserCommand('orca browser tab list --page p1')?.pageId).toBe('p1')
+    expect(parseOrcaBrowserCommand('orca tab list --page p1')?.pageId).toBe('p1')
+    expect(parseOrcaBrowserCommand('orca browser tab profile list --page p2')?.pageId).toBe('p2')
+    expect(parseOrcaBrowserCommand('orca open-url https://example.com')).toEqual({
+      pageId: null,
+      selectsOtherHost: false
+    })
+  })
+})
