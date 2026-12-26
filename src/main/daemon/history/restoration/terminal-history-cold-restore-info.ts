@@ -123,7 +123,8 @@ export async function withStartupCommandNotice(info: ColdRestoreInfo): Promise<C
       return info
     }
     // Start below the last row: the dead process's cursor and margins can sit on rows that must stay.
-    const start = `${emulator.freshShellAfterHistorySequence()}${RESET_GRAPHIC_RENDITION}\x1b]8;;\x1b\\`
+    // Turn wrapping back on, or a narrow terminal cuts off "was not run again".
+    const start = `${emulator.freshShellAfterHistorySequence()}${RESET_GRAPHIC_RENDITION}\x1b[?7h\x1b]8;;\x1b\\`
     const notice = `${start}--- session restored, startup command was not run again ---\r\n`
     return { ...info, [field]: info[field] + notice }
   } catch {
