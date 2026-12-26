@@ -21,6 +21,7 @@ const OFF_UNLESS_ON = { read: (saved: boolean | undefined) => saved === true }
 /**
  * Settings a phone or paired client reads from this host, each worked out from its own saved value.
  * They are sent in this order. One that needs more than its own value belongs in `get()` instead.
+ * Existing read-only ones without `leftOutOfUpdateReply` are in update replies today; keep them there.
  */
 const CLIENT_READABLE_SETTINGS = {
   agentStatusHooksEnabled: ON_UNLESS_OFF,
