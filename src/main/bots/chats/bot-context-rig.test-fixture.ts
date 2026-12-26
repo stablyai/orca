@@ -105,7 +105,7 @@ export async function createBotContextRig(options: { soul: string; memory: strin
   const settle = (id: string, how: 'ran' | 'withdrawn'): Promise<void> =>
     how === 'ran'
       ? rig.settleAccepted(id, id)
-      : rig.host.settleLateDispatch({
+      : rig.host.mutations.settleLateDispatch({
           sessionId: SESSION,
           clientMessageId: id,
           state: 'rejected',
