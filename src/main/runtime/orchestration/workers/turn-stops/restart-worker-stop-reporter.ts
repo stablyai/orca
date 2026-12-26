@@ -9,6 +9,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { workerRestartChats } from './interrupted-chat-worker'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
 import type { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
@@ -133,17 +134,7 @@ export class RestartWorkerStopReporter {
         armUsageLimitStall: this.host.reportDeps.usageLimitStall?.arm,
         armUsageLimitStallsLater: this.host.reportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.host.getRestartResume().isResumingThisStart(dispatchId),
-        chats: host
-          ? {
-              // With the setting off a cut waits for its person; only a dismissal tells a coordinator.
-              cutByLastRun: automatic ? cutByLastRun : new Set(),
-              lineageRoot,
-              open: (sessionId) => host.revealSession(sessionId).catch(() => null),
-              lastOutput: (sessionId) => host.readStatusSummary(sessionId)?.lastAssistantMessage,
-              offeredCuts: () => host.restartResume.offeredCuts(),
-              cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered)
-            }
-          : null
+        chats: host ? workerRestartChats(host, automatic, cutByLastRun, lineageRoot) : null
       })
     } catch (error: unknown) {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)
