@@ -75,7 +75,7 @@ vi.mock('../../worktree/execution-hosts/relay-hosts-feed', async (load) => ({
   useRelayHosts: () => servers
 }))
 
-function detail(size: number, pairedHostId: string, holdLists = false) {
+function detail(size: number, pairedHostId: string, holdLists = false, unreadable?: string) {
   const listGate = Promise.withResolvers<void>()
   const probes: string[] = []
   let hosts: ReturnType<typeof useTaskBotHosts> = []
@@ -85,7 +85,8 @@ function detail(size: number, pairedHostId: string, holdLists = false) {
     label: String(i),
     relay: 'ready'
   }))
-  const client = createFakeRpcClient()
+  let generation = 1
+  const client = createFakeRpcClient({ getGeneration: () => generation })
   const gate = Promise.withResolvers<void>()
   let active = 0
   let peak = 0
@@ -104,12 +105,17 @@ function detail(size: number, pairedHostId: string, holdLists = false) {
       return rpcSuccess('status', { capabilities })
     }
     lists.push(typeof server === 'string' ? server : 'local')
+    if (unreadable && server === unreadable) {
+      throw new Error('unreadable')
+    }
     if (holdLists) {
       await listGate.promise
     }
     return rpcSuccess('list', { bots: [], botsEnabled: true, hideBotCreatedWorkspaces: false })
   }
+  let renders = 0
   function Reader() {
+    renders++
     hosts = useTaskBotHosts({
       client,
       pairedHostId,
@@ -132,6 +138,10 @@ function detail(size: number, pairedHostId: string, holdLists = false) {
     open,
     lists,
     probes,
+    reconnect: () => {
+      generation++
+    },
+    renders: () => renders,
     hosts: () => hosts,
     refresh: () => refresh(),
     finish: () => act(async () => listGate.resolve()),
@@ -141,6 +151,41 @@ function detail(size: number, pairedHostId: string, holdLists = false) {
 }
 
 for (const size of [10, 100]) {
+  it(`skips equal populated replies and unrelated forgets at ${size}`, async () => {
+    const id = 'equal-' + size
+    const page = detail(size, id)
+    const close = page.open()
+    await page.release()
+    const publish = (host: string, name = 'Bot') =>
+      publishHostBots(id + '\n' + host, {
+        bots: [{ id: 'bot', name, avatarOutfit: 'tie' } as PhoneBot],
+        hideBotCreated: false
+      })
+    await act(async () => servers.forEach(({ hostId }) => publish(hostId)))
+    const before = page.renders()
+    const sort = vi.spyOn(Array.prototype, 'sort')
+    const sorts = () =>
+      sort.mock.contexts.filter(
+        (rows) => Array.isArray(rows) && rows[0]?.hostKey?.startsWith(id + '\n')
+      ).length
+    try {
+      for (const { hostId } of servers) {
+        await act(async () => publish(hostId))
+      }
+      expect.soft([page.renders() - before, sorts()]).toEqual([0, 0])
+      publishHostBots('elsewhere\nlocal', { bots: [], hideBotCreated: false })
+      act(() => forgetHostBots('elsewhere'))
+      expect.soft([page.renders() - before, sorts()]).toEqual([0, 0])
+      await act(async () => publish('runtime:0', 'Edited'))
+      expect(page.hosts()[0]?.bots[0]?.name).toBe('Edited')
+      expect(page.renders() - before).toBe(1)
+    } finally {
+      sort.mockRestore()
+      close()
+      forgetHostBots(id)
+    }
+  })
+
   it(`visits only populated hosts on sparse edits and keeps burst order at ${size}`, async () => {
     const id = 'sparse-' + size
     const page = detail(size, id)
@@ -323,4 +368,28 @@ it('keeps surviving reads when a server joins and leaves during a list', async (
   for (const calls of [page.probes, page.lists]) {
     expect.soft(calls.sort()).toEqual(['local', 'runtime:0', 'runtime:1'])
   }
+})
+
+it('retries an unreadable server on reopen but skips unrelated row changes', async () => {
+  const page = detail(2, 'retry-server', false, 'runtime:0')
+  const calls = () =>
+    [page.probes, page.lists].map((rows) => rows.filter((id) => id === 'runtime:0').length)
+  const close = page.open()
+  await page.release()
+  expect(calls()).toEqual([1, 1])
+  servers = servers.map((row) => (row.hostId === 'runtime:1' ? { ...row, label: 'Updated' } : row))
+  await act(async () => page.refresh())
+  expect.soft(calls()).toEqual([1, 1])
+  servers = [...servers, { hostId: 'runtime:2', label: 'New', relay: 'ready' }]
+  await act(async () => page.refresh())
+  expect.soft(calls()).toEqual([1, 1])
+  close()
+  const leave = page.open()
+  await page.release()
+  expect(calls()).toEqual([2, 2])
+  page.reconnect()
+  await act(async () => page.refresh())
+  leave()
+  forgetHostBots('retry-server')
+  expect(calls()).toEqual([3, 3])
 })

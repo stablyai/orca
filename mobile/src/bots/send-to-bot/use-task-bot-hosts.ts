@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -6,8 +7,9 @@ import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/ex
 import { useReachableServerClients } from '../../worktree/execution-hosts/use-reachable-server-clients'
 import { readListedHostBots, subscribeHostBots } from '../core/host-bot-store'
 import { hostBotsKey } from '../core/host-bots-read'
-import { readTaskBotsOnce, type TaskBotHost } from './task-bot-hosts'
-
+import { readTaskBotsOnce, type TaskBotHost, type TaskReads } from './task-bot-hosts'
+const identity = ['id', 'name', 'paused', 'folderWorkspaceId', 'chatSessionId', 'hostId', 'role']
+const fields = [...identity, 'avatar', 'avatarColor', 'avatarOutfit', 'createdAt', 'sidebarOrder']
 export function useTaskBotHosts(args: {
   client: RpcClient | null
   pairedHostId: string
@@ -19,64 +21,57 @@ export function useTaskBotHosts(args: {
   const { client, pairedHostId, connState, hostCapabilities, hostLabel, active } = args
   const localBots = hostCapabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)
   const connected = connState === 'connected'
+  const epoch = client && hostConnectionEpoch(client)
   const { servers } = useReachableServerClients(client, hostCapabilities, active)
-  // The list goes while the computer is away; an open picker keeps its servers' bots, as offline.
-  const [lastServers, setLastServers] = useState(servers)
-  if (servers && servers !== lastServers) {
-    setLastServers(servers)
-  }
+  const last = useRef(servers)
   const [hosts, setHosts] = useState<TaskBotHost[]>([])
-  const held = useRef<(() => void)[]>([])
-  useLayoutEffect(() => () => held.current.splice(0).forEach((fn) => fn()), [active, client])
+  const reads = useRef<TaskReads>(new Map())
+  useLayoutEffect(() => () => reads.current.forEach((read) => read.release()), [active, client])
   useLayoutEffect(() => {
     if (!active || !client) {
-      setHosts([])
-      return
+      return setHosts([])
     }
-    const previous = held.current.splice(0)
-    const computers = new Map<string, TaskBotHost & { order: number }>()
-    const populated = new Map<string, TaskBotHost & { order: number }>()
+    last.current = servers ?? last.current
+    const stale = new Map(reads.current)
+    const computers = new Map<string, () => void>()
+    let changed = true
+    const rows = new Map<string, TaskBotHost & { order: number }>()
     const local = { hostId: 'local', label: hostLabel, relay: 'ready' } as const
-    for (const { hostId, label, relay } of [local, ...(lastServers ?? [])]) {
+    for (const { hostId, label, relay } of [local, ...(last.current ?? [])]) {
       const hostKey = hostBotsKey(pairedHostId, hostId)
       const desktop = hostId === 'local'
       const rpc = desktop ? client : scopeRpcClientToExecutionHost(client, hostId)
       const online = connected && relay === 'ready'
-      const host = { hostId, hostKey, label, online, client: rpc, bots: [], order: computers.size }
-      computers.set(hostKey, host)
+      const host = { hostId, hostKey, label, online, client: rpc, order: computers.size }
+      computers.set(hostKey, () => {
+        const bots = readListedHostBots(hostKey)
+        const old = rows.get(hostKey)?.bots ?? []
+        const matches = () => bots.every((b, i) => fields.every((k) => b[k] === old[i][k]))
+        if (old !== bots && (old.length !== bots.length || !matches())) {
+          changed = true
+          void (bots.length ? rows.set(hostKey, { ...host, bots }) : rows.delete(hostKey))
+        }
+      })
       if (online && (desktop ? localBots : servers !== null)) {
-        void readTaskBotsOnce(host, client, held.current)
+        stale.delete(hostKey)
+        void readTaskBotsOnce(host, client, reads.current)
       }
     }
-    previous.forEach((fn) => fn())
-    let revision = 0
+    stale.forEach((read) => read.release())
+    let rev = 0
     const update = (key?: string) => {
-      for (const id of key === undefined ? computers.keys() : [key]) {
-        const host = computers.get(id)
-        if (!host) {
-          return
-        }
-        const bots = readListedHostBots(id)
-        if (bots.length) {
-          populated.set(id, { ...host, bots })
-        } else if (!populated.delete(id) && key !== undefined) {
-          return
-        }
+      void (key ? computers.get(key)?.() : computers.forEach((sync) => sync()))
+      if (changed) {
+        changed = false
+        const next = ++rev
+        const flush = () =>
+          next === rev && setHosts([...rows.values()].sort((a, b) => a.order - b.order))
+        return key ? queueMicrotask(flush) : flush()
       }
-      const current = ++revision
-      const flush = () => {
-        if (revision === current) {
-          setHosts([...populated.values()].sort((a, b) => a.order - b.order))
-        }
-      }
-      return key === undefined ? flush() : queueMicrotask(flush)
     }
     update()
     const unsubscribe = subscribeHostBots(update)
-    return () => {
-      revision++
-      unsubscribe()
-    }
-  }, [active, client, connected, hostLabel, lastServers, pairedHostId, localBots, servers])
+    return () => void (rev++, unsubscribe())
+  }, [active, client, connected, epoch, hostLabel, pairedHostId, localBots, servers])
   return active && client ? hosts : []
 }
