@@ -3,7 +3,6 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
-import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -15,6 +14,7 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 import { assertHostAccountPinUpdates } from '../../../../../../../providers/accounts/workspace-account-pin'
 import { assertWorkerAccountPinForAgent } from '../placement/worker-workspace-account-pin'
+import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -81,7 +81,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
   assertWorkerAccountPinForAgent(args.params, prepared.agent)
   // A new worktree holds no pin yet, so it is judged as worktree creation is, before anything exists.
