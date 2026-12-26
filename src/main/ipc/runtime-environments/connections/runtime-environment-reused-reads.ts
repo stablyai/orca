@@ -224,6 +224,7 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
   }
   // Without a deadline of its own: `timeoutMs` bounds opening a read, and its caller bounds the answer.
   void handle.sendRequest!(method, params, MAX_TIMER_DELAY_MS, options.idlePassive).then(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply to `method`, whose result type the caller names.
     (response) => answer(reused, response as RuntimeRpcResponse<TResult>),
     (error) => {
       clearTimeout(quietTimer)
