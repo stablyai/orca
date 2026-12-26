@@ -119,7 +119,9 @@ export function createHostAutomaticSwitchAdapters(
     rec('claude')
   )
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, rec('codex'))
-  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
+  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime, () =>
+    deps.usageRateLimits()?.cachedAntigravityAccounts()
+  )
 
   const managedAdapter = (
     provider: OrderedAccountProvider,

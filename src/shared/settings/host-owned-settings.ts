@@ -41,6 +41,8 @@ export type AutomaticAccountSwitchSettings = {
   accountCooldowns?: AccountCooldowns
   // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
   accountFallbackCooldowns?: AccountCooldowns
+  // When each mark's account last hit the limit, so only a later reading can lift it.
+  accountCooldownRefusedAt?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors

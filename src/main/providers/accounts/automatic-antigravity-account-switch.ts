@@ -128,7 +128,7 @@ export async function switchAntigravityAfterLimit(
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
-      settings.accountCooldowns?.antigravity,
+      settings,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,

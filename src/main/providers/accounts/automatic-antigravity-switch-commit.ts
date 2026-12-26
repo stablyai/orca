@@ -6,6 +6,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import {
   agyCooldownKey,
+  agyRefusalPatch,
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
 } from '../../antigravity/accounts/agy-quota-group'
@@ -56,6 +57,7 @@ export function collectAgyGroupResets(
 ) {
   let cooldownResetAt = deps.chargeTrigger ? resetAt : 0
   const groupResets: Record<string, number> = {}
+  const refusals: Record<string, number> = {}
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
@@ -86,6 +88,10 @@ export function collectAgyGroupResets(
     if (eligible) {
       departed.add(otherId)
     }
+    if (quotaInput && otherReset > now && isProvenChargeCut(other)) {
+      const key = agyCooldownKey(source, otherGroup)
+      refusals[key] = Math.max(refusals[key] ?? 0, quotaInput.turnEndedAt)
+    }
     if (otherGroup === group) {
       if (otherReset > now) {
         resetAt = Math.max(resetAt, otherReset)
@@ -102,7 +108,7 @@ export function collectAgyGroupResets(
     }
   }
   const walkIds = [...departed]
-  return { resetAt, cooldownResetAt, handledHops, walkIds, groupResets }
+  return { resetAt, cooldownResetAt, handledHops, walkIds, groupResets, refusals }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -145,6 +151,7 @@ export function commitAgySwitchSelection(args: {
   walkIds: readonly string[]
   handledHops: ReadonlyMap<string, number | undefined>
   groupResets: Record<string, number> | undefined
+  refusals: Record<string, number>
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
@@ -218,17 +225,21 @@ export function commitAgySwitchSelection(args: {
               beforeState,
               at,
               args.scanned,
-              groupResets
+              groupResets,
+              args.refusals
             )
-            recorded = nextAutomaticAccountSwitchState(
-              beforeState,
-              'antigravity',
-              args.cooldownResetAt > at ? agyCooldownKey(source, group) : undefined,
-              args.cooldownResetAt,
-              quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
-              at,
-              queued.resets
-            )
+            recorded = {
+              ...nextAutomaticAccountSwitchState(
+                beforeState,
+                'antigravity',
+                args.cooldownResetAt > at ? agyCooldownKey(source, group) : undefined,
+                args.cooldownResetAt,
+                quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
+                at,
+                queued.resets
+              ),
+              ...agyRefusalPatch(beforeState, queued.refusals)
+            }
             deps.saveState(recorded)
             args.onSettingsUpdated(deps.settings())
             await boundedSwitchAwait(

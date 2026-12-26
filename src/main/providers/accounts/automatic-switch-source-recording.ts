@@ -23,7 +23,11 @@ import {
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
+import {
+  agyCooldownKey,
+  agyRefusalPatch,
+  type AgyQuotaGroup
+} from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
@@ -209,6 +213,7 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
 ): T {
   const existing = deps.settings().accountCooldowns?.antigravity
   const updates: Record<string, number> = {}
+  const refusals: Record<string, number> = {}
   for (const { trigger, source, group } of cuts) {
     if (
       trigger.onward ||
@@ -225,12 +230,16 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
     }
     const key = agyCooldownKey(source, group)
     const until = cutCooldownResetAt(trigger.cut, now)
+    if (until > now) {
+      refusals[key] = Math.max(refusals[key] ?? 0, trigger.cut.turnEndedAt)
+    }
     if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
       updates[key] = until
     }
   }
+  const patch: AccountSwitchStatePatch = agyRefusalPatch(deps.settings(), refusals)
   if (Object.keys(updates).length > 0) {
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
+    patch.accountCooldowns = nextAutomaticAccountSwitchState(
       deps.settings(),
       'antigravity',
       undefined,
@@ -238,8 +247,10 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
       [],
       now,
       updates
-    )
-    deps.saveState({ accountCooldowns })
+    ).accountCooldowns
+  }
+  if (Object.keys(patch).length > 0) {
+    deps.saveState(patch)
   }
   return deps.settings()
 }
@@ -273,16 +284,20 @@ export function pruneRemovedAgyCooldownsOnStore(
   const store = runtime.requireStore?.()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeStore persists host-owned AutomaticAccountSwitchSettings fields alongside GlobalSettings.
   const settings = store?.getSettings() as AccountSwitchSettings | undefined
-  const existing = settings?.accountCooldowns
-  const pruned = pruneProviderCooldownMarks(
-    existing?.antigravity,
-    'antigravity',
-    new Set([accountId])
-  )
-  if (store && pruned) {
-    store.updateSettings?.({
-      accountCooldowns: { ...existing, antigravity: pruned }
-    })
+  const patch: AccountSwitchStatePatch = {}
+  for (const field of ['accountCooldowns', 'accountCooldownRefusedAt'] as const) {
+    const existing = settings?.[field]
+    const pruned = pruneProviderCooldownMarks(
+      existing?.antigravity,
+      'antigravity',
+      new Set([accountId])
+    )
+    if (pruned) {
+      patch[field] = { ...existing, antigravity: pruned }
+    }
+  }
+  if (Object.keys(patch).length > 0) {
+    store?.updateSettings?.(patch)
   }
 }
 

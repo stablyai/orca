@@ -28,6 +28,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     | 'automaticAccountSwitching'
     | 'accountCooldowns'
     | 'accountFallbackCooldowns'
+    | 'accountCooldownRefusedAt'
     | 'automaticAccountSwitchHandledCuts'
   > &
   Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
@@ -55,6 +56,7 @@ export function sameAutomaticSwitchSettings(
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
     latest.accountFallbackCooldowns?.[provider] === before.accountFallbackCooldowns?.[provider] &&
+    latest.accountCooldownRefusedAt?.[provider] === before.accountCooldownRefusedAt?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
@@ -89,7 +91,10 @@ export function recordHandledSwitchCuts(
 
 type SwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
+  | 'accountCooldowns'
+  | 'automaticAccountSwitchHandledCuts'
+  | 'accountFallbackCooldowns'
+  | 'accountCooldownRefusedAt'
 >
 
 export function restoreAutomaticSwitchStatePatch(
@@ -112,8 +117,19 @@ export function restoreAutomaticSwitchStatePatch(
       before.automaticAccountSwitchHandledCuts?.[p]
     )
   }
-  if (latest.accountCooldowns?.[p] === recorded.accountCooldowns?.[p]) {
+  const refused = recorded.accountCooldownRefusedAt
+  // A refusal noted during the failed switch keeps its mark.
+  const sameRefusals =
+    latest.accountCooldownRefusedAt?.[p] === (refused ?? before.accountCooldownRefusedAt)?.[p]
+  if (sameRefusals && latest.accountCooldowns?.[p] === recorded.accountCooldowns?.[p]) {
     patch.accountCooldowns = restore(latest.accountCooldowns, p, before.accountCooldowns?.[p])
+    if (refused) {
+      patch.accountCooldownRefusedAt = restore(
+        latest.accountCooldownRefusedAt,
+        p,
+        before.accountCooldownRefusedAt?.[p]
+      )
+    }
     const fb = recorded.accountFallbackCooldowns?.[p]
     if (fb !== undefined && latest.accountFallbackCooldowns?.[p] === fb) {
       patch.accountFallbackCooldowns = restore(
