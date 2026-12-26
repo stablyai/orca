@@ -48,7 +48,7 @@ export async function deliverNativeTerminalFileDrop(
     localWslDrop
   } = args
   const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: owner?.runtimeEnvironmentId,
+    runtimeEnvironmentId: owner?.runtimeEnvironmentId,
     worktreePath,
     connectionId: owner?.connectionId,
     worktreeId,

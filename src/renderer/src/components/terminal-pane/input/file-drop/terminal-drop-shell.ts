@@ -1,16 +1,14 @@
 import { isTerminalDropWindowsPathLike } from '../../../../../../shared/terminal/input/image-path-paste'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import { resolveWindowsShellStartupFamily } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import { useAppStore } from '@/store/index'
-import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isWindowsUserAgent } from '../../../../app-shell/platform/user-agent-platform'
 import { isTerminalPaneInputReadByAgent } from '../../host-state/terminal-pane-local-windows-conpty'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 type TerminalDropPane = {
-  activeRuntimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined
   worktreeId: string
   tabId: string
   leafId: string
@@ -27,7 +25,7 @@ export function resolveTerminalDropTargetShell({
   connectionId: string | null | undefined
   userAgent?: string
 }): TerminalTargetShell {
-  if (pane.activeRuntimeEnvironmentId?.trim() && worktreePath) {
+  if (pane.runtimeEnvironmentId?.trim() && worktreePath) {
     return isTerminalDropWindowsPathLike(worktreePath) ? resolveWindowsPaneShell(pane) : 'posix'
   }
   // Why: only a relay-era SSH row still has a connectionId, and its pane cannot accept input.
@@ -41,7 +39,7 @@ export function resolveTerminalDropTargetShell({
 }
 
 function resolveWindowsPaneShell({
-  activeRuntimeEnvironmentId,
+  runtimeEnvironmentId,
   worktreeId,
   tabId,
   leafId,
@@ -53,16 +51,11 @@ function resolveWindowsPaneShell({
     return 'windows'
   }
   const tab = state.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
-  // This client's setting cannot describe a paired host's shell.
-  const defaultShell = activeRuntimeEnvironmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(activeRuntimeEnvironmentId))
-        ?.terminalWindowsShell
-    : state.settings?.terminalWindowsShell
-  const shell =
-    transport.getLocalSessionMetadata?.()?.shellOverride ?? tab?.shellOverride ?? defaultShell
-  if (activeRuntimeEnvironmentId && !shell) {
+  const paneShell = transport.getLocalSessionMetadata?.()?.shellOverride ?? tab?.shellOverride
+  // A paired host does not say which shell its pane runs, and its default may be another one.
+  if (runtimeEnvironmentId && !paneShell) {
     return 'windows'
   }
-  const family = resolveWindowsShellStartupFamily(shell)
+  const family = resolveWindowsShellStartupFamily(paneShell ?? state.settings?.terminalWindowsShell)
   return family === 'posix' ? 'git-bash' : family
 }
