@@ -130,7 +130,7 @@ function TabBarItemRow({
     liveAgent,
     liveTabLabel,
     isBotChat,
-    ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
+    ownHome && bot ? `${bot.name} · ${t('bots.tabs.homeTitle', 'Home')}` : undefined,
     legacyOwner
   )
   const chatLabel = preWork?.label ?? liveTabLabel
@@ -267,7 +267,7 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
-        titleIsUserNamed={showsUserName}
+        titleIsUserNamed={ownHome || showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}

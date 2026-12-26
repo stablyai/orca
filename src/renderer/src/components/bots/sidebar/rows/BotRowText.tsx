@@ -13,6 +13,9 @@ import { cn } from '@/lib/class-names'
 /** The row whose hover or keyboard focus `row-end-active:` waits on. */
 const ROW_END_HOST = 'group/row-end'
 
+export const BOT_CURRENT_RAIL_CLASS_NAME =
+  'after:pointer-events-none after:absolute after:inset-y-1 after:w-0.75 after:rounded-full after:bg-foreground forced-colors:after:bg-[CanvasText] forced-colors:after:forced-color-adjust-none'
+
 /** A row's right inset, so its content ends on the Projects list's time edge. The card's border takes 1px of it. */
 export const BOT_ROW_END_CLASS_NAME = {
   card: cn(ROW_END_HOST, 'pr-2.5'),

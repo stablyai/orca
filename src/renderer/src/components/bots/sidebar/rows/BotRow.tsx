@@ -57,6 +57,7 @@ type BotRowProps = {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
+  hasCurrentChat?: boolean
   onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
@@ -79,6 +80,7 @@ export function BotRow({
   bot,
   home,
   isActive,
+  hasCurrentChat,
   onOpen,
   fold = null,
   windowMarkerKey = null,
@@ -160,6 +162,7 @@ export function BotRow({
         }
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
+        hasCurrentChat={hasCurrentChat}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
