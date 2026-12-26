@@ -59,6 +59,14 @@ export function readLiveInputSelection(
   return { start: node.selectionStart, end: node.selectionEnd }
 }
 
+export function isLiveInputCaretAtFieldEnd(
+  node: TextInputInstance | null,
+  fieldText: string
+): boolean {
+  const selection = readLiveInputSelection(node, fieldText)
+  return !selection || (selection.start === fieldText.length && selection.end === fieldText.length)
+}
+
 /** Keeps accessory edits local and orders terminal controls after pending text has been sent. */
 export function useTerminalLiveAccessoryInputCommit({
   activeHandle,

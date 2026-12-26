@@ -24,7 +24,7 @@ import { normalizeTerminalTextInput } from './terminal-text-input-normalization'
 import { useTerminalLivePendingInputFlush } from './use-terminal-live-pending-input-flush'
 import type { TerminalLiveInputFailure } from './terminal-live-pending-flush-state'
 import {
-  readLiveInputSelection,
+  isLiveInputCaretAtFieldEnd,
   useTerminalLiveAccessoryInputCommit,
   type TerminalLiveAccessoryInputCommitResult
 } from './use-terminal-live-accessory-input-commit'
@@ -246,20 +246,20 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       }
       const fieldText = liveInputTextRef.current
       // Key events precede the caret move, so this is where the key starts from.
-      const selection = readLiveInputSelection(liveInputRef.current, fieldText)
+      const caretAtFieldEnd = isLiveInputCaretAtFieldEnd(liveInputRef.current, fieldText)
       const decision = getTerminalLiveSpecialKeyDecision({
         key: event.nativeEvent.key,
         heldText: ownsPendingState ? heldLiveInputTextRef.current : '',
         sentText: ownsPendingState ? sentLiveInputTextRef.current : '',
-        caretAtFieldEnd:
-          !selection ||
-          (selection.start === fieldText.length && selection.end === fieldText.length),
-        // A hidden Android field shows no caret to move, and a full-screen app moves its own.
+        caretAtFieldEnd,
+        // A caret placed inside the field stays local: the terminal cursor is at the end of the text.
         forwardCaretKeys:
           !event.nativeEvent.isComposing &&
           liveInputComposingRef.current !== true &&
           ((fieldHiddenRef?.current === true && isAndroidUserAgent()) ||
-            (!event.nativeEvent.metaKey && appOwnsCaretKeys?.(activeHandle) === true))
+            (caretAtFieldEnd &&
+              !event.nativeEvent.metaKey &&
+              appOwnsCaretKeys?.(activeHandle) === true))
       })
       switch (decision.kind) {
         case 'ignore':
