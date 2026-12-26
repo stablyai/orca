@@ -78,6 +78,8 @@ export type ResolvedAgentLaunchCommand =
       resumeLaunch: { agentCommand: string; agentArgs?: string }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
+      /** Session options the CLI reads from its environment; a resume keeps them. */
+      sessionOptionEnv?: Readonly<Record<string, string>>
     }
   | { ok: false; error: string }
 
@@ -209,6 +211,7 @@ export function resolveAgentLaunchCommand(
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
+    ...(resolvedOptions.env ? { sessionOptionEnv: resolvedOptions.env } : {}),
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
       ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
       : {})

@@ -192,8 +192,13 @@ export function buildAgentResumeStartupPlan(requested: {
     args.agent === 'codex' && args.resumeInLaunchCwd
       ? [effectiveResumeArgv[0], '-c', 'tui.resume_cwd=current', ...effectiveResumeArgv.slice(1)]
       : effectiveResumeArgv
+  const agentEnv =
+    'sessionOptionEnv' in baseCommand
+      ? { ...args.agentEnv, ...baseCommand.sessionOptionEnv }
+      : args.agentEnv
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
+    agentEnv,
     agentArgs: recorded.agentArgs,
     forkParentSessionId:
       args.fork && args.agent === 'claude' ? args.providerSession.id : args.forkParentSessionId,
@@ -221,7 +226,7 @@ export function buildAgentResumeStartupPlan(requested: {
     args.shell
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
-  const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
+  const env = suppression.env ? { ...agentEnv, ...suppression.env } : agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =
     agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)

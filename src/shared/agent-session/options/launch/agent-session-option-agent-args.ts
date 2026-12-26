@@ -104,6 +104,20 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--prompt-template',
     '--theme'
   ],
+  // Kimi 2.11.0; its optional-valued --prompt, --session and --worktree refuse dash-leading values.
+  kimi: [
+    '-m',
+    '--model',
+    '--file',
+    '--output-format',
+    '--skills-dir',
+    '--agent',
+    '--agent-file',
+    '--add-dir',
+    '--environment',
+    '--environment-cwd',
+    '--worktree-base'
+  ],
   // OMP 19.8.14 src/cli/flag-tables.ts consumes dash-leading values for these string flags.
   omp: OMP_LAUNCH_REQUIRED_VALUES,
   cursor: [

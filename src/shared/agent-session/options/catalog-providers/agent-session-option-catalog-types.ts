@@ -23,6 +23,8 @@ export type CatalogMidSessionApply =
 export type CatalogOptionApply = {
   cli?: readonly AgentChoiceCliForm[]
   launchArgs?: (value: SessionOptionValue, trailingAgentArgs?: readonly string[]) => string[]
+  /** Environment that carries the value when the CLI has no flag for it. */
+  launchEnv?: (value: SessionOptionValue) => Record<string, string>
   /** Removes conflicting free-form args, or detects when to omit the pick from launch args and the record. */
   removeAgentArgs?: (tokens: readonly string[]) => string[]
   composedIntoModel?: true

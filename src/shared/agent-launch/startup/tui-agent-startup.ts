@@ -19,6 +19,7 @@ import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { AgentLaunchOptionInputs } from '../../agent-session/options/launch/agent-session-option-launch'
+import { resolveLaunchEnvs } from './launch-env'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
@@ -99,14 +100,12 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const recordedCommand = usesQuery
     ? resolveAgentLaunchCommand({ ...commandInputs, agentArgs: args.agentArgs })
     : baseCommand
+  const { savedEnv, agentEnv } = resolveLaunchEnvs(args.agentEnv, baseCommand)
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
+    agentEnv: savedEnv,
     ...(recordedCommand.ok ? recordedCommand.resumeLaunch : baseCommand.resumeLaunch)
   })
-  // Updater overrides belong to this launch, not the saved session's environment.
-  const agentEnv = baseCommand.startupEnv
-    ? { ...args.agentEnv, ...baseCommand.startupEnv }
-    : args.agentEnv
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {

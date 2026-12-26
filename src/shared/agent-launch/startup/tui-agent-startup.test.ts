@@ -196,3 +196,54 @@ describe('quoted executable override head (#62791)', () => {
     }
   })
 })
+
+describe('Kimi launch model and effort (#79733)', () => {
+  it('replaces a saved model, sends effort by env, and keeps that effort on resume', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'kimi',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell',
+      agentArgs: '-m kimi-code/k3 --skills-dir -mine',
+      agentEnv: { KIMI_CODE_HOME: 'C:/kimi' },
+      sessionOptions: {
+        model: 'kimi-code/k3.1-pro',
+        effort: 'max',
+        permissionMode: 'full-access'
+      },
+      sessionOptionsOverrideAgentArgs: true,
+      suppressStartupUpdatePrompt: true
+    })!
+    expect(plan.launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--model' 'kimi-code/k3.1-pro' '--auto'"
+    )
+    expect(plan.env).toEqual({
+      KIMI_CODE_HOME: 'C:/kimi',
+      KIMI_CODE_NO_AUTO_UPDATE: '1',
+      KIMI_CLI_NO_AUTO_UPDATE: '1',
+      KIMI_MODEL_THINKING_EFFORT: 'max'
+    })
+
+    const resume = (sessionOptions?: Record<string, string>) =>
+      buildAgentResumeStartupPlan({
+        agent: 'kimi',
+        providerSession: { key: 'session_id', id: 'session_1' },
+        cmdOverrides: {},
+        platform: 'win32',
+        shell: 'powershell',
+        ...plan.launchConfig,
+        ...(sessionOptions ? { sessionOptions, sessionOptionsOverrideRecordedCommand: true } : {})
+      })!
+    expect(resume().launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--auto' '--session' 'session_1'"
+    )
+    expect(resume().env).toMatchObject({ KIMI_MODEL_THINKING_EFFORT: 'max' })
+    const repicked = resume({ model: 'kimi-code/k3', effort: 'low' })
+    expect(repicked.launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--auto' '--model' 'kimi-code/k3' '--session' 'session_1'"
+    )
+    expect(repicked.env).toMatchObject({ KIMI_MODEL_THINKING_EFFORT: 'low' })
+  })
+})

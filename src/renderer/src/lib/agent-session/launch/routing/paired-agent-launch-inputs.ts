@@ -9,6 +9,7 @@ import {
   agentLaunchNeedsPreparedCommand,
   toAgentLaunchPreferences
 } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { resolveAgentSessionOptionLaunch } from '../../../../../../shared/agent-session/options/launch/agent-session-option-launch'
 import { projectAgentLaunchProfile } from '../../../../../../shared/agent-launch/choices/agent-launch-profile'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { sourceControlActionAgentArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
@@ -77,8 +78,8 @@ export async function pairedAgentLaunchInputs(args: {
   // Why: old paired servers keep their prepared launch for inputs they cannot express.
   if (
     !args.complete &&
-    Object.hasOwn(YOLO_TUI_AGENT_ENV, agent) &&
-    readLaunchPermissionChoice(sessionOptions)
+    ((Object.hasOwn(YOLO_TUI_AGENT_ENV, agent) && readLaunchPermissionChoice(sessionOptions)) ||
+      resolveAgentSessionOptionLaunch(agent, sessionOptions).env)
   ) {
     return { preparedAgentCommand: true }
   }
