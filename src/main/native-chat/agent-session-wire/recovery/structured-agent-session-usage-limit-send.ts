@@ -5,6 +5,14 @@ import {
 } from './structured-agent-session-usage-limit-account-cache'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import {
+  pruneUsageLimitRestarts,
+  reserveUsageLimitLaunch,
+  USAGE_LIMIT_CONTINUE_SENDS_PER_PASS,
+  type UsageLimitLaunchBudget,
+  type UsageLimitLaunchDeps,
+  type UsageLimitRestart
+} from './structured-agent-session-usage-limit-launch-budget'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   attemptIdentity,
@@ -21,17 +29,7 @@ import {
 import type { ResetContinueGate } from '../../../telemetry/native-chat-reset-continue-telemetry'
 type HeldReason = Exclude<ResetContinueGate, 'sent' | 'ended'>
 
-/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
-/** Restarts counted at once before the next stopped chat waits. Work Orca did not restart never
- *  counts: a host busier than this would hold a stopped chat for good. */
-const USAGE_LIMIT_CONTINUE_MAX_RESTARTS = 12
-/** One idle reading can fall between a turn's writes; a restart is done once it stays idle this long. */
-const USAGE_LIMIT_RESTART_IDLE_MS = 5000
-/** A restart waiting on a person or a background task never reads idle; it stops counting here. */
-const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
-
-export type UsageLimitRestart = { at: number; idleSince?: number }
+export type { UsageLimitRestart } from './structured-agent-session-usage-limit-launch-budget'
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -241,78 +239,13 @@ export function sendSwitchedUsageLimitContinue(args: {
   })
 }
 
-/** Sends one sweep pass has made; the fallback move and the usual continue share it. */
-export type UsageLimitLaunchBudget = { sent: number }
-
-type LaunchDeps = Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
-
-/** Frees the restart slots of chats that finished or held theirs too long. */
-export function pruneUsageLimitRestarts(
-  deps: LaunchDeps,
-  restarts: Map<string, UsageLimitRestart>,
-  now: number
-): void {
-  for (const [id, restart] of restarts) {
-    const idleSince = deps.agentBusy?.(id) ? undefined : (restart.idleSince ?? now)
-    if (
-      now - restart.at >= USAGE_LIMIT_RESTART_HOLD_MS ||
-      (idleSince !== undefined && now - idleSince >= USAGE_LIMIT_RESTART_IDLE_MS)
-    ) {
-      restarts.delete(id)
-    } else {
-      restart.idleSince = idleSince
-    }
-  }
-}
-
-/** Takes one of this pass's sends and, for a chat with no live agent or one moving to another
- *  agent (`replacesAgent`), a restart slot; false leaves the chat for a later pass. */
-export function takeUsageLimitLaunch(
-  deps: LaunchDeps,
-  restarts: Map<string, UsageLimitRestart>,
-  budget: UsageLimitLaunchBudget,
-  id: string,
-  replacesAgent = false
-): boolean {
-  if (budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
-    return false
-  }
-  if (deps.agentBusy && (replacesAgent || !deps.hasLiveAgent?.(id)) && !restarts.has(id)) {
-    if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
-      return false
-    }
-    // Taken before the send: acceptance can precede delivery.
-    restarts.set(id, { at: deps.now() })
-  }
-  budget.sent += 1
-  return true
-}
-
-/** Takes a launch as takeUsageLimitLaunch does; the release gives back the send and any restart
- *  slot it took, for a send that did not act. Null when no launch is free. */
-export function reserveUsageLimitLaunch(
-  ...args: Parameters<typeof takeUsageLimitLaunch>
-): (() => void) | null {
-  const [, restarts, budget, id] = args
-  const hadRestart = restarts.has(id)
-  if (!takeUsageLimitLaunch(...args)) {
-    return null
-  }
-  return () => {
-    budget.sent -= 1
-    if (!hadRestart) {
-      restarts.delete(id)
-    }
-  }
-}
-
 /** Sends the oldest due continues and mail wakes, a few per pass. A chat with no live agent takes
  *  one of the restart slots and keeps it until it has finished or held it too long. */
 export async function sendDueUsageLimitContinues<
   T extends { id: string; at: number; cut: { resetsAt: number } }
 >(args: {
   due: T[]
-  deps: LaunchDeps & Pick<UsageLimitContinueDeps, 'distroAsleep'>
+  deps: UsageLimitLaunchDeps & Pick<UsageLimitContinueDeps, 'distroAsleep'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
   onDeferred?: (entry: T, reason: 'queue_or_busy') => void
