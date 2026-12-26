@@ -4330,6 +4330,7 @@
     },
     "header": {
       "backToWorktrees": "Worktree'lere dön",
+      "backToChat": "Sohbete dön",
       "moreActions": "Diğer oturum işlemleri",
       "reconnectToDesktop": "Masaüstüne yeniden bağlan",
       "showSidebar": "Kenar çubuğunu göster",

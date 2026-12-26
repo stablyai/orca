@@ -3164,6 +3164,7 @@
     "header": {
       "showSidebar": "Show sidebar",
       "backToWorktrees": "Back to worktrees",
+      "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
       "moreActions": "More session actions",
