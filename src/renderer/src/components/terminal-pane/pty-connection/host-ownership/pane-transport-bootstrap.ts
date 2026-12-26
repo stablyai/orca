@@ -16,6 +16,13 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PaneConnectionContext } from '../pane-connection-context'
+import { takePaneStartedOnServer } from '@/store/terminals/tabs/creation/pane-start-owner'
+import { withEarlyPasteQueue } from '../../input/paste/early-paste-queue'
+import { notifyEarlyPasteNotSent } from '../../input/terminal-input-not-sent-notice'
+import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-host-platform'
+import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
 import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -50,7 +57,7 @@ function withLegacyRelayBridge(
 
 type PaneTransportBootstrapSession = PaneTransportOptionsSession &
   PaneConnectionContext &
-  Pick<ConnectPanePtySession, 'predictiveEcho'>
+  Pick<ConnectPanePtySession, 'predictiveEcho' | 'replayWriteQueue'>
 
 export function installPaneTransport(session: PaneTransportBootstrapSession): void {
   session.terminalTheme = session.pane.terminal.options.theme
@@ -66,7 +73,7 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
     // Register unresolved-host panes for repo-change remount so hydration cannot leave an inert blank terminal.
     recordTerminalTabParkedOnUnresolvedHost(session.deps.worktreeId, session.deps.tabId)
   }
-  session.transport =
+  const transport =
     session.terminalOwnerUnresolved || session.connectionOwnerHydrating
       ? createUnresolvedOwnerPtyTransport(
           session.terminalOwnerUnresolved
@@ -84,5 +91,22 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
               )
             )
           : createIpcPtyTransport(session.transportOptions)
+  session.transport = withEarlyPasteQueue(transport, {
+    terminal: session.pane.terminal,
+    isWindowsHost: () =>
+      resolveTerminalInputHostPlatform({
+        clientPlatform: getShortcutPlatform(),
+        state: useAppStore.getState(),
+        statuses: readRuntimeStatuses(),
+        worktreeId: session.deps.worktreeId,
+        transport
+      }) === 'win32',
+    takeStartedOnServer: () => takePaneStartedOnServer(session.pane.leafId),
+    whenReplayParsed: async () => {
+      await session.replayWriteQueue
+      await waitForTerminalOutputParsed(session.pane.terminal)
+    },
+    onNotSent: () => notifyEarlyPasteNotSent(session.deps.tabId)
+  })
   installPanePredictiveEcho(session)
 }

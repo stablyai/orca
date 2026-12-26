@@ -126,6 +126,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)
+      session.transport.earlyPaste?.shellExited()
     }
     session.handledExitPtyId = ptyId
     // A replacement can reuse this id, so the notice must go with the process, not the id.

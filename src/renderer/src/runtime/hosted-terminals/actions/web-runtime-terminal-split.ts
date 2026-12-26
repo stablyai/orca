@@ -1,4 +1,5 @@
 import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
+import { notePaneStartedOnServer } from '../../../store/terminals/tabs/creation/pane-start-owner'
 import { toast } from 'sonner'
 import type { TerminalPaneSplitSource } from '../../../../../shared/feature-education/feature-education-telemetry'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -78,6 +79,7 @@ export function splitWebRuntimeTerminal(
       if (equalize && result?.split) {
         onEqualized()
       }
+      notePaneStartedOnServer(result?.split?.leafId)
       settleOwnSplit?.(result?.split?.leafId)
       await focusSplitWebRuntimeTerminalPane(
         intentOwner,

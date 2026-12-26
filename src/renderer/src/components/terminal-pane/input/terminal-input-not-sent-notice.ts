@@ -23,3 +23,14 @@ export function notifyTerminalTypingDiscardedBeforeBind(tabId: string): void {
     { id: `terminal-typing-discarded-before-bind:${tabId}` }
   )
 }
+
+/** A paste was held for a starting shell that never said it was ready. */
+export function notifyEarlyPasteNotSent(tabId: string): void {
+  toast.info(
+    translate(
+      'terminal.earlyPasteNotSent',
+      'The paste was not sent because the shell is not ready yet. Anything typed after it was cleared too. Paste again to send it as is.'
+    ),
+    { id: `terminal-early-paste-not-sent:${tabId}` }
+  )
+}
