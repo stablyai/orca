@@ -6,6 +6,7 @@ import type {
 } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { SnapshotLead } from './terminal-multiplex-snapshot-lead'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
 
 export type SnapshotFrameOptions = {
@@ -33,6 +34,8 @@ export type SnapshotFrameOptions = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken. */
   lastTitle?: string
+  /** The program follows light/dark switches (mode 2031); desktop viewers only. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {
@@ -90,6 +93,8 @@ export type TerminalMultiplexStream = {
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Set while output the initial snapshot already covers is still on its way. */
+  snapshotLead?: SnapshotLead
   /** Exit can replay only a continuous run of output since the snapshot request. */
   canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]

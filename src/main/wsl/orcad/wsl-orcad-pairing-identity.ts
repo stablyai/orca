@@ -14,6 +14,7 @@ import {
   buildWithPairingRepair,
   type ManagedOrcadPairingRecovery
 } from '../../managed-server/lifecycle/orcad-managed-tunnel-pairing-recovery'
+import { noteUnansweredWslServer } from './wsl-orcad-runtime-choice'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 
 /** The managed repair gate a refused enrolled token goes through, for one WSL host. */
@@ -81,6 +82,7 @@ async function verifyWslOrcadPairing(
     throw orcadIdentityRefusal(launch.port, identity)
   }
   if (identity.verdict === 'unreachable') {
+    noteUnansweredWslServer(launch.distro)
     console.warn(
       `[wsl] Orca server in ${launch.distro} did not answer its bridge: ${identity.detail}`
     )
