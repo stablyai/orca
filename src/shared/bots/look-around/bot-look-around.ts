@@ -40,14 +40,6 @@ export const LOOK_AROUND_EVERY: Record<LookAroundEvery, readonly number[]> = {
   mornings: [8]
 }
 
-/** Each preset as Settings and the chat line say it. */
-export const LOOK_AROUND_EVERY_LABELS: Record<LookAroundEvery, string> = {
-  'every-4h': 'Every 4 hours, 8 AM to 8 PM',
-  'every-2h': 'Every 2 hours, 8 AM to 8 PM',
-  'twice-daily': 'Twice a day, 8 AM and 1 PM',
-  mornings: 'Each morning at 8 AM'
-}
-
 export const LOOK_AROUND_FOCUS_MAX_LENGTH = 500
 
 export const BotLookAroundSchema = lazyZodSchema(() =>
