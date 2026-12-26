@@ -185,30 +185,34 @@ function TabBadge({ count }: { count: number }) {
   )
 }
 
+// Share the leading inset between labels without narrowing their text or touch targets.
+const TAB_GAP = spacing.xs / (HOME_BAR_SLOTS + 1)
+
 const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     flexDirection: 'row',
     paddingTop: 6,
-    paddingHorizontal: spacing.xs,
+    paddingRight: spacing.xs - TAB_GAP,
     backgroundColor: colors.bgBase,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
   },
   tab: {
     flex: 1,
+    minWidth: 0,
+    paddingLeft: TAB_GAP,
     minHeight: 44,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: type.tabLabel,
-  // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
-  // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.
+  label: { ...type.tabLabel, alignSelf: 'stretch', textAlign: 'center' },
+  // Keep the More badge inside the same right edge and leave room for “99+”.
   badgeAnchor: {
     position: 'absolute',
-    top: -6,
-    left: 16,
+    top: -7,
+    left: '50%',
     right: -36,
     alignItems: 'flex-start'
   },
