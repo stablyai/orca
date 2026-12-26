@@ -67,9 +67,6 @@ export function useClipboardTextCopyFeedback(
       if (isSupersededClipboardWriteError(error)) {
         return false
       }
-      if (current !== writes.current.latest) {
-        return false
-      }
       onCopyError?.(error)
     }
     if (current === writes.current.latest) {

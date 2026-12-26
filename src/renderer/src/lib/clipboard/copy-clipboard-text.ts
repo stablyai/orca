@@ -9,7 +9,6 @@ export async function copyClipboardText(args: {
   text: string
   failureMessage: string
   successMessage?: string
-  isMounted?: () => boolean
 }): Promise<boolean> {
   let isCurrent = beginAsyncClipboardCopy()
   try {
@@ -17,7 +16,7 @@ export async function copyClipboardText(args: {
     isCurrent = currentClipboardCopy()
     await write
   } catch (error) {
-    if (isCurrent() && (args.isMounted === undefined || args.isMounted())) {
+    if (isCurrent()) {
       toast.error(args.failureMessage, { description: describeClipboardWriteFailure(error) })
     }
     return false
