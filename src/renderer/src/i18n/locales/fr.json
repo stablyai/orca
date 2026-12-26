@@ -31189,6 +31189,15 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
       "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} projet est resté sur cet ordinateur car Orca ne peut pas encore déplacer certaines de ses données enregistrées : {{names}}. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} projets sont restés sur cet ordinateur car Orca ne peut pas encore déplacer certaines de leurs données enregistrées : {{names}}. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projets sont restés sur cet ordinateur car Orca ne peut pas encore déplacer certaines de leurs données enregistrées : {{names}}. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_one": "{{count}} projet est resté sur cet ordinateur car Orca ne peut pas encore déplacer certaines de ses données enregistrées. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_many": "{{count}} projets sont restés sur cet ordinateur car Orca ne peut pas encore déplacer certaines de leurs données enregistrées. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_other": "{{count}} projets sont restés sur cet ordinateur car Orca ne peut pas encore déplacer certaines de leurs données enregistrées. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_one": "{{count}} autre projet est également resté sur cet ordinateur. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_many": "{{count}} autres projets sont également restés sur cet ordinateur. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_other": "{{count}} autres projets sont également restés sur cet ordinateur. La raison est indiquée sous Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
       "pausedStep": {
         "exportIncomplete": "Pour voir ce qui les retient ici, ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}.",
         "manifestTooLarge": "Fermez les onglets dont vous n'avez pas besoin, ou déplacez moins de projets à la fois : ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}."

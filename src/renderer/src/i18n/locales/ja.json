@@ -30606,6 +30606,9 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca は {{distro}} プロジェクトの自動移動を停止しました。",
       "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、Orca が保存データの一部をまだ移動できないため、このコンピューターに残りました。理由は、設定の {{distro}} ホストの「プロジェクトを移動」で確認できます。",
+      "autoMovedNoticeBlocked_other": "{{count}} 件のプロジェクトは、Orca が保存データの一部をまだ移動できないため、このコンピューターに残りました。理由は、設定の {{distro}} ホストの「プロジェクトを移動」で確認できます。",
+      "autoMovedNoticeUnlisted_other": "ほかに {{count}} 件のプロジェクトもこのコンピューターに残りました。理由は、設定の {{distro}} ホストの「プロジェクトを移動」で確認できます。",
       "pausedStep": {
         "exportIncomplete": "プロジェクトがここに残る理由を確認するには、設定の {{distro}} ホストのメニューで「このディストリビューションからプロジェクトを移動」を選んでください。",
         "manifestTooLarge": "不要なタブを閉じるか、設定の {{distro}} ホストのメニューで「このディストリビューションからプロジェクトを移動」を選んで、一度に移動するプロジェクトを減らしてください。"

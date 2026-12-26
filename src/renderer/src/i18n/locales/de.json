@@ -29750,6 +29750,12 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca verschiebt deine {{distro}}-Projekte nicht mehr von selbst.",
       "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einige seiner gespeicherten Daten noch nicht verschieben kann: {{names}}. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einige ihrer gespeicherten Daten noch nicht verschieben kann: {{names}}. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einige seiner gespeicherten Daten noch nicht verschieben kann. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einige ihrer gespeicherten Daten noch nicht verschieben kann. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
+      "autoMovedNoticeUnlisted_one": "{{count}} weiteres Projekt blieb ebenfalls auf diesem Computer. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
+      "autoMovedNoticeUnlisted_other": "{{count}} weitere Projekte blieben ebenfalls auf diesem Computer. Der Grund steht unter „Projekte verschieben“ für den {{distro}}-Host in den Einstellungen.",
       "pausedStep": {
         "exportIncomplete": "Um zu sehen, was sie hier hält, wähle in den Einstellungen im Menü des {{distro}}-Hosts „Projekte aus dieser Distribution verschieben“.",
         "manifestTooLarge": "Schließe Tabs, die du nicht brauchst, oder verschiebe weniger Projekte auf einmal: Wähle in den Einstellungen im Menü des {{distro}}-Hosts „Projekte aus dieser Distribution verschieben“."

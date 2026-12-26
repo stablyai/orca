@@ -31189,6 +31189,15 @@
       "autoMovedNoticeOk": "Aceptar",
       "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
       "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Configuración y luego selecciona Verificar de nuevo.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} proyecto permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados: {{names}}. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados: {{names}}. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados: {{names}}. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeBlocked_one": "{{count}} proyecto permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeBlocked_many": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeBlocked_other": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeUnlisted_one": "{{count}} proyecto más también permaneció en este equipo. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeUnlisted_many": "{{count}} proyectos más también permanecieron en este equipo. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
+      "autoMovedNoticeUnlisted_other": "{{count}} proyectos más también permanecieron en este equipo. El motivo aparece en Mover proyectos del host {{distro}} en Configuración.",
       "pausedStep": {
         "exportIncomplete": "Para ver qué los retiene aquí, elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes.",
         "manifestTooLarge": "Cierra las pestañas que no necesites o mueve menos proyectos cada vez: elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes."
