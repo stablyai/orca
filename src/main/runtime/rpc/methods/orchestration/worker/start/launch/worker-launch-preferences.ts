@@ -19,7 +19,8 @@ export type OrchestrationWorkerLaunchSelection = {
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
-  /** `ownerEffort`: the caller said the bot's owner named this effort (`--owner-effort`). */
+  /** `ownerEffort`: the caller said the bot's owner named this effort (`--owner-effort`), here or, with
+   *  no effort requested, at the start whose chat this one continues. */
   requested: OrchestrationWorkerLaunchSelection & { ownerEffort?: true }
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */

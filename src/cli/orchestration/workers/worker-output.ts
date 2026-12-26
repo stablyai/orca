@@ -56,7 +56,9 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   const requested = value.launch?.requested?.effort
   const effective = value.launch?.effective?.effort
   if (requested || effective) {
-    const owners = value.launch?.requested?.ownerEffort ? ", your owner's choice" : ''
+    // A follow-up into a worker's chat requests no effort; its owner chose it at an earlier start.
+    const choice = requested ? "your owner's choice" : "your owner's earlier choice"
+    const owners = value.launch?.requested?.ownerEffort ? `, ${choice}` : ''
     lines.push(`Effort: ${effective ?? 'unknown'} (requested: ${requested ?? 'none'}${owners})`)
   }
   const workspace = createdWorktreeField(value.effects, 'name')

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
+import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
@@ -67,6 +69,22 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     },
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
+}
+
+/** A follow-up that launches nothing runs at its chat's effort: kept as the owner's choice when the
+ *  Dispatch it follows says so, for its own retry. */
+export function withFollowedOwnerEffort(
+  db: Pick<OrchestrationDb, 'workerDispatches'>,
+  receipt: OrchestrationWorkerLaunchReceipt,
+  followed: string | undefined
+): OrchestrationWorkerLaunchReceipt {
+  const prior = followed && db.workerDispatches.getWorkerDispatch(followed)?.start_options
+  // An unreadable terminal's effort can't be retried, so it carries no claim about it.
+  return prior &&
+    receipt.effectiveSource !== 'unavailable' &&
+    parseRecordedWorkerLaunchOptions(prior).ownerEffort
+    ? { ...receipt, requested: { ...receipt.requested, ownerEffort: true } }
+    : receipt
 }
 
 /** A follow-up keeps its chat's options without requesting them, and one into an open chat names its

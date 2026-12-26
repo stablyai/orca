@@ -129,7 +129,9 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
-  const range = workerStartEffortRange(runtime, params, ctx.orchestrationCaller)
+  // Sent with an owner's effort too: the server applies it if that effort is dropped.
+  const unowned = { ...params, ownerEffort: undefined }
+  const range = workerStartEffortRange(runtime, unowned, ctx.orchestrationCaller)
   const takesRange =
     range !== undefined &&
     (await serverSupports(runtime, server, ORCHESTRATION_WORKER_EFFORT_RANGE_RUNTIME_CAPABILITY))
@@ -181,7 +183,7 @@ export async function startRemoteOwnedWorker(
   })
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
-  const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
+  const { retryOf: _retryOf, ownerEffort, ...options } = serverStartOptions(launch.params)
   // Read before the wait: the server cannot tell a bot's worker from a person's, and the
   // coordinator's own Dispatch may settle while the server starts this one.
   const keepOpenByDefault = coordinatorKeepOpenByDefault(
@@ -219,7 +221,8 @@ export async function startRemoteOwnedWorker(
       send: ({ model, effort }) =>
         callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
-          params: { ...baseParams, model, effort },
+          // The start schema refuses the owner's mark without its effort.
+          params: { ...baseParams, model, effort, ...(effort ? { ownerEffort } : {}) },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open']

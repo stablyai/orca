@@ -32,6 +32,7 @@ import {
   reusedWorkerLaunchReceipt,
   withOwnerEffort
 } from './launch/worker-launch-preferences'
+import { withFollowedOwnerEffort } from './launch/recorded-worker-launch-options'
 import {
   startsWorkerProcess,
   withWorkerEffortInRange,
@@ -108,9 +109,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
-  const range = startsWorkerProcess(params, followUp)
-    ? workerStartEffortRange(runtime, params, callerSession)
-    : undefined
+  const startsProcess = startsWorkerProcess(params, followUp)
+  // An inherited effort dropped above is no longer the owner's to keep outside the range.
+  const asked = { ...params, effort: preflight.launch.receipt.requested.effort ?? undefined }
+  const range = startsProcess ? workerStartEffortRange(runtime, asked, callerSession) : undefined
   const ranged =
     range && agent
       ? await withWorkerEffortInRange({
@@ -125,15 +127,13 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const launch = terminal
-    ? {
-        ...ranged.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, ranged.launch.receipt, terminal)
-      }
-    : {
-        ...ranged.launch,
-        receipt: withOwnerEffort(ranged.launch.receipt, params.ownerEffort)
-      }
+  const receipt = terminal
+    ? reusedWorkerLaunchReceipt(runtime, ranged.launch.receipt, terminal)
+    : ranged.launch.receipt
+  const markedReceipt = startsProcess
+    ? withOwnerEffort(receipt, params.ownerEffort)
+    : withFollowedOwnerEffort(db, receipt, followUp?.of)
+  const launch = { ...ranged.launch, receipt: markedReceipt }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
