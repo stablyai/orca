@@ -23,7 +23,11 @@ export type SessionTabClosing = {
   readonly terminalSurfaceRetirements: TerminalSurfaceRetirements
   readonly explicitTabClose: ExplicitTabClose
 
-  closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  /** `stillWanted`: asked at a main-owned pane's layout commit; false keeps the pane running. */
+  closeTerminal(
+    handle: string,
+    options?: { stillWanted?: () => boolean }
+  ): Promise<RuntimeTerminalClose>
 }
 
 export type SessionTabClosingDeps = {

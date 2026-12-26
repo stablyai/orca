@@ -22,6 +22,7 @@ import {
   type AutomationRunsDashboardRun,
   type AutomationRunsDashboardFailure
 } from './automation-runs-dashboard-model'
+import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
 
 const FETCH_CONCURRENCY = 4
 // Fetch the persistence bound of 100 final runs per automation to keep summary cards complete without another scan.
@@ -85,53 +86,81 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     stateRef.current = state
   }, [state])
+  // A session-only run write leaves the automation's updatedAt, so the key alone would miss it.
+  const [runWrites, setRunWrites] = useState(0)
+  // A write during a load refreshes once it commits, so a busy automation can't keep restarting it.
+  const loadingRef = useRef(false)
+  const writtenWhileLoadingRef = useRef(false)
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    return subscribeAutomationHostInvalidation((event) => {
+      if (event.reason !== 'run') {
+        return
+      }
+      if (loadingRef.current) {
+        writtenWhileLoadingRef.current = true
+      } else {
+        setRunWrites((count) => count + 1)
+      }
+    })
+  }, [enabled])
   const [loadMoreToken, setLoadMoreToken] = useState(0)
   const loadMore = useCallback(() => setLoadMoreToken((token) => token + 1), [])
-  // Clear disabled-session generations so re-entry never reuses old load-more cursors.
-  const generationRef = useRef<{
+  // What the shown entries were loaded for, set only when a load commits: a load another one cancels leaves its
+  // intent (a run write's refresh, a Load more) pending, so the next load still does it.
+  const committedRef = useRef<{
     queryKey: string
     reloadToken: number
     loadMoreToken: number
+    pagesByRowKey: ReadonlyMap<string, number>
   } | null>(null)
 
   useEffect(() => {
     if (!enabled) {
-      generationRef.current = null
+      // Re-entry never reuses old load-more cursors.
+      committedRef.current = null
+      loadingRef.current = false
       return
     }
     const input = inputRef.current
+    // This load reads every shown page afresh, so writes before it need no refresh of their own.
+    loadingRef.current = true
+    writtenWhileLoadingRef.current = false
     let cancelled = false
-    const previous = generationRef.current
-    const loadingMore =
-      previous !== null &&
-      previous.queryKey === queryKey &&
-      previous.reloadToken === reloadToken &&
-      previous.loadMoreToken !== loadMoreToken &&
-      stateRef.current.entries.length > 0
-    generationRef.current = { queryKey, reloadToken, loadMoreToken }
-    const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
-    if (loadingMore) {
-      for (const entry of stateRef.current.entries) {
-        const current = runsByRowKey.get(entry.row.key) ?? []
-        current.push(entry.run)
-        runsByRowKey.set(entry.row.key, current)
-      }
+    const committed = committedRef.current
+    const sameQuery =
+      committed !== null && committed.queryKey === queryKey && committed.reloadToken === reloadToken
+    const loadingMore = sameQuery && committed.loadMoreToken !== loadMoreToken
+    // Every load reads each row from its newest run through as many pages as it shows (one more for Load more),
+    // so a run write refreshes every loaded run and the cursor always follows the last page read.
+    const previous = sameQuery ? stateRef.current : EMPTY_STATE
+    const shownPages = (rowKey: string): number =>
+      (sameQuery ? committed.pagesByRowKey.get(rowKey) : undefined) ?? 1
+    const pagesByRowKey = new Map<string, number>()
+    for (const row of input.rows) {
+      const extra = loadingMore && previous.nextCursors.has(row.key) ? 1 : 0
+      pagesByRowKey.set(row.key, shownPages(row.key) + extra)
     }
+    const previousRuns = new Map<string, AutomationRunsDashboardRun[]>()
+    for (const entry of previous.entries) {
+      previousRuns.set(entry.row.key, [...(previousRuns.get(entry.row.key) ?? []), entry.run])
+    }
+    if (!sameQuery || loadingMore) {
+      setState((current) =>
+        sameQuery ? { ...current, loading: true } : { ...EMPTY_STATE, loading: true, loadMore }
+      )
+    }
+    const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
     const nextCursors = new Map<string, string>()
-    setState((current) =>
-      loadingMore ? { ...current, loading: true } : { ...EMPTY_STATE, loading: true, loadMore }
-    )
-    const failures = new Map(
-      (loadingMore ? stateRef.current.failures : []).map((failure) => [failure.row.key, failure])
-    )
+    const failures: AutomationRunsDashboardFailure[] = []
     let nextIndex = 0
-    const fetchNext = async (): Promise<void> => {
-      while (!cancelled && nextIndex < input.rows.length) {
-        const row = input.rows[nextIndex++]
-        const cursor = loadingMore ? stateRef.current.nextCursors.get(row.key) : undefined
-        if (loadingMore && !cursor) {
-          continue
-        }
+    const fetchRow = async (row: AutomationListRow): Promise<void> => {
+      const runs: AutomationRunsDashboardRun[] = []
+      const seen = new Set<string>()
+      let cursor: string | undefined
+      for (let page = 0; page < (pagesByRowKey.get(row.key) ?? 1) && !cancelled; page++) {
         const result = await dispatchAutomationRunHistoryPage(
           input.context,
           { rowKey: row.key, automationId: row.automation.id },
@@ -145,35 +174,51 @@ export function useAutomationRunsDashboard({
           }),
           input.authorityForRow(row)
         )
-        if (result.ok) {
-          failures.delete(row.key)
-          const current = runsByRowKey.get(row.key) ?? []
-          const seen = new Set(current.map((run) => run.id))
-          runsByRowKey.set(row.key, [
-            ...current,
-            ...result.value.runs
-              .filter((run) => !seen.has(run.id))
-              .map(projectAutomationRunsDashboardRun)
-          ])
-          if (result.value.nextCursor) {
-            nextCursors.set(row.key, result.value.nextCursor)
+        if (!result.ok) {
+          // The row keeps what it showed, and its cursor, so the rest stays reachable through Load more.
+          runsByRowKey.set(row.key, previousRuns.get(row.key) ?? [])
+          const kept = previous.nextCursors.get(row.key)
+          if (kept) {
+            nextCursors.set(row.key, kept)
           }
-        } else {
-          // Retain cursors on failed pages so remaining history stays reachable through Load more.
-          if (cursor) {
-            nextCursors.set(row.key, cursor)
-          }
-          failures.set(row.key, { row, scope: getAutomationRunsScope(row), notice: result.notice })
+          pagesByRowKey.set(row.key, shownPages(row.key))
+          failures.push({ row, scope: getAutomationRunsScope(row), notice: result.notice })
+          return
         }
+        for (const run of result.value.runs.map(projectAutomationRunsDashboardRun)) {
+          if (!seen.has(run.id)) {
+            seen.add(run.id)
+            runs.push(run)
+          }
+        }
+        cursor = result.value.nextCursor ?? undefined
+        if (!cursor) {
+          break
+        }
+      }
+      runsByRowKey.set(row.key, runs)
+      if (cursor) {
+        nextCursors.set(row.key, cursor)
+      }
+    }
+    const fetchNext = async (): Promise<void> => {
+      while (!cancelled && nextIndex < input.rows.length) {
+        await fetchRow(input.rows[nextIndex++])
       }
     }
     void Promise.all(
       Array.from({ length: Math.min(FETCH_CONCURRENCY, input.rows.length) }, fetchNext)
     ).then(() => {
       if (!cancelled) {
+        loadingRef.current = false
+        if (writtenWhileLoadingRef.current) {
+          writtenWhileLoadingRef.current = false
+          setRunWrites((count) => count + 1)
+        }
+        committedRef.current = { queryKey, reloadToken, loadMoreToken, pagesByRowKey }
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
-          failures: [...failures.values()],
+          failures,
           loading: false,
           nextCursors,
           hasMore: nextCursors.size > 0,
@@ -184,7 +229,7 @@ export function useAutomationRunsDashboard({
     return () => {
       cancelled = true
     }
-  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken])
+  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken, runWrites])
 
   const currentEntries = useMemo(() => {
     const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()

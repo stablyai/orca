@@ -15,6 +15,7 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_RUN_SESSION_CLOSE } from '../automations/history/automation-run-session'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -91,19 +92,6 @@ export function readAutomaticAccountSwitchHandledCuts(
   const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
-export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-  provider: AutomaticAccountSwitchProvider,
-  previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
-  return Object.keys(next).length > 0 ? next : undefined
-}
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
@@ -172,6 +160,15 @@ const HOST_OWNED_SETTINGS = {
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
+  ),
+  // The host that runs an automation closes its run sessions on these; 0 means never.
+  automationRunIdleCloseMinutes: hostSetting(
+    () => z.number().int().min(0).max(43_200),
+    DEFAULT_RUN_SESSION_CLOSE.idleMinutes
+  ),
+  automationRunWaitingCloseMinutes: hostSetting(
+    () => z.number().int().min(0).max(43_200),
+    DEFAULT_RUN_SESSION_CLOSE.waitingMinutes
   ),
   nativeChatIdleCompaction: hostSwitch(true),
   nativeChatBackgroundCompaction: hostSwitch(false),

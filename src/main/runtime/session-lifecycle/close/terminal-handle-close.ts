@@ -1,7 +1,10 @@
 import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalPaneCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { closeMainOwnedPaneByHandle } from '../../session-tabs/layout/main-handle-close'
+import {
+  CLOSE_NO_LONGER_WANTED,
+  closeMainOwnedPaneByHandle
+} from '../../session-tabs/layout/main-handle-close'
 import type { ExplicitTabClose } from '../../session-tabs/terminal-retirement/explicit-tab-close'
 import {
   NO_STOP,
@@ -69,17 +72,25 @@ export class TerminalHandleClose {
     }
   ) {}
 
-  async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
+  /** `stillWanted`: asked at a main-owned pane's layout commit; false keeps the pane running. */
+  async closeTerminal(
+    handle: string,
+    options: { stillWanted?: () => boolean } = {}
+  ): Promise<RuntimeTerminalClose> {
     const { window, orchestration, records, tabs } = this.deps
     const { stops, tabCloses } = this
     const { panes, headless } = this.closes
     const mainClose = await closeMainOwnedPaneByHandle(
       mainHandleCloseHost(this.deps, stops, handle),
       handle,
-      false
+      false,
+      options.stillWanted
     )
     if (mainClose) {
-      orchestration.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      // A kept pane's leader runs on, so its team stays registered.
+      if (mainClose.ptyStopReason !== CLOSE_NO_LONGER_WANTED) {
+        orchestration.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      }
       return mainClose
     }
     const live = records.getLivePtyForHandle(handle)
@@ -172,7 +183,10 @@ export class TerminalHandleClose {
       true
     )
     if (mainClose) {
-      claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      // A kept pane's leader runs on, so its team stays registered.
+      if (mainClose.ptyStopReason !== CLOSE_NO_LONGER_WANTED) {
+        claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      }
       return mainClose
     }
     const live = records.getLivePtyForHandle(handle)

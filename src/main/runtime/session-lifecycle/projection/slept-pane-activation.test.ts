@@ -179,6 +179,20 @@ describe('opening a pane while its server is putting it to sleep', () => {
   })
 })
 
+describe('a sleep that is no longer wanted', () => {
+  // A viewer can attach while the resume records are captured, after the first check.
+  it('stops nothing when it turns unwanted during the resume capture', async () => {
+    const server = await headlessServerWithOnePane()
+    let asks = 0
+    const result = await server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, {
+      soleLivePtyId: 'pty-1',
+      stillWanted: () => ++asks === 1
+    })
+    expect(server.stops.requested).toBe(0)
+    expect(result.stoppedPtyIds).toEqual([])
+  })
+})
+
 describe('releasing a chat worker by sleeping its workspace', () => {
   it('leaves a terminal opened after the release checked the workspace running and awake', async () => {
     const { runtime, stops, paneState } = await headlessServerWithOnePane()

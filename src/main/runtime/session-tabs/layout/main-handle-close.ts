@@ -35,6 +35,9 @@ export type MainHandleCloseHost = {
   ) => RuntimeTerminalClose
 }
 
+/** The stop reason of a close `stillWanted` vetoed at its layout commit; the pane and PTY stay. */
+export const CLOSE_NO_LONGER_WANTED = 'close_no_longer_wanted'
+
 /** Reads starts in flight and connected terminals, bound by main's layout or yet to be. */
 function activePanesOf(
   host: MainHandleCloseHost,
@@ -63,7 +66,8 @@ function activePanesOf(
 export async function closeMainOwnedPaneByHandle(
   host: MainHandleCloseHost,
   handle: string,
-  wholeTab: boolean
+  wholeTab: boolean,
+  stillWanted?: () => boolean
 ): Promise<RuntimeTerminalClose | null> {
   const { surfaces } = host
   if (!surfaces) {
@@ -112,7 +116,8 @@ export async function closeMainOwnedPaneByHandle(
           wholeTab,
           addressedPtyId: target.ptyId,
           stopEnded: true,
-          recordClose: 'user'
+          recordClose: 'user',
+          ...(stillWanted ? { stillWanted } : {})
         }
       )
     : null
@@ -126,6 +131,15 @@ export async function closeMainOwnedPaneByHandle(
   // A pane a concurrent close already took is a stale handle.
   if (close.outcome === 'gone') {
     throw new Error('terminal_handle_stale')
+  }
+  if (close.outcome === 'kept') {
+    return {
+      handle,
+      tabId: pane.tabId,
+      ptyKilled: false,
+      ptyStopVerdict: 'live',
+      ptyStopReason: CLOSE_NO_LONGER_WANTED
+    }
   }
   return wholeTab
     ? { handle, tabId: pane.tabId, closeMode: 'tab', ptyKilled: false }

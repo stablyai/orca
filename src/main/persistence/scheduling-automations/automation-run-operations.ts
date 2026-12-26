@@ -7,6 +7,7 @@ import {
 } from '../../../shared/automations/scheduling/automation-start-retry'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
+  durableDispatchFields,
   isFinalAutomationRunStatus,
   runStartFailureFlags,
   type AutomationDispatchResult,
@@ -16,7 +17,11 @@ import {
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
-import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
+import {
+  guardAutomationRunUpdate,
+  resultErrorCodeFields,
+  yieldToFinalOutcome
+} from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -30,7 +35,7 @@ import {
   compareAutomationRunsNewestFirst,
   paginateAutomationRuns
 } from '../../../shared/automations/history/automation-run-cursor'
-import { foldOccurrence, touchAutomation } from './automation-run-occurrence-folding'
+import { foldOccurrence, touchAutomationForRunUpdate } from './automation-run-occurrence-folding'
 import * as cm from './automation-context-migration'
 import * as runTracker from '../loading-store/automation-state/automation-runs-change-tracker'
 export { snapshotAutomationRunWorkspaceDisplayName } from './automation-run-workspace-name-snapshot'
@@ -223,12 +228,11 @@ export function recordRepeatedAutomationSkip(
 
 export function updateAutomationRun(
   operations: AutomationRunOperations,
-  result: AutomationDispatchResult
+  written: AutomationDispatchResult
 ): AutomationRun {
-  const guarded = guardAutomationRunUpdate(
-    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
-    result
-  )
+  const stored = (operations.state.automationRuns ?? []).find((entry) => entry.id === written.runId)
+  const result = written.yieldsToFinal && stored ? yieldToFinalOutcome(written, stored) : written
+  const guarded = guardAutomationRunUpdate(stored, result)
   if ('ignored' in guarded) {
     return guarded.ignored
   }
@@ -277,10 +281,7 @@ export function updateAutomationRun(
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
     ...runStartFailureFlags(result, current),
-    // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
-    ...((current.launchedAt ?? result.launchedAt) !== undefined
-      ? { launchedAt: current.launchedAt ?? result.launchedAt }
-      : {}),
+    ...durableDispatchFields(result, current),
     // Later updates (completion) keep the dispatch's note.
     ...(result.setupSkippedReason === 'setup-changed'
       ? {
@@ -308,7 +309,7 @@ export function updateAutomationRun(
       'automation-run-finished'
     )
   }
-  const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
-  operations.flush({ touchedAutomations })
+  const touched = touchAutomationForRunUpdate(operations.state, guarded.previous, updated, now)
+  operations.flush({ touchedAutomations: touched })
   return updated
 }

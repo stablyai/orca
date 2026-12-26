@@ -68,3 +68,19 @@ export function resultErrorCodeFields(
     ...(providerDetail ? { providerDetail } : {})
   }
 }
+
+/** A write that yields to a final outcome keeps the stored result and any output saved since. */
+export function yieldToFinalOutcome(
+  written: AutomationDispatchResult,
+  stored: AutomationRun
+): AutomationDispatchResult {
+  // The write's screen is a fallback read earlier; output saved since stands.
+  const { outputSnapshot: _o, ...withoutOutput } = written
+  const result = stored.outputSnapshot ? withoutOutput : written
+  if (!isFinalAutomationRunStatus(stored.status)) {
+    return result
+  }
+  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...rest } = result
+  // The same error with no code of its own keeps the stored code and detail.
+  return { ...rest, status: stored.status, error: stored.error }
+}

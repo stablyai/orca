@@ -23,12 +23,15 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import { mobileRunSessionText } from './run-session-copy'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
 const AutomationRunRow = memo(function AutomationRunRow(props: {
   run: MobileAutomationRun
   time: string
+  now: number
+  intlLocale: string
   ownPage?: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
@@ -42,6 +45,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
+  const session = mobileRunSessionText(run.session, props.now, t, props.intlLocale)
   const summary = props.ownPage ? trigger : `${status} · ${trigger}`
   const precheck = automationRunPrecheckSkipText(run, t)
   const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
@@ -52,7 +56,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={summary}
+      subtitle={session ? `${summary} · ${session}` : summary}
       subtitleLines={1}
       detail={
         precheck ? (
@@ -63,7 +67,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       }
       value={time}
       navigates
-      accessibilityLabel={precheck ? `${label}, ${precheck}` : label}
+      accessibilityLabel={[label, session, precheck].filter(Boolean).join(', ')}
       onPress={() => props.onSelect(run)}
     />
   )
@@ -84,6 +88,8 @@ function useAutomationRunRows(
         key={run.id}
         run={run}
         time={formatTime(run.startedAt ?? run.scheduledFor)}
+        now={now}
+        intlLocale={intlLocale}
         ownPage={ownPage}
         onSelect={onSelect}
       />

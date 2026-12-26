@@ -89,8 +89,11 @@ export class SessionTabClosingPart implements SessionTabClosing {
       : close()
   }
 
-  closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
-    return this.handles.closeTerminal(handle)
+  closeTerminal(
+    handle: string,
+    options?: { stillWanted?: () => boolean }
+  ): Promise<RuntimeTerminalClose> {
+    return this.handles.closeTerminal(handle, options)
   }
 
   closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {

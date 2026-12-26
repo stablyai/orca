@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
+import { readTail, snapshotOf } from './run-terminal-snapshot'
 import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
@@ -22,8 +22,6 @@ import {
 } from './automation-run-agent-evidence'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
 
-const TERMINAL_SNAPSHOT_LIMIT = 2_000
-
 const AGENT_EVIDENCE_POLL_INTERVAL_MS = 1_000
 const AGENT_START_POLL_INTERVAL_MS = 250
 /** Stay below the runtime's 2s fallback to avoid starting a foreground-process poll. */
@@ -45,20 +43,6 @@ export type AutomationRunTerminalHost = {
   readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
   /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
   canOpenRunTerminals(): boolean
-}
-
-async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
-  try {
-    return (await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
-  } catch {
-    return []
-  }
-}
-
-function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null {
-  const snapshotBuffer = createAutomationOutputSnapshotBuffer()
-  snapshotBuffer.append(tail.join('\n'))
-  return snapshotBuffer.snapshot()
 }
 
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */
