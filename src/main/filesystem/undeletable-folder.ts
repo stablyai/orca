@@ -9,16 +9,28 @@ import { describeRemovalFailure } from './host-tree-removal-failure'
 const FOLDER_CHECK_BATCH = 32
 const STICKY_BIT = 0o1000
 
+/** Null when the entry disappeared; any other failure leaves the check open, so it must be thrown. */
+async function lstatIfPresent(path: string) {
+  try {
+    return await lstat(path)
+  } catch (error) {
+    if (getErrorCode(error) === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
 // In a sticky folder such as /tmp, only the owner of an entry or of the folder may delete the entry.
 async function stickyBitProtects(folder: string, names: readonly string[]): Promise<boolean> {
   const uid = process.geteuid?.()
-  const { mode, uid: folderOwner } = await lstat(folder)
-  if (!(mode & STICKY_BIT) || uid === 0 || uid === folderOwner) {
+  const parent = await lstatIfPresent(folder)
+  if (!parent || !(parent.mode & STICKY_BIT) || uid === 0 || uid === parent.uid) {
     return false
   }
   for (const name of names) {
     // An entry that disappears during the check must not hide the ones after it.
-    const entry = await lstat(join(folder, name)).catch(() => null)
+    const entry = await lstatIfPresent(join(folder, name))
     if (entry && entry.uid !== uid) {
       return true
     }
@@ -29,12 +41,12 @@ async function stickyBitProtects(folder: string, names: readonly string[]): Prom
 async function canDeleteEntries(folder: string, names: readonly string[]): Promise<boolean> {
   try {
     await access(folder, constants.W_OK | constants.X_OK)
-    return !(await stickyBitProtects(folder, names))
   } catch (error) {
     const code = getErrorCode(error)
     // Anything else, such as a folder that just disappeared, is left for the delete itself to judge.
     return code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS'
   }
+  return !(await stickyBitProtects(folder, names))
 }
 
 /** Subfolders to check next, or null when the entries of `folder` cannot be deleted. */
@@ -88,7 +100,10 @@ export async function assertCheckoutDeletable(root: string): Promise<void> {
       if (!subfolders) {
         throw permissionError(folders[index], 'scandir')
       }
-      pending.push(...subfolders)
+      // Spreading a folder with very many subfolders into push() can exceed the argument limit.
+      for (const subfolder of subfolders) {
+        pending.push(subfolder)
+      }
     }
     // Large checkouts have thousands of folders; keep the main process responsive between batches.
     await yieldToEventLoop()
