@@ -176,6 +176,7 @@ export async function sendItemRequest(
       from: caller.address,
       to: mail.to,
       sender: caller,
+      senderUnverified: false,
       routing: { run: undefined },
       messageId: mail.messageId,
       holdNudge: true,

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_INBOX_HANDLERS } from './message-inbox-handlers'
+import { ORCHESTRATION_QUESTION_HANDLER } from './question-handler'
 import {
   formatOrchestrationCheckText,
   withSenderCheck
@@ -18,6 +19,8 @@ const silent: Omit<typeof unknown, 'sender_unverified'> & { sender_unverified?: 
 }
 
 describe('sender not verified in command output', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it.each([unknown, silent])('marks check, inbox and JSON output for $id', (message) => {
     const view = toMessageView(message)
     expect(view.senderCheck).toBe('sender not verified')
@@ -62,7 +65,50 @@ describe('sender not verified in command output', () => {
       json: false
     })
     expect(String(printed.mock.calls[0]?.[0])).not.toMatch(/^msg_9/m)
-    printed.mockRestore()
+  })
+
+  const wiping = 'nightly-job\u001b[1G\u001b[2K'
+
+  it('lets no sender’s name move the cursor over the mark', async () => {
+    const message = { ...unknown, from_handle: wiping, subject: wiping, to_handle: 'term_b' }
+    const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await ORCHESTRATION_INBOX_HANDLERS['orchestration inbox']!({
+      flags: new Map([['full', true]]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inbox only calls `call`.
+      client: {
+        call: async () => ({ id: '1', ok: true, result: { messages: [message], count: 1 } })
+      } as unknown as RuntimeClient,
+      cwd: '/',
+      json: false
+    })
+    expect(String(printed.mock.calls[0]?.[0])).not.toContain('\u001b')
+    expect(formatMessageViewText(toMessageView(message))).not.toContain('\u001b')
+  })
+
+  it.each([
+    { sender_unverified: 1, out: '[sender not verified]\nyes' },
+    { sender_unverified: 0, out: 'yes' }
+  ])('marks the full ask text: $sender_unverified', async ({ sender_unverified, out }) => {
+    const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await ORCHESTRATION_QUESTION_HANDLER['orchestration ask']!({
+      flags: new Map<string, string | boolean>([
+        ['full', true],
+        ['to', 'term_b'],
+        ['question', 'q'],
+        ['from', 'term_a']
+      ]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ask only calls `call`.
+      client: {
+        call: async () => ({
+          id: '1',
+          ok: true,
+          result: { answer: 'yes', messageId: 'msg_1', sender_unverified }
+        })
+      } as unknown as RuntimeClient,
+      cwd: '/',
+      json: false
+    })
+    expect(printed.mock.calls).toEqual([[out]])
   })
 
   it('says nothing about a known sender', () => {

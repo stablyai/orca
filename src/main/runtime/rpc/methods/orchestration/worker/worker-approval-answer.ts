@@ -76,6 +76,8 @@ type ApprovalAnswerRuntime = Pick<
   | 'getTerminalPaneKey'
   | 'getTerminalHandleForPaneKey'
   | 'verifyOrchestrationCompatibilityCaller'
+  | 'getTerminalProcessIncarnation'
+  | 'resolveTerminalHandleByProcessIncarnation'
 >
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already

@@ -23,6 +23,7 @@ import { remoteQuestionSummary } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
 
 type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
@@ -227,8 +228,8 @@ export async function deliverRemoteAsks(
                   chat: ask.chatSessionId,
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
-                  // The room writes this itself.
-                  senderKnown: true,
+                  // The room writes this itself, but its name never passes as Orca's own.
+                  senderKnown: !isReservedSenderName(group.name),
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
                   body: bodies?.get(ask.requestId),
                   type: 'question',

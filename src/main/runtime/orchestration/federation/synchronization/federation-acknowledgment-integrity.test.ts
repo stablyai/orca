@@ -105,4 +105,24 @@ describe('federation acknowledgment integrity', () => {
       current.db.remoteQuestions.answerRemoteQuestion({ ...answer, body: 'No' })
     ).toThrowError(expect.objectContaining({ code: 'answer_conflict' }))
   })
+
+  it('keeps one queued report when a retry has proof the first did not, and the first’s', () => {
+    const current = createReadyAttachment(4)
+    const report = (senderKnown: boolean) =>
+      current.db.relayQueue.enqueueFederationRelay({
+        dispatchId: current.dispatchId,
+        direction: 'to_home',
+        kind: 'worker_done',
+        payload: JSON.stringify({
+          from: 'term_w',
+          ...(senderKnown ? { senderKnown } : {}),
+          body: 'b'
+        })
+      })
+
+    const first = report(false)
+
+    expect(report(true)).toEqual(first)
+    expect(first.payload).not.toContain('senderKnown')
+  })
 })

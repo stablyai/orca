@@ -167,4 +167,45 @@ describe('importPairedServerItem', () => {
     await reply('msg_stranger', `orca_session_id:${stranger}`)
     expect(computer.inbox.getMessageById('msg_stranger')).toBeUndefined()
   })
+
+  it.each([
+    { asker: 'an unknown sender', senderKnown: undefined },
+    { asker: 'a known sender', senderKnown: true }
+  ])('declines an ask from $asker no more sure of it than the ask was', async ({ senderKnown }) => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
+    db = new OrchestrationDb(join(dir, 'computer.db'))
+    const runtime = new OrcaRuntimeService(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([])
+    runtime.setOrchestrationDb(db)
+    const conversationId = 'peerconv_000000000001'
+
+    await importPairedServerItem(
+      runtime,
+      db,
+      {
+        environmentId: 'env_s',
+        serverName: 'Build Box',
+        serverKey: 'fingerprint_s',
+        pairing: 'fingerprint_a',
+        wire: { session: 'session_1', installationId: 'install_a', name: "Alice's Mac" }
+      },
+      {
+        conversationId,
+        messageId: 'msg_ask',
+        kind: 'client_ask',
+        payload: JSON.stringify({
+          to: 'orca:fake',
+          senderLabel: 'Ranger',
+          ...(senderKnown ? { senderKnown } : {}),
+          subject: 'Probe',
+          type: 'question',
+          rootSession: 'orca_session_id:ranger'
+        })
+      }
+    )
+
+    const [notice] = db.relayAcks.listPendingFederationRelay(conversationId, 'to_home', 10)
+    expect(JSON.parse(notice!.payload).senderKnown).toBe(senderKnown)
+  })
 })

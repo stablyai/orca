@@ -79,7 +79,14 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 export function declinePairedServerAsk(
   runtime: Pick<OrcaRuntimeService, 'readMachineName'>,
   db: OrchestrationDb,
-  ask: { conversationId: string; messageId: string; to: string; subject: string },
+  ask: {
+    conversationId: string
+    messageId: string
+    to: string
+    subject: string
+    /** The notice repeats the ask's address and subject, so it is only as known as their sender. */
+    senderKnown?: boolean
+  },
   reason: PairedServerDeclineReason = { kind: 'declined' }
 ): void {
   const noticeId =
@@ -90,7 +97,7 @@ export function declinePairedServerAsk(
   const machine = runtime.readMachineName()
   queuePeerMailReply(db, ask.conversationId, noticeId, {
     senderLabel: `${ask.to} on ${machine}`,
-    senderKnown: true,
+    ...(ask.senderKnown ? { senderKnown: true } : {}),
     fromAddress: ask.to,
     subject: replySubject(ask.subject),
     body: declineBody(machine, ask.to, reason),
@@ -117,7 +124,8 @@ export function declineHeldPairedServerAsk(
         conversationId: row.conversation_id,
         messageId: row.message_id,
         to: ask.success ? ask.data.to : `bot:${row.bot_id}`,
-        subject: ask.success ? ask.data.subject : 'Message'
+        subject: ask.success ? ask.data.subject : 'Message',
+        senderKnown: ask.success ? ask.data.senderKnown : undefined
       },
       reason
     )
@@ -213,7 +221,8 @@ function decideAsk(
         conversationId: item.conversationId,
         messageId: item.messageId,
         to: ask.to,
-        subject: ask.subject
+        subject: ask.subject,
+        senderKnown: ask.senderKnown
       },
       reason
     )

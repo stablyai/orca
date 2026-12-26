@@ -116,7 +116,9 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
     view.askerTold ? `[asker told: ${view.askerTold}]` : ''
   ].filter(Boolean)
   const lines = [
-    `${view.id}${view.senderCheck ? ` [${view.senderCheck}]` : ''} ${view.type} from ${view.from.replace(/[\r\n\u2028\u2029]+/g, ' ')}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`
+    escapeTerminalControlCharacters(
+      `${view.id}${view.senderCheck ? ` [${view.senderCheck}]` : ''} ${view.type} from ${view.from.replace(/[\r\n\u2028\u2029]+/g, ' ')}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`
+    )
   ]
   const indent = (text: string): string =>
     escapeTerminalControlCharacters(text)

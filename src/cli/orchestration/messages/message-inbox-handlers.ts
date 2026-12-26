@@ -13,6 +13,7 @@ import {
   type OrchestrationMessageSummary as MessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { onOneLine } from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -122,7 +123,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       return value.messages
         .map((message) => {
           const status = message.question_status ? ` [${message.question_status}]` : ''
-          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${onOneLine(message.from_handle)} -> ${message.to_handle ?? '?'}: "${onOneLine(message.subject ?? '')}"`
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${message.to_handle ?? '?'}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
           if (!full) {
             return head
           }

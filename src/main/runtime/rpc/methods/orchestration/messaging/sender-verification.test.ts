@@ -22,6 +22,7 @@ import { escalateWorkerFailure } from '../../../../orchestration/workers/reports
 import { wakeChatWorkerAfterBackgroundExit } from '../../../../orchestration/workers/turn-stops/chat-worker-background-wake'
 import { notifyAutomationRunPrompt } from '../../../../../automations/observation/automation-run-owner-notice'
 import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { isCallerUnverified } from './sender-proof'
 import { handleLegacyAsk } from '../../../orchestration/compatibility/orchestration-legacy-question'
 import type { LegacyCompatibilityAuthority } from '../../../orchestration/compatibility/orchestration-legacy-authority'
 import { LEGACY_CONTRACT_VERSION } from '../../../../orchestration/db/contract-constants'
@@ -275,5 +276,47 @@ describe('sender not verified', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+
+  it.each([
+    { claim: 'the handle its Dispatch recorded', from: 'term_before', unverified: false },
+    { claim: 'a name it made up', from: 'term_coord_old', unverified: true }
+  ])('after a restart, proves a worker under $claim only', ({ from, unverified }) => {
+    const { db, runtime } = setup()
+    const task = db.tasks.createTask({ spec: 's' })
+    const incarnation = 'pty_w:inc_1'
+    const dispatch = createRootDispatch(db, task.id, 'term_before', PANE, undefined, incarnation)
+    db.db
+      .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
+      .run('local', dispatch.id)
+    const reissued = (handle: string) => handle === 'term_known'
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
+      reissued(handle) ? PANE : null
+    )
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue('term_known')
+    vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+      reissued(handle) ? incarnation : null
+    )
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(
+      'term_known'
+    )
+    // The launch secret proves only the terminal the pane holds now.
+    vi.mocked(runtime.verifyOrchestrationCompatibilityCaller).mockImplementation((claim) =>
+      claim?.terminalHandle === 'term_known'
+        ? {
+            hostScope: { kind: 'local', hostId: 'local' },
+            terminalHandle: 'term_known',
+            paneKey: PANE,
+            processIncarnation: incarnation,
+            launchTokenHash: 'hash'
+          }
+        : null
+    )
+
+    expect(
+      isCallerUnverified(runtime, from, runtime.getTerminalPaneKey(from), {
+        orchestrationCompatibilityEvidence: { ...EVIDENCE, terminalHandle: from }
+      })
+    ).toBe(unverified)
   })
 })

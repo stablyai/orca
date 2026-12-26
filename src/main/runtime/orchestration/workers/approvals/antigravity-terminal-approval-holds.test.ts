@@ -208,6 +208,8 @@ async function denyWithReason(proven: OrchestrationCompatibilityCallerAuthority 
         terminalWorkerApprovals: approvals,
         getTerminalPaneKey: () => null,
         getTerminalHandleForPaneKey: () => null,
+        getTerminalProcessIncarnation: () => null,
+        resolveTerminalHandleByProcessIncarnation: () => null,
         verifyOrchestrationCompatibilityCaller: () => proven
       },
       orchestrationCaller: undefined

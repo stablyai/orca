@@ -6,7 +6,9 @@ import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { sendItemRequest } from '../../bots/items/items-add'
 import {
+  caller,
   DOCS_CHAT,
   memoryBotItemsRemote,
   RANGER_CHAT,
@@ -105,6 +107,14 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(comments(uid)).toMatchObject([
       { data: { text: '[sender not verified] Status from Ranger for Docs: done' } }
     ])
+  })
+
+  it('stores an item request a bot’s own chat sends as from a known sender', async () => {
+    await sendItemRequest(
+      { runtime: mail.runtime, orchestrationCaller: caller(RANGER_THREAD) },
+      { type: 'handoff', to: 'bot:Docs', messageId: 'msg_item', subject: 's', body: 'b' }
+    )
+    expect(mail.db.inbox.getMessageById('msg_item')?.sender_unverified).toBe(0)
   })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
