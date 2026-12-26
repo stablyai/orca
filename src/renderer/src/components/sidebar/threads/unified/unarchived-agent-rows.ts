@@ -1,0 +1,38 @@
+import { useMemo } from 'react'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { useUnifiedThreads } from './unified-threads-store'
+
+/** The same array while nothing in it is archived. */
+export function useUnarchivedAgentKeys(keys: readonly string[]): readonly string[] {
+  const archived = useUnifiedThreads((state) => state.archivedPanes)
+  return useMemo(
+    () => (keys.some((key) => archived.has(key)) ? keys.filter((key) => !archived.has(key)) : keys),
+    [archived, keys]
+  )
+}
+
+/** Drops archived rows with the agents they started; the same array while nothing is archived. */
+export function withoutArchivedRows(
+  rows: DashboardAgentRow[],
+  archived: ReadonlySet<string>
+): DashboardAgentRow[] {
+  if (archived.size === 0 || !rows.some((row) => archived.has(row.paneKey))) {
+    return rows
+  }
+  const parents = new Map(rows.map((row) => [row.paneKey, row.lineage?.parentPaneKey]))
+  return rows.filter((row) => {
+    const seen = new Set<string>()
+    for (let key: string | undefined = row.paneKey; key && !seen.has(key); key = parents.get(key)) {
+      if (archived.has(key)) {
+        return false
+      }
+      seen.add(key)
+    }
+    return true
+  })
+}
+
+export function useUnarchivedAgentRows(rows: DashboardAgentRow[]): DashboardAgentRow[] {
+  const archived = useUnifiedThreads((state) => state.archivedPanes)
+  return useMemo(() => withoutArchivedRows(rows, archived), [archived, rows])
+}

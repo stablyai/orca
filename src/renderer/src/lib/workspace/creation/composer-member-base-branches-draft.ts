@@ -1,6 +1,6 @@
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-type MemberDraft = {
+export type MemberDraft = {
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
 }
@@ -13,6 +13,14 @@ export const subscribeComposerMemberBaseBranches = listeners.subscribe
 
 export function getComposerMemberDraft(projectId: string | null | undefined): MemberDraft {
   return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
+}
+
+/** Puts a saved draft's picks back, unless the user picked here already. */
+export function restoreComposerMemberDraft(projectId: string, draft: MemberDraft): void {
+  if (!drafts.has(projectId)) {
+    drafts.set(projectId, draft)
+    listeners.notify()
+  }
 }
 
 export function setComposerMemberBaseBranch(

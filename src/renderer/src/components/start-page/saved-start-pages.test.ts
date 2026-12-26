@@ -1,0 +1,242 @@
+// @vitest-environment happy-dom
+import { createElement, isValidElement, type ComponentProps, type ReactNode } from 'react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
+import { NewWorkspaceComposerBody } from '../new-workspace/composer/NewWorkspaceComposerBody'
+import { keepStartPages } from './saved-start-pages'
+import { settleStartPage, useStartPageDrafts } from './start-page-drafts'
+
+type Card = ComponentProps<typeof NewWorkspaceComposerCard>
+
+const REPO = 'repo-1'
+const PARENT = 'repo-1::/work/parent'
+const repo = { id: REPO, path: '/work/shop', displayName: 'shop', badgeColor: '#000', addedAt: 0 }
+const parent = {
+  id: PARENT,
+  repoId: REPO,
+  path: '/work/parent',
+  branch: 'refs/heads/parent',
+  displayName: 'parent',
+  lastActivityAt: 0
+}
+const initial = useAppStore.getState()
+const store = () => useAppStore.getState()
+const entries = () => Object.keys(localStorage).filter((name) => name.includes('startPageDraft'))
+const settled = () => act(() => vi.advanceTimersByTimeAsync(20))
+
+/** Nothing on the host answers, so whatever comes back came from the draft. */
+function silentHost(): unknown {
+  return new Proxy(() => new Promise(() => {}), {
+    get: (_target, key) =>
+      key === 'then' ? undefined : String(key).startsWith('on') ? () => () => {} : silentHost()
+  })
+}
+
+/** Web Locks as the browser shares them between windows. */
+const heldElsewhere = new Set<string>()
+const locks = {
+  request: async (name: string, _options: unknown, hold: (lock: object | null) => unknown) => {
+    await hold(heldElsewhere.has(name) ? null : {})
+  }
+}
+
+function openWindow(kind: 'main' | 'project'): void {
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+  Object.assign(window, {
+    api: new Proxy(
+      { ownership: { windowKind: kind, windowKey: kind } },
+      { get: (known, key) => (key === 'ownership' ? known.ownership : silentHost()) }
+    )
+  })
+}
+
+/** The page's form without its layout: every hook runs, and its fields are the props it hands out. */
+function openForm(id: number): { card: () => Card; close: () => void } {
+  const page = store().startPages.find((candidate) => candidate.id === id)
+  let card: Card | undefined
+  const capture = (_startsThread: boolean, form: ReactNode): null => {
+    const parts = isValidElement<{ children: ReactNode[] }>(form) ? form.props.children : []
+    card = parts.find(
+      (part): part is React.ReactElement<Card> =>
+        isValidElement(part) && part.type === NewWorkspaceComposerCard
+    )?.props
+    return null
+  }
+  const { unmount } = render(
+    createElement(NewWorkspaceComposerBody, {
+      modalData: page?.data ?? {},
+      onClose: (outcome) => settleStartPage(id, outcome),
+      isSubmissionCancelled: () => false,
+      renderPage: capture,
+      taskBox: { draftScopeKey: `start-page:${page?.key}`, render: () => null },
+      onDraftChange: (draft) => store().reportStartPageDraft(id, draft)
+    })
+  )
+  return {
+    card: () => {
+      if (!card) {
+        throw new Error('the form drew no fields')
+      }
+      return card
+    },
+    close: unmount
+  }
+}
+
+function writeDraft(task: string): number {
+  act(() => store().openModal('new-workspace-composer', { initialRepoId: REPO }))
+  const { id, key } = store().startPages.at(-1)!
+  updateNativeChatComposerDraft(`start-page:${key}`, { text: task }, 'immediate')
+  return id
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  openWindow('main')
+  useAppStore.setState(
+    {
+      ...initial,
+      settings: { ...initial.settings!, experimentalUnifiedSidebar: true },
+      repos: [repo],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the form reads only the fields given here.
+      worktreesByRepo: { [REPO]: [parent] } as unknown as typeof initial.worktreesByRepo,
+      sparsePresetsByRepo: {
+        [REPO]: [
+          {
+            id: 'api',
+            repoId: REPO,
+            name: 'api only',
+            directories: ['api'],
+            createdAt: 0,
+            updatedAt: 0
+          }
+        ]
+      }
+    },
+    true
+  )
+})
+
+afterEach(() => {
+  cleanup()
+  act(() => store().closeStartPage('all'))
+  clearNativeChatComposerDraftsForTests()
+  localStorage.clear()
+  heldElsewhere.clear()
+  Reflect.deleteProperty(navigator, 'locks')
+  vi.useRealTimers()
+})
+
+it('brings every choice of a draft back after a restart', async () => {
+  const quit = keepStartPages('profile')
+  const id = writeDraft('Fix the cart')
+  const form = openForm(id)
+  act(() => form.card().onSmartBranchSelect?.('refs/heads/develop', 'develop'))
+  act(() => form.card().onReuseSelectedBranchChange?.(false))
+  act(() => form.card().onBranchNameOverrideChange?.('typed/branch'))
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onParentWorktreeIdChange?.(PARENT))
+  act(() => form.card().onNoteChange('a note'))
+  act(() => form.card().onSparseSelectPreset(store().sparsePresetsByRepo[REPO]![0]!))
+  act(() => form.card().onQuickAgentChange('codex', 'terminal'))
+  act(() => window.dispatchEvent(new Event('pagehide')))
+  form.close()
+  quit()
+  act(() => store().closeStartPage('all'))
+
+  const quitAgain = keepStartPages('profile')
+  await settled()
+  const [draft] = store().startPages
+  expect(draft).toMatchObject({ shown: false, draft: { text: 'Fix the cart', repoId: REPO } })
+  const reopened = openForm(draft!.id)
+  expect(reopened.card()).toMatchObject({
+    name: 'develop',
+    baseBranch: 'refs/heads/develop',
+    canReuseSelectedBranch: true,
+    reuseSelectedBranch: false,
+    branchNameOverride: 'typed/branch',
+    setupDecision: 'skip',
+    parentWorktreeId: PARENT,
+    note: 'a note',
+    sparseSelectedPresetId: 'api',
+    quickAgent: 'codex',
+    startPage: { startsThread: false }
+  })
+  quitAgain()
+})
+
+it('leaves the drafts another window has open alone', async () => {
+  const quit = keepStartPages('profile')
+  openForm(writeDraft('Its own')).close()
+  act(() => window.dispatchEvent(new Event('pagehide')))
+  quit()
+  act(() => store().closeStartPage('all'))
+  const [own] = entries()
+  const theirs = 'orca:startPageDraft:v1:profile:theirs'
+  localStorage.setItem(theirs, localStorage.getItem(own!)!.replace('Its own', 'Theirs'))
+  updateNativeChatComposerDraft('start-page:theirs', { text: 'Theirs' }, 'immediate')
+
+  openWindow('project')
+  const quitProject = keepStartPages('profile')
+  await settled()
+  expect(store().startPages).toEqual([])
+  quitProject()
+
+  openWindow('main')
+  heldElsewhere.add('orca:start-page:theirs')
+  const quitAgain = keepStartPages('profile')
+  await settled()
+  expect(store().startPages.map(({ draft }) => draft.text)).toEqual(['Its own'])
+  act(() => store().closeStartPage(store().startPages[0]!.id))
+  await settled()
+  expect(entries()).toEqual([theirs])
+  expect(readNativeChatComposerDraft('start-page:theirs').text).toBe('Theirs')
+  quitAgain()
+})
+
+it('lists a draft again when its create fails and drops it once the workspace exists', async () => {
+  const quit = keepStartPages('profile')
+  const id = writeDraft('Fix the login')
+  openForm(id).close()
+  const scope = `start-page:${store().startPages[0]!.key}`
+  const drafts = renderHook(() => useStartPageDrafts().map(({ draft }) => draft.text))
+  const startPageDraft = { scope, text: 'Fix the login' }
+  act(() => {
+    store().beginPendingWorktreeCreation({
+      creationId: 'creation',
+      phase: 'creating',
+      status: 'creating',
+      startedAt: 0,
+      indeterminate: false,
+      loaderVisible: true,
+      request: {
+        repoId: REPO,
+        name: 'login',
+        setupDecision: 'inherit',
+        agent: 'codex',
+        pendingFirstAgentMessageRename: false,
+        note: '',
+        startupPlan: null,
+        quickPrompt: 'Fix the login',
+        quickTelemetry: null,
+        startPageDraft
+      }
+    })
+    settleStartPage(id, 'creating')
+  })
+  expect(drafts.result.current).toEqual([])
+  act(() => store().updatePendingWorktreeCreation('creation', { status: 'error' }))
+  expect(drafts.result.current).toEqual(['Fix the login'])
+  act(() => store().finishStartPageDraft(startPageDraft))
+  expect(drafts.result.current).toEqual([])
+  expect(entries()).toEqual([])
+  expect(readNativeChatComposerDraft(scope).text).toBe('')
+  quit()
+})

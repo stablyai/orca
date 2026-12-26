@@ -32,11 +32,12 @@ export function useThreadHistory(
   live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
-  allThreads: AgentPaneThread[]
+  allThreads: AgentPaneThread[],
+  keepOpenThreads = false
 ) {
   const now = useNow(60000)
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
-  const { active, excluded } = useActiveThreadRecords(live, store, allThreads)
+  const { active, excluded } = useActiveThreadRecords(live, store, allThreads, keepOpenThreads)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty

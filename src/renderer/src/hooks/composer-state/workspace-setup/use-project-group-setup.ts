@@ -14,7 +14,11 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildSetupAgentStartupHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 
-export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
+export function useProjectGroupSetup(
+  group: ProjectGroup | null | undefined,
+  /** Stands until the user chooses. */
+  initialDecision?: 'run' | 'skip'
+) {
   const t = useTranslate()
   const owner = group ? projectGroupHookOwner(group) : null
   const support = useFolderSetupSupport(owner, PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY)
@@ -60,7 +64,7 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
     inspectedOwner && support === 'supported'
       ? getSetupConfig(inspectedOwner, ready ? inspection.result.hooks : null)
       : null
-  const decision = choice?.context === context ? choice.decision : null
+  const decision = choice?.context === context ? choice.decision : (initialDecision ?? null)
   const derived = deriveWorkspaceSetupState(
     inspectedGroup ?? undefined,
     config,

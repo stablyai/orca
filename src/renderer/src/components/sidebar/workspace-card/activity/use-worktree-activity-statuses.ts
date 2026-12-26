@@ -5,6 +5,7 @@ import type { WorktreeStatus } from '../../../../../../shared/worktree/row-displ
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
+  getArchivedPanes,
   selectWorktreeActivityStatus,
   subscribeWorktreeActivity,
   worktreeActivityFields,
@@ -31,6 +32,7 @@ type ActivityUpdate = {
   current: WeakRef<WorktreeActivityInputs>
   previous?: WeakRef<WorktreeActivityInputs>
   cursor: number
+  archivedPanes: ReadonlySet<string>
   changed: ReadonlySet<string> | null
 }
 let latest: ActivityUpdate | undefined
@@ -39,12 +41,15 @@ let latest: ActivityUpdate | undefined
 function activityUpdate(state: WorktreeActivityInputs): ActivityUpdate {
   const old = latest?.current.deref()
   const journal = state.agentStatusByPaneKey.projection.worktreeChanges
-  if (latest && old === state && latest.cursor === journal.cursor()) {
+  const archivedPanes = getArchivedPanes()
+  const sameArchived = latest?.archivedPanes === archivedPanes
+  if (latest && old === state && sameArchived && latest.cursor === journal.cursor()) {
     return latest
   }
   const changed =
     latest &&
     old &&
+    sameArchived &&
     old.agentStatusByPaneKey.projection.worktreeChanges === journal &&
     nonAgentFields.every((field) => old[field] === state[field])
       ? journal.since(latest.cursor)
@@ -53,6 +58,7 @@ function activityUpdate(state: WorktreeActivityInputs): ActivityUpdate {
     current: new WeakRef(state),
     previous: latest?.current,
     cursor: journal.cursor(),
+    archivedPanes,
     changed
   }
   return latest

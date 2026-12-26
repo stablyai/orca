@@ -37,9 +37,11 @@ function SmartWorkspaceSourcePopover({
   const { localInputRef, mode, tabsListRef, resultsRetryRef } = controller
   const focusInput = () => localInputRef.current?.focus({ preventScroll: true })
   const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
-  const maxHeight = hasFilterHeader
-    ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
-    : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
+  const maxHeight = controller.startPage
+    ? 'min(var(--radix-popover-content-available-height,16rem),16rem)'
+    : hasFilterHeader
+      ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
+      : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
 
   return (
     <PopoverContent
@@ -50,8 +52,8 @@ function SmartWorkspaceSourcePopover({
       avoidCollisions={false}
       scrollable
       className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible has-[>[role=status]:empty]:invisible"
-      // Why: results must not cover the create-workspace dialog's submit footer.
-      style={{ maxHeight }}
+      // Why: results must not cover the create-workspace dialog's submit footer; the start page's do, so they are solid.
+      style={{ maxHeight, backgroundColor: controller.startPage ? 'var(--popover)' : undefined }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
         if (event.target === resultsRetryRef.current) {
@@ -161,17 +163,26 @@ export function renderSmartWorkspaceNameField(
     setEmojiCursor
   } = controller
   const sourcesOpen = !disabled && open && mode !== 'text' && selectedSource === null
+  const { startPage } = controller
+  const sourceTabs =
+    controller.textOnly || (startPage && (!startPage.browsesSources || selectedSource)) ? null : (
+      <SmartWorkspaceSourceTabs
+        model={controller}
+        onModeChange={controller.handleModeChange}
+        inputRef={controller.localInputRef}
+        tabsListRef={controller.tabsListRef}
+        labelled={startPage !== undefined}
+      />
+    )
+  const input = (
+    <div className={cn('relative min-w-0', startPage && 'flex min-h-9 items-center')}>
+      {renderSmartWorkspaceNameInput(controller, t)}
+    </div>
+  )
 
   return (
-    <div ref={controller.fieldRef} className="min-w-0 space-y-1.5">
-      {controller.textOnly ? null : (
-        <SmartWorkspaceSourceTabs
-          model={controller}
-          onModeChange={controller.handleModeChange}
-          inputRef={controller.localInputRef}
-          tabsListRef={controller.tabsListRef}
-        />
-      )}
+    <div ref={controller.fieldRef} className={cn('min-w-0', !startPage && 'space-y-1.5')}>
+      {startPage ? null : sourceTabs}
       <Popover open={sourcesOpen} onOpenChange={handleSourcePopoverOpenChange}>
         <Command
           value={resolvedCommandValue}
@@ -185,9 +196,15 @@ export function renderSmartWorkspaceNameField(
           shouldFilter={false}
           className="overflow-visible bg-transparent"
         >
-          <PopoverAnchor asChild>
-            <div className="relative min-w-0">{renderSmartWorkspaceNameInput(controller, t)}</div>
-          </PopoverAnchor>
+          {startPage ? (
+            <>
+              <PopoverAnchor virtualRef={startPage.row} />
+              {input}
+              {sourceTabs}
+            </>
+          ) : (
+            <PopoverAnchor asChild>{input}</PopoverAnchor>
+          )}
           <SmartWorkspaceSourcePopover controller={controller} t={t} sourcesOpen={sourcesOpen} />
         </Command>
       </Popover>

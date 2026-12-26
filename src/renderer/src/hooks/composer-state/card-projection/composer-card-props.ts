@@ -180,7 +180,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
               }) !== false
             ) {
               closeModal()
-              onCreated?.()
+              onCreated?.('elsewhere')
             }
           }
         : undefined,

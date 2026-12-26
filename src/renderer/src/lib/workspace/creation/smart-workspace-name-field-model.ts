@@ -49,6 +49,13 @@ export type SmartWorkspaceNameFieldProps = {
   onPlainEnter?: () => void
   disabled?: boolean
   disabledPlaceholder?: string
+  /** The start page's one-line field: short hints, and the source tabs only on request. */
+  startPage?: {
+    /** The row the field is in; results open under all of it. */
+    row: React.RefObject<HTMLElement | null>
+    /** Shows the source tabs under the field, with the list open. */
+    browsesSources: boolean
+  }
   textOnly?: boolean
   branchesEnabled?: boolean
   repoBackedSourcesDisabled?: boolean
@@ -106,6 +113,8 @@ export type WorkItemSourceSearchProps = Pick<
   | 'jiraSourceContext'
 > & {
   sourceSelected?: boolean
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
   gitlabEnabled?: boolean
   typedTextEnabled?: boolean
   defaultLinearWorkspaceId?: string

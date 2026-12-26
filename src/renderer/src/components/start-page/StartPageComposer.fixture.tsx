@@ -1,0 +1,291 @@
+import { useId, useState } from 'react'
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
+import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
+import type { StartPageComposerProps } from './start-page-composer-props'
+import { START_PAGE_DRAFT_SCOPE_PREFIX } from '../../../../shared/native-chat/input/drafts/draft-namespace'
+import { StartPageTaskBox } from './StartPageTaskBox'
+import { useStartPageTask } from './use-start-page-task'
+import { StartPagePlacementChip } from './StartPagePlacementChip'
+
+const REPO: Repo = {
+  id: 'fixture-shop',
+  path: '/src/shop',
+  displayName: 'shop',
+  badgeColor: '#7c3aed',
+  addedAt: 0
+}
+
+function workspace(name: string, isMainWorktree: boolean): Worktree {
+  return {
+    id: `${REPO.id}::/src/${name}`,
+    instanceId: name,
+    repoId: REPO.id,
+    hostId: 'local',
+    path: `/src/${name}`,
+    branch: `refs/heads/${name}`,
+    head: 'abc123',
+    isBare: false,
+    isMainWorktree,
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    comment: '',
+    isUnread: false,
+    isPinned: false,
+    displayName: name,
+    sortOrder: 0,
+    lastActivityAt: 0
+  }
+}
+
+const MAIN = workspace('main', true)
+const WORKSPACES = [MAIN, workspace('checkout-flow', false), workspace('docs-refresh', false)]
+const noop = (): void => {}
+const DETECTION = {
+  detectedIds: ['claude' as const, 'codex' as const],
+  isLoading: false,
+  detectionFailed: false,
+  isRefreshing: false,
+  needsServerUpdate: false,
+  refresh: async () => []
+}
+
+function StartPage({
+  on = null,
+  agent = 'claude',
+  initialTask = '',
+  initialReuse = true,
+  page,
+  ...card
+}: {
+  on?: Worktree | null
+  agent?: NewWorkspaceComposerCardProps['quickAgent']
+  initialTask?: string
+  initialReuse?: boolean
+  page?: Partial<StartPageComposerProps>
+} & Partial<NewWorkspaceComposerCardProps>): React.JSX.Element {
+  const [name, setName] = useState('')
+  const draftScopeKey = `${START_PAGE_DRAFT_SCOPE_PREFIX}${useId()}`
+  const task = useStartPageTask(draftScopeKey, initialTask)
+  const [command, setCommand] = useState('')
+  const [reuse, setReuse] = useState(initialReuse)
+  const [branch, setBranch] = useState<string | undefined>()
+  const [emoji] = useState(() => new PendingWorkspaceEmojiShortcodes())
+  return (
+    <div className="bg-background p-4">
+      <NewWorkspaceComposerCard
+        startPage={{
+          startsThread: on !== null,
+          starting: false,
+          prompt: { value: task.text, onChange: noop },
+          task: {
+            render: (props) => <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />,
+            box: task.box,
+            hasTask: task.hasTask,
+            worktreeId: undefined
+          },
+          command: { value: command, onChange: setCommand },
+          sourceRequest: 0,
+          noProject: { selected: false, onSelect: noop },
+          onUseNewWorkspace: null,
+          placement: (
+            <StartPagePlacementChip
+              value={on}
+              workspaces={WORKSPACES}
+              isGit
+              onChange={noop}
+              onBrowseSources={noop}
+            />
+          ),
+          ...page
+        }}
+        quickAgent={agent}
+        onQuickAgentChange={noop}
+        defaultTuiAgent={null}
+        onSetDefaultAgent={noop}
+        agentSurfaceRows={{
+          model: { state: 'settled', rows: [], detection: DETECTION },
+          selection: { ready: true, cli: false, choice: undefined },
+          surface: undefined,
+          contextKey: undefined,
+          onPick: noop
+        }}
+        eligibleRepos={[REPO]}
+        selectedRepo={REPO}
+        repoId={REPO.id}
+        projectOptions={[
+          {
+            kind: 'project',
+            id: REPO.id,
+            projectId: REPO.id,
+            displayName: REPO.displayName,
+            badgeColor: REPO.badgeColor,
+            repo: REPO,
+            detail: 'Project'
+          }
+        ]}
+        selectedProjectId={REPO.id}
+        selectedRepoIsGit
+        onRepoChange={noop}
+        onProjectChange={noop}
+        primaryActionLabel="Create worktree"
+        name={name}
+        onNameValueChange={setName}
+        pendingEmojiShortcodes={emoji}
+        branchNameOverride={branch}
+        onBranchNameOverrideChange={setBranch}
+        baseBranch="refs/heads/main"
+        onBaseBranchChange={noop}
+        selectedRepoExecutionHostId="local"
+        selectedRepoProjectId={REPO.id}
+        onSmartGitHubItemSelect={noop}
+        onSmartGitLabItemSelect={noop}
+        onSmartBranchSelect={noop}
+        onSmartLinearIssueSelect={noop}
+        smartNameSelection={null}
+        onClearSmartNameSelection={noop}
+        canReuseSelectedBranch={false}
+        reuseSelectedBranch={reuse}
+        onReuseSelectedBranchChange={setReuse}
+        forkPushWarning={null}
+        detectedAgentIds={new Set(['claude', 'codex'])}
+        onOpenAgentSettings={noop}
+        advancedOpen={false}
+        setupChoiceRevealRequest={0}
+        onSetupChoiceRevealed={noop}
+        onToggleAdvanced={noop}
+        createDisabled={false}
+        projectError={null}
+        creating={false}
+        onCreate={noop}
+        note=""
+        onNoteChange={noop}
+        setupConfig={null}
+        requiresExplicitSetupChoice={false}
+        setupDecision={null}
+        onSetupDecisionChange={noop}
+        setupAgentStartupPolicy="start-immediately"
+        onSetupAgentStartupPolicyChange={noop}
+        shouldWaitForSetupCheck={false}
+        resolvedSetupDecision={null}
+        createError={null}
+        selectedRepoConnectionId={null}
+        selectedRepoSshStatus={null}
+        selectedRepoRequiresConnection={false}
+        selectedRepoConnectInProgress={false}
+        onConnectSelectedRepo={async () => {}}
+        canUseSparseCheckout
+        sparsePresets={[]}
+        sparseSelectedPresetId={null}
+        onSparseSelectPreset={noop}
+        {...card}
+      />
+    </div>
+  )
+}
+
+const item = (
+  type: GitHubWorkItem['type'],
+  number: number,
+  title: string,
+  state: GitHubWorkItem['state']
+): GitHubWorkItem => ({
+  id: `${type}-${number}`,
+  repoId: REPO.id,
+  type,
+  number,
+  title,
+  state,
+  url: `https://github.com/acme/shop/${type === 'pr' ? 'pull' : 'issues'}/${number}`,
+  labels: [],
+  updatedAt: '2026-01-01T00:00:00Z',
+  author: null
+})
+const ITEMS = [
+  item('pr', 212, 'Retry failed card payments', 'open'),
+  item('issue', 88, 'Payments fail on flaky networks', 'open')
+]
+
+const FRAME = {
+  width: 768,
+  store: {
+    repos: [REPO],
+    worktreesByRepo: { [REPO.id]: WORKSPACES },
+    sparsePresetsByRepo: { [REPO.id]: [] },
+    sparsePresetsLoadStatusByRepo: { [REPO.id]: 'loaded' as const },
+    fetchWorkItems: async () => ITEMS
+  },
+  setup: () => {
+    window.api.repos.searchBaseRefDetails = async () => [
+      { refName: 'refs/heads/feature/login', localBranchName: 'feature/login' }
+    ]
+  }
+}
+const TASK = 'Fix the cart badge'
+const PICKED_BRANCH: Partial<NewWorkspaceComposerCardProps> = {
+  smartNameSelection: { kind: 'branch', label: 'feature/login' },
+  baseBranch: 'feature/login',
+  reuseEligibleBranch: 'feature/login',
+  canReuseSelectedBranch: true
+}
+
+export const newWorkspace = defineFixture({ ...FRAME, render: () => <StartPage /> })
+export const newWorkspaceTyped = defineFixture({
+  ...FRAME,
+  render: () => <StartPage initialTask={TASK} />
+})
+export const onMain = defineFixture({
+  ...FRAME,
+  render: () => <StartPage on={MAIN} initialTask={TASK} page={{ onUseNewWorkspace: noop }} />
+})
+export const terminal = defineFixture({
+  ...FRAME,
+  render: () => <StartPage on={MAIN} agent={null} />
+})
+export const optionsOpen = defineFixture({
+  ...FRAME,
+  render: () => <StartPage advancedOpen onParentWorktreeIdChange={noop} />,
+  // Nest under and Checkout load on their own.
+  interact: () => new Promise((resolve) => setTimeout(resolve, 400))
+})
+export const branchChoice = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage {...PICKED_BRANCH} onOpenSelectedBranchWorkspace={noop} initialTask={TASK} />
+  )
+})
+export const newBranch = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...PICKED_BRANCH} initialReuse={false} initialTask={TASK} />
+})
+export const sourcesOpen = defineFixture({
+  ...FRAME,
+  render: () => <StartPage page={{ sourceRequest: 1 }} />
+})
+export const problems = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage
+      selectedRepoRequiresConnection
+      selectedRepoConnectionId="fixture-ssh"
+      selectedRepoSshStatus="disconnected"
+      createDisabled
+      createError={formatWorkspaceCreateError(
+        new Error('Could not resolve a default base ref for this repository.')
+      )}
+    />
+  )
+})
+export const narrow = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage {...PICKED_BRANCH} initialReuse={false} initialTask={TASK} />
+})
+export const narrowName = defineFixture({ ...FRAME, width: 332, render: () => <StartPage /> })

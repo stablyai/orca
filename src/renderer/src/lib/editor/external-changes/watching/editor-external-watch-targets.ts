@@ -18,7 +18,7 @@ import {
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -159,7 +159,7 @@ export function selectEditorExternalWatchTargets(
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
-  const creationShown = selectWorktreeCreationSurfaceShown(state)
+  const creationShown = selectPendingCreationShown(state)
   if (
     cachedSectionTargets === sectionTargets &&
     cachedOpenFiles === state.openFiles &&

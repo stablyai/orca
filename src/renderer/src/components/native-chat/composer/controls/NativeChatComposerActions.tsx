@@ -1,3 +1,4 @@
+import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
@@ -75,8 +76,8 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: dictation is its only control; launching is the panel's. */
-  launchPrompt?: boolean
+  /** A launch prompt: dictation is its only control, or the page's own row; launching is the panel's. */
+  launchPrompt?: boolean | NativeChatLaunchToolbar
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -230,6 +231,19 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  if (typeof launchPrompt === 'object') {
+    return (
+      <NativeChatComposerToolbar
+        left={[{ id: 'attach', content: attach }]}
+        focusComposer={focusComposer}
+        right={[
+          { id: 'agent', content: launchPrompt.agent },
+          { id: 'dictation', priority: 2, content: dictation }
+        ]}
+        primary={launchPrompt.primary}
+      />
+    )
+  }
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }

@@ -82,7 +82,8 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
-function matchDestination(_id: string, search: string, keywords: string[] = []) {
+/** Matches words, not scattered letters; the row's name is its first keyword. */
+export function matchDestination(_id: string, search: string, keywords: string[] = []) {
   const [name = '', ...context] = keywords
   const query = search.trim().normalize().toLowerCase()
   const normalized = name.normalize().toLowerCase()

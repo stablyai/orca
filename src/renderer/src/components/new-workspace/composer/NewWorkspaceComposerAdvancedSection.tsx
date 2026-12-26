@@ -81,6 +81,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
+  /** The start page's Options panel: every row at once, inside its own border. */
+  flat?: boolean
 }
 
 export function NewWorkspaceComposerAdvancedSection({
@@ -121,7 +123,8 @@ export function NewWorkspaceComposerAdvancedSection({
   sparsePresets,
   sparseSelectedPresetId,
   onSparseSelectPreset,
-  canUseSparseCheckout
+  canUseSparseCheckout,
+  flat = false
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
@@ -191,6 +194,7 @@ export function NewWorkspaceComposerAdvancedSection({
   const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit
   // Folder and group targets only have Note below the fold, so a toggle would just add a click.
   const showMoreToggle =
+    !flat &&
     (Boolean(smartNameSelection) || branchEditable || showSetupRow) &&
     (showNestUnderRow || showCheckoutRow)
   const moreExpanded = moreOpen || !showMoreToggle
@@ -210,13 +214,14 @@ export function NewWorkspaceComposerAdvancedSection({
       <div className="min-h-0">
         <div
           className={cn(
-            '@container flex flex-col gap-2 pt-0.5 pb-2 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+            '@container flex flex-col gap-2 pt-0.5 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+            flat && !sparseEditorActive ? 'pb-0.5' : 'pb-2',
             advancedOpen
               ? 'translate-y-0 opacity-100 delay-200'
               : '-translate-y-1 opacity-0 delay-0'
           )}
         >
-          <div className="flex flex-col border-t border-border">
+          <div className={cn('flex flex-col', !flat && 'border-t border-border')}>
             {smartNameSelection ? (
               <div className={PROPERTY_ROW_CLASS}>
                 <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
@@ -273,7 +278,7 @@ export function NewWorkspaceComposerAdvancedSection({
             ) : null}
 
             <Collapse open={moreExpanded} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
-              <div className="flex flex-col">
+              <div className={cn('flex flex-col', flat && '[&>:last-child]:border-b-0')}>
                 {hasOpenedMore ? (
                   <>
                     {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (

@@ -45,6 +45,8 @@ export type SidebarThread = AgentPaneThread & {
   untitledChat?: boolean
   /** The pane has no name for its resumed session yet; a saved one is better. */
   standInTitle?: boolean
+  /** A terminal with no agent: listed, never recorded. */
+  plainTerminal?: true
 }
 
 const STORE = 'threads'

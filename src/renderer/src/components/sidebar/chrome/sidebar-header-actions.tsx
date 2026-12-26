@@ -114,7 +114,8 @@ export function SidebarHeaderActions({
   activityOptionsTarget,
   projectScoped = false,
   windowScoped = false,
-  activityBell
+  activityBell,
+  controlsInSearchRow = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
@@ -125,7 +126,9 @@ export function SidebarHeaderActions({
   windowScoped?: boolean
   /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
   activityBell?: React.ReactNode
-}): React.JSX.Element {
+  /** Unified sidebar: options, Add and New are elsewhere, so only Activity's own controls stay. */
+  controlsInSearchRow?: boolean
+}): React.JSX.Element | null {
   const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -156,6 +159,9 @@ export function SidebarHeaderActions({
   }, [onWorkspaceBoardMenuOpenChange])
 
   const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
+  if (controlsInSearchRow && !agentsViewActive && !inboxShowing) {
+    return activityBell ? <>{activityBell}</> : null
+  }
   const reveal = cn(
     SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
     'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',

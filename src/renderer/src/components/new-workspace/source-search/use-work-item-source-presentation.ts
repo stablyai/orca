@@ -135,6 +135,7 @@ export function useWorkItemSourcePresentation(
         })
       ),
       linearUrlIntentOwnsResults: true,
+      listsBranches: foundation.listsBranches,
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
@@ -147,6 +148,7 @@ export function useWorkItemSourcePresentation(
       : results.filter((row) => !isTypedTextSourceRow(row))
   }, [
     foundation.typedTextEnabled,
+    foundation.listsBranches,
     branches,
     branchResultsSource,
     debouncedQuery,

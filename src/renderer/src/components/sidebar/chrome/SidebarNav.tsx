@@ -1,3 +1,4 @@
+import { UnifiedSearchRowActions } from './UnifiedSidebarChrome'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -68,13 +69,19 @@ const LazySidebarTaskNavButton = lazyWithRetry(
 
 const SidebarNav = React.memo(function SidebarNav({
   searchAccessory,
+  onOptionsOpenChange,
   projectScoped = false
 }: {
   searchAccessory?: React.ReactNode
+  onOptionsOpenChange?: (open: boolean) => void
   projectScoped?: boolean
 }) {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !projectScoped && settings?.experimentalUnifiedSidebar === true
+  )
   const projectClaim = useCurrentWindowProjectClaim()
   const repos = useAppStoreKey('repos')
   const projectName = React.useMemo(() => {
@@ -179,6 +186,7 @@ const SidebarNav = React.memo(function SidebarNav({
           </span>
         </button>
         {searchAccessory}
+        {unified ? <UnifiedSearchRowActions onMenuOpenChange={onOptionsOpenChange} /> : null}
       </div>
       {projectScoped ? null : (
         <>

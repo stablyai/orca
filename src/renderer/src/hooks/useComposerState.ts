@@ -4,6 +4,12 @@ import type { QuickSubmitOptions } from './composer-state/submission/quick-creat
 import { useComposerGroups } from './composer-state/use-composer-groups'
 import type { ComposerStateInput } from './composer-state/workspace-target/composer-target-store'
 import { buildComposerCardProps } from './composer-state/card-projection/composer-card-props'
+import {
+  composerSnapshotSource,
+  readComposerFilled,
+  type ComposerFilled,
+  type ComposerSnapshotSource
+} from './composer-state/composer-choices'
 import type { ParentBranchPrefill } from './composer-state/workspace-start-point/parent-branch-start-point'
 import type {
   ComposerCardActionProps,
@@ -20,7 +26,11 @@ export type UseComposerStateResult = {
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
+  prompt: { value: string; onChange: (value: string) => void }
   parentBranchPrefill?: ParentBranchPrefill
+  snapshotSource: ComposerSnapshotSource
+  /** Reads refs, so only from an effect or event. */
+  readFilled: () => ComposerFilled
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (repoId: string) => void
 }
@@ -36,7 +46,13 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,
     createDisabled,
+    prompt: {
+      value: groups.sourceContextState.agentPrompt,
+      onChange: groups.sourceContextState.setAgentPrompt
+    },
     parentBranchPrefill: groups.workspaceIdentityState.parentBranchPrefill,
+    snapshotSource: composerSnapshotSource(groups),
+    readFilled: () => readComposerFilled(groups),
     selectAddedProjectRepo: groups.branchStartPointActions.selectAddedProjectRepo,
     selectAddedProjectGroup: groups.projectTargetActions.selectAddedProjectGroup
   }

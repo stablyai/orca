@@ -160,7 +160,7 @@ function scoreOption(
 }
 
 /** Rank matches with most-recent-first IDs breaking ties and ordering empty queries. */
-export function rankProjectOptions(
+function rankProjectOptions(
   options: readonly NewWorkspaceProjectOption[],
   rawQuery: string,
   recentIds: readonly string[]
@@ -224,7 +224,7 @@ function liftUsedAboveEqualUnused(
 }
 
 export type ProjectOptionSection = {
-  key: 'recent' | 'projects' | 'folders' | 'results'
+  key: 'recent' | 'projects' | 'folders' | 'results' | 'last'
   heading: string | null
   items: ScoredProjectOption[]
 }
@@ -234,7 +234,7 @@ const SECTION_THRESHOLD = 6
 const RECENT_LIMIT = 4
 
 /** Use one unlabelled list while searching so sections cannot reorder ranked results. */
-export function sectionProjectOptions(
+function sectionProjectOptions(
   matches: readonly ScoredProjectOption[],
   query: string,
   recentIds: readonly string[],
@@ -268,6 +268,22 @@ export function sectionProjectOptions(
     }
   ]
   return sections.filter((section) => section.items.length > 0)
+}
+
+/** Every row in display order; `lastOption` is no project, so it is never ranked among them. */
+export function projectComboboxSections(
+  options: readonly NewWorkspaceProjectOption[],
+  lastOption: NewWorkspaceProjectOption | undefined,
+  query: string,
+  recentIds: readonly string[]
+): ProjectOptionSection[] {
+  const sections = sectionProjectOptions(
+    rankProjectOptions(options, query, recentIds),
+    query,
+    recentIds
+  )
+  const last = lastOption ? rankProjectOptions([lastOption], query, []) : []
+  return last.length > 0 ? [...sections, { key: 'last', heading: null, items: last }] : sections
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

@@ -1,18 +1,8 @@
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
-import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { useBots } from '@/lib/bot-catalog'
-import { useBotGroups } from '@/lib/bot-group-list'
-import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { selectFolderAncestorsByIdentity } from '../../bots/workspaces/use-worktree-bot'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { isBotHome } from '../../../../../shared/bots/workspaces/bot-homes'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -21,43 +11,16 @@ import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import {
-  captureWorkspaceSelection,
-  isWorkspaceSelected
-} from '@/lib/workspace/ownership/active-workspace-host'
 import { appStoreActions } from '@/store/actions'
-import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { useDeleteThread } from './use-delete-thread'
 import { ThreadList } from './ThreadList'
-import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import {
-  useAppStoreEntry,
-  useAppStoreFields,
-  useAppStoreFieldsWhen,
-  useAppStoreKey
-} from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
-import { useThreadHistory, type SidebarThread as AgentPaneThread } from './thread-history'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
-import { createThreadOwnerChangeCheck, startThread } from './start-thread'
+import { startThread } from './start-thread'
 
-import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
+import { useFrontThreadKey } from './use-front-thread-key'
+import { useThreadsEngine } from './use-threads-engine'
 
-const loadReopener = () => import('./reopen-thread')
-
-// An owner move can outlive the sidebar while Settings is open.
-const moves = new Map<string, { forget: () => void }>()
-
-const noBulkThreads: AgentPaneThread[] = []
 const FOLD_KEY = 'threads-section'
 
 export default function SidebarThreads({
@@ -81,78 +44,17 @@ export default function SidebarThreads({
   )
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
-  const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const listRef = useRef<HTMLDivElement>(null)
-  const front = useAppStoreFieldsWhen(
-    visible && !folded,
-    [
-      'activeView',
-      'activeWorkspaceKey',
-      'activeWorktreeId',
-      'activeGroupIdByWorktree',
-      'groupsByWorktree',
-      'unifiedTabsByWorktree'
-    ],
-    selectFrontTab,
-    null
-  )
-  const terminalId = front?.contentType === 'terminal' ? front.entityId : null
-  const leaf = useAppStoreEntry(
-    'terminalLayoutsByTabId',
-    terminalId,
-    (layout) => layout?.activeLeafId
-  )
-  const bots = useBots()
-  const groups = useBotGroups()
-  const statuses = useRuntimeStatusByEnvironmentId()
-  const ancestors = useAppStoreFields(
-    [
-      'worktreesByRepo',
-      'worktreeLineageById',
-      'crossStoreLineageByStoreKey',
-      'ownLineageInstallationId',
-      'removedRuntimeEnvironmentIds',
-      'pendingSidebarParents',
-      'workspaceLineageByChildKey',
-      'folderWorkspaces'
-    ],
-    (state) => selectFolderAncestorsByIdentity(state, statuses)
-  )
-  const botsByHomeFolder = useMemo(() => Map.groupBy(bots, (bot) => bot.folderWorkspaceId), [bots])
-  const groupHomes = useMemo(
-    () => new Set<string>(groups.map((group) => folderWorkspaceKey(group.folderWorkspaceId))),
-    [groups]
-  )
-  const isBotWorkspace = useCallback(
-    (workspace: Worktree) =>
-      Boolean(
-        findBotByWorkspace(bots, workspace.id, workspace.hostId) ||
-        groupHomes.has(physicalWorkspaceOf(workspace.id)) ||
-        (bots.length > 0 &&
-          ancestors
-            .get(getWorktreeHostIdentity(workspace))
-            ?.some((folder) =>
-              botsByHomeFolder.get(folder.id)?.some((bot) => isBotHome(folder, bot))
-            ))
-      ),
-    [bots, botsByHomeFolder, groupHomes, ancestors]
-  )
-  const names = useStructuredChatTabNames()
-  const live = useMemo(
-    () =>
-      sidebarThreads(
-        { allThreads, storeData },
-        names,
-        t('threads.untitled', 'New thread'),
-        isBotWorkspace
-      ),
-    [allThreads, storeData, names, t, isBotWorkspace]
-  )
-  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  const cancelLaunch = useCallback(() => {
+    pending.current?.abort()
+    pending.current = null
+    setBusy(false)
+  }, [])
+  const { storeData, isBotWorkspace, history, deleting, deleteThread, open, cancelReopen } =
+    useThreadsEngine({ onOpen, cancelLaunch })
   const { threads, doneThreads } = history
-  const reopen = useRef<AbortController | null>(null)
-  const confirm = useConfirmationDialog()
-  const { deleting, deleteThread } = useDeleteThread(history, reopen)
   const setDone = useLatestHandler(history.setDone)
   const deleteRow = useLatestHandler(deleteThread)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
@@ -170,35 +72,17 @@ export default function SidebarThreads({
       target?.focus()
     }
   }, [threads, doneThreads])
-  const launchKey = terminalId && `launch-${terminalId}`
-  const selectedKey =
-    front?.contentType === 'agent-session'
-      ? chatPaneKey(front.entityId)
-      : launchKey && history.records.get(launchKey)
-        ? launchKey
-        : terminalId && leaf && isTerminalLeafId(leaf)
-          ? makePaneKey(terminalId, leaf)
-          : undefined
-  const { selectThread, markThreadRead } = useActivityThreadActionBindings({
-    visibleThreads: noBulkThreads,
-    markAllReadThreads: noBulkThreads,
-    acknowledgeAgents: storeData.acknowledgeAgents,
-    unacknowledgeAgents: storeData.unacknowledgeAgents
+  const selectedKey = useFrontThreadKey(visible && !folded, (tabId) => {
+    const key = `launch-${tabId}`
+    return history.records.get(key) ? key : undefined
   })
-  const [busy, setBusy] = useState(false)
-  const pending = useRef<AbortController | null>(null)
-  const cancelLaunch = useCallback(() => {
-    pending.current?.abort()
-    pending.current = null
-    setBusy(false)
-  }, [])
   const toggle = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const launch = useCallback(
     async (destination: ThreadDestination) => {
       if (pending.current) {
         return
       }
-      reopen.current?.abort()
+      cancelReopen()
       const controller = new AbortController()
       pending.current = controller
       setBusy(true)
@@ -224,7 +108,7 @@ export default function SidebarThreads({
           }
         })
     },
-    [folded, toggle, onOpen, t]
+    [folded, toggle, onOpen, t, cancelReopen]
   )
   const { repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo } = storeData
   const picker = useMemo(
@@ -241,60 +125,9 @@ export default function SidebarThreads({
   useEffect(
     () => () => {
       cancelLaunch()
-      reopen.current?.abort()
+      cancelReopen()
     },
-    [visible, profile, cancelLaunch]
-  )
-  const open = useMemo(
-    () => (thread: AgentPaneThread) => {
-      cancelLaunch()
-      onOpen()
-      reopen.current?.abort()
-      const saved = thread.saved
-      if (saved?.pendingClose) {
-        toast.error(
-          t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
-        )
-        return
-      }
-      if (saved) {
-        cancelPendingBotThreadOpen()
-        const intent = watchChatOpenIntent()
-        const controller = new AbortController()
-        reopen.current = controller
-        const initial = useAppStore.getState()
-        const selection = captureWorkspaceSelection(initial)
-        const tab = selectFrontTab(initial)?.id
-        const stale = createThreadOwnerChangeCheck(saved.host)
-        const cancelled = () => controller.signal.aborted || stale()
-        void loadReopener()
-          .then(({ reopenThread }) =>
-            cancelled() || intent.moved() || selectFrontTab(useAppStore.getState())?.id !== tab
-              ? undefined
-              : reopenThread(saved, cancelled, controller.signal, confirm)
-          )
-          .finally(intent.stop)
-          .catch((error) => {
-            if (cancelled() || !isWorkspaceSelected(useAppStore.getState(), selection)) {
-              return
-            }
-            toast.error(
-              error instanceof Error
-                ? error.message
-                : t('threads.reopenError', 'Could not reopen thread')
-            )
-          })
-        return
-      }
-      const host = selectThread(thread)
-      if (thread.untitledChat && host) {
-        placeUntitledChat(thread, host, moves)
-      }
-      if (thread.unread) {
-        markThreadRead(thread)
-      }
-    },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm]
+    [visible, profile, cancelLaunch, cancelReopen]
   )
   if (!visible) {
     return null

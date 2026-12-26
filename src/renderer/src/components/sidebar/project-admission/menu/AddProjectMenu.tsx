@@ -17,6 +17,13 @@ const LazyAddProjectMenuOpenContent = lazyWithRetry(
   { reloadKey: 'add-project-menu-open-content' }
 )
 
+/** What the Unified sidebar's Add row lists around the project actions. */
+export type AddProjectMenuExtras = {
+  title: string
+  before: React.ReactNode
+  after: React.ReactNode
+}
+
 type AddProjectMenuProps = {
   children: React.ReactNode
   open?: boolean
@@ -36,6 +43,7 @@ type AddProjectMenuProps = {
   tooltipSide?: 'top' | 'bottom'
   preserveWorkspaceBoardOpen?: boolean
   rowVariant?: 'default' | 'combobox'
+  extras?: AddProjectMenuExtras
 }
 
 export function AddProjectMenu({
@@ -56,7 +64,8 @@ export function AddProjectMenu({
   tooltipLabel,
   tooltipSide = 'bottom',
   preserveWorkspaceBoardOpen = false,
-  rowVariant = 'default'
+  rowVariant = 'default',
+  extras
 }: AddProjectMenuProps): React.JSX.Element {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const open = controlledOpen ?? uncontrolledOpen
@@ -111,6 +120,7 @@ export function AddProjectMenu({
               sideOffset={sideOffset}
               preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
               rowVariant={rowVariant}
+              extras={extras}
             />
           </React.Suspense>
         ) : null}

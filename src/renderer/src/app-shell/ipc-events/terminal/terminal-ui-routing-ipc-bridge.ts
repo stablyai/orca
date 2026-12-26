@@ -22,6 +22,7 @@ import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -251,7 +252,7 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       if (
         !userInitiated &&
         tab?.contentType === 'agent-session' &&
-        store.activeWorktreeId !== worktreeId
+        (store.activeWorktreeId !== worktreeId || selectStartPageShown(store))
       ) {
         return
       }

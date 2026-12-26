@@ -72,7 +72,7 @@ export function filterThreadsByActivityScope(args: {
 }
 
 export function threadMatchesActivityScope(
-  thread: AgentPaneThread,
+  thread: Pick<AgentPaneThread, 'worktree' | 'repo'>,
   scope: ActivityScopeFilter
 ): boolean {
   if (scope.visibleHostIds) {

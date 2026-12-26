@@ -1,0 +1,158 @@
+import { Archive, FolderTree } from 'lucide-react'
+import { cn } from '@/lib/class-names'
+import { appStoreActions } from '@/store/actions'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { shouldIgnoreRepoHeaderToggle } from '../../worktree-list/rows/header-event-guards'
+import { getProjectGroupHeaderPaddingLeft } from '../../worktree-list/rows/indentation'
+import {
+  ProjectGroupCreateWorkspaceButton,
+  ProjectGroupHeaderMenu
+} from '../../worktree-list/rows/project-group-header-actions'
+import { ProjectHeaderActions } from '../../worktree-list/rows/ProjectHeaderActions'
+import {
+  RepoHeaderMenuScope,
+  RepoHeaderRepoButtons,
+  type RepoHeaderProjectActions
+} from '../../worktree-list/rows/repo-header-project-actions'
+import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/SectionHeaderCollapseAffordance'
+import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
+import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
+import { ThreadMarkGlyph } from './ThreadMarkGlyph'
+import { ARCHIVED_GROUP_KEY, type ThreadListHeader } from './unified-thread-rows'
+
+const createInProjectGroup = (group: ProjectGroup): void =>
+  appStoreActions.openModal('new-workspace-composer', {
+    initialProjectGroupId: group.id,
+    telemetrySource: 'sidebar'
+  })
+
+/** The workspace list's project heading, without its drag handle. */
+export function UnifiedThreadGroupHeader({
+  row,
+  projectGroups,
+  projectActions,
+  groupDialogs,
+  onToggleAll
+}: {
+  row: ThreadListHeader
+  projectGroups: readonly ProjectGroup[]
+  projectActions: RepoHeaderProjectActions
+  groupDialogs: ProjectGroupDialogs
+  onToggleAll: (() => void) | null
+}): React.JSX.Element {
+  const { repo, projectGroup } = row
+  // Alt-click folds every project, as on the cards' headings.
+  const toggle = ({ altKey }: { altKey: boolean }): void =>
+    altKey && onToggleAll && row.key !== ARCHIVED_GROUP_KEY
+      ? onToggleAll()
+      : appStoreActions.toggleCollapsedGroup(row.key)
+  return (
+    <div
+      data-thread-list-row={row.key}
+      // As with the cards, only the outermost heading pins.
+      className={cn('bg-worktree-sidebar pb-0.5', row.depth === 0 && 'sticky top-0 z-20')}
+    >
+      <RepoHeaderMenuScope
+        repo={repo ?? null}
+        hostRepos={row.hostRepos}
+        label={row.label}
+        projectGroups={projectGroups}
+        actions={projectActions}
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          data-thread-target=""
+          aria-expanded={!row.folded}
+          onClick={(event) => {
+            if (!shouldIgnoreRepoHeaderToggle(event)) {
+              toggle(event)
+            }
+          }}
+          onKeyDown={(event) => {
+            if (
+              !shouldIgnoreRepoHeaderToggle(event) &&
+              (event.key === 'Enter' || event.key === ' ')
+            ) {
+              event.preventDefault()
+              toggle(event)
+            }
+          }}
+          className="group relative flex h-7 w-full cursor-pointer items-center gap-1.5 pr-2 text-left outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+          style={{ paddingLeft: getProjectGroupHeaderPaddingLeft(row.depth) }}
+        >
+          <SectionHeaderIcon
+            repo={repo}
+            showsRepoColor={repo !== undefined}
+            visual={
+              row.key === ARCHIVED_GROUP_KEY
+                ? { icon: Archive, tone: 'text-muted-foreground' }
+                : { icon: FolderTree, tone: 'text-foreground' }
+            }
+          />
+          <div
+            className={cn(
+              'flex min-w-0 flex-1 items-center gap-1.5',
+              // As on the workspace cards' headings: the buttons must not cover the fold arrow.
+              (repo || projectGroup) &&
+                'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
+            )}
+          >
+            <span className="min-w-0 truncate text-[13px] leading-4 font-semibold">
+              {row.label}
+            </span>
+            <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />
+            {row.mark ? (
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                <ThreadMarkGlyph mark={row.mark} />
+              </span>
+            ) : null}
+          </div>
+          {row.count === undefined ? null : (
+            // Ends where the rows' times end.
+            <span className="mr-1.75 text-3xs leading-none tabular-nums text-muted-foreground/85">
+              {row.count}
+            </span>
+          )}
+          {repo ? (
+            <ProjectHeaderActions>
+              <RepoHeaderRepoButtons
+                repo={repo}
+                hostRepos={row.hostRepos}
+                label={row.label}
+                pinHost={row.pinHost === true}
+                hostLocalized={false}
+                projectGroups={projectGroups}
+                actions={projectActions}
+              />
+            </ProjectHeaderActions>
+          ) : projectGroup ? (
+            <ProjectHeaderActions>
+              <ProjectGroupHeaderMenu
+                groupId={projectGroup.id}
+                hostId={getRepoExecutionHostId(projectGroup)}
+                label={row.label}
+                projectGroup={projectGroup.parentPath ? projectGroup : null}
+                onRefreshProjectGroup={(group) =>
+                  void groupDialogs.handleRefreshProjectGroup(group)
+                }
+                onRename={groupDialogs.handleRenameProjectGroup}
+                onDelete={groupDialogs.handleDeleteProjectGroup}
+              />
+              {projectGroup.parentPath ? (
+                <ProjectGroupCreateWorkspaceButton
+                  projectGroup={projectGroup}
+                  label={row.label}
+                  pathStatus={null}
+                  disabled={false}
+                  onCreate={createInProjectGroup}
+                />
+              ) : null}
+            </ProjectHeaderActions>
+          ) : null}
+        </div>
+      </RepoHeaderMenuScope>
+    </div>
+  )
+}

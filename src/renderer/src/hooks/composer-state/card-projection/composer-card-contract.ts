@@ -100,7 +100,7 @@ export type ComposerCardActionProps = {
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
   defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
+  onSetupDecisionChange: ComposerGroups['asyncComposerState']['chooseSetupDecision']
   onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
   canUseSparseCheckout: boolean
   selectedRepoPath: string | null

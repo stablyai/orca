@@ -1,0 +1,122 @@
+import React, { type ComponentProps } from 'react'
+import { Settings, Terminal } from 'lucide-react'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useTranslate } from '@/i18n/use-translate'
+import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+
+/** The create form's agent field: `inline` for the start page's prompt box. */
+export function ComposerAgentPicker({
+  quickAgent,
+  agentSurfaceRows,
+  detectedAgentIds,
+  disabledTuiAgents,
+  agentPickerDraft,
+  agentSetupDisabled,
+  onQuickAgentChange,
+  createDisabled,
+  onCreate,
+  defaultTuiAgent,
+  onSetDefaultAgent,
+  onOpenAgentSettings,
+  onPicked,
+  inline = false
+}: Pick<
+  NewWorkspaceComposerCardProps,
+  | 'quickAgent'
+  | 'agentSurfaceRows'
+  | 'agentPickerDraft'
+  | 'agentSetupDisabled'
+  | 'onQuickAgentChange'
+  | 'detectedAgentIds'
+  | 'disabledTuiAgents'
+  | 'createDisabled'
+  | 'onCreate'
+  | 'defaultTuiAgent'
+  | 'onSetDefaultAgent'
+> &
+  Partial<Pick<NewWorkspaceComposerCardProps, 'onOpenAgentSettings'>> & {
+    /** Takes the focus once the menu closes, instead of the field itself. */
+    onPicked?: () => void
+  } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'inline'>): React.JSX.Element {
+  const t = useTranslate()
+  const pendingAgents = React.useMemo(
+    () =>
+      listedAgentIds({
+        detected: detectedAgentIds,
+        disabled: disabledTuiAgents,
+        kept: quickAgent
+      }),
+    [detectedAgentIds, disabledTuiAgents, quickAgent]
+  )
+  const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
+  const getPendingEntries = React.useCallback(
+    () =>
+      agentPickerEntriesFromRows(
+        pendingAgents.map((agent) => ({ kind: 'terminal', agent })),
+        pendingAgents,
+        () => ({ terminal: {}, structured: {} }),
+        getAgentLabel,
+        defaultTuiAgent
+      ),
+    [pendingAgents, defaultTuiAgent]
+  )
+  const field = React.useRef<HTMLDivElement>(null)
+  const opensSettings = React.useRef(false)
+  const openSettings = (): void => {
+    opensSettings.current = true
+    const trigger = field.current?.querySelector('button')
+    if (trigger) {
+      onOpenAgentSettings?.(trigger)
+    }
+  }
+  const picker = (
+    <AgentLaunchPicker
+      inline={inline}
+      model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
+      agent={quickAgent}
+      value={agentPickerDraft}
+      cli={agentSurfaceRows?.selection.cli === true}
+      getPendingEntries={pending ? getPendingEntries : undefined}
+      setupDisabled={agentSetupDisabled}
+      onTriggerEnter={createDisabled ? undefined : onCreate}
+      emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+      defaultAgent={defaultTuiAgent}
+      onSetDefault={onSetDefaultAgent}
+      triggerIcon={inline && quickAgent === null ? <Terminal className="size-3" /> : undefined}
+      choices={
+        onOpenAgentSettings
+          ? [
+              {
+                id: 'agent-settings',
+                label: t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…'),
+                icon: <Settings className="size-4" />,
+                onSelect: openSettings
+              }
+            ]
+          : undefined
+      }
+      onCloseAutoFocus={
+        onPicked &&
+        ((event) => {
+          if (!opensSettings.current) {
+            event.preventDefault()
+            onPicked()
+          }
+          opensSettings.current = false
+        })
+      }
+      onSelectBlankTerminal={() => onQuickAgentChange(null)}
+      onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
+    />
+  )
+  return inline ? (
+    <div ref={field} className="flex min-w-0">
+      {picker}
+    </div>
+  ) : (
+    picker
+  )
+}

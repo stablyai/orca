@@ -26,6 +26,10 @@ export function useComposerSubmitShortcut({
         !isScreenSubmitShortcut(event) ||
         !(event.target instanceof HTMLElement) ||
         !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||
+        // A start page the user left stays mounted, and the body would count as its field.
+        composerRef.current?.closest('[hidden]') ||
+        // The start page's chat box sends by itself.
+        event.target.closest('[data-native-chat-prompt-editor]') ||
         createBlocked ||
         composerRef.current?.hasAttribute('data-sparse-preset-editing')
       ) {

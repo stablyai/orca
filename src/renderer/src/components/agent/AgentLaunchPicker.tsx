@@ -81,6 +81,7 @@ export const AgentLaunchPicker = memo(
     onSelectBlankTerminal,
     onTriggerEnter,
     onOpenChange,
+    onCloseAutoFocus,
     onCatalogOpen,
     defaultAgent,
     onSetDefault,
@@ -100,7 +101,8 @@ export const AgentLaunchPicker = memo(
     triggerIcon?: ReactNode
     /** Model already resolved by the owning settings page, for the trigger summary only. */
     defaultModelLabel?: string
-    inline?: boolean
+    /** 'chip' is borderless and muted, as the start page's other choices. */
+    inline?: boolean | 'chip'
     draftScope?: object
     worktreeId?: string
     value?: AgentPickerDraft
@@ -142,7 +144,7 @@ export const AgentLaunchPicker = memo(
       /** The user chose the draft's permission, even one it already showed. */
       permissionPicked?: boolean
     ) => void
-  }) {
+  } & Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
     const t = useTranslate()
     const isSwitcher = variant === 'switcher'
     const languageRevision = useUiLanguageRevision()
@@ -176,7 +178,7 @@ export const AgentLaunchPicker = memo(
           setInitialQuery('')
         } else if (trigger.current) {
           setPlacement(
-            readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, inline, leading)
+            readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, !!inline, leading)
           )
         }
         setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
@@ -333,7 +335,7 @@ export const AgentLaunchPicker = memo(
             }}
           />
           <DropdownMenuContent
-            portalContainer={portalContainer}
+            {...{ portalContainer, onCloseAutoFocus }}
             align={inline && !isSwitcher ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}

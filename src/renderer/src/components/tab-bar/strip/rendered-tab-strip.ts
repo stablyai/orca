@@ -49,20 +49,26 @@ export function resolveRenderedTabStrip({
 /**
  * Below 86px (40 tab floor + 36 "+" + 8 action padding + 2 sub-pixel slack) "+" would only clip; hide it whole so Tab
  * never lands on it. Empty groups keep it. A pinned Home beside other tabs adds a second 40px floor, so "+" hides below
- * 126px there.
+ * 126px there; the start page's tab adds 64px and the pane actions beside it.
  */
-export function newTabButtonHideClassName(strip: RenderedTabStrip): string {
+export function newTabButtonHideClassName(
+  strip: RenderedTabStrip,
+  besideDraftTab: boolean
+): string {
   if (strip.orderedItems.length + strip.clientHostedBrowserRows.length === 0) {
     return ''
+  }
+  if (besideDraftTab) {
+    return '@max-[160px]/tab-strip:hidden'
   }
   return strip.pinnedCount > 0 && strip.stripHasTabs
     ? '@max-[126px]/tab-strip:hidden'
     : '@max-[86px]/tab-strip:hidden'
 }
 
-/** Beside a pinned Home the scrolling strip gives way to its 40px floor before Home narrows at all. */
-export function stripSizeClassName(strip: RenderedTabStrip): string {
-  return `${strip.pinnedCount > 0 ? 'shrink-[10000]' : 'shrink'} ${
+/** Beside a pinned Home or the start page's tab the scrolling strip gives way to its 40px floor before they narrow. */
+export function stripSizeClassName(strip: RenderedTabStrip, besideDraftTab: boolean): string {
+  return `${strip.pinnedCount > 0 || besideDraftTab ? 'shrink-[10000]' : 'shrink'} ${
     strip.stripHasTabs ? 'min-w-10' : 'min-w-0'
   }`
 }

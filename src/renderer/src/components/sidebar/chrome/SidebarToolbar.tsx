@@ -8,6 +8,8 @@ import { SidebarSettingsHelpMenu } from './SidebarSettingsHelpMenu'
 import { selectAppRailVisible } from '@/components/app-rail/app-rail-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { UnifiedAddRow } from './UnifiedAddRow'
 import { WorkspaceBoardMovedHint } from './WorkspaceBoardMovedHint'
 import { useWorkspaceBoardMovedHint } from './use-workspace-board-moved-hint'
 
@@ -21,11 +23,13 @@ type SidebarToolbarProps = WorkspaceBoardButtonProps & {
   /** False for profiles first loaded after the board was retired for new users. */
   workspaceBoardAvailable?: boolean
   projectScoped?: boolean
+  onOpenBot?: () => void
 }
 
 const SidebarToolbar = React.memo(function SidebarToolbar({
   workspaceBoardAvailable = true,
   projectScoped = false,
+  onOpenBot,
   ...boardProps
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
@@ -33,11 +37,16 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
   // The rail owns Settings, Help, Reveal current and the Workspace board toggle when it is on,
   // so the footer row has nothing left (and no empty bordered strip).
   const appRailVisible = useAppStore(selectAppRailVisible)
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !projectScoped && settings?.experimentalUnifiedSidebar === true
+  )
   if (appRailVisible) {
-    return null
+    return unified ? <UnifiedAddRow onOpenBot={onOpenBot} /> : null
   }
   return (
     <div className="mt-auto shrink-0">
+      {unified ? <UnifiedAddRow onOpenBot={onOpenBot} /> : null}
       <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1">
           <SidebarSettingsHelpMenu projectScoped={projectScoped} />

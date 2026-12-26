@@ -1,7 +1,10 @@
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStore } from '@/store'
+import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
@@ -13,13 +16,12 @@ import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/workt
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   type ExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import { THREAD_HOME_REQUEST } from '../../../../../shared/folder-workspaces/thread-home'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { projectlessThreadHostId } from './projectless-thread-host'
 
 export type ThreadDestination = { id: string; hostId: ExecutionHostId } | null
 
@@ -33,18 +35,42 @@ export function createThreadOwnerChangeCheck(hostId: ExecutionHostId) {
     !host || owner !== registration() || useAppStore.getState().activeOrcaProfileId !== profile
 }
 
-export async function startThread(destination: ThreadDestination, cancelled: () => boolean) {
+type ThreadLaunchOptions = {
+  /** Null opens a plain terminal; absent uses the workspace's default agent. */
+  agent?: TuiAgent | null
+  /** What a plain terminal runs first. */
+  terminalCommand?: string
+  launch?: Pick<
+    LaunchAgentInNewTabArgs,
+    | 'prompt'
+    | 'promptDelivery'
+    | 'requestedSurface'
+    | 'selectedExecutionHostId'
+    | 'agentArgs'
+    | 'sessionOptions'
+    | 'chatSessionOptions'
+    | 'launchSource'
+  >
+  onOpening?: () => void
+}
+
+const workspaceUnavailable = () =>
+  new Error(
+    translate('threads.unavailable', 'That workspace is unavailable. Choose another workspace.')
+  )
+
+/** Whether the thread opened; false when the user moved on or was already told why. */
+export async function startThread(
+  destination: ThreadDestination,
+  cancelled: () => boolean,
+  options: ThreadLaunchOptions = {}
+): Promise<boolean> {
   const initial = useAppStore.getState()
   const { settings, activeWorktreeId } = initial
   if (!settings) {
     throw new Error(translate('threads.loading', 'Wait for settings to load and try again.'))
   }
-  const hostId =
-    destination?.hostId ??
-    normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId) ??
-    initial.activeWorkspaceExecutionHostId ??
-    getResolvedExecutionHostIdForWorktree(initial, activeWorktreeId) ??
-    LOCAL_EXECUTION_HOST_ID
+  const hostId = destination?.hostId ?? projectlessThreadHostId(initial)
   const host = parseRoutableExecutionHostId(hostId)
   if (!host || (!destination && host.kind === 'ssh')) {
     throw new Error(
@@ -74,7 +100,7 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
       { runtimeEnvironmentId: host.kind === 'runtime' ? host.environmentId : null }
     )
     if (superseded()) {
-      return
+      return false
     }
     if (!home) {
       throw new Error(translate('threads.homeError', 'Could not open Home.'))
@@ -82,7 +108,7 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     worktreeId = folderWorkspaceKey(home.folderWorkspace.id)
   }
   if (cancelled() || !worktreeId) {
-    return
+    return false
   }
   // Resolve inventory for the selected copy before changing the user's actual selection.
   const destinationId = worktreeId
@@ -97,14 +123,40 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     selected.orchestrationProvenance ||
     getResolvedExecutionHostIdForWorktree(launchState(), worktreeId) !== host.id
   ) {
-    throw new Error(
-      translate('threads.unavailable', 'That workspace is unavailable. Choose another workspace.')
+    throw workspaceUnavailable()
+  }
+  const activation = {
+    executionHostId: host.id,
+    providesInitialSurface: true,
+    revealInSidebar: false,
+    clearSidebarFilters: false
+  }
+  if (options.agent === null) {
+    if (superseded()) {
+      return false
+    }
+    const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, activation)
+    if (!('opened' in outcome)) {
+      if (!outcome.refused.failureNotified) {
+        throw workspaceUnavailable()
+      }
+      return false
+    }
+    options.onOpening?.()
+    const { activeGroupIdByWorktree } = useAppStore.getState()
+    await openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      destinationId,
+      activeGroupIdByWorktree[destinationId],
+      { command: options.terminalCommand }
     )
+    return true
   }
   const target = getDetectionTargetIdentityForWorktree(launchState(), worktreeId)
-  const agent = await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId)
+  const agent =
+    options.agent ?? (await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId))
   if (superseded()) {
-    return
+    return false
   }
   if (!agent) {
     toast.error(
@@ -113,10 +165,11 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
         'Choose an available default agent in Settings to start a thread.'
       )
     )
-    return
+    return false
   }
   let opening = false
   const result = launchAgentInNewTabWithOutcome({
+    ...options.launch,
     requestId: createNonSecureContextUuid(),
     agent,
     worktreeId: destinationId,
@@ -141,17 +194,16 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
         toast.error(translate('threads.moved', 'Workspace host changed. Try again.'))
         return false
       }
-      const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, {
-        executionHostId: host.id,
-        providesInitialSurface: true,
-        revealInSidebar: false,
-        clearSidebarFilters: false
-      })
+      const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, activation)
       opening = reportAgentWorkspaceActivation(outcome, agent)
+      if (opening) {
+        options.onOpening?.()
+      }
       return opening
     }
   })
   if (!opening && result && 'structuredSettlement' in result) {
     await result.structuredSettlement
   }
+  return opening
 }

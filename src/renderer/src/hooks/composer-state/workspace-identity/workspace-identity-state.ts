@@ -23,6 +23,7 @@ import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agen
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
+import { isListedParentWorkspace } from '../composer-choices'
 
 /** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
 export function resolveDraftBaseBranchNamesWorkspace(args: {
@@ -40,11 +41,13 @@ export function useWorkspaceIdentityState(
 ) {
   const {
     initialBaseBranchStartPoint,
+    initialChoices,
     initialParentWorktreeId,
     initialLinkedWorkItem,
     newWorkspaceDraft,
     persistDraft,
-    settings
+    settings,
+    worktreesByRepo
   } = groups.composerTargetStore
   const { selectedRepoConnectionId, selectedRepoRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
@@ -108,42 +111,66 @@ export function useWorkspaceIdentityState(
   )
 
   const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(
-    persistDraft ? newWorkspaceDraft?.compareBaseRef : undefined
+    persistDraft ? newWorkspaceDraft?.compareBaseRef : initialChoices?.compareBaseRef
   )
 
   const [branchNameOverride, updateBranchNameOverride] = useState<string | undefined>(
-    initialLinearBranchName
+    initialChoices ? initialChoices.branchNameOverride : initialLinearBranchName
   )
-  const [branchIntent, setBranchIntent] = useState<CreateWorktreeArgs['branchIntent']>()
+  const [branchIntent, setBranchIntent] = useState<CreateWorktreeArgs['branchIntent']>(
+    initialChoices?.branchIntent
+  )
   const setBranchNameOverride = useCallback((value: SetStateAction<string | undefined>) => {
     setBranchIntent(undefined)
     updateBranchNameOverride(value)
   }, [])
 
-  const [parentWorktreeId, setParentWorktreeId] = useState<string | null>(
+  const [chosenParentWorktreeId, setParentWorktreeId] = useState<string | null>(
     initialParentWorktreeId ?? null
   )
+  const parentWorktreeId =
+    initialChoices &&
+    chosenParentWorktreeId !== null &&
+    chosenParentWorktreeId === initialParentWorktreeId &&
+    !isListedParentWorkspace(worktreesByRepo, chosenParentWorktreeId)
+      ? null
+      : chosenParentWorktreeId
 
   const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
-    Boolean(initialLinearBranchName)
+    initialChoices
+      ? initialChoices.branchNameOverridePreservesNameEdits === true
+      : Boolean(initialLinearBranchName)
   )
 
   const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>('smart')
+  // The name field starts over in its own mode, so a restored branch says it was picked from that list.
+  const [initialBaseBranch] = useState(baseBranch)
+  const branchListNamesBranch =
+    smartNameMode === 'branches' ||
+    (initialChoices?.namesBranch === true && baseBranch === initialBaseBranch)
 
   // Why: a pasted Jira URL is not a workspace name yet — block create until it resolves to an issue.
   const sourceIntentBlocksCreate = !linkedWorkItem && isBlockingJiraUrlIntent(smartNameMode, name)
 
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
+  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(
+    initialChoices?.reuseEligibleBranch ?? null
+  )
 
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
+  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(
+    initialChoices?.reuseSelectedBranch === true
+  )
 
-  const [pushTarget, setPushTarget] = useState<GitPushTarget | undefined>(undefined)
+  const [pushTarget, setPushTarget] = useState<GitPushTarget | undefined>(
+    initialChoices?.pushTarget
+  )
 
   // Show invalidated checkout-source labels inline so repo-switch resets remain visible.
   const [startFromResetHint, setStartFromResetHint] = useState<string | null>(null)
 
   // Warn when fork PRs disable maintainer edits, before a rejected push surprises the user.
-  const [forkPushWarning, setForkPushWarning] = useState<string | null>(null)
+  const [forkPushWarning, setForkPushWarning] = useState<string | null>(
+    initialChoices?.forkPushWarning ?? null
+  )
 
   // The agent runs on the picker rows' host, so submit accepts exactly what those rows offer.
   const hostFacts = useAgentMenuLaunchFacts(
@@ -235,11 +262,13 @@ export function useWorkspaceIdentityState(
     setBranchIntent,
     setBranchNameOverride,
     parentWorktreeId,
+    chosenParentWorktreeId,
     setParentWorktreeId,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,
     smartNameMode,
     setSmartNameMode,
+    branchListNamesBranch,
     sourceIntentBlocksCreate,
     reuseEligibleBranch,
     setReuseEligibleBranch,

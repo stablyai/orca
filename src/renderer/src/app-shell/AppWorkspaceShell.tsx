@@ -1,3 +1,5 @@
+import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -9,6 +11,10 @@ import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/ri
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
+import {
+  NO_UNIFIED_THREADS,
+  useUnifiedThreads
+} from '../components/sidebar/threads/unified/unified-threads-store'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -38,6 +44,7 @@ const WorktreeCreationPanel = lazy(
 const PendingNativeChatCreation = lazyWithLocalRetry(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
+const StartPage = lazy(() => import('../components/start-page/StartPage'))
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
@@ -119,6 +126,19 @@ function SkillsPageRoute(): React.JSX.Element | null {
 
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
+  const startPages = useAppStoreKey('startPages')
+  const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
+  const unifiedSidebar = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
+  // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
+  useEffect(() => {
+    if (!unifiedSidebar) {
+      useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
+    }
+  }, [unifiedSidebar])
+  useSavedStartPages(unifiedSidebar)
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -131,7 +151,20 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
-      {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
+      {startPages.map((page) =>
+        page.resting ? null : (
+          <Suspense key={page.id} fallback={null}>
+            <StartPage
+              page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+              reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
+            />
+          </Suspense>
+        )
+      )}
+      {activeView === 'terminal' &&
+      creationLayoutActive &&
+      activePendingCreationId &&
+      !startPageShown ? (
         <PendingCreationSurface
           creationId={activePendingCreationId}
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}

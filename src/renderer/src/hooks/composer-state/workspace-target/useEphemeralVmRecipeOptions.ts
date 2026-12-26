@@ -23,10 +23,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
+  /** Asked for, but the list to pick it from has not been read. */
+  unlistedRecipeId: string | null
   error: string | null
 } {
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
+  const [listed, setListed] = useState(false)
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
@@ -44,6 +47,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       if (resetSelection) {
         setRecipes([])
         setSelectedRecipeId(null)
+        setListed(false)
         setErrors([])
       }
       if (!canLoad || !args.repoId) {
@@ -57,6 +61,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
+          setListed(result.status !== 'error')
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
@@ -116,5 +121,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
 
   useUiLanguageRevision()
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
-  return { recipes, selectedRecipeId, setSelectedRecipeId, error }
+  return {
+    recipes,
+    selectedRecipeId,
+    setSelectedRecipeId,
+    unlistedRecipeId: listed ? null : (args.initialRecipeId ?? null),
+    error
+  }
 }

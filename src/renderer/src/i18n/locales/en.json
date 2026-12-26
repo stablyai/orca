@@ -445,7 +445,19 @@
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
     },
-    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
+    "unified": {
+      "thenBy": "Then by",
+      "workspace": "Workspace",
+      "rows": "Rows",
+      "plainTerminals": "Plain terminals",
+      "add": "Add",
+      "newWorkspace": "New workspace…",
+      "remoteComputer": "Remote computer",
+      "newBot": "New bot…",
+      "show": "Show",
+      "emptyWorkspaces": "Workspaces with no threads"
+    }
   },
   "app": {
     "saving": {
@@ -3524,6 +3536,17 @@
           "repack": "repack",
           "maintenance": "maintenance",
           "disk": "disk"
+        }
+      },
+      "unifiedSidebar": {
+        "title": "Unified sidebar",
+        "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Closed threads stay under their workspace, and Archive replaces Dismiss. Replaces the Threads section. Thread history stays on this computer.",
+        "kw": {
+          "sidebar": "sidebar",
+          "threads": "threads",
+          "workspaces": "workspaces",
+          "projects": "projects",
+          "archive": "archive"
         }
       },
       "macTerminalHostIdentity": {
@@ -36687,7 +36710,24 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "archive": "Archive",
+    "terminal": "Terminal",
+    "earlier": "{{count}} earlier",
+    "archived": "Archived",
+    "none": "No threads yet. Start an agent in a workspace to see it here.",
+    "unarchive": "Unarchive",
+    "reopenInNewTab": "Open in a new tab",
+    "archiveRunning": "This thread is running. Stop it or answer it first.",
+    "archivedToast": "Thread archived",
+    "running": "Running",
+    "fewer": "Show fewer",
+    "more": "{{count}} more",
+    "emptyWorkspaces_one": "{{count}} workspace with no threads",
+    "emptyWorkspaces_other": "{{count}} workspaces with no threads",
+    "moreInHistory": "{{count}} more in Session History",
+    "draft": "Draft",
+    "discardDraft": "Discard draft"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
@@ -36733,5 +36773,48 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "startPage": {
+    "fromBranch": "from {{branch}}",
+    "openTerminal": "Open terminal",
+    "openAgent": "Open {{agent}}",
+    "createWorkspace": "Create workspace",
+    "title": "What should we work on?",
+    "send": "Send",
+    "options": "Options",
+    "onBranch": "On {{branch}}",
+    "inFolder": "In the folder",
+    "newWorkspace": "New workspace",
+    "where": "Where: {{place}}",
+    "inFolderHint": "Work directly in the project folder",
+    "newWorkspaceHint": "A git worktree: its own branch and copy of the files",
+    "newFolderWorkspaceHint": "Another set of threads and tabs on this folder",
+    "fromSource": "From an issue, PR or branch",
+    "existing": "Existing workspaces",
+    "threadCount_one": "{{count}} thread",
+    "threadCount_other": "{{count}} threads",
+    "nameHintLink": "Name or link (optional)",
+    "nameHintBranch": "Name, #1234, branch or link (optional)",
+    "nameHint": "Name, #1234 or link (optional)",
+    "useItsBranchHint": "New commits go on {{branch}}",
+    "useItsBranch": "Use its branch",
+    "branchName": "Branch name",
+    "unsavedPreset": "Unsaved preset changes. Save or cancel in Options to create.",
+    "nameLabel": "Workspace name or source",
+    "noProject": "No project",
+    "noProjectHint": "Not tied to a folder",
+    "allSources": "All",
+    "command": "Command to run",
+    "commandPlaceholder": "Command to run (optional)",
+    "disconnected": "{{name}} is disconnected.",
+    "useNewWorkspace": "Use a new workspace",
+    "threadWorking": "Another thread is working here.",
+    "branchInUse": "A workspace already has {{branch}}.",
+    "taskPlaceholder": "Describe a task, / for skills, @ for files",
+    "taskPlaceholderFiles": "Describe a task, @ for files",
+    "draftDiscarded": "Draft discarded",
+    "undo": "Undo",
+    "baseBranchLookupFailedHelp": "Try again, or pick the branch to start from under the task.",
+    "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick the branch to start from under the task, then try again."
   }
 }

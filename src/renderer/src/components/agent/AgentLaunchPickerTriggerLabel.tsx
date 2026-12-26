@@ -69,7 +69,7 @@ export function AgentLaunchPickerTrigger({
   onTypeahead
 }: {
   triggerRef: Ref<HTMLButtonElement>
-  inline?: boolean
+  inline?: boolean | 'chip'
   triggerName: string
   disabled?: boolean
   open: boolean
@@ -93,7 +93,7 @@ export function AgentLaunchPickerTrigger({
           data-agent-launch-picker-trigger="true"
           // Why: the name carries the shown choice, as screen readers and voice control read it.
           aria-label={inline ? undefined : triggerName}
-          variant="outline"
+          variant={inline === 'chip' ? 'choice-chip' : 'outline'}
           size={inline ? 'xs' : 'default'}
           className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
           disabled={disabled || !settled}
@@ -117,7 +117,7 @@ export function AgentLaunchPickerTrigger({
             icon={icon}
             label={label}
             detail={detail}
-            muted={muted}
+            muted={muted && inline !== 'chip'}
             surface={surface}
           />
           <ChevronDown

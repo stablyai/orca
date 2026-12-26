@@ -9,7 +9,8 @@ import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thr
 export function useActiveThreadRecords(
   live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
-  allThreads: AgentPaneThread[]
+  allThreads: AgentPaneThread[],
+  keepOpenThreads: boolean
 ) {
   const workers = useMemo(
     () =>
@@ -40,11 +41,15 @@ export function useActiveThreadRecords(
   )
   const active = useMemo(
     () =>
-      live.map((thread, index) => ({
-        thread,
-        row: describe(thread, reported[index])
-      })),
-    [live, reported]
+      live.map((thread, index) => {
+        const row = describe(thread, reported[index])
+        // A protected thread never settles while its pane is open.
+        return {
+          thread,
+          row: row && keepOpenThreads ? { ...row, protectedFromCompletion: true } : row
+        }
+      }),
+    [live, reported, keepOpenThreads]
   )
   const excluded = useMemo(() => {
     const keys = new Set<string>()

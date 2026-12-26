@@ -62,6 +62,10 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   const visibleTargets = getVisibleWorktreeShortcutTargets()
   const target = visibleTargets[index]
   if (target) {
+    if (target.open) {
+      target.open()
+      return
+    }
     if (target.focusWindowKey) {
       void focusWindowByKey(target.focusWindowKey)
       return

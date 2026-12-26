@@ -259,7 +259,7 @@ export default function Landing(): React.JSX.Element {
     if (projectScoped && openProjectWindowCreateComposer('unknown')) {
       return
     }
-    openModal('new-workspace-composer', { telemetrySource: 'unknown' })
+    openModal('new-workspace-composer', { startsWorkspace: true, telemetrySource: 'unknown' })
   }
 
   return (

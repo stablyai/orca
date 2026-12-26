@@ -1,3 +1,5 @@
+import { leaveStartPage, shownStartPage } from '../../ui/start-page-state'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -211,6 +213,7 @@ export function createSetActiveWorktree(
         s.activeWorkspaceExecutionHostId !== (executionHostId ?? null) ||
         // Why: a pending-creation panel can show over the prior worktree; a non-null activePendingCreationId counts as a change.
         s.activePendingCreationId !== null ||
+        shownStartPage(s.startPages) !== undefined ||
         s.activeFileId !== activeFileId ||
         s.activeBrowserTabId !== activeBrowserTabId ||
         s.activeTabType !== activeTabType ||
@@ -235,6 +238,8 @@ export function createSetActiveWorktree(
         activeWorkspaceKey: nextActiveWorkspaceKey,
         activeWorkspaceExecutionHostId: executionHostId ?? null,
         activePendingCreationId: null,
+        // The user left for this workspace; one Orca picked changes only what lies under the page.
+        startPages: isAutomaticWorkspaceOpen() ? s.startPages : leaveStartPage(s.startPages),
         activeFileId,
         activeBrowserTabId,
         activeTabType,

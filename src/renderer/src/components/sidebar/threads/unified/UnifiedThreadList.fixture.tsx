@@ -1,0 +1,182 @@
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { UnifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
+import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { useAppStore } from '@/store'
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import {
+  ARCHIVED,
+  CLOSED,
+  DRAFTS,
+  FOLDER,
+  FOLDER_GROUP,
+  NO_PROJECT_THREAD,
+  OPEN_THREADS,
+  PROJECT_GROUPS,
+  REPOS,
+  search,
+  TERMINAL,
+  WORKTREES
+} from './unified-thread-list-fixture-data'
+import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
+import UnifiedThreadList from './UnifiedThreadList'
+import { NO_UNIFIED_THREADS, useUnifiedThreads } from './unified-threads-store'
+
+type Options = {
+  /** The thread in front; without one the workspace in front has none. */
+  front?: string
+  openArchived?: boolean
+  folded?: string[]
+  /** Projects inside project groups, and a thread without a project. */
+  grouped?: boolean
+  /** The thread without a project is on another computer as well. */
+  twoComputers?: boolean
+  empty?: boolean
+  width?: number
+  height?: number
+}
+
+function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
+  const front = OPEN_THREADS.find((thread) => thread.tab.id === options.front)
+  const worktreeId = front?.worktree.id ?? search.id
+  const { empty = false, grouped = false } = options
+  const groupOf: Record<string, string> = grouped ? { shop: 'client', long: 'research' } : {}
+  useAppStore.setState({
+    repos: empty
+      ? []
+      : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
+    worktreesByRepo: empty ? {} : WORKTREES,
+    projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
+    folderWorkspaces: empty ? [] : [FOLDER],
+    startPages: empty ? [] : DRAFTS,
+    collapsedGroups: new Set([
+      ...(options.openArchived ? [ARCHIVED_GROUP_KEY] : []),
+      ...(options.folded ?? []).map((id) => `threads:project:repo:${id}`)
+    ]),
+    activeView: 'terminal',
+    activeWorktreeId: worktreeId,
+    activeWorkspaceKey: worktreeWorkspaceKey(worktreeId),
+    ...(front
+      ? {
+          activeGroupIdByWorktree: { [worktreeId]: 'group' },
+          groupsByWorktree: {
+            [worktreeId]: [
+              { id: 'group', worktreeId, activeTabId: front.tab.id, tabOrder: [front.tab.id] }
+            ]
+          },
+          unifiedTabsByWorktree: {
+            [worktreeId]: [
+              {
+                id: front.tab.id,
+                entityId: front.tab.id,
+                groupId: 'group',
+                worktreeId,
+                contentType: 'terminal',
+                label: '',
+                customLabel: null,
+                color: null,
+                sortOrder: 0,
+                createdAt: 0
+              }
+            ]
+          }
+        }
+      : {}),
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      ...(view ? { experimentalUnifiedSidebar: true, unifiedSidebarView: view } : undefined)
+    }
+  })
+  const far: ExecutionHostId = 'runtime:devbox'
+  useUnifiedThreads.setState({
+    ...NO_UNIFIED_THREADS,
+    actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
+    threadPanes: new Set(OPEN_THREADS.map((thread) => thread.paneKey)),
+    threads: empty
+      ? []
+      : [
+          ...OPEN_THREADS,
+          ...(grouped ? [NO_PROJECT_THREAD] : []),
+          ...(options.twoComputers
+            ? [
+                {
+                  ...NO_PROJECT_THREAD,
+                  paneKey: 'launch-far',
+                  worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
+                }
+              ]
+            : [])
+        ],
+    closed: empty ? [] : CLOSED,
+    terminals: view?.plainTerminals && !empty ? [TERMINAL] : [],
+    archived: empty ? [] : ARCHIVED
+  })
+}
+
+function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
+  return defineFixture({
+    width: options.width ?? 300,
+    setup: () => seed({ workspaces: false, ...view }, options),
+    render: () => (
+      <div
+        className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
+        style={{ height: options.height ?? 900 }}
+      >
+        <ConfirmationDialogProvider>
+          <UnifiedThreadList />
+        </ConfirmationDialogProvider>
+      </div>
+    )
+  })
+}
+
+export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
+export const compact = list({ threadRows: 'compact' }, { front: 'totals', openArchived: true })
+export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
+export const flatCompact = list(
+  { threadGroupBy: 'none', threadRows: 'compact' },
+  { front: 'cards' }
+)
+export const narrow = list({ plainTerminals: true }, { front: 'totals', width: 220 })
+export const grouped = list({}, { front: 'totals', grouped: true, height: 1080 })
+export const twoComputers = list(
+  {},
+  { grouped: true, twoComputers: true, folded: ['orca', 'shop'], height: 640 }
+)
+/** The oldest thread is in front, so it stays out of "more". */
+export const frontPastCap = list({ threadSortBy: 'name' }, { front: 'oldest' })
+export const currentWorkspace = list({ threadRows: 'compact' })
+export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
+export const fewerParts = list(
+  { status: false, reviews: false, timestamp: false, projectName: false, emptyWorkspaces: false },
+  { front: 'totals' }
+)
+export const empty = list({}, { empty: true, height: 240 })
+
+function menu(view: Partial<UnifiedSidebarView> | null) {
+  return defineFixture({
+    width: 340,
+    setup: () => {
+      seed(view)
+      useAppStore.setState({ hideDefaultBranchWorkspace: true })
+    },
+    render: () => (
+      <div className="flex h-130 justify-start p-2">
+        <SidebarWorkspaceOptionsMenu />
+      </div>
+    ),
+    interact: async (frame) => {
+      frame
+        .querySelector('button')
+        ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      frame.querySelector('button')?.click()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    }
+  })
+}
+
+export const optionsOff = menu(null)
+export const optionsCards = menu({ workspaces: true })
+export const optionsThreads = menu({ workspaces: false })

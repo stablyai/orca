@@ -4195,6 +4195,10 @@
       }
     }
   },
+  "startPage": {
+    "threadCount_one": "{{count}} thread",
+    "threadCount_other": "{{count}} threads"
+  },
   "stats": {
     "usageBreakdown": {
       "events_one": "{{count}} event",
@@ -4286,6 +4290,10 @@
       "count_one": "{{count}} running terminal",
       "count_other": "{{count}} running terminals"
     }
+  },
+  "threads": {
+    "emptyWorkspaces_one": "{{count}} workspace with no threads",
+    "emptyWorkspaces_other": "{{count}} workspaces with no threads"
   },
   "updates": {
     "failure": {

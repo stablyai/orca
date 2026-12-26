@@ -3,7 +3,10 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
+import { isStartPageDraftRow } from '../listing/start-page-draft-rows'
+import { getWorktreeCardSurfaceInset } from './indentation'
 import { PendingWorktreeRow } from './PendingWorktreeRow'
+import { StartPageDraftRow } from './StartPageDraftRow'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 
@@ -135,6 +138,21 @@ export function renderPendingCreationVirtualRow(args: {
   vItem: VirtualItem
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
 }): React.JSX.Element {
+  if (isStartPageDraftRow(args.row)) {
+    const { page, groupDepth } = args.row
+    return (
+      <NoticeRowFrame
+        key={args.vItem.key}
+        vItem={args.vItem}
+        measureVirtualRowElement={args.measureVirtualRowElement}
+        className="absolute left-0 right-0 top-0"
+      >
+        <div style={{ paddingLeft: getWorktreeCardSurfaceInset({ isGrouped: true, groupDepth }) }}>
+          <StartPageDraftRow page={page} />
+        </div>
+      </NoticeRowFrame>
+    )
+  }
   return (
     <NoticeRowFrame
       key={args.vItem.key}

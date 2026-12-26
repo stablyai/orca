@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -98,7 +99,7 @@ export async function gateVmCreateOnEnvironmentCheck(
       return true
     }
     update(creationId, { environmentCheck: { status: 'failed', checks: result.checks } })
-    if (useAppStore.getState().activePendingCreationId !== creationId) {
+    if (!isPendingCreationInFront(useAppStore.getState(), creationId)) {
       // The paused build keeps its VM running, so a background create must say it needs the user.
       toast.error(
         translate(

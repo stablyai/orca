@@ -14,6 +14,7 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 let contentObserver: ResizeObserver | undefined
@@ -46,7 +47,13 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
   }
 }
 
-export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
+export function WorktreeCardSurface({
+  card: baseCard
+}: {
+  card: WorktreeCardController
+}): React.JSX.Element {
+  const threadRows = useCardThreadRows(baseCard)
+  const card = threadRows ? { ...baseCard, threadRows } : baseCard
   const {
     worktree,
     selectedWorktrees,

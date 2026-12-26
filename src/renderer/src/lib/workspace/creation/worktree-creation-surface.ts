@@ -1,3 +1,4 @@
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -39,8 +40,16 @@ export type WorktreeCreationSurfaceInput = {
   hasActivePendingCreation: boolean
 }
 
+/** The creation is what the user is on: picked, with no start page over it. */
+export function isPendingCreationInFront(
+  state: Pick<AppState, 'activeView' | 'startPages' | 'activePendingCreationId'>,
+  creationId: string
+): boolean {
+  return state.activePendingCreationId === creationId && !selectStartPageShown(state)
+}
+
 export function isWorktreeCreationSelected(
-  state: Pick<UISlice, 'activeView'> & {
+  state: Pick<UISlice, 'activeView' | 'startPages'> & {
     activePendingCreationId: string | null
     pendingWorktreeCreations: Record<string, PendingWorktreeCreation>
   },
@@ -48,7 +57,7 @@ export function isWorktreeCreationSelected(
   originView: UISlice['activeView']
 ): boolean {
   return (
-    state.activePendingCreationId === creationId &&
+    isPendingCreationInFront(state, creationId) &&
     (state.activeView === originView ||
       (state.activeView === 'terminal' &&
         state.pendingWorktreeCreations[creationId]?.loaderVisible === true))
@@ -63,7 +72,8 @@ export function shouldShowWorktreeCreationSurface({
   return activeView === 'terminal' && activePendingCreationId !== null && hasActivePendingCreation
 }
 
-export function selectWorktreeCreationSurfaceShown(
+/** A workspace being made covers the main area. */
+export function selectPendingCreationShown(
   state: Pick<AppState, 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'>
 ): boolean {
   const { activeView, activePendingCreationId } = state
@@ -76,24 +86,76 @@ export function selectWorktreeCreationSurfaceShown(
   })
 }
 
-/** The workspace fills the main pane: selected on the terminal view, with no creation sheet over it. */
+/** What the start page selectors below read. */
+export type CreationSurfaceState = Pick<
+  AppState,
+  | 'activeView'
+  | 'activePendingCreationId'
+  | 'pendingWorktreeCreations'
+  | 'startPages'
+  | 'activeWorktreeId'
+  | 'activeGroupIdByWorktree'
+  | 'groupsByWorktree'
+>
+
+/** The tab group the start page lies over, or null when it has the main area to itself. */
+export function selectStartPageGroupId(state: CreationSurfaceState): string | null {
+  const { startPages, activeWorktreeId } = state
+  if (
+    startPages.length === 0 ||
+    !activeWorktreeId ||
+    !selectStartPageShown(state) ||
+    selectPendingCreationShown(state)
+  ) {
+    return null
+  }
+  const groups = state.groupsByWorktree[activeWorktreeId] ?? []
+  const own = shownStartPage(startPages)?.groupId
+  const focused = state.activeGroupIdByWorktree[activeWorktreeId]
+  return (
+    (groups.find(({ id }) => id === own) ?? groups.find(({ id }) => id === focused))?.id ?? null
+  )
+}
+
+/** The start page is the selected tab, so tab commands are its own. */
+export function selectStartPageFocused(state: CreationSurfaceState): boolean {
+  const groupId = selectStartPageGroupId(state)
+  return groupId === null || !state.activeWorktreeId
+    ? selectStartPageShown(state)
+    : groupId === state.activeGroupIdByWorktree[state.activeWorktreeId]
+}
+
+/** Anything about to start covers the main area: a workspace being made, or the start page. */
+export function selectWorktreeCreationSurfaceShown(state: CreationSurfaceState): boolean {
+  return (
+    selectPendingCreationShown(state) ||
+    (selectStartPageShown(state) && selectStartPageGroupId(state) === null)
+  )
+}
+
+/** The workspace fills the main pane: selected on the terminal view, with nothing about to start over it. */
 export function selectWorkspaceShown(
   state: Pick<
     AppState,
-    'activeView' | 'activeWorktreeId' | 'activePendingCreationId' | 'pendingWorktreeCreations'
+    | 'activeView'
+    | 'activeWorktreeId'
+    | 'activePendingCreationId'
+    | 'pendingWorktreeCreations'
+    | 'startPages'
   >,
   workspaceId: string
 ): boolean {
   return (
     state.activeView === 'terminal' &&
     state.activeWorktreeId === workspaceId &&
-    !selectWorktreeCreationSurfaceShown(state)
+    !selectStartPageShown(state) &&
+    !selectPendingCreationShown(state)
   )
 }
 
 /** The workspace whose panels and Bot chrome the right sidebar shows: none during creation, which keeps the prior workspace active until handoff. */
 export function selectRightSidebarOwnerWorktreeId(state: AppState): string | null {
-  return selectWorktreeCreationSurfaceShown(state) ? null : state.activeWorktreeId
+  return selectPendingCreationShown(state) ? null : state.activeWorktreeId
 }
 
 // Why: the created row is listed before completion, so a user may already have opened it.
@@ -107,6 +169,7 @@ export function isCreatedWorkspaceInView(
     isWorktreeCreationSelected(state, creationId, originView) ||
     (state.activeView === 'terminal' &&
       state.activePendingCreationId === null &&
+      !selectStartPageShown(state) &&
       state.activeWorktreeId === worktreeId)
   )
 }
@@ -117,6 +180,7 @@ export function showWorktreeCreationError(
     | 'activeView'
     | 'activePendingCreationId'
     | 'pendingWorktreeCreations'
+    | 'startPages'
     | 'setActiveView'
     | 'setActivePendingWorktreeCreation'
     | 'updatePendingWorktreeCreation'

@@ -8,7 +8,7 @@ export function composerSetupCardProps(
   >
 ) {
   const { isProjectGroupTarget } = groups.runtimeTargetSelection
-  const { setupDecision, setSetupDecision, setupAgentStartupPolicy } = groups.asyncComposerState
+  const { setupDecision, chooseSetupDecision, setupAgentStartupPolicy } = groups.asyncComposerState
   const { handleSetupAgentStartupPolicyChange } = groups.providerRuntimeSync
   const {
     groupSetup,
@@ -30,7 +30,7 @@ export function composerSetupCardProps(
       : shouldWaitForSetupCheck
         ? null
         : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy),
-    onSetupDecisionChange: isProjectGroupTarget ? groupSetup.setDecision : setSetupDecision,
+    onSetupDecisionChange: isProjectGroupTarget ? groupSetup.setDecision : chooseSetupDecision,
     setupAgentStartupPolicy: isProjectGroupTarget
       ? groupSetup.startupPolicy
       : setupAgentStartupPolicy,

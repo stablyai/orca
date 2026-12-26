@@ -7,16 +7,21 @@ import { handleRepoHeaderCollapseAffordancePointerDown } from './header-event-gu
 export function SectionHeaderCollapseAffordance({
   collapsed,
   highlightOnRowHover = false,
+  besideTitle = false,
   onToggle
 }: {
   collapsed: boolean
   highlightOnRowHover?: boolean
+  /** Unified sidebar: sits close after the project's name. */
+  besideTitle?: boolean
   onToggle: (event: React.MouseEvent<HTMLDivElement>) => void
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         'flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 transition-[color,background-color,opacity] hover:bg-accent/50 hover:text-foreground',
+        // The unpainted border keeps the hover fill off the name's last letter.
+        besideTitle && '-ml-2 border-2 border-transparent bg-clip-padding',
         highlightOnRowHover && 'group-hover:bg-accent/50 group-hover:text-foreground',
         // Why: inline chevrons (Pinned) hide while expanded until the row is hovered/focused; a collapsed
         // section keeps it visible so users can still tell content is folded away.

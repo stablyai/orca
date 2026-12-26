@@ -42,8 +42,12 @@ export function useQuickSubmitPreparation(
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
   const { name, note } = groups.sourceContextState
-  const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
-    groups.workspaceIdentityState
+  const {
+    branchIntent,
+    branchListNamesBranch,
+    branchNameOverridePreservesNameEdits,
+    parentBranchPrefill
+  } = groups.workspaceIdentityState
   const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
     groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
@@ -174,7 +178,7 @@ export function useQuickSubmitPreparation(
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
-          smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
+          smartGitHubResolution.kind === 'none' && branchListNamesBranch
       })
 
       const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
@@ -270,7 +274,7 @@ export function useQuickSubmitPreparation(
       setupSupport,
       setupDecision,
       setupPolicy,
-      smartNameMode,
+      branchListNamesBranch,
       branchAutoNameRef
     ]
   )

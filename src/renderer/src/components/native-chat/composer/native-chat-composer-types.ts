@@ -50,6 +50,13 @@ export type NativeChatComposerRoom = {
   withFiles?: true
 }
 
+/** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
+export type NativeChatLaunchToolbar = {
+  agent: React.ReactNode
+  primary: React.ReactNode
+  onEscape: () => void
+}
+
 export type NativeChatComposerProps = {
   room?: NativeChatComposerRoom
   /** Tab hosting the agent; used to resolve the live ptyId + runtime settings. */
@@ -106,7 +113,11 @@ export type NativeChatComposerProps = {
   workspacePending?: true
   /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
-  launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
+  launchPrompt?: {
+    placeholder: string
+    onEmptySubmit: () => void
+    toolbar?: NativeChatLaunchToolbar
+  }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean
   /** The chat's own notices, shown in the composer's notice card above its input. */

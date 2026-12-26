@@ -1,0 +1,94 @@
+import { useCallback, useMemo, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
+import type { UnifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
+import { filterProjectGroupsForVisibleHosts } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { useFrontThreadKey } from '../use-front-thread-key'
+import { plainTerminalKey } from './plain-terminal-threads'
+import { buildThreadListRows } from './unified-thread-rows'
+import type { useListedThreads } from './use-listed-threads'
+
+/** The thread list's rows, and `build` for the same rows under other folds. */
+export function useThreadListRows(
+  list: ReturnType<typeof useListedThreads>,
+  view: UnifiedSidebarView
+) {
+  const t = useTranslate()
+  const { active, archived, workspaces, drafts, currentWorkspace, repoMap } = list
+  const { hostIds, projectFilter } = list
+  const { threadGroupBy, threadSortBy, emptyWorkspaces } = view
+  const folded = useAppStoreKey('collapsedGroups')
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
+  const toggleMore = (key: string): void =>
+    setOpened((keys) => {
+      const next = new Set(keys)
+      if (!next.delete(key)) {
+        next.add(key)
+      }
+      return next
+    })
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
+  const { projects, setups } = useProjectHostSetupProjection()
+  const groupingSettings = getProjectGroupingSettings(useAppStoreKey('settings'))
+  const projectGrouping = useMemo(
+    () => ({ projects, projectHostSetups: setups, groupingSettings }),
+    [projects, setups, groupingSettings]
+  )
+  const listedKeys = useMemo(() => new Set(active.map((row) => row.paneKey)), [active])
+  const frontKey = useFrontThreadKey(true, (tabId) =>
+    [`launch-${tabId}`, plainTerminalKey(tabId)].find((key) => listedKeys.has(key))
+  )
+  const catalog = useMemo(
+    () => ({
+      repos,
+      repoMap,
+      projectGroups: filterProjectGroupsForVisibleHosts(
+        projectGroups,
+        hostIds && new Set(hostIds),
+        LOCAL_EXECUTION_HOST_ID
+      ),
+      projectGrouping,
+      projectOrderBy,
+      hideEmptyGroups: projectFilter
+    }),
+    [repos, repoMap, projectGroups, hostIds, projectGrouping, projectOrderBy, projectFilter]
+  )
+  const build = useCallback(
+    (folds: ReadonlySet<string>) =>
+      buildThreadListRows({
+        threads: active,
+        archived,
+        workspaces,
+        drafts,
+        archivedLabel: t('threads.archived', 'Archived'),
+        noProjectLabel: t('startPage.noProject', 'No project'),
+        view: { threadGroupBy, threadSortBy, emptyWorkspaces },
+        folded: folds,
+        opened,
+        frontKey,
+        currentWorkspace,
+        catalog
+      }),
+    [
+      active,
+      archived,
+      workspaces,
+      drafts,
+      t,
+      threadGroupBy,
+      threadSortBy,
+      emptyWorkspaces,
+      opened,
+      frontKey,
+      currentWorkspace,
+      catalog
+    ]
+  )
+  const rows = useMemo(() => build(folded), [build, folded])
+  return { rows, build, folded, frontKey, toggleMore }
+}

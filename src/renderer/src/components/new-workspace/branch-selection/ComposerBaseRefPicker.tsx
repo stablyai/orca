@@ -1,3 +1,4 @@
+import { focusOpenStartPage } from '@/components/start-page/start-page-focus'
 import React from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
@@ -13,6 +14,8 @@ type ComposerBaseRefPickerProps = {
   onBaseBranchChange: (value: string | undefined) => void
   resetHint: string | null | undefined
   readOnly?: boolean
+  /** Drawn as one of the start page's chips, which show the reset hint under them. */
+  chip?: boolean
 }
 
 /** Own store subscriptions only while the picker is shown, leaving the name section presentational. */
@@ -21,7 +24,8 @@ export function ComposerBaseRefPicker({
   baseBranch,
   onBaseBranchChange,
   resetHint,
-  readOnly = false
+  readOnly = false,
+  chip = false
 }: ComposerBaseRefPickerProps): React.JSX.Element {
   const t = useTranslate()
   const repoMap = useRepoMap()
@@ -38,6 +42,15 @@ export function ComposerBaseRefPicker({
         worktrees={repoWorktrees}
         value={baseBranch ?? ''}
         compact
+        chip={chip}
+        onCloseAutoFocus={
+          chip
+            ? (event) => {
+                event.preventDefault()
+                focusOpenStartPage()
+              }
+            : undefined
+        }
         readOnly={readOnly}
         onValueChange={(nextBaseBranch) => onBaseBranchChange(nextBaseBranch || undefined)}
         onSetDefault={
@@ -60,7 +73,7 @@ export function ComposerBaseRefPicker({
               }
         }
       />
-      {resetHint ? <p className="text-[11px] text-muted-foreground">{resetHint}</p> : null}
+      {resetHint && !chip ? <p className="text-[11px] text-muted-foreground">{resetHint}</p> : null}
     </div>
   )
 }
