@@ -5,7 +5,7 @@ import type { AiReviewHost } from '../../../../../ai-review/ai-review-host'
 /** The review host backed by this process's runtime. */
 export function runtimeAiReviewHost(runtime: OrcaRuntimeService): AiReviewHost {
   return {
-    resolveTarget: (selector) => runtime.resolveAiReviewTarget(selector),
+    resolveTarget: (selector) => runtime.parts.commands.resolveAiReviewTarget(selector),
     readNotes: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.diffComments,
     readInstanceId: (worktreeId) => runtime.requireStore().getWorktreeMeta(worktreeId)?.instanceId,
     // Same shape worktree.set sends: the base lets the store merge edits made while the reviewer ran.

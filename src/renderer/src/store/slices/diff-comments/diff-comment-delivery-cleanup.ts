@@ -9,8 +9,8 @@ import {
   contributionKey,
   contributionKeys,
   createDeliveredCleanup
-} from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
-import { withAlso } from '../../../../../shared/ai-review/ai-review-note-merge'
+} from '#shared/file-review/diff-comment-delivered-hand-over'
+import { withAlso } from '#shared/ai-review/ai-review-note-merge'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import {

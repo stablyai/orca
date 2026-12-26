@@ -1,7 +1,4 @@
-import type {
-  AiReviewReviewerStatus,
-  AiReviewRunStatus
-} from '../../shared/ai-review/ai-review-types'
+import type { AiReviewReviewerStatus, AiReviewRunStatus } from '#shared/ai-review/ai-review-types'
 
 type Listener = (status: AiReviewRunStatus) => void
 

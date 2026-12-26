@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { AiReviewRange, AiReviewRunStatus } from '../../shared/ai-review/ai-review-types'
+import type { AiReviewRange, AiReviewRunStatus } from '#shared/ai-review/ai-review-types'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 import { collectAiReviewDiff, type AiReviewDiff } from './ai-review-diff'
 import { checkoutAiReviewSnapshot } from './ai-review-snapshot'

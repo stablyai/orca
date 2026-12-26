@@ -4,9 +4,9 @@ import type {
   AiReviewRange,
   AiReviewReviewer,
   AiReviewRunStatus
-} from '../../../../shared/ai-review/ai-review-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/ai-review/ai-review-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {

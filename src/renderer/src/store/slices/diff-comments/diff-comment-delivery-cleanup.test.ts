@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AiReviewNoteTag } from '../../../../../shared/ai-review/ai-review-types'
+import type { AiReviewNoteTag } from '#shared/ai-review/ai-review-types'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }

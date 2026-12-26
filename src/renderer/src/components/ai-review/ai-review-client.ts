@@ -2,16 +2,16 @@ import type {
   AiReviewRange,
   AiReviewReviewer,
   AiReviewRunStatus
-} from '../../../../shared/ai-review/ai-review-types'
-import { AiReviewRunStatusSchema } from '../../../../shared/ai-review/ai-review-schema'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/ai-review/ai-review-types'
+import { AiReviewRunStatusSchema } from '#shared/ai-review/ai-review-schema'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { isRecord } from '../../../../shared/validation/record'
+import { errorMessage } from '#shared/errors/error-message'
+import { isRecord } from '#shared/validation/record'
 
 const CALL_TIMEOUT_MS = 30_000
 

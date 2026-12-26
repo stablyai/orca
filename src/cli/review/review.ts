@@ -3,9 +3,9 @@ import {
   type AiReviewRange,
   type AiReviewReviewer,
   type AiReviewRunStatus
-} from '../../shared/ai-review/ai-review-types'
-import type { DiffComment } from '../../shared/file-review/diff-comment-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/ai-review/ai-review-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'

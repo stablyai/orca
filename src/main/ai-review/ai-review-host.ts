@@ -1,6 +1,6 @@
-import type { AiReviewSettings } from '../../shared/ai-review/ai-review-types'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { DiffComment } from '../../shared/file-review/diff-comment-types'
+import type { AiReviewSettings } from '#shared/ai-review/ai-review-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import type {
   CommitMessageAgentEnvironmentResolvers,

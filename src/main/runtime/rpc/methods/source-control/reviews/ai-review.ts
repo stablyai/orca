@@ -4,9 +4,9 @@ import {
   AiReviewFindingsParams,
   AiReviewRunParams,
   AiReviewStatusParams
-} from '../../../../../../shared/rpc-contract/source-control/ai-review-params'
-import { WorktreeSelector } from '../../../../../../shared/rpc-contract/source-control/git-core-params'
-import type { AiReviewRunStatus } from '../../../../../../shared/ai-review/ai-review-types'
+} from '#shared/rpc-contract/source-control/ai-review-params'
+import { WorktreeSelector } from '#shared/rpc-contract/source-control/git-core-params'
+import type { AiReviewRunStatus } from '#shared/ai-review/ai-review-types'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import { bindStructuredAgentSessionStream } from '../../structured-sessions/subscriptions/structured-agent-session-status-stream'
 
@@ -20,7 +20,7 @@ export const AI_REVIEW_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => {
-      const target = await runtime.resolveAiReviewTarget(params.worktree)
+      const target = await runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const { listAiReviewReviewers, readHostCustomReviewers } =
         await import('../../../../../ai-review/ai-review-reviewers')
       return {
@@ -61,7 +61,7 @@ export const AI_REVIEW_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewStatusParams,
     handler: async (params, { runtime }): Promise<AiReviewStatusResult> => {
-      const target = await runtime.resolveAiReviewTarget(params.worktree)
+      const target = await runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const { getLatestAiReviewRun } =
         await import('../../../../../ai-review/ai-review-run-registry')
       const run = getLatestAiReviewRun(target.worktreeId) ?? null
@@ -78,10 +78,9 @@ export const AI_REVIEW_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewFindingsParams,
     handler: async (params, { runtime }) => {
-      const target = await runtime.resolveAiReviewTarget(params.worktree)
+      const target = await runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const notes = runtime.requireStore().getWorktreeMeta(target.worktreeId)?.diffComments ?? []
-      const { aiReviewNoteForFilter } =
-        await import('../../../../../../shared/ai-review/ai-review-note-merge')
+      const { aiReviewNoteForFilter } = await import('#shared/ai-review/ai-review-note-merge')
       const findings = notes.flatMap((note) => {
         const shown =
           params.includeSent === true || note.sentAt === undefined
@@ -99,7 +98,7 @@ export const AI_REVIEW_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewCancelParams,
     handler: async (params, { runtime }) => {
-      const target = await runtime.resolveAiReviewTarget(params.worktree)
+      const target = await runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const { cancelAiReviewRun } = await import('../../../../../ai-review/ai-review-run-registry')
       return { canceled: cancelAiReviewRun(params.runId, target.worktreeId) }
     }
@@ -112,7 +111,7 @@ export const AI_REVIEW_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewStatusParams,
     handler: async (params, ctx, emit) => {
-      const target = await ctx.runtime.resolveAiReviewTarget(params.worktree)
+      const target = await ctx.runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const registry = await import('../../../../../ai-review/ai-review-run-registry')
       let dispose = (): void => {}
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''

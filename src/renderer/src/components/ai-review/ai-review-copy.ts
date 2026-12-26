@@ -2,7 +2,7 @@ import type {
   AiReviewReviewerState,
   AiReviewRunState,
   AiReviewSeverity
-} from '../../../../shared/ai-review/ai-review-types'
+} from '#shared/ai-review/ai-review-types'
 import type { Translate } from '@/i18n/use-translate'
 
 export function aiReviewerStateLabel(state: AiReviewReviewerState, t: Translate): string {

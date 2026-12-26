@@ -1,4 +1,4 @@
-import type { AiReviewNoteTag } from '../../../../shared/ai-review/ai-review-types'
+import type { AiReviewNoteTag } from '#shared/ai-review/ai-review-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { aiReviewSeverityClassName, aiReviewSeverityLabel } from './ai-review-copy'

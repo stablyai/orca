@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Plus, Trash } from 'lucide-react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { AiReviewCustomReviewer } from '../../../../../shared/ai-review/ai-review-types'
-import { DEFAULT_AI_REVIEW_PROMPT_TEMPLATE } from '../../../../../shared/ai-review/ai-review-prompt'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AiReviewCustomReviewer } from '#shared/ai-review/ai-review-types'
+import { DEFAULT_AI_REVIEW_PROMPT_TEMPLATE } from '#shared/ai-review/ai-review-prompt'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { getAiReviewSettingsSearchEntry } from './commit-message-ai-search'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Literal syntax the user types, not prose to translate.
 const PROMPT_PLACEHOLDERS = ['range', 'files', 'untracked', 'patch']

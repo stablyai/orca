@@ -1,18 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import type { DiffComment } from '../../shared/file-review/diff-comment-types'
-import { parseAiReviewOutput } from '../../shared/ai-review/ai-review-findings-parser'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { parseAiReviewOutput } from '#shared/ai-review/ai-review-findings-parser'
 import {
   aiReviewNoteForFilter,
   applyReviewerFindings,
   findingToNote
-} from '../../shared/ai-review/ai-review-note-merge'
-import { renderAiReviewPrompt } from '../../shared/ai-review/ai-review-prompt'
+} from '#shared/ai-review/ai-review-note-merge'
+import { renderAiReviewPrompt } from '#shared/ai-review/ai-review-prompt'
 import type {
   AiReviewCustomReviewer,
   AiReviewFinding,
   AiReviewRange,
   AiReviewRunStatus
-} from '../../shared/ai-review/ai-review-types'
+} from '#shared/ai-review/ai-review-types'
 import { runGenerationRequest } from '../text-generation/agent-generation-request'
 import { prepareLocalCommitMessageAgentEnv } from '../text-generation/execution/commit-message-agent-environment'
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
@@ -20,7 +20,7 @@ import type { AiReviewDiff } from './ai-review-diff'
 import { resolveAiReviewer } from './ai-review-reviewers'
 import { finishAiReviewRun, updateAiReviewer } from './ai-review-run-registry'
 import type { AiReviewHost, AiReviewTarget } from './ai-review-host'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const REVIEW_TIMEOUT_MS = 10 * 60_000
 const WORKSPACE_REPLACED = 'The workspace was replaced while the review ran.'

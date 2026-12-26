@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AiReviewRange, AiReviewReviewer } from '../../../../shared/ai-review/ai-review-types'
+import type { AiReviewRange, AiReviewReviewer } from '#shared/ai-review/ai-review-types'
 import type { AiReviewState } from './use-ai-review'
 import { aiReviewRunStateLabel, aiReviewerStateLabel } from './ai-review-copy'
 

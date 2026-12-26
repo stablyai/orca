@@ -8,7 +8,7 @@ import {
   filterRevisionsStillListed,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
-import { createDeliveredCleanup } from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
+import { createDeliveredCleanup } from '#shared/file-review/diff-comment-delivered-hand-over'
 import {
   diffCommentSendKey,
   holdNotesForSend

@@ -5,13 +5,13 @@ import {
   type AiReviewCustomReviewer,
   type AiReviewRange,
   type AiReviewReviewer
-} from '../../shared/ai-review/ai-review-types'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { getCommitMessageAgentSpec } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
+} from '#shared/ai-review/ai-review-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getCommitMessageAgentSpec } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { detectAgentCommandsOnHost } from '../preflight/agent-command-detection'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
-import { AiReviewCustomReviewerSchema } from '../../shared/ai-review/ai-review-schema'
+import { AiReviewCustomReviewerSchema } from '#shared/ai-review/ai-review-schema'
 
 const CODERABBIT_BINARY = 'coderabbit'
 

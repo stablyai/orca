@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { AiReviewRange } from '../../shared/ai-review/ai-review-types'
-import type { DiffReviewScope } from '../../shared/file-review/diff-comment-types'
+import type { AiReviewRange } from '#shared/ai-review/ai-review-types'
+import type { DiffReviewScope } from '#shared/file-review/diff-comment-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getBranchCompare } from '../git/source-control/comparisons/branch-compare'
