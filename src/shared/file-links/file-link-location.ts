@@ -47,6 +47,24 @@ export function fileLinkFragmentIndex(href: string): number {
   return index
 }
 
+/** Where a file link's path stops: at its query or fragment, or at the end of the href. */
+export function fileLinkPathEnd(href: string): number {
+  const suffixIndexes = [fileLinkFragmentIndex(href), href.indexOf('?')]
+  return Math.min(href.length, ...suffixIndexes.filter((index) => index !== -1))
+}
+
+const URL_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/
+
+// Why: a local path such as `docs/C#/guide.md` has a literal `#`; only a fragment after a file name stays one.
+export function encodeLocalPathHashes(href: string): string {
+  const scheme = URL_SCHEME_PATTERN.exec(href.trimStart())?.[1]?.toLowerCase()
+  if (scheme && scheme !== 'file') {
+    return href
+  }
+  const pathEnd = fileLinkPathEnd(href)
+  return `${href.slice(0, pathEnd).replaceAll('#', '%23')}${href.slice(pathEnd)}`
+}
+
 /** The text after `#` in `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range; captures the first line and column. */
 export const LINE_HASH_FRAGMENT_SOURCE = String.raw`[Ll](\d+)(?:[Cc](\d+))?(?:-[Ll]?\d+(?:[Cc]\d+)?)?`
 const LINE_HASH_FRAGMENT_REGEX = new RegExp(`^#?${LINE_HASH_FRAGMENT_SOURCE}$`)

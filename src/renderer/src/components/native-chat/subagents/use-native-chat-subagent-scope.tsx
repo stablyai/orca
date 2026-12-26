@@ -34,6 +34,7 @@ import {
 } from './native-chat-subagent-ending'
 import {
   NativeChatSubagentNeedsYouLine,
+  NativeChatSubagentReadOnlyBar,
   NativeChatSubagentSheetHeader
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
@@ -285,6 +286,11 @@ export function useNativeChatSubagentView({
           onOpen={open}
           controls={view.sheet}
         />
+      ) : null,
+    /** Below a subagent's transcript in its sheet, until its own waiting prompt takes the place. */
+    footer:
+      agentId !== null && view?.sheet && sheetWaiting !== agentId ? (
+        <NativeChatSubagentReadOnlyBar entry={entry} />
       ) : null,
     /** Drawn above a subagent's own transcript where it opens in place (a bot group's turn). */
     bar:
