@@ -173,7 +173,6 @@ rpc-result-type-parity.ts RpcResultTypeParity
 run-recording.ts runRecordingMutant
 runtime-agent-sender-associations.ts TerminalHandleAccess
 runtime-agent-sender-worker-history.ts AGENT_SENDER_PANE_READS
-runtime-host-service-calls.ts CandidateResult
 runtime-status-connection-generation.ts getRecordedRuntimeEnvironmentRuntimeId
 runtime-status-owner.ts retainRuntimeStatusesForView
 schedule-driver.ts REQUIRED_SCHEDULES

@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // Wording for a bot's inherited default permission and any mode fallback.
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Translate } from '@/i18n/use-translate'
 import {
   resolveNewChatPermissionForSettings,

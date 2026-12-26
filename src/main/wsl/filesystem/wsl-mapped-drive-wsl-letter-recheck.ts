@@ -44,7 +44,6 @@ const REGISTRY_READ_TTL_MS = 1_000
 const TIMER_KNOWN_STOPPED_MS = MINUTE
 const TIMER_UNKNOWN_MS = 5 * MINUTE
 const TIMER_MAX_MS = 30 * MINUTE
-const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 
 type RegistryRead = { share: string } | 'absent' | 'unreadable'
 type Registry = ReturnType<typeof loadWindowsNativeRegistry>
@@ -233,8 +232,7 @@ function runForAllWslLetters(): Promise<void> {
 }
 
 function letterOfPath(path: string): string | null {
-  const letter = process.platform === 'win32' ? DRIVE_PATH.exec(path)?.[1]?.toUpperCase() : null
-  return letter && letter !== 'C' ? letter : null
+  return process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
 }
 
 /** Asks Windows, in-process, what this logon has at the letter, and settles it on the answer. */
@@ -274,7 +272,7 @@ export async function askWindowsBeforeDriveRestore(
   path: string,
   now: number = Date.now()
 ): Promise<void> {
-  const letter = process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
+  const letter = letterOfPath(path)
   if (!letter || noWslForMappedDrives()) {
     return
   }

@@ -2,7 +2,8 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { strandedDraftWorkspace } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
-import { reopenClosedUnsavedFiles } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
+import { recoveredDraftPlace } from '@/components/editor/model-lifetime/retention/gone-workspace-drafts'
+import { reopenClosedUnsavedFiles } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -11,13 +12,19 @@ import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/remove
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { unsavedDraftFiles } from '../../../../shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
 
 export const KEPT_EDITS_PER_OPEN = 10
 const CONCURRENT_READS = 4
 
 /** What this start already knows; the sidebar section unmounts the card when it collapses. */
-export const keptEditsThisStart = { isLater: false, compared: new Map<string, boolean>() }
+export const keptEditsThisStart = {
+  isLater: false,
+  compared: new Map<string, boolean>(),
+  /** Opened as a new file under another name, so only its text still tells it. */
+  opened: new Set<string>()
+}
 
 export function isKeptEditHostConnected(
   state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
@@ -30,14 +37,31 @@ export function isKeptEditHostConnected(
   )
 }
 
-/** Unsaved texts a tab here holds, or that recovery is about to open. */
-function heldTexts(state: AppState): Set<string | undefined> {
-  return new Set([
-    ...state.openFiles.map((file) => state.editorDrafts[file.id]),
-    ...Object.values(state.strandedEditorDrafts).flatMap((files) =>
-      unsavedDraftFiles(files).map((file) => file.dirtyDraftContent)
-    )
+type HeldFile = Pick<PersistedOpenFile, 'filePath' | 'runtimeEnvironmentId' | 'externalSshTargetId'>
+
+const draftKey = (file: HeldFile, text: string | undefined): string =>
+  JSON.stringify([
+    file.runtimeEnvironmentId ?? null,
+    file.externalSshTargetId ?? null,
+    file.filePath,
+    text
   ])
+
+/** Whether a tab here holds the edit, or recovery is about to open it. Another file's equal text is not it. */
+function heldEdits(state: AppState): (edit: WslMoveKeptEdit) => boolean {
+  const texts = new Set<string | undefined>()
+  const drafts = new Set<string>()
+  const hold = (file: HeldFile, text: string | undefined): void => {
+    texts.add(text)
+    drafts.add(draftKey(file, text))
+  }
+  state.openFiles.forEach((file) => hold(file, state.editorDrafts[file.id]))
+  Object.values(state.strandedEditorDrafts).forEach((files) =>
+    unsavedDraftFiles(files).forEach((file) => hold(file, file.dirtyDraftContent))
+  )
+  return ({ id, file }) =>
+    drafts.has(draftKey(file, file.dirtyDraftContent)) ||
+    (keptEditsThisStart.opened.has(id) && texts.has(file.dirtyDraftContent))
 }
 
 /** Null while the host cannot be asked: known, but not connected. */
@@ -75,10 +99,8 @@ export async function keptEditsToOffer(
 ): Promise<WslMoveKeptEdit[]> {
   const before = useAppStore.getState()
   const answered = new Set(before.settings?.wslMoveKeptEditsAnswered)
-  const held = heldTexts(before)
-  const open = edits.filter(
-    ({ id, file }) => !answered.has(id) && !held.has(file.dirtyDraftContent)
-  )
+  const isHeld = heldEdits(before)
+  const open = edits.filter((edit) => !answered.has(edit.id) && !isHeld(edit))
   const verdicts = await mapWithConcurrency(open, CONCURRENT_READS, async (edit) => {
     const verdict = compared.get(edit.id) ?? (await isWorthOffering(edit))
     if (verdict !== null) {
@@ -98,17 +120,21 @@ export function answerKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<void
 }
 
 /**
- * Opens the first texts as new files; false when one could not be opened, rejects when the texts
- * could not be listed again or the answer is not saved.
+ * Opens the first texts as new files. `failed` could not be opened; `handedOver` went to their
+ * workspace on the host since they were offered. Rejects when the texts could not be listed again or
+ * the answer is not saved.
  */
-export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<boolean> {
+export async function openKeptEdits(
+  edits: readonly WslMoveKeptEdit[]
+): Promise<{ failed: number; handedOver: number }> {
   // One handed over to its host since it was offered would open twice.
   const listed = new Set((await window.api.wslMove.listKeptEdits()).map(({ id }) => id))
-  const batch = edits.filter(({ id }) => listed.has(id)).slice(0, KEPT_EDITS_PER_OPEN)
+  const waiting = edits.filter(({ id }) => listed.has(id))
+  const batch = waiting.slice(0, KEPT_EDITS_PER_OPEN)
   const state = useAppStore.getState()
-  const held = heldTexts(state)
+  const isHeld = heldEdits(state)
   // One opened before whose answer was not saved must not open twice.
-  const missing = batch.filter(({ file }) => !held.has(file.dirtyDraftContent))
+  const missing = batch.filter((edit) => !isHeld(edit))
   const files = new Map<ClosedUnsavedFile, WslMoveKeptEdit>(
     missing.map((edit) => {
       // By the host the project moved to: the file itself can be another host's.
@@ -120,7 +146,7 @@ export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<
           fileId: edit.id,
           filePath: edit.file.filePath,
           content: edit.file.dirtyDraftContent ?? '',
-          ...(typeof workspace === 'string' ? {} : { workspace })
+          ...recoveredDraftPlace(state, edit.file.worktreeId, workspace)
         },
         edit
       ]
@@ -128,8 +154,9 @@ export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<
   )
   const refused = await reopenClosedUnsavedFiles([...files.keys()], { asDirtyDrafts: true })
   const failed = new Set(refused.map((file) => files.get(file)))
+  missing.filter((edit) => !failed.has(edit)).forEach(({ id }) => keptEditsThisStart.opened.add(id))
   // An answered text is never offered again, so its new copy has to be kept first.
   await saveOpenDraftsNow()
   await answerKeptEdits(batch.filter((edit) => !failed.has(edit)))
-  return failed.size === 0
+  return { failed: failed.size, handedOver: edits.length - waiting.length }
 }
