@@ -3,11 +3,13 @@ import {
   assertOrcadMigrationDormantWorkspaceSessionReferences,
   parseOrcadMigrationDormantWorkspaceSession
 } from '../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
+import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { OrcadStayedTabNotTaken } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -16,10 +18,15 @@ import {
   withoutDesktopFocus,
   withoutPtyBindings
 } from '../../moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
-import { collectOrcadMigrationSessionEntityOwners } from '../destination/orcad-destination-workspace-session'
+import {
+  collectOrcadMigrationSessionEntityOwners,
+  visitOrcadMigrationSessionEntities
+} from '../destination/orcad-destination-workspace-session'
 import { localProjectScope } from '../source/catalog/orcad-source-scope'
 import { withoutLeftBehindSessionRows } from '../source/sessions/orcad-source-left-behind-session-rows'
 import { withoutOrcadMigrationDrafts } from '../source/worktrees/orcad-source-draft-rename'
+import { withFreeGroupIds } from './orcad-stayed-tab-group-ids'
+import { hasTabs } from './orcad-stayed-tabs-merge'
 
 export type StayedTabsIntake = {
   session: WorkspaceSessionState
@@ -36,30 +43,50 @@ export function takeStayedTabs(
   const terminals = own.tabsByWorktree[worktreeId] ?? []
   const browsers = own.browserTabsByWorktree?.[worktreeId] ?? []
   const files = own.openFilesByWorktree?.[worktreeId] ?? []
+  // Records of closed tabs matter only where the tabs themselves would be added.
+  const closed = hasTabs(host, worktreeId) ? undefined : host
   const isFreeTerminal = ({ id }: { id: string }): boolean => {
-    const root = own.terminalLayoutsByTabId[id]?.root ?? null
-    const leaves = collectLayoutLeafIdsInOrder(root).map((leafId) => `terminal-leaf:${leafId}`)
-    return claim(worktreeId, [`terminal:${id}`]) && claim(id, leaves)
+    const layout = own.terminalLayoutsByTabId[id]
+    return (
+      !differs(closed?.terminalLayoutsByTabId?.[id], layout) &&
+      claim(worktreeId, [`terminal:${id}`]) &&
+      claim(id, layout ? leafKeysOf(id, layout) : [])
+    )
   }
+  const terminalRowIds = new Set(terminals.map(({ id }) => id))
+  const barOnlyTerminals = (own.unifiedTabs?.[worktreeId] ?? [])
+    .filter(
+      ({ contentType, entityId }) => contentType === 'terminal' && !terminalRowIds.has(entityId)
+    )
+    .map(({ entityId }) => ({ id: entityId }))
   const keptTerminals = terminals.filter(isFreeTerminal)
-  const keptBrowsers = browsers.filter(({ id }) => claim(worktreeId, [`browser:${id}`]))
-  const badTerminals = idsLeftOut(terminals, keptTerminals)
+  const keptTerminalIds = new Set(
+    [...keptTerminals, ...barOnlyTerminals.filter(isFreeTerminal)].map(({ id }) => id)
+  )
+  const keptBrowsers = browsers.filter(
+    ({ id }) =>
+      !differs(closed?.browserPagesByWorkspace?.[id], own.browserPagesByWorkspace?.[id]) &&
+      claim(worktreeId, [`browser:${id}`])
+  )
   const badBrowsers = idsLeftOut(browsers, keptBrowsers)
   const showsKept = ({ contentType, entityId }: Tab): boolean =>
-    (contentType === 'terminal' && !badTerminals.has(entityId)) ||
+    (contentType === 'terminal' && keptTerminalIds.has(entityId)) ||
     (contentType === 'browser' && !badBrowsers.has(entityId)) ||
     (contentType === 'editor' &&
       files.some((file) => editorTabShowsFile(entityId, file, worktreeId)))
-  const session = filterWorkspaceSessionTabs(
+  const kept = filterWorkspaceSessionTabs(
     {
       ...own,
       tabsByWorktree: { [worktreeId]: keptTerminals },
       browserTabsByWorktree: { [worktreeId]: keptBrowsers },
-      terminalLayoutsByTabId: without(own.terminalLayoutsByTabId, badTerminals),
+      terminalLayoutsByTabId: Object.fromEntries(
+        Object.entries(own.terminalLayoutsByTabId).filter(([id]) => keptTerminalIds.has(id))
+      ),
       browserPagesByWorkspace: without(own.browserPagesByWorkspace, badBrowsers)
     },
     (_owner, tab) => showsKept(tab) && claim(worktreeId, [`tab:${tab.id}`])
   )
+  const session = withFreeGroupIds(kept, worktreeId, (id) => claim(worktreeId, [`group:${id}`]))
   assertOrcadMigrationDormantWorkspaceSessionReferences({
     session,
     owns: (ownerKey) => ownerKey === worktreeId,
@@ -145,12 +172,33 @@ function ownRows(parsed: WorkspaceSessionState, worktreeId: string): WorkspaceSe
   }
 }
 
+/** Whether the host has a record under this id that is not the one sent. */
+function differs(onHost: unknown, sent: unknown): boolean {
+  return (
+    onHost !== undefined &&
+    sent !== undefined &&
+    serializeOrcadMigrationValue(onHost) !== serializeOrcadMigrationValue(sent)
+  )
+}
+
+/** Its panes, also those that only an old record still names. */
+function leafKeysOf(tabId: string, layout: TerminalLayoutSnapshot): string[] {
+  const keys: string[] = []
+  visitOrcadMigrationSessionEntities(
+    { ...getDefaultWorkspaceSession(), terminalLayoutsByTabId: { [tabId]: layout } },
+    (key) => keys.push(key)
+  )
+  return keys
+}
+
 /** Takes ids that nothing sent before and no other owner on the host has; all or none. */
 function idClaims(host: WorkspaceSessionState): (owner: string, keys: string[]) => boolean {
   const hostOwners = collectOrcadMigrationSessionEntityOwners(host)
   const claimed = new Set<string>()
   return (owner, keys) => {
-    if (keys.some((key) => claimed.has(key) || (hostOwners.get(key) ?? owner) !== owner)) {
+    const isTaken = (key: string): boolean =>
+      claimed.has(key) || (hostOwners.get(key) ?? owner) !== owner
+    if (new Set(keys).size < keys.length || keys.some(isTaken)) {
       return false
     }
     keys.forEach((key) => claimed.add(key))
