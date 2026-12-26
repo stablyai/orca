@@ -130,7 +130,7 @@ export function useSourceControlPanelModel() {
       remoteStatus: remoteStatusForActions,
       orcaRebase: foundation.orcaRebase,
       branchName,
-      pushTarget: activeWorktree?.pushTarget,
+      pushTarget: foundation.reviewPushTarget,
       statusHead: activeGitStatusHead,
       orcaRebaseApplies
     }

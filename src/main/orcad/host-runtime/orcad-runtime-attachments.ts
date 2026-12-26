@@ -86,7 +86,7 @@ export async function attachOrcadRuntimeServices(args: {
   )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
-    await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
+    await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
   return relay
 }
@@ -135,7 +135,7 @@ export async function publishOrcadRuntimeGraph(
 ): Promise<void> {
   const { publishHeadlessRuntimeGraph } =
     await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime, options)
+  publishHeadlessRuntimeGraph(runtime.parts.graph, options)
   // Only the runtime can identify running shells and install deferred migrated history.
   void runtime.parts.hostMoves.orcadMigration
     .installPendingShellHistory()
@@ -178,7 +178,7 @@ export function registerOrcadRuntimeShutdownSteps(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
-  registerCleanup(() => persistLocalQuitResumeRecords(runtime, store))
+  registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.

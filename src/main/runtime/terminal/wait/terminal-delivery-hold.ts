@@ -1,8 +1,8 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isExtensionFramedPiComposerEmptyToCursor } from '#shared/terminal/input/pi-composer'
 import {
   agentComposerHoldsTextAtCursor,
-  agentComposerHoldsUnsentText
+  agentComposerHoldsUnsentText,
+  composerDraftCursor
 } from '../input/agent-composer-unsent-text'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
@@ -54,14 +54,10 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const screenCursor = state?.emulator.getCursorLineContext() ?? null
-  // Why only when no text shows down to the cursor: a clipboard paste lands after Pi's empty report.
-  const cursor =
-    args.reportedDraft === false &&
-    screenCursor &&
-    isExtensionFramedPiComposerEmptyToCursor(screenCursor)
-      ? null
-      : screenCursor
+  const cursor = composerDraftCursor(
+    state?.emulator.getCursorLineContext() ?? null,
+    args.reportedDraft
+  )
   const draft =
     agentComposerHoldsUnsentText(cursor, args.agent) ||
     args.providerHasDraft === true ||

@@ -6,7 +6,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import { botItemQuestionEvent } from '#shared/bots/items/bot-item-question-view'
 import {
   botItemQuickReplyText,
   type BotItemQuestionShape,
@@ -15,35 +16,6 @@ import {
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { useBotItemPendingComments } from '../comments/use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
-
-function questionEventOf(item: BotItem, question: NonNullable<BotItem['question']>): BotItemEvent {
-  const decisions = question.decisions ?? []
-  const ask =
-    decisions.length > 0
-      ? {
-          ...(question.gist ? { context: question.gist } : {}),
-          questions: decisions.map((decision) => {
-            const recommended = decision.replies.findIndex((reply) => reply.recommended)
-            return {
-              prompt: decision.question,
-              options: decision.replies.map((reply) => ({
-                label: reply.label,
-                ...(reply.detail ? { detail: reply.detail } : {})
-              })),
-              ...(recommended !== -1 ? { recommended } : {}),
-              ...(decision.multi ? { multi: true as const } : {})
-            }
-          })
-        }
-      : undefined
-  return {
-    id: question.eventId,
-    kind: 'commented',
-    actor: { kind: 'bot', botId: item.owner.botId, chatId: item.chat.id },
-    data: { text: question.text, ...(ask ? { ask } : {}) },
-    at: item.updatedAt
-  }
-}
 
 export function useBotItemHoverQuestion({
   bot,
@@ -60,7 +32,7 @@ export function useBotItemHoverQuestion({
 }) {
   const t = useTranslate()
   const hostOffline = useBotHostOffline(bot.hostId)
-  const events = useMemo(() => [questionEventOf(item, question)], [item, question])
+  const events = useMemo(() => [botItemQuestionEvent(item, question)], [item, question])
   const pending = useBotItemPendingComments(bot, item.uid, events)
   const sentOnPick = useRef(false)
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
