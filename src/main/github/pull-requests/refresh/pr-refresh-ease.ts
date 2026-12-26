@@ -8,8 +8,8 @@ let machineHot = false
 let remoteClients = 0
 
 function eased(): boolean {
-  // A connected phone or paired desktop shows this host's reads while the user is away from it.
-  return machineHot || (userAway && remoteClients === 0)
+  // A connected phone or paired desktop shows this host's reads, so neither absence nor heat slows them.
+  return remoteClients === 0 && (machineHot || userAway)
 }
 
 /** The cadence for timed reads of shown rows only: a chat waiting for CI keeps the user's own. */
