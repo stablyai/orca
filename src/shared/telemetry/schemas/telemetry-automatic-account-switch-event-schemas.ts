@@ -253,7 +253,18 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
 export const automaticAccountSwitchEventSchemas = {
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_attempt: lazyZodSchema(() =>
+    z.union([
+      automaticAccountSwitchAttemptSchema,
+      z
+        .object({
+          provider: z.enum(['claude', 'codex']),
+          surface: z.literal('chat'),
+          idle_replaced: z.enum(['spent', 'healthy', 'unknown'])
+        })
+        .strict()
+    ])
+  ),
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,

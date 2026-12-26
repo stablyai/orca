@@ -263,6 +263,11 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  liveAccount?(
+    id: string | null | undefined,
+    model: string | undefined,
+    now: number
+  ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,

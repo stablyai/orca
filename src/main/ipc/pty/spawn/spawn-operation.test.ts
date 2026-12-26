@@ -55,7 +55,10 @@ function freshSpawnState() {
   const windowOwnership = new WindowOwnershipService()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these starts stop before reaching the provider.
   const deps = {
-    runtime: { windowOwnership },
+    runtime: {
+      windowOwnership,
+      parts: { ptyHost: { ptyExecutionContexts: { prepare: () => undefined } } }
+    },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'
   } as unknown as PtyRuntimeControllerDeps

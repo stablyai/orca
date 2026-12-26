@@ -142,6 +142,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     keepChild?: boolean
+    accountReplaced?: () => void
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
@@ -207,6 +208,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps,
       () => unchanged() && !owes(work) && accountSwitch.committed()
     )
+    if (session.child !== child) {
+      deps.accountReplaced?.()
+    }
     return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
   const facts = await session.journal.reads.outgrownChild({
@@ -277,6 +281,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  if (reason === 'account' && session.child !== child) {
+    deps.accountReplaced?.()
+  }
   return session.child === child ? 'deferred' : 'retired'
 }
 

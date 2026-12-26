@@ -35,7 +35,7 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork,
-  structuredAgentSessionChildOnOtherAccount
+  structuredAgentSessionChildOnOtherAccount as otherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { createPendingOffAccountRetirements } from './structured-agent-session-pending-off-account'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
@@ -140,7 +140,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     stopPermissionTransitionChild: (id, evictedBy) =>
       input.stopAgent(id, { cause: 'evict', evictedBy }),
     retireOutgrownChild,
-    childOnOtherAccount: (id) => structuredAgentSessionChildOnOtherAccount(deps, sessions, id),
+    childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
