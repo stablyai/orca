@@ -1,10 +1,6 @@
 import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
 import { defineMethod, type RpcContext, notShared } from '../../core'
-import {
-  SelectAccountParams,
-  SelectClaudeAccountParams,
-  SelectCodexAccountForTargetParams
-} from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import * as params from '../../../../../shared/rpc-contract/accounts/accounts-params'
 export function desktop({ caller, callerScope, clientKind, plugin }: RpcContext) {
   if (
     plugin ||
@@ -28,7 +24,7 @@ export const ACCOUNT_SELECTION_METHODS = [
   defineMethod({
     name: 'accounts.selectClaude',
     ...notShared('accounts-admin'),
-    params: SelectClaudeAccountParams,
+    params: params.SelectClaudeAccountParams,
     handler: async ({ accountId, ...options }, ctx) =>
       desktopSelection(
         ctx.runtime.selectClaudeAccount(accountId, options),
@@ -37,21 +33,10 @@ export const ACCOUNT_SELECTION_METHODS = [
       )
   }),
   defineMethod({
-    name: 'accounts.selectCodex',
-    ...notShared('accounts-admin'),
-    params: SelectAccountParams,
-    handler: async (params, ctx) =>
-      desktopSelection(
-        ctx.runtime.selectCodexAccount(params.accountId),
-        params.accountId,
-        desktop(ctx)
-      )
-  }),
-  defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
     ...notShared('accounts-admin'),
-    params: SelectCodexAccountForTargetParams,
+    params: params.SelectCodexAccountForTargetParams,
     handler: async (params, ctx) =>
       desktopSelection(
         ctx.runtime.selectCodexAccountForTarget(params.accountId, params.target),

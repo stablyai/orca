@@ -171,7 +171,8 @@ export function applyTokenCorrection(
   // A growing turn can cross the long-context threshold; subtract its previous share and add its new one.
   const previousLong = longContextTurnTokens(projection.model, maximaTotals(previous))
   const updatedLong = longContextTurnTokens(projection.model, maximaTotals(updated))
-  for (const target of [location, aggregate]) {
+  const modelRow = location.byModel?.find((entry) => entry.model === projection.model)
+  for (const target of modelRow ? [location, aggregate, modelRow] : [location, aggregate]) {
     target.inputTokens += input
     target.outputTokens += output
     target.cacheReadTokens += read
