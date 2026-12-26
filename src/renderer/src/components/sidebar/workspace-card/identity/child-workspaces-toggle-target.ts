@@ -1,17 +1,13 @@
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import type { AppState } from '@/store/types'
-import {
-  readRuntimeStatuses,
-  type RuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getHoveredWorkspaceIdentity } from './hovered-workspace-identity'
-import { computeRenderedSidebarRows } from '../../worktree-list/listing/rendered-sidebar-worktree-order'
-import { getPublishedVisibleWorktreeShortcutTargets } from '../../worktree-list/listing/visible-worktrees'
-import { computeVisibleWorktrees } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
-import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
+import {
+  computeUnmountedSidebarRows,
+  getPublishedVisibleWorktreeShortcutTargets
+} from '../../worktree-list/listing/visible-worktrees'
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getSidebarLineageParentsByIdentity } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -78,24 +74,16 @@ export function resolveChildWorkspacesToggleGroupKey(
 }
 
 /** Uses mounted rows so temporary reveal and drag policies match the existing chip. */
-export function getRenderedLineageChipKeys(
-  state: AppState,
-  statuses: RuntimeStatuses
-): Set<string> {
+export function getRenderedLineageChipKeys(): Set<string> {
   const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
   if (publishedTargets !== null) {
     return new Set(
       publishedTargets.flatMap((target) => (target.lineageGroupKey ? [target.lineageGroupKey] : []))
     )
   }
-  const visibleWorktrees = computeVisibleWorktrees(
-    selectWorktreesByRepo(state),
-    [],
-    buildVisibleWorktreeOptionsFromState(state, statuses, getIndexedRepoMap(state.repos))
-  )
   const keys = new Set<string>()
   // Every occurrence: a pinned copy can own a chip its natural row lacks.
-  for (const row of computeRenderedSidebarRows(state, statuses, visibleWorktrees)) {
+  for (const row of computeUnmountedSidebarRows()) {
     if (
       (row.type === 'item' || row.type === 'folder-workspace') &&
       row.lineageGroupKey &&
