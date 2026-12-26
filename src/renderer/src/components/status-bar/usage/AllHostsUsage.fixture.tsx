@@ -1,18 +1,18 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ClaudeManagedAccountSummary,
   CodexManagedAccountSummary
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   ProviderRateLimits,
   RateLimitState,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { StatusBarSurface } from '../StatusBarSurface'
 
 const NOW = Date.now()

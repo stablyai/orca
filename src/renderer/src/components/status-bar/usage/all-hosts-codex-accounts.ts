@@ -1,4 +1,4 @@
-import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import {
   getCodexStatusWslKey,
   type CodexStatusRuntimeTarget

@@ -1,9 +1,9 @@
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import {
   isAntigravityStatusBarItemAvailable,

@@ -1,5 +1,5 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import type { HostUsageRow } from './host-usage-rows'
 
 type UsageProvider = ProviderRateLimits['provider']

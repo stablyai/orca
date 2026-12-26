@@ -20,14 +20,14 @@ import {
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { buildStatusBarUsageSettings } from '../composition/status-bar-provider-visibility'
 import { selectRosterProviders } from '../composition/status-bar-roster-providers'

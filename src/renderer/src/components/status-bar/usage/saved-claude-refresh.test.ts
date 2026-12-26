@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { needsSavedClaudeRefresh } from './saved-claude-refresh'
 
 it('ages a saved login even when the active provider observations have stopped advancing', () => {

@@ -5,8 +5,8 @@ import type {
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import { matchesRuntime } from './host-usage-runtime-match'
 import { scopeAccountRows } from './host-usage-account-scope'
 import { getCodexStatusActiveId as getSwitcherCodexActiveId } from '../accounts/status-bar-codex-accounts'
