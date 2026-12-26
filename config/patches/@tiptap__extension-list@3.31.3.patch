@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c650de10267 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..c2e6f6d2ea7b272043ec80cec52f8d7dd8645794 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -84,7 +84,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -897,6 +904,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -897,6 +904,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -248,11 +248,16 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -911,28 +1079,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -911,28 +1084,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -299,7 +304,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -941,7 +1115,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -941,7 +1120,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -307,7 +312,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -328,7 +333,24 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -977,6 +1172,11 @@ function parseListItems(items, helpers) {
+@@ -966,17 +1166,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -340,7 +362,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  		return {
  			type: "listItem",
  			content
-@@ -1076,7 +1276,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1076,7 +1280,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -350,7 +372,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1110,7 +1311,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1110,7 +1315,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -361,7 +383,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..3bc1de9ac75aa1ce6f14ab1a4bbe5c65
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30bfc9c3456 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..3fce328194b8162babd0075832041ee4f7607c11 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -446,7 +468,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -885,6 +892,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -885,6 +892,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -610,11 +632,16 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -899,28 +1067,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -899,28 +1072,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -661,7 +688,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -929,7 +1103,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -929,7 +1108,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -669,7 +696,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -690,7 +717,24 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -965,6 +1160,11 @@ function parseListItems(items, helpers) {
+@@ -954,17 +1154,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -702,7 +746,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
  		return {
  			type: "listItem",
  			content
-@@ -1064,7 +1264,8 @@ const OrderedList = Node.create({
+@@ -1064,7 +1268,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -712,7 +756,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b5fa9ae40ca3773f2bc6ccfe6223f30b
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1098,7 +1299,8 @@ const OrderedList = Node.create({
+@@ -1098,7 +1303,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -825,7 +869,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..c3068325bc5efe95d9f26f90c0b5372e
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285fb7cbd527 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..19270c98f03280b00dc50fa9278aed9e30bb0dde 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -910,7 +954,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -839,6 +846,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -839,6 +846,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -1074,11 +1118,16 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -853,28 +1021,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -853,28 +1026,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -1125,7 +1174,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -883,7 +1057,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -883,7 +1062,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -1133,7 +1182,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -1154,7 +1203,24 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -919,6 +1114,11 @@ function parseListItems(items, helpers) {
+@@ -908,17 +1108,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -1166,7 +1232,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  		return {
  			type: "listItem",
  			content
-@@ -1018,7 +1218,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1018,7 +1222,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1176,7 +1242,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1052,7 +1253,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1052,7 +1257,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -1187,7 +1253,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c95112382d4542fe368fdfa422e9285f
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965a2f3c8b6 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..ef4a0e5b743f091e24a9576ceabe7a3cb803edbd 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -1272,7 +1338,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -838,6 +845,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -838,6 +845,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -1436,11 +1502,16 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -852,28 +1020,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -852,28 +1025,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -1487,7 +1558,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -882,7 +1056,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -882,7 +1061,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -1495,7 +1566,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -1516,7 +1587,24 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -918,6 +1113,11 @@ function parseListItems(items, helpers) {
+@@ -907,17 +1107,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -1528,7 +1616,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  		return {
  			type: "listItem",
  			content
-@@ -1017,7 +1217,8 @@ const OrderedList = Node.create({
+@@ -1017,7 +1221,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1538,7 +1626,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1051,7 +1252,8 @@ const OrderedList = Node.create({
+@@ -1051,7 +1256,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -1549,7 +1637,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..065419790daf6ab79859cf06a8ea1965
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed281108c0 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..c638c6af62e9797c31eda9668409300de7c5abb7 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -1587,7 +1675,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -333,6 +331,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -333,6 +331,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -1751,11 +1839,16 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -347,28 +506,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -347,28 +511,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -1802,7 +1895,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -377,7 +542,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -377,7 +547,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -1810,7 +1903,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -1831,7 +1924,24 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -413,6 +599,11 @@ function parseListItems(items, helpers) {
+@@ -402,17 +593,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -1843,7 +1953,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  		return {
  			type: "listItem",
  			content
-@@ -512,7 +703,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -512,7 +707,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1853,7 +1963,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -546,7 +738,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -546,7 +742,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -1864,7 +1974,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..d7c8c98d8ddf330ca5cc2a71749dfaed
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a33acaabe 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..0aca23d05e1b26867f1dfa13487879a4a8fb6391 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -1902,7 +2012,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
  				nextLineIndex += 1;
  			} else {
  				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-@@ -332,6 +330,167 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -332,6 +330,172 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -2066,11 +2176,16 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
 +	const textColumn = columnWidth(marker + gap);
 +	return textColumn > markerEnd && textColumn - markerEnd <= 4 ? textColumn : markerEnd + 1;
 +}
++/** Orca patch: a line left of this column leaves the nested item. When the nested marker is left of its parent's text, only a line at or left of that marker does. */
++function nestedItemTextColumn(parentItem, nestedItem) {
++	const markerColumn = columnWidth(nestedItem.raw.match(/^[ \t]*/)[0]);
++	return markerColumn < orderedItemTextColumn(parentItem) ? markerColumn + 1 : orderedItemTextColumn(nestedItem);
++}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -346,28 +505,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -346,28 +510,34 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -2117,7 +2232,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
  				tokens.push({
  					type: "list",
  					ordered: true,
-@@ -376,7 +541,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -376,7 +546,28 @@ function buildNestedStructure(items, baseIndent, lexer) {
  					items: nestedListItems,
  					raw: nestedItems.map((nestedItem) => nestedItem.raw).join("\n")
  				});
@@ -2125,7 +2240,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
 +			};
 +			while (lookAheadIndex < items.length && items[lookAheadIndex].indent > baseIndent) {
 +				const nestedItem = items[lookAheadIndex];
-+				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = orderedItemTextColumn(nestedItem);
++				if (nestedItems.length === 0 || nestedItem.indent <= nestedItems[0].indent) textColumn = nestedItemTextColumn(item, nestedItem);
 +				// Orca patch: content below a nested list that lines up with this item stays in this item.
 +				const parentLineIndex = findParentItemLine(nestedItem, textColumn);
 +				if (parentLineIndex === void 0) nestedItems.push(nestedItem);
@@ -2146,7 +2261,24 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
  			result.push({
  				type: "list_item",
  				raw: item.raw,
-@@ -412,6 +598,11 @@ function parseListItems(items, helpers) {
+@@ -401,17 +592,21 @@ function parseListItems(items, helpers) {
+ 		const content = [];
+ 		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
+ 			if (itemToken.type === "paragraph" || itemToken.type === "list" || itemToken.type === "blockquote" || itemToken.type === "code") content.push(...helpers.parseChildren([itemToken]));
+-			else if (itemToken.type === "text" && itemToken.tokens) {
+-				const inlineContent = helpers.parseChildren([itemToken]);
+-				content.push({
+-					type: "paragraph",
+-					content: inlineContent
+-				});
+-			} else {
++			// Orca patch: parse loose text as a paragraph, so its marks and escapes are kept.
++			else if (itemToken.type === "text" && itemToken.tokens) content.push(...helpers.parseChildren([{
++				...itemToken,
++				type: "paragraph"
++			}]));
++			else {
+ 				const parsed = helpers.parseChildren([itemToken]);
  				if (parsed.length > 0) content.push(...parsed);
  			}
  		});
@@ -2158,7 +2290,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
  		return {
  			type: "listItem",
  			content
-@@ -511,7 +702,8 @@ const OrderedList = Node.create({
+@@ -511,7 +706,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -2168,7 +2300,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1341a975a2d3f99cac616dfd00adb54a
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -545,7 +737,8 @@ const OrderedList = Node.create({
+@@ -545,7 +741,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,

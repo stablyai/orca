@@ -5,17 +5,18 @@ type RenderChild = NonNullable<MarkdownRendererHelpers['renderChild']>
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 const EMPTY_BULLET_FIRST_LINE = /^- *(?:\n|$)/
 
-/** Why: without a blank line, an empty bullet's `- ` or a `---` rule turns the text above into a heading, and a quote takes the `- ` in. */
-export function separateDashOnlyLines(item: JSONContent, renderChild: RenderChild): RenderChild {
+/** Why: without a blank line, `- ` or `---` makes the text above a heading, and the text or quote above takes in an empty bullet or a list that starts past 1. */
+export function separateFromTextAbove(item: JSONContent, renderChild: RenderChild): RenderChild {
   return (child, index) => {
     const markdown = renderChild(child, index)
     const previous = item.content?.[index - 1]
+    const isQuote = previous?.type === 'blockquote'
+    if (!isQuote && !(previous?.type === 'paragraph' && previous.content?.length)) {
+      return markdown
+    }
     const needsBlankLine =
-      previous?.type === 'blockquote'
-        ? EMPTY_BULLET_FIRST_LINE.test(markdown)
-        : previous?.type === 'paragraph' &&
-          previous.content?.length &&
-          DASH_ONLY_FIRST_LINE.test(markdown)
+      (child.type === 'orderedList' && (child.attrs?.start ?? 1) !== 1) ||
+      (isQuote ? EMPTY_BULLET_FIRST_LINE : DASH_ONLY_FIRST_LINE).test(markdown)
     return needsBlankLine ? `\n${markdown}` : markdown
   }
 }

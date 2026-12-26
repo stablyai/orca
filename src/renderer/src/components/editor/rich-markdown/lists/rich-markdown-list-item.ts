@@ -1,6 +1,6 @@
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
-import { separateDashOnlyLines } from './rich-markdown-list-item-child'
+import { separateFromTextAbove } from './rich-markdown-list-item-child'
 
 const baseParseMarkdown = ListItem.config.parseMarkdown
 const baseRenderMarkdown = ListItem.config.renderMarkdown
@@ -47,7 +47,7 @@ export const RichMarkdownListItem = ListItem.extend({
         ? markdown.replaceAll('\n', `\n${helpers.indent('')}`)
         : markdown
     }
-    const renderItemChild = separateDashOnlyLines(node, (child, index) =>
+    const renderItemChild = separateFromTextAbove(node, (child, index) =>
       encodeEdges(renderChild(child, index))
     )
     return baseRenderMarkdown(

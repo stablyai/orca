@@ -233,6 +233,41 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'inline formatting below a number inside a nested bullet',
+      '1. a\n   - b\n     1. c\n\n        **d** `e`\n2. f',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}paragraph: d e`,
+        `${item}paragraph: f`
+      ]
+    ],
+    [
+      'blocks below two-space nested numbers',
+      '1. a\n  1. b\n    - c\n    - d\n  2. e\n    ```\n    x\n    ```\n2. f',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}bulletList>listItem>paragraph: c`,
+        `${item}${item}bulletList>listItem>paragraph: d`,
+        `${item}${item}paragraph: e`,
+        `${item}${item}codeBlock: x`,
+        `${item}paragraph: f`
+      ]
+    ],
+    [
+      'numbers that resume after text inside a task',
+      '1. a\n   - [ ] b\n     1. c\n\n     d\n\n     2. e',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: d`,
+        `${task}${item}paragraph: e`
+      ]
+    ],
+    [
       'numbers beside a nested bullet',
       '1. a\n   - b\n   1. c',
       [
