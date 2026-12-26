@@ -17,6 +17,7 @@ import {
   runtimeTargetSupportsSkillDelete
 } from '../../../runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   skillDeleteActionLabel,
   skillDeleteBlockedLines,
@@ -53,11 +54,11 @@ function toRequest(skills: readonly DiscoveredSkill[]): SkillDeleteRequest {
 
 export function useSkillDeleteFlow(
   runtimeTarget: RuntimeClientTarget | null,
-  /** Equal again after switching away and back, unlike `runtimeTarget` itself. */
-  targetKey: string | null | undefined,
   hostLabel: string | null,
   onDeleted: (result: SkillDeleteResult) => void
 ): SkillDeleteFlow {
+  // Equal again after switching away and back, unlike `runtimeTarget` itself.
+  const targetKey = runtimeTarget && getRuntimeTargetHostId(runtimeTarget)
   const confirm = useConfirmationDialog()
   const mountedRef = useMountedRef()
   const [probeGeneration, setProbeGeneration] = useState(0)
