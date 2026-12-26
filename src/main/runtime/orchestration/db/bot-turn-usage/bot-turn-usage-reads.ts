@@ -1,12 +1,12 @@
 // The bot chat turn usage reads; only the orchestration reader thread runs them.
 
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import {
   promptCacheTokens,
   summarizePromptCache,
   type PromptCacheSummary
-} from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { BOT_TURN_USAGE_WINDOW_MS } from './bot-turn-usage-store'
 
 type Row = Record<string, unknown>

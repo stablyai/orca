@@ -35,7 +35,7 @@ import type {
   WorkerDispatchAwaitingUsage,
   WorkerDispatchUsage
 } from '../../workers/usage/worker-dispatch-usage-summary'
-import type { PromptCacheSummary } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import type { PromptCacheSummary } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
