@@ -11593,7 +11593,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Koordinatörler {{host}} üzerindeki işçilerin isteklerini gerekçe sunarak onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",
           "coordinatorApprovalsKeywordApprove": "onayla",
           "coordinatorApprovalsKeywordPermission": "izin",
-          "8a94078d05": "Ajan Orkestrasyonu"
+          "8a94078d05": "Ajan Orkestrasyonu",
+          "cloudWorkersTitle": "Ajanların bulut worker'ları başlatmasına izin ver",
+          "cloudWorkersDescription": "Claude ve Codex sohbetleri uzun veya ağır görevleri sağlayıcılarının bulutuna gönderebilir; sohbet başına aynı anda en fazla iki görev çalışır. Bu, planınızın limitlerinden kullanır ve Claude'un bulutu kendiliğinden bir dal gönderip pull request açabilir. Her sohbetin Yerel/Bulut menüsünde kendi anahtarı vardır.",
+          "cloudWorkersKeywordCloud": "bulut",
+          "cloudWorkersKeywordDelegate": "devret"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Ajanların Orca üzerinden bağlamı devretmesini ve işi koordine etmesini sağlar.",
@@ -24183,7 +24187,8 @@
           "reopened": "Yeniden açıldı",
           "followedUp": "Takip",
           "handedOff": "Devredildi",
-          "task": "Görev"
+          "task": "Görev",
+          "startedInCloud": "Bulutta başlatıldı"
         },
         "unnamedRecipient": "bir ajan",
         "recipientName": "{{name}}",
@@ -25578,6 +25583,11 @@
         "cloudDescription": "GitHub deponuzun bir kopyası üzerinde {{agent}} bulutunda çalışır. Yanıtlar toplu olarak gelir.",
         "cloudTextOnlyDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Bu kopyayı düzenleyebilir, ancak değişiklikler geri gelmez.",
         "moveFailed": "Bu sohbetin çalıştığı yer değiştirilemedi. Tekrar deneyin."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Bu sohbetin bulut worker ayarı değiştirilemedi. Tekrar deneyin.",
+        "title": "Bulut worker'ları",
+        "description": "Bu ajan uzun veya ağır görevleri {{agent}} bulutuna gönderip burada çalışmaya devam edebilir."
       }
     },
     "tab": {

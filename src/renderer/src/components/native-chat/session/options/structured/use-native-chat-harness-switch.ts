@@ -54,6 +54,7 @@ export type NativeChatHarnessSwitchControl = {
   worktreeId?: string
   /** Execution target owning this chat; used for remote detection when no worktreeId exists. */
   target?: RuntimeClientTarget
+  sessionId?: string
   /** Supplied entries for fixtures/tests; production loads lazily on popover open. */
   entries?: AgentPickerEntry[]
   /** Picks the composer's agent; every later send targets it until the next pick. */
@@ -249,14 +250,14 @@ export function useNativeChatHarnessSwitch(args: {
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
 
   return useMemo(() => {
+    const chat = { target, sessionId, ...(worktreeId ? { worktreeId } : {}) }
     if (unavailable) {
       return {
         activeAgent,
         pendingSwitch: null,
         selectedAgent: activeAgent,
         switching: false,
-        target,
-        ...(worktreeId ? { worktreeId } : {}),
+        ...chat,
         unavailable,
         switchTo,
         ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
@@ -284,8 +285,7 @@ export function useNativeChatHarnessSwitch(args: {
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
       switching: false,
-      target,
-      ...(worktreeId ? { worktreeId } : {}),
+      ...chat,
       switchTo,
       ...(sendReleased
         ? {
@@ -315,6 +315,7 @@ export function useNativeChatHarnessSwitch(args: {
     stagedTargetSupported,
     queuedSwitchAgent,
     target,
+    sessionId,
     worktreeId,
     switchTo,
     transportEnabled,

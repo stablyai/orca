@@ -108,7 +108,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     agent: cloudWorkerAgent(params),
     why: params.cloud,
     mode,
-    worktreeId: resolvedWorktree?.id
+    worktreeId: resolvedWorktree?.id,
+    caller: callerSession
   })
   const retryLaunchWarning = joinWorkerStartWarnings(preflight.warning, cloud?.warning)
   if (followUp?.retainedChat) {
@@ -161,7 +162,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       taskId: task.id,
       workerAddress: terminalHandle,
       task: task.spec,
-      agent: agent ?? null,
+      agent: cloud?.worker.agent ?? agent ?? null,
+      ...(cloud ? { cloud: { why: cloud.worker.why } } : {}),
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }

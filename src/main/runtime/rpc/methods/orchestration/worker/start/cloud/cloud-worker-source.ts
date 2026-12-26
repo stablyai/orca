@@ -5,7 +5,8 @@ import { parseGitHubRemoteIdentity } from '../../../../../../../github/repositor
 import { gitExecFileAsync } from '../../../../../../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { CloudWorker } from '../../../../../../orchestration/workers/cloud/cloud-worker'
-import { refuseCloudWorker } from './cloud-worker-start'
+import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import { refuseCloudWorker, requireCloudWorkerVendor } from './cloud-worker-start'
 
 type CloudWorkerSource = Pick<CloudWorker, 'repo' | 'branch' | 'commit'> & {
   /** What the workspace has that the cloud will not see. */
@@ -79,6 +80,7 @@ export async function prepareCloudWorker(
     why: string | undefined
     mode: AgentLaunchModeReceipt
     worktreeId: string | undefined
+    caller: OrchestrationEntryCaller | undefined
   }
 ): Promise<{ worker: CloudWorker; warning?: string } | undefined> {
   if (!start.agent || !start.why) {
@@ -90,6 +92,7 @@ export async function prepareCloudWorker(
       `This workspace can't start a cloud worker: ${start.mode.detail} Run the task here without --cloud.`
     )
   }
+  await requireCloudWorkerVendor(start.agent, start.caller)
   const { warning, ...source } = await resolveCloudWorkerSource(runtime, start.worktreeId)
   return { worker: { agent: start.agent, why: start.why, ...source }, warning }
 }

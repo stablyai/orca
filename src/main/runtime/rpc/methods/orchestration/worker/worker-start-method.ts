@@ -68,7 +68,7 @@ export async function startWorker(
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   const db = runtime.getOrchestrationDb()
-  const startParams = withCloudWorkerAgent(requested, db, orchestrationCaller)
+  const startParams = withCloudWorkerAgent(requested, runtime, db, orchestrationCaller)
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
       'invalid_argument',

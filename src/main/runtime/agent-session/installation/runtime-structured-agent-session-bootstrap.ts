@@ -33,6 +33,7 @@ import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/na
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { withCloudWorkerNote } from '../../orchestration/workers/cloud/cloud-worker-note'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -149,6 +150,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         logger
       )
     )
+    const botDeps = context.botStructuredSessionHostDeps(
+      () => context.requireStore(),
+      botStructuredSessionWiring
+    )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
@@ -156,9 +161,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(
-        () => context.requireStore(),
-        botStructuredSessionWiring
+      ...botDeps,
+      turnContext: withCloudWorkerNote(
+        botDeps.turnContext,
+        () => context.requireStore().getSettings().orchestrationCloudWorkersEnabled === true,
+        () => context.getOrchestrationDbIfAvailable()
       ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),

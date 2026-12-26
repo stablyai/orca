@@ -20,6 +20,7 @@ import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
+import { getCloudWorkersDescription, getCloudWorkersTitle } from './cloud-workers-copy'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -52,6 +53,10 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
   })
+  const cloudWorkers = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationCloudWorkersEnabled'
+  })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
     'components.settings.hostScope.loadFailed',
@@ -66,6 +71,7 @@ export function OrchestrationHostWorkerSettings({
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
+  const cloudWorkersState = cloudWorkers.readOnly ? 'read-only' : cloudWorkers.setting.state
   return (
     <>
       <NumberField
@@ -98,6 +104,18 @@ export function OrchestrationHostWorkerSettings({
         onChange={() => {
           if ('value' in approvals.setting) {
             void approvals.update(!approvals.setting.value)
+          }
+        }}
+      />
+      <SettingsSwitchRow
+        label={getCloudWorkersTitle(t)}
+        description={note(cloudWorkersState) ?? getCloudWorkersDescription(t)}
+        checked={'value' in cloudWorkers.setting && cloudWorkers.setting.value}
+        ariaLabel={getCloudWorkersTitle(t)}
+        disabled={cloudWorkersState !== 'ready' || !hostScope.available}
+        onChange={() => {
+          if ('value' in cloudWorkers.setting) {
+            void cloudWorkers.update(!cloudWorkers.setting.value)
           }
         }}
       />

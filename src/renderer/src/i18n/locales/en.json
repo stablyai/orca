@@ -11711,7 +11711,11 @@
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
-          "8a94078d05": "Agent orchestration"
+          "8a94078d05": "Agent orchestration",
+          "cloudWorkersTitle": "Let agents start cloud workers",
+          "cloudWorkersDescription": "Claude and Codex chats can send long or heavy tasks to their provider's cloud, two at a time per chat. This uses your plan's limits, and Claude's cloud can push a branch and open a pull request by itself. Each chat has its own switch in its Local/Cloud menu.",
+          "cloudWorkersKeywordCloud": "cloud",
+          "cloudWorkersKeywordDelegate": "delegate"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Enables agents to hand off context and coordinate work through Orca.",
@@ -24346,7 +24350,8 @@
           "reopened": "Reopened",
           "followedUp": "Follow-up",
           "handedOff": "Handed off",
-          "task": "Task"
+          "task": "Task",
+          "startedInCloud": "Started in the cloud"
         },
         "unnamedRecipient": "an agent",
         "recipientName": "{{name}}",
@@ -25768,6 +25773,11 @@
         "cloudDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
         "cloudTextOnlyDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can edit that copy, but its changes don't come back.",
         "moveFailed": "Couldn't change where this chat runs. Try again."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Couldn't change cloud workers for this chat. Try again.",
+        "title": "Cloud workers",
+        "description": "This agent can send long or heavy tasks to {{agent}}'s cloud and keep working here."
       }
     },
     "tab": {

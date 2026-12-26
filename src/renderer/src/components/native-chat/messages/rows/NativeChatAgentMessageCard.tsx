@@ -65,7 +65,10 @@ import {
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 
 /** The one word drawn before the name for a start, a hand-off or a task; a plain message draws none. */
-function kindWord(heading: AgentMessageHeading, t: Translate): string | null {
+function kindWord(heading: AgentMessageHeading, t: Translate, inCloud: boolean): string | null {
+  if (inCloud && heading === 'started') {
+    return t('components.native-chat.agentMessage.kind.startedInCloud', 'Started in the cloud')
+  }
   switch (heading) {
     case 'started':
     case 'started-agent':
@@ -154,7 +157,16 @@ function SingleAgentMessageCard({
   const words = agentMessageRowLead(heading, t)
   const items = message.agentStartItems ?? []
   const forItems = t('components.native-chat.agentMessage.row.forItems', 'for')
-  const preview = useMemo(() => agentMessagePreviewLine(text), [text])
+  // Why it went to the cloud is what the person checks first; the task opens below it.
+  const cloudWhy = message.agentStartCloud?.why
+  const preview = useMemo(
+    () =>
+      cloudWhy === undefined
+        ? agentMessagePreviewLine(text)
+        : { line: agentMessagePreviewLine(cloudWhy).line, more: true },
+    [cloudWhy, text]
+  )
+  const body = cloudWhy === undefined ? text : `${cloudWhy}\n\n${text}`
   const senderName = useAgentMessageSenderName(sender, worktreeId, target, senderDispatchId)
   const label = foldedMailSenderLabel(sender, senderName, agentMessageRowFallback(heading, t))
   const title = agentMessageHeadingNamesRecipient(heading)
@@ -196,7 +208,7 @@ function SingleAgentMessageCard({
         )
       }
       badge={isItemMail || (waiting && badge !== 'failed') ? null : badge}
-      kind={isItemMail ? null : kindWord(heading, t)}
+      kind={isItemMail ? null : kindWord(heading, t, cloudWhy !== undefined)}
       lead={
         isItemMail
           ? itemOwnerName
@@ -299,7 +311,7 @@ function SingleAgentMessageCard({
               enablePreview={runtimeContext !== undefined}
             />
             <NativeChatTextAttachments
-              content={textAttachmentContent ?? text}
+              content={textAttachmentContent ?? body}
               structured={textAttachmentContent !== undefined}
               hideTokens={false}
               runtimeContext={runtimeContext}
@@ -307,7 +319,7 @@ function SingleAgentMessageCard({
                 <NativeChatMarkdown
                   rowKey={message.id}
                   data-native-chat-find-entry={message.id}
-                  content={text}
+                  content={body}
                   variant="document"
                   className="text-sm"
                   renderCodeBlock={NativeChatCodeBlock}

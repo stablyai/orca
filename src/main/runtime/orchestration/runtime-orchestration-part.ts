@@ -152,6 +152,10 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.deps.host.store?.getSettings?.()?.orchestrationCoordinatorApprovalsEnabled === true
   }
 
+  cloudWorkersEnabled(): boolean {
+    return this.deps.host.store?.getSettings?.()?.orchestrationCloudWorkersEnabled === true
+  }
+
   /** Whether the pairing store still holds this server; true when there is no store to ask. */
   async isOrchestrationEnvironmentPaired(environmentId: string): Promise<boolean> {
     const transport = this.deps.host.inputs.orchestrationEnvironmentTransport

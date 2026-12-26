@@ -1,4 +1,5 @@
 export { workerDockSession } from './worker-dock-source'
+import { readCloudWorker } from '../workers/cloud/cloud-worker'
 import { workerDockSession } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
 export { readWorkerDockResult } from './worker-dock-result'
@@ -218,7 +219,8 @@ function readWorkerDockOnce(
         throw new Error('Worker dock snapshot changed inside its read transaction.')
       }
       const launch = launchOptions(row.start_options)
-      const agent = workerStartOptionsAgentValue(launch)
+      const agent =
+        readCloudWorker(String(row.start_options))?.agent ?? workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
       const paneKey =
         row.state === 'ready' ? activity?.get(identity.dispatchId)?.paneKey : undefined

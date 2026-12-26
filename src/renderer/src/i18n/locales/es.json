@@ -10716,7 +10716,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Los coordinadores pueden aprobar solicitudes de trabajadores en {{host}} indicando un motivo. Aún puedes permitirlas o denegarlas. Cuenta la primera respuesta.",
           "coordinatorApprovalsKeywordApprove": "aprobar",
           "coordinatorApprovalsKeywordPermission": "permiso",
-          "8a94078d05": "Orquestación de agentes"
+          "8a94078d05": "Orquestación de agentes",
+          "cloudWorkersTitle": "Permitir que los agentes inicien workers en la nube",
+          "cloudWorkersDescription": "Los chats de Claude y Codex pueden enviar tareas largas o pesadas a la nube de su proveedor, dos a la vez por chat. Esto consume los límites de tu plan, y la nube de Claude puede subir una rama y abrir un pull request por su cuenta. Cada chat tiene su propio interruptor en el menú Local/Nube.",
+          "cloudWorkersKeywordCloud": "nube",
+          "cloudWorkersKeywordDelegate": "delegar"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Permite a los agentes transferir contexto y coordinar el trabajo a través de Orca.",
@@ -23488,7 +23492,8 @@
           "reopened": "Reabierto",
           "followedUp": "Seguimiento",
           "handedOff": "Traspasado",
-          "task": "Tarea"
+          "task": "Tarea",
+          "startedInCloud": "Iniciado en la nube"
         },
         "unnamedRecipient": "un agente",
         "recipientName": "{{name}}",
@@ -24861,6 +24866,11 @@
         "cloudDescription": "Se ejecuta en la nube de {{agent}} sobre una copia de tu repositorio de GitHub. Las respuestas llegan por partes.",
         "cloudTextOnlyDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Puede editar esa copia, pero sus cambios no vuelven.",
         "moveFailed": "No se pudo cambiar dónde se ejecuta este chat. Inténtalo de nuevo."
+      },
+      "cloudWorkers": {
+        "updateFailed": "No se pudieron cambiar los workers en la nube de este chat. Inténtalo de nuevo.",
+        "title": "Workers en la nube",
+        "description": "Este agente puede enviar tareas largas o pesadas a la nube de {{agent}} y seguir trabajando aquí."
       }
     },
     "tab": {

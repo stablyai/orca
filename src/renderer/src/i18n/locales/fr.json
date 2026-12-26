@@ -11411,7 +11411,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Les coordinateurs peuvent approuver les demandes des workers sur {{host}} en donnant un motif. Vous pouvez toujours les autoriser ou les refuser. La première réponse prévaut.",
           "coordinatorApprovalsKeywordApprove": "approuver",
           "coordinatorApprovalsKeywordPermission": "autorisation",
-          "8a94078d05": "Orchestration d'agents"
+          "8a94078d05": "Orchestration d'agents",
+          "cloudWorkersTitle": "Autoriser les agents à démarrer des workers cloud",
+          "cloudWorkersDescription": "Les chats Claude et Codex peuvent envoyer les tâches longues ou lourdes au cloud de leur fournisseur, deux à la fois par chat. Cela compte dans les limites de votre forfait, et le cloud de Claude peut pousser une branche et ouvrir une pull request de lui-même. Chaque chat a son propre réglage dans son menu Local/Cloud.",
+          "cloudWorkersKeywordCloud": "cloud",
+          "cloudWorkersKeywordDelegate": "déléguer"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Permet aux agents de transmettre le contexte et de coordonner le travail via Orca.",
@@ -24051,7 +24055,8 @@
           "reopened": "Rouvert",
           "followedUp": "Suivi",
           "handedOff": "Transféré",
-          "task": "Tâche"
+          "task": "Tâche",
+          "startedInCloud": "Démarré dans le cloud"
         },
         "unnamedRecipient": "un agent",
         "recipientName": "{{name}}",
@@ -25518,6 +25523,11 @@
         "cloudDescription": "S'exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Les réponses arrivent par blocs.",
         "cloudTextOnlyDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il peut modifier cette copie, mais ses modifications ne reviennent pas.",
         "moveFailed": "Impossible de changer l’endroit où s’exécute ce chat. Réessayez."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Impossible de modifier les workers cloud de ce chat. Réessayez.",
+        "title": "Workers cloud",
+        "description": "Cet agent peut envoyer les tâches longues ou lourdes au cloud de {{agent}} et continuer à travailler ici."
       }
     },
     "tab": {

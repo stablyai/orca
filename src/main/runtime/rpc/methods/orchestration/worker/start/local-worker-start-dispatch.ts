@@ -9,6 +9,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { CloudWorker } from '../../../../../orchestration/workers/cloud/cloud-worker'
+import { requireCloudWorkerAdmission } from './cloud/cloud-worker-start'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
 export function createLocalWorkerStartDispatch(
@@ -102,6 +103,9 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree',
     ...(cloud ? { cloud } : {})
+  }
+  if (cloud) {
+    requireCloudWorkerAdmission(runtime, db, callerSession)
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),

@@ -10498,7 +10498,11 @@
           "coordinatorApprovalsDescription": "协调者可以批准请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",
           "coordinatorApprovalsDescriptionOnHost": "协调者可以批准 {{host}} 上工作者的请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",
           "coordinatorApprovalsKeywordApprove": "批准",
-          "coordinatorApprovalsKeywordPermission": "权限"
+          "coordinatorApprovalsKeywordPermission": "权限",
+          "cloudWorkersTitle": "允许智能体启动云端 worker",
+          "cloudWorkersDescription": "Claude 和 Codex 对话可以把耗时或占用资源较多的任务交给提供商的云端执行，每个对话最多同时两个。这会计入你的套餐用量，而 Claude 的云端可能会自行推送分支并创建 pull request。每个对话的“本地/云端”菜单里都有单独的开关。",
+          "cloudWorkersKeywordCloud": "云端",
+          "cloudWorkersKeywordDelegate": "委派"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "使智能体能够通过 Orca 传递上下文并协调工作",
@@ -23033,7 +23037,8 @@
           "reopened": "已重新打开",
           "followedUp": "跟进",
           "handedOff": "已移交",
-          "task": "任务"
+          "task": "任务",
+          "startedInCloud": "已在云端启动"
         },
         "goToAgent": "转到智能体",
         "unnamedRecipient": "一个智能体",
@@ -24486,6 +24491,11 @@
         "cloudDescription": "在 {{agent}} 的云端运行，使用你 GitHub 仓库的副本。回复会分批送达。",
         "cloudTextOnlyDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。可以修改该副本，但改动不会传回来。",
         "moveFailed": "无法更改此聊天的运行位置，请重试。"
+      },
+      "cloudWorkers": {
+        "updateFailed": "无法更改此对话的云端 worker 设置，请重试。",
+        "title": "云端 worker",
+        "description": "此智能体可以把耗时或占用资源较多的任务交给 {{agent}} 的云端，同时继续在这里工作。"
       }
     },
     "tab": {

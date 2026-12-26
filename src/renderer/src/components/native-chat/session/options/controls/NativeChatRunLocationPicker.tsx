@@ -18,6 +18,7 @@ import {
   isCloudChatAgent,
   launchSettingsAgent
 } from '../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { NativeChatCloudWorkersItem } from './NativeChatCloudWorkersItem'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -140,6 +141,13 @@ export function NativeChatRunLocationPicker({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {!inCloud && harnessSwitch.sessionId ? (
+          <NativeChatCloudWorkersItem
+            target={harnessSwitch.target ?? LOCAL_TARGET}
+            sessionId={harnessSwitch.sessionId}
+            agentLabel={structuredAgentLabel(localAgent)}
+          />
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

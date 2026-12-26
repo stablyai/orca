@@ -11503,7 +11503,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Coordenadores podem aprovar solicitações de workers em {{host}} com um motivo. Você ainda pode permitir ou negar. A primeira resposta vale.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
-          "8a94078d05": "Orquestração de Agentes"
+          "8a94078d05": "Orquestração de Agentes",
+          "cloudWorkersTitle": "Permitir que agentes iniciem workers na nuvem",
+          "cloudWorkersDescription": "Os chats do Claude e do Codex podem enviar tarefas longas ou pesadas para a nuvem do provedor, duas por vez em cada chat. Isso consome os limites do seu plano, e a nuvem do Claude pode enviar um branch e abrir um pull request por conta própria. Cada chat tem seu próprio controle no menu Local/Nuvem.",
+          "cloudWorkersKeywordCloud": "nuvem",
+          "cloudWorkersKeywordDelegate": "delegar"
         },
         "RuntimeAccessGrantList": {
           "6f6d5188ed": "Revogar {{value0}}",
@@ -25455,7 +25459,8 @@
           "reopened": "Reaberto",
           "followedUp": "Acompanhamento",
           "handedOff": "Repassado",
-          "task": "Tarefa"
+          "task": "Tarefa",
+          "startedInCloud": "Iniciado na nuvem"
         },
         "goToAgent": "Vá para o agente",
         "unnamedRecipient": "um agente",
@@ -26876,6 +26881,11 @@
         "cloudDescription": "Executa na nuvem de {{agent}} em uma cópia do seu repositório do GitHub. As respostas chegam em blocos.",
         "cloudTextOnlyDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. Ele pode editar essa cópia, mas as alterações não voltam.",
         "moveFailed": "Não foi possível mudar onde este chat é executado. Tente novamente."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Não foi possível alterar os workers na nuvem deste chat. Tente novamente.",
+        "title": "Workers na nuvem",
+        "description": "Este agente pode enviar tarefas longas ou pesadas para a nuvem do {{agent}} e continuar trabalhando aqui."
       }
     },
     "tab": {

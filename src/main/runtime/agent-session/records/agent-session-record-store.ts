@@ -11,7 +11,7 @@ import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-at
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
-import type { AgentSessionRecordCommand } from './agent-session-record-command'
+import type * as recordCommand from './agent-session-record-command'
 import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
 import { AgentSessionFolderWorkspaces } from './agent-session-folder-workspaces'
 import { AgentSessionJournalChatReads } from './agent-session-journal-chat-reads'
@@ -188,7 +188,7 @@ export class AgentSessionRecordStore {
   listWorkspaceSessions = (location: AgentSessionExecutionLocation) =>
     listAgentSessionWorkspaceSessions(this.state, this.inScope(location), location)
 
-  updateRecord = <C extends AgentSessionRecordCommand>(
+  updateRecord = <C extends recordCommand.AgentSessionRecordCommand>(
     sessionId: string,
     command: C,
     check?: () => void
@@ -223,8 +223,8 @@ export class AgentSessionRecordStore {
     cut: usageLimitContinue.UsageLimitContinueIdentity
   ) => this.updateRecord(id, { kind: 'clear-cancel-continue', cut })
 
-  skipAsyncQuestions = (id: string, itemId: string) =>
-    this.updateRecord(id, { kind: 'skip-async-questions', itemId })
+  setPersonChoice = (id: string, choice: recordCommand.AgentSessionPersonChoiceCommand) =>
+    this.updateRecord(id, choice)
 
   /** The journal commit revealing a stopped cut co-writes its withdrawal; a saved one needs none. */
   usageLimitContinueCancelReceipt = (

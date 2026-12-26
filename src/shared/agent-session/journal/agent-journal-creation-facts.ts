@@ -8,6 +8,8 @@ export type AgentJournalAgentStartItem = {
   task: string
   /** A message to a finished worker continued it: the Dispatch it followed, and whether its conversation reopened. */
   followUp?: { of: string; reopened: boolean }
+  /** The worker runs in its vendor's cloud, and why this chat's agent sent it there. */
+  cloud?: { why: string }
 }
 
 /** Display-only creation fact for an agent this chat's agent launched on its own (`orca agent launch`),

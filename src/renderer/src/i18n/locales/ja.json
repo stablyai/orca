@@ -10518,7 +10518,11 @@
           "coordinatorApprovalsDescriptionOnHost": "コーディネーターは {{host}} のワーカーからの要求を、理由を添えて承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
-          "8a94078d05": "Agent オーケストレーション"
+          "8a94078d05": "Agent オーケストレーション",
+          "cloudWorkersTitle": "Agent によるクラウドワーカーの起動を許可",
+          "cloudWorkersDescription": "Claude と Codex のチャットは、時間のかかるタスクや負荷の高いタスクをプロバイダーのクラウドに送れます。同時に実行できるのはチャットごとに 2 つまでです。プランの利用上限を消費します。また、Claude のクラウドは自動でブランチをプッシュし、プルリクエストを作成することがあります。チャットごとの切り替えは「ローカル/クラウド」メニューにあります。",
+          "cloudWorkersKeywordCloud": "クラウド",
+          "cloudWorkersKeywordDelegate": "委任"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Agent がコンテキストを引き継ぎ、Orca を通じて作業を調整できるようにします。",
@@ -23113,7 +23117,8 @@
           "reopened": "再開",
           "followedUp": "フォローアップ",
           "handedOff": "引き継ぎ",
-          "task": "タスク"
+          "task": "タスク",
+          "startedInCloud": "クラウドで開始"
         },
         "unnamedRecipient": "Agent",
         "recipientName": "{{name}}",
@@ -24568,6 +24573,11 @@
         "cloudDescription": "GitHub リポジトリのコピーを使い、{{agent}} のクラウドで実行します。返信はまとめて届きます。",
         "cloudTextOnlyDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。そのコピーは編集できますが、変更内容は戻ってきません。",
         "moveFailed": "チャットの実行場所を変更できませんでした。もう一度お試しください。"
+      },
+      "cloudWorkers": {
+        "updateFailed": "このチャットのクラウドワーカーの設定を変更できませんでした。もう一度お試しください。",
+        "title": "クラウドワーカー",
+        "description": "この Agent は、時間のかかるタスクや負荷の高いタスクを {{agent}} のクラウドに送り、ここでの作業を続けられます。"
       }
     },
     "tab": {

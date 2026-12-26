@@ -32,6 +32,7 @@ export function projectStructuredAgentStartItem(
     ...(body.kind === 'agent-start' && body.followUp
       ? { agentFollowUp: body.followUp.reopened ? ('reopened' as const) : ('fresh' as const) }
       : {}),
+    ...(body.kind === 'agent-start' && body.cloud ? { agentStartCloud: body.cloud } : {}),
     ...(body.kind === 'agent-handoff' ? { agentHandoff: true as const } : {}),
     from: readAgentMessageSource({
       kind: 'agent',

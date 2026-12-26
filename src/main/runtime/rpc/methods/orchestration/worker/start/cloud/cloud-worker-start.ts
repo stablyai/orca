@@ -13,6 +13,8 @@ import {
 } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { cloudWorkerOf } from '../../../../../../orchestration/workers/cloud/cloud-worker'
+import { cloudWorkerStartBlock } from '../../../../../../orchestration/workers/cloud/cloud-worker-admission'
+import { otherVendorBlock } from '../../../../../../orchestration/workers/cloud/cloud-worker-vendor-consent'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 
 export function refuseCloudWorker(code: string, message: string): never {
@@ -21,11 +23,46 @@ export function refuseCloudWorker(code: string, message: string): never {
   })
 }
 
+function callerChatAgent(caller: OrchestrationEntryCaller | undefined): string | null {
+  const sessionId = sessionCallerOf(caller)?.sessionId
+  const chat = sessionId ? getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) : null
+  return chat ? launchSettingsAgent(chat.provider) : null
+}
+
+/** Checked first so a refusal costs nothing, and again right before the Dispatch is saved. */
+export function requireCloudWorkerAdmission(
+  runtime: { cloudWorkersEnabled(): boolean },
+  db: OrchestrationDb,
+  caller: OrchestrationEntryCaller | undefined
+): void {
+  const block = cloudWorkerStartBlock(runtime, db, sessionCallerOf(caller))
+  if (block) {
+    refuseCloudWorker(block.code, block.message)
+  }
+}
+
+export async function requireCloudWorkerVendor(
+  agent: CloudChatAgent,
+  caller: OrchestrationEntryCaller | undefined
+): Promise<void> {
+  const sessionId = sessionCallerOf(caller)?.sessionId
+  const own = callerChatAgent(caller)
+  const block = sessionId && own ? await otherVendorBlock(sessionId, own, agent) : null
+  if (block) {
+    refuseCloudWorker(block.code, block.message)
+  }
+}
+
 /** The start with the agent whose cloud runs it named: its own chat's, unless `--agent` names
  *  another. A start without `--cloud` is returned as it came. */
 export function withCloudWorkerAgent<
   P extends { cloud?: string; agent?: string; retryOf?: string }
->(params: P, db: OrchestrationDb, caller: OrchestrationEntryCaller | undefined): P {
+>(
+  params: P,
+  runtime: { cloudWorkersEnabled(): boolean },
+  db: OrchestrationDb,
+  caller: OrchestrationEntryCaller | undefined
+): P {
   if (params.cloud === undefined) {
     if (params.retryOf && cloudWorkerOf(db, params.retryOf)) {
       refuseCloudWorker(
@@ -35,15 +72,8 @@ export function withCloudWorkerAgent<
     }
     return params
   }
-  const sessionId = sessionCallerOf(caller)?.sessionId
-  const chat = sessionId ? getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) : null
-  if (!chat) {
-    refuseCloudWorker(
-      'cloud_worker_needs_chat',
-      '--cloud works only from an agent in an Orca chat on this computer. Run the task here without --cloud.'
-    )
-  }
-  const agent = params.agent ?? launchSettingsAgent(chat.provider)
+  requireCloudWorkerAdmission(runtime, db, caller)
+  const agent = params.agent ?? callerChatAgent(caller) ?? 'this agent'
   if (!hostRunsCloudChats() || !cloudChatAgentFor(agent)) {
     refuseCloudWorker(
       'cloud_worker_unsupported',
