@@ -92,15 +92,16 @@ export class ExternalConversationSeam {
 
   dispose(reason: 'connectors_disabled'): void {
     this.releaseRemovals()
-    this.resetAccount()
+    this.audiences.end(this.events)
+    this.chatDeliveries.clear()
     this.chatDeliveries.stopFollowing()
     this.abort.abort(reason)
   }
 
   /** Signed out or switched account: drop what the last account's cloud was shown; keep working. */
   resetAccount(): void {
-    this.audiences.reset(this.events)
     this.chatDeliveries.clear()
+    this.audiences.reset(this.events)
   }
 
   answer(
@@ -186,8 +187,11 @@ export class ExternalConversationSeam {
       host,
       this.audiences.any
     ))
-    this.chatDeliveries.stopFollowing()
-    return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)
+    const start = (heard: ConversationWatchListener) => {
+      this.chatDeliveries.stopFollowing()
+      return events.watch(heard)
+    }
+    return this.audiences.watch(host, listener, start, this.deps.watched)
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */

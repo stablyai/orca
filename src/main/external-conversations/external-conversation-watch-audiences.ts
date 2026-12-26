@@ -50,12 +50,12 @@ function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number
  * they didn't ask for, and a watch that doesn't is never told of them.
  */
 export class WatchAudiences {
-  private local = 0
-  private generation = 0
+  /** Each local bridge's watch, begun again after an account change. */
+  private readonly local = new Set<() => void>()
 
   constructor(private readonly cloud: () => boolean) {}
 
-  readonly any = (): boolean => this.local > 0 || this.cloud()
+  readonly any = (): boolean => this.local.size > 0 || this.cloud()
 
   /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
@@ -85,31 +85,42 @@ export class WatchAudiences {
         }
       })
     }
-    // Counted before the watch's snapshot, which reads it.
-    const generation = this.generation
-    this.local += 1
     let release: (() => void) | null = null
-    try {
+    const begin = () => {
       release = start(standingPrompts(listener))
-    } finally {
-      if (!release) {
-        this.local -= 1
-      }
+    }
+    // Counted before the watch's snapshot, which reads it.
+    this.local.add(begin)
+    try {
+      begin()
+    } catch (error) {
+      this.local.delete(begin)
+      throw error
     }
     return () => {
-      if (release && generation === this.generation) {
-        this.local -= 1
-      }
+      this.local.delete(begin)
       release?.()
       release = null
     }
   }
 
-  /** Signed out or another account: resets the seam's events, which drops every watch. */
+  /** Signed out or another account: drops every watch. Only a local bridge's begins again here, as
+   *  it belongs to no account; the cloud's comes back with the next account's connection. */
   reset(events: { reset: () => void } | null): void {
     events?.reset()
-    this.generation += 1
-    this.local = 0
+    for (const begin of this.local) {
+      try {
+        begin()
+      } catch (error) {
+        console.error('[connector] could not watch again after an account change', error)
+      }
+    }
+  }
+
+  /** The seam is gone: every watch ends. */
+  end(events: { reset: () => void } | null): void {
+    this.local.clear()
+    events?.reset()
   }
 }
 

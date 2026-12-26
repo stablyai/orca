@@ -23,8 +23,9 @@ import { asLocalBridge } from './external-conversation-watch-audiences'
 const SESSION_ID = 'reopened-chat-1'
 const FOLDER_ID = 'reopened-home-1'
 const THREAD = { source: 'telegram' as const, externalId: '900001:dm' }
+const IMESSAGE = { source: 'imessage' as const, externalId: 'imessage:sample' }
 const SLACK_DM = { source: 'slack' as const, externalId: 'T01:D01:D01:U01' }
-type Conversation = typeof THREAD | typeof SLACK_DM
+type Conversation = typeof THREAD | typeof IMESSAGE | typeof SLACK_DM
 const ANSWER = 'The folder is tidy: https://github.com/example/garden/pull/7'
 const journals = createTrackedJournalOpener()
 let stateDirectory: string | undefined
@@ -87,16 +88,14 @@ async function journalWithOpenApproval(
     sessionId: 'native-1',
     recordId: 'turn:1'
   }
-  const writeTurn = (over: boolean) =>
+  const writeTurn = (over: boolean, outcome: 'success' | 'failure' = 'success') =>
     journal.appendItem(
       turnKey,
       agentJournalTurnBody({
         turnId: 'turn-1',
         userItemId: opener.itemId,
         startedAt: Date.now(),
-        ...(over
-          ? { state: 'completed', outcome: 'success', completedAt: Date.now() }
-          : { state: 'running' })
+        ...(over ? { state: 'completed', outcome, completedAt: Date.now() } : { state: 'running' })
       }),
       inThread
     )
@@ -119,13 +118,13 @@ async function journalWithOpenApproval(
       inThread
     )
   let asked = askedLater ? null : await ask()
-  const endTurn = async () => {
+  const endTurn = async (outcome?: 'success' | 'failure') => {
     await journal.appendItem(
       at(3),
       { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: ANSWER }] },
       { fence: 0, turnScope: { kind: 'turn', turnItemId: turnRow.itemId } }
     )
-    await writeTurn(true)
+    await writeTurn(true, outcome)
   }
   const answerInOrca = () =>
     journal.mutatePrompt({
@@ -252,9 +251,10 @@ async function reopenedChat({
         : null
   }))
   const sent: ConversationEvent[] = []
+  const releases: (() => void)[] = []
   const connect = (localBridge = false) => {
     const told: string[] = []
-    conversations.watch(localBridge ? asLocalBridge(host) : host, (event) => {
+    const release = conversations.watch(localBridge ? asLocalBridge(host) : host, (event) => {
       if (event.kind !== 'snapshot') {
         sent.push(event)
       }
@@ -266,6 +266,7 @@ async function reopenedChat({
         told.push('adopted' in event && event.adopted ? `${event.kind} in Orca` : event.kind)
       }
     })
+    releases.push(release)
     return told
   }
   /** The attention news every prompt-aware reader in Orca hears: its notifications. */
@@ -288,6 +289,7 @@ async function reopenedChat({
   }
   return {
     connect,
+    releases,
     sent,
     filled,
     notified,
@@ -381,4 +383,94 @@ it("sends the answer of a chat's own request to it after a restart, with its wor
   await vi.waitFor(() => expect(told.some((event) => event.startsWith('turn-ended'))).toBe(true))
   expect(chat.filled).toMatchObject([{ stamps: [{ deliveryId: 'delivery-1' }], prose: ANSWER }])
   expect(told.filter((event) => event.endsWith('in Orca'))).toEqual([])
+})
+
+/** Approves and ends the running request, until `told` hears its end. */
+async function finishRequest(
+  chat: Awaited<ReturnType<typeof reopenedChat>>,
+  told: string[],
+  outcome?: 'success' | 'failure'
+) {
+  await chat.answerInOrca()
+  await chat.committed()
+  chat.pane('working')
+  await chat.endTurn(outcome)
+  chat.pane('done')
+  await chat.committed()
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(told.some((event) => event.startsWith('turn-ended'))).toBe(true))
+  await new Promise(setImmediate)
+}
+
+it.each([
+  { conversation: THREAD, outcome: 'success' as const },
+  { conversation: THREAD, outcome: 'failure' as const },
+  { conversation: IMESSAGE, outcome: 'success' as const },
+  { conversation: IMESSAGE, outcome: 'failure' as const }
+])(
+  'asks and ends a $conversation.source request once after account changes ($outcome), telling the old cloud nothing',
+  async ({ conversation, outcome }) => {
+    const chat = await reopenedChat({ conversation, askedLater: true })
+    chat.pane('working')
+    await chat.open()
+    await chat.agent('ready')
+    const cloud = chat.connect()
+    const local = chat.connect(true)
+    await vi.advanceTimersByTimeAsync(HOLD_MS)
+    const cloudBefore = [...cloud]
+
+    for (let change = 0; change < 3; change += 1) {
+      chat.seam.resetAccount()
+    }
+    local.length = 0
+    chat.sent.length = 0
+    await chat.askNow()
+    chat.pane('waiting')
+    await chat.committed()
+    await vi.advanceTimersByTimeAsync(HOLD_MS)
+    expect(local.filter((event) => event === 'prompt approval')).toHaveLength(1)
+
+    await finishRequest(chat, local, outcome)
+    const ends = chat.sent.filter((event) => event.kind === 'turn-ended')
+    expect(ends).toMatchObject([{ conversation, stopReason: outcome }])
+    expect(chat.filled).toMatchObject([{ prose: ANSWER }])
+    expect(cloud).toEqual(cloudBefore)
+  }
+)
+
+it('tells the cloud nothing after an account change until it connects again', async () => {
+  const chat = await reopenedChat({ conversation: SLACK_DM })
+  chat.pane('waiting')
+  await chat.open()
+  await chat.agent('ready')
+  const accountA = chat.connect()
+  chat.connect(true)
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  const before = [...accountA]
+
+  chat.seam.resetAccount()
+  const accountB = chat.connect()
+  await finishRequest(chat, accountB)
+
+  expect(accountA).toEqual(before)
+  expect(accountB.filter((event) => event.startsWith('turn-ended'))).toEqual(['turn-ended'])
+})
+
+it('stays stopped when a local bridge stops, or connectors go off, around an account change', async () => {
+  const chat = await reopenedChat()
+  chat.pane('waiting')
+  await chat.open()
+  await chat.agent('ready')
+  const stopped = chat.connect(true)
+  chat.seam.resetAccount()
+  chat.releases[0]!()
+  const running = chat.connect(true)
+  const atStop = [...stopped]
+  chat.seam.resetAccount()
+  expect(stopped).toEqual(atStop)
+
+  chat.seam.dispose('connectors_disabled')
+  const atDispose = [...running]
+  chat.seam.resetAccount()
+  expect(running).toEqual(atDispose)
 })
