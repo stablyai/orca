@@ -3,6 +3,7 @@ import {
   hasLocalWorktreeBaseRef,
   isTrackingCandidateFallbackUsable
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import { findFetchedRemoteBase } from '../../runtime/repositories/remote-tracking-base-resolution'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { resolveWorktreeCreateBase } from './worktree-create-base'
 
@@ -29,12 +30,22 @@ export async function resolveLocalWorktreeCreateBase(
 ): Promise<{ baseBranch: string; trackingBase?: RemoteTrackingBase } | null> {
   const { repoPath, gitOptions, probes, ...baseArgs } = args
   let trackingBase: RemoteTrackingBase | undefined
+  let remoteOnlyName: string | undefined
   const baseBranch = await resolveWorktreeCreateBase({
     ...baseArgs,
     isBaseUsable: async (candidate) => {
       const remoteBase = await probes.resolveRemoteTrackingBase(repoPath, candidate, gitOptions)
       if (!remoteBase) {
-        return hasLocalWorktreeBaseRef(repoPath, candidate, gitOptions)
+        if (await hasLocalWorktreeBaseRef(repoPath, candidate, gitOptions)) {
+          return true
+        }
+        const remoteOnlyBase = await findFetchedRemoteBase(repoPath, candidate, gitOptions)
+        if (!remoteOnlyBase) {
+          return false
+        }
+        trackingBase = remoteOnlyBase
+        remoteOnlyName = remoteOnlyBase.base
+        return true
       }
       if (await probes.hasRemoteTrackingRef(repoPath, remoteBase, gitOptions)) {
         // Only report positive tracking hits so transient misses never suppress a refresh.
@@ -44,5 +55,5 @@ export async function resolveLocalWorktreeCreateBase(
       return isTrackingCandidateFallbackUsable(repoPath, candidate, remoteBase.ref, gitOptions)
     }
   })
-  return baseBranch ? { baseBranch, trackingBase } : null
+  return baseBranch ? { baseBranch: remoteOnlyName ?? baseBranch, trackingBase } : null
 }

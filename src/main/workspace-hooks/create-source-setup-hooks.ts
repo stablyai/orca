@@ -14,7 +14,7 @@ import {
   hasLocalWorktreeBaseRef,
   hasWorktreeBaseCommitRef
 } from '../git/worktrees/creation/worktree-base-ref-probe'
-import { resolveWorktreeCreateBase } from '../workspaces/creation/worktree-create-base'
+import { resolveLocalWorktreeCreateBase } from '../workspaces/creation/local-worktree-create-base'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -97,23 +97,20 @@ async function resolveCreateSourceRef(
       return localRef
     }
   }
-  const baseBranch = await step(() =>
-    resolveWorktreeCreateBase({
+  const chosenBase = await step(() =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: repo.path,
       requestedBaseBranch: source.baseBranch,
       repoWorktreeBaseRef: repo.worktreeBaseRef,
       resolveDefaultBaseRef: () => getDefaultBaseRefAsync(repo.path, gitOptions),
-      isBaseUsable: async (candidate) => {
-        const remoteBase = await runtime.resolveRemoteTrackingBase(repo.path, candidate, gitOptions)
-        if (remoteBase && (await runtime.hasRemoteTrackingRef(repo.path, remoteBase, gitOptions))) {
-          return true
-        }
-        return hasLocalWorktreeBaseRef(repo.path, candidate, gitOptions)
-      }
+      gitOptions,
+      probes: runtime
     })
   )
-  if (!baseBranch) {
+  if (!chosenBase) {
     return null
   }
+  const { baseBranch } = chosenBase
   // Refresh exactly when create would, sharing its in-flight fetch and freshness.
   const remoteBase = await step(() =>
     runtime.resolveRemoteTrackingBase(repo.path, baseBranch, gitOptions)

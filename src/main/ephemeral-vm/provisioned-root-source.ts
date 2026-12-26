@@ -2,6 +2,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { Repo } from '../../shared/repository/repo-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { resolveDefaultBaseRefWithLocalGit } from '../git/refs/resolution/repo-default-base-ref'
+import { findFetchedRemoteBase } from '../runtime/repositories/remote-tracking-base-resolution'
 import { getLocalProjectGitExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeCreateBase } from '../workspaces/creation/worktree-create-base'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
@@ -32,12 +33,17 @@ export async function resolveProvisionedRootSource(
       return null
     }
   }
-  const ref = await resolveWorktreeCreateBase({
+  const resolveBase = async (base: string): Promise<string | null> =>
+    (await resolveHead(base))
+      ? base
+      : ((await findFetchedRemoteBase(repo.path, base, gitOptions))?.base ?? null)
+  const base = await resolveWorktreeCreateBase({
     requestedBaseBranch: requestedRef?.trim() || undefined,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => resolveDefaultBaseRefWithLocalGit(gitOptions),
-    isBaseUsable: async (candidate) => Boolean(await resolveHead(candidate))
+    isBaseUsable: async (candidate) => Boolean(await resolveBase(candidate))
   })
+  const ref = base && (await resolveBase(base))
   if (!ref) {
     return null
   }
