@@ -117,15 +117,33 @@ export async function streamDownloadedFile(
   let finished = false
   try {
     let offset = 0
+    let first: Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'> | undefined
     for (;;) {
       const chunk = await readChunk(offset)
+      // Each page can reopen the path. Keep only the metadata, never the first page's payload.
+      const { size, mtime, ctime } = chunk
+      first ??= { size, mtime, ctime }
+      const end = offset + chunk.bytesRead
+      if (
+        size !== first.size ||
+        mtime !== first.mtime ||
+        ctime !== first.ctime ||
+        (size !== undefined && (end > size || (chunk.eof && end !== size)))
+      ) {
+        throw new Error(
+          translate(
+            'auto.components.editor.fileLoadError.changedDuringRead',
+            'File changed on disk while it was loading. Reload the file to see the latest version.'
+          )
+        )
+      }
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
           contentBase64: chunk.contentBase64
         })
       }
-      offset += chunk.bytesRead
+      offset = end
       if (chunk.eof) {
         break
       }
