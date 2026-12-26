@@ -62,10 +62,8 @@ export class PiRpcDialogCallbacks {
     return this.childWork[1]?.liveIds() ?? []
   }
 
-  /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
   close(observedAt: number): void {
     this.cancelAll('agentEnded')
-    this.backgroundWork.end()
     let hadLive = false
     for (const roster of this.childWork) {
       hadLive = roster.clear() || hadLive

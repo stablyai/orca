@@ -298,17 +298,16 @@ export class PiRpcSession {
     const observedAt = Date.now()
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
-    const heldExit =
+    const holdExit =
       mayBeWindowsSessionEnd(exit) &&
       !this.requestedClose &&
       this.openedLink &&
       this.turns.hasRecoverableTurn
-        ? piSessionEndedEvent(this, error, cause, observedAt)
-        : undefined
+    this.dialogs.backgroundWork.end()
     this.backgroundCompaction.close()
     trackPiProbeFolder(this.probeDirectory, false)
     this.turns.end()
-    if (heldExit) {
+    if (holdExit) {
       // Windows can terminate Pi several seconds before session-end. Keep the running turn and lease for restart.
       if (!isSystemSessionEnding()) {
         this.lane.flush()
@@ -328,6 +327,7 @@ export class PiRpcSession {
         return
       }
     }
+    // Withdrawing a pending question before confirmed shutdown would allow automatic continuation.
     this.dialogs.close(observedAt)
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({
@@ -340,7 +340,7 @@ export class PiRpcSession {
       logger: this.deps.logger,
       sessionId: this.input.identity.sessionId
     })
-    this.deps.onLifecycle(heldExit ?? piSessionEndedEvent(this, error, cause, observedAt))
+    this.deps.onLifecycle(piSessionEndedEvent(this, error, cause, observedAt))
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {

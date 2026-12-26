@@ -125,7 +125,7 @@ it('refuses a live batch at the Pi wire when its turn has ended', async () => {
   }
 })
 
-it('keeps a running Pi turn open for restart when Windows ends Pi before the desktop', async () => {
+it('keeps a running Pi turn and its pending question for restart when Windows ends Pi before the desktop', async () => {
   const child = piScriptedChild()
   child.holdHandshakes = false
   child.completeTurns = false
@@ -151,10 +151,18 @@ it('keeps a running Pi turn open for restart when Windows ends Pi before the des
   try {
     await session.open(new AbortController().signal)
     await session.submit('request', Date.now(), { type: 'prompt', message: 'Review' })
+    session.dialogs.receive({
+      type: 'extension_ui_request',
+      method: 'confirm',
+      id: 'approval',
+      title: 'Question',
+      message: 'Continue?'
+    })
     vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
     child.exitHandshake!('Windows ended Pi')
     ending.mockReturnValue(true)
     await session.drainObservedExit()
+    expect(session.dialogs.hasPending).toBe(true)
     expect(session.lane.openTurnId).toBe('p:session-test:run%3Ag%3A1')
   } finally {
     vi.unstubAllGlobals()
