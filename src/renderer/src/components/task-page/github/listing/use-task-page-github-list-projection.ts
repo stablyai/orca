@@ -2,7 +2,7 @@ import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useMemo } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { taskPageGitHubItemKey } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-keys'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { deriveAdvertisedTotalPages } from '../../../../../../shared/work-items/work-item-empty-page'
 import {
   GITHUB_SEARCH_RESULT_WINDOW,

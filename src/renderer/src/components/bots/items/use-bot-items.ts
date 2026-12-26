@@ -14,14 +14,14 @@ import {
   botItemsWhoseParams,
   type BotItemsWhose
 } from '../../../../../shared/bots/chats/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import {
   loadBotItemsList,
   type BotItemsListCall
 } from '../../../../../shared/bots/items/bot-items-list-load'
-import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
+import type { BotChangeKind } from '../../../../../shared/bots/core/bot-change-scope'
 import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
-import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-failed'
+import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../hosts/bot-host-read-asks'
 import {
   createBotHostRead,

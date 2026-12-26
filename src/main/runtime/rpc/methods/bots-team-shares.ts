@@ -6,7 +6,7 @@ import {
   withBotShareInvites,
   withBotShareRenewed,
   withBotSharesEmailed
-} from '../../../../shared/bots/bot-team-shares'
+} from '../../../../shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
   BotTeamSharesRemove,
