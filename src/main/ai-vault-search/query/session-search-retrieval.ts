@@ -5,18 +5,12 @@ import { SessionSearchCursorError } from './session-search-page-cursor'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import type { RankedSession, MessageRow, SessionRow } from './session-search-hit-ranking'
 import {
-  andExpression,
-  orExpression,
-  phraseExpression,
   planSessionSearchQuery,
-  scopedExpression,
+  type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
-import {
-  innerWordsExpression,
-  sentenceEndExpression,
-  writesInnerWords
-} from './session-search-inner-words'
+import { innerWordsExpression, writesInnerWords } from './session-search-inner-words'
+import { runSearchLooks, type SearchRoutes } from './session-search-retrieval-look'
 import type { SessionRowFilter } from './session-search-row-filter'
 import {
   SessionSearchTypoRepair,
@@ -28,12 +22,11 @@ const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
 const SESSION_ID_BATCH = 500
 const RECENT_SCAN_FACTOR = 20
-// Far above any BM25 score, so one look's rows never mix with the next look's.
-const LOOK_SCORE_GAP = 10_000
 
 // BM25 column order: user, assistant, tool, identifiers.
 const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
 const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
+const CONVERSATION_CJK_WEIGHTS = '3.0, 2.0, 0.0, 1.0'
 
 // Keep SQL text stable for statement-cache reuse.
 export const SESSION_COLUMN_LIST = (
@@ -66,19 +59,6 @@ export type RetrievalScope = {
   candidateLimit: number
 }
 
-type SearchRoutes = {
-  match: (expression: string) => MessageRow[]
-  /** Rows holding the words inside longer ones, such as a file name inside a path. */
-  matchInner: (words: readonly string[]) => MessageRow[]
-}
-
-type Found = {
-  rows: MessageRow[]
-  route: 'phrase' | 'and' | 'or'
-  /** A message writes out what was typed, so the spelling needs no repair. */
-  written: boolean
-}
-
 export type Retrieved = {
   sessions: SessionRow[]
   rows: MessageRow[]
@@ -89,8 +69,11 @@ export type Retrieved = {
   repairedTerms?: string[]
 }
 
-export function scopedWeights(scope: SessionSearchScope): string {
-  return scope === 'all' ? FULL_WEIGHTS : CONVERSATION_WEIGHTS
+export function scopedWeights(scope: SessionSearchScope, cjk = false): string {
+  if (scope === 'all') {
+    return FULL_WEIGHTS
+  }
+  return cjk ? CONVERSATION_CJK_WEIGHTS : CONVERSATION_WEIGHTS
 }
 
 export class SessionSearchRetrieval {
@@ -111,7 +94,7 @@ export class SessionSearchRetrieval {
       return sessionCache.get(id) !== null
     }
     const postings = new SessionSearchPostings(this.db, scope.scope, acceptsSession)
-    const match = (expression: string): MessageRow[] => {
+    const match = (expression: SessionSearchMatchExpression): MessageRow[] => {
       const rows = this.match(expression, scope, postings)
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
@@ -123,7 +106,11 @@ export class SessionSearchRetrieval {
       if (expression === null) {
         return []
       }
-      const candidates = this.match(expression, { ...scope, scope: 'all' }, innerPostings)
+      const candidates = this.match(
+        { match: expression, scoped: expression, cjk: false },
+        { ...scope, scope: 'all' },
+        innerPostings
+      )
       incomplete ||=
         innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       const writesThem = writesInnerWords(this.db, words)
@@ -134,10 +121,10 @@ export class SessionSearchRetrieval {
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    const original = this.look(plan, routes)
+    const original = runSearchLooks(plan, routes, scope.scope)
     const vocabulary = new SessionSearchVocabularyBudget()
     const repaired = original.written ? null : this.repair(plan, scope.scope, postings, vocabulary)
-    const attempted = repaired ? this.look(repaired, routes) : null
+    const attempted = repaired ? runSearchLooks(repaired, routes, scope.scope) : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original
     return {
@@ -262,38 +249,15 @@ export class SessionSearchRetrieval {
     return changed ? planSessionSearchQuery(phrase.join(' '), plan.literal) : null
   }
 
-  /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
-  private look(plan: SessionSearchQueryPlan, { match, matchInner }: SearchRoutes): Found {
-    const tokens = plan.phrase
-    const wider: MessageRow[][] = []
-    // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
-    if (tokens.length > 1 || (tokens.length === 1 && plan.literal)) {
-      const phrase = match(phraseExpression(tokens))
-      if (phrase.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
-        return { rows: phrase, route: 'phrase', written: true }
-      }
-      wider.push(match(sentenceEndExpression(tokens)))
-      if (phrase.length > 0) {
-        const inner = tokens.length === 1 ? matchInner(tokens) : []
-        return { rows: inOrder([phrase, ...wider, inner]), route: 'phrase', written: true }
-      }
-      const and = tokens.length > 1 ? match(andExpression(tokens)) : []
-      if (and.length > 0) {
-        return { rows: inOrder([...wider, and]), route: 'and', written: true }
-      }
-      wider.push(matchInner(tokens))
-    }
-    const written = wider.some((rows) => rows.length > 0)
-    return { rows: inOrder([...wider, match(orExpression(plan.terms))]), route: 'or', written }
-  }
-
   private match(
-    expression: string,
+    expression: SessionSearchMatchExpression,
     scope: RetrievalScope,
     postings: SessionSearchPostings
   ): MessageRow[] {
     const rows: MessageRow[] = []
-    for (const row of postings.matching(expression)) {
+    // Share the default column filter with spelling probes; only CJK expands it.
+    const filter = expression.cjk ? expression.scoped : undefined
+    for (const row of postings.matching(expression.match, filter)) {
       rows.push(row)
       if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
         break
@@ -306,10 +270,10 @@ export class SessionSearchRetrieval {
     const ids = [...admitted.keys()]
     // Why: one range cursor retains BM25's corpus statistics across all admitted rows.
     const scores = this.db
-      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope)}) AS score
+      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope, expression.cjk)}) AS score
         FROM messages_fts WHERE messages_fts MATCH ?
         AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`)
-      .iterate(scopedExpression(scope.scope, expression), Math.min(...ids), Math.max(...ids))
+      .iterate(expression.scoped, Math.min(...ids), Math.max(...ids))
     for (const score of scores) {
       const row = admitted.get(Number(score.rowid))
       if (row) {
@@ -318,19 +282,4 @@ export class SessionSearchRetrieval {
     }
     return rows
   }
-}
-
-/** Ranks each look's rows after those of the looks before it, and keeps a row where it came first. */
-function inOrder(looks: readonly MessageRow[][]): MessageRow[] {
-  const found = new Map<number, MessageRow>()
-  looks
-    .filter((rows) => rows.length > 0)
-    .forEach((rows, at) => {
-      for (const row of rows) {
-        if (!found.has(row.rowid)) {
-          found.set(row.rowid, { ...row, score: row.score - at * LOOK_SCORE_GAP })
-        }
-      }
-    })
-  return [...found.values()]
 }

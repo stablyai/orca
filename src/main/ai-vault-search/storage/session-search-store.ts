@@ -13,6 +13,7 @@ import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/sess
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import {
   fileIdentity,
+  SEARCH_FILE_OFFSET,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
@@ -127,8 +128,8 @@ export class SessionSearchStore {
     try {
       this.coversTranscriptStmt ??= this.db.prepare(
         // With a known file identity, a missing stored identity must force a rewrite.
-        `SELECT 1 FROM files WHERE path = ? AND state = 'current'
-           AND mtime_ms = ? AND size_bytes = ? AND byte_offset = size_bytes
+        `SELECT 1 FROM files f WHERE path = ? AND state = 'current'
+           AND mtime_ms = ? AND size_bytes = ? AND ${SEARCH_FILE_OFFSET} = size_bytes
            AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
       )
       return (
@@ -157,9 +158,9 @@ export class SessionSearchStore {
     const identity = fileIdentity(file)
     try {
       this.resumableCursorStmt ??= this.db.prepare(
-        `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files
+        `SELECT byte_offset AS byteOffset, prefix_hash AS prefixHash FROM files f
              WHERE path = ? AND state = 'current' AND prefix_hash IS NOT NULL
-             AND byte_offset > 0 AND byte_offset <= ?
+             AND ${SEARCH_FILE_OFFSET} > 0 AND byte_offset <= ?
              AND (? IS NULL OR (CAST(dev AS REAL) = ? AND CAST(ino AS REAL) = ?))`
       )
       const row = asRecord(

@@ -1,7 +1,9 @@
 import SyncDatabase from '../../sqlite/sync-database'
 import { runBunSyncGc } from '../../sqlite/sync-database-runtime'
-import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
+import type { TranscriptMessage as SourceMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+
+type TranscriptMessage = SourceMessage & { cjkEdges?: number }
 
 const STAGING_BUDGET_BYTES = 2 * 1024 * 1024
 const IMPORT_WINDOW_MS = 500
@@ -132,17 +134,17 @@ export class SessionSearchWriteBuffer {
       // Why: per-handle native page caches must not grow with staged transcript size.
       this.spilled.exec(`PRAGMA temp_store = FILE; PRAGMA cache_size = -64;
         PRAGMA mmap_size = 0;
-        CREATE TABLE messages(role TEXT NOT NULL, text TEXT NOT NULL, ts TEXT, text_truncated INTEGER NOT NULL)`)
+        CREATE TABLE messages(role TEXT NOT NULL, text TEXT NOT NULL, ts TEXT, text_truncated INTEGER NOT NULL, cjk_edges INTEGER NOT NULL)`)
     }
     const db = this.spilled
     db.exec('BEGIN')
     try {
       const insert = db.prepare(
-        'INSERT INTO messages(role, text, ts, text_truncated) VALUES (?, ?, ?, ?)'
+        'INSERT INTO messages(role, text, ts, text_truncated, cjk_edges) VALUES (?, ?, ?, ?, ?)'
       )
       for (let i = this.pendingStart; i < this.pending.length; i++) {
         const row = this.pending[i]!
-        insert.run(row.role, row.text, row.timestamp, row.textTruncated ? 1 : 0)
+        insert.run(row.role, row.text, row.timestamp, row.textTruncated ? 1 : 0, row.cjkEdges ?? 0)
       }
       db.exec('COMMIT')
     } catch (error) {
@@ -164,7 +166,7 @@ export class SessionSearchWriteBuffer {
     while (this.spilled && (chunk.length === 0 || chars < maxChars)) {
       const rows = this.spilled
         .prepare(
-          'SELECT rowid, role, text, ts, text_truncated FROM messages WHERE rowid > ? ORDER BY rowid LIMIT 256'
+          'SELECT rowid, role, text, ts, text_truncated, cjk_edges FROM messages WHERE rowid > ? ORDER BY rowid LIMIT 256'
         )
         .all(this.spilledAfterRowId)
       if (rows.length === 0) {
@@ -179,6 +181,7 @@ export class SessionSearchWriteBuffer {
           typeof row.rowid !== 'number' ||
           (row.role !== 'user' && row.role !== 'assistant' && row.role !== 'tool') ||
           typeof row.text !== 'string' ||
+          typeof row.cjk_edges !== 'number' ||
           (row.ts !== null && typeof row.ts !== 'string') ||
           (row.text_truncated !== 0 && row.text_truncated !== 1)
         ) {
@@ -189,6 +192,7 @@ export class SessionSearchWriteBuffer {
           role: row.role,
           text: row.text,
           timestamp: row.ts,
+          ...(row.cjk_edges ? { cjkEdges: row.cjk_edges } : {}),
           ...(row.text_truncated === 1 ? { textTruncated: true as const } : {})
         })
         chars += row.text.length
@@ -217,11 +221,12 @@ export class SessionSearchWriteBuffer {
   *rows(): Generator<TranscriptMessage> {
     if (this.spilled) {
       for (const row of this.spilled
-        .prepare('SELECT role, text, ts, text_truncated FROM messages ORDER BY rowid')
+        .prepare('SELECT role, text, ts, text_truncated, cjk_edges FROM messages ORDER BY rowid')
         .iterate()) {
         if (
           (row.role !== 'user' && row.role !== 'assistant' && row.role !== 'tool') ||
           typeof row.text !== 'string' ||
+          typeof row.cjk_edges !== 'number' ||
           (row.ts !== null && typeof row.ts !== 'string') ||
           (row.text_truncated !== 0 && row.text_truncated !== 1)
         ) {
@@ -231,6 +236,7 @@ export class SessionSearchWriteBuffer {
           role: row.role,
           text: row.text,
           timestamp: row.ts,
+          ...(row.cjk_edges ? { cjkEdges: row.cjk_edges } : {}),
           ...(row.text_truncated === 1 ? { textTruncated: true as const } : {})
         }
       }

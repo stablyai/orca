@@ -38,13 +38,17 @@ import {
   isUnderScanRoot,
   sessionSearchEmptiedRoots,
   sessionSearchRootListings,
+  type SessionSearchDiscovery,
   type SessionSearchScanRoots
 } from '../discovery/session-search-scan-roots'
 import type {
   SessionSearchFileRow,
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
-import { sessionSearchEnumeratedContainers } from '../discovery/session-search-synthetic-sources'
+import {
+  sessionSearchEnumeratedContainers,
+  splitSyntheticSessionSource
+} from '../discovery/session-search-synthetic-sources'
 import type { SessionDiscoveryStatCache } from '../../ai-vault/discovery/session-discovery-stat-cache'
 
 // Bound recent-cycle retirement work and prioritize rows within the recency window.
@@ -59,8 +63,8 @@ export type SessionSearchPassArgs = {
   /** A sweep lists every root; a cycle lists the newest N per agent. */
   full: boolean
   recentPerAgent: number
-  /** Roots with transcripts on the previous pass; undefined before any observation. */
-  previousRootsWithFiles?: ReadonlySet<string>
+  /** Advance empty-root grace after a complete discovery, including retirement-only sweeps. */
+  rootHistory?: { withFiles?: ReadonlySet<string> }
   /** Armed after discovery; the returned check stops transcript reads, while retirement still finishes. */
   readDeadline?: () => () => boolean
   /** A sweep repeated to finish deferred reads skips the retention purge its first pass ran. */
@@ -86,15 +90,77 @@ export type SessionSearchPassResult = {
   left: number
 }
 
+function retirementProof(
+  args: SessionSearchPassArgs,
+  swept: SessionSearchDiscovery,
+  issues: AiVaultScanIssue[]
+) {
+  const listings = sessionSearchRootListings(args.roots, swept.discoveries)
+  const roots = listings.map((listing) => listing.root)
+  const rootsWithFiles = new Set(
+    listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
+  )
+  const previousRootsWithFiles = args.rootHistory?.withFiles
+  const physical = swept.candidates.flatMap(physicalSessionCandidates)
+  const discovered = new Set(physical.map((candidate) => candidate.file.path))
+  return {
+    rootsWithFiles,
+    roots,
+    discovered,
+    // Only unlimited discovery can prove a synthetic session is absent from its container.
+    enumeratedContainers: args.full
+      ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
+      : undefined,
+    emptiedRoots: previousRootsWithFiles
+      ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
+      : new Set<string>(),
+    listings: args.listings,
+    retiredFileRoots: swept.discoveries.flatMap((discovery) =>
+      discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
+    ),
+    directoryLimit: RETIREMENT_DIRECTORIES_PER_PASS,
+    signal: args.signal
+  }
+}
+
+async function discoverDeletedSources(
+  args: SessionSearchPassArgs,
+  paths: readonly string[]
+): Promise<string[]> {
+  return withCursorChatMetaScan(args.roots, async () => {
+    const swept = await discoverSessionSearchCandidates(args.roots, {
+      limitPerAgent: Number.POSITIVE_INFINITY,
+      signal: args.signal
+    })
+    const { rootsWithFiles, ...proof } = retirementProof(args, swept, swept.issues)
+    const deleted: string[] = []
+    await retireDeletedSessionSearchSources({
+      ...proof,
+      paths: paths.filter(
+        (path) =>
+          !proof.discovered.has(path) &&
+          (splitSyntheticSessionSource(path) !== null ||
+            proof.roots.some((root) => isUnderScanRoot(path, root)))
+      ),
+      store: { removeFile: (path) => deleted.push(path) }
+    })
+    if (args.rootHistory && !args.signal?.aborted) {
+      args.rootHistory.withFiles = rootsWithFiles
+    }
+    return deleted
+  })
+}
+
 export async function runSessionSearchPass(
   args: SessionSearchPassArgs
 ): Promise<SessionSearchPassResult> {
   const { store, signal } = args
-  await store.prepare?.()
-  if (args.full && !args.skipPurge) {
-    // Apply narrowed retention before the new instance’s first discovery.
-    await store.purgeOlderThan(store.retentionCutoff, signal)
-  }
+  // Purge prepares the writer itself and can enforce retention even if repair startup fails.
+  await (args.full && !args.skipPurge
+    ? store.purgeOlderThan(store.retentionCutoff, signal, (paths) =>
+        discoverDeletedSources(args, paths)
+      )
+    : store.prepare?.())
   return withCursorChatMetaScan(args.roots, async () => {
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
@@ -201,34 +267,14 @@ export async function runSessionSearchPass(
       completed = false
     }
 
-    const listings = sessionSearchRootListings(args.roots, swept.discoveries)
-    const roots = listings.map((listing) => listing.root)
-    const rootsWithFiles = new Set(
-      listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
-    )
-    const previousRootsWithFiles = args.previousRootsWithFiles
-    const physical = swept.candidates.flatMap(physicalSessionCandidates)
-    const discovered = new Set(physical.map((candidate) => candidate.file.path))
+    const { rootsWithFiles, ...proof } = retirementProof(args, swept, issues)
+    const { roots, discovered } = proof
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
           paths: retirementCandidates(rows, discovered, roots, args.full),
-          roots,
-          discovered,
-          // Only unlimited discovery can prove a synthetic session is absent from its container.
-          enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
-            : undefined,
-          emptiedRoots: previousRootsWithFiles
-            ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
-            : new Set(),
-          listings: args.listings,
-          retiredFileRoots: swept.discoveries.flatMap((discovery) =>
-            discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
-          ),
-          directoryLimit: RETIREMENT_DIRECTORIES_PER_PASS,
-          signal
+          ...proof
         })
       : { retired: [], unverifiable: [], unchecked: [], degradedRoots: [] }
 
@@ -249,6 +295,9 @@ export async function runSessionSearchPass(
       : []
 
     await store.flush?.()
+    if (args.rootHistory && completed && !signal?.aborted) {
+      args.rootHistory.withFiles = rootsWithFiles
+    }
     return {
       rootsWithFiles,
       degradedRoots: mergeDegradedRoots(

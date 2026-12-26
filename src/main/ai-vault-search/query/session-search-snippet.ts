@@ -4,14 +4,17 @@ import {
   SESSION_SEARCH_SNIPPET_MARK_OPEN
 } from './session-search-engine-types'
 import {
-  andExpression,
-  orExpression,
-  phraseExpression,
+  andMatchExpression,
+  orMatchExpression,
+  phraseMatchExpression,
   scopedExpression,
+  type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
 import { sentenceEndExpression } from './session-search-inner-words'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
+import { CJK_TOKEN_SEPARATOR, hasCjk } from '../storage/session-search-cjk'
+import { buildCjkProseSnippet } from './session-search-cjk-snippet'
 
 // Private markers avoid treating literal transcript brackets as highlights.
 const MARK_OPEN = '\uE000'
@@ -39,6 +42,8 @@ export function sessionSearchSnippet(
   // Prefer prose over identifier fragments; -1 covers shadow-only matches.
   // The MATCH expression already restricts columns to the requested scope.
   const columns = [0, 1, 2, -1]
+  const expr = routeMatchExpression(plan, route, scope)
+  const terms = routeTerms(plan, route)
   // Compare marked and plain renderings so content cannot pose as a highlight.
   const select = columns
     .flatMap((column, index) => [
@@ -56,21 +61,81 @@ export function sessionSearchSnippet(
          JOIN sessions s ON s.id = m.session_row_id
          WHERE messages_fts MATCH ? AND messages_fts.rowid IN (SELECT ?)`
       )
-      .get(scopedExpression(scope, routeExpression(plan, route)), rowid)
+      .get(expr.scoped, rowid)
     if (!isSnippetRow(row)) {
       return EMPTY_SNIPPET
     }
-    const index = columns.findIndex(
+    const proseIndex = [0, 1, 2].findIndex(
       (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
     )
-    if (index === -1) {
+    const shadowOnly = proseIndex === -1 && row.c3 !== undefined && row.c3 !== row.p3
+    // An ASCII query can hit a mixed token such as 用react写 only in the shadow column.
+    if (terms.some(hasCjk) || (shadowOnly && hasCjk(row.p3!))) {
+      const cjkSnippet = readProseSnippet(db, scope, rowid, terms, proseIndex)
+      if (cjkSnippet) {
+        return cjkSnippet
+      }
+    }
+    if (proseIndex === -1 && !shadowOnly) {
       return EMPTY_SNIPPET
     }
-    const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
-    return pieces === null ? EMPTY_SNIPPET : renderSnippet(pieces)
+    const index = shadowOnly ? 3 : proseIndex
+    // Camel-case fragments may have no prose match. Keep only the identifier prefix
+    // before the first barrier, never the overlapping bigrams from the search index.
+    const marked = shadowOnly ? identifierPrefix(row.c3!) : row[`c${index}`]!
+    const plain = shadowOnly ? identifierPrefix(row.p3!) : row[`p${index}`]!
+    if (marked === plain || (shadowOnly && hasCjk(plain))) {
+      return EMPTY_SNIPPET
+    }
+    const pieces = splitMarks(marked, plain)
+    return pieces ? renderSnippet(pieces) : EMPTY_SNIPPET
   } catch {
     return EMPTY_SNIPPET
   }
+}
+
+function identifierPrefix(snippet: string): string {
+  const barrier = snippet.indexOf(CJK_TOKEN_SEPARATOR)
+  return barrier === -1 ? snippet : snippet.slice(0, barrier).trimEnd()
+}
+
+function readProseSnippet(
+  db: SyncDatabase,
+  scope: SessionSearchScope,
+  rowid: number,
+  terms: readonly string[],
+  preferredIndex: number
+): SessionSearchSnippet | null {
+  const row = db
+    .prepare(
+      `SELECT f.user_text, f.assistant_text, f.tool_text
+       FROM messages_fts f
+       JOIN messages m ON m.id = f.rowid
+       JOIN sessions s ON s.id = m.session_row_id
+       WHERE f.rowid = ?`
+    )
+    .get(rowid)
+  if (!isSnippetRow(row)) {
+    return null
+  }
+  const fields =
+    scope === 'all'
+      ? [row.user_text, row.assistant_text, row.tool_text]
+      : [row.user_text, row.assistant_text]
+  const ordered =
+    preferredIndex >= 0 && preferredIndex < fields.length
+      ? [fields[preferredIndex]!, ...fields.filter((_value, idx) => idx !== preferredIndex)]
+      : fields
+  for (const field of ordered) {
+    if (!field) {
+      continue
+    }
+    const snippet = buildCjkProseSnippet(field, terms, SNIPPET_MAX_CHARS)
+    if (snippet) {
+      return snippet
+    }
+  }
+  return null
 }
 
 function isSnippetRow(value: unknown): value is Record<string, string> {
@@ -81,14 +146,31 @@ function isSnippetRow(value: unknown): value is Record<string, string> {
   )
 }
 
-function routeExpression(plan: SessionSearchQueryPlan, route: SessionSearchRoute): string {
+function routeTerms(plan: SessionSearchQueryPlan, route: SessionSearchRoute): readonly string[] {
+  return route.endsWith('phrase') || route.endsWith('and') ? plan.phrase : plan.terms
+}
+
+function routeMatchExpression(
+  plan: SessionSearchQueryPlan,
+  route: SessionSearchRoute,
+  scope: SessionSearchScope
+): SessionSearchMatchExpression {
   if (route.endsWith('phrase')) {
-    return `${phraseExpression(plan.phrase)} OR ${sentenceEndExpression(plan.phrase)}`
+    const phrase = phraseMatchExpression(plan.phrase, scope)
+    const sentenceEnd = sentenceEndExpression(plan.phrase)
+    if (!sentenceEnd) {
+      return phrase
+    }
+    return {
+      ...phrase,
+      match: `${phrase.match} OR ${sentenceEnd}`,
+      scoped: `${phrase.scoped} OR ${scopedExpression(scope, sentenceEnd)}`
+    }
   }
   if (route.endsWith('and')) {
-    return andExpression(plan.phrase)
+    return andMatchExpression(plan.phrase, scope)
   }
-  return orExpression(plan.terms)
+  return orMatchExpression(plan.terms, scope)
 }
 
 /** A word found inside a longer one has no match of its own, so its pieces are marked instead. */
