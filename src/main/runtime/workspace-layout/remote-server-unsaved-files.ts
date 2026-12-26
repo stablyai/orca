@@ -17,27 +17,17 @@ import {
   releaseStagedDrafts,
   type ReadMovedDrafts
 } from './remote-server-moved-drafts'
-import { splitRetiredTexts } from './remote-server-retired-texts'
 
-/**
- * One key per file. `saved` counts until windows first settled on the server; later it is an old copy.
- * `liveWindowKeys`: windows save there again, so what these showed counts only from `saved`.
- */
+/** One key per file. `saved` counts while windows save their texts there; later it is an old copy. */
 function unsavedFileKeysOf(
   stored: PersistedServerOverlay | undefined,
   saved: WorkspaceSessionState | null | undefined,
-  {
-    readMovedDrafts = () => null,
-    liveWindowKeys
-  }: { readMovedDrafts?: ReadMovedDrafts; liveWindowKeys?: readonly string[] } = {}
+  readMovedDrafts: ReadMovedDrafts = () => null
 ): string[] {
   // A copy, since these steps would record that a window read the texts.
   const entry = structuredClone(stored)
   if (entry) {
     releaseStagedDrafts(entry, readMovedDrafts)
-    if (liveWindowKeys && entry.draftsInitialized) {
-      splitRetiredTexts(entry, liveWindowKeys)
-    }
     followSavedSession(entry, saved, false)
   }
   const sources = [
@@ -71,10 +61,11 @@ export function unsavedServerFileKeys(
     (id): id is string => !!id && isRelayedThroughAny(id, machine)
   )
   const keys = [...new Set([environmentId, ...relayed])].flatMap((id) =>
-    unsavedFileKeysOf(entries.get(id), hooks.readStoredSession?.(toRuntimeExecutionHostId(id)), {
-      readMovedDrafts: hooks.readMovedDrafts,
-      ...(hooks.savesToSession?.(id) ? { liveWindowKeys: hooks.getLiveWindowKeys?.() ?? [] } : {})
-    })
+    unsavedFileKeysOf(
+      entries.get(id),
+      hooks.readStoredSession?.(toRuntimeExecutionHostId(id)),
+      hooks.readMovedDrafts
+    )
   )
   return [...new Set(keys)]
 }

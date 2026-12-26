@@ -2,7 +2,10 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { splitSearchGlobPatterns } from '../../shared/file-search/text-search-glob-patterns'
+import {
+  isFileExtensionGlob,
+  splitSearchGlobPatterns
+} from '../../shared/file-search/text-search-glob-patterns'
 import { buildExcludePathPrefixes } from '../../shared/quick-open/quick-open-filter'
 import { resolveGitCommonDir, resolveGitDir } from '../git/source-control/resolve-git-dir'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -21,7 +24,7 @@ export async function nestedWorktreesToSkip({
   wslDistroForOutput?: string
 }): Promise<string[]> {
   const includes = splitSearchGlobPatterns(includePattern).filter((glob) => !glob.startsWith('!'))
-  const names = includes.filter((glob) => !/^\*\.[\w.{},-]+$/.test(glob))
+  const names = includes.filter((glob) => !isFileExtensionGlob(glob))
   // rg inside WSL sees other paths than Node does.
   if (wslDistroForOutput || names.some((name) => /[\\/*?[\]{}]/.test(name))) {
     return []
