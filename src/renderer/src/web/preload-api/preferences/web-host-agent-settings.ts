@@ -63,7 +63,11 @@ function keep(
   snapshot = { owner, settings }
   // Environment values can be secrets, so they stay in memory.
   const { agentDefaultEnv: _secrets, ...stored } = settings
-  writeJson(HOST_AGENT_SETTINGS_STORAGE_KEY, { owner, settings: stored })
+  try {
+    writeJson(HOST_AGENT_SETTINGS_STORAGE_KEY, { owner, settings: stored })
+  } catch {
+    // This copy only serves an offline start, so full browser storage must not fail the read or save.
+  }
 }
 
 /** The host's permission as stored; settings.get only reports it as flags. Never rejects. */
