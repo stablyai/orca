@@ -256,7 +256,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
-    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots-tools')
+    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots/tools/bots-tools')
     return scrub(this.deps.host.service, bot, agent)
   }
 
@@ -281,6 +281,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   get questionReconciler(): QuestionReconciler | null {
     return this.questions.current()
+  }
+
+  holdQuestionSession(sessionId: string): () => void {
+    return this.questions.holdSession(sessionId)
   }
 
   startQuestionReconciler(

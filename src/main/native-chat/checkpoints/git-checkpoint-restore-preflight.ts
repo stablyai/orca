@@ -5,6 +5,7 @@ import {
   createBlockingAncestorFinder,
   refuseIgnoredBlockingAncestors
 } from './git-checkpoint-blocking-ancestor'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -55,7 +56,8 @@ async function hasGitEntry(hostDirPath: string): Promise<boolean> {
 
 /**
  * Validate path safety (including WSL host-path aliasing) and refuse before mutation if any
- * checkpoint file path is currently occupied by a directory holding ignored files, nested repos, or LFS files.
+ * checkpoint file path is currently occupied by a directory holding files that were ignored at the
+ * checkpoint or are now, nested repos, or LFS files.
  */
 export async function preflightRestoreTargets(input: {
   target: CheckpointGitTarget
@@ -70,6 +72,7 @@ export async function preflightRestoreTargets(input: {
   syncLiveAttributes?: (attrPathsFromTop: readonly string[]) => Promise<void>
   gitInfoExcludePath?: string | null
   extraPolicyFiles?: readonly string[]
+  findOlderFiles?: FindOlderFiles
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
@@ -154,9 +157,11 @@ export async function preflightRestoreTargets(input: {
     }
   }
   if (blockingFiles.size > 0) {
-    const deletableAncestors = await refuseIgnoredBlockingAncestors(topTarget, [
-      ...blockingFiles.values()
-    ])
+    const deletableAncestors = await refuseIgnoredBlockingAncestors(
+      topTarget,
+      [...blockingFiles.values()],
+      input.findOlderFiles
+    )
     if (input.lfsFilters.length > 0 && deletableAncestors.length > 0) {
       const firstLfsAnc = [...(await checkLfs(deletableAncestors))][0]
       if (firstLfsAnc) {
@@ -199,13 +204,6 @@ export async function preflightRestoreTargets(input: {
           'Could not inspect ignored files in colliding directories before restore.'
       )
     }
-    const ignoredEntry = ignored.stdout.split('\0').find((entry) => entry.length > 0)
-    if (ignoredEntry) {
-      const owner = findOwnerDirectory(collidingDirs, ignoredEntry)
-      throw new Error(
-        `Cannot restore checkpoint: directory "${owner}" contains ignored files that would be permanently deleted.`
-      )
-    }
     const untracked = await runCheckpointGit(
       topTarget,
       [...input.longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspecs],
@@ -217,6 +215,13 @@ export async function preflightRestoreTargets(input: {
       )
     }
     const untrackedEntries = untracked.stdout.split('\0').filter((entry) => entry.length > 0)
+    const [olderEntry] = (await input.findOlderFiles?.(untrackedEntries)) ?? []
+    const ignoredEntry = ignored.stdout.split('\0').find(Boolean) ?? olderEntry
+    if (ignoredEntry) {
+      throw new Error(
+        `Cannot restore checkpoint: directory "${findOwnerDirectory(collidingDirs, ignoredEntry)}" contains ignored files that would be permanently deleted.`
+      )
+    }
     const nestedRepo = untrackedEntries.find((entry) => entry.endsWith('/'))
     if (nestedRepo) {
       const owner = findOwnerDirectory(collidingDirs, nestedRepo)

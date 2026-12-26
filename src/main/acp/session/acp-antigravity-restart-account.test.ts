@@ -98,7 +98,7 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
       agents.push(next)
       return new FakeAcpChild(input, options, next)
     },
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const registry = new StructuredAgentRegistry([

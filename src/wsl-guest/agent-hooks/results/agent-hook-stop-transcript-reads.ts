@@ -1,30 +1,30 @@
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import {
   droidStopTranscriptPath,
   droidVerdictFields,
   droidVerdictRetryDelayMs,
   readDroidTurnVerdictAsync
-} from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
-import { retainClaudeLeadModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+} from '#shared/agent-hook-listener/providers/droid/droid-turn-outcome'
+import { retainClaudeLeadModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   claudeReplyModelChange,
   claudeReplyModelRetryDelayMs,
   claudeStopReplyModelTranscriptPath,
   readClaudeTranscriptReplyModelAsync
-} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   hasPendingAgentResultText,
   parseHookBodyPayloadRecord
-} from '../../../shared/agent-hook-listener/grok-result-discovery'
+} from '#shared/agent-hook-listener/grok-result-discovery'
 import {
   areAllAntigravityReadSlotsAbandoned,
   isAntigravityTranscriptPathStalled,
   registerAntigravityPrefetchController,
   withAntigravityTranscriptReadSlot
-} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
-import { readLastAssistantFromTranscriptAsync } from '../../../shared/agent-hook-listener/transcript-reader'
+} from '#shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
+import { readLastAssistantFromTranscriptAsync } from '#shared/agent-hook-listener/transcript-reader'
 import type { AgentHookResultRetryHost } from './agent-hook-result-retry-scheduler'
 
 /** What a Stop's transcript adds to its row, read after the Stop lands. */

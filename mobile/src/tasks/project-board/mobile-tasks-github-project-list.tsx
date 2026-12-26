@@ -61,23 +61,19 @@ export function renderMobileTasksGitHubProjectList(
     styles,
     t,
     activeGitHubProject,
-    findProjectRowRepo,
     githubProjectError,
     githubProjectListEntries,
     githubProjectLoading,
     githubProjectRepoSlugReady,
-    githubProjectSummaryFields,
     githubProjectTable,
     hasSearch,
     insets,
     refreshGitHubProject,
     setCollapsedGitHubProjectGroups,
-    setProjectRowItem,
     setShowGitHubProjectPicker,
     taskUiReady,
     visibleGitHubProjectRows
   } = model
-  const count = githubProjectSummaryFields.length - 4
   // Shared grouping words the empty bucket in English; name it here, as the desktop header does.
   const groupFieldName = githubProjectTable?.selectedView.groupByFields?.[0]?.name ?? ''
   return githubProjectLoading ? (
@@ -177,105 +173,124 @@ export function renderMobileTasksGitHubProjectList(
             </Pressable>
           )
         }
-        const row = entry.row
-        const repo = findProjectRowRepo(row)
         return (
-          <Pressable
-            style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
-            onPress={() => {
-              setProjectRowItem(row)
-            }}
-          >
-            <View style={styles.taskIcon}>
-              <TaskProviderLogo provider="github" size={15} color={colors.textSecondary} />
-            </View>
-            <View style={styles.taskMain}>
-              <View style={styles.taskTitleRow}>
-                <Text style={styles.taskTitle} numberOfLines={2}>
-                  {row.content.title}
-                </Text>
-                <Text style={styles.updatedAt}>{formatUpdatedAt(row.updatedAt, t)}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <View
-                  style={[
-                    styles.repoDot,
-                    {
-                      backgroundColor: getRepoBadgeColor(repo ?? undefined)
-                    }
-                  ]}
-                />
-                <Text style={styles.subtitle} numberOfLines={1}>
-                  {row.itemType === 'PULL_REQUEST'
-                    ? t(
-                        'tasks.githubProjectList.pullRequestSubtitle',
-                        'Pull request · {{repository}}{{number}}',
-                        {
-                          repository: row.content.repository ?? githubProjectTable.project.title,
-                          number: row.content.number ? ` #${row.content.number}` : ''
-                        }
-                      )
-                    : row.itemType === 'ISSUE'
-                      ? t(
-                          'tasks.githubProjectList.issueSubtitle',
-                          'Issue · {{repository}}{{number}}',
-                          {
-                            repository: row.content.repository ?? githubProjectTable.project.title,
-                            number: row.content.number ? ` #${row.content.number}` : ''
-                          }
-                        )
-                      : t(
-                          'tasks.githubProjectList.itemSubtitle',
-                          'Project item · {{repository}}{{number}}',
-                          {
-                            repository: row.content.repository ?? githubProjectTable.project.title,
-                            number: row.content.number ? ` #${row.content.number}` : ''
-                          }
-                        )}
-                </Text>
-              </View>
-              {githubProjectSummaryFields.length > 0 ? (
-                <View style={styles.projectFieldPillRow}>
-                  {githubProjectSummaryFields.slice(0, 4).map((field) => {
-                    const isEmpty = isProjectFieldEmpty(row, field)
-                    const value = isEmpty
-                      ? t('tasks.githubProjectList.emptyField', 'Empty')
-                      : projectFieldDisplayLabel(t, row, field)
-                    return (
-                      <View key={field.id} style={styles.projectFieldPill}>
-                        <Text style={styles.projectFieldPillText} numberOfLines={1}>
-                          {field.name}:{' '}
-                          <Text style={isEmpty ? styles.projectFieldPillEmptyText : undefined}>
-                            {value}
-                          </Text>
-                        </Text>
-                      </View>
-                    )
-                  })}
-                  {githubProjectSummaryFields.length > 4 ? (
-                    <View style={styles.projectFieldPill}>
-                      <Text style={styles.projectFieldPillText}>
-                        {count === 1
-                          ? t('tasks.githubProjectList.moreFields_one', '+{{count}} field', {
-                              count
-                            })
-                          : t('tasks.githubProjectList.moreFields_other', '+{{count}} fields', {
-                              count
-                            })}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusText} numberOfLines={1}>
-                {projectRowStatusLabel(row, t)}
-              </Text>
-            </View>
-          </Pressable>
+          <ProjectRow
+            model={model}
+            row={entry.row}
+            projectTitle={githubProjectTable.project.title}
+            age={formatUpdatedAt(entry.row.updatedAt, t)}
+          />
         )
       }}
     />
+  )
+}
+
+function ProjectRow({
+  model,
+  row,
+  projectTitle,
+  age
+}: {
+  model: ConnectionPresentationModel
+  row: GitHubProjectRow
+  projectTitle: string
+  age: string
+}) {
+  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields, setProjectRowItem } =
+    model
+  const count = githubProjectSummaryFields.length - 4
+  const repo = findProjectRowRepo(row)
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
+      onPress={() => {
+        setProjectRowItem(row)
+      }}
+    >
+      <View style={styles.taskIcon}>
+        <TaskProviderLogo provider="github" size={15} color={colors.textSecondary} />
+      </View>
+      <View style={styles.taskMain}>
+        <View style={styles.taskTitleRow}>
+          <Text style={styles.taskTitle} numberOfLines={2}>
+            {row.content.title}
+          </Text>
+          <Text style={styles.updatedAt}>{age}</Text>
+        </View>
+        <View style={styles.metaRow}>
+          <View
+            style={[
+              styles.repoDot,
+              {
+                backgroundColor: getRepoBadgeColor(repo ?? undefined)
+              }
+            ]}
+          />
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {row.itemType === 'PULL_REQUEST'
+              ? t(
+                  'tasks.githubProjectList.pullRequestSubtitle',
+                  'Pull request · {{repository}}{{number}}',
+                  {
+                    repository: row.content.repository ?? projectTitle,
+                    number: row.content.number ? ` #${row.content.number}` : ''
+                  }
+                )
+              : row.itemType === 'ISSUE'
+                ? t('tasks.githubProjectList.issueSubtitle', 'Issue · {{repository}}{{number}}', {
+                    repository: row.content.repository ?? projectTitle,
+                    number: row.content.number ? ` #${row.content.number}` : ''
+                  })
+                : t(
+                    'tasks.githubProjectList.itemSubtitle',
+                    'Project item · {{repository}}{{number}}',
+                    {
+                      repository: row.content.repository ?? projectTitle,
+                      number: row.content.number ? ` #${row.content.number}` : ''
+                    }
+                  )}
+          </Text>
+        </View>
+        {githubProjectSummaryFields.length > 0 ? (
+          <View style={styles.projectFieldPillRow}>
+            {githubProjectSummaryFields.slice(0, 4).map((field) => {
+              const isEmpty = isProjectFieldEmpty(row, field)
+              const value = isEmpty
+                ? t('tasks.githubProjectList.emptyField', 'Empty')
+                : projectFieldDisplayLabel(t, row, field)
+              return (
+                <View key={field.id} style={styles.projectFieldPill}>
+                  <Text style={styles.projectFieldPillText} numberOfLines={1}>
+                    {field.name}:{' '}
+                    <Text style={isEmpty ? styles.projectFieldPillEmptyText : undefined}>
+                      {value}
+                    </Text>
+                  </Text>
+                </View>
+              )
+            })}
+            {githubProjectSummaryFields.length > 4 ? (
+              <View style={styles.projectFieldPill}>
+                <Text style={styles.projectFieldPillText}>
+                  {count === 1
+                    ? t('tasks.githubProjectList.moreFields_one', '+{{count}} field', {
+                        count
+                      })
+                    : t('tasks.githubProjectList.moreFields_other', '+{{count}} fields', {
+                        count
+                      })}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.statusPill}>
+        <Text style={styles.statusText} numberOfLines={1}>
+          {projectRowStatusLabel(row, t)}
+        </Text>
+      </View>
+    </Pressable>
   )
 }

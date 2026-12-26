@@ -1,6 +1,7 @@
 import type { RootContent } from 'mdast'
 import type { ReactNode } from 'react'
 import type { MarkdownBlockContext, ParagraphText } from './mobile-markdown-blocks'
+import { isPlainRecord } from '../../../../../src/shared/validation/plain-record'
 
 type DrawnBlock = {
   ctx: MarkdownBlockContext
@@ -12,10 +13,6 @@ type DrawnBlock = {
  *  so it keeps its element too, and React skips its subtree. */
 const drawnBlocks = new WeakMap<RootContent, DrawnBlock>()
 
-function isStyleObject(style: unknown): style is Record<string, unknown> {
-  return typeof style === 'object' && style !== null && !Array.isArray(style)
-}
-
 /** Callers build their style arrays on every render, so styles compare by value. */
 function sameStyle(a: unknown, b: unknown): boolean {
   if (a === b) {
@@ -24,7 +21,7 @@ function sameStyle(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((style, index) => sameStyle(style, b[index]))
   }
-  if (!isStyleObject(a) || !isStyleObject(b)) {
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
     return false
   }
   const keys = Object.keys(a)

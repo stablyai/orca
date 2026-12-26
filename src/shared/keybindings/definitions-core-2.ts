@@ -1,6 +1,8 @@
 import type { KeybindingDefinition } from './types'
 import { platformBindings } from './definitions-support'
 
+const tabCycle = { group: 'Tab Navigation', scope: 'tabs', allowInTerminal: true } as const
+
 export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'floatingWorkspace.minimize',
@@ -186,8 +188,7 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'tab.nextSameType',
     title: 'Next tab (same type)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'next', 'switch', 'cycle'],
     // Why: the widespread "switch tab" chord (Mod+Shift+Bracket) now drives all-types cycling; same-type moved to Mod+Alt for new installs.
     defaultBindings: platformBindings(['Mod+Alt+BracketRight'])
@@ -195,24 +196,21 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'tab.previousSameType',
     title: 'Previous tab (same type)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'previous', 'switch', 'cycle'],
     defaultBindings: platformBindings(['Mod+Alt+BracketLeft'])
   },
   {
     id: 'tab.nextAllTypes',
     title: 'Next tab (all types)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'next', 'switch', 'cycle', 'all', 'any'],
     defaultBindings: platformBindings(['Mod+Shift+BracketRight'])
   },
   {
     id: 'tab.previousAllTypes',
     title: 'Previous tab (all types)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'previous', 'switch', 'cycle', 'all', 'any'],
     defaultBindings: platformBindings(['Mod+Shift+BracketLeft'])
   },

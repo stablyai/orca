@@ -128,6 +128,8 @@ export type PublishedWorkspaceLayout = {
   /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
   editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Set for a window that draws only some groups: the paths of the files whose tabs are in the others. */
+  filesInOtherWindows?: string[]
   /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
   browserTabStates?: Record<string, BrowserTabLiveState>
   /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */

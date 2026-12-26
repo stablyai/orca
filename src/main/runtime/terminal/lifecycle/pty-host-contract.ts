@@ -7,6 +7,7 @@ import type { AgentWorkers } from '../../orchestration/workers/agent-workers-con
 import type { Late } from '../../parts/late'
 import type { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
+import type { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -42,6 +43,7 @@ export type PtyHost = {
   readonly ptyController: RuntimePtyController | null
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys: ClosingPtyFence
   readonly mainDaemonAttachments: MainDaemonAttachments
   readonly expiredSshPaneLeases: ExpiredSshPaneLeases
   readonly ptyExitListeners: PtyExitListeners

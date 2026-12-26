@@ -168,7 +168,7 @@ export class RawWorkspaceBackup {
     return false
   }
 
-  /** Atomically move an untracked clean candidate or replaced directory out of the workspace; fails closed on EXDEV or post-start edit. */
+  /** Atomically move an untracked clean candidate or replaced directory out of the workspace; fails closed on EXDEV and leaves a file edited after the start in place. */
   async moveOutPath(
     baseDir: string,
     relPath: string,
@@ -176,7 +176,7 @@ export class RawWorkspaceBackup {
     expectedBlobOid?: string,
     commitOid?: string,
     approvedDir?: ApprovedDirectorySnapshot
-  ): Promise<'moved' | 'missing' | 'invalid'> {
+  ): Promise<'moved' | 'missing' | 'invalid' | 'changed'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
       return 'invalid'
@@ -195,7 +195,7 @@ export class RawWorkspaceBackup {
       throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
     }
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.startedAtNs) {
-      throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
+      return 'changed'
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)

@@ -1,6 +1,7 @@
 import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { beginExitDrain } from './terminal-multiplex-exit-drain'
+import { flushHeldOutput } from './terminal-multiplex-snapshot-lead'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 import {
   releaseAckPendingHoldbackIfDrained,
@@ -17,6 +18,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (stream.exitDrainTimer) {
       clearTimeout(stream.exitDrainTimer)
     } else {
+      flushHeldOutput(stream)
       const heldOutputHasGap = !stream.canDrainSnapshotOutput || stream.pendingOutputOverflowed
       if (
         endVerdict === 'exited' &&

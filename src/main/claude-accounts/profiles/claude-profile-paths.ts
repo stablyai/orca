@@ -164,10 +164,12 @@ export function prepareClaudeProfileDirectory(
     }
     missingHome = true
   }
-  if (missingHome && marker !== null) {
-    unlinkSync(markerPath)
+  if (missingHome) {
+    if (marker !== null) {
+      unlinkSync(markerPath)
+    }
+    mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   }
-  mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   return () => {
     if (marker === null || missingHome) {
       writeFileAtomically(markerPath, `${record}\n`, { mode: 0o600 })

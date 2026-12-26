@@ -55,7 +55,7 @@ it('refuses a timed-out drag without freeing the replacement', async () => {
     const moving = commitLeafMoveAndRekey({ runtime }, move)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await moving).toEqual({ status: 'refused', reason: 'pty_mismatch' })
-    const joining = runtime.ensureRestoredPaneStarted(pane)
+    const joining = runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
     finish('new')
     expect(await joining).toEqual({ id: 'new' })
   } finally {
@@ -79,5 +79,5 @@ it('refuses a second Restart on the newly bound process before create returns', 
   })
   expect(start?.live?.retiresBinding?.(command.paneKey, 'new')).toBe(false)
   finish()
-  expect((await runtime.settledPaneForAttach(pane)).ptyId).toBeUndefined()
+  expect((await runtime.parts.mobileTerminals.settledPaneForAttach(pane)).ptyId).toBeUndefined()
 })
