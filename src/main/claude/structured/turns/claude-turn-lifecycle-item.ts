@@ -17,6 +17,7 @@ export type ClaudeCurrentTurn = {
   userItemId: string
   /** Root turn whose background task notification opened this turn, when idle. */
   originTurnItemId?: string
+  answeredTurnItemIds?: string[]
   command?: ClaudeCommandTurn
 }
 
@@ -79,8 +80,12 @@ export function claudeTurnLifecycleItem(
   publishCoalescingKey: string
 } {
   const { sessionId, turnId, startedAt, requestedAt, userItemId, originTurnItemId } = turn
+  const { answeredTurnItemIds } = turn
   const requested = requestedAt === undefined ? {} : { requestedAt }
-  const origin = originTurnItemId ? { originTurnItemId } : {}
+  const origin = {
+    ...(originTurnItemId ? { originTurnItemId } : {}),
+    ...(answeredTurnItemIds ? { answeredTurnItemIds } : {})
+  }
   return {
     identity: claudeCurrentTurnIdentity(turn),
     body: agentJournalTurnBody(

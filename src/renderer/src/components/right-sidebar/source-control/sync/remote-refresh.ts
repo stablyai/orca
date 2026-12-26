@@ -3,7 +3,10 @@ import {
   isSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitConflictOperation,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlActionError } from './action-error'
 import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 
@@ -64,5 +67,32 @@ export function remoteActionErrorSettledByConflictOperation(
     previousOperation !== 'unknown' &&
     currentOperation === 'unknown' &&
     remoteActionErrorMatchesSettledConflictOperation(error.kind, previousOperation)
+  )
+}
+
+function upstreamShowsRemoteActionDone(
+  kind: SourceControlActionError['kind'],
+  { hasUpstream, ahead, behind }: GitUpstreamStatus
+): boolean {
+  if (!hasUpstream) {
+    return false
+  }
+  if (kind === 'push' || kind === 'publish') {
+    return ahead === 0
+  }
+  if (kind === 'pull' || kind === 'fast_forward') {
+    return behind === 0
+  }
+  return (kind === 'force_push' || kind === 'sync') && ahead === 0 && behind === 0
+}
+
+/** True once status sees the failed action's goal reached; counts that said so before are stale. */
+export function remoteActionErrorSettledByUpstream(
+  { kind }: SourceControlActionError,
+  previous: GitUpstreamStatus,
+  current: GitUpstreamStatus
+): boolean {
+  return (
+    !upstreamShowsRemoteActionDone(kind, previous) && upstreamShowsRemoteActionDone(kind, current)
   )
 }
