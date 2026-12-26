@@ -1,4 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
+import {
+  isPluginUsageProvider,
+  pluginHeadline,
+  type UsageRosterProvider
+} from './plugin-usage-roster-provider'
 import { translate } from '@/i18n/i18n'
 import {
   formatRateLimitWindowChipLabel,
@@ -61,7 +66,10 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
-function providerRosterSortRank(p: ProviderRateLimits): number {
+function providerRosterSortRank(p: UsageRosterProvider): number {
+  if (isPluginUsageProvider(p)) {
+    return pluginHeadline(p)?.usedPercent ?? -2
+  }
   const maxUsed = providerPrimaryMaxUsed(p)
   if (maxUsed >= 0) {
     return maxUsed
@@ -73,9 +81,9 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
 }
 
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
-export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[]
-): ProviderRateLimits[] {
+export function sortUsageRosterProviders<T extends UsageRosterProvider>(
+  providers: readonly T[]
+): T[] {
   const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }

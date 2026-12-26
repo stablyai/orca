@@ -29,6 +29,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:openPanelPush',
   'plugins:closePanelPush',
   'plugins:statusBarState',
+  'plugins:usageProviders',
   'plugins:editorSaveHook',
   'plugins:getSettings',
   'plugins:setSetting',
@@ -51,6 +52,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
   channel: string
 ): { hit: true; value: unknown } | { hit: false } {
   switch (channel) {
+    case 'plugins:usageProviders':
     case 'plugins:listLanguagePacks':
     case 'plugins:listThemes':
     case 'plugins:listTerminalThemes':

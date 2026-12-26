@@ -173,7 +173,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.list',
     ...notShared('workspace'),
     params: ListAccountsParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, clientKind }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
@@ -187,7 +187,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
           undefined
         )
       }
-      return runtime.getAccountsSnapshot()
+      return runtime.getAccountsSnapshot(clientKind !== 'mobile')
     }
   }),
   defineMethod({
@@ -215,8 +215,12 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.consumeCodexResetCredit',
     ...notShared('accounts-admin'),
     params: ConsumeCodexResetCreditParams,
-    handler: async (params, { runtime }) =>
-      runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
+    handler: async (params, { runtime, clientKind }) =>
+      runtime.consumeCodexRateLimitResetCredit(
+        params.idempotencyKey,
+        params.expectedScope,
+        clientKind !== 'mobile'
+      )
   }),
   CLAUDE_RESET_GRANT_METHOD,
   defineMethod({

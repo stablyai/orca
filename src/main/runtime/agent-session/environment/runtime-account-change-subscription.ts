@@ -9,6 +9,19 @@ import {
   type AccountUsageUpdate
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
+type AccountUsageListener = (
+  updates: AccountUsageUpdate[],
+  legacy: AccountUsageUpdate[],
+  revision: number
+) => void
+type PluginUsageListener = (readings: NonNullable<AccountsSnapshot['pluginUsageProviders']>) => void
+
+export type AccountStreamListeners = [
+  listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
+  onUsage?: AccountUsageListener,
+  onPluginUsage?: PluginUsageListener
+]
+
 /** Republishes the account stream on usage, data-account and account-name changes. */
 export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
@@ -16,8 +29,7 @@ export function subscribeRuntimeAccountChanges(
     stream: () => Promise<RuntimeAccountsStreamSnapshot>
     dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
   },
-  listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
-  onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[], revision: number) => void
+  ...[listener, onUsage, onPluginUsage]: AccountStreamListeners
 ): () => void {
   let active = true
   let revision = 0
@@ -99,6 +111,12 @@ export function subscribeRuntimeAccountChanges(
       }
     })()
   }
+  const providers = onPluginUsage && services.pluginUsageProviders
+  if (providers && onPluginUsage) {
+    onPluginUsage(providers.snapshot())
+  }
+  const unsubscribePlugins =
+    providers && onPluginUsage ? providers.onChanged(onPluginUsage) : undefined
   const unsubscribeData = hasAppEnvironment()
     ? getManagedDataAccountService().onChanged(() => publish())
     : () => {}
@@ -126,6 +144,7 @@ export function subscribeRuntimeAccountChanges(
   return () => {
     active = false
     pending = undefined
+    unsubscribePlugins?.()
     unsubscribeData()
     unsubscribeUsage()
     unsubscribeLiveUsage?.()

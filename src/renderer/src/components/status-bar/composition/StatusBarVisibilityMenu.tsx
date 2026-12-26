@@ -10,6 +10,9 @@ import { isAppRailOn } from '@/components/app-rail/app-rail-layout'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { PluginUsageIcon } from '@/components/status-bar/usage/PluginUsageIcon'
+import { PluginUsageProviderName } from '@/components/status-bar/usage/UsageRosterProviderName'
 import { StatusBarPluginsMenuItem } from './StatusBarPluginsMenuItem'
 import { statusBarVisibilityItems } from './status-bar-visibility-items'
 import type { StatusBarController } from './use-status-bar-controller'
@@ -62,6 +65,17 @@ export function StatusBarVisibilityMenu({
             </DropdownMenuCheckboxItem>
           )
         )}
+        {controller.pluginUsageProviders.map((provider) => (
+          <DropdownMenuCheckboxItem
+            key={provider.provider}
+            checked={!controller.hiddenPluginUsageProviders.includes(provider.provider)}
+            onCheckedChange={() => appStoreActions.togglePluginUsageProvider(provider.provider)}
+            className="max-w-72"
+          >
+            <PluginUsageIcon src={provider.pluginIconSrc} />
+            <PluginUsageProviderName provider={provider} />
+          </DropdownMenuCheckboxItem>
+        ))}
         {showPlugins ? (
           <>
             <DropdownMenuSeparator />

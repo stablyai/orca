@@ -1,3 +1,6 @@
+import { PluginUsageResidencyDeferred } from '../worker-admission/plugin-resident-worker'
+import type { PluginWorkerAdmission, PluginWorkerSpawnSpec } from './plugin-worker-startup'
+import type { PluginSupervisor } from './plugin-supervisor'
 import { PLUGIN_WORKER_MAX_KEEP_WARM_DEFAULT } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 export type PluginWorkerSlotLease = {
@@ -106,10 +109,8 @@ export class PluginWorkerSlotPool {
   }
 }
 
-/** The active-worker cap, plus a separate soft cap for resident workers (hooks, status bar items),
- *  which never idle out and so would otherwise starve every other plugin of the shared one. Past
- *  the soft cap a resident worker still starts (logged once), so admission never waits on a
- *  worker that never stops. */
+/** On-demand workers queue separately. Quota-only residents have a hard admission limit.
+ *  Existing hooks and status items still start above the combined resident warning threshold. */
 export class PluginWorkerSlots {
   private readonly active: PluginWorkerSlotPool
   // Why unbounded: waiting here would hang refresh, disable and uninstall behind resident workers.
@@ -123,6 +124,42 @@ export class PluginWorkerSlots {
     this.active = new PluginWorkerSlotPool(maxActive)
   }
 
+  // Reserve through startup and restart backoff. Waiting for a permanent slot would block disable.
+  admit(
+    spec: PluginWorkerSpawnSpec,
+    admissions: Iterable<PluginWorkerAdmission>,
+    supervisor: PluginSupervisor,
+    intent?: 'warm'
+  ): PluginWorkerSpawnSpec {
+    if (!spec.usageResident || this.hasUsageCapacity(admissions, supervisor)) {
+      return spec
+    }
+    if (intent === 'warm') {
+      throw new PluginUsageResidencyDeferred()
+    }
+    // Commands and events can use ordinary slots when background residency is full.
+    const temporary = { ...spec }
+    delete temporary.keepWarm
+    delete temporary.usageResident
+    return temporary
+  }
+
+  private hasUsageCapacity(
+    admissions: Iterable<PluginWorkerAdmission>,
+    supervisor: PluginSupervisor
+  ): boolean {
+    let count = 0
+    for (const { spec } of admissions) {
+      if (spec.usageResident && supervisor.getState(spec.pluginKey) !== 'errored') {
+        count += 1
+        if (count >= this.maxKeepWarm) {
+          return false
+        }
+      }
+    }
+    return true
+  }
+
   for(spec: { keepWarm?: true }, log: (level: 'warn', line: string) => void): PluginWorkerSlotPool {
     if (!spec.keepWarm) {
       return this.active
@@ -131,7 +168,7 @@ export class PluginWorkerSlots {
       this.keepWarmCapLogged = true
       log(
         'warn',
-        `more than ${this.maxKeepWarm} plugins with hooks or status bar items are running; each extra one adds a process`
+        `more than ${this.maxKeepWarm} resident plugin workers are running; each extra one adds a process`
       )
     }
     return this.keepWarm

@@ -1,5 +1,9 @@
 import React from 'react'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  isPluginUsageProvider,
+  usageRosterProviderName,
+  type UsageRosterProvider
+} from './plugin-usage-roster-provider'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
@@ -12,14 +16,18 @@ export function UsageOverflowChip({
   display,
   hostLabel
 }: {
-  hidden: readonly ProviderRateLimits[]
+  hidden: readonly UsageRosterProvider[]
   providerCount: number
   display: UsagePercentageDisplay
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map((p) =>
+      isPluginUsageProvider(p)
+        ? usageRosterProviderName(p, t)
+        : formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t)
+    )
     .join(', ')
   return (
     <span

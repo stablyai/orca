@@ -37,10 +37,13 @@ import {
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
-import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
-import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import {
+  subscribeRuntimeAccountChanges,
+  type AccountStreamListeners
+} from './runtime-account-change-subscription'
 import {
   readRuntimeAccountsSnapshot,
+  runtimePluginUsageSnapshot,
   readStreamDataAccountsSnapshot,
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
@@ -130,11 +133,11 @@ export class RuntimeAccountController {
     return this.services?.claudeAccounts.listAccountsAsync()
   }
 
-  async getSnapshot(): Promise<AccountsSnapshot> {
-    const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
-      this.dataAccountsSnapshot()
-    )
-    return snapshot
+  async getSnapshot(includePluginUsage = true): Promise<AccountsSnapshot> {
+    const services = this.requireServices()
+    const dataAccounts = () => this.dataAccountsSnapshot()
+    const { snapshot } = await readRuntimeAccountsSnapshot(services, dataAccounts)
+    return includePluginUsage ? { ...snapshot, ...runtimePluginUsageSnapshot(services) } : snapshot
   }
 
   async getStreamSnapshot(): Promise<RuntimeAccountsStreamSnapshot> {
@@ -242,14 +245,17 @@ export class RuntimeAccountController {
 
   async consumeCodexResetCredit(
     idempotencyKey: string,
-    expectedScope: CodexResetCreditExpectedScope
+    expectedScope: CodexResetCreditExpectedScope,
+    includePluginUsage = true
   ): Promise<CodexRateLimitResetRpcResult> {
-    const { claudeAccounts, codexAccounts } = this.requireServices()
+    const services = this.requireServices()
+    const { claudeAccounts, codexAccounts } = services
     const result = await codexAccounts.consumeRateLimitResetCredit(idempotencyKey, expectedScope)
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
       ...readStreamDataAccountsSnapshot(),
       claude: await claudeAccounts.listAccountsAsync(),
+      ...(includePluginUsage ? runtimePluginUsageSnapshot(services) : {}),
       codex: result.codex,
       rateLimits: result.rateLimits
     }
@@ -313,22 +319,14 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.addAccountFromHome(sourceHome, target)
   }
 
-  onChanged(
-    listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
-    onUsage?: (
-      updates: AccountUsageUpdate[],
-      legacy: AccountUsageUpdate[],
-      revision: number
-    ) => void
-  ): () => void {
+  onChanged(...listeners: AccountStreamListeners): () => void {
     return subscribeRuntimeAccountChanges(
       this.requireServices(),
       {
         stream: () => this.getStreamSnapshot(),
         dataAccounts: readStreamDataAccountsSnapshot
       },
-      listener,
-      onUsage
+      ...listeners
     )
   }
 

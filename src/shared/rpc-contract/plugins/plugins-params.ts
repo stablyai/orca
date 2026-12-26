@@ -21,6 +21,13 @@ export const PluginSetEnabledParams = lazyZodSchema(() =>
   })
 )
 
+export const PluginReadUsageIconParams = lazyZodSchema(() =>
+  z.strictObject({
+    pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+    revision: z.string().regex(/^[a-f0-9]{64}$/)
+  })
+)
+
 export const PluginSetSystemEnabledParams = lazyZodSchema(() => z.object({ enabled: z.boolean() }))
 
 /** Over RPC, approval needs the explicit CLI fingerprint; the desktop review dialog uses IPC. */

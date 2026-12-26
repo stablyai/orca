@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { isPluginUsageProvider, type UsageRosterProvider } from './plugin-usage-roster-provider'
 import type { Translate } from '@/i18n/use-translate'
 import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
@@ -85,12 +86,19 @@ export function formatPoolShortLabel(
 }
 
 export function formatStatusBarSectionLabel(
-  p: ProviderRateLimits,
+  p: UsageRosterProvider,
   section: { label: string; window: RateLimitWindow },
   now?: number,
   t: Translate = translate,
   poolLabels?: PoolGroupLabelIndex
 ): string {
+  if (isPluginUsageProvider(p)) {
+    if (section.window.resetsAt === null) {
+      return section.label
+    }
+    const countdown = formatRateLimitWindowChipLabel(section.window, now)
+    return p.accounts.length > 1 ? `${section.label} · ${countdown}` : countdown
+  }
   return isGroupedUsagePool(section.window)
     ? formatPoolShortLabel(section.window, poolLabels ?? p.buckets ?? [], now, t)
     : formatCursorUsageBucketLabel(section.label, t)

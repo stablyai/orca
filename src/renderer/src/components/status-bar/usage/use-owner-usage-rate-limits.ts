@@ -108,6 +108,7 @@ export type OwnerUsageRateLimits = {
   /** Whose accounts the shown usage belongs to; account switchers list this owner's accounts. */
   owner: AccountOwner | null
   rateLimits: RateLimitState
+  pluginUsageProviders?: ProviderAccountsSnapshot['pluginUsageProviders']
   accounts: ProviderAccountsSnapshot | null
   pausedAccounts?: PausedAccountLookup
   /** Null when this device owns the shown usage. */
@@ -301,6 +302,8 @@ export function useAccountOwnerUsage(
   return {
     owner,
     rateLimits: scopedRateLimits,
+    pluginUsageProviders:
+      ownerId && !ownedFailure && !unavailable ? ownedSnapshot?.pluginUsageProviders : undefined,
     accounts: ownerId ? (ownedSnapshot ?? null) : null,
     pausedAccounts: ownerId ? owned?.pausedAccounts : localPausedLookup,
     remoteOwner,

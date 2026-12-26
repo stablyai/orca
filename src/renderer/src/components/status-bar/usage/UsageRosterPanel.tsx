@@ -13,11 +13,16 @@ import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
-  getUsageWindowSections,
   isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import {
+  isPluginUsageProvider,
+  rosterAfterReset,
+  rosterClockTimes,
+  type UsageRosterProvider
+} from './plugin-usage-roster-provider'
+import { PluginUsageRow } from './PluginUsageRow'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
@@ -238,7 +243,7 @@ export function UsageRosterPanel({
   machine,
   renderRow
 }: {
-  providers: ProviderRateLimits[]
+  providers: UsageRosterProvider[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
@@ -262,20 +267,10 @@ export function UsageRosterPanel({
   const t = useTranslate()
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
-  const now = useResetCountdownClock(
-    providers.flatMap((provider) => {
-      const resets = getUsageWindowSections(provider).flatMap((section) =>
-        section.window ? [section.window.resetsAt] : []
-      )
-      const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
-      return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
-        ? [...resets, retryAtMs]
-        : resets
-    })
-  )
+  const now = useResetCountdownClock(providers.flatMap(rosterClockTimes))
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(
-    providers.map((provider) => usageAfterReset(provider, now))
+    providers.map((provider) => rosterAfterReset(provider, now))
   )
 
   const refreshContext = React.useMemo(
@@ -318,8 +313,20 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
+        if (isPluginUsageProvider(p)) {
+          return (
+            <PluginUsageRow
+              key={p.provider}
+              p={p}
+              display={display}
+              mode={statusBarUsageMode}
+              now={now}
+            />
+          )
+        }
         // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
-        const reading = providers.find(({ provider }) => provider === p.provider) ?? p
+        const reading =
+          providers.find((item): item is ProviderRateLimits => item.provider === p.provider) ?? p
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =

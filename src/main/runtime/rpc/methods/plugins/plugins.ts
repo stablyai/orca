@@ -3,6 +3,7 @@ import type { PluginFrameEntry } from '../../../../../shared/plugins/frames/plug
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
+import { pluginUsageIconMethod } from './plugin-usage-icon-method'
 import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
 import {
   PluginDevInspectParams,
@@ -86,18 +87,15 @@ export async function listPluginsForRpc(): Promise<PluginHostListEntry[]> {
   return listPluginsForClients(await requirePluginServiceReady())
 }
 
-function rpcPanelOwner(context: RpcContext): string {
-  // Bind bearer sessions to individual paired connections, even for sibling sockets of one device.
-  return `runtime:${context.connectionId ?? context.clientId ?? 'local'}`
-}
-
 function bindRpcPanelOwner(service: PluginService, context: RpcContext): string {
-  const ownerKey = rpcPanelOwner(context)
+  // Bind bearer sessions to individual paired connections, even for sibling sockets of one device.
+  const ownerKey = `runtime:${context.connectionId ?? context.clientId ?? 'local'}`
   service.panels.bindOwnerSignal(ownerKey, context.signal)
   return ownerKey
 }
 
 export const PLUGIN_METHODS = [
+  pluginUsageIconMethod(requirePluginService),
   defineMethod({
     // Why the flag even for paired callers: an agent CLI reaches serve as a paired device too, so
     // no transport proves a person clicked; only the fingerprint from `approval_required` grants.

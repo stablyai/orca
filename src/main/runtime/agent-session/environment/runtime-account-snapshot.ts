@@ -23,6 +23,13 @@ export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'openco
   return snapshot
 }
 
+export function runtimePluginUsageSnapshot(
+  services: Pick<RuntimeAccountServices, 'pluginUsageProviders'>
+): Pick<AccountsSnapshot, 'pluginUsageProviders'> {
+  const pluginUsageProviders = services.pluginUsageProviders?.snapshot()
+  return pluginUsageProviders ? { pluginUsageProviders } : {}
+}
+
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
   dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>

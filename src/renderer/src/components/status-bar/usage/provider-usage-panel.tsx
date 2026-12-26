@@ -43,7 +43,7 @@ import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-l
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
-function ProviderRateLimitWindowSection({
+export function ProviderRateLimitWindowSection({
   window,
   label,
   textClass,
@@ -78,9 +78,7 @@ function ProviderRateLimitWindowSection({
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
-          <span className={`font-semibold ${textClass}`}>
-            {formatCursorUsageBucketLabel(label, t)}
-          </span>
+          <span className={`font-semibold ${textClass}`}>{label}</span>
           {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
         </span>
         <UsageValue
@@ -258,7 +256,7 @@ export function ProviderPanel({
         <ProviderRateLimitWindowSection
           key={s.label}
           window={s.window}
-          label={s.label}
+          label={formatCursorUsageBucketLabel(s.label, t)}
           textClass={textClass}
           mutedClass={mutedClass}
           emptyBarClass={emptyBarClass}

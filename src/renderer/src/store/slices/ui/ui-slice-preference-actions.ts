@@ -1,3 +1,4 @@
+import { createStatusBarPreferenceActions } from './ui-slice-status-bar-preference-actions'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
@@ -11,7 +12,6 @@ import {
   normalizeAgentActivityDisplayMode
 } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardModeUpdates,
@@ -44,19 +44,10 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
-import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
-  // Toggles made while the remote sync code loads keep click order, so the last one wins.
-  const syncRemoteAntigravityToggle = createLazyActionGroup(
-    () => import('./remote-antigravity-usage-toggle-sync'),
-    'remote-antigravity-usage-toggle-sync'
-  )(
-    (sync) => sync.scheduleRemoteAntigravityUsageToggleSync,
-    (error) => console.error('Failed to sync the Antigravity usage toggle:', error)
-  )
   return {
     gitGraphFiltersByWorktree: {},
     sidebarBody: 'workspaces',
@@ -257,18 +248,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       set({ syncTaskStatusFromWorkspaceBoard: enabled })
     },
 
-    statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
-    toggleStatusBarItem: (item) => {
-      const current = get().statusBarItems || DEFAULT_STATUS_BAR_ITEMS
-      const enabled = !current.includes(item)
-      const updated = enabled ? [...current, item] : current.filter((i) => i !== item)
-      set({ statusBarItems: updated })
-      const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
-      if (item === 'antigravity') {
-        // Pass the state at click time, which names the focused host.
-        void syncRemoteAntigravityToggle(get, persisted, enabled, get()).catch(console.error)
-      }
-    },
+    ...createStatusBarPreferenceActions(set, get),
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),

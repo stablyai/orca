@@ -33,6 +33,7 @@ import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
+import { usePluginUsageProviders } from '@/components/status-bar/usage/use-plugin-usage-providers'
 import { appStoreActions } from '@/store/actions'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
@@ -43,6 +44,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageMachine = useUsageMachine()
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
+  const pluginUsageProviders = usePluginUsageProviders(ownerUsage)
+  const hiddenPluginUsageProviders = useAppStoreKey('hiddenPluginUsageProviders')
   const remoteOwned = remoteOwner !== null
   const settings = useAppStoreKey('settings')
   const refreshRateLimits = appStoreActions.refreshRateLimits
@@ -179,13 +182,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
       credentialUsage('deepseek', rateLimits.deepseek),
-      credentialUsage('mistral-vibe', rateLimits.mistralVibe)
-    ].filter((p): p is ProviderRateLimits => p !== null)
+      credentialUsage('mistral-vibe', rateLimits.mistralVibe),
+      ...pluginUsageProviders.filter((p) => !hiddenPluginUsageProviders.includes(p.provider))
+    ].filter((p) => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: pluginUsageProviders.length === 0 && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters
   })
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
@@ -279,6 +283,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     menuOpen,
     menuPoint,
     ownerUsage,
+    pluginUsageProviders,
+    hiddenPluginUsageProviders,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,

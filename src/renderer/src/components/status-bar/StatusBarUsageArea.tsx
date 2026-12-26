@@ -32,7 +32,12 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
+import {
+  isPluginUsageProvider,
+  rosterAfterReset,
+  pluginUsageStatus,
+  usageRosterProviderName
+} from './usage/plugin-usage-roster-provider'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -71,10 +76,14 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
-  const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  const now = useResetExpiryClock(
+    readings.flatMap((p) =>
+      isPluginUsageProvider(p) ? p.windows.map((w) => w.resetsAt) : usageResetTimes(p)
+    )
+  )
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const rosterProviders = useMemo(
-    () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
+    () => sortUsageRosterProviders(readings.map((p) => rosterAfterReset(p, now))),
     [readings, now]
   )
   const levelMode = (level: number) =>
@@ -99,7 +108,13 @@ export function StatusBarUsageArea({
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
-    .map((p) => getUsageChipDescription(p, t))
+    .map((p) => {
+      if (!isPluginUsageProvider(p)) {
+        return getUsageChipDescription(p, t)
+      }
+      const status = pluginUsageStatus(p, t)
+      return status ? `${usageRosterProviderName(p, t)}: ${status}` : null
+    })
     .filter(Boolean)
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
@@ -165,7 +180,11 @@ export function StatusBarUsageArea({
                       display={usagePercentageDisplay}
                       mode={usageMode}
                       barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
+                      hostLabel={
+                        isPluginUsageProvider(p) && remoteOwner?.wslDistro
+                          ? undefined
+                          : remoteOwner?.label
+                      }
                     />
                   ))}
                   {hiddenProviders.length > 0 ? (

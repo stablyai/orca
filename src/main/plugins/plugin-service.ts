@@ -18,9 +18,8 @@ import { PluginAuditLog, type PluginAuditEntry } from './logging/plugin-audit-lo
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import {
-  createPluginServiceHostCall,
-  pluginPanelBridgeServices,
-  resolvePluginServiceHostCallPolicy,
+  bindPluginServiceHostCall,
+  bindPluginWorkerHostCall,
   type PluginServiceHostCall
 } from './runtime/plugin-service-host-call'
 import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
@@ -50,6 +49,7 @@ import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
 import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
 import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
 import { PluginInstallationState } from './installation/plugin-installation-state'
+import { PluginUsageProviderState } from './usage/plugin-usage-provider-state'
 
 export class PluginService {
   readonly options: PluginServiceOptions
@@ -59,6 +59,9 @@ export class PluginService {
   readonly contentPacks: ReturnType<typeof createPluginContentPacks>
   readonly panels: LazyPluginPanelController
   readonly panelBridge: LazyPluginPanelBridge
+  readonly usageProviders = new PluginUsageProviderState((key) =>
+    this.disposed ? null : this.findApprovedPlugin(key, true)
+  )
   private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   private readonly discovery = new PluginDiscoveryTracker()
@@ -71,7 +74,10 @@ export class PluginService {
   private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
-    deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
+    deactivate: (pluginKey) => {
+      this.usageProviders.remove(pluginKey)
+      return this.workerController.deactivate(pluginKey)
+    },
     notifyChanged: () => this.notifyChanged(false)
   })
 
@@ -90,20 +96,7 @@ export class PluginService {
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
       runtimeDelegate: () => this.runtimeDelegate
     })
-    this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
-      resolvePluginServiceHostCallPolicy({
-        pluginKey,
-        caller,
-        findApprovedPlugin: resolveApproved,
-        runtimeDelegate: this.runtimeDelegate,
-        pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
-        desktop: this.options.getDesktopFrameServices?.(),
-        panels: pluginPanelBridgeServices(this.panelBridge),
-        sinks: this.options,
-        audit: this.audit,
-        log: (pluginKey) => this.installed.captureLog(pluginKey, 'info')
-      })
-    )
+    this.hostCall = bindPluginServiceHostCall(this, this.audit, () => this.runtimeDelegate)
     this.panels = new LazyPluginPanelController({
       resolveApprovedPlugin: resolveApproved,
       contentVerifier: this.contentVerifier,
@@ -121,8 +114,7 @@ export class PluginService {
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      executeHostCall: (pluginKey, method, params, signal) =>
-        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      executeHostCall: bindPluginWorkerHostCall(this.hostCall),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
@@ -147,6 +139,7 @@ export class PluginService {
   }
 
   private notifyChanged(contentPacksChanged: boolean): void {
+    this.usageProviders.reconcile()
     for (const listener of this.changeListeners) {
       listener({ contentPacksChanged })
     }
@@ -163,6 +156,7 @@ export class PluginService {
   readonly getLatestRefresh = (): Promise<void> | null => this.latestRefresh
 
   refresh(): Promise<void> {
+    this.usageProviders.reconcile()
     // Snapshot off→on transitions so reconciliation cannot miss worker/panel revocation.
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
@@ -308,7 +302,7 @@ export class PluginService {
   /** The real event path; `orca plugin dev emit` reuses it for one development plugin. */
   readonly eventDelivery: PluginEventDeliveryContext = {
     plugins: () => this.installed.discovered,
-    ensureWorker: (plugin) => this.workerController.ensure(plugin),
+    ensureWorker: (plugin, intent) => this.workerController.ensure(plugin, intent),
     isRuntimeApproved: (plugin) => this.isApprovedPlugin(plugin),
     grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
@@ -318,13 +312,16 @@ export class PluginService {
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
+    this.usageProviders.remove(pluginKey)
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)
   }
 
   /** Reconcile consent/enablement without rereading files or starting workers. */
-  readonly reconcileActivationState = (): Promise<void> =>
-    this.enqueue(() => this.performActivationStateReconciliation())
+  readonly reconcileActivationState = (): Promise<void> => {
+    this.usageProviders.reconcile()
+    return this.enqueue(() => this.performActivationStateReconciliation())
+  }
 
   private async performActivationStateReconciliation(): Promise<void> {
     await this.reconciled.reconcile(
@@ -340,6 +337,7 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.usageProviders.dispose()
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()

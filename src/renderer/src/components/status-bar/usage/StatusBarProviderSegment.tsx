@@ -1,3 +1,10 @@
+import { WindowLabel } from './WindowLabel'
+import { PluginSegment } from './PluginSegment'
+import {
+  isPluginUsageProvider,
+  pluginHeadline,
+  type UsageRosterProvider
+} from './plugin-usage-roster-provider'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
 import {
@@ -9,14 +16,10 @@ import { AlertTriangle } from 'lucide-react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   type UsagePercentageDisplay,
-  clampUsedPercent,
-  getDisplayedUsagePercentage
+  clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
@@ -34,7 +37,6 @@ import {
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
-import { formatBareUsagePercentage } from './usage-percentage-label'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { ApiSpendChip } from './ApiSpendChip'
@@ -55,62 +57,6 @@ import { useNow } from '@/lib/window-activity/use-now'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
-function WindowLabel({
-  w,
-  label,
-  display,
-  showLabel = true,
-  labelFirst = false,
-  compact = false
-}: {
-  w: RateLimitWindow
-  label: string
-  display: UsagePercentageDisplay
-  showLabel?: boolean
-  labelFirst?: boolean
-  /** Compact bar: a regular-weight bright number with a smaller unit at 70% of its color. */
-  compact?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const text = formatBareUsagePercentage(w.usedPercent, display, t)
-  if (compact) {
-    const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
-    const at = text.indexOf(value)
-    const unit = (part: string) =>
-      part.trim() ? <span className="text-[0.82em] opacity-70">{part}</span> : part
-    return (
-      <span className="tabular-nums">
-        {showLabel && labelFirst ? (
-          <span className="text-muted-foreground">{`${label} `}</span>
-        ) : (
-          ''
-        )}
-        {at === -1 ? (
-          <span className="text-foreground">{text}</span>
-        ) : (
-          <span className="text-foreground">
-            {unit(text.slice(0, at))}
-            {value}
-            {unit(text.slice(at + value.length))}
-          </span>
-        )}
-        {showLabel && !labelFirst ? (
-          <span className="text-muted-foreground">{` ${label}`}</span>
-        ) : (
-          ''
-        )}
-      </span>
-    )
-  }
-  return (
-    <span className="tabular-nums">
-      {showLabel && labelFirst ? `${label} ` : ''}
-      {text}
-      {showLabel && !labelFirst ? ` ${label}` : ''}
-    </span>
-  )
-}
-
 // Share badge markup and data detection between the roster trigger and provider details.
 export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX.Element {
   const hasData = hasUsageData(p)
@@ -128,7 +74,10 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
  * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
  * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
  */
-export function isUsageUrgent(p: ProviderRateLimits): boolean {
+export function isUsageUrgent(p: UsageRosterProvider): boolean {
+  if (isPluginUsageProvider(p)) {
+    return (pluginHeadline(p)?.usedPercent ?? 0) >= USAGE_WARNING_PERCENT
+  }
   const tightest = getTightestUsageSection(p, undefined, 'all')
   return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
@@ -206,8 +155,8 @@ function CustomUsageText({
   )
 }
 
-type ProviderSegmentProps = {
-  p: ProviderRateLimits | null
+export type ProviderSegmentProps = {
+  p: UsageRosterProvider | null
   /** Narrow bar: one percentage per window, no mini bar or status text. */
   compact?: boolean
   display: UsagePercentageDisplay
@@ -231,7 +180,15 @@ export function ClippedRowProviderSegment(props: ProviderSegmentProps): React.JS
   )
 }
 
-export function ProviderSegment({
+export function ProviderSegment({ p, ...props }: ProviderSegmentProps): React.JSX.Element {
+  return p && isPluginUsageProvider(p) ? (
+    <PluginSegment {...props} p={p} />
+  ) : (
+    <NativeProviderSegment {...props} p={p} />
+  )
+}
+
+function NativeProviderSegment({
   p,
   compact = false,
   display,
@@ -240,7 +197,7 @@ export function ProviderSegment({
   hostLabel,
   countdownActive = true,
   measuring = false
-}: ProviderSegmentProps): React.JSX.Element {
+}: ProviderSegmentProps & { p: ProviderRateLimits | null }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const provider = p?.provider ?? 'claude'

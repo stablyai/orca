@@ -26,7 +26,7 @@ import {
 } from './plugin-worker-requests'
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { hostCallActivityAt, PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -172,11 +172,11 @@ export async function startPluginWorker(
           return
         }
         case 'req': {
-          lastActivityAt = Date.now()
+          lastActivityAt = hostCallActivityAt(message.method, lastActivityAt)
           const { id } = message
           const signal = inFlightHostCalls.start(id)
           void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
-            lastActivityAt = Date.now()
+            lastActivityAt = hostCallActivityAt(message.method, lastActivityAt)
             if (inFlightHostCalls.finish(id)) {
               sendToChild(pluginOutcomeResponse(id, outcome))
             }

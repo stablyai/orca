@@ -69,6 +69,7 @@ export const ClientUiStatusBarFields = {
       })
       .optional()
   ),
+  hiddenPluginUsageProviders: lazyZodSchema(() => z.array(z.string()).optional()),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,
   _minimaxStatusBarDefaultAdded: OptionalBoolean,

@@ -171,6 +171,8 @@ export type UISlicePreferences = {
   agentDashboardDialogWorktreeId: string | null
   setAgentDashboardDialogWorktreeId: (worktreeId: string | null) => void
   statusBarItems: StatusBarItem[]
+  hiddenPluginUsageProviders: string[]
+  togglePluginUsageProvider: (provider: string) => void
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean
   setStatusBarVisible: (v: boolean) => void

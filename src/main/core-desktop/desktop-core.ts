@@ -13,6 +13,7 @@ import type { RelayHost } from '../runtime/mobile-cloud-relay/relay-host-install
 import type { DesktopPushService } from '../runtime/push/desktop-push-service'
 import type { StarNagService } from '../star-nag/service'
 import type { AutomationServiceHandle } from './deferred-automation-service'
+import { DesktopPluginUsage } from './desktop-plugin-usage'
 import type { PluginService } from '../plugins/plugin-service'
 import type { PluginKillListService } from '../plugins/catalog/plugin-kill-list-service'
 import type { PluginInstallStatsService } from '../plugins/catalog/plugin-install-stats-service'
@@ -32,6 +33,7 @@ import { beginProfileShutdownCheckpoint } from '../persistence/profile-shutdown-
 
 /** The desktop application core's services; composition fills the slots, shutdown retires them. */
 export class DesktopCore {
+  readonly pluginUsageProviders = new DesktopPluginUsage()
   stats: StatsCollector | null = null
   usageWorktreeHistory: UsageWorktreeHistory | null = null
   claudeUsage: AutomationUsageClient | null = null

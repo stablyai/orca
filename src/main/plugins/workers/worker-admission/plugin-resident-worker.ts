@@ -6,23 +6,35 @@ import {
 import type { PluginEventDeliveryContext } from '../../events/plugin-event-delivery'
 import type { PluginService } from '../../plugin-service'
 
-/** A plugin whose worker runs for as long as the plugin is enabled: hooks must answer at once,
- *  and status bar items are kept current by a worker no event ever wakes. */
-export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
-  return (
-    manifest.main !== undefined &&
-    (manifest.contributes.hooks.length > 0 || manifest.contributes.statusBarItems.length > 0)
-  )
+export class PluginUsageResidencyDeferred extends Error {}
+
+/** Hooks and status items already require a worker even without quota reporting. */
+export function pluginWorkerResidency(manifest: PluginManifest) {
+  if (manifest.main === undefined) {
+    return undefined
+  }
+  const { hooks, statusBarItems, usageProviders } = manifest.contributes
+  if (hooks.length || statusBarItems.length) {
+    return { keepWarm: true } as const
+  }
+  return usageProviders.length ? ({ keepWarm: true, usageResident: true } as const) : undefined
 }
 
 /** What makes a plugin the one the person approved: a change means a new revision. */
 export function pluginApprovedRevision(plugin: ValidDiscoveredPlugin): string {
-  return [
-    plugin.consentFingerprint,
-    plugin.contentHash ?? '',
-    plugin.devRevision ?? '',
-    plugin.rootDir
-  ].join('\n')
+  const { consentFingerprint, contentHash, consentContentHash, devRevision, rootDir, manifest } =
+    plugin
+  if (manifest.contributes.usageProviders.length > 0) {
+    // Quota readings and the manifest icon must expire together, including for local installs.
+    return [
+      consentFingerprint,
+      contentHash ?? consentContentHash ?? '',
+      devRevision ?? '',
+      rootDir,
+      JSON.stringify(manifest)
+    ].join('\n')
+  }
+  return [consentFingerprint, contentHash ?? '', devRevision ?? '', rootDir].join('\n')
 }
 
 export type PluginResidentWorkerContext = Pick<
@@ -45,7 +57,7 @@ export function createPluginResidentWorkerWarmer(context: PluginResidentWorkerCo
           .filter(
             (plugin): plugin is ValidDiscoveredPlugin =>
               !isInvalidDiscoveredPlugin(plugin) &&
-              pluginNeedsResidentWorker(plugin.manifest) &&
+              pluginWorkerResidency(plugin.manifest) !== undefined &&
               context.isRuntimeApproved(plugin)
           )
       : []
@@ -62,7 +74,15 @@ export function createPluginResidentWorkerWarmer(context: PluginResidentWorkerCo
       }
       warmed.set(plugin.pluginKey, revision)
       // Why swallow: ensure records the activation error the plugin page shows.
-      void context.ensureWorker(plugin).catch(() => undefined)
+      void context.ensureWorker(plugin, 'warm').catch((error) => {
+        // Capacity can return without a revision change. Real failures retain the restart policy.
+        if (
+          error instanceof PluginUsageResidencyDeferred &&
+          warmed.get(plugin.pluginKey) === revision
+        ) {
+          warmed.delete(plugin.pluginKey)
+        }
+      })
     }
   }
 }

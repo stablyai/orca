@@ -1,3 +1,4 @@
+import { PluginUsageResidencyDeferred } from './worker-admission/plugin-resident-worker'
 import {
   PLUGIN_WORKER_IDLE_REAP_MS,
   PLUGIN_WORKER_MAX_ACTIVE_DEFAULT
@@ -7,10 +8,7 @@ import {
   type PluginRestartDecision,
   type PluginRunState
 } from './worker-supervision/plugin-supervisor'
-import type {
-  PluginWorkerHandle,
-  PluginWorkerHostCallExecutor
-} from './parent-process/plugin-host-process-types'
+import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
@@ -18,6 +16,7 @@ import {
   startPluginWorkerAttempt,
   type PluginWorkerAdmission,
   type PluginWorkerFactory,
+  type PluginWorkerHostCall,
   type PluginWorkerSpawnSpec,
   type StartedPluginWorker
 } from './worker-supervision/plugin-worker-startup'
@@ -35,12 +34,7 @@ export type PluginWorkerManagerOptions = {
   maxActive?: number
   idleReapMs?: number
   workerFactory?: PluginWorkerFactory
-  executeHostCall: (
-    pluginKey: string,
-    method: string,
-    params: unknown,
-    signal?: AbortSignal
-  ) => ReturnType<PluginWorkerHostCallExecutor>
+  executeHostCall: PluginWorkerHostCall
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onWorkerStateChange: (pluginKey: string) => void
@@ -93,7 +87,8 @@ export class PluginWorkerManager {
 
   async ensureActive(
     spec: PluginWorkerSpawnSpec,
-    admission: Omit<PluginWorkerAdmission, 'spec'> = { assertApproved: () => undefined }
+    admission: Omit<PluginWorkerAdmission, 'spec'> = { assertApproved: () => undefined },
+    intent?: 'warm'
   ): Promise<PluginWorkerHandle> {
     if (this.disposed) {
       throw new Error('plugin workers are shut down')
@@ -111,6 +106,10 @@ export class PluginWorkerManager {
         break
       }
       if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
+        // Let an on-demand worker finish before retrying residency after idle reap.
+        if (intent === 'warm' && spec.usageResident && !activeSpec.usageResident) {
+          throw new PluginUsageResidencyDeferred()
+        }
         return existing?.handle ?? pending!.task
       }
       // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
@@ -119,6 +118,7 @@ export class PluginWorkerManager {
         throw new Error('plugin workers are shut down')
       }
     }
+    spec = this.slots.admit(spec, this.known.values(), this.supervisor, intent)
     const generation = this.nextGeneration(spec.pluginKey)
     this.known.set(spec.pluginKey, { ...admission, spec })
     this.supervisor.markRunning(spec.pluginKey, { resetRestarts: true })
@@ -160,8 +160,7 @@ export class PluginWorkerManager {
           slots: this.slots.for(spec, log),
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
-          executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+          executeHostCall: this.options.executeHostCall,
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),

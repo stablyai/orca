@@ -45,7 +45,8 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: null,
-  handler: async (_params, { runtime, connectionId, signal, caller, clientCapabilities }, emit) => {
+  handler: async (_params, context, emit) => {
+    const { runtime, connectionId, signal, caller, clientCapabilities, clientKind } = context
     if (signal?.aborted) {
       return
     }
@@ -54,6 +55,9 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let ready = false
     let rosterRevision = 0
     let deltaRosterReady = false
+    let pluginUsageProviders: AccountsSnapshot['pluginUsageProviders']
+    const withPluginUsage = (snapshot: AccountsSnapshot) =>
+      pluginUsageProviders ? { ...snapshot, pluginUsageProviders } : snapshot
     let latest: AccountsSnapshot | undefined
     let startupBase: RuntimeAccountsStreamSnapshot | undefined
     const startupUpdates = new Map<string, AccountUsageUpdate & { revision: number }>()
@@ -78,7 +82,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
         latestGeneration = base.generations.join(':')
         latestUsageRevision = base.usageRevision
         latest = snapshot
-        emit({ type: 'snapshot', snapshot, ...rosterVersion() })
+        emit({ type: 'snapshot', snapshot: withPluginUsage(snapshot), ...rosterVersion() })
       },
       (updates, legacy, usageRevision) => {
         if (!deltaEnabled()) {
@@ -106,10 +110,18 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
               ...latest,
               rateLimits: applyAccountUsageUpdates(latest.rateLimits, delivered)
             }
-            emit({ type: 'snapshot', snapshot: latest, ...rosterVersion() })
+            emit({ type: 'snapshot', snapshot: withPluginUsage(latest), ...rosterVersion() })
           }
         }
-      }
+      },
+      clientKind === 'mobile'
+        ? undefined
+        : (readings) => {
+            pluginUsageProviders = readings
+            if (active && ready) {
+              emit({ type: 'pluginUsage', pluginUsageProviders })
+            }
+          }
     )
     // A paired client watching keeps polls running without a window; the host's own renderer follows window focus.
     const releaseUsageViewer =
@@ -194,7 +206,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
           emit({
             type: 'ready',
             subscriptionId,
-            snapshot: latest,
+            snapshot: withPluginUsage(latest),
             ...rosterVersion(),
             ...(lastSent ? { switching: lastSent } : {})
           })

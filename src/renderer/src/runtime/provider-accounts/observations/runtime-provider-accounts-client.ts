@@ -2,16 +2,13 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import {
-  applyAccountUsageUpdates,
-  readAccountUsageDelta,
-  readAccountsRosterRevision
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { readAccountsRosterRevision } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  applyProviderUsageDelta,
   readPausedAccounts,
   type ProviderAccountsHandlers,
   type ProviderAccountsSnapshot,
@@ -138,13 +135,10 @@ export function watchProviderAccounts(
             return
           }
           const message = typed.result
-          const delta = readAccountUsageDelta(message)
-          if (delta) {
-            if (latest?.rateLimits && delta.rosterRevision === rosterRevision) {
-              latest = {
-                ...latest,
-                rateLimits: applyAccountUsageUpdates(latest.rateLimits, delta.updates)
-              }
+          const updated = applyProviderUsageDelta(latest, rosterRevision, message)
+          if (updated !== undefined) {
+            if (updated) {
+              latest = updated
               handlers.onSnapshot(latest)
             } else {
               handlers.onError(new Error('Remote provider account usage lost its snapshot.'))

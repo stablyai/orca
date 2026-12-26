@@ -809,6 +809,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'plugins.open': { phone: 'refused', teammate: 'refused' },
   'plugins.panelAction': { phone: 'refused', teammate: 'refused' },
   'plugins.readPanelEntry': { phone: 'refused', teammate: 'refused' },
+  'plugins.readUsageIcon': { phone: 'refused', teammate: 'refused' },
   'plugins.refresh': { phone: 'refused', teammate: 'refused' },
   'plugins.restart': { phone: 'refused', teammate: 'refused' },
   'plugins.setEnabled': { phone: 'refused', teammate: 'refused' },
