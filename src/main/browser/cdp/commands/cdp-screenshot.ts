@@ -12,8 +12,10 @@ import {
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
+import { CaptureLostToNavigationError, rejectWhenPageNavigates } from './capture-lost-to-navigation'
 import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
+import { encodeNativeImageScreenshot, normalizeQuality } from './cdp-screenshot-fallback-image'
 import { isRecord } from '#shared/validation/record'
 
 export { withTimeout }
@@ -27,80 +29,6 @@ const FALLBACK_CAPTURE_TIMEOUT_MS = 1000
 const OPTIONAL_MEASURE_TIMEOUT_MS = 1000
 export const SCREENSHOT_TIMEOUT_MESSAGE =
   'Screenshot timed out — the browser page did not draw a frame.'
-
-function applyFallbackClip(
-  image: Electron.NativeImage,
-  params: Record<string, unknown> | undefined
-): Electron.NativeImage | null {
-  if (params?.captureBeyondViewport) {
-    // capturePage() only captures the painted viewport.
-    return null
-  }
-
-  const clip = params?.clip
-  if (!clip || typeof clip !== 'object') {
-    return image
-  }
-  const clipRect = clip as Record<string, unknown>
-
-  const x = typeof clipRect.x === 'number' ? clipRect.x : Number.NaN
-  const y = typeof clipRect.y === 'number' ? clipRect.y : Number.NaN
-  const width = typeof clipRect.width === 'number' ? clipRect.width : Number.NaN
-  const height = typeof clipRect.height === 'number' ? clipRect.height : Number.NaN
-  const scale =
-    typeof clipRect.scale === 'number' && Number.isFinite(clipRect.scale) && clipRect.scale > 0
-      ? clipRect.scale
-      : 1
-
-  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
-    return null
-  }
-
-  const cropRect = {
-    x: Math.round(x * scale),
-    y: Math.round(y * scale),
-    width: Math.round(width * scale),
-    height: Math.round(height * scale)
-  }
-  const imageSize = image.getSize()
-  if (
-    cropRect.x < 0 ||
-    cropRect.y < 0 ||
-    cropRect.width <= 0 ||
-    cropRect.height <= 0 ||
-    cropRect.x + cropRect.width > imageSize.width ||
-    cropRect.y + cropRect.height > imageSize.height
-  ) {
-    return null
-  }
-
-  return image.crop(cropRect)
-}
-
-function encodeNativeImageScreenshot(
-  image: Electron.NativeImage,
-  params: Record<string, unknown> | undefined
-): { data: string } | null {
-  if (image.isEmpty()) {
-    return null
-  }
-
-  const clippedImage = applyFallbackClip(image, params)
-  if (!clippedImage || clippedImage.isEmpty()) {
-    return null
-  }
-
-  const format = params?.format === 'jpeg' ? 'jpeg' : 'png'
-  const quality = normalizeQuality(params?.quality)
-  const buffer = format === 'jpeg' ? clippedImage.toJPEG(quality ?? 90) : clippedImage.toPNG()
-  return { data: buffer.toString('base64') }
-}
-
-function normalizeQuality(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(0, Math.min(100, Math.round(value)))
-    : undefined
-}
 
 // Undrawn pages can leave captures pending; cheap probes trigger a frame for the original request.
 export function captureUntilDrawn(
@@ -149,7 +77,10 @@ export function captureUntilDrawn(
         tryInvalidateGuest(webContents)
       }
       return holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
-        sendGuestCdpCommand(webContents, 'Page.captureScreenshot', requestParams)
+        rejectWhenPageNavigates(
+          webContents,
+          sendGuestCdpCommand(webContents, 'Page.captureScreenshot', requestParams)
+        )
       ).then((result) => {
         const data = isRecord(result) ? result.data : undefined
         return typeof data === 'string' ? { data } : undefined
@@ -163,10 +94,42 @@ export function captureUntilDrawn(
     }
     const onCaptureResult = (result: { data?: string } | undefined): void =>
       finish(() => resolve(result?.data ? { data: result.data } : null))
-    const onCaptureError = (error: unknown): void =>
+    const clipped = Boolean(params.clip || params.captureBeyondViewport)
+    let lostToNavigation = false
+    const onCaptureError = (error: unknown): void => {
+      if (error instanceof CaptureLostToNavigationError) {
+        lostToNavigation = true
+        clearProbes()
+        continueOnNewPage()
+        return
+      }
       finish(() => reject(error instanceof Error ? error : new Error(String(error))))
+    }
+    const continueOnNewPage = (): void => {
+      if (settled || !checkAccess()) {
+        return
+      }
+      if (webContents.isLoadingMainFrame()) {
+        webContents.once('did-stop-loading', continueOnNewPage)
+      } else if (clipped) {
+        // The clip was measured on the page that is gone.
+        finish(() => resolve(null))
+      } else {
+        captureViewport()
+      }
+    }
     const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
-    if (params.clip || params.captureBeyondViewport) {
+    const captureViewport = (): void => {
+      probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
+        setTimeout(() => {
+          send(FRAME_PROBE_PARAMS)?.catch(() => {})
+          // The plain invalidate() in send() doesn't make a webview draw.
+          tryInvalidateGuest(webContents, webview)
+        }, offsetMs)
+      )
+      send(params)?.then(onCaptureResult, onCaptureError)
+    }
+    if (clipped) {
       const repaint = (): void => {
         clearProbes()
         probes = FRAME_PROBE_OFFSETS_MS.map((ms) =>
@@ -180,8 +143,14 @@ export function captureUntilDrawn(
       // per WebContents until each native capture settles so two clipped captures never overlap.
       runSerializedClippedCapture({
         target: webContents,
-        isSettled: () => settled,
-        sendProbe: () => send({ ...params, format: 'jpeg', quality: 1 }),
+        isSettled: () => settled || lostToNavigation,
+        sendProbe: () => {
+          const probe = send({ ...params, format: 'jpeg', quality: 1 })
+          probe?.catch(
+            (error) => error instanceof CaptureLostToNavigationError && onCaptureError(error)
+          )
+          return probe
+        },
         sendCapture: () => send(params),
         onProbeStarted: repaint,
         onCaptureStarted: webview ? repaint : clearProbes,
@@ -189,14 +158,7 @@ export function captureUntilDrawn(
         onError: onCaptureError
       })
     } else {
-      probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-        setTimeout(() => {
-          send(FRAME_PROBE_PARAMS)?.catch(() => {})
-          // The plain invalidate() in send() doesn't make a webview draw.
-          tryInvalidateGuest(webContents, webview)
-        }, offsetMs)
-      )
-      send(params)?.then(onCaptureResult, onCaptureError)
+      captureViewport()
     }
   })
 }
