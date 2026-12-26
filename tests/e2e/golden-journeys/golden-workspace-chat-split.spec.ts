@@ -401,6 +401,21 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
   await expect(chats).toHaveCount(2)
   await expect(visibleBadges).toHaveCount(2)
+  const narrow = await page.addStyleTag({
+    content:
+      '[data-worktree-card-surface]:has([data-workspace-chat-split-visible]) { max-width: 12rem }'
+  })
+  try {
+    await expect(visibleBadges.first().getByText('In split', { exact: true })).toHaveCSS(
+      'width',
+      '1px'
+    )
+    await expect(visibleBadges.first().locator('svg')).toBeVisible()
+  } finally {
+    await narrow.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+  }
   await expect(editor(0)).toHaveText('Jesus draft')
   await editor(1).fill('Edith draft')
 

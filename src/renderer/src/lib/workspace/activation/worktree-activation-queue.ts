@@ -22,7 +22,8 @@ type Activation = {
   gate: Promise<WorktreeAgentActivationOutcome>
   desktopRequested: boolean
   wake?: PendingWake
-  freshPlacedClaims?: ReadonlyMap<string, string>
+  hasFreshClaims: boolean
+  phonePlacedClaims?: ReadonlyMap<string, string>
 }
 
 const inFlight = new Map<string, Activation>()
@@ -90,7 +91,8 @@ export function queueWorktreeActivation(
   if (existing?.connectionId === connectionId) {
     existing.desktopRequested ||= !mobileWake
     if (mobileWake) {
-      existing.freshPlacedClaims = mobileWake.placedClaims
+      existing.hasFreshClaims = true
+      existing.phonePlacedClaims = mobileWake.placedClaims
     }
     existing.wake = wake ?? existing.wake
     return existing.gate
@@ -106,7 +108,7 @@ export function queueWorktreeActivation(
     // A pending mount survives a blocked gate. An in-place spawn may have
     // failed or the pane may have closed, so consult its owner again on return.
     const skipClaimKeys = new Set<string>()
-    if (mobile.skipClaimKeys?.size && !request.freshPlacedClaims) {
+    if (mobile.skipClaimKeys?.size && !request.hasFreshClaims) {
       const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
       for (const [paneKey, record] of sleepingAgentRecordIndex.entries(records, worktreeId)) {
         const claim = getProviderSessionClaimKey(record)
@@ -127,11 +129,11 @@ export function queueWorktreeActivation(
     // The sweep may retire the original pane before resuming a newer record
     // for the same conversation. Freeze the surviving claims for this sweep.
     const requested = new Set(mobile.claims.values())
-    // Only the original phone sweep may pick up a tab lost during inventory.
+    // Keep placed sessions on this activation, including its automatic retry.
     // A later desktop retry must not inherit these background mounts.
-    if (request.freshPlacedClaims?.size) {
+    if (request.phonePlacedClaims?.size) {
       const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
-      for (const [paneKey, claim] of request.freshPlacedClaims) {
+      for (const [paneKey, claim] of request.phonePlacedClaims) {
         const record = records[paneKey]
         if (record && getProviderSessionClaimKey(record) === claim) {
           requested.add(claim)
@@ -142,7 +144,7 @@ export function queueWorktreeActivation(
       onSessionLaunched: mobile.onSessionLaunched,
       matchesWake: (record) => requested.has(getProviderSessionClaimKey(record)),
       suppressNavigation: !request.desktopRequested,
-      skipClaimKeys: request.freshPlacedClaims ? mobile.skipClaimKeys : skipClaimKeys
+      skipClaimKeys: request.hasFreshClaims ? mobile.skipClaimKeys : skipClaimKeys
     }
   }
   const attempt = (): Promise<WorktreeAgentActivationOutcome> =>
@@ -158,7 +160,8 @@ export function queueWorktreeActivation(
         inventoryConnection() === connectionId &&
         pendingWakes.get(owner) === request.wake
       ) {
-        request.freshPlacedClaims = undefined
+        // Recheck in-place owners, but this is still the same phone open.
+        request.hasFreshClaims = false
         inFlight.set(worktreeId, request)
         return attempt()
       }
@@ -184,7 +187,8 @@ export function queueWorktreeActivation(
     connectionId,
     gate,
     desktopRequested: !mobileWake,
-    freshPlacedClaims: mobileWake?.placedClaims,
+    hasFreshClaims: Boolean(mobileWake),
+    phonePlacedClaims: mobileWake?.placedClaims,
     wake
   }
   inFlight.set(worktreeId, request)

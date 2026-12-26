@@ -3,6 +3,7 @@ import { SearchSubprocessLineAccumulator } from '../../../../../shared/process-s
 export const OPENCODE_SQLITE_REQUEST_MAX_BYTES = 1024 * 1024
 export const OPENCODE_SQLITE_RESPONSE_MAX_BYTES = 32 * 1024 * 1024
 export const OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS = 60_000
+export const OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE = 124
 
 export function createOpenCodeSqliteLineDecoder(
   maxBytes: number,

@@ -77,7 +77,8 @@ const SHOW = defineMethod({
       record,
       item: view,
       events,
-      recent
+      recent,
+      workersTimedOut
     } = await botItems.ownerShow({
       ref: params.item,
       botId: params.botId,
@@ -107,7 +108,12 @@ const SHOW = defineMethod({
     if (commentMail && item) {
       item.commentMail = commentMail
     }
-    return { item: item!, events: clientEvents, ...cursor }
+    return {
+      item: item!,
+      events: clientEvents,
+      ...cursor,
+      ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+    }
   }
 })
 
