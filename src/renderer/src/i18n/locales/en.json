@@ -2203,6 +2203,12 @@
       "search": {
         "family": "family",
         "horizontalScroll": "horizontal scroll"
+      },
+      "invisibles": {
+        "title": "Rich Markdown invisible characters",
+        "description": "Mark line breaks, non-breaking spaces, tabs and zero-width characters in the rich editor.",
+        "searchWhitespace": "whitespace",
+        "searchLineBreak": "line break"
       }
     },
     "bots": {
