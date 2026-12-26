@@ -14,7 +14,10 @@ import { omitStoredFields } from '../../../shared/workspace-layout/persistence/s
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
+  MIGRATED_WINDOW_KEY,
   MOVED_KEY_PREFIX,
+  newOverlayEntry,
   orderedWindowKeys,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
@@ -77,6 +80,43 @@ export function splitRetiredTexts(
     ;(byWorkspace[file.worktreeId] ??= []).push(file)
   }
   return byWorkspace
+}
+
+/** `late` was read after windows could have edited `entry` without its texts, so those wait beside theirs. */
+export function addUnreadEntry(
+  entry: PersistedServerOverlay | undefined,
+  late: PersistedServerOverlay
+): PersistedServerOverlay {
+  const { byWindow, movesWithEditsHandled = [], draftsInitialized } = entry ?? newOverlayEntry()
+  const merged = { ...byWindow }
+  for (const [windowKey, { browserPages, browserTabMeta, drafts }] of Object.entries(
+    late.byWindow
+  )) {
+    const isShared = windowKey === MIGRATED_WINDOW_KEY
+    if (isShared) {
+      const shared = merged[windowKey] ?? emptyOverlayBucket()
+      merged[windowKey] = {
+        ...shared,
+        browserPages: { ...browserPages, ...shared.browserPages },
+        browserTabMeta: { ...browserTabMeta, ...shared.browserTabMeta }
+      }
+    }
+    const kept = (merged[isShared ? RETIRED_KEY : windowKey] ??= emptyOverlayBucket())
+    for (const [tabKey, draft] of Object.entries(drafts)) {
+      addDraft(kept.drafts, tabKey, readableDraft(draft, undefined))
+    }
+  }
+  for (const [windowKey, bucket] of Object.entries(merged)) {
+    if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(windowKey)) {
+      delete merged[windowKey]
+    }
+  }
+  const handled = [...new Set([...(late.movesWithEditsHandled ?? []), ...movesWithEditsHandled])]
+  return {
+    draftsInitialized: draftsInitialized || late.draftsInitialized,
+    byWindow: merged,
+    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+  }
 }
 
 /** `savesToSession`: the windows' own saves already hold what they show. */

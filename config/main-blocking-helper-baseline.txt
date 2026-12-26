@@ -1508,6 +1508,8 @@
 1 src/main/runtime/terminal/lifecycle/terminal-worker-model-wait.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
+2 src/main/runtime/workspace-layout/per-server-file-copies.ts # one-shot at quit, only after a failed read: sets the unreadable file aside, or removes a copy whose texts are saved
+2 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: calls the two helpers of per-server-file-copies.ts
 1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
