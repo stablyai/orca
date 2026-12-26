@@ -11,6 +11,7 @@ import {
   type OrchestrationMessageSummary as MessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
+import { REPLY_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
@@ -23,6 +24,12 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    const id = getRequiredStringFlag(flags, 'id')
+    const body = await readTextOrFileFlag(flags, cwd, 'body', true)
+    // Older hosts can permanently settle a worker question with whitespace.
+    if (!body?.trim()) {
+      throw new RuntimeClientError('invalid_argument', REPLY_BLANK_BODY_ERROR)
+    }
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const result = await callOrchestrationMutation<{
@@ -30,8 +37,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       warnings?: { message: string }[]
       next?: string
     }>(client, flags, 'orchestration.reply', {
-      id: getRequiredStringFlag(flags, 'id'),
-      body: await readTextOrFileFlag(flags, cwd, 'body', true),
+      id,
+      body,
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),
       from
