@@ -5,6 +5,7 @@ import {
   type RipgrepMatchMessage
 } from '../ripgrep/ripgrep-dense-match-json'
 import { normalizeSearchResult } from './search-match-count'
+import { createMatchLineLocator } from './match-line-locator'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
@@ -18,7 +19,7 @@ import {
 import { ripgrepMatchRanges } from '../ripgrep/ripgrep-match-offsets'
 import { decodeRipgrepLine } from '../ripgrep/ripgrep-line-decoding'
 import { escapeGlobPath } from '../quick-open/quick-open-filter'
-import { ripgrepPatternModeArgs } from '../ripgrep/ripgrep-pattern-mode-args'
+import { ripgrepPatternArgs } from '../ripgrep/ripgrep-pattern-mode-args'
 
 export type SearchAccumulator = {
   fileMap: Map<string, SearchFileResult>
@@ -42,7 +43,7 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 
 export type SearchOptionsLike = Pick<
   SearchOptions,
-  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern'
+  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
 > & {
   /** Replaces the include globs with an ignore file, plus the include's own negated globs. */
   includeRules?: { ignoreFilePath: string; excludeGlobs: readonly string[] }
@@ -62,15 +63,19 @@ function excludeFolderGlobs(prefixes: readonly string[]): string[] {
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
+  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
   const args: string[] = [
     '--no-config',
     '--json',
     '--hidden',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
+    // rg buffers a whole file's matches before printing, so one dense file costs hundreds of MB without a cap.
+    '--max-count',
+    String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
-    ...ripgrepPatternModeArgs(query, opts.useRegex),
+    ...modeArgs,
     ...(opts.includeRules ? ['--ignore-file', opts.includeRules.ignoreFilePath] : []),
     ...(opts.includeRules?.excludeGlobs ?? toRgIncludeGlobs(opts.includePattern ?? '')).flatMap(
       (glob) => ['--glob', glob]
@@ -85,7 +90,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--glob',
     '!{.git,.jj}',
     '--',
-    query,
+    pattern,
     target
   ]
   return args
@@ -135,7 +140,7 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
-  const lineNumber = data.line_number ?? 0
+  const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
   })) {
@@ -148,10 +153,7 @@ export function ingestRgJsonLine(
       pushSearchMatch({
         fileResult,
         accumulator: acc,
-        lineContent,
-        matchStart: sub.start,
-        matchLength: sub.end - sub.start,
-        lineNumber,
+        ...locate(sub.start, sub.end),
         maxResults
       }) === 'stop'
     ) {
