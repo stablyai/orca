@@ -84,6 +84,7 @@ export function workerAskNotices(
           direction: 'to_worker',
           kind: 'control_message',
           payload: encodeFederatedControlMessage({
+            senderKnown: true,
             ...notice,
             type: 'status',
             priority: 'normal',
@@ -96,6 +97,7 @@ export function workerAskNotices(
     }
     const inserted = db.messages.insertMessage({
       ...notice,
+      senderUnverified: false,
       replyTo: messageId,
       to: `dispatch:${question.dispatch_id}`,
       runId: question.run_id

@@ -5,6 +5,7 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   DOCS_CHAT,
   memoryBotItemsRemote,
@@ -80,6 +81,31 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
+
+  it('marks the comment for a status from a caller Orca did not work out', async () => {
+    const { uid } = addItem('Fix the install docs')
+    const run = mail.db.runs.createRun({
+      objective: 'o',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
+    })
+    const task = mail.db.tasks.createTask({ runId: run.id, spec: 's' })
+    mail.db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: { kind: 'session', orcaSessionId: testOrcaSessionId(RANGER_THREAD) },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    await harness.call(
+      'orchestration.send',
+      { from: 'term_worker', to: 'bot:Docs', type: 'status', subject: 'done' },
+      { runtime: mail.runtime }
+    )
+    expect(comments(uid)).toMatchObject([
+      { data: { text: '[sender not verified] Status from Ranger for Docs: done' } }
+    ])
+  })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')

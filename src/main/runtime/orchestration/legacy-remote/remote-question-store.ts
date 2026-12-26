@@ -8,6 +8,7 @@ type RemoteAnswerParams = {
   dispatchId: string
   answerMessageId: string
   body: string
+  senderKnown?: boolean
   answerSenderReport?: unknown
 }
 
@@ -77,6 +78,7 @@ function storeRemoteAnswerMail(
     id: params.answerMessageId,
     runId: homeRunId,
     from: `run:${homeRunId}`,
+    senderUnverified: !params.senderKnown,
     to: `dispatch:${params.dispatchId}`,
     subject: 'Re: Question',
     answerSenderSnapshot: fresh

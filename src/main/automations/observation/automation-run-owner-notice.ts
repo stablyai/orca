@@ -139,6 +139,7 @@ function sendNotice(
       return 'duplicate'
     }
     const message = db.messages.insertMessage({
+      senderUnverified: false,
       id: notice.id,
       from: AUTOMATION_RUN_OWNER_NOTICE_SENDER,
       to: formatOrcaSessionAddress(recipientSessionId),

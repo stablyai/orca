@@ -55,6 +55,7 @@ export function escalateWorkerFailure(
       title ? `"${title}" (${dispatch.task_id})` : dispatch.task_id
     )
     const message = db.messages.insertMessage({
+      senderUnverified: false,
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,

@@ -320,6 +320,7 @@ function relayRemoteAttempt(
     messageId: id,
     payload: stringifyRedactedPayload({
       from: stop.from,
+      senderKnown: true,
       subject: SUBJECT,
       body,
       type: 'worker_done',

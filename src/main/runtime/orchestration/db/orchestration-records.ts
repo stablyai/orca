@@ -255,6 +255,8 @@ export type MessageRow = {
   created_at: string
   delivered_at: string | null
   sender_pane_key: string | null
+  /** 0 only when Orca worked the sender out itself. */
+  sender_unverified?: number
   answer_sender_snapshot?: string | null
   reply_to?: string | null
   whole_offer_operation_id: string | null

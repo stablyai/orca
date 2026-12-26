@@ -210,6 +210,7 @@ function importWorkerMail(
   db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
+    senderUnverified: !mail.message.senderKnown,
     to,
     subject: mail.message.subject,
     body: signIn ? `${signIn}\n${presented.body}` : presented.body,

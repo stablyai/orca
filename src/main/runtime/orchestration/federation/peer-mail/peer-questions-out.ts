@@ -120,6 +120,7 @@ export function tellUnpairedPeerQuestions(
         return null
       }
       return db.messages.insertMessage({
+        senderUnverified: false,
         from: serverName,
         to: recipient.ok ? recipient.to : handle,
         subject: 'Re: Question',

@@ -220,6 +220,7 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v59.ts # one-shot startup schema migration
 9 src/main/runtime/orchestration/db/schema/migrate.ts
 15 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 19 src/main/runtime/orchestration/db/schema/schema-column-probes.ts

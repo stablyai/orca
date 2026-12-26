@@ -10,6 +10,10 @@ import { reportAgentShareFailure } from '../../../telemetry/agent-share-failure'
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { orchestrationMigrationFence } from '../orchestration/compatibility/orchestration-contract-fence'
+import {
+  isReservedSenderName,
+  RESERVED_SENDER_NAME_ERROR
+} from '#shared/orchestration/mailbox/sender-verification'
 import { managedAuthRpcFence } from './managed-auth-rpc-fence'
 import { runtimeSourceFence } from './runtime-source-admission'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
@@ -52,6 +56,14 @@ type RpcRequestAdmissionDeps = {
   pinnedCallerScope?: RpcCallerScope
 }
 
+function reservedSenderNameRefusal({ method, params }: RpcRequest): string | null {
+  const from: unknown =
+    method.startsWith('orchestration.') && params && typeof params === 'object' && 'from' in params
+      ? params.from
+      : undefined
+  return typeof from === 'string' && isReservedSenderName(from) ? RESERVED_SENDER_NAME_ERROR : null
+}
+
 // Both transports must admit/refuse and resolve callers in identical order before handlers.
 export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   { runtime, registry, meta, pinnedCallerScope }: RpcRequestAdmissionDeps,
@@ -90,6 +102,12 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const migrationFence = orchestrationMigrationFence(rawRequest, meta)
   if (migrationFence) {
     return reject(migrationFence)
+  }
+
+  // Checked on the request as sent, before Orca fills in any sender of its own.
+  const reservedName = reservedSenderNameRefusal(rawRequest)
+  if (reservedName) {
+    return reject(errorResponse(rawRequest.id, meta, 'invalid_argument', reservedName))
   }
 
   let peer: ReturnType<typeof admitOrchestrationPeerCall>

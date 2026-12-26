@@ -88,6 +88,8 @@ export function remoteAskNotices(
         },
         timeoutMs: SEND_TIMEOUT_MS,
         requestId: questionNoticeRequestId(messageId),
+        // Orca writes this notice itself.
+        callerKnown: true,
         whileLink: ['open']
       })
         .then((receipt) => {

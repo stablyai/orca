@@ -49,6 +49,7 @@ export async function sendClientAsk(args: {
   runtime: OrcaRuntimeService
   orchestrationCaller: OrchestrationEntryCaller | undefined
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
+  senderKnown: boolean
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
 }): Promise<unknown> {
@@ -130,6 +131,7 @@ export async function sendClientAsk(args: {
   const payload: z.infer<typeof ClientAskPayload> = {
     to,
     senderLabel: peerMailSenderLabel(runtime, caller.address),
+    ...(args.senderKnown ? { senderKnown: true } : {}),
     subject: params.subject,
     ...(params.body !== undefined ? { body: params.body } : {}),
     type: type.data,

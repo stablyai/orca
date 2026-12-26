@@ -104,6 +104,7 @@ export function monitorFederatedSetup(
         kind: 'status',
         payload: JSON.stringify({
           from: `dispatch:${args.dispatchId}`,
+          senderKnown: true,
           subject: `Setup failed for worker ${args.dispatchId}`,
           body: '',
           type: 'status',

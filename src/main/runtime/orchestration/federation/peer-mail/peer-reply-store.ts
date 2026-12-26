@@ -62,6 +62,7 @@ export function storePeerReply(
     message: {
       id: messageId,
       from,
+      senderUnverified: !payload.senderKnown,
       ...mailbox,
       subject: payload.subject,
       body,

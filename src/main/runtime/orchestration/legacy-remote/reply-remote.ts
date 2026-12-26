@@ -11,6 +11,7 @@ export async function replyToRemoteRunHome(args: {
   db: OrchestrationDb
   original: MessageRow
   params: { body: string; from?: string; run?: string }
+  senderUnverified: (from: string, paneKey: string) => boolean
   signal?: AbortSignal
 }): Promise<unknown> {
   const { runtime, db, original, params } = args
@@ -38,6 +39,7 @@ export async function replyToRemoteRunHome(args: {
     runtime,
     db,
     from,
+    senderUnverified: args.senderUnverified(from, paneKey),
     senderPaneKey: paneKey,
     remoteAttachment: attachment,
     processIncarnation: runtime.getTerminalProcessIncarnation(from) ?? undefined,

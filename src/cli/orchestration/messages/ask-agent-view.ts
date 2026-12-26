@@ -1,3 +1,7 @@
+import {
+  isSenderUnverified,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
@@ -13,6 +17,8 @@ export type AskResult = {
   cancelled?: boolean
   connectionLost?: boolean
   answerMessageId?: string | null
+  /** The answer's sender; absent from an older host, which then reads as not verified. */
+  sender_unverified?: number
   pending?: boolean
   /** Why no answer came: the question went unanswered, and what to do now. */
   told?: 'unanswered' | 'dropped'
@@ -23,6 +29,7 @@ export type AskResult = {
 
 type AskFields = {
   answer?: string
+  senderCheck?: string
   messageId: string | null
   threadId?: string
   pending?: true
@@ -62,6 +69,8 @@ export function askView(args: {
       const resume = resumeCommand(value)
       return {
         answer: value.answer ?? undefined,
+        senderCheck:
+          value.answer !== null && isSenderUnverified(value) ? SENDER_NOT_VERIFIED : undefined,
         messageId: value.messageId,
         threadId: value.threadId && value.threadId !== value.messageId ? value.threadId : undefined,
         pending: value.pending ? true : undefined,
@@ -79,7 +88,7 @@ export function askView(args: {
       }
     },
     text: (fields, value) =>
-      fields.answer ??
+      (fields.senderCheck ? `[${fields.senderCheck}]\n${fields.answer}` : fields.answer) ??
       fields.notice ??
       withReceiptNext(askStatusLine(value, waitedMs(value)), fields),
     failure: (value) => {

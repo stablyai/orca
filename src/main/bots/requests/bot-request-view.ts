@@ -1,5 +1,6 @@
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
+import { SENDER_NOT_VERIFIED } from '#shared/orchestration/mailbox/sender-verification'
 import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
 import { slackPlaceOfConversation } from '../../../shared/connectors/slack-place'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
@@ -202,7 +203,12 @@ export function botRequestView(
   questionLinked = false
 ): Record<string, string> {
   const sender = botRequestSenderName(record, from)
-  const origin = { from: sender, for: askersOf(record), ...originLine(record) }
+  const origin = {
+    from: sender,
+    ...(record.senderKnown ? {} : { senderCheck: SENDER_NOT_VERIFIED }),
+    for: askersOf(record),
+    ...originLine(record)
+  }
   if (record.purpose === 'status') {
     return {
       ...origin,

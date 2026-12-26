@@ -27,6 +27,7 @@ export async function sendRemoteMessage(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
+  senderUnverified: boolean
   senderPaneKey: string
   remoteAttachment: RemoteAttachment
   processIncarnation?: string | null
@@ -78,6 +79,7 @@ export async function sendRemoteMessage(args: {
     kind: type,
     payload: JSON.stringify({
       from,
+      ...(args.senderUnverified ? {} : { senderKnown: true }),
       subject: params.subject,
       body: params.body ?? '',
       type,

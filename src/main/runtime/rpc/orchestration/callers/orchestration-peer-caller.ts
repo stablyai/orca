@@ -54,7 +54,8 @@ export function admitOrchestrationPeerCall(
     runtime
       .getOrchestrationDb()
       .peerRuns.admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data }),
-    peerRun.data.coordinatorApprovalsEnabled === true
+    peerRun.data.coordinatorApprovalsEnabled === true,
+    peerRun.data.callerKnown === true
   )
   // Terminal attestation and pane keys name callers on the host that has them, never this one.
   const peerRequest = { ...request, orchestrationCompatibilityEvidence: undefined }

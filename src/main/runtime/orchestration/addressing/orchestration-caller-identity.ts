@@ -35,6 +35,8 @@ export type OrchestrationPeerCaller = OrchestrationCallerIdentity &
     orcaSessionId: null
     peerRun: PeerRunRow
     coordinatorApprovalsEnabled?: boolean
+    /** That Orca says it worked out who made the call. */
+    callerKnown?: boolean
   }>
 
 /** The caller the dispatch entry resolved, which wins over any declared handle: a session from
@@ -54,7 +56,8 @@ export function isPeerCoordinatorAddress(value: string | null | undefined): bool
 
 export function peerCoordinatorCaller(
   peerRun: PeerRunRow,
-  coordinatorApprovalsEnabled = false
+  coordinatorApprovalsEnabled = false,
+  callerKnown = false
 ): OrchestrationPeerCaller {
   const address = peerCoordinatorAddress(peerRun.conversation_id)
   return Object.freeze({
@@ -64,7 +67,8 @@ export function peerCoordinatorCaller(
     paneKey: address,
     orcaSessionId: null,
     peerRun,
-    ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
+    ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {}),
+    ...(callerKnown ? { callerKnown: true } : {})
   })
 }
 

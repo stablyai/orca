@@ -20,6 +20,7 @@ export class FederationRelayImportStore extends OrchestrationStore {
       id: string
       runId: string
       from: string
+      senderUnverified?: boolean
       to: string
       subject: string
       body: string

@@ -33,6 +33,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { RpcContext } from '../../../core'
+import { isCallerUnverified } from '../messaging/sender-proof'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
 import {
   formatOrcaSessionAddress,
@@ -69,7 +70,12 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
 
 type ApprovalAnswerRuntime = Pick<
   RpcContext['runtime'],
-  'getOrchestrationDb' | 'notifyMessageArrived' | 'terminalWorkerApprovals'
+  | 'getOrchestrationDb'
+  | 'notifyMessageArrived'
+  | 'terminalWorkerApprovals'
+  | 'getTerminalPaneKey'
+  | 'getTerminalHandleForPaneKey'
+  | 'verifyOrchestrationCompatibilityCaller'
 >
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
@@ -79,6 +85,7 @@ export async function answerWorkerApproval(
   ctx: {
     runtime: ApprovalAnswerRuntime
     orchestrationCaller?: RpcContext['orchestrationCaller']
+    orchestrationCompatibilityEvidence?: RpcContext['orchestrationCompatibilityEvidence']
   },
   access: WorkerApprovalAccess
 ): Promise<WorkerApprovalAnswerReceipt> {
@@ -233,10 +240,12 @@ function mailApprovalReason(
   params: z.infer<typeof ApprovalAnswerParams>,
   {
     runtime,
-    orchestrationCaller
+    orchestrationCaller,
+    orchestrationCompatibilityEvidence
   }: {
-    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb' | 'notifyMessageArrived'>
+    runtime: Omit<ApprovalAnswerRuntime, 'terminalWorkerApprovals'>
     orchestrationCaller?: RpcContext['orchestrationCaller']
+    orchestrationCompatibilityEvidence?: RpcContext['orchestrationCompatibilityEvidence']
   },
   access: WorkerApprovalAccess,
   dispatch: DispatchContextRow,
@@ -254,15 +263,20 @@ function mailApprovalReason(
   const id = allowed
     ? allowReasonMailId(dispatch.id, params.prompt)
     : stopReportId(dispatch.id, `approval:${params.prompt}:reason`)
+  const from =
+    params.from ??
+    (orchestrationCaller?.orcaSessionId
+      ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
+      : `run:${dispatch.run_id}`)
   const message =
     db.inbox.getMessageById(id) ??
     db.messages.insertMessage({
       id,
-      from:
-        params.from ??
-        (orchestrationCaller?.orcaSessionId
-          ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
-          : `run:${dispatch.run_id}`),
+      from,
+      senderUnverified: isCallerUnverified(runtime, from, runtime.getTerminalPaneKey(from), {
+        orchestrationCaller,
+        orchestrationCompatibilityEvidence
+      }),
       to: `dispatch:${dispatch.id}`,
       subject: `${allowed ? 'Allowed' : 'Denied'}: ${replaceWrappedDispatchCapabilities(title).value}`,
       body: access.reason,

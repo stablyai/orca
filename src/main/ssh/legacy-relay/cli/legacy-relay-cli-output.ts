@@ -3,6 +3,7 @@
  * relay sends back once that output is on screen.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
+import { SENDER_NOT_VERIFIED } from '#shared/orchestration/mailbox/sender-verification'
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
@@ -88,7 +89,9 @@ function formatAsk(result: Record<string, unknown>): [string, string] {
   if (compatibility.resumeRequired === true && typeof compatibility.resumeCommand === 'string') {
     return [`Question ${question} committed.\nResume with: ${compatibility.resumeCommand}\n`, '']
   }
-  const answer = typeof result.answer === 'string' && result.answer ? `${result.answer}\n` : ''
+  const mark = result.sender_unverified === 0 ? '' : `[${SENDER_NOT_VERIFIED}]\n`
+  const answer =
+    typeof result.answer === 'string' && result.answer ? `${mark}${result.answer}\n` : ''
   if (result.timedOut === true) {
     return [
       answer,

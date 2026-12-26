@@ -90,6 +90,7 @@ export function declinePairedServerAsk(
   const machine = runtime.readMachineName()
   queuePeerMailReply(db, ask.conversationId, noticeId, {
     senderLabel: `${ask.to} on ${machine}`,
+    senderKnown: true,
     fromAddress: ask.to,
     subject: replySubject(ask.subject),
     body: declineBody(machine, ask.to, reason),

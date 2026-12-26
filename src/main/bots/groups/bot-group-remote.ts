@@ -227,6 +227,8 @@ export async function deliverRemoteAsks(
                   chat: ask.chatSessionId,
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
+                  // The room writes this itself.
+                  senderKnown: true,
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
                   body: bodies?.get(ask.requestId),
                   type: 'question',

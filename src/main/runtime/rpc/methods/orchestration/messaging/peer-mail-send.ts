@@ -31,6 +31,7 @@ import {
   forgetPeerQuestionOut,
   recordPeerQuestionOut
 } from '../../../../orchestration/federation/peer-mail/peer-questions-out'
+import { isCallerUnverified } from './sender-proof'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -40,6 +41,7 @@ export async function sendPeerMail(args: {
   runtime: OrcaRuntimeService
   orchestrationCaller: OrchestrationEntryCaller | undefined
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
+  senderKnown: boolean
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
 }): Promise<unknown> {
@@ -117,6 +119,7 @@ export async function sendPeerMail(args: {
       id,
       to,
       senderLabel: peerMailSenderLabel(runtime, caller.address),
+      senderKnown: args.senderKnown,
       subject: params.subject,
       body: params.body,
       type,
@@ -165,11 +168,15 @@ export function withPeerMailSend<R>(
       return await send(params, ctx)
     }
     const attested = ctx.orchestrationCompatibilityCallerAuthority
+    const from = params.from ?? 'unknown'
+    const senderKnown = () =>
+      !isCallerUnverified(ctx.runtime, from, ctx.runtime.getTerminalPaneKey(from), ctx)
     if (onClient !== undefined) {
       return sendClientAsk({
         params: { ...params, onClient },
         runtime: ctx.runtime,
         orchestrationCaller: ctx.orchestrationCaller,
+        senderKnown: senderKnown(),
         attestedCaller: attested?.terminalHandle === params.from ? attested : undefined,
         orchestrationMutation: ctx.orchestrationMutation,
         recordMutationReceipt: ctx.recordMutationReceipt
@@ -182,6 +189,7 @@ export function withPeerMailSend<R>(
       params: { ...params, on },
       runtime: ctx.runtime,
       orchestrationCaller: ctx.orchestrationCaller,
+      senderKnown: senderKnown(),
       attestedCaller: attested?.terminalHandle === params.from ? attested : undefined,
       orchestrationMutation: ctx.orchestrationMutation,
       recordMutationReceipt: ctx.recordMutationReceipt

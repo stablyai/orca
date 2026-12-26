@@ -22,6 +22,7 @@ import {
   askedQuestionReceipt,
   waitForQuestionAnswer
 } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { isCallerUnverified } from './sender-proof'
 
 export const ORCHESTRATION_ASK_METHODS = [
   defineOrchestrationMethod({
@@ -70,6 +71,10 @@ export const ORCHESTRATION_ASK_METHODS = [
           : undefined
       })
       const paneKey = reporter.paneKey ?? undefined
+      const senderUnverified = isCallerUnverified(runtime, from, reporter.paneKey, {
+        orchestrationCaller,
+        orchestrationCompatibilityEvidence
+      })
       // A recovered asker's stale handle names no process, so each answer take re-proves the recovery.
       const callerCurrent = reporter.recovered
         ? () => reporter.processIncarnation() !== null
@@ -92,6 +97,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           signal,
           recordMutationReceipt,
           from,
+          senderUnverified,
           paneKey,
           dispatchId: remoteAttachment.dispatch_id,
           taskId: remoteAttachment.task_id,
@@ -185,6 +191,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           runId: run.id,
           dispatchId: askingDispatch.id,
           askerHandle: from,
+          senderUnverified,
           question: params.question as string,
           options,
           to

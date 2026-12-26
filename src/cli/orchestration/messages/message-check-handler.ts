@@ -13,6 +13,7 @@ import type {
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatOrchestrationCheckText,
+  withSenderCheck,
   prepareOrchestrationCheckOutput,
   type LegacyCompatibilityResult,
   type OrchestrationMessageSummary as MessageSummary
@@ -107,8 +108,13 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       result: prepareOrchestrationCheckOutput(result.result, callerLabel, flags.has('format'))
     }
     if (flags.has('full')) {
-      printResult(result, json, (value) =>
-        withReceiptNext(formatOrchestrationCheckText(value, callerLabel), value)
+      printResult(
+        {
+          ...result,
+          result: { ...result.result, messages: withSenderCheck(result.result.messages) }
+        },
+        json,
+        (value) => withReceiptNext(formatOrchestrationCheckText(value, callerLabel), value)
       )
     } else {
       printOrchestrationResult(result, json, checkView(callerLabel))

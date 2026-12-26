@@ -133,6 +133,7 @@ async function syncFederatedDispatchPages(
         runId: dispatch.run_id,
         // isFederatedRelaySender depends on this exact shape: this from and no sender pane key.
         from: `dispatch:${dispatchId}`,
+        senderUnverified: message.senderUnverified,
         to: `run:${dispatch.run_id}`,
         subject: message.subject,
         body: message.body,

@@ -52,6 +52,7 @@ export function receivePeerQuestionNotice(
     }
     const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatch.id)
     const message = db.messages.insertMessage({
+      senderUnverified: false,
       id: generateId(peerQuestionNoticeIdPrefix(dispatch.id)),
       from: caller.address,
       to: runBound?.to ?? `dispatch:${dispatch.id}`,

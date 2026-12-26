@@ -5,6 +5,10 @@ import {
   type OrchestrationCheckOutput,
   type OrchestrationMessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import {
+  isSenderUnverified,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
 import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
 import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
@@ -16,6 +20,8 @@ export type MessageView = {
   id: string
   type: string
   from: string
+  /** Set only when Orca did not work the sender out; no other message carries an opposite. */
+  senderCheck?: string
   to?: string
   subject?: string
   body?: string
@@ -41,6 +47,7 @@ export function toMessageView(
     id: message.id,
     type,
     from: message.from_handle.replace(/^dispatch:/, ''),
+    ...(isSenderUnverified(message) ? { senderCheck: SENDER_NOT_VERIFIED } : {}),
     ...(options.recipient && message.to_handle ? { to: message.to_handle } : {}),
     // ask stores a fixed subject; the body is the question.
     ...(message.subject && !(type === 'question' && message.subject === 'Question')
@@ -109,7 +116,7 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
     view.askerTold ? `[asker told: ${view.askerTold}]` : ''
   ].filter(Boolean)
   const lines = [
-    `${view.id} ${view.type} from ${view.from}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`
+    `${view.id}${view.senderCheck ? ` [${view.senderCheck}]` : ''} ${view.type} from ${view.from.replace(/[\r\n\u2028\u2029]+/g, ' ')}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`
   ]
   const indent = (text: string): string =>
     escapeTerminalControlCharacters(text)

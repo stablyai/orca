@@ -109,6 +109,7 @@ function listRunGroupCandidates(args: {
 }
 
 export async function sendGroupMessage(args: {
+  senderUnverified: boolean
   params: SendParamsInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -284,6 +285,7 @@ export async function sendGroupMessage(args: {
   const messages = db.messages.insertMessages(
     uniqueRecipients.map((resolution) => ({
       from,
+      senderUnverified: args.senderUnverified,
       to: resolution.to,
       subject: params.subject,
       body: params.body,

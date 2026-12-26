@@ -4,6 +4,7 @@ import {
   BOT_ITEM_OPEN_STATUSES,
   isOpenBotItemStatus
 } from '../../../../../../shared/bots/items/bot-items'
+import { SENDER_NOT_VERIFIED } from '#shared/orchestration/mailbox/sender-verification'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
@@ -91,6 +92,7 @@ export async function statusNoteInstead(
     messageId?: string
     to: string
     images?: readonly string[]
+    senderUnverified?: boolean
   },
   acting: ActingSender,
   receiving: ReceivingBot
@@ -127,7 +129,8 @@ export async function statusNoteInstead(
   }
   const receipt = await recordBotStatusNote(runtime, { ...acting, bot, sessionId }, target, {
     ...mail.params,
-    images: mail.images
+    images: mail.images,
+    senderUnverified: mail.senderUnverified
   })
   context.recordMutationReceipt?.(receipt)
   return { receipt, nudge: () => {} }
@@ -137,14 +140,15 @@ async function recordBotStatusNote(
   runtime: OrcaRuntimeService,
   acting: ActingSender & { bot: Bot; sessionId: string },
   target: Bot,
-  mail: StatusMail
+  mail: StatusMail & { senderUnverified?: boolean }
 ): Promise<BotStatusNoteReceipt> {
   if (mail.images?.length) {
     throw new OrchestrationError('invalid_argument', STATUS_FILES_REFUSAL)
   }
   const store = runtime.botItems.store()
   const item = await statusItem(runtime, store, acting, mail.item)
-  const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
+  const mark = mail.senderUnverified ? `[${SENDER_NOT_VERIFIED}] ` : ''
+  const text = `${mark}Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
   const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number

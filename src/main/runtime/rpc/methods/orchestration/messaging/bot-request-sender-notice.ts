@@ -175,6 +175,7 @@ function deliverNotice(
   if (conversation?.role === 'peer') {
     const reply = {
       senderLabel: peerMailSenderLabel(runtime, request.to_handle),
+      senderKnown: true,
       fromAddress: request.to_handle,
       subject,
       body: notice.body,
@@ -213,6 +214,7 @@ function deliverNotice(
       return null
     }
     return db.messages.insertMessage({
+      senderUnverified: false,
       from: request.to_handle,
       to: sender.to,
       redirectedDispatchId: sender.redirectedDispatchId,

@@ -41,6 +41,7 @@ export function sendPointToPointMessage(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
+  senderUnverified: boolean
   to: string
   dispatchId: string | undefined
   redirectedDispatchId: string | undefined
@@ -112,6 +113,7 @@ export function sendPointToPointMessage(args: {
     const deliveryRun = messageRunId ?? legacyCoordinatorRunId
     const msg = db.messages.insertMessage({
       from,
+      senderUnverified: args.senderUnverified,
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
       addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,

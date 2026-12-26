@@ -56,6 +56,7 @@ export function wakeChatWorkerAfterBackgroundExit(
     ? `\n\n${wait.commands.map((command) => `- ${command}`).join('\n')}`
     : ''
   const message = db.messages.insertMessage({
+    senderUnverified: false,
     id,
     from: BACKGROUND_WAKE_SENDER,
     to,

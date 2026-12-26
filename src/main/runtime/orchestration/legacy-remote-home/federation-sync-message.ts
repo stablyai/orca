@@ -16,6 +16,8 @@ import {
 
 export type RelayedMessage = {
   from: string
+  /** Set unless the worker's Orca says it worked the sender out; an older one says nothing. */
+  senderUnverified: boolean
   subject: string
   body: string
   type: MessageType
@@ -50,6 +52,7 @@ export function parseRelayedMessage(payload: string): RelayedMessage {
   }
   return {
     from: typeof message.from === 'string' ? message.from : 'remote-worker',
+    senderUnverified: !('senderKnown' in parsed && parsed.senderKnown === true),
     subject: message.subject,
     body: message.body,
     type: message.type as MessageType,

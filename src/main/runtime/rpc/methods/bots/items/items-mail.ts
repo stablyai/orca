@@ -265,6 +265,7 @@ export async function sendBotItemMail(
     })
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({
+      senderUnverified: false,
       id,
       from: BOT_ITEM_MAIL_SENDER,
       to,

@@ -38,6 +38,7 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     asPerson?: boolean
+    callerKnown?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -122,6 +123,7 @@ export async function callRemoteOwnedServer(
             runId: link.run_id,
             conversationId: link.conversation_id,
             label: runtime.readMachineName(),
+            ...(call.callerKnown ? { callerKnown: true } : {}),
             ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
           }
     },

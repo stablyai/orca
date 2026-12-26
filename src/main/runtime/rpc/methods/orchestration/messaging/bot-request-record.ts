@@ -112,24 +112,33 @@ export function botRequestSender(
   { bot, sessionless }: Pick<ActingSender, 'bot' | 'sessionless'>,
   {
     from,
+    senderUnverified,
     pairedSender: paired,
     pairedDevice
-  }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice'>
+  }: Pick<SendBotRequestArgs, 'from' | 'senderUnverified' | 'pairedSender' | 'pairedDevice'>
 ): Pick<
   BotRequestRecord,
-  'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless' | 'fromLocalCommand'
+  | 'fromBotId'
+  | 'fromBotName'
+  | 'fromPairedComputer'
+  | 'cardless'
+  | 'fromLocalCommand'
+  | 'senderKnown'
 > {
+  const mark = senderUnverified === false ? { senderKnown: true as const } : {}
   if (paired) {
     return {
       fromBotId: null,
       fromBotName: paired.botName,
       fromPairedComputer: paired.computer,
+      ...mark,
       ...(paired.cardless ? { cardless: true } : {})
     }
   }
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null,
+    ...mark,
     ...(sessionless && !pairedDevice && selfNamedSenderName(from) ? { fromLocalCommand: true } : {})
   }
 }

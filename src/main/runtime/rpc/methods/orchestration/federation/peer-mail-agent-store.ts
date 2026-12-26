@@ -20,6 +20,7 @@ export async function storePeerMailForAgent<R>(
     | 'conversationId'
     | 'messageId'
     | 'senderLabel'
+    | 'senderKnown'
     | 'subject'
     | 'type'
     | 'priority'
@@ -113,6 +114,7 @@ export async function storePeerMailForAgent<R>(
     message: {
       id: params.messageId,
       from: params.senderLabel,
+      senderUnverified: !params.senderKnown,
       to: mailbox.to,
       subject: params.subject,
       body: params.body,

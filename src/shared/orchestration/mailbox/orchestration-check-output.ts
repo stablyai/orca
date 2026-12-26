@@ -3,6 +3,7 @@ import {
   type ReportFollowUpAction
 } from './orchestration-report-follow-up'
 import { offersReplyHint } from './background-wake-sender'
+import { isSenderUnverified, onOneLine, SENDER_NOT_VERIFIED } from './sender-verification'
 import {
   formatBotItemReportHint,
   type BotItemReportFact
@@ -22,6 +23,8 @@ export type OrchestrationMessageSummary = {
   payload?: string | null
   priority?: string
   read?: number
+  /** Absent from an older host, which then reads as not verified. */
+  sender_unverified?: number
   /** `inbox` only, on a worker's question; `question_told` is why its worker was told to go on. */
   question_status?: 'pending' | 'answered' | 'closed'
   question_told?: 'unanswered' | 'dropped' | null
@@ -76,6 +79,15 @@ export function isLegacyReadOnlyMessage(
     message.run_id === ORCHESTRATION_LEGACY_RUN_ID ||
     (message.delivery_contract === 'legacy_direct' && !legacyCompatibilityActive) ||
     message.delivery_contract === 'audit_only'
+  )
+}
+
+/** Raw rows for JSON output, each unverified one saying so in words. */
+export function withSenderCheck<T extends { sender_unverified?: number }>(
+  messages: T[]
+): (T & { senderCheck?: string })[] {
+  return messages.map((message) =>
+    isSenderUnverified(message) ? { ...message, senderCheck: SENDER_NOT_VERIFIED } : message
   )
 }
 
@@ -145,7 +157,12 @@ export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutp
   )
   if (
     !formattedRequested ||
-    !result.messages.some((message) => isLegacyReadOnlyMessage(message, compatibilityActive))
+    // An older host's own text carries no mark, so it is written again here.
+    !result.messages.some(
+      (message) =>
+        message.sender_unverified === undefined ||
+        isLegacyReadOnlyMessage(message, compatibilityActive)
+    )
   ) {
     return result
   }
@@ -157,6 +174,10 @@ export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutp
 
 function formatMessagePriorityTag(message: OrchestrationMessageSummary): string {
   return message.priority === 'urgent' ? ' [URGENT]' : message.priority === 'high' ? ' [HIGH]' : ''
+}
+
+export function formatSenderTag(message: { sender_unverified?: number }): string {
+  return isSenderUnverified(message) ? ` [${SENDER_NOT_VERIFIED}]` : ''
 }
 
 function formatQuotedMessageField(label: string, value?: string): string {
@@ -175,7 +196,7 @@ function formatLegacyAwareCheckMessages(
     .map((message) => {
       const legacyReadOnly = isLegacyReadOnlyMessage(message, legacyCompatibilityActive)
       const lines = [
-        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)} [${message.type ?? 'status'}] from=${message.from_handle}`,
+        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)}${formatSenderTag(message)} [${message.type ?? 'status'}] from=${onOneLine(message.from_handle)}`,
         formatQuotedMessageField('subject', message.subject)
       ]
       if (legacyReadOnly) {

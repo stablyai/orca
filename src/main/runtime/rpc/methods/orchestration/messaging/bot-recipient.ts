@@ -177,6 +177,7 @@ export type ActingMail = {
   sender: OrchestrationCallerIdentity
   /** The declared sender; a background-wake name here marks a job's exit wake. */
   from?: string
+  senderUnverified?: boolean
   /** Set when the mail came from an agent on a paired computer, or over a paired device's connection;
    *  `cardless` when that computer left no card for it in the asking chat. */
   pairedSender?: PairedSender & { cardless?: true }

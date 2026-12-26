@@ -8,8 +8,11 @@ import {
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import {
   formatMessageReadOnlyTag,
+  formatSenderTag,
+  withSenderCheck,
   type OrchestrationMessageSummary as MessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { onOneLine } from '#shared/orchestration/mailbox/sender-verification'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -108,14 +111,18 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       })
       return
     }
-    printResult(result, json, (value) => {
+    const marked = {
+      ...result,
+      result: { ...result.result, messages: withSenderCheck(result.result.messages) }
+    }
+    printResult(marked, json, (value) => {
       if (value.count === 0) {
         return 'No messages.'
       }
       return value.messages
         .map((message) => {
           const status = message.question_status ? ` [${message.question_status}]` : ''
-          const head = `${message.id}${formatMessageReadOnlyTag(message)}${status} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${onOneLine(message.from_handle)} -> ${message.to_handle ?? '?'}: "${onOneLine(message.subject ?? '')}"`
           if (!full) {
             return head
           }

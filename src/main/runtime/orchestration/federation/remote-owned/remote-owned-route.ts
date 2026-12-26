@@ -17,6 +17,7 @@ import {
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
+import { isCallerUnverified } from '../../../rpc/methods/orchestration/messaging/sender-proof'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
@@ -134,7 +135,11 @@ export async function routeRemoteOwnedCall(
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
-  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
+  const from = access.caller ? (stringField(values, access.caller) ?? '') : ''
+  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, {
+    asPerson: person,
+    callerKnown: !isCallerUnverified(runtime, from, runtime.getTerminalPaneKey(from), ctx)
+  })
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
@@ -282,7 +287,7 @@ async function forwardToLink(
   access: OrchestrationMethodAccessDeclaration,
   values: Values,
   forward?: RemoteForwardKey,
-  asPerson = false
+  { asPerson, callerKnown }: { asPerson?: boolean; callerKnown?: boolean } = {}
 ): Promise<unknown> {
   const { link, dispatchId } = subject
   const db = runtime.getOrchestrationDb()
@@ -295,6 +300,7 @@ async function forwardToLink(
       timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
       ...(forward ? { requestId: forward.key } : {}),
       ...(asPerson ? { asPerson: true } : {}),
+      callerKnown,
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)

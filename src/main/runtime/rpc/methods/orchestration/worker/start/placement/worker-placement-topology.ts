@@ -237,6 +237,7 @@ export function monitorWorkerSetup(args: {
       }
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const message = args.db.messages.insertMessage({
+        senderUnverified: false,
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
         to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,

@@ -89,6 +89,7 @@ export async function deliverPeerMailToBot(
         homeOnceClosed: params.homeOnceClosed,
         attachments: params.attachments,
         from: params.senderLabel,
+        senderUnverified: !params.senderKnown,
         to: params.to,
         sender,
         routing: { run: undefined },

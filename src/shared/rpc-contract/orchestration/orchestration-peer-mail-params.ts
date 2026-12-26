@@ -32,6 +32,8 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     messageId: requiredString('Missing message ID'),
     to: requiredString('Missing --to'),
     senderLabel: requiredString('Missing sender label'),
+    /** Its Orca worked the sender out itself; an older Orca omits it. */
+    senderKnown: z.boolean().optional(),
     subject: requiredString('Missing --subject'),
     body: OptionalString,
     type: PeerMailMessageType.optional(),
@@ -152,6 +154,8 @@ export const PeerMailAckParams = lazyZodSchema(() =>
 export const PeerMailRelayPayload = lazyZodSchema(() =>
   z.object({
     senderLabel: z.string().min(1),
+    /** Its Orca worked the sender out itself; an older Orca omits it. */
+    senderKnown: z.boolean().optional(),
     /** The replier on the paired Orca, where a reply to this one goes. */
     fromAddress: z.string().min(1),
     subject: z.string(),
@@ -183,6 +187,8 @@ export const ClientAskPayload = lazyZodSchema(() =>
 export const ClientReplyPayload = lazyZodSchema(() =>
   z.object({
     senderLabel: z.string().min(1),
+    /** Its Orca worked the sender out itself; an older Orca omits it. */
+    senderKnown: z.boolean().optional(),
     /** The agent on that computer it answers. */
     to: z.string().min(1),
     subject: z.string(),

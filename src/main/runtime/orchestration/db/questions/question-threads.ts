@@ -94,6 +94,7 @@ export class QuestionStore extends OrchestrationStore {
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
+    senderUnverified?: boolean
   }): { question: QuestionRow; message: MessageRow } {
     return this.notifyCrewAfter('createQuestion', params, () =>
       this.inOneWrite(() => {
@@ -124,6 +125,7 @@ export class QuestionStore extends OrchestrationStore {
             options: params.options ?? []
           }),
           senderDispatchId: dispatch.id,
+          senderUnverified: params.senderUnverified,
           runId: params.runId
         })
         this.db
@@ -158,6 +160,7 @@ export class QuestionStore extends OrchestrationStore {
       runId: string
       body: string
       captureSender?: () => string | undefined
+      senderUnverified?: boolean
     } & (
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
@@ -237,6 +240,7 @@ export class QuestionStore extends OrchestrationStore {
           to: `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
           answerSenderSnapshot: params.captureSender?.(),
+          senderUnverified: params.senderUnverified,
           body: params.body,
           threadId: question.message_id,
           replyTo: question.message_id,

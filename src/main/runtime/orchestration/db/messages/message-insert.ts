@@ -42,6 +42,8 @@ export type MessageInsert = {
   payload?: string
   workerSettings?: WorkerSettings
   senderPaneKey?: string
+  /** False only where Orca worked out the sender or wrote the mail itself; omitted counts as not verified. */
+  senderUnverified?: boolean
   runId?: string
   answerSenderSnapshot?: string
   /** The message this answers: what settles that ask, whatever thread or mailbox the reply lands in. */
@@ -119,9 +121,9 @@ export class MessageStore extends OrchestrationStore {
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
-        delivered_at, redirected_dispatch_id
+        delivered_at, redirected_dispatch_id, sender_unverified
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?, ?)
     `)
       const { lastInsertRowid } = stmt.run(
         id,
@@ -140,7 +142,8 @@ export class MessageStore extends OrchestrationStore {
         msg.replyTo ?? null,
         handled,
         handled,
-        msg.redirectedDispatchId ?? null
+        msg.redirectedDispatchId ?? null,
+        msg.senderUnverified === false ? 0 : 1
       )
       if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
         // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.

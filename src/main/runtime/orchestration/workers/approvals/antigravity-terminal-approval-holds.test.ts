@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../terminal-authority/orchestration-compatibility-authority'
 import { answerWorkerApproval } from '../../../rpc/methods/orchestration/worker/worker-approval-answer'
 import { AntigravityTerminalApprovalHolds } from './antigravity-terminal-approval-holds'
 import { TerminalWorkerApprovals } from './terminal-worker-approvals'
@@ -165,50 +166,60 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
   }
 }
 
+/** A coordinator denying the worker's open command prompt with a reason; `proven` is the caller Orca can prove. */
+async function denyWithReason(proven: OrchestrationCompatibilityCallerAuthority | null = null) {
+  const h = setupHarness()
+  let screen: readonly string[] = COMMAND_PROMPT_A
+  const sent: string[] = []
+  const approvals = new TerminalWorkerApprovals({
+    getDb: () => h.database,
+    isWaitingForMail: () => false,
+    notify: () => {},
+    resolveWorker: () => ({ db: h.database, handle: HANDLE, dispatch: h.dispatch }),
+    canAnswerPane: () => true,
+    processIncarnation: () => 'inc-1',
+    readScreen: () => screen,
+    readAgentType: () => 'antigravity',
+    isPaneWorking: () => false,
+    sendKey: async (_handle, key) => {
+      sent.push(key)
+      screen = DECLINED_SCREEN
+      return true
+    },
+    setTimer: () => ({ cancel() {} })
+  })
+
+  const opened = await approvals.takeOpenApproval(PANE, h.dispatch.id)
+  expect(opened).not.toBeNull()
+  approvals.markReported(opened!.approvalId)
+
+  const receipt = await answerWorkerApproval(
+    {
+      dispatch: h.dispatch.id,
+      prompt: opened!.approvalId,
+      decision: 'deny',
+      reason: 'Use local fixture instead of hitting example.com',
+      from: 'term_coord'
+    },
+    {
+      runtime: {
+        getOrchestrationDb: () => h.database,
+        notifyMessageArrived: () => {},
+        terminalWorkerApprovals: approvals,
+        getTerminalPaneKey: () => null,
+        getTerminalHandleForPaneKey: () => null,
+        verifyOrchestrationCompatibilityCaller: () => proven
+      },
+      orchestrationCaller: undefined
+    },
+    { answeredBy: 'coordinator', reason: 'Use local fixture instead of hitting example.com' }
+  )
+  return { h, sent, opened, receipt }
+}
+
 describe('AntigravityTerminalApprovalHolds', () => {
   it('sends the refuse-once key on deny and mails the coordinator reason through answerWorkerApproval', async () => {
-    const h = setupHarness()
-    let screen: readonly string[] = COMMAND_PROMPT_A
-    const sent: string[] = []
-    const approvals = new TerminalWorkerApprovals({
-      getDb: () => h.database,
-      isWaitingForMail: () => false,
-      notify: () => {},
-      resolveWorker: () => ({ db: h.database, handle: HANDLE, dispatch: h.dispatch }),
-      canAnswerPane: () => true,
-      processIncarnation: () => 'inc-1',
-      readScreen: () => screen,
-      readAgentType: () => 'antigravity',
-      isPaneWorking: () => false,
-      sendKey: async (_handle, key) => {
-        sent.push(key)
-        screen = DECLINED_SCREEN
-        return true
-      },
-      setTimer: () => ({ cancel() {} })
-    })
-
-    const opened = await approvals.takeOpenApproval(PANE, h.dispatch.id)
-    expect(opened).not.toBeNull()
-    approvals.markReported(opened!.approvalId)
-
-    const receipt = await answerWorkerApproval(
-      {
-        dispatch: h.dispatch.id,
-        prompt: opened!.approvalId,
-        decision: 'deny',
-        reason: 'Use local fixture instead of hitting example.com'
-      },
-      {
-        runtime: {
-          getOrchestrationDb: () => h.database,
-          notifyMessageArrived: () => {},
-          terminalWorkerApprovals: approvals
-        },
-        orchestrationCaller: undefined
-      },
-      { answeredBy: 'coordinator', reason: 'Use local fixture instead of hitting example.com' }
-    )
+    const { h, sent, opened, receipt } = await denyWithReason()
 
     expect(sent).toEqual(['4'])
     expect(receipt).toMatchObject({
@@ -227,6 +238,22 @@ describe('AntigravityTerminalApprovalHolds', () => {
     const closed = rows.find((row) => row.subject === 'Worker approval answered')
     expect(closed?.body).toContain('Denied by the coordinator')
     expect(closed?.body).toContain("The agent's answer could not carry the reason")
+  })
+
+  it.each([
+    { caller: 'a terminal Orca can prove', handle: 'term_coord', mark: 0 },
+    { caller: 'any other caller', handle: 'term_else', mark: 1 }
+  ])('marks the mailed reason by who answered: $caller', async ({ handle, mark }) => {
+    const { h, receipt } = await denyWithReason({
+      hostScope: { kind: 'local', hostId: 'local' },
+      terminalHandle: handle,
+      paneKey: 'pane-coord',
+      processIncarnation: 'inc-coord',
+      launchTokenHash: 'hash'
+    })
+
+    const reasonMail = h.database.inbox.getMessageById(receipt.reasonMessageId!)
+    expect(reasonMail?.sender_unverified).toBe(mark)
   })
 
   it('refuses with approval_not_open and sends no keystroke when a different prompt replaced the original', async () => {

@@ -11,6 +11,10 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import {
+  isSenderUnverified,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
@@ -165,7 +169,10 @@ export function formatMessageBannerWithContent(
       ? msg.from_handle
       : `${msg.from_handle.toUpperCase()} (${msg.from_handle})`)
 
-  const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
+  // Orca's own words, ahead of the name, so neither a name nor a subject can stand in for them.
+  const header = isSenderUnverified(msg)
+    ? `──── [${SENDER_NOT_VERIFIED}] From: ${from.replace(/[\r\n\u2028\u2029]+/g, ' ')}${priorityTag}${authorityTag} (${msg.type}) ────`
+    : `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
 
   const lines: string[] = [header]
   const appendField = (value: string, prefix = '', suffix = ''): readonly [number, number] => {

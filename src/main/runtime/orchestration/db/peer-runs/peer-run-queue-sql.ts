@@ -123,7 +123,9 @@ function peerRunMailItem(row: string): string {
          'v', ${REMOTE_OWNED_WIRE_VERSION}, 'id', ${row}.id,
          'homeRunId', pr.home_run_id, 'peerRunId', pr.run_id,
          'message', json_object(
-           'from', ${row}.from_handle, 'type', ${row}.type, 'subject', ${row}.subject,
+           'from', ${row}.from_handle,
+           'senderKnown', json(CASE WHEN ${row}.sender_unverified = 0 THEN 'true' ELSE 'false' END),
+           'type', ${row}.type, 'subject', ${row}.subject,
            'body', ${row}.body, 'payload', ${row}.payload, 'priority', ${row}.priority,
            'threadId', ${row}.thread_id, 'replyTo', ${row}.reply_to
          ),

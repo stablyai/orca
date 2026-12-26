@@ -181,6 +181,7 @@ export async function deliverPeerMail(
     id: string
     to: string
     senderLabel: string
+    senderKnown: boolean
     subject: string
     body?: string
     type?: z.infer<typeof PeerMailMessageType>
@@ -203,6 +204,7 @@ export async function deliverPeerMail(
       messageId: message.id,
       to: message.to,
       senderLabel: message.senderLabel,
+      ...(message.senderKnown ? { senderKnown: true } : {}),
       subject: message.subject,
       ...(message.body !== undefined ? { body: message.body } : {}),
       ...(message.type ? { type: message.type } : {}),

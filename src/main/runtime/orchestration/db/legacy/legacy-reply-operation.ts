@@ -83,6 +83,7 @@ export class LegacyReplyStore extends OrchestrationStore {
       } else {
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
         message = this.orchestration.messages.insertMessage({
+          senderUnverified: false,
           from: principal.terminal_handle,
           to: question.asker_handle,
           subject: 'Re: Question',

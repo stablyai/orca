@@ -52,6 +52,7 @@ import {
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { continueUnreadWorkerMail } from './settled-worker-follow-through'
+import { isCallerUnverified } from './sender-proof'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -74,12 +75,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     replayMutationNudge(runtime, nudge)
     return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
   },
-  handler: async (
-    params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
-    access
-  ) => {
+  handler: async (params, context, access) => {
+    const { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal } =
+      context
     const db = runtime.getOrchestrationDb()
+    const unverified = (from: string, paneKey = runtime.getTerminalPaneKey(from)) =>
+      isCallerUnverified(runtime, from, paneKey, context)
     const { original } = access
     const answerWithHold = <T>(
       receipt: T,
@@ -104,6 +105,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
+        senderUnverified: unverified(params.from ?? ''),
         captureSender: acceptedAnswerSender(
           runtime,
           `dispatch:${answerer.dispatchId}`,
@@ -128,6 +130,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
+        senderUnverified: unverified(params.from ?? ''),
         captureSender: acceptedAnswerSender(
           runtime,
           `run:${run.id}`,
@@ -154,6 +157,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           payload: JSON.stringify({
             questionId: question.message_id,
             answerMessageId: answered.message.id,
+            ...(answered.message.sender_unverified === 0 ? { senderKnown: true } : {}),
             body: params.body
           })
         })
@@ -176,7 +180,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         params,
         orchestrationCaller,
         orchestrationMutation,
-        recordMutationReceipt
+        recordMutationReceipt,
+        senderUnverified: unverified(params.from ?? original.to_handle)
       })
     }
     if (params.on !== undefined) {
@@ -187,7 +192,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       )
     }
     if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
-      return await replyToRemoteRunHome({ runtime, db, original, params, signal })
+      return await replyToRemoteRunHome({
+        runtime,
+        db,
+        original,
+        params,
+        senderUnverified: unverified,
+        signal
+      })
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
     const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
@@ -234,6 +246,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
+        senderUnverified: unverified(replyFrom),
         senderDispatchId,
         to: recipient.to,
         redirectedDispatchId: recipient.redirectedDispatchId,

@@ -11,6 +11,8 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
     runId: z.string().min(1).max(256),
     conversationId: z.string().min(1).max(256),
     label: z.string().min(1).max(256),
+    /** The coordinating Orca worked out who made this call; an older one omits it. */
+    callerKnown: z.boolean().optional(),
     // Sender's coordinator-approvals switch was on; older receivers strip and ignore it.
     coordinatorApprovalsEnabled: z.boolean().optional()
   })
@@ -32,6 +34,8 @@ export const RemoteOwnedWorkerMail = lazyZodSchema(() =>
     ...createHeader(),
     message: z.object({
       from: z.string().min(1),
+      /** The server worked the sender out itself; an older server omits it. */
+      senderKnown: z.boolean().optional(),
       type: z.enum([
         'status',
         'dispatch',

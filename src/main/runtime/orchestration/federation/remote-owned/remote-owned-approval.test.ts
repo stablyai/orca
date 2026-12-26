@@ -38,6 +38,7 @@ import {
   pairedOrchestrationPeers,
   type OrchestrationEnvironmentTransport
 } from '../environment-transport'
+import { getRemoteOwnedQuestion } from '../../db/remote-owned/remote-dispatch-records'
 
 const CHAT_SESSION_ID = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const CHAT_PARTY = formatOrcaSessionAddress(CHAT_SESSION_ID)
@@ -662,5 +663,84 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
       },
       { method: 'orchestration.approvalAnswer', hasPeerRun: false }
     ])
+  })
+})
+
+describe('sender not verified on a call forwarded to a paired server', () => {
+  const PROVEN = { terminalHandle: 'term_coord', paneKey: 'tab_c:leaf_c', launchToken: 'secret' }
+
+  it.each([
+    { caller: 'a terminal this Orca can prove', evidence: PROVEN, mark: 0 },
+    { caller: 'a caller this Orca does not know', evidence: undefined, mark: 1 }
+  ])('marks send, reply and the approval reason by caller: $caller', async ({ evidence, mark }) => {
+    const rig = await createPairedApprovalRig()
+    vi.spyOn(rig.localRuntime, 'verifyOrchestrationCompatibilityCaller').mockImplementation(
+      (claim) =>
+        claim?.launchToken === 'secret'
+          ? {
+              hostScope: { kind: 'local', hostId: 'local' },
+              terminalHandle: PROVEN.terminalHandle,
+              paneKey: PROVEN.paneKey,
+              processIncarnation: 'inc_coord',
+              launchTokenHash: 'hash'
+            }
+          : null
+    )
+    vi.spyOn(rig.localRuntime.parts.orchestration, 'coordinatorApprovalsEnabled').mockReturnValue(
+      true
+    )
+    // A reply must come from the Run's coordinator, so make that a terminal.
+    rig.localDb.db
+      .prepare(
+        `UPDATE runs SET coordinator_handle = ?, coordinator_pane_key = ?,
+           coordinator_orca_session_id = NULL WHERE id = ?`
+      )
+      .run(PROVEN.terminalHandle, PROVEN.paneKey, rig.localRun.id)
+    vi.spyOn(rig.localRuntime, 'getTerminalPaneKey').mockReturnValue(PROVEN.paneKey)
+    const call = async (method: string, params: Record<string, unknown>) => {
+      const response = await rig.localDispatcher.dispatch(
+        {
+          id: method,
+          authToken: '',
+          method,
+          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+          orchestrationCompatibilityEvidence: evidence,
+          params: { from: PROVEN.terminalHandle, ...params }
+        },
+        { caller: LOCAL_CLI_RPC_CALLER }
+      )
+      expect(response.ok ? 'ok' : response.error.message).toBe('ok')
+    }
+    const stored = (body: string) =>
+      rig.remoteDb.db.prepare('SELECT sender_unverified FROM messages WHERE body = ?').get(body)
+
+    await call('orchestration.send', {
+      to: `dispatch:${rig.remoteDispatch.id}`,
+      subject: 's',
+      body: 'forwarded send'
+    })
+    expect(stored('forwarded send')).toEqual({ sender_unverified: mark })
+
+    const asked = rig.remoteDb.questions.createQuestion({
+      runId: rig.remoteDispatch.run_id,
+      dispatchId: rig.remoteDispatch.id,
+      askerHandle: WORKER_HANDLE,
+      question: 'Which way?'
+    })
+    await vi.waitFor(
+      () => expect(getRemoteOwnedQuestion(rig.localDb, asked.message.id)).toBeDefined(),
+      { timeout: 10_000 }
+    )
+    await call('orchestration.reply', { id: asked.message.id, body: 'forwarded reply' })
+    expect(stored('forwarded reply')).toEqual({ sender_unverified: mark })
+
+    const prompt = await rig.triggerRemoteApproval('toolu_reason_1', 'pnpm check')
+    await call('orchestration.approvalAnswer', {
+      dispatch: rig.remoteDispatch.id,
+      prompt: prompt.approvalId,
+      decision: 'allow',
+      reason: 'forwarded reason'
+    })
+    expect(stored('forwarded reason')).toEqual({ sender_unverified: mark })
   })
 })

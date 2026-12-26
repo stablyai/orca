@@ -33,6 +33,7 @@ export async function replyOverPeerMail(args: {
   params: { body: string; from?: string; on?: string }
   orchestrationCaller: OrchestrationEntryCaller | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
+  senderUnverified: boolean
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
 }): Promise<unknown> {
   const { runtime, original, route, params } = args
@@ -65,6 +66,7 @@ export async function replyOverPeerMail(args: {
     runLifecycleWriteTransaction(db.db, 'peer_reply_with_answer', () => {
       queuePeerMailReply(db, conversation.conversation_id, id, {
         senderLabel,
+        ...(args.senderUnverified ? {} : { senderKnown: true }),
         fromAddress: replier,
         subject,
         body: params.body,
@@ -102,6 +104,7 @@ export async function replyOverPeerMail(args: {
       kind: 'client_reply',
       payload: {
         senderLabel,
+        ...(args.senderUnverified ? {} : { senderKnown: true }),
         to: route.remote_party,
         subject,
         body: params.body,
@@ -130,6 +133,7 @@ export async function replyOverPeerMail(args: {
     id,
     to: route.remote_party,
     senderLabel,
+    senderKnown: !args.senderUnverified,
     subject,
     body: params.body,
     threadId,

@@ -258,6 +258,7 @@ async function admitBotRequestMail(
     const mail = {
       id: messageId,
       from: args.from,
+      senderUnverified: args.senderUnverified,
       ...handoffMailbox(recipient, address),
       subject: params.subject,
       body: params.body,
