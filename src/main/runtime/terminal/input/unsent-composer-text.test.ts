@@ -46,10 +46,6 @@ class ComposerRuntime extends OrcaRuntimeService {
     await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   }
 
-  selectClaudeElsewhere(change: ClaudeAccountSelectionChange) {
-    return this.parts.usageLimits.onClaudeAccountSelected(change)
-  }
-
   showSelectedClaudeAccount(accountId: string): void {
     vi.spyOn(this.parts.host.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(
       at(accountId).state
@@ -141,7 +137,8 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   )
 
   const guard = vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
-  const host = panes.parts.usageLimits['paneMoves'].claude['host']
+  const moves = panes.parts.usageLimits['paneMoves'].claude
+  const host = moves['host']
   const settings = vi.spyOn(host, 'getSettings').mockReturnValue({
     ...getDefaultSettings('/fixture'),
     claudeAccountSwitchRunningSessions: 'restart',
@@ -151,8 +148,8 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
       hostPick: { id: 'b', by: 'person', keep: true }
     }
   })
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toBeUndefined()
-  await panes.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
+  expect(await moves.move(A_TO_B)).toBeUndefined()
+  await moves.move({ ...A_TO_B, runningSessions: 'restart' })
   settings.mockRestore()
   guard.mockRestore()
   // The plan read both prompts as empty, so one unreadable by now still moves as announced.
@@ -162,8 +159,8 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   ]
   await vi.waitFor(() => expect(wouldStop).toEqual(switched))
   // Under Ask, the switch leaves the same terminals running until a person answers.
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toMatchObject({ canRestart: 2 })
-  await panes.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
+  expect(await moves.move(A_TO_B)).toMatchObject({ canRestart: 2 })
+  await moves.move({ ...A_TO_B, answersAskFor: 'b' })
   await vi.waitFor(() =>
     expect(wouldStop).toEqual([...switched, ['typed', true], ['mid-frame', true]])
   )

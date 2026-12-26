@@ -1,6 +1,5 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { AntigravityRunningPaneMoves } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
-import { ClaudeAccountSwitchNotices } from '../../session-lifecycle/projection/claude-account-switch-window-notice'
 import { ClaudeRunningPaneMoves } from '../../session-lifecycle/projection/claude-running-pane-account-move'
 import { McpStaleTerminals } from '../../session-lifecycle/projection/mcp-stale-terminal-restart'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
@@ -12,8 +11,6 @@ export function createAccountPaneMoves({
   window,
   host,
   ptyHost,
-  agents,
-  input,
   restarts,
   recovery
 }: AgentUsageLimitsDeps) {
@@ -27,14 +24,6 @@ export function createAccountPaneMoves({
     tellWindowPaneHeld: (ptyId, worktreeId) =>
       window.notifier?.agentHeldForUnsentText?.(ptyId, { agent: 'claude', worktreeId })
   })
-  const claudeSwitchNotices = new ClaudeAccountSwitchNotices(claude, {
-    getSettings,
-    getAccountsWithFolders: () => host.accounts.getClaudeAccountsSnapshot('folders'),
-    hasNoWindow,
-    getNotifier: () => window.notifier,
-    readUnsentText: (ptyId) => input.readUnsentText(ptyId),
-    runsClaude: (ptyId) => agents.getPaneTerminalAgent(ptyId) === 'claude'
-  })
   const antigravity = new AntigravityRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
     getSettings,
     hasNoWindow,
@@ -47,5 +36,5 @@ export function createAccountPaneMoves({
     claudeRestartNoteOf: (pty) => claude.restartNoteOf(pty),
     wslDistroOf: (ptyId) => ptyHost.wslDistroOf(ptyId)
   })
-  return { claude, claudeSwitchNotices, hasNoWindow, antigravity, mcpStale }
+  return { claude, hasNoWindow, antigravity, mcpStale }
 }

@@ -56,12 +56,8 @@ export class ClaudeRunningPaneMoves {
     private readonly host: ClaudeRunningPaneMovesHost
   ) {}
 
-  /** Moves this host's running Claude terminals off the account a switch left, except the ones a
-   *  window holds (it moves those itself); says what it did. */
-  move(
-    change: ClaudeHostSelectionChange,
-    heldPtyIds: ReadonlySet<string> = new Set()
-  ): Promise<ClaudeHostRunningSessionsMove | undefined> {
+  /** Moves this host's running Claude terminals off the account a switch left; says what it did. */
+  move(change: ClaudeHostSelectionChange): Promise<ClaudeHostRunningSessionsMove | undefined> {
     const current = this.host.getAccounts()
     const answered = answeredClaudeMove(this.askedMove, change, current)
     // An answer to an Ask a later switch replaced moves nothing: its snapshots are stale.
@@ -78,7 +74,7 @@ export class ClaudeRunningPaneMoves {
     const hostSwitch = this.hostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
     const planned = this.plans
-      .then(() => this.planMove(move, hostSwitch, heldPtyIds, answered?.ptyIds))
+      .then(() => this.planMove(move, hostSwitch, answered?.ptyIds))
       .catch((error: unknown) => {
         console.warn('[runtime] could not plan moving running Claude terminals', error)
         return undefined
@@ -100,7 +96,6 @@ export class ClaudeRunningPaneMoves {
   private async planMove(
     change: ClaudeHostSelectionChange,
     hostSwitch: number,
-    heldPtyIds: ReadonlySet<string>,
     onlyPtyIds?: ReadonlySet<string>
   ): Promise<
     | {
@@ -144,8 +139,7 @@ export class ClaudeRunningPaneMoves {
       const onOutgoing = isClaudePaneOnAccount(folder, fromAccountId, host)
       // The renderer's rule: an unread folder or session may be on the outgoing account.
       const mayBeOnOutgoing = !pane.session || !folder || onOutgoing
-      // A window that holds the pane moves it itself.
-      if (heldPtyIds.has(pane.pty.ptyId) || folder?.kind === 'own-folder' || !mayBeOnOutgoing) {
+      if (folder?.kind === 'own-folder' || !mayBeOnOutgoing) {
         continue
       }
       const running = await this.panes.readForeground(pane.pty.ptyId, 'claude')
