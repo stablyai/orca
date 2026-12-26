@@ -9,7 +9,7 @@ import {
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
@@ -66,6 +66,8 @@ export class StructuredAgentSessionKeptOpens {
   /** What each open found, for a chat that starts waiting only after its reattach failed. */
   private readonly runs = new WeakMap<StructuredAgentSessionHostSession, KeptOpenRun>()
   private readonly retries = new Map<string, InstanceRetry>()
+  /** Shared by every daemon start's retry. */
+  private readonly reattachSlots = new PrioritySemaphore(REATTACH_CONCURRENCY)
   /** Which start each waiting chat waits on, so a close reaches its retry at once. */
   private readonly waitingOn = new Map<string, string>()
   private timer: NodeJS.Timeout | null = null
@@ -282,7 +284,12 @@ export class StructuredAgentSessionKeptOpens {
         }
       })
     )
-    await mapWithConcurrency(kept, REATTACH_CONCURRENCY, (id) => this.reattach(id))
+    await Promise.all(
+      kept.map(async (id) => {
+        const freeSlot = await this.reattachSlots.acquire(0)
+        await this.reattach(id).finally(freeSlot)
+      })
+    )
   }
 
   /** Its launch reattach failed: without another, nothing this agent does or ends reaches the chat. */
@@ -307,8 +314,8 @@ export class StructuredAgentSessionKeptOpens {
     } else if (
       outcome === 'attached' ||
       outcome === 'superseded' ||
-      this.input.sessions.get(id) !== open ||
-      !this.adopted(id, open, true)
+      // Closed and opened again meanwhile: the new handle's own wait stays.
+      (this.input.sessions.get(id) === open && !this.adopted(id, open, true))
     ) {
       this.release(id)
     }
