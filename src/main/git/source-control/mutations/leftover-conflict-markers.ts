@@ -92,7 +92,8 @@ async function worktreeMarkers(
       '--',
       pathspec
     ],
-    readOptions
+    // Parsed on the main thread. -G leaves this empty unless a marker line changed.
+    { ...readOptions, maxBuffer: 1024 * 1024 }
   )
   return addedMarkers(stdout)
 }
