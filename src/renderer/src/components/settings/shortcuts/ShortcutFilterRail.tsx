@@ -2,6 +2,7 @@ import React from 'react'
 import { Search, X } from 'lucide-react'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import { foldDottedI } from '#shared/palette-match/normalized-text'
 import {
   buildKeybindingSearchMatcher,
   isModifierSearchName
@@ -54,7 +55,7 @@ export function normalizeShortcutLocalSearchQuery(query: string): string | null 
   if (isShortcutLocalSearchQueryTooLarge(query)) {
     return null
   }
-  return query.trim().toLowerCase()
+  return foldDottedI(query.trim().normalize('NFC').toLowerCase())
 }
 
 export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEntry {
@@ -106,7 +107,7 @@ export function buildShortcutLocalSearchMatcher(
   // `command` alone is on half the shortcuts, so titles that contain the word win over keys.
   const searchesKeys =
     !isModifierSearchName(query, platform) ||
-    !rows.some((row) => row.item.title.toLowerCase().includes(query))
+    !rows.some((row) => foldDottedI(row.item.title.normalize('NFC').toLowerCase()).includes(query))
   const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
   return (row) => {
     const searchableText = [
@@ -117,7 +118,9 @@ export function buildShortcutLocalSearchMatcher(
       formatKeybindingList(row.effective, platform)
     ]
     return (
-      searchableText.some((value) => value.toLowerCase().includes(query)) ||
+      searchableText.some((value) =>
+        foldDottedI(value.normalize('NFC').toLowerCase()).includes(query)
+      ) ||
       // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
       matchesKeys(row.item.id, row.effective)
     )

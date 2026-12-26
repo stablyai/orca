@@ -1,4 +1,5 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { foldDottedI } from '#shared/palette-match/normalized-text'
 import {
   composeQuickOpenText,
   toComposedSearchQuery
@@ -18,7 +19,7 @@ export function normalizeSettingsFormOptionQuery(query: string): string | null {
     return null
   }
   const trimmed = query.trim()
-  return trimmed.toLowerCase()
+  return foldDottedI(trimmed.normalize('NFC').toLowerCase())
 }
 
 /** Keeps options whose label, keywords or group heading contain every query term; drops empty groups. */
@@ -36,8 +37,11 @@ export function filterSearchableSelectGroups<
   }
   return groups.flatMap((group) => {
     const options = group.options.filter((option) => {
-      const text =
-        `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
+      const text = foldDottedI(
+        `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`
+          .normalize('NFC')
+          .toLowerCase()
+      )
       // Compose the row at most once, and only when a non-ASCII term misses the plain text.
       let composedText: string | undefined
       return terms.every(({ lower, composed }) => {
