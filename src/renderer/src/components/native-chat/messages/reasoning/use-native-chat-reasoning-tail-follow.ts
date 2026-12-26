@@ -20,10 +20,10 @@ export type NativeChatReasoningTailFollow = {
   onWheel: (event: React.WheelEvent<HTMLDivElement>) => void
 }
 
-/** Keep a reasoning box on its newest line until the reader scrolls up; scrolling back to the end resumes. */
+/** Keep a growing box on its newest line until the reader scrolls up; scrolling back to the end resumes. */
 export function useNativeChatReasoningTailFollow(
   rowKey: string | undefined,
-  streaming: boolean
+  growing: boolean
 ): NativeChatReasoningTailFollow {
   const memory = useContext(NativeChatDisclosureContext)?.reasoningScroll
   const scrollerRef = useRef<HTMLDivElement | null>(null)
@@ -31,7 +31,7 @@ export function useNativeChatReasoningTailFollow(
   const [marks] = useState(createProgrammaticScrollMarks)
   // The live line and the finished row are separate boxes; the finished one lands where the reader left.
   const [remembered] = useState(() => (rowKey === undefined ? undefined : memory?.get(rowKey)))
-  const followsEndRef = useRef(remembered?.followsEnd ?? streaming)
+  const followsEndRef = useRef(remembered?.followsEnd ?? growing)
   const previousGeometryRef = useRef<ScrollGeometry | null>(null)
 
   const moveTo = useCallback(
@@ -76,7 +76,7 @@ export function useNativeChatReasoningTailFollow(
     (event: React.UIEvent<HTMLDivElement>) => {
       const geometry = geometryOf(event.currentTarget)
       const previous = previousGeometryRef.current
-      followsEndRef.current = nextFollowingEnd({
+      const following = nextFollowingEnd({
         following: followsEndRef.current,
         programmatic: marks.consume(
           event.nativeEvent,
@@ -88,6 +88,8 @@ export function useNativeChatReasoningTailFollow(
         previousDistanceFromEnd: previous ? distanceFromBottom(previous) : Number.POSITIVE_INFINITY,
         settling: false
       })
+      // A finished box may keep a follow it was handed, but reaching its end must not start one.
+      followsEndRef.current = following && (growing || followsEndRef.current)
       previousGeometryRef.current = geometry
       if (memory && rowKey !== undefined) {
         setWithLRU(
@@ -98,7 +100,7 @@ export function useNativeChatReasoningTailFollow(
         )
       }
     },
-    [marks, memory, rowKey]
+    [growing, marks, memory, rowKey]
   )
 
   // Stop before the scroll lands, so a growing box cannot pull back a wheel that is still moving up.

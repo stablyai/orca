@@ -8,6 +8,7 @@ export function NativeChatReasoningBody({
   markdown,
   rowKey,
   streaming = false,
+  growing = false,
   savedRevision
 }: {
   markdown: string
@@ -15,12 +16,14 @@ export function NativeChatReasoningBody({
   rowKey?: string
   /** The block is still arriving under the live activity line. */
   streaming?: boolean
+  /** The block is known to be arriving, so its box follows the end; an unknown state is not enough. */
+  growing?: boolean
   /** The reasoning row's saved journal revision, while it streams. */
   savedRevision?: number
 }): React.JSX.Element {
   const { scrollerRef, contentRef, onScroll, onWheel } = useNativeChatReasoningTailFollow(
     rowKey,
-    streaming
+    growing
   )
   const markdownProps = {
     variant: 'document' as const,
