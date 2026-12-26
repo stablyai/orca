@@ -6314,6 +6314,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "Ouverture de {{agent}} dans le terminal",
+            "queueInChat": "Mettez des messages en file d'attente en attendant.",
+            "switchToChat": "Passer au chat",
             "dabd226118": "Ignorer",
             "34dd5ee38b": "Réessayer",
             "ed2a664f8b": "Impossible de créer le worktree",
@@ -7612,6 +7615,7 @@
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
+            "resetAt": "Réinitialisé : {{time}}",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7798,6 +7802,7 @@
             "accounts": "Comptes"
           },
           "InlineUsageBars": {
+            "resetAt": "réinitialisé : {{time}}",
             "resetsIn": "réinitialisation dans {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -21674,7 +21679,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "L’hôte d’exécution enregistré ne correspond plus à cette configuration du projet.",
-          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}."
+          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}.",
+          "missingProject": "Le projet cible n’est plus disponible.",
+          "missingWorkspace": "L’espace de travail cible n’est plus disponible.",
+          "connectSshHost": "Connectez-vous à cet hôte SSH avant une exécution manuelle.",
+          "sshHostConnecting": "La connexion à cet hôte SSH est toujours en cours.",
+          "checkingRemoteServer": "Vérification du serveur distant sélectionné avant l’exécution manuelle.",
+          "reconnectRemoteServer": "Reconnectez-vous à ce serveur distant avant une exécution manuelle.",
+          "remoteServerNotReady": "Le serveur distant sélectionné n’est pas encore prêt à exécuter des automatisations."
         },
         "launchSettings": {
           "needsFreshSession": "Les paramètres de lancement de l’agent nécessitent une nouvelle session à chaque exécution."
@@ -27233,6 +27245,8 @@
     "title": "Agents",
     "total": "{{count}} au total",
     "close": "Fermer le tableau de bord",
+    "overWorkspace": "Par-dessus votre espace de travail",
+    "escClose": "Fermer",
     "settings": {
       "showIdle": "Afficher les agents inactifs",
       "showIdleCopy": "Inclure les agents restés silencieux pendant 30 minutes sans signaler leur achèvement. Masqués par défaut."
@@ -30126,6 +30140,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "dossier",
     "table": {
       "lastActive": "Dernière activité",
       "actions": "Actions"
@@ -30170,7 +30185,8 @@
       "moreItems": "{{value0}} autres"
     },
     "status": {
-      "notManaged": "Non géré"
+      "notManaged": "Non géré",
+      "keepFolder": "Conserver : dossier"
     },
     "window": {
       "errorTitle": "Une erreur est survenue dans Space.",
@@ -30186,6 +30202,7 @@
       "pending": "La suppression est en cours.",
       "unmanaged": "Cet espace de travail n'est plus géré par Orca.",
       "main": "L'arbre de travail principal est protégé.",
+      "folder": "Les projets de dossier sont protégés.",
       "unavailable": "Cet espace de travail est protégé ou indisponible."
     },
     "rowActions": "Actions pour {{name}}"
@@ -31295,7 +31312,10 @@
       "openSome": "Ouvrir {{n}}",
       "open": "Ouvrir",
       "later": "Plus tard",
-      "hide": "Ne plus afficher"
+      "hide": "Ne plus afficher",
+      "handedOver_one": "{{count}} modification se trouve désormais dans son propre espace de travail sur l’hôte WSL. Si vous ne l’y voyez pas, redémarrez Orca.",
+      "handedOver_many": "{{count}} de modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca.",
+      "handedOver_other": "{{count}} modifications se trouvent désormais dans leur propre espace de travail sur l’hôte WSL. Si vous ne les y voyez pas, redémarrez Orca."
     },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",
@@ -31321,6 +31341,17 @@
       "changeSettingToo": "Modifier « Emplacement des worktrees » ne suffit pas à lui seul : ses autres dossiers ci-dessus sont aussi hors de {{distro}}.",
       "changeSetting": "Dans les paramètres du projet, définissez « Emplacement des worktrees » sur un dossier dans {{distro}}, ou videz-le. Puis revérifiez.",
       "openSettings": "Ouvrir les paramètres du projet"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Certains onglets et modifications non enregistrées restent sur cet ordinateur. Ils reviendront quand ce dossier sera disponible.",
+      "folderMissing": "Certains onglets restent sur cet ordinateur. Ils reviendront quand ce dossier sera disponible.",
+      "hostOutdated": "Certains onglets restent sur cet ordinateur jusqu'à la mise à jour de l'hôte {{distro}}.",
+      "notTaken": "Certains onglets restent sur cet ordinateur.",
+      "textAtNextStart": "Les modifications non enregistrées de cet espace de travail s'ouvriront au prochain démarrage d'Orca.",
+      "outputKept": "Ses onglets de terminal s'ouvrent avec un nouveau shell. Leur sortie précédente reste sur cet ordinateur.",
+      "chatsKept": "Ses chats se trouvent dans la barre latérale, sous Déplacés vers des hôtes WSL.",
+      "close": "Fermer",
+      "hostHasTabs": "Certains onglets restent sur cet ordinateur, car cet espace de travail a ses propres onglets. Pour récupérer ses onglets de terminal et de navigateur, fermez tous les onglets ici et redémarrez Orca."
     }
   },
   "automations": {
