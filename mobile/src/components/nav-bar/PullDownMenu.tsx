@@ -35,17 +35,48 @@ import { pressFeedbackStyle } from '../controls/press-feedback'
 
 const { menuOpen, menuClose } = MOTION_ROLES
 
+type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
+
+type ClosedPullDownMenuItem = Omit<ActionSheetAction, 'onPress' | 'renderIcon'> & {
+  renderedIcon?: ReactNode
+}
+
+type ClosedPullDownMenuSnapshot = {
+  footer: string | null
+  groups: readonly (readonly ClosedPullDownMenuItem[])[]
+}
+
+function freezeMenuGroups(
+  groups: PullDownMenuGroups
+): readonly (readonly ClosedPullDownMenuItem[])[] {
+  return groups.map((group) =>
+    group.map(({ onPress: _onPress, renderIcon, ...display }) =>
+      renderIcon ? { ...display, renderedIcon: renderIcon() } : display
+    )
+  )
+}
+
 type PullDownMenuProps = {
   visible: boolean
   /** The button the menu drops from. */
   anchorRef: RefObject<HostInstance | null>
-  /** Groups are separated by a thicker divider, like an iOS menu's sections. */
-  groups: readonly (readonly ActionSheetAction[])[]
+  /** Groups are separated by a thicker divider, like an iOS menu's sections; a builder runs only while placed. */
+  groups: PullDownMenuGroups | (() => PullDownMenuGroups)
+  /** Optional read-only caption below the last group; on a top-anchored menu, late updates never shift rows. */
+  footer?: string | null
+  align?: 'end' | 'center'
   onClose: () => void
 }
 
 // The iOS pull-down: a small menu dropping from the button that opened it, instead of a sheet from the bottom.
-export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMenuProps) {
+export function PullDownMenu({
+  visible,
+  anchorRef,
+  groups,
+  footer,
+  align,
+  onClose
+}: PullDownMenuProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -59,15 +90,21 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     setPresented(true)
   }
   const pendingRef = useRef<(() => void) | null>(null)
+  // The rows the user pressed fade out as they were, without retaining action closures.
+  const [closedOn, setClosedOn] = useState<ClosedPullDownMenuSnapshot | null>(null)
+  if (visible && closedOn) {
+    setClosedOn(null)
+  }
+  const frozen = visible ? null : closedOn
 
   useLayoutEffect(() => {
     if (!visible) {
       return
     }
     anchorRef.current?.measureInWindow((x, y, width, height) => {
-      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets }))
+      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets, align }))
     })
-  }, [anchorRef, visible, window.width, window.height, insets])
+  }, [anchorRef, visible, window.width, window.height, insets, align])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -77,6 +114,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     const timer = setTimeout(() => {
       setPresented(false)
       setPlacement(null)
+      setClosedOn(null)
     }, menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [presented, visible])
@@ -92,6 +130,16 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     return () => cancelAnimationFrame(frame)
   }, [presented])
 
+  const shownFooter = frozen ? frozen.footer : placement ? (footer ?? null) : null
+  const liveGroups =
+    frozen || !placement
+      ? []
+      : (typeof groups === 'function' ? groups() : groups)
+          .map((group) => group.filter(Boolean))
+          .filter((group) => group.length > 0)
+  const shown: readonly (readonly (ActionSheetAction | ClosedPullDownMenuItem)[])[] =
+    frozen?.groups ?? liveGroups
+
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
       pendingRef.current = action.onPress
@@ -100,6 +148,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
     }
     action.onPress()
     if (!action.skipAutoClose) {
+      setClosedOn({ groups: freezeMenuGroups(liveGroups), footer: shownFooter })
       onClose()
     }
   }
@@ -113,7 +162,6 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         }
       : null
   )
-  const shown = groups.map((group) => group.filter(Boolean)).filter((group) => group.length > 0)
   return (
     <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
       <Pressable
@@ -123,7 +171,7 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
-        <PullDownMenuPanel visible={visible} placement={placement}>
+        <PullDownMenuPanel visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
               {shown.map((group, groupIndex) => (
@@ -143,8 +191,8 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
                     return (
                       <Pressable
                         key={action.id ?? action.label}
-                        disabled={action.disabled || action.loading}
-                        onPress={() => press(action)}
+                        disabled={!visible || action.disabled || action.loading}
+                        onPress={'onPress' in action ? () => press(action) : undefined}
                         accessibilityRole="menuitem"
                         accessibilityLabel={
                           action.status ? `${action.label}, ${action.status}` : action.label
@@ -184,7 +232,9 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
                             ) : null}
                             {action.checked ? (
                               <Check size={17} color={tint} strokeWidth={2.2} />
-                            ) : action.renderIcon ? (
+                            ) : 'renderedIcon' in action ? (
+                              action.renderedIcon
+                            ) : 'renderIcon' in action && action.renderIcon ? (
                               action.renderIcon()
                             ) : (
                               Icon && <Icon size={17} color={tint} strokeWidth={2} />
@@ -196,6 +246,13 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
                   })}
                 </View>
               ))}
+              {shownFooter ? (
+                <View style={[styles.footer, shown.length > 0 && styles.footerDivider]}>
+                  <Text style={styles.footerText} numberOfLines={1} accessibilityRole="text">
+                    {shownFooter}
+                  </Text>
+                </View>
+              ) : null}
             </ScrollView>
           </View>
         </PullDownMenuPanel>
@@ -208,10 +265,12 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
 function PullDownMenuPanel({
   visible,
   placement,
+  align,
   children
 }: {
   visible: boolean
   placement: PullDownMenuPlacement
+  align: PullDownMenuProps['align']
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -242,7 +301,9 @@ function PullDownMenuPanel({
           styles.menu,
           { maxHeight: placement.maxHeight },
           // Grows out of the button it hangs from rather than from its own middle.
-          { transformOrigin: 'top' in placement ? 'top right' : 'bottom right' },
+          {
+            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : 'right'}`
+          },
           grow.style
         ]}
         accessibilityRole="menu"
@@ -276,6 +337,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   groupGap: {
     borderTopWidth: spacing.xsm,
     borderTopColor: colors.sheetSurface
+  },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  footerDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator
+  },
+  footerText: {
+    ...type.sectionHeader,
+    color: colors.textSecondary
   },
   item: {
     minHeight: 44,

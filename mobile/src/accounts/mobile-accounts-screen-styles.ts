@@ -19,5 +19,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingTop: spacing.sm
+  },
+  fetchingDetail: {
+    alignItems: 'flex-start',
+    marginTop: spacing.xs
   }
 }))

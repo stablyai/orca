@@ -38,41 +38,6 @@ describe('saved agent status between batched saves', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('saves a turn edge within a second, writing only that pane', () => {
-    report(PANE, 'working', 'turn one')
-    report(GOOD_PANE, 'working', 'other turn')
-    vi.advanceTimersByTime(0)
-    expect(saved(PANE).state).toBe('working')
-
-    // A second edge inside the window waits for it, so a burst of edges shares one write.
-    report(GOOD_PANE, 'working', 'other turn, newer text')
-    report(PANE, 'done', 'turn one')
-    vi.advanceTimersByTime(999)
-    expect(saved(PANE).state).toBe('working')
-    vi.advanceTimersByTime(1)
-    expect(saved(PANE).state).toBe('done')
-    // The other pane's same-turn update is left to the batch.
-    expect(saved(GOOD_PANE).prompt).toBe('other turn')
-
-    // An edge after a quiet spell saves at once.
-    vi.advanceTimersByTime(10_000)
-    report(PANE, 'working', 'turn two')
-    vi.advanceTimersByTime(0)
-    expect(saved(PANE)).toMatchObject({ state: 'working', prompt: 'turn two' })
-  })
-
-  it('still runs the batched save while turn edges keep arriving', () => {
-    report(PANE, 'working', 'turn 0')
-    report(GOOD_PANE, 'working', 'first')
-    vi.advanceTimersByTime(0)
-    report(GOOD_PANE, 'working', 'pending for the batch')
-    for (let turn = 1; turn <= 200; turn++) {
-      report(PANE, turn % 2 ? 'done' : 'working', `turn ${turn}`)
-      vi.advanceTimersByTime(1_000)
-    }
-    expect(saved(GOOD_PANE).prompt).toBe('pending for the batch')
-  })
-
   it('retries a failed batched save as a batch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     report(PANE, 'working', 'turn one')

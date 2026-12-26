@@ -105,5 +105,10 @@ export const CONNECTOR_LIMITS = {
   // A host's sealed relay offer for one teammate device.
   maxShareOfferChars: 8 * 1024,
   // Held-message states one share answers with: a day of messages at a brisk pace.
-  maxShareHeldStates: 500
+  maxShareHeldStates: 500,
+  // An account's computers a phone lists, and the phones' asks one computer is handed at once.
+  maxComputers: 100,
+  maxComputerOpenRequests: 20,
+  // The ended phone sign-ins one computer is told of, newest first.
+  maxRemovedPhoneSessions: 200
 } as const

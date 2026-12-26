@@ -28,6 +28,15 @@ export default function ProjectItemSlugDialog({
         showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px] lg:max-w-[860px]"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          // Radix sees Escape before the title field, so leave it to cancel the edit.
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-project-item-title-editor]')
+          ) {
+            event.preventDefault()
+          }
+        }}
       >
         <VisuallyHidden.Root asChild>
           <SheetTitle>

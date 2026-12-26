@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMotionState } from '../../components/motion/page-motion'
@@ -60,16 +60,21 @@ export function NextStepBarBodySwap({
   animateIn: boolean
   children: ReactNode
 }) {
-  const [shown, setShown] = useState<Body>({ key: swapKey, node: children })
+  const [shownKey, setShownKey] = useState(swapKey)
   const [leaving, setLeaving] = useState<Body | null>(null)
   const [swapped, setSwapped] = useState(animateIn)
-  if (shown.key !== swapKey) {
-    setLeaving(shown)
-    setShown({ key: swapKey, node: children })
+  const committed = useRef<Body>({ key: swapKey, node: children })
+  if (shownKey !== swapKey) {
+    setShownKey(swapKey)
     setSwapped(true)
-  } else if (shown.node !== children) {
-    setShown({ key: swapKey, node: children })
   }
+  useLayoutEffect(() => {
+    const previous = committed.current
+    committed.current = { key: swapKey, node: children }
+    if (previous.key !== swapKey) {
+      setLeaving(previous)
+    }
+  }, [swapKey, children])
   useEffect(() => {
     if (leaving === null) {
       return undefined
@@ -79,7 +84,7 @@ export function NextStepBarBodySwap({
   }, [leaving])
   return (
     <View>
-      <Incoming key={shown.key} animate={swapped}>
+      <Incoming key={shownKey} animate={swapped}>
         {children}
       </Incoming>
       {leaving ? (

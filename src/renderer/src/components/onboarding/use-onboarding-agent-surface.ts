@@ -22,6 +22,7 @@ import { relearnHostStructuredAgents } from '@/runtime/native-chat/agent-catalog
 import { useAppStore } from '@/store'
 import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import type { AgentSurface } from './use-onboarding-flow-types'
+import { appStoreActions } from '@/store/actions'
 
 type AgentSurfaceArgs = {
   settings: GlobalSettings | null
@@ -37,8 +38,8 @@ const CHAT_HOST: ProspectiveWorkspace = { kind: 'floating' }
 
 /** Which agents can open as a chat on this computer, and which of those it can run now. */
 export function useChatAgentDetection() {
-  const refreshNativeDetectedAgents = useAppStore((s) => s.refreshNativeDetectedAgents)
-  const refreshLocalAgents = useAppStore((s) => s.refreshDetectedAgents)
+  const refreshNativeDetectedAgents = appStoreActions.refreshNativeDetectedAgents
+  const refreshLocalAgents = appStoreActions.refreshDetectedAgents
   const nativeDetected = useAppStore(readNativeDetectedAgents)
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   useChatProgramFacts(CHAT_HOST)

@@ -20,4 +20,7 @@ export type RuntimeFileReadChunkResult = {
   contentBase64: string
   bytesRead: number
   eof: boolean
+  size?: number
+  mtime?: number
+  ctime?: number
 }

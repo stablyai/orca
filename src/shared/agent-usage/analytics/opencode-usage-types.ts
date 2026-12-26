@@ -14,6 +14,7 @@ export type OpenCodeUsageScanState = {
 export type OpenCodeUsageSummary = {
   scope: OpenCodeUsageScope
   range: OpenCodeUsageRange
+  rangeStartDay?: string | null
   sessions: number
   events: number
   inputTokens: number

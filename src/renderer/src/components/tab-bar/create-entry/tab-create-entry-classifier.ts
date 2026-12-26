@@ -1,3 +1,4 @@
+import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge
@@ -10,6 +11,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   findExistingFileMatches,
   isLikelyNewFileIntent,
@@ -22,11 +24,17 @@ import {
   validateNewTabEntryAbsolutePath,
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
-import { classifyExplicitUrl, classifyHostUrl } from './tab-create-entry-url-classification'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import {
+  classifyExplicitUrl,
+  classifyHostUrl,
+  getHostClassificationReadiness,
+  isLocalDomainFilePathCandidate
+} from './tab-create-entry-url-classification'
 
 export type TabEntryOptionsContext = {
+  taskMembers?: readonly TaskFolderMemberCheckout[]
   allowAbsolutePaths?: boolean
+  hasWorkspace?: boolean
   localPlatform?: TabEntryLocalPlatform
   searchEngine?: SearchEngine
 }
@@ -44,9 +52,9 @@ export type TabEntryClassification =
   | ExistingFileMatch
   | { kind: 'host-url'; url: string }
   | { kind: 'search'; engine: SearchEngine; query: string }
-  | { kind: 'new-file'; relativePath: string }
+  | { kind: 'new-file'; relativePath: string; outsideGit?: boolean }
   | { kind: 'absolute-file'; filePath: string }
-  | { kind: 'html-file-url'; filePath: string }
+  | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
 export type TabEntryActionClassification = Exclude<
@@ -65,8 +73,9 @@ function tabEntryActionOptionId(classification: TabEntryActionClassification): s
     case 'new-file':
       return `${classification.kind}:${classification.relativePath}`
     case 'absolute-file':
-    case 'html-file-url':
       return `${classification.kind}:${classification.filePath}`
+    case 'file-url':
+      return `${classification.kind}:${classification.filePath}${classification.hash ?? ''}`
     case 'explicit-url':
     case 'host-url':
       return `${classification.kind}:${classification.url}`
@@ -85,10 +94,6 @@ function emptyOption(t?: Translate): TabEntryOption {
 
 function blockedOption(id: string, message: string): TabEntryOption {
   return { id, classification: { kind: 'blocked', message } }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function invalidPathOption(error: unknown): TabEntryOption {
@@ -170,11 +175,6 @@ export function getTabEntryOptions(
     return [emptyOption(t)]
   }
 
-  const htmlFilePath = htmlFilePathFromUrl(trimmed)
-  if (htmlFilePath) {
-    return toOptions([{ kind: 'html-file-url', filePath: htmlFilePath }], limit)
-  }
-
   if (isTabEntryAbsolutePathLike(trimmed)) {
     if (!context.allowAbsolutePaths) {
       return [
@@ -196,17 +196,30 @@ export function getTabEntryOptions(
       : toOptions([explicitUrl], limit)
   }
 
-  const hostUrl = classifyHostUrl(trimmed, undefined, t)
+  const domainReadiness = getHostClassificationReadiness(trimmed)
+  const domainParserUnready = domainReadiness !== 'ready'
+  const hostUrl = domainParserUnready ? null : classifyHostUrl(trimmed, undefined, t)
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
-    newFile = { kind: 'new-file', relativePath: validateNewTabEntryRelativePath(trimmed, t) }
+    const relativePath = validateNewTabEntryRelativePath(trimmed, t)
+    const outsideGit =
+      context.taskMembers &&
+      !context.taskMembers.some(
+        (member) =>
+          member.kind === 'git' &&
+          relativePath.startsWith(`${member.relativePath.replaceAll('\\', '/')}/`)
+      )
+    newFile = { kind: 'new-file', relativePath, ...(outsideGit ? { outsideGit: true } : {}) }
   } catch (error) {
     pathError = error
   }
 
   const fileStatus = fileListStatusOption(fileList, t)
   if (fileStatus) {
+    if (domainParserUnready) {
+      return [fileStatus]
+    }
     if (hostUrl?.kind === 'blocked') {
       return [fileStatus]
     }
@@ -233,21 +246,48 @@ export function getTabEntryOptions(
     (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
   )
 
+  if (domainReadiness === 'failed') {
+    const failure = blockedOption(
+      'domain-lookup-failed',
+      t(
+        'auto.components.tab.bar.tab.create.entry.classifier.domainLookupFailed',
+        'Could not verify domain. Enter an http:// or https:// URL.'
+      )
+    )
+    const matches = toOptions(existingFiles, actionLimit)
+    // Implicit submits use the first classification. Only an exact file may win over a failed lookup.
+    return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
+  }
+
   if (exactExistingFiles.length > 0) {
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
-    } else if (!hostUrl && newFile) {
+    } else if (!domainParserUnready && !hostUrl && newFile) {
       options.push(search)
     }
     options.push(...existingFiles.filter((file) => file.matchKind === 'literal-basename'))
     return toOptions(options, actionLimit)
   }
+  // Never fall through to `new-file` for an ambiguous domain+path while ICANN suffix parsing is pending or failed.
+  if (domainReadiness === 'loading') {
+    return [
+      blockedOption(
+        'domain-loading',
+        t(
+          'auto.components.tab.bar.tab.create.entry.classifier.checkingDomain',
+          'Checking domain...'
+        )
+      )
+    ]
+  }
+  const createFile = context.hasWorkspace !== false && newFile ? [newFile] : []
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]
   }
   if (hostUrl?.kind === 'host-url') {
-    return toOptions([hostUrl, ...existingFiles], actionLimit)
+    const localCreateFile = isLocalDomainFilePathCandidate(trimmed) ? createFile : []
+    return toOptions([hostUrl, ...localCreateFile, ...existingFiles], actionLimit)
   }
   if (pathError || !newFile) {
     // Incomplete paths such as src/ still match files; preserve those rows through validation errors.
@@ -256,7 +296,7 @@ export function getTabEntryOptions(
       : [invalidPathOption(pathError)]
   }
   if (isLikelyNewFileIntent(trimmed)) {
-    return toOptions([newFile, search, ...existingFiles], actionLimit)
+    return toOptions([...createFile, search, ...existingFiles], actionLimit)
   }
   // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
   if (/\s/.test(trimmed)) {
@@ -264,13 +304,13 @@ export function getTabEntryOptions(
   }
   // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
   if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(trimmed.normalize('NFC'))) {
-    return toOptions([search, ...existingFiles, newFile], actionLimit)
+    return toOptions([search, ...existingFiles, ...createFile], actionLimit)
   }
   const literalFiles = existingFiles.filter((file) => file.matchKind === 'literal-basename')
   const fuzzyFiles = existingFiles.filter((file) => file.matchKind === 'fuzzy')
   // Reserve a search slot even when literal filename matches fill the list.
   return toOptions(
-    [...literalFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...fuzzyFiles, newFile],
+    [...literalFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...fuzzyFiles, ...createFile],
     actionLimit
   )
 }

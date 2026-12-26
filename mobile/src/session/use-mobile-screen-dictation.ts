@@ -32,13 +32,16 @@ import type {
   MobileDictationScreenRoute,
   MobileScreenDictationScope
 } from './mobile-screen-dictation-scope'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 // A screen's side of the page's one dictation: start it here, show it in place while this screen is in front, and insert where it started.
 export function useMobileScreenDictation(
   scope: MobileScreenDictationScope,
   nativeChatController: MobileDictationChat,
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
-  route: MobileDictationScreenRoute
+  route: MobileDictationScreenRoute,
+  /** A page of this screen's own is in front of it (a session's agent Items), whose fields it fills. */
+  ownPageInFront = false
 ) {
   const {
     hostId,
@@ -61,7 +64,9 @@ export function useMobileScreenDictation(
   const sessionKey = route.key
   const routeName = route.name
   const [instance] = useState(() => ({}))
-  const [inFront, setInFront] = useState(true)
+  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
+  const navigation = useNavigation()
+  const [inFront, setInFront] = useState(() => navigation.isFocused())
   useFocusEffect(
     useCallback(() => {
       setInFront(true)
@@ -70,7 +75,7 @@ export function useMobileScreenDictation(
   )
   const shown = mobileDictationShownOnScreen({
     ownedHere: host.owner?.sessionKey === sessionKey,
-    inFront
+    inFront: inFront || ownPageInFront
   })
   // Only the screen showing the dictation re-renders on its every word; the rest see one idle object and whether it is busy.
   const dictation = useSyncExternalStore(
@@ -78,15 +83,12 @@ export function useMobileScreenDictation(
     shown ? host.getDictation : host.getIdleDictation
   )
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
-  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
-  const navigation = useNavigation()
-
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
         return
@@ -204,9 +206,8 @@ export function useMobileScreenDictation(
     dictationTerms,
     silenceSeconds,
     dictationNeedsSetupRef,
-    closeDictationSetup,
-    refreshDictationMode
-  } = useMobileSessionDictationSetup(scope)
+    closeDictationSetup
+  } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
   // Starting needs the host (unless the phone hears chat itself), but a reconnect must not end a recording: the host keeps the session through it.
   const dictationCanStart = showNativeChat
     ? connState === 'connected' || phoneDictation.ready
@@ -243,7 +244,7 @@ export function useMobileScreenDictation(
         target?.field === 'chat'
           ? target.scope === null
             ? null
-            : { field: 'chat', scope: target.scope }
+            : { field: 'chat', scope: target.scope, question: target.question }
           : target,
       title: route.title,
       paneKey: route.paneKey,
@@ -318,7 +319,6 @@ export function useMobileScreenDictation(
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    closeDictationSetup,
-    refreshDictationMode
+    closeDictationSetup
   }
 }

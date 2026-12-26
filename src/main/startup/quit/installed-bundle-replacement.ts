@@ -1,0 +1,52 @@
+import { app } from 'electron'
+import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
+import { readAsarPackageVersion } from './asar-package-version'
+
+export type InstalledBundleChange = {
+  changed: boolean
+  runningVersion: string
+  /** Version now installed on disk; null when it cannot be read from the archive. */
+  installedVersion: string | null
+}
+
+// Package managers (Homebrew casks, deb/rpm) can swap the bundle under a running Orca: renderer
+// files then come from the new build while this main process still runs the old one. The renderer
+// lives in app.asar.unpacked, but those installers replace app.asar with it, so app.asar stands in.
+let launchIdentity: Promise<string | null> | undefined
+
+async function readBundleIdentity(): Promise<string | null> {
+  try {
+    // Why original-fs: patched fs reports app.asar as a directory with a fixed inode.
+    const stats = await lstatBigInt(app.getAppPath())
+    return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}`
+  } catch {
+    return null
+  }
+}
+
+/** Call once at startup, before any renderer can ask; later calls keep the first identity. */
+export function recordLaunchBundleIdentity(): void {
+  // Dev builds serve the renderer from Vite, so a reload there always matches main.
+  if (app.isPackaged) {
+    launchIdentity ??= readBundleIdentity()
+  }
+}
+
+/** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
+export async function isInstalledBundleReplaced(): Promise<boolean> {
+  if (!launchIdentity) {
+    return false
+  }
+  const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
+  return atLaunch !== null && current !== null && current !== atLaunch
+}
+
+export async function readInstalledBundleChange(): Promise<InstalledBundleChange> {
+  const runningVersion = app.getVersion()
+  const changed = await isInstalledBundleReplaced()
+  return {
+    changed,
+    runningVersion,
+    installedVersion: changed ? await readAsarPackageVersion(app.getAppPath()) : runningVersion
+  }
+}

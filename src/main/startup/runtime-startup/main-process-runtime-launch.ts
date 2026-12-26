@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getCanonicalUserDataPath,
   migrateMobilePairingDataToCanonicalUserDataPath
@@ -24,8 +25,16 @@ import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
+import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import {
+  installProcessWindowOwnershipAdapter,
+  installWindowOwnershipOnFirstServeWindow
+} from './serve-window-ownership'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
 
@@ -56,6 +65,7 @@ function installRuntimeRpc(
     orcadSidecar: isOrcadSidecarLaunch(),
     serveOptions
   })
+  const installRemoteHooks = state.core.installRemoteManagedAgentHooks
   const runtimeRpc = new OrcaRuntimeRpcServer({
     runtime,
     // Pairing must use pre-setName canonical userData or restarts can lose devices.
@@ -63,6 +73,11 @@ function installRuntimeRpc(
     enableWebSocket: true,
     // STA-2370: desktop stays loopback until pairing; serve explicitly opts into remote access and E2E needs harness-wide bind.
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    onRemoteRuntimeClientReady: installRemoteHooks && {
+      notify: installRemoteHooks,
+      // A default serve link is also used by local browsers. A configured address can front a tunnel.
+      includeForwardedPairings: serveOptions === null || Boolean(serveOptions.pairingAddress)
+    },
     ...(pinnedBindHost !== undefined ? { pinnedBindHost } : {}),
     ...(serveOptions
       ? {
@@ -87,35 +102,55 @@ function installRuntimeRpc(
   })
   state.core.runtimeRpc = runtimeRpc
   runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
-  runtimeRpc.setMobileDesktopRelayHosts(createRuntimeEnvironmentMobileRelayHosts())
+  runtimeRpc.setMobileDesktopRelayHosts(
+    createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
+  )
   registerLazyMobileHandlers(runtimeRpc, {
     getRelayStatus: getDesktopRelayStatus,
     consumePendingUnpairedDeviceAuthFailure: (webContentsId) => {
       if (
-        !state.mainWindow ||
-        state.mainWindow.isDestroyed() ||
-        state.mainWindow.webContents.id !== webContentsId ||
+        mainWindowWebContents()?.id !== webContentsId ||
         !state.core.pendingUnpairedDeviceAuthFailure
       ) {
         return false
       }
       state.core.pendingUnpairedDeviceAuthFailure = false
       return true
+    },
+    consumePendingPairingNotifications: (webContentsId) => {
+      if (
+        mainWindowWebContents()?.id !== webContentsId ||
+        state.core.pendingDesktopPairingNotifications.length === 0
+      ) {
+        return []
+      }
+      return state.core.pendingDesktopPairingNotifications.splice(0)
     }
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
   runtimeRpc.setOnPairedDevicesChanged(() => {
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-      state.mainWindow.webContents.send('mobile:devicesChanged')
-    }
+    sendToAllFullWindows('mobile:devicesChanged')
   })
+  // Surface CLI-minted pairing offers and first-time device connections on desktop.
+  if (!serveOptions) {
+    runtimeRpc.setOnDesktopPairingNotification((notification) => {
+      const queue = state.core.pendingDesktopPairingNotifications
+      const existingIndex = queue.findIndex((item) => item.deviceId === notification.deviceId)
+      if (existingIndex !== -1) {
+        queue.splice(existingIndex, 1)
+      }
+      queue.push(notification)
+      if (queue.length > 8) {
+        queue.splice(0, queue.length - 8)
+      }
+      sendToMainWindow('mobile:pairingNotification')
+    })
+  }
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.
     state.core.pendingUnpairedDeviceAuthFailure = true
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-      state.mainWindow.webContents.send('mobile:unpairedDeviceAuthFailure')
-    }
+    sendToMainWindow('mobile:unpairedDeviceAuthFailure')
   })
   return runtimeRpc
 }
@@ -146,6 +181,18 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
+  // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
+  void appWindowList
+    .restoreSecondaryWindowsAfterPrimary(win, {
+      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
+      onComplete: async () => {
+        await state.core.runtime?.windowOwnership.finishRestore()
+      }
+    })
+    .catch((error) => {
+      console.warn('[window-list] Secondary window restore failed:', error)
+      void state.core.runtime?.windowOwnership.finishRestore()
+    })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
     // Await i18n only for the failure dialog; parallel launch must not show English fallback to non-English users.
@@ -168,7 +215,12 @@ async function launchDesktopMode(
     void state.mainProcessI18nReady.then(() => {
       // Initialization failure can leave no Store; do not throw inside Electron listeners.
       const store = state.store
-      if (store && store.getOnboarding().closedAt !== null) {
+      // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
+      if (
+        store &&
+        store.parts.preferences.getOnboarding().closedAt !== null &&
+        store.parts.preferences.getOnboardingProgress().onboardingSettled !== false
+      ) {
         triggerStartupNotificationRegistration(store)
       }
     })
@@ -189,7 +241,7 @@ export async function initializeMainProcessRuntimeLaunch(
       const { getServeOptions } = await import('../serve-launch/serve-options')
       serveOptions = getServeOptions(process.argv)
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error))
+      console.error(errorMessage(error))
       app.exit(1)
       return
     }
@@ -214,10 +266,21 @@ export async function initializeMainProcessRuntimeLaunch(
       logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
     }
   }
+  if (serveOptions) {
+    installWindowOwnershipOnFirstServeWindow(runtime)
+  } else if (state.activeOrcaProfile) {
+    installProcessWindowOwnershipAdapter(runtime)
+    // Subscribe synchronously and start the async read off the primary window's critical path.
+    beginSavedWindowRestore(
+      runtime,
+      state.activeOrcaProfile.profileDirectory,
+      app.getPath('userData')
+    )
+  }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {
     const { startWindowsDesktopBeforeShellPathReady } =
-      await import('../shell-environment/windows-desktop-shell-path-startup')
+      await import('../../shell-environment/windows-desktop-shell-path-startup')
     const desktopStartup = startWindowsDesktopBeforeShellPathReady({
       bindServices: bindTerminalRuntimeStartupServices,
       openWindow: (onLoadSettled) =>

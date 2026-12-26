@@ -155,12 +155,12 @@ export function ChatOpenFailureCard({
             aria-expanded={open}
             aria-controls={detailId}
           >
-            <ChevronRight
-              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
-            />
             {open
               ? t('auto.lib.activateAiVaultStructuredSession.chatOpenHideDetails', 'Hide details')
               : t('auto.lib.activateAiVaultStructuredSession.chatOpenShowDetails', 'Show details')}
+            <ChevronRight
+              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+            />
           </Button>
           {open ? (
             <p

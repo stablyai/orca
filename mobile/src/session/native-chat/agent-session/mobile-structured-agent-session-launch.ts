@@ -1,4 +1,4 @@
-import { agentSessionForkSourceFailureWords } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionForkSourceFailureWords } from '../../../../../src/shared/agent-session/failures/agent-session-fork-source-failure-words'
 import { sayMobileAgentSessionFailure } from './agent-session-failure-copy'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import type {
@@ -29,19 +29,21 @@ import {
   structuredAgentSessionCreate,
   structuredAgentSupportProbe
 } from './mobile-structured-create-operations'
+import {
+  failedMessage,
+  offlineRefusalMessage,
+  unconfirmedMessage
+} from './mobile-structured-launch-messages'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import { createOrcaSessionId } from '../../../../../src/shared/agent-session/identity/orca-session-address'
 import { rememberMobileCreatedStructuredSession } from './mobile-created-structured-sessions'
+import { sleep } from '../../../../../src/shared/timers/sleep'
 
 // Partial: the reply is read before it is checked.
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 export type MobileStructuredAgentLaunchResult =
   | { kind: 'created'; sessionId: string }
@@ -93,14 +95,6 @@ function unknownCreateResult(agent: TuiAgent, error: unknown): MobileStructuredA
   return { kind: 'unknown', message: message || unconfirmedMessage(agent) }
 }
 
-function unconfirmedMessage(agent: TuiAgent): string {
-  return `The ${TUI_AGENT_DISPLAY_NAMES[agent]} chat result could not be confirmed.`
-}
-
-function failedMessage(agent: TuiAgent): string {
-  return `Could not open ${TUI_AGENT_DISPLAY_NAMES[agent]} chat.`
-}
-
 // Only definitive refusal permits failure/fallback; uncertain creates may already own a session and must not create a sibling.
 function classifyCreateRefusal(
   agent: TuiAgent,
@@ -114,7 +108,7 @@ function classifyCreateRefusal(
   }
   return {
     kind: 'failed',
-    message: message || failedMessage(agent),
+    message: offlineRefusalMessage(refusal) ?? (message || failedMessage(agent)),
     ...(refusal ? { refusal } : {})
   }
 }
@@ -142,7 +136,7 @@ async function createSupportRefusal(
       ) {
         return { kind: 'unsupported' }
       }
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
@@ -150,7 +144,7 @@ async function createSupportRefusal(
       retryDelayMs !== undefined &&
       hasRuntimeRpcErrorCode(supportResponse, SELECTOR_NOT_RESOLVABLE_CODE)
     ) {
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     break
@@ -309,13 +303,16 @@ async function requestStructuredAgentSessionCreate(
           ) ?? result.refusal.message
       }
     }
+    const refusal = readAgentSessionRefusalReference(result.refusal)
     return classifyCreateRefusal(
       agent,
       result.refusal.code,
       result.refusal.message,
-      readAgentSessionRefusalReference(result.refusal),
-      // A resume refused before commit created nothing, so it says why rather than "unconfirmed".
-      !!resumeFrom && refusedBeforeCommit && isAgentSessionCreateAdmissionRefusal(result.refusal)
+      refusal,
+      // A resume or offline project refused before commit created nothing, so it says why.
+      (!!resumeFrom || offlineRefusalMessage(refusal) !== null) &&
+        refusedBeforeCommit &&
+        isAgentSessionCreateAdmissionRefusal(result.refusal)
     )
   }
   if (

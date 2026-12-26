@@ -7,19 +7,19 @@ import {
   type MutableRefObject,
   type RefObject
 } from 'react'
-import { useAppStore } from '@/store/index'
 import {
   consumeBrowserFocusRequest,
   queueBrowserFocusRequest,
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   type BrowserFocusRequestDetail
-} from '../../host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
-import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
+import type { BrowserAddressBarSelection } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { useBrowserHistoryShortcut } from '../../history/use-browser-history-shortcut'
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
+import { appStoreActions } from '@/store/actions'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -53,7 +53,7 @@ export function useBrowserPageChromeFocus({
   keepAddressBarFocusRef: MutableRefObject<boolean>
 } {
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
-  const consumeAddressBarFocusRequest = useAppStore((s) => s.consumeAddressBarFocusRequest)
+  const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
   const keepAddressBarFocusRef = useRef(false)
   const addressBarFocusGrabRef = useRef<(() => void) | null>(null)
   // Why a layout effect: it lands before the previous render's passive cleanups read it.

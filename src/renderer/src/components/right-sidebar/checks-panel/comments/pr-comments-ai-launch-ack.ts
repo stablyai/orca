@@ -1,4 +1,5 @@
 import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
@@ -31,12 +32,16 @@ export function canPostPRReviewThreadReply(
 /** Restore parent metadata omitted by REST so the sidebar immediately groups replies under their thread. */
 export function attachPRReviewReplyParent(
   reply: PRComment,
-  parent: Pick<PRComment, 'threadId' | 'path' | 'line' | 'isResolved' | 'isOutdated' | 'startLine'>
+  parent: Pick<
+    PRComment,
+    'threadId' | 'path' | 'side' | 'line' | 'isResolved' | 'isOutdated' | 'startLine'
+  >
 ): PRComment {
   return {
     ...reply,
     threadId: reply.threadId ?? parent.threadId,
     path: reply.path ?? parent.path,
+    side: reply.side ?? parent.side,
     line: reply.line ?? parent.line,
     startLine: reply.startLine ?? parent.startLine,
     isResolved: reply.isResolved ?? parent.isResolved,
@@ -145,6 +150,8 @@ export type PendingPRCommentAiAckGitlabTarget = {
   iid: number
   /** The MR's credential host, pinned at launch; repo ids can repeat across hosts. */
   ownerHostId: string
+  /** The project the MR was read from, pinned at launch. */
+  projectRef?: GitLabProjectRef
 }
 
 /** What a queued comment-resolution launch must still ack once its prompt is delivered. */

@@ -1,3 +1,5 @@
+import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import type { AgentMessageSenderView } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
@@ -10,6 +12,57 @@ import {
   type LocatedRows
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-host-part'
 import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { resolveMobileTerminalTabAgentId } from '../../../tabs/mobile-terminal-tab-agent'
+
+export type MobileTerminalIdentity = { handle: string; agentIdentity?: string }
+export type MobileIndexedTab = {
+  tab: MobileSessionTab
+  agentType: AgentMessageSenderView['agentType']
+}
+export type MobileLiveTabScope = {
+  owner: symbol
+  tabs: readonly MobileSessionTab[]
+  terminals: readonly MobileTerminalIdentity[]
+  now: number
+  byPaneKey: ReadonlyMap<string, MobileIndexedTab>
+  bySessionId: ReadonlyMap<string, MobileIndexedTab>
+  legacy: ReadonlyMap<string, MobileIndexedTab>
+}
+
+export function indexLiveTabs(
+  tabs: readonly MobileSessionTab[],
+  terminals: readonly MobileTerminalIdentity[]
+): Pick<MobileLiveTabScope, 'byPaneKey' | 'bySessionId' | 'legacy'> {
+  const identities = new Map(terminals.map((t) => [t.handle, t.agentIdentity]))
+  const byPaneKey = new Map<string, MobileIndexedTab>()
+  const bySessionId = new Map<string, MobileIndexedTab>()
+  const legacy = new Map<string, MobileIndexedTab>()
+  for (const tab of tabs) {
+    if (tab.type === 'agent-session') {
+      const entry: MobileIndexedTab = { tab, agentType: tab.agent }
+      byPaneKey.set(chatPaneKey(tab.sessionId), entry)
+      bySessionId.set(tab.sessionId, entry)
+      legacy.set(`chat:${tab.sessionId}`, entry)
+    } else if (tab.type === 'terminal') {
+      const hostIdentity = tab.terminal ? identities.get(tab.terminal) : undefined
+      const entry: MobileIndexedTab = {
+        tab,
+        agentType: resolveMobileTerminalTabAgentId(tab, hostIdentity) ?? undefined
+      }
+      if (tab.agentStatus?.paneKey) {
+        byPaneKey.set(tab.agentStatus.paneKey, entry)
+      }
+      if (tab.leafId) {
+        byPaneKey.set(`${tab.parentTabId ?? tab.id}:${tab.leafId}`, entry)
+      }
+      if (tab.terminal) {
+        legacy.set(`terminal:${tab.terminal}`, entry)
+      }
+    }
+  }
+  return { byPaneKey, bySessionId, legacy }
+}
 
 export type MobileLocatedAgentSender = AgentSenderAssociation & {
   host: string
@@ -51,30 +104,11 @@ export function sameMobileAgentSenderLocation(
   )
 }
 
-export function isAgentSenderPublication(value: unknown): value is AgentSenderPublication {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('associations' in value) ||
-    !('principals' in value) ||
-    !('attachments' in value) ||
-    !('revision' in value)
-  ) {
-    return false
-  }
-  const { associations, principals, attachments, revision } = value
-  return (
-    Array.isArray(associations) &&
-    Array.isArray(principals) &&
-    Array.isArray(attachments) &&
-    typeof revision === 'object' &&
-    revision !== null &&
-    'epoch' in revision &&
-    'revision' in revision &&
-    typeof revision.epoch === 'string' &&
-    typeof revision.revision === 'number'
-  )
-}
+export {
+  isAgentSenderPublication,
+  isAgentSenderRevision,
+  isSafeSenderScope
+} from './mobile-agent-sender-validation'
 
 export function createMobileAgentSenderIndexCache() {
   const locatedRows = new WeakMap<AgentSenderPublication, MobileLocatedRows>()
@@ -195,6 +229,16 @@ export function createMobileAgentSenderIndexCache() {
       indexes.set(source, index)
       return index
     },
+    clearHost(host: string): void {
+      latestParts.delete(host)
+    },
+    clearHostMatching(matches: (host: string) => boolean): void {
+      for (const host of latestParts.keys()) {
+        if (matches(host)) {
+          latestParts.delete(host)
+        }
+      }
+    },
     lookup(index: MobileSenderIndex, host: string, identity: string): Located | undefined {
       const id = mobileSenderPairKey(host, identity)
       if (!index.results.has(id)) {
@@ -211,3 +255,5 @@ export function createMobileAgentSenderIndexCache() {
     }
   }
 }
+
+export type MobileAgentSenderIndexCache = ReturnType<typeof createMobileAgentSenderIndexCache>

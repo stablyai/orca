@@ -1,9 +1,10 @@
+import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
@@ -19,7 +20,9 @@ import {
   renamedStructuredStatusSummary,
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
-  structuredAgentSessionStatusSummary
+  structuredAgentSessionStatusSummary,
+  heldStatusSummaries,
+  withoutUsageLimitSwitch
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
@@ -32,6 +35,10 @@ import {
   StructuredAgentSessionStatusOwnership,
   type StructuredAgentSessionStatusPublisher
 } from './structured-agent-session-status-ownership'
+import {
+  StructuredAgentSessionStatusPublishQueue,
+  type StatusProjectionObserver
+} from './structured-agent-session-status-publish-queue'
 
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
@@ -39,11 +46,20 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
-  private readonly acceptedSends = new Map<string, string>()
+  private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
+  private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
 
   constructor(private readonly deps: StructuredAgentSessionStatusFeedDeps) {
     this.journalProjection = createStructuredAgentSessionStatusReader(deps, this.publish.bind(this))
+    this.publishQueue = new StructuredAgentSessionStatusPublishQueue({
+      getSession: (sessionId) => this.deps.sessions.get(sessionId),
+      readProjection: (sessionId, journal, observed, invalidated) =>
+        this.journalProjection(sessionId, journal, observed, invalidated),
+      publishProjection: (sessionId, session, projection, options) =>
+        this.publishProjection(sessionId, session, projection, options),
+      logFailure: this.logFailure
+    })
   }
 
   private logFailure = (scope: string, message: string, sessionId: string, error: unknown): void =>
@@ -68,6 +84,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Revoke live ownership and remove sink children; with no tab left, its row goes too. */
   close(sessionId: string): void {
+    this.publishQueue.cancel(sessionId)
     this.revokeLive(sessionId)
     this.forget(sessionId)
     this.published.delete(sessionId)
@@ -81,7 +98,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Drop sink roster membership; a live chat keeps its row with refreshed child projections. */
   forget(sessionId: string): void {
-    this.acceptedSends.delete(sessionId)
+    this.acceptedSends.forget(sessionId)
     try {
       this.ownership.forget(sessionId)
     } catch (error) {
@@ -97,7 +114,10 @@ export class StructuredAgentSessionStatusFeed {
       return
     }
     const { children: _children, backgroundTasks: _backgroundTasks, ...rest } = previous
-    const retained = { ...rest, ...this.childWorkFields(sessionId, previous.agent) }
+    const retained = {
+      ...rest,
+      ...this.childWorkFields(sessionId, previous.agent)
+    }
     this.published.set(sessionId, {
       summary: retained,
       firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
@@ -147,52 +167,19 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(
-    (id) => this.deps.sessions.has(id),
+    () => this.deps,
     this.published,
     this.sink.bind(this),
-    this.broadcast.bind(this),
-    () => this.deps.statusSink?.()
+    this.broadcast.bind(this)
   )
 
   publish(
     sessionId: string,
     journal?: AgentSessionJournal | SqlAgentSessionJournal,
     options?: { replay?: boolean },
-    observed?: (projection: StructuredAgentSessionJournalProjection) => void
+    observed?: StatusProjectionObserver
   ): void | Promise<void> {
-    const session = this.deps.sessions.get(sessionId)
-    if (!session) {
-      return
-    }
-    const source = journal ?? session.journal
-    const reading = this.journalProjection(
-      sessionId,
-      source,
-      (value) => {
-        const current = this.deps.sessions.get(sessionId)
-        if (current?.journal === source) {
-          this.publishProjection(sessionId, current, value, options)
-          try {
-            observed?.(value)
-          } catch (error) {
-            this.logFailure(
-              'status-projection-observer',
-              'observing chat status failed',
-              sessionId,
-              error
-            )
-          }
-        }
-      },
-      () => this.publish(sessionId, undefined, options, observed)
-    )
-    if (reading instanceof Promise) {
-      return reading.then(
-        () => {},
-        (error: unknown) =>
-          this.logFailure('status-read', 'reading chat status failed', sessionId, error)
-      )
-    }
+    return this.publishQueue.publish(sessionId, journal, options, observed)
   }
 
   private publishProjection(
@@ -202,8 +189,22 @@ export class StructuredAgentSessionStatusFeed {
     options?: { replay?: boolean }
   ): void {
     const record = this.deps.getConversation(sessionId)
-    this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const summary = structuredAgentSessionStatusSummary({
+    this.retireSettledChildrenOnNewTurn(sessionId, session, projection)
+    const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
+    const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false
+    const pendingSwitch = switchHold !== false && switchHold !== 'moved'
+    const usageLimitContinue = pendingSwitch
+      ? undefined
+      : this.deps.readUsageLimitContinue?.(sessionId, switchCut)
+    const switchHeld =
+      pendingSwitch ||
+      (switchHold === 'moved' &&
+        (switchCut?.switchOnly ||
+          switchCut?.signedOut !== undefined ||
+          (usageLimitContinue?.state === 'scheduled' &&
+            usageLimitContinue.limitedAccount === undefined &&
+            (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())))
+    const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
       starting: this.deps.starting?.(sessionId),
@@ -211,24 +212,30 @@ export class StructuredAgentSessionStatusFeed {
       record,
       state: projection.state,
       stopping: projection.stopping,
-      usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
+      compacting: this.deps.compacting?.(sessionId) === true,
+      replyItemEvents: projection.work?.activeTurnItemEvents,
+      usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
-    notifyStructuredStatusPublication(this.deps, summary)
+    const cut = switchCut
+    const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
+    notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
     if (!summaryChanged && !inputChanged) {
-      if (publication && projection.work) {
-        this.published.set(sessionId, { ...publication, work: projection.work })
+      if (publication) {
+        // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
+        publication.summary = summary
+        publication.work = projection.work ?? publication.work
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       return
     }
@@ -239,11 +246,11 @@ export class StructuredAgentSessionStatusFeed {
     })
     if (summaryChanged) {
       if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       this.broadcast({ type: 'status', session: summary })
     }
-    notifyStructuredStatusObservers(this.deps, summary, previous, {
+    notifyStructuredStatusObservers(this.deps, held, withoutUsageLimitSwitch(previous), {
       reportOnly,
       replay: options?.replay === true,
       firstInputSubmissionKey: projection.firstInputSubmissionKey
@@ -255,16 +262,15 @@ export class StructuredAgentSessionStatusFeed {
   private retireSettledChildrenOnNewTurn(
     sessionId: string,
     session: StatusFeedSession,
-    acceptedSendKey: string
+    projection: StructuredAgentSessionJournalProjection
   ): void {
-    const previous = this.acceptedSends.get(sessionId)
-    this.acceptedSends.set(sessionId, acceptedSendKey)
-    if (previous !== undefined && acceptedSendKey !== previous) {
-      this.ownership.admitChildWork(this.deps, sessionId, session, [
-        { type: 'turn-started', observedAt: this.deps.now() }
-      ])
+    const started = this.acceptedSends.observe(sessionId, projection, this.deps.now)
+    if (started) {
+      this.ownership.admitChildWork(this.deps, sessionId, session, [started])
     }
   }
+
+  lastSendAt = (sessionId: string) => this.acceptedSends.lastAt(sessionId)
 
   /** Exclude per-tick usage from global broadcasts; chat background channels retain it. */
   private childWorkFields = (
@@ -277,19 +283,18 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer,
-    observed?: (projection: StructuredAgentSessionJournalProjection) => void
+    observed?: StatusProjectionObserver,
+    onDrained?: () => void
   ): void {
-    this.ownership.publishChildWorkAfterWrites(
-      this.deps,
-      sessionId,
-      evidence,
-      producer,
-      (session) => {
-        if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
-          this.publish(sessionId, session.journal, undefined, observed)
+    const publish = (session: StatusFeedSession, drained: boolean): void => {
+      if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
+        this.publish(sessionId, session.journal, undefined, observed)
+        if (drained) {
+          onDrained?.()
         }
       }
-    )
+    }
+    this.ownership.publishChildWorkAfterWrites(this.deps, sessionId, evidence, producer, publish)
   }
 
   drainChildWork = (sessionId?: string): Promise<void> =>
@@ -298,28 +303,22 @@ export class StructuredAgentSessionStatusFeed {
   readCommandDetail = (id: string, childWorkId: string) =>
     this.ownership.readCommandDetail(id, childWorkId)
 
-  readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
+  private readChildSafe<T>(sessionId: string, read: () => T, fallback: T): T {
     try {
-      return this.ownership.readChildWork(sessionId)
+      return read()
     } catch (error) {
       this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return undefined
+      return fallback
     }
   }
-
-  childWorkOpen = (sessionId: string): boolean => this.ownership.childWorkOpen(sessionId)
-
+  readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
+    this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
+  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+    this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)
-
-  childWorkIncomplete = (sessionId: string): boolean => {
-    try {
-      return this.ownership.childWorkIncomplete(sessionId)
-    } catch (error) {
-      this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return false
-    }
-  }
+  childWorkIncomplete = (sessionId: string): boolean =>
+    this.readChildSafe(sessionId, () => this.ownership.childWorkIncomplete(sessionId), false)
 
   readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 

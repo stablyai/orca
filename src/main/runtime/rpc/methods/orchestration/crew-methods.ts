@@ -85,6 +85,9 @@ export const ORCHESTRATION_CREW_METHODS = [
     name: 'orchestration.workerApprovalsSubscribe',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     permission: 'workspace',
+    share: 'not-shared',
+    // A coordinator chat's worker prompts wait on the host that runs its workers.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerApprovalsSubscribeParams,
     handler: ({ party }, context, emit) =>
       streamUntilClosed(
@@ -98,6 +101,8 @@ export const ORCHESTRATION_CREW_METHODS = [
     name: 'orchestration.workerApprovalsUnsubscribe',
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: WorkerApprovalsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
       runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)

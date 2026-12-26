@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { OWNER_RPC_CALLER_SCOPE } from '../rpc/callers/rpc-caller-scope'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 
 const REPO = {
@@ -38,6 +39,8 @@ it('resolves the identity selector reference.list reports for a folder-project s
   }
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [REPO],
       getRepo: (id) => (id === REPO.id ? REPO : undefined),
       getAllWorktreeMeta: () => rows,
@@ -48,7 +51,11 @@ it('resolves the identity selector reference.list reports for a folder-project s
   const { worktree } = await runtime.listWorkspaceReferences(`id:${SESSION_ID}`)
   expect(worktree.identity?.key).toBe('wt2:local:uuid-1')
 
-  await runtime.updateManagedWorktreeMeta('identity:wt2:local:uuid-1', { comment: 'note' })
+  await runtime.updateManagedWorktreeMeta(
+    'identity:wt2:local:uuid-1',
+    { comment: 'note' },
+    OWNER_RPC_CALLER_SCOPE
+  )
 
   expect(rows[SESSION_ID].comment).toBe('note')
 })

@@ -1,10 +1,13 @@
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { CommandReceiptRead } from '../../agent-session-journal/writing/command-receipt-table'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import type { SqlJournalQueuedMessages } from '../../agent-session-journal/journal-sql-queued-messages'
+import {
+  mailRejectionRetry,
+  dispatchWasWithdrawn
+} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 
 type SendAnswerJournal = {
   reads: Pick<AgentSessionJournal['reads'], 'input' | 'submission'>
@@ -58,8 +61,8 @@ export async function queuedSendAnswer(
 }
 
 /** What became of one send, answered by the host that admitted it. */
-export type { StructuredSendAnswer } from '../../agent-session-journal/journal-mail-observation'
-import type { StructuredSendAnswer } from '../../agent-session-journal/journal-mail-observation'
+export type { StructuredSendAnswer } from '../../agent-session-journal/submissions/journal-mail-observation'
+import type { StructuredSendAnswer } from '../../agent-session-journal/submissions/journal-mail-observation'
 
 async function submissionAnswer(
   journal: {
@@ -89,7 +92,8 @@ async function submissionAnswer(
       return {
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
-        recovered: at !== undefined && (accepted > at || cleared > at)
+        recovered: at !== undefined && (accepted > at || cleared > at),
+        ...mailRejectionRetry(submission)
       }
     }
     case 'unknown':

@@ -36,28 +36,48 @@ export function documentEditDraftOfferText(
       )
 }
 
+export type DocumentEditDraftCopyFeedback = 'copied' | 'failed'
+
 /** The editor's floating bar while edits from before a kill wait for Restore or Discard. */
 export function DocumentEditDraftOfferBar({
   offer,
   bottom,
   onDiscard,
   onRestore,
-  onCopy
+  onCopy,
+  copyFeedback = null
 }: {
   offer: DocumentEditDraftOffer
   bottom: number
   onDiscard: () => void
   onRestore: () => void
   onCopy: () => void
+  copyFeedback?: DocumentEditDraftCopyFeedback | null
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  // Feedback replaces the status pill rather than the button label so Discard never shifts under the finger.
+  const status =
+    copyFeedback === 'copied'
+      ? t('common.copied', 'Copied')
+      : copyFeedback === 'failed'
+        ? t('components.sourceCopyButton.couldNotCopy', "Couldn't copy")
+        : documentEditDraftOfferText(offer, t, intlLocale)
+  const statusColor =
+    copyFeedback === 'copied'
+      ? colors.statusGreen
+      : copyFeedback === 'failed'
+        ? colors.statusRed
+        : offer.baseMatches
+          ? undefined
+          : colors.statusAmber
   return (
     <DocumentFloatingBar
       bottom={bottom}
-      status={documentEditDraftOfferText(offer, t, intlLocale)}
-      statusColor={offer.baseMatches ? undefined : colors.statusAmber}
+      status={status}
+      statusColor={statusColor}
+      statusLiveRegion={offer.baseMatches ? undefined : 'polite'}
       quiet={{ label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: onDiscard }}
       primary={
         offer.baseMatches
@@ -77,12 +97,14 @@ export function DocumentFloatingBar({
   bottom,
   status,
   statusColor,
+  statusLiveRegion,
   quiet,
   primary
 }: {
   bottom: number
   status: string
   statusColor?: string
+  statusLiveRegion?: 'none' | 'polite' | 'assertive'
   quiet: DocumentFloatingBarAction
   primary: DocumentFloatingBarAction
 }) {
@@ -96,6 +118,7 @@ export function DocumentFloatingBar({
       style={[styles.markdownFloatingBar, { bottom }, motion.style]}
     >
       <Text
+        accessibilityLiveRegion={statusLiveRegion}
         style={[styles.markdownFloatingStatus, statusColor ? { color: statusColor } : null]}
         numberOfLines={2}
       >

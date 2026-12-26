@@ -1,5 +1,6 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
+import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
@@ -7,7 +8,11 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { jsonObject } from '../../../../shared/json-stream/json-value-property'
-import { codexNonMessageIdentity, type CodexThreadItem } from '../items/codex-thread-item-identity'
+import {
+  codexNonMessageIdentity,
+  type CodexThreadItem,
+  codexTurnItemKey
+} from '../items/codex-thread-item-identity'
 import { codexChildMessageText } from '../background-work/codex-child-work-translation'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE } from '../items/codex-collab-agent-tool-call'
@@ -34,6 +39,8 @@ export type KeptCodexTurn = {
   /** Codex's own times (seconds), when it reports them. */
   startedAt?: number | null
   completedAt?: number | null
+  /** Codex's structured turn error when `status === 'failed'`. */
+  error?: unknown
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
   /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
@@ -57,13 +64,13 @@ export async function seedKeptCodexCommandOutput(
       const key = agentJournalItemKey(identity)
       const output = saved?.has(key) ? saved.get(key) : await keptCommandOutput(journal!, key)
       if (output) {
-        translator.seedRunningOutput(threadId, itemId, output.truncated ? null : output.head)
+        translator.seedRunningOutput(threadId, itemId, output)
       }
     }
   }
 }
 
-type KeptCommandOutput = { head: string; truncated?: boolean } | undefined
+type KeptCommandOutput = AgentJournalBoundedPayload | undefined
 
 async function keptCommandOutput(
   journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> },
@@ -132,11 +139,7 @@ export async function seedCarriedKeptCodexCommands(
     const identity = fromHistory ? (parseAgentJournalItemKey(fromHistory) ?? undefined) : undefined
     translator.seedRunningItems(threadId, turnId, [item], [identity])
     if (body.output) {
-      translator.seedRunningOutput(
-        threadId,
-        itemId,
-        body.output.truncated ? null : body.output.head
-      )
+      translator.seedRunningOutput(threadId, itemId, body.output)
     }
   }
 }
@@ -169,10 +172,18 @@ export function restateKeptCodexBackgroundWork(
       params: { turnId, item }
     })
   spawns.forEach(announce)
-  const restated = new Set<string>()
-  const primaryStartedAt = turns.find(
-    (turn) => turn.threadId === tracker.primaryThreadId
-  )?.startedAt
+  const returned = new Set(
+    turns.flatMap(({ threadId, items }) => items.map(({ id }) => `${threadId}\u0000${id}`))
+  )
+  // Carried commands from turns history didn't return (an earlier turn's) still read running; they
+  // go first so the end of their thread's latest turn backgrounds them.
+  for (const [threadId, itemId] of open) {
+    if (threadId && itemId && !returned.has(`${threadId}\u0000${itemId}`)) {
+      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
+      tracker.observe({ method: 'item/started', threadId, params: { item } })
+    }
+  }
+  const primaryTurn = turns.find(({ threadId }) => threadId === tracker.primaryThreadId)
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
@@ -187,7 +198,7 @@ export function restateKeptCodexBackgroundWork(
       threadId !== tracker.primaryThreadId &&
       !superseded &&
       !settledBefore &&
-      endedLately(primaryStartedAt, completedAt)
+      endedLately(primaryTurn?.startedAt, completedAt)
     // A helper's older run never takes back a card its newer live run already holds.
     if ((status === 'inProgress' && !superseded) || endedChild) {
       const started = { id: turnId, status: 'inProgress' }
@@ -210,19 +221,11 @@ export function restateKeptCodexBackgroundWork(
       if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
-        restated.add(`${threadId}\u0000${item.id}`)
       }
     }
     // A finished turn's live commands are its background work, as when the turn ended live.
     if (status !== 'inProgress') {
       tracker.observe({ method: 'turn/completed', threadId, params: { turn } })
-    }
-  }
-  // Carried commands from turns history didn't return (an earlier turn's) still read running.
-  for (const [threadId, itemId] of open) {
-    if (threadId && itemId && !restated.has(`${threadId}\u0000${itemId}`)) {
-      const item = { type: 'commandExecution', id: itemId, status: 'inProgress' }
-      tracker.observe({ method: 'item/started', threadId, params: { item } })
     }
   }
   tracker.publishChildWork()
@@ -247,38 +250,55 @@ export function settleKeptCodexHelperTurns(
   primaryThreadId: string,
   turns: readonly KeptCodexTurn[]
 ): void {
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, error } of turns) {
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    const event = { type: 'notification', sessionId, threadId, helperSnapshot: true } as const
+    const notify = (method: string, params: unknown) =>
+      translator.handle({ ...event, method, params })
     notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
     // A background command still running was seeded as such; its end arrives live.
     for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
       notify('item/completed', { threadId, turnId, item })
     }
     const ended = typeof completedAt === 'number' ? { completedAt } : {}
-    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
+    const failed = error != null ? { error } : {}
+    translator.handle({
+      type: 'notification',
+      sessionId,
+      threadId,
+      method: 'turn/completed',
+      ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+      params: { threadId, turn: { id: turnId, status, items: [], ...ended, ...failed } }
+    })
   }
   translator.flush()
 }
 
+/** A history import's row: its `codexTurnItemKey` and identity. */
+type CodexHistoryRow = { turnItemKey: string; identity: AgentJournalItemIdentity }
+
+type CodexRowAddress = { threadId: string; itemId: string; history?: CodexHistoryRow }
+
 /** The Codex thread and item a saved item row came from, read from its key. */
-function codexRowAddress(itemId: string): [string, string] | null {
-  const identity = parseAgentJournalItemKey(itemId)
+function codexRowAddress(key: string): CodexRowAddress | null {
+  const identity = parseAgentJournalItemKey(key)
   const id = identity?.provider === 'orca' ? identity.clientMessageId : ''
   if (id.startsWith('codex-item:')) {
     const rest = id.slice('codex-item:'.length)
     const at = rest.indexOf(':')
-    return at > 0 ? [rest.slice(0, at), rest.slice(at + 1)] : null
+    return at > 0 ? { threadId: rest.slice(0, at), itemId: rest.slice(at + 1) } : null
   }
-  if (id.startsWith('codex-history-item:')) {
+  if (identity && id.startsWith('codex-history-item:')) {
     try {
       const parts: unknown = JSON.parse(id.slice('codex-history-item:'.length))
-      return Array.isArray(parts) && typeof parts[1] === 'string' && typeof parts[3] === 'string'
-        ? [parts[1], parts[3]]
-        : null
+      if (!Array.isArray(parts) || typeof parts[1] !== 'string' || typeof parts[3] !== 'string') {
+        return null
+      }
+      const turnId = typeof parts[2] === 'string' ? parts[2] : null
+      const turnItemKey = codexTurnItemKey(parts[1], turnId, parts[3])
+      return { threadId: parts[1], itemId: parts[3], history: { turnItemKey, identity } }
     } catch {
       return null
     }
@@ -289,8 +309,9 @@ function codexRowAddress(itemId: string): [string, string] | null {
 /**
  * What a shared server's chat saved as still running, since a shared server carries no open work:
  * helper threads with a running row (one may have ended while no app was attached, so its latest
- * turn is read from Codex), and running commands ([threadId, itemId]), whose saved output the
- * live stream continues; Codex's history can leave a running command out.
+ * turn is read from Codex), running commands ([threadId, itemId]), whose saved output the live
+ * stream continues (Codex's history can leave a running command out), and running tool rows only
+ * history import wrote, by `codexTurnItemKey`, which the live end then finishes in place.
  */
 export async function savedRunningCodexRows(
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'> | undefined,
@@ -298,37 +319,40 @@ export async function savedRunningCodexRows(
 ): Promise<{
   helpers: string[]
   commands: string[][]
+  running: ReadonlySet<string>
   historyRows: Map<string, AgentJournalItemIdentity>
 }> {
   const helpers = new Set<string>()
   const commands: string[][] = []
-  const historyRows = new Map<string, AgentJournalItemIdentity>()
+  const history: [at: string, CodexHistoryRow][] = []
   const live = new Set<string>()
-  await reads?.visitItems({ kinds: ['tool-call'], running: true }, (itemId, _sequence, body) => {
-    const address = body.kind === 'tool-call' && body.state === 'running' && codexRowAddress(itemId)
+  await reads?.visitItems({ kinds: ['tool-call'], running: true }, (key, _sequence, body) => {
+    const address = body.kind === 'tool-call' && body.state === 'running' && codexRowAddress(key)
     if (!address) {
       return
     }
-    if (address[0] !== primaryThreadId) {
-      helpers.add(address[0])
+    const { threadId, itemId } = address
+    if (threadId !== primaryThreadId) {
+      helpers.add(threadId)
+    }
+    const at = `${threadId}\u0000${itemId}`
+    if (address.history) {
+      history.push([at, address.history])
+    } else {
+      live.add(at)
     }
     if (body.kind === 'tool-call' && Object.hasOwn(jsonObject(body.input) ?? {}, 'command')) {
-      commands.push([...address, itemId])
-      const at = `${address[0]}\u0000${address[1]}`
-      const identity = parseAgentJournalItemKey(itemId)
-      if (
-        identity?.provider === 'orca' &&
-        identity.clientMessageId.startsWith('codex-history-item:')
-      ) {
-        historyRows.set(at, identity)
-      } else {
-        live.add(at)
-      }
+      commands.push([threadId, itemId, key])
     }
   })
-  // A command with a live row streams there; only a history-only one keeps its imported row.
-  live.forEach((at) => historyRows.delete(at))
-  return { helpers: [...helpers], commands, historyRows }
+  // A tool with a live row streams there; only a history-only one keeps its imported row.
+  const historyRows = new Map<string, AgentJournalItemIdentity>(
+    history
+      .filter(([at]) => !live.has(at))
+      .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
+  )
+  history.forEach(([at]) => live.add(at))
+  return { helpers: [...helpers], commands, historyRows, running: live }
 }
 
 /** The saved running commands still open: on a thread Codex just read (an older row it can't

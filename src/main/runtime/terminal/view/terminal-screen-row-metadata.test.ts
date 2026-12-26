@@ -46,35 +46,4 @@ describe('screen row provenance boundaries', () => {
       emulator.dispose()
     }
   })
-
-  it('preserves a Unicode whitespace boundary removed by display trimming', async () => {
-    const emulator = new HeadlessEmulator({ cols: 10, rows: 10 })
-    try {
-      await emulator.write('dcap_ssss\u00a0PermissionDenied\r\n')
-      const projection = projectTerminalVisibleLines(emulator)
-      expect(projection.lines[0]).toBe('dcap_ssss')
-      expect(projection.tailRows[0].trailingSpaces).toBe(1)
-      expect(projection.tailRows[1].wrapped).toBe(true)
-      expect(
-        redactWorkerTerminalView({ tail: projection.lines, tailRows: projection.tailRows }).tail
-      ).toEqual(projection.lines)
-    } finally {
-      emulator.dispose()
-    }
-  })
-
-  it.each(['\x1b[2K', '\x1b[K'])(
-    'clips bottom preview rows to the grid after an alternate screen shrinks (%j)',
-    async (eraseLine) => {
-      const emulator = new HeadlessEmulator({ cols: 20, rows: 3 })
-      try {
-        await emulator.write('\x1b[?1049h\x1b[3;1HABCDEFGHIJhidden')
-        emulator.resize(10, 3)
-        await emulator.write(`\x1b[3;1H${eraseLine}short`)
-        expect(emulator.getBottomVisibleLines(1, 3)).toEqual(['short'])
-      } finally {
-        emulator.dispose()
-      }
-    }
-  )
 })

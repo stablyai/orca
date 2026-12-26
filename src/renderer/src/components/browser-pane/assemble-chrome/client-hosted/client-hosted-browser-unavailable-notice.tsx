@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
@@ -10,8 +10,9 @@ import {
   ReopenBrowserPageOnServerButton,
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
-import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
+import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
 
 /** No guest exists here to retry; offer reopening on a capable server when hosting is unavailable or belongs to another desktop. */
 export function ClientHostedBrowserUnavailableNotice({
@@ -35,17 +36,32 @@ export function ClientHostedBrowserUnavailableNotice({
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
-  // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
+  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status; the store reclaims on its later returns.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (!onOtherDesktop && readRuntimeStatuses().get(runtimeEnvironmentId)?.status) {
+    if (
+      statusListed &&
+      !onOtherDesktop &&
+      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
+    ) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId])
+  }, [onOtherDesktop, runtimeEnvironmentId, statusListed])
+  const teammateName = useViewedTeammateName(worktreeId)
+  // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
+  if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
+    return (
+      <ClientHostedBrowserHostRowPane
+        row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
+        teammate={teammateName === null ? undefined : { name: teammateName }}
+      />
+    )
+  }
   return (
     <div className="absolute inset-0 scrollbar-sleek flex overflow-y-auto p-4 text-center">
       {/* m-auto (not justify-center) keeps a tall block scrollable from the top in short panes.
@@ -62,7 +78,7 @@ export function ClientHostedBrowserUnavailableNotice({
             {t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
         ) : null}
-        {runtimeCanHostPage ? (
+        {runtimeCanHostPage && teammateName === null ? (
           <>
             <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
               {t('browser.clientHosted.runsOnServerBody', 'Open it there to keep going.')}

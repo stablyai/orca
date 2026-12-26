@@ -1,8 +1,11 @@
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isCrashBlankedFileContent } from '../../../../shared/file-content/blank-file-content'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
   assertHooksJsonGeneration,
@@ -39,9 +42,16 @@ import {
 } from '../../trust/hooks/codex-hook-approval-first-write'
 import {
   readHookTrustEntries,
+  readHookTrustSnapshot,
   removeHookTrustEntries,
   type CodexHookTrustState
 } from '../../trust/toml/config-toml-trust'
+import {
+  invalidateSettledCodexHookHome,
+  isCodexHookHomeSettled,
+  readSettledCodexHookHomeStamp,
+  recordSettledCodexHookHomeIfUnchanged
+} from './codex-real-home-settled-state'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   computeCodexTrustKey as computeTrustKey,
@@ -63,25 +73,52 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
-  await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+export function reconcileRealHomeCodexHookEntries(args: ReconcileArgs) {
+  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
   args: ReconcileArgs,
   options: { pristineBackup: boolean } = { pristineBackup: false }
-): Promise<void> {
+): Promise<AgentHookInstallStatus | void> {
   try {
-    await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+    return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+      if (!args.isEnabled()) {
+        return
+      }
+      const material = getCodexManagedHookInstallMaterial()
+      const beforeStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
+      if (isCodexHookHomeSettled(home.tomlPath, beforeStamp, args.convertOlderForms)) {
+        return
+      }
+      invalidateSettledCodexHookHome(home.tomlPath)
+      let verifiedWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
         if (!args.isEnabled()) {
           return
         }
+        const passStamp =
+          pass === 0
+            ? beforeStamp
+            : await readSettledCodexHookHomeStamp(home, args.hashes, material)
         try {
-          if (reconcilePass(home, args, options.pristineBackup) === 'settled') {
+          const outcome = reconcilePass(home, args, options.pristineBackup, material)
+          if (outcome === 'pruned') {
+            continue
+          }
+          if (outcome === 'settled-written') {
+            // Re-verify the written generation once in a no-write pass before caching it as settled.
+            if (!verifiedWrite && pass + 1 < MAX_PASSES && args.isEnabled()) {
+              verifiedWrite = true
+              continue
+            }
             return
           }
+          if (outcome === 'settled-unchanged' && args.isEnabled()) {
+            await recordSettledCodexHookHomeIfUnchanged(home, args, material, passStamp)
+          }
+          return
         } catch (error) {
           // Retry from the user's latest save.
           if (!(error instanceof HooksJsonChangedError)) {
@@ -96,24 +133,35 @@ export async function reconcileCodexHookEntriesInHome(
       `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
       error
     )
+    return errorStatus('codex', error)
   }
 }
+
+type ReconcilePassOutcome =
+  | 'settled-unchanged'
+  | 'settled-written'
+  | 'settled-incomplete'
+  | 'pruned'
 
 // Settlement also covers homes that cannot accept Orca's entry.
 function reconcilePass(
   home: CodexHookHome,
   args: ReconcileArgs,
-  pristineBackup: boolean
-): 'settled' | 'pruned' {
+  pristineBackup: boolean,
+  material: CodexManagedHookInstallMaterial
+): ReconcilePassOutcome {
   const { hooksJsonPath, tomlPath, keySourcePaths: sourcePaths } = home
   const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
   // Guard the exact bytes parsed so a concurrent save cannot be overwritten.
   const { raw: previousRaw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  // Unreadable hooks.json must not be cached as settled; transient I/O errors should retry.
+  if (config === null && previousRaw === null) {
+    return 'settled-incomplete'
+  }
   if (!isAddableHooksFile(config)) {
-    return 'settled'
+    return 'settled-unchanged'
   }
   const hooks = config.hooks ?? {}
-  const material = getCodexManagedHookInstallMaterial()
   // Unlisted events lack a Codex hash and would wait for review.
   const listed = args.hashes
   const events = listed
@@ -145,7 +193,8 @@ function reconcilePass(
     return 'pruned'
   }
 
-  const trustStates = readHookTrustEntries(tomlPath)
+  const trustSnapshot = readHookTrustSnapshot(tomlPath)
+  const trustStates = trustSnapshot.entries()
   const knownOrcaHashes = readKnownOrcaHashes(home, material.command)
   // Preserve installed approvals while waiting for Codex to report hashes.
   const hashes =
@@ -168,13 +217,14 @@ function reconcilePass(
   )
   const findStale = (states: ReadonlyMap<string, CodexHookTrustState>): string[] =>
     findStaleOrcaApprovals(states, events, sourcePaths, knownOrcaHashes, plan)
-  const changed = plan.changedLabels.size > 0
+  // A crash-blanked hooks.json was rebuilt from its .bak, so it differs from the disk even when nothing changed.
+  const changed = plan.changedLabels.size > 0 || isCrashBlankedFileContent(previousRaw)
   if (
     !changed &&
-    findMissingCodexHookApprovals(approvals, tomlPath).length === 0 &&
+    findMissingCodexHookApprovals(approvals, trustSnapshot).length === 0 &&
     findStale(trustStates).length === 0
   ) {
-    return 'settled'
+    return 'settled-unchanged'
   }
 
   writeManagedScript(material.scriptPath, material.script)
@@ -194,8 +244,9 @@ function reconcilePass(
   } catch (error) {
     // The installed entry remains valid; leftover approvals match no hook.
     console.warn('[codex-real-home-hooks] could not drop stale Orca approvals:', error)
+    return 'settled-incomplete'
   }
-  return 'settled'
+  return 'settled-written'
 }
 
 // Preserve held and untouched slots; stale approvals must carry a known Orca hash.
@@ -231,9 +282,10 @@ function findStaleOrcaApprovals(
 export async function removeRealHomeCodexHookForOptOut(
   codexHashes: readonly CodexHookHashes[],
   home: CodexHookHome = getRealHomeCodexHookHome()
-): Promise<'removed' | 'unavailable'> {
+): Promise<'removed' | 'unavailable' | AgentHookInstallStatus> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+      invalidateSettledCodexHookHome(home.tomlPath)
       const lane = sweepRealHomeCodexHook(home)
       // Unreadable hooks may still need their approvals and ownership ledger; retry cleanup later.
       if (lane === 'removed') {
@@ -249,6 +301,6 @@ export async function removeRealHomeCodexHookForOptOut(
     })
   } catch (error) {
     console.warn('[codex-real-home-hooks] opt-out cleanup failed:', error)
-    return 'unavailable'
+    return errorStatus('codex', error)
   }
 }

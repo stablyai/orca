@@ -7,13 +7,13 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileWriteDiskConflict } from '../../../../../../shared/file-write/file-write-disk-precondition'
-import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
-import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
+import { hasPendingEditorBufferChange } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { trackExternalChangeConflictAction } from '../../external-changes/editor-external-change-telemetry'
 import {
   pauseAutosaveForNonUtf8File,
   resumeAutosaveForNonUtf8File
-} from '../../autosave/editor-non-utf8-autosave-pause'
+} from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 import {
   editorModelSiblingTabs,
   noteEditorBaselineWrite,
@@ -39,7 +39,7 @@ export function markEditorSaveRefusal(
   diskConflict: FileWriteDiskConflict
 ): void {
   if (diskConflict === 'not-utf8') {
-    pauseAutosaveForNonUtf8File(file)
+    pauseAutosaveForNonUtf8File(file, state)
     return
   }
   setModelExternalMutation(state, file.id, diskConflict === 'missing' ? 'deleted' : 'changed')
@@ -139,7 +139,7 @@ export function settleEditorRecordAfterWrite(
       continue
     }
     noteEditorBaselineWrite(file.id)
-    resumeAutosaveForNonUtf8File(file)
+    resumeAutosaveForNonUtf8File(file, store.getState())
     if (file.externalMutation === 'changed' && !discarded) {
       trackExternalChangeConflictAction(file, 'save_overwrite')
     }
@@ -147,7 +147,9 @@ export function settleEditorRecordAfterWrite(
       file.id !== source.id &&
       !store.getState().openFiles.find((peer) => peer.id === file.id)?.isDirty
     ) {
-      notifyEditorFileCacheStale(file.id)
+      // Only the views this save captured can use its text while their disk read refreshes.
+      const savedContent = !discarded && viewIds.includes(file.id) ? content : undefined
+      notifyEditorFileCacheStale(file.id, savedContent)
     }
   }
   return moved.filter(currentView).map((file) => file.id)

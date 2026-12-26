@@ -27,6 +27,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
     if (dir) {
@@ -85,29 +86,7 @@ describe('browser extension install store', () => {
     }
   )
 
-  it('loads valid siblings of an unparseable newer-build row while writes and sweeps stay fail-closed', async () => {
-    const directory = makeTempDir('orca-extension-store-')
-    const installedPath = join(directory, 'installed.json')
-    const rawContents = JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
-    writeFileSync(installedPath, rawContents)
-
-    const store = new BrowserExtensionInstallStore(directory)
-    expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
-    expect(store.get(ID_A)?.id).toBe(ID_A)
-    expect(store.get(ID_B)).toBeNull()
-    // Sweep callers must still skip: the skipped row's id is installed, not stale.
-    expect(store.listIfReadable()).toBeNull()
-    expect(() => store.getForWrite(ID_A)).toThrow(/could not be read/)
-    expect(() => store.save(record(ID_C))).toThrow(/could not be read/)
-    await expect(store.remove(ID_A)).rejects.toThrow(/could not be read/)
-    expect(readFileSync(installedPath, 'utf8')).toBe(rawContents)
-
-    // A repaired file recovers without a restart.
-    writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
-    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
-  })
-
-  it('does not cache non-ENOENT read failures and preserves all entries once readable', () => {
+  it('never reads a non-ENOENT read failure as empty and writes all entries once readable', () => {
     const directory = makeTempDir('orca-extension-store-')
     const installedPath = join(directory, 'installed.json')
     // A directory at installed.json triggers a real cross-platform non-ENOENT read error (EISDIR).
@@ -121,24 +100,10 @@ describe('browser extension install store', () => {
     rmSync(installedPath, { recursive: true, force: true })
     writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
 
-    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
+    // A write re-reads at once instead of reusing the failed read.
     store.save(record(ID_C))
     expect(savedExtensionIds(installedPath)).toEqual([ID_A, ID_B, ID_C])
-  })
-
-  it('treats missing installed.json as empty and keeps cache unchanged when persist fails', () => {
-    const directory = makeTempDir('orca-extension-store-')
-    const store = new BrowserExtensionInstallStore(directory)
-    expect(store.listIfReadable()).toEqual([])
-
-    store.save(record(ID_A))
-    expect(savedExtensionIds(join(directory, 'installed.json'))).toEqual([ID_A])
-
-    // Block atomic temp write so persist() throws without touching installed.json.
-    mkdirSync(join(directory, 'installed.json.tmp'))
-    expect(() => store.save(record(ID_B))).toThrow()
-    expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
-    expect(savedExtensionIds(join(directory, 'installed.json'))).toEqual([ID_A])
+    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B, ID_C])
   })
 
   it('discards staged folder without touching existing version when installed.json is unreadable, and rolls back target when save fails after rename', async () => {

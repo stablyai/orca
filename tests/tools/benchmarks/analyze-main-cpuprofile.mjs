@@ -84,10 +84,7 @@ const NAME_RULES = [
     /^(?:spawn|spawnSync|normalizeSpawnArguments|validateArgumentNullCheck|validateTimeout|ChildProcess|setupChannel|execFile|execFileSync|spawnWithSignal)$/,
     'spawn-init'
   ],
-  [
-    /Env$|^untranslatedGitOutputEnv$|^resolveSpawn$|^spawnProcess$|^runProcess$|^getSpawnArgsForWindows$/,
-    'spawn-init'
-  ],
+  [/Env$|^resolveSpawn$|^spawnProcess$|^runProcess$|^getSpawnArgsForWindows$/, 'spawn-init'],
   [
     /^(?:onStreamRead|Socket|readableAddChunk|emitReadable|onread|write|flow|resume_|StringDecoder|utf8Write|text|createOutputSink)$/,
     'stdout-drain'

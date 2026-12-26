@@ -1,8 +1,8 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
-import type { BotListWait } from '../../../shared/bots/bot-list-waits'
+import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
+import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -12,56 +12,60 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
-import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
-import {
-  activateStructuredAgentSessionById,
-  activateStructuredAgentSessionTabOnOwner
-} from './agent-session/structured-agent-session-tab-activation'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import {
   publishBots as publish,
   readBots,
   readBotThreadReplies,
   readBotItemsNeedingOwner,
   readBotWaits,
+  readBotPairedServerAsk,
   readBotWebhooks,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
   readHasBot,
+  readHasSyncedBot,
   readBotHostIds,
+  readBotRoster,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   beginBotHostUpdate,
   followBotHostNotices,
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, botTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
-  getRuntimeTargetHostId,
-  runtimeTargetEnvironmentId
-} from '@/runtime/rpc/targets/runtime-client-target'
-import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
-import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
-import { requestNativeChatComposerFocus } from '../components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export {
+  openBotChat,
+  openBotHome,
+  openBotHomeTab,
+  openBotHomeTabById,
+  openBotWorkspace
+} from './bot-home-open'
+
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -77,27 +81,64 @@ function subscribe(listener: () => void): () => void {
   }
   return unsubscribe
 }
+export { subscribe as subscribeToBotCatalog }
 
-const subscribeToNothing = (): (() => void) => () => {}
+const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
+
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
-/** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
-export function useBots(enabled = true): readonly Bot[] {
-  const read = enabled ? readBots : readNoBots
+/** Roster readers follow the bots in order and observe host availability and activity separately. */
+export function useBots(
+  enabled = true,
+  updates: 'catalog' | 'roster' = 'catalog',
+  select?: (bots: readonly Bot[]) => readonly Bot[]
+): readonly Bot[] {
+  const source = updates === 'roster' ? readBotRoster : readBots
+  const active = select ? () => select(source()) : source
+  const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+const readHasAnyBot = (): boolean => readBots().length > 0
+const readFalse = (): boolean => false
+
+/** Starts the listing, like useBots, and follows whether it contains any bots. */
+export function useBotPresence(): boolean {
+  return useCatalogRead(readHasAnyBot)
+}
+
+const readHasReachableBot = (): boolean => readBots().some(canTakeTask)
+
+/** Starts the listing, and follows whether any bot can take a task now; reads nothing while disabled. */
+export function useHasReachableBot(enabled: boolean): boolean {
+  const read = enabled ? readHasReachableBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+/** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
+ *  surface listed and starts no listing itself; reads nothing while disabled. */
+export function useHasSyncedConnectorBot(enabled: boolean): boolean {
+  const read = enabled ? readHasSyncedBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** Whether any bot is listed. Passive: starts no listing itself; reads nothing while disabled. */
+export function useHasListedBot(enabled: boolean): boolean {
+  const read = enabled ? readHasAnyBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
  * workspaces' writes (activity, unread) keep this identity. */
 export function useBotHomeWorkspaces(
-  bots: readonly BotHomeOwner[],
+  bots: readonly Bot[],
   groups: readonly BotHomeOwner[]
 ): readonly FolderWorkspace[] {
   const selectHomes = useMemo(() => createBotHomesSelector([...bots, ...groups]), [bots, groups])
-  const homes = useAppStore(useShallow(selectHomes))
+  const homes = useAppStoreKey('folderWorkspaces', useShallow(selectHomes))
   // The listed hosts change when a server is first listed from its kept read.
   const hostIds = useSyncExternalStore(subscribe, readBotHostIds, readBotHostIds)
-  return useMemo(() => withKeptBotHomes(homes, hostIds), [homes, hostIds])
+  return useMemo(() => withKeptBotHomes(homes, hostIds, bots), [homes, hostIds, bots])
 }
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
@@ -105,21 +146,60 @@ const NO_FOLDERS: readonly FolderWorkspace[] = []
 /** The owners' homes among the store's folder workspaces, filtered again only when that list changes. */
 function createBotHomesSelector(
   owners: readonly BotHomeOwner[]
-): (state: AppState) => FolderWorkspace[] {
-  let last: { folders: readonly FolderWorkspace[]; homes: FolderWorkspace[] } | null = null
-  return (state) => {
-    const folders = selectFolderWorkspaces(state) ?? NO_FOLDERS
-    if (!last || last.folders !== folders) {
-      last = { folders, homes: folders.filter((folder) => isHome(folder, owners)) }
+): (folders: readonly FolderWorkspace[]) => readonly FolderWorkspace[] {
+  if (!owners.length) {
+    return () => NO_FOLDERS
+  }
+  const only = owners.length === 1 ? owners[0] : undefined
+  const selected = new WeakMap<readonly FolderWorkspace[], FolderWorkspace[]>()
+  let indexed: ((folder: FolderWorkspace) => boolean) | undefined
+  return (folders) => {
+    if (!folders?.length) {
+      return NO_FOLDERS
     }
-    return last.homes
+    const previous = selected.get(folders)
+    if (previous) {
+      return previous
+    }
+    // Short lists are cheaper to scan directly.
+    if (owners.length >= 2 && folders.length >= 16) {
+      indexed ??= homeFilter(owners)
+    }
+    const homes: FolderWorkspace[] = []
+    for (const folder of folders) {
+      const matches = only
+        ? isBotHome(folder, only)
+        : indexed
+          ? indexed(folder)
+          : isHome(folder, owners)
+      if (matches) {
+        homes.push(folder)
+      }
+    }
+    selected.set(folders, homes)
+    return homes
   }
 }
 
-/** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots. */
-export function useHostBots(hostId: ExecutionHostId): readonly Bot[] {
-  const read = (): readonly Bot[] => readHostBots(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+function homeFilter(owners: readonly BotHomeOwner[]): (folder: FolderWorkspace) => boolean {
+  const hosts = new Map<string, Set<ExecutionHostId>>()
+  for (const owner of owners) {
+    const { folderWorkspaceId: id, hostId } = owner
+    const known = hosts.get(id)
+    if (known) {
+      known.add(hostId)
+    } else {
+      hosts.set(id, new Set([hostId]))
+    }
+  }
+  return (folder) => hosts.get(folder.id)?.has(getRepoExecutionHostId(folder)) ?? false
+}
+
+/** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots;
+ *  `enabled: false` reads nothing and starts no listing. */
+export function useHostBots(hostId: ExecutionHostId, enabled = true): readonly Bot[] {
+  const read = enabled ? (): readonly Bot[] => readHostBots(hostId) : readNoBots
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 const readNoBot = (): null => null
@@ -148,62 +228,77 @@ export function useHasBot(enabled: boolean): boolean | null {
 
 /** The bot's waits still waiting, from the last list read; none from an older host. */
 export function useBotWaits(bot: BotRef): readonly BotListWait[] {
-  const read = (): readonly BotListWait[] => readBotWaits(bot)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): readonly BotListWait[] => readBotWaits(bot))
+}
+
+/** Whether the agent shows a paired server's prompt, from its host's last list read. */
+export function useBotPairedServerAsk(bot: BotRef): boolean {
+  return useCatalogRead((): boolean => readBotPairedServerAsk(bot))
 }
 
 /** The bot's Needs you items that aren't stale, from its host's last list read or items notice; null
  *  until one lands, or with no bot. */
 export function useListedBotItemsNeedingOwner(bot: BotRef | null): number | null {
-  const read = (): number | null => (bot ? readBotItemsNeedingOwner(bot) : null)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): number | null => (bot ? readBotItemsNeedingOwner(bot) : null))
 }
 
 /** Whether results can go to an event's thread: the host's Orca Cloud binds it; false for no host. */
 export function useBotThreadReplies(hostId: ExecutionHostId | null): boolean {
-  const read = (): boolean => (hostId ? readBotThreadReplies(hostId) : false)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean => (hostId ? readBotThreadReplies(hostId) : false))
 }
 
 /** Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say, or for no host. */
 export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefined {
-  const read = (): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
 }
 
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
-  const read = (): boolean => readConnectorNeedsSignIn(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
   hostId: ExecutionHostId
 ): BotHostConnectorStatus | undefined {
-  const read = (): BotHostConnectorStatus | undefined => readBotHostConnectorStatus(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): BotHostConnectorStatus | undefined =>
+    readBotHostConnectorStatus(hostId)
+  )
 }
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */
 export function useBotsEnabled(): boolean {
-  return useAppStore(botsEnabled)
+  return useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
 }
 
 /** `useBotsEnabled` for code outside React. */
 export function readBotsEnabled(): boolean {
-  return botsEnabled(useAppStore.getState())
+  return selectBotsEnabled(useAppStore.getState())
 }
 
-function botsEnabled(state: AppState): boolean {
-  return selectBotsEnabled(state)
-}
+type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+/** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
+export async function createBot(
+  hostId: ExecutionHostId,
+  params: BotCreateParams,
+  options?: BotRpcOptions
+): Promise<Bot> {
+  const { bot } = await callRuntimeRpc(botHostTarget(hostId), 'bots.create', params, options)
+  // Why: "this computer" in Orca Web is its one server, and that server lists the bot.
+  const serverId =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? getPairedWebClientEnvironmentId(useAppStore.getState())
+      : null
+  const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
+  // The host's answer lists the bot: a list read sent before it, or one that fails, can't drop it.
+  const endUpdate = beginBotHostUpdate(listedHostId)
+  const listed = readHostBots(listedHostId)
+  if (!listed.some((entry) => entry.id === bot.id)) {
+    publish([...listed, bot], undefined, listedHostId)
+  }
+  await endUpdate()
+  return stampBotHost(listedHostId, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
@@ -228,9 +323,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   }
 }
 
-/** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
-export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> {
-  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact })
+/** Takes every line stating the words of the fact on `line` out of the bot's MEMORY.md on its
+ *  host, so no turn end puts them back. */
+export async function forgetBotMemory(bot: BotRef, line: string): Promise<void> {
+  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact: line })
 }
 
 /** A new fact in the bot's MEMORY.md, or `fact` (its words as shown) reworded. */
@@ -251,118 +347,35 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
 }
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
-export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<boolean> {
-  const { undone } = await callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', {
-    botId: bot.id,
-    id
-  })
-  return undone
-}
-
-/** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
-  await refreshBotHost(bot.hostId)
-  return sessionId
-}
-
-/** A new Home Chat; the old one stops, leaves the tab bar and stays in history. */
-export async function newBotHomeChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.reset', {
-    botId: bot.id
-  })
-  await refreshBotHost(bot.hostId)
-  return sessionId
-}
+export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
+  callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', { botId: bot.id, id }).then(
+    ({ undone }) => undone
+  )
 
 /** A new conversation with the bot beside its Chat, on its agent or `agent`, with its preamble. */
-export async function startBotSession(
+export const startBotSession = (
   bot: BotRef,
   params: Omit<BotSessionStartParams, 'botId'>
-): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', {
-    ...params,
-    botId: bot.id
-  })
-  return sessionId
-}
+): Promise<string> =>
+  callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
+    ({ sessionId }) => sessionId
+  )
 
 /** Tells the bot of a workspace the owner handed it, already under its home; the chat it was told in. */
-export async function takeOverWorkspace(
+export const takeOverWorkspace = (
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
-): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', {
-    ...params,
-    botId: bot.id
-  })
-  return sessionId
-}
+): Promise<string> =>
+  callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(
+    ({ sessionId }) => sessionId
+  )
 
-export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'
+export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-avatar-rpc'
 
-export async function deleteBot(
+export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> {
+): Promise<void> => {
   await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
-}
-
-/** False when the home is not in the catalog (or not reachable) yet. */
-export function openBotHome(bot: Bot): boolean {
-  const opened = activateAndRevealFolderWorkspace(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false
-  })
-  return opened !== false
-}
-
-/**
- * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
- * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
- */
-export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
-  cancelPendingBotThreadOpen()
-  // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
-    console.error('Failed to open the bot chat:', error)
-    return null
-  })
-  // The home must be in the catalog before it can open.
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-  if (!openBotHome(bot)) {
-    return false
-  }
-  if (chatSessionId) {
-    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    // An open Home switches here; one not in this window yet opens when the host's activation arrives.
-    if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
-      activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
-    }
-    if (options?.draft) {
-      appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), options.draft)
-      // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
-      // later. The focus request after the activation only puts the caret after it, adding nothing.
-      requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-        revealDraft: true
-      })
-    }
-  }
-  return true
-}
-
-/** Reads the host's list first when nothing has loaded it yet. False for no such bot. */
-export async function openBotHomeTabById(ref: BotRef): Promise<boolean> {
-  const find = (): Bot | undefined => readHostBots(ref.hostId).find((bot) => bot.id === ref.id)
-  if (!find()) {
-    await refreshBotHost(ref.hostId)
-  }
-  const bot = find()
-  return bot ? openBotHomeTab(bot) : false
 }

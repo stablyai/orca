@@ -76,6 +76,7 @@ export function useRichMarkdownReviewController({
     markdownAnnotationFilePath,
     markdownAnnotationsEnabled,
     markdownReviewContent,
+    worktreeId,
     worktreeRoot
   })
 

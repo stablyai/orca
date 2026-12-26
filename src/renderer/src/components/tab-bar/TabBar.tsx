@@ -1,3 +1,4 @@
+import { useChatTabOwner } from '@/runtime/native-chat/naming/structured-conversation-name'
 import React, { useCallback, useMemo } from 'react'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
@@ -13,21 +14,23 @@ import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-grou
 import {
   findBotByWorkspace,
   useBotGroupForWorkspace,
-  useHostlessChatsAreLocal
-} from '../bots/bot-workspace'
-import { homeBotLookupFor } from '../bots/bot-home-tab-order'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+  useHostlessChatsAreLocal,
+  useWorkspaceAgents
+} from '@/lib/bots/workspaces/bot-workspace'
+import { homeBotLookupFor } from '@/lib/workspace/tabs/order/bot-home-tab-order'
+import {
+  useSharedBotHostShells,
+  useSharedBotOwnerAgents
+} from '../bots/sharing/use-shared-bot-menu-reads'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
-import {
-  findPinnedHomeTabId,
-  stripSortableIdsWithoutPinnedHome,
-  withPinnedHomeFirst
-} from './model/pinned-home-tab'
+import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
+import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
+import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
@@ -64,11 +67,18 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
     statusByRelativePath: runtime.statusByRelativePath
   })
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled && parseWorkspaceKey(worktreeId)?.type === 'folder')
-  // One catalog subscription: the page's bot (as useBotForWorkspace finds it) and each chat's Home lookup.
+  const legacyOwner = useChatTabOwner(
+    props.agentSessionTabs?.find(
+      (tab) => tab.executionHostId == null && tab.worktreeId === worktreeId
+    )
+  )
+  const bots = useWorkspaceAgents(worktreeId)
+  // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
-  // Each chat asks for the bot on its own host, as its row does, so a mixed-host group never borrows another's Home.
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
+  const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, createMenu.newTabMenuOpen)
+  const hostShells = useSharedBotHostShells(bot, sharedBot, createMenu.newTabMenuOpen, worktreeId)
+  // Pinned Home detection and tab rows share the same host-specific lookup.
   // Null on a strip no bot calls home (any Git worktree, bots off), which then skips the walk over its tabs.
   // A tab saved without a host joins the lookup only once this app's records own the workspace.
   const hostlessLocal = useHostlessChatsAreLocal(bots, worktreeId)
@@ -107,20 +117,22 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => stripSortableIdsWithoutPinnedHome(sortableIds, pinnedHomeId),
     [sortableIds, pinnedHomeId]
   )
-  const togglePinned = (item: TabBarItem): void => {
+  const togglePinned = (item: TabBarItem, opts?: TabPinOptions): void => {
     // pinTab/unpinTab mirror the change to the host for remote-server tabs.
     if (item.isPinned) {
-      runtime.unpinTab(item.unifiedTabId)
+      runtime.unpinTab(item.unifiedTabId, opts)
       return
     }
-    if (item.type === 'editor' && onPinFile) {
+    if (item.type === 'editor' && onPinFile && !opts?.layoutOwnerHandled) {
       onPinFile(item.data.id, item.unifiedTabId)
       return
     }
-    runtime.pinTab(item.unifiedTabId)
+    runtime.pinTab(item.unifiedTabId, opts)
   }
   const itemActions = useTabBarItemActions({
     props,
+    orderedItems,
+    pinnedHomeId,
     togglePinned,
     toggleTabViewMode: runtime.toggleTabViewMode
   })
@@ -182,8 +194,11 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       tabStripDragScroll,
       activeClientHostedBrowserRowId,
       itemActions,
+      homeBotFor,
+      legacyOwner,
       surfaceRef,
       bot,
+      sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
       botGroup
     },
     t

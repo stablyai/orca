@@ -2,10 +2,10 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
-  getRemoteSuccessor,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../../db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 
@@ -59,6 +59,7 @@ export async function remoteServerName(
  * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
+  const progress = remoteDispatchProgress(record)
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
   const server = await remoteWorkerServer(
     record,
@@ -70,10 +71,6 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     : runtime.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
-  const successor = getRemoteSuccessor(runtime.getOrchestrationDb(), record)
-  const continued = successor
-    ? ` A later Dispatch continues in its workspace: ${successor.dispatch_id} (${successor.worker_state ?? successor.status}); show that one for what runs now.`
-    : ''
   const owedStop = record.stop_owed
     ? ` A stop is owed; this Orca sends it when ${server.name} answers.`
     : ''
@@ -85,8 +82,9 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       task_id: record.task_id,
       status: record.status,
       lastFailure: record.last_failure,
-      followUpOf: null,
-      followedBy: successor?.dispatch_id ?? null
+      progressNote: progress?.note ?? null,
+      progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
+      followUpOf: null
     },
     worker: {
       dispatchId: record.dispatch_id,
@@ -103,7 +101,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
-      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${continued}${owedStop}`
+      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}`
     },
     server: {
       ...server,
@@ -134,8 +132,6 @@ function recordNote(
   }
   return ago ? `${state} ${server.name} last answered ${ago}.` : state
 }
-
-export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>>
 
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],

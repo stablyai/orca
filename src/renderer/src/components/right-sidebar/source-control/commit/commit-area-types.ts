@@ -2,7 +2,10 @@ import type {
   DropdownActionKind,
   DropdownEntry
 } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
-import type { PrimaryAction, RemoteOpKind } from '../review/source-control-primary-action-types'
+import type {
+  PrimaryAction,
+  RemoteOpKind
+} from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { SourceControlPushRecovery } from '../sync/push-recovery'
 import type {
   SourceControlActionRecipe,
@@ -27,6 +30,8 @@ export type CommitAreaProps = {
   commitFailureRecoveryPrompt: string | null
   pushRecovery: SourceControlPushRecovery | null
   remoteActionError: string | null
+  // Next step for whitespace-twin divergence, shown under the action.
+  divergedTwinsNotice?: string | null
   createPrIntentNotice?: CreatePrIntentNotice | null
   isCommitting: boolean
   isFixingCommitFailureWithAI: boolean

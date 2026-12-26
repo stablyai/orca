@@ -5,8 +5,8 @@ import {
   type ConnectorGitHubInstallation
 } from '../../../../../shared/connector-bot-github-contract'
 import type { Bot } from '../../../../../shared/bot-types'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { hostSetupErrorMessage } from '../bot-host-copy'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a GitHub error code, the cloud's or the host's; `hostName` names a server. */
 export function botGitHubErrorMessage(code: string, hostName: string | null): string {
@@ -90,6 +90,33 @@ export function gitHubPushesAs(bot: Pick<Bot, 'name'>, hostName: string | null):
 /** What to type on an issue or pull request to ask the bot. */
 export function gitHubMention(bot: Pick<Bot, 'folder'>): string {
   return `${GITHUB_BOT_MENTION} ${bot.folder}`
+}
+
+/** What the install step says before Orca is installed on a repository. */
+export function gitHubInstallMessage(step: {
+  requested: boolean
+  ipAllowListBlocked: boolean
+}): string {
+  if (step.ipAllowListBlocked) {
+    return gitHubIpAllowListMessage()
+  }
+  return step.requested
+    ? translate(
+        'bots.github.connect.requested',
+        'An owner of the organization has been asked to approve the Orca app.'
+      )
+    : translate(
+        'bots.github.connect.notInstalled',
+        'The Orca app is not on any of your repositories yet.'
+      )
+}
+
+/** Shown instead of "not installed" when GitHub refuses Orca due to an org IP allow list. */
+export function gitHubIpAllowListMessage(): string {
+  return translate(
+    'bots.github.connect.ipAllowList',
+    'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
+  )
 }
 
 /** One line for the installs, e.g. "3 repositories in stablyai"; the full list is gitHubInstallationLabel. */

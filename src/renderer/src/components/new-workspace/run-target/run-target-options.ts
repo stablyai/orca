@@ -1,5 +1,10 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'
@@ -60,8 +65,8 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
   return `${getRecipeCommandDisplay(recipe.create)} · ${getRecipeDestroyLabel(recipe, t)}`
 }
 
-function matches(haystack: string, query: string): boolean {
-  return haystack.toLowerCase().includes(query)
+function matches(haystack: string, query: ComposedSearchQuery): boolean {
+  return includesComposedSearchText(haystack.toLowerCase(), query)
 }
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
@@ -69,11 +74,12 @@ function buildHostRows(
   hostOptions: readonly RunTargetHostOption[],
   query: string
 ): { rows: RunTargetRowModel[]; hiddenHostCount: number } {
+  const searchQuery = toComposedSearchQuery(query)
   const hostMatches = (option: RunTargetHostOption): boolean =>
     query === '' ||
-    matches(option.label, query) ||
-    matches(option.detail, query) ||
-    matches(option.searchText ?? option.description ?? '', query)
+    matches(option.label, searchQuery) ||
+    matches(option.detail, searchQuery) ||
+    matches(option.searchText ?? option.description ?? '', searchQuery)
 
   const isReadyGroup = (option: RunTargetHostOption): boolean =>
     option.group ? option.group === 'ready' : option.available
@@ -101,12 +107,13 @@ function matchRecipes(
   query: string,
   t?: Translate
 ): EphemeralVmRecipeOption[] {
+  const searchQuery = toComposedSearchQuery(query)
   return recipes.filter(
     (recipe) =>
       query === '' ||
-      matches(recipe.name, query) ||
-      matches(getEphemeralVmLabel(t), query) ||
-      matches(recipe.description ?? '', query)
+      matches(recipe.name, searchQuery) ||
+      matches(getEphemeralVmLabel(t), searchQuery) ||
+      matches(recipe.description ?? '', searchQuery)
   )
 }
 

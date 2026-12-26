@@ -60,7 +60,8 @@ export function openingMessageOptions(options: Readonly<Record<string, string>> 
 } {
   const { model, effort, interactionMode } = options ?? {}
   const captured = readAgentSessionExecutionOptions({
-    ...(model ? { model, ...(effort ? { effort } : {}) } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
     ...(interactionMode ? { interactionMode } : {})
   })
   return captured && Object.keys(captured).length > 0 ? { options: captured } : {}

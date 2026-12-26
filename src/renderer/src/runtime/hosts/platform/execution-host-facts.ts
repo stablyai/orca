@@ -1,13 +1,9 @@
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ParsedExecutionHost,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import type {
-  ParsedExecutionHost,
-  ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import {
@@ -28,6 +24,7 @@ import type { AgentStartupShell } from '../../../../../shared/agent-launch/start
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostPlatformFact } from './execution-host-platform-fact'
+import { runtimeContactPending, runtimeHostPlatformFact } from './runtime-host-platform-fact'
 
 type HostFactsState = Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>
 
@@ -51,16 +48,6 @@ const sshPlatformWithheld = (): string =>
     'auto.lib.executionHostFacts.sshPlatformWithheld',
     'The SSH host has not reported its operating system yet. Connect to it and try again.'
   )
-const runtimePlatformWithheld = (): string =>
-  translate(
-    'auto.lib.executionHostFacts.runtimePlatformWithheld',
-    'The Orca server has not reported its operating system yet. Reconnect to it and try again.'
-  )
-const runtimePlatformUpdate = (): string =>
-  translate(
-    'auto.lib.executionHostFacts.runtimePlatformUpdate',
-    'This Orca server does not report its operating system. Update the server to launch agents on it.'
-  )
 const hostUnresolvedWithheld = (): string =>
   translate(
     'auto.lib.executionHostFacts.hostUnresolvedWithheld',
@@ -78,15 +65,6 @@ function resolveLocalPlatform(
     return projectRuntime.runtime.kind === 'wsl' ? 'linux' : CLIENT_PLATFORM
   }
   return workspacePath && isWslUncPath(workspacePath) ? 'linux' : CLIENT_PLATFORM
-}
-
-/** A paired server still being reached may yet report the facts a launch needs. */
-function runtimeContactPending(statuses: RuntimeStatuses, environmentId: string | null): boolean {
-  const contact = environmentId ? runtimeHostContactForEntry(statuses.get(environmentId)) : null
-  return (
-    contact?.verdict === 'unverifiable' &&
-    ['checking', 'transport-connecting'].includes(contact.reason)
-  )
 }
 
 /** The host a terminal launch runs on, resolved from ownership alone; live facts are read separately. */
@@ -162,29 +140,7 @@ function resolveRemoteHostPlatform(
   if (host.kind !== 'runtime') {
     return { kind: 'withheld', reason: hostUnresolvedWithheld(), recovery: 'refreshProjects' }
   }
-  const status = lastVerifiedRuntimeStatus(statuses.get(host.environmentId))
-  const hostPlatform = status?.hostPlatform
-  if (!hostPlatform) {
-    const reason = status ? runtimePlatformUpdate() : runtimePlatformWithheld()
-    return {
-      kind: 'withheld',
-      reason,
-      recovery: status ? 'updateServer' : 'reconnectServer',
-      pending: runtimeContactPending(statuses, host.environmentId)
-    }
-  }
-  // Why: a WSL UNC workspace on a Windows server runs its agents inside that distro.
-  const platform =
-    hostPlatform === 'win32' && workspacePath && isWslUncPath(workspacePath)
-      ? 'linux'
-      : hostPlatform
-  return {
-    kind: 'known',
-    platform,
-    hostKind: 'runtime',
-    ...(status?.terminalWindowsShell ? { terminalWindowsShell: status.terminalWindowsShell } : {}),
-    ...(status?.gitBashAvailable !== undefined ? { gitBashAvailable: status.gitBashAvailable } : {})
-  }
+  return runtimeHostPlatformFact(statuses, host.environmentId, workspacePath)
 }
 
 /** Read the repo owner’s execution platform; workspacePath refines it for host-local namespaces such as WSL, defaulting to repo path. */

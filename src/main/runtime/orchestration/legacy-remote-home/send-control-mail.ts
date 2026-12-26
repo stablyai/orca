@@ -8,11 +8,11 @@ import { encodeFederatedControlMessage } from '../legacy-remote/federation-contr
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
-import type { SendRecipientWarning } from '../../rpc/methods/orchestration/messaging/recipient-routing'
+import type { SendReceipt } from '../../rpc/methods/orchestration/messaging/send-recipient-warning'
+import { relayedDeliveryUnknownWarning } from '../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 /** Delivers coordinator control mail to a federated worker when `to` names its exact Dispatch. */
 export function sendFederatedControlMail(args: {
@@ -39,7 +39,9 @@ export function sendFederatedControlMail(args: {
   } = args
   const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : undefined
   const federatedTarget =
-    dispatchId && to === `dispatch:${dispatchId}` ? db.getFederatedDispatch(dispatchId) : undefined
+    dispatchId && to === `dispatch:${dispatchId}`
+      ? db.federatedDispatches.getFederatedDispatch(dispatchId)
+      : undefined
   if (!federatedTarget || !dispatchId) {
     return undefined
   }
@@ -47,7 +49,7 @@ export function sendFederatedControlMail(args: {
   const refusal = federatedControlMailRefusal(
     dispatchId,
     federatedTarget.protocol_version,
-    () => (state = db.getWorkerDispatch(dispatchId)?.state)
+    () => (state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state)
   )
   if (refusal) {
     throw new OrchestrationError(
@@ -55,6 +57,19 @@ export function sendFederatedControlMail(args: {
       refusal.code !== 'dispatch_inactive'
         ? refusal.message
         : pairedServerSendRefusal(dispatchId, federatedTarget.environment_name, state)
+    )
+  }
+  if (params.interrupt) {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --interrupt; start a fresh worker after updating its Orca server.`
+    )
+  }
+  if (params.delivery === 'immediate') {
+    throw new OrchestrationError(
+      'unsupported_capability',
+      `Federated Dispatch ${dispatchId} does not support --delivery immediate because its live turn state runs on another server. No message was sent.`,
+      { effectsApplied: false }
     )
   }
   if (params.type === 'worker_done' || params.type === 'heartbeat') {
@@ -66,7 +81,7 @@ export function sendFederatedControlMail(args: {
   revalidateLegacyCoordinator?.()
   // Refused here, not on the paired Orca's import, where a refusal would stall its relay.
   const callerPayload = callerMailProvenance({ from, payload: params.payload })
-  const relay = db.enqueueFederationRelay({
+  const relay = db.relayQueue.enqueueFederationRelay({
     dispatchId,
     direction: 'to_worker',
     kind: 'control_message',
@@ -80,7 +95,7 @@ export function sendFederatedControlMail(args: {
       payload: callerPayload ?? null
     })
   })
-  const receipt = withSendWarnings({
+  const relayed = withSendWarnings({
     relay: {
       messageId: relay.message_id,
       sequence: relay.sequence,
@@ -89,6 +104,10 @@ export function sendFederatedControlMail(args: {
       accepted: true
     }
   })
+  const receipt = {
+    ...relayed,
+    warnings: [...(relayed.warnings ?? []), relayedDeliveryUnknownWarning(to)]
+  }
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,

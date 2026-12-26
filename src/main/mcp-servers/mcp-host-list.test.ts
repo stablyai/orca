@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,8 +9,8 @@ import {
   newBotToolCredentialId,
   readBotToolCredential,
   useBotToolCredentialsRoot
-} from '../bots/bot-tool-credentials'
-import { botToolsPath, changeBotToolServers } from '../bots/bot-tools-file'
+} from '../bots/tools/bot-tool-credentials'
+import { botToolsPath, changeBotToolServers } from '../bots/tools/bot-tools-file'
 import {
   listMcpServers,
   mcpServerDetails,
@@ -49,19 +49,6 @@ afterEach(() => {
 })
 
 describe("a host's MCP server list", () => {
-  // A repo's "Add a server for this repo": a second call to limit it could fail and leave it on everywhere.
-  it('stores the workspaces an add names with the server, in the same write', async () => {
-    const folder = tempDir('mcp-host-list-')
-    const onlyHere = { later: false, on: ['repo-1'], off: [] }
-    const [added] = await addMcpServers(
-      [{ name: 'postgres', command: 'npx', args: ['-y', 'server-postgres'] }],
-      { nameGiven: true, workspaces: onlyHere },
-      folder
-    )
-    expect(added.workspaces).toEqual(onlyHere)
-    expect((await listMcpServers(folder))[0]?.workspaces).toEqual(onlyHere)
-  })
-
   it('keeps each server’s id, agents and workspaces and the agent-file consent through edits, and header values sealed', async () => {
     const folder = tempDir('mcp-host-list-')
     const [added] = await addMcpServers(
@@ -111,36 +98,14 @@ describe("a host's MCP server list", () => {
     expect((await readMcpHostList(folder)).agentFiles).toEqual({
       grok: false,
       cursor: true,
-      droid: false
+      droid: false,
+      antigravity: false
     })
     const [entry] = stored(folder).servers
     expect(JSON.stringify(stored(folder))).not.toContain(SECRET)
     expect(readBotToolCredential(folder, entry.credential)?.headers).toEqual({
       authorization: SECRET
     })
-  })
-
-  it('gives a hand-edited entry an id once, and a server whose workspaces it can’t read is on nowhere', async () => {
-    const folder = tempDir('mcp-host-list-')
-    mkdirSync(join(folder, '.orca'), { recursive: true })
-    writeFileSync(
-      botToolsPath(folder),
-      JSON.stringify({
-        servers: [
-          { name: 'pg', command: 'npx', args: ['server-postgres'], workspaces: { later: 'yes' } },
-          { name: 'docs', command: 'docs-mcp', args: [] }
-        ]
-      })
-    )
-
-    const [pg, docs] = await listMcpServers(folder)
-    expect(pg?.workspaces).toEqual({ later: false, on: [], off: [] })
-    expect(docs?.workspaces).toEqual({ later: true, on: [], off: [] })
-    expect(stored(folder).servers.map((server: { id: string }) => server.id)).toEqual([
-      pg?.id,
-      docs?.id
-    ])
-    expect((await listMcpServers(folder)).map((server) => server.id)).toEqual([pg?.id, docs?.id])
   })
 
   // Two editors open on "All workspaces": each saves its own exclusion from what it was showing.

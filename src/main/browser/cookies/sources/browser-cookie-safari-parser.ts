@@ -3,6 +3,20 @@ import type { ValidatedCookie } from './browser-cookie-validation'
 
 const MAC_EPOCH_DELTA = 978_307_200
 
+// Bits 3-4 of the record flags: 0 None, 1 Lax, 2 unset, 3 Strict (written by CFNetwork's cookie storage).
+function safariSameSite(flags: number): ValidatedCookie['sameSite'] {
+  switch ((flags >> 3) & 3) {
+    case 0:
+      return 'no_restriction'
+    case 1:
+      return 'lax'
+    case 3:
+      return 'strict'
+    default:
+      return 'unspecified'
+  }
+}
+
 export function decodeSafariBinaryCookies(buffer: Buffer): ValidatedCookie[] {
   if (buffer.length < 8) {
     return []
@@ -74,15 +88,15 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   if (buf.length < 48) {
     return null
   }
-  // Clamp untrusted record sizes to keep string reads within the buffer.
-  const size = Math.min(buf.readUInt32LE(0), buf.length)
-  if (size < 48) {
+  const size = buf.readUInt32LE(0)
+  if (size < 48 || size > buf.length) {
     return null
   }
 
   const flags = buf.readUInt32LE(8)
   const secure = (flags & 1) !== 0
   const httpOnly = (flags & 4) !== 0
+  const sameSite = safariSameSite(flags)
 
   const urlOffset = buf.readUInt32LE(16)
   const nameOffset = buf.readUInt32LE(20)
@@ -96,9 +110,12 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   if (!name) {
     return null
   }
-  const value = readCString(buf, valueOffset, size) ?? ''
-  const path = readCString(buf, pathOffset, size) ?? '/'
-  const rawUrl = readCString(buf, urlOffset, size) ?? ''
+  const value = readCString(buf, valueOffset, size)
+  const path = readCString(buf, pathOffset, size)
+  const rawUrl = readCString(buf, urlOffset, size)
+  if (value === null || path === null || rawUrl === null) {
+    return null
+  }
 
   // The binary format stores the cookie domain in its URL field.
   const domain = rawUrl.startsWith('.') ? rawUrl : rawUrl || null
@@ -121,7 +138,7 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
     path,
     secure,
     httpOnly,
-    sameSite: 'unspecified',
+    sameSite,
     expirationDate,
     // This format has no partition field; decoded cookies are unpartitioned.
     partition: { status: 'unpartitioned' }

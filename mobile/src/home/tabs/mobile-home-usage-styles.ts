@@ -3,7 +3,7 @@ import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const TILE_SIZE = 28
-const METER_LABEL_WIDTH = 26
+const METER_LABEL_WIDTH = 32
 const METER_GAP = 10
 
 export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
@@ -30,8 +30,14 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.skillTokenSurface
   },
   badgeText: { fontSize: 12, color: colors.accentBlue },
-  meter: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP, marginTop: 6 },
-  meterLabel: { width: METER_LABEL_WIDTH, fontSize: 13, color: colors.textSecondary },
+  meter: { flexDirection: 'row', alignItems: 'flex-start', gap: METER_GAP, marginTop: 6 },
+  meterStacked: { marginTop: 6, gap: 4 },
+  meterBody: { gap: 2 },
+  meterBodyBeside: { flex: 1, minWidth: 0, gap: 2 },
+  meterTrackRow: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP },
+  // A minimum, not a fixed width: translated window names ("5小时", "7 дн.") must not truncate.
+  meterLabel: { minWidth: METER_LABEL_WIDTH, fontSize: 13, color: colors.textSecondary },
+  meterLabelWide: { fontSize: 13, color: colors.textSecondary },
   track: {
     flex: 1,
     height: 6,
@@ -47,10 +53,8 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     textAlign: 'right',
     fontVariant: ['tabular-nums']
   },
-  reset: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-    marginLeft: METER_LABEL_WIDTH + METER_GAP
+  reset: { fontSize: 12, color: colors.textMuted },
+  statusNote: {
+    marginTop: spacing.xs
   }
 }))

@@ -12,7 +12,8 @@ export function launchConfigsEqual(
   if (
     a.agentCommand !== b.agentCommand ||
     a.agentArgs !== b.agentArgs ||
-    a.ompResumeFilePath !== b.ompResumeFilePath
+    a.ompResumeFilePath !== b.ompResumeFilePath ||
+    a.forkParentSessionId !== b.forkParentSessionId
   ) {
     return false
   }
@@ -62,7 +63,8 @@ export function recoveryRecordMatches(
     existing.state === next.state &&
     agentMainAgentVerdict(existing) === agentMainAgentVerdict(next) &&
     agentProviderSessionsEqual(existing.agent, existing.providerSession, next.providerSession) &&
-    // Why: effort and permission mode are not session identity, but a stale value would resume wrong.
+    // Why: model, effort, and permission mode are not session identity, but a stale value would resume wrong.
+    existing.providerSession.model === next.providerSession.model &&
     existing.providerSession.effort === next.providerSession.effort &&
     existing.providerSession.permissionMode === next.providerSession.permissionMode &&
     launchConfigsEqual(existing.launchConfig, next.launchConfig)

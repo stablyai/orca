@@ -1,8 +1,12 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../../shared/terminal/input/terminal-word-separator'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  formatTerminalWordSeparatorForEditing,
+  parseTerminalWordSeparatorDraft
+} from '../../../../../shared/terminal/input/terminal-word-separator'
 import {
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
@@ -11,14 +15,17 @@ import {
 } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
+import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
@@ -39,7 +46,8 @@ function formatScrollbackRowsLabel(rows: number): string {
 }
 
 function toWordSeparatorSetting(draft: string): string | undefined {
-  return draft && draft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? draft : undefined
+  const parsed = parseTerminalWordSeparatorDraft(draft)
+  return parsed && parsed !== TERMINAL_DEFAULT_WORD_SEPARATOR ? parsed : undefined
 }
 
 export function TerminalAdvancedSection({
@@ -54,6 +62,7 @@ export function TerminalAdvancedSection({
   isMac
 }: TerminalAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const windowsPowerShellEntries = getTerminalWindowsPowershellImplementationSearchEntry()
   const scrollbackRows = normalizeDesktopTerminalScrollbackRows(settings.terminalScrollbackRows)
   const [scrollbackRowsDraft, setScrollbackRowsDraft] = useState(String(scrollbackRows))
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(scrollbackRows)
@@ -65,18 +74,21 @@ export function TerminalAdvancedSection({
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
   )
+  const scrollbackLabel = t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')
   const scrollbackToggleValue =
     scrollbackMode === 'custom' ? 'custom' : isPreset ? `${scrollbackRows}` : 'custom'
   const wordSeparator = settings.terminalWordSeparator
-  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(
-    wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const [wordSeparatorDraft, setWordSeparatorDraft] = useState(() =>
+    formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
   )
   const [prevWordSeparator, setPrevWordSeparator] = useState(wordSeparator)
   if (wordSeparator !== prevWordSeparator) {
     setPrevWordSeparator(wordSeparator)
     // Why: an emptied field stays empty while editing instead of snapping back to the default.
     if (wordSeparator !== toWordSeparatorSetting(wordSeparatorDraft)) {
-      setWordSeparatorDraft(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      setWordSeparatorDraft(
+        formatTerminalWordSeparatorForEditing(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
+      )
     }
   }
   const commitWordSeparatorDraft = (draft: string): void => {
@@ -87,6 +99,10 @@ export function TerminalAdvancedSection({
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
   )
+  const offerWordSeparatorUndo = useResetUndo({
+    label: wordSeparatorsLabel,
+    atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
+  })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
     const trimmed = scrollbackRowsDraft.trim()
@@ -111,69 +127,66 @@ export function TerminalAdvancedSection({
       )}
     >
       <SearchableSetting
-        title={t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')}
+        title={scrollbackLabel}
         description={t(
           'auto.components.settings.TerminalPane.c3810b2b42',
           'Retained desktop terminal rows.'
         )}
-        keywords={['terminal', 'scrollback', 'rows', 'buffer', 'memory']}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.cde233f5da', 'scrollback'],
+            ['auto.components.settings.terminal.search.rows', 'rows'],
+            ['auto.components.settings.terminal.search.fffdff40a7', 'buffer'],
+            ['auto.components.settings.terminal.search.56fff3d113', 'memory']
+          ],
+          t
+        )}
       >
         <SettingsRow
           alignTop={scrollbackMode === 'custom'}
-          label={t('auto.components.settings.TerminalPane.143ca8e340', 'Scrollback rows')}
+          label={scrollbackLabel}
           description={t(
             'auto.components.settings.TerminalPane.81d86b2dd2',
             'Retained desktop terminal rows for new and open panes.'
           )}
           control={
-            <div className="flex flex-col items-end gap-2">
-              <ToggleGroup
-                type="single"
+            <div className="flex min-w-0 max-w-full flex-col items-start gap-2">
+              <SettingsSegmentedControl
+                size="sm"
+                ariaLabel={scrollbackLabel}
                 value={scrollbackToggleValue}
-                onValueChange={(value) => {
-                  if (!value) {
-                    return
-                  }
+                onChange={(value) => {
                   if (value === 'custom') {
                     setScrollbackMode('custom')
                     return
                   }
-
                   setScrollbackMode('preset')
                   updateSettings({
                     terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(Number(value))
                   })
                 }}
-                variant="outline"
-                size="sm"
-                className="h-8 flex-wrap justify-end"
-              >
-                {SCROLLBACK_PRESETS_ROWS.map((preset) => (
-                  <ToggleGroupItem
-                    key={preset}
-                    value={`${preset}`}
-                    className="h-8 px-3 text-xs"
-                    aria-label={t(
+                options={[
+                  ...SCROLLBACK_PRESETS_ROWS.map((preset) => ({
+                    value: String(preset),
+                    label: formatScrollbackRowsLabel(preset),
+                    ariaLabel: t(
                       'auto.components.settings.TerminalPane.5336c096af',
                       '{{value0}} rows',
                       { value0: preset }
-                    )}
-                  >
-                    {formatScrollbackRowsLabel(preset)}
-                  </ToggleGroupItem>
-                ))}
-                <ToggleGroupItem
-                  value="custom"
-                  className="h-8 px-3 text-xs"
-                  aria-label={t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')}
-                >
-                  {t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')}
-                </ToggleGroupItem>
-              </ToggleGroup>
+                    )
+                  })),
+                  {
+                    value: 'custom',
+                    label: t('auto.components.settings.TerminalPane.907b0b9d3e', 'Custom')
+                  }
+                ]}
+              />
               {scrollbackMode === 'custom' ? (
                 <div className="flex items-center gap-2">
                   <Input
                     type="number"
+                    aria-label={scrollbackLabel}
                     min={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN}
                     max={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX}
                     step={100}
@@ -203,15 +216,24 @@ export function TerminalAdvancedSection({
         title={wordSeparatorsLabel}
         description={t(
           'settings.terminal.wordSeparators.description',
-          'Characters treated as word boundaries for double-click selection, including space.'
+          'These characters, including spaces, separate words when you double-click.'
         )}
-        keywords={['word', 'separator', 'boundary', 'double-click', 'selection']}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.7286cd2566', 'word'],
+            ['auto.components.settings.terminal.search.d4aeafac10', 'separator'],
+            ['auto.components.settings.terminal.search.4ed3e239a8', 'boundary'],
+            ['auto.components.settings.terminal.search.d2a366c7f9', 'double-click'],
+            ['auto.components.settings.terminal.search.affb14efd4', 'selection']
+          ],
+          t
+        )}
       >
         <SettingsRow
           label={wordSeparatorsLabel}
           description={t(
             'settings.terminal.wordSeparators.description',
-            'Characters treated as word boundaries for double-click selection, including space.'
+            'These characters, including spaces, separate words when you double-click.'
           )}
           control={
             <div className="flex w-56 flex-col items-end gap-1">
@@ -229,14 +251,19 @@ export function TerminalAdvancedSection({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                    onClick={() => {
+                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                      if (wordSeparatorDraft) {
+                        offerWordSeparatorUndo(() => commitWordSeparatorDraft(wordSeparatorDraft))
+                      }
+                    }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
                   </Button>
                 ) : null}
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (
-                <p className="text-xs text-status-warning">
+                <p className="text-xs text-status-warning-text">
                   {t(
                     'settings.terminal.wordSeparators.noSpaceHint',
                     'No space included — double-click will select across spaces.'
@@ -248,27 +275,23 @@ export function TerminalAdvancedSection({
         />
       </SearchableSetting>
 
+      {hostScope && !isWebClientLocation() ? (
+        <TerminalShellHistorySetting
+          key={hostScope.target.kind === 'environment' ? hostScope.target.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+        />
+      ) : null}
+
       {showWindowsPowerShellImplementation &&
-      matchesSettingsSearch(
-        searchQuery,
-        getTerminalWindowsPowershellImplementationSearchEntry()
-      ) ? (
+      matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (
         <SearchableSetting
           title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
           description={t(
             'auto.components.settings.TerminalPane.3d88af864d',
-            'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
+            'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
           )}
-          keywords={[
-            'terminal',
-            'windows',
-            'powershell',
-            'pwsh',
-            'powershell 7',
-            'windows powershell',
-            'version',
-            'advanced'
-          ]}
+          keywords={windowsPowerShellEntries[0]?.keywords}
         >
           <SettingsRow
             alignTop
@@ -283,7 +306,7 @@ export function TerminalAdvancedSection({
                 <>
                   {t(
                     'auto.components.settings.TerminalPane.a016ffbeed',
-                    'Auto uses Windows PowerShell now and switches to PowerShell 7+ when installed.'
+                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
                   )}{' '}
                   <a
                     href="https://github.com/PowerShell/PowerShell/releases/latest"

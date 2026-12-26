@@ -10,20 +10,12 @@ export type ElectronAppBuckets = {
   hasBrowserProcesses: boolean
 }
 
-function electronMetricMemoryBytes(proc: AppProcessMetric, processIndex: ProcIndex): number {
-  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
-  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
-    return hostMemory
-  }
-  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
-  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
-}
-
 export function bucketElectronMetrics(
   metrics: readonly AppProcessMetric[],
   processIndex: ProcIndex,
   browserRendererPids: ReadonlySet<number>,
-  daemonPid: number | null = getLocalDaemonPid()
+  daemonPid: number | null = getLocalDaemonPid(),
+  hostPid: number = process.pid
 ): ElectronAppBuckets {
   const main = { cpu: 0, memory: 0, privateMemory: 0 }
   const renderer = { cpu: 0, memory: 0, privateMemory: 0 }
@@ -34,10 +26,15 @@ export function bucketElectronMetrics(
   const electronPids = new Set<number>()
   for (const proc of metrics) {
     electronPids.add(proc.pid)
+    const row = processIndex.byPid.get(proc.pid)
+    // Exited before the host sweep; Electron's working set is not the snapshot's memory metric.
+    if (!row) {
+      continue
+    }
     const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
+    const memoryBytes = clampMemoryMetric(row.memory)
     // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
+    const privateBytes = clampMemoryMetric(row.privateMemory)
 
     const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
     let target = other
@@ -55,6 +52,15 @@ export function bucketElectronMetrics(
     target.cpu += cpu
     target.memory += memoryBytes
     target.privateMemory += privateBytes
+  }
+
+  // A Node host (orcad) has no Electron metrics, so its own process is the app's main one.
+  const nodeHost = metrics.length === 0 ? processIndex.byPid.get(hostPid) : undefined
+  if (nodeHost) {
+    electronPids.add(nodeHost.pid)
+    main.cpu += nodeHost.cpu
+    main.memory += nodeHost.memory
+    main.privateMemory += clampMemoryMetric(nodeHost.privateMemory)
   }
 
   // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.

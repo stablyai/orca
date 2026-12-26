@@ -3,7 +3,8 @@ export type RefusedPairingRecovery = (
   environmentId: string
 ) => Promise<'built' | 'repaired' | null> | null
 export type SharedControlRefusalHandler = (
-  environmentId: string
+  environmentId: string,
+  refusedPairingKey: string
 ) => Promise<'retry' | 'stop' | null> | null
 
 let recovery: RefusedPairingRecovery = () => null
@@ -34,7 +35,8 @@ export function recoverRefusedPairing(
 
 /** A promise means the handler owns recovery of the refused socket. */
 export function handleSharedControlRefusal(
-  environmentId: string
+  environmentId: string,
+  refusedPairingKey: string
 ): Promise<'retry' | 'stop' | null> | null {
-  return sharedControlHandler(environmentId)
+  return sharedControlHandler(environmentId, refusedPairingKey)
 }

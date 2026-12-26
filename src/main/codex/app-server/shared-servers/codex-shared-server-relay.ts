@@ -38,12 +38,14 @@ export type CodexSharedRelayAcks = {
   floor: () => number | null
   /** False holds the ack where it is (a hand-off reading what Codex reports open). */
   durable: (force: boolean) => Promise<boolean>
+  wake: (ack: () => void) => void
 }
 
 /** A shared server keeps no output for its chats: each rebuilds from Codex when it reopens. */
 function sharedAckFloor(acks: CodexSharedRelayAcks): ProviderRelayAckFloor {
   return {
     observe: () => {},
+    wake: acks.wake,
     floor: (_through, released = 0) => {
       const floor = acks.floor()
       return floor !== null && floor > released ? floor : null

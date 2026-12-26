@@ -2,10 +2,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { StoredHostProfileSchema, type HostProfile, type StoredHostProfile } from './host-profile'
 import { classifyLegacyHostName } from './host-name-identity'
 
-const STORAGE_KEY = 'orca:hosts'
+export const STORED_HOST_PROFILES_STORAGE_KEY = 'orca:hosts'
 
 export async function loadStoredHostProfiles(): Promise<StoredHostProfile[] | null> {
-  return parseStoredHostProfiles(await AsyncStorage.getItem(STORAGE_KEY))
+  return parseStoredHostProfiles(await AsyncStorage.getItem(STORED_HOST_PROFILES_STORAGE_KEY))
+}
+
+/** What another sign-in brought counts as not there, whether or not it is still stored. */
+export async function withoutOtherSignIns<T extends Pick<HostProfile, 'openedBy'>>(
+  hosts: T[]
+): Promise<T[]> {
+  if (!hosts.some((host) => host.openedBy)) {
+    return hosts
+  }
+  const { phoneAccount } = await import('../account/phone-account')
+  await phoneAccount.load()
+  const current = phoneAccount.signInKey()
+  return hosts.filter((host) => !host.openedBy || host.openedBy === current)
 }
 
 export async function readStoredHostProfilesForMutation(): Promise<StoredHostProfile[]> {
@@ -21,7 +34,7 @@ export async function readStoredHostProfilesForMutation(): Promise<StoredHostPro
 }
 
 export function writeStoredHostProfiles(hosts: readonly StoredHostProfile[]): Promise<void> {
-  return AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(hosts))
+  return AsyncStorage.setItem(STORED_HOST_PROFILES_STORAGE_KEY, JSON.stringify(hosts))
 }
 
 export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
@@ -32,9 +45,11 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownMachineName,
     lastKnownHostPlatform,
     lastKnownHostMachine,
+    lastKnownInstallationId,
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    openedBy
   } = host
   return {
     id,
@@ -43,13 +58,15 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
     ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
+    ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {}),
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    ...(openedBy !== undefined ? { openedBy } : {})
   }
 }
 
-function parseStoredHostProfiles(raw: string | null): StoredHostProfile[] | null {
+export function parseStoredHostProfiles(raw: string | null): StoredHostProfile[] | null {
   if (!raw) {
     return []
   }

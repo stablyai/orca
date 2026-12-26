@@ -24,6 +24,7 @@ import {
 } from '../security/web-runtime-credential-source'
 import { migrateWebRuntimeToDeviceKey } from '../security/web-runtime-device-key-migration'
 import { WebTokenFraming } from '../security/web-token-framing'
+import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 const UNSUPPORTED_HELLO_CLOSE_CODE = 4001
 
@@ -45,6 +46,7 @@ export class WebRuntimeConnectionAuth {
   private readonly credential: WebRuntimeCredentialSource
   private readonly allowKeyMigration: boolean
   private readonly retryLater: () => void
+  private readonly failAuth: (error: WebRuntimeClientError) => void
   private readonly tokenFraming: WebTokenFraming
 
   constructor(
@@ -52,12 +54,14 @@ export class WebRuntimeConnectionAuth {
     options: WebRuntimeConnectionLifecycle & {
       // No plan could be built (a migrated pairing whose key store is broken).
       retryLater: () => void
+      failAuth: (error: WebRuntimeClientError) => void
     }
   ) {
     // Why: an invalid host key fails construction, not the first connect.
     WEB_PAIRED_E2EE_PRIMITIVES.publicKeyFromBase64(connection.hostPublicKeyB64)
-    const deviceToken = connection.credential.deviceToken
+    const deviceToken = pairedRuntimeConnectionToken(connection)
     this.retryLater = options.retryLater
+    this.failAuth = options.failAuth
     // Absent: the pairing token over legacy framing, as before device keys.
     this.credential = options.credential ?? tokenOnlyCredentialSource(deviceToken)
     this.allowKeyMigration = options.allowKeyMigration === true
@@ -77,7 +81,11 @@ export class WebRuntimeConnectionAuth {
         this.readyAccepted = false
         openSocket(plan)
       },
-      this.retryLater
+      this.retryLater,
+      (error) => {
+        this.failureReason = error.reason
+        this.failAuth(error)
+      }
     )
   }
 

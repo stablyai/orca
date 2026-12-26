@@ -74,6 +74,19 @@ export function collectDevChannelPackagingProblems({ channel, platform, config, 
     }
   }
 
+  if (platform === 'linux') {
+    if (config.forceCodeSigning === true) {
+      problems.push('forceCodeSigning must not be enabled on Linux dev builds.')
+    }
+    const expectedAppImageName =
+      env.ORCA_LINUX_ARM64_RELEASE === '1' ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
+    if (config.appImage?.artifactName !== expectedAppImageName) {
+      problems.push(
+        `appImage.artifactName is "${config.appImage?.artifactName}" but expected "${expectedAppImageName}".`
+      )
+    }
+  }
+
   return problems
 }
 
@@ -92,7 +105,7 @@ function main() {
   const { channel, platform = process.platform } = parseArgs(process.argv.slice(2))
   if (!channel) {
     console.error(
-      'Usage: verify-dev-channel-packaging.mjs --channel=<hourly|adhoc> [--platform=win32]'
+      'Usage: verify-dev-channel-packaging.mjs --channel=<hourly|adhoc> [--platform=win32|linux]'
     )
     process.exit(1)
   }

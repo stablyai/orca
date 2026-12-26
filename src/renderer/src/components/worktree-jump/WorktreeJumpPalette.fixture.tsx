@@ -161,3 +161,251 @@ export const designDoc = paletteCase('design doc')
 export const exactTabTitle = paletteCase('roadmap')
 export const fullPathPaste = paletteCase('/work/centralized-notification/src/app.ts')
 export const empty = paletteCase('')
+
+const secondRepo: Repo = {
+  id: 'repo-2',
+  path: '/repos/acme-docs',
+  displayName: 'acme/docs',
+  badgeColor: '#60a5fa',
+  addedAt: 0
+}
+
+function makeScaleWorktrees(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    makeWorktree(`scale-wt-${index}`, `workspace-${String(index + 1).padStart(2, '0')}`, {
+      repoId: index % 2 === 0 ? 'repo-1' : 'repo-2',
+      path: `/work/workspace-${index + 1}`,
+      branch: `refs/heads/feat/item-${index + 1}`,
+      lastActivityAt: 1000 - index
+    })
+  )
+}
+
+async function nextFrames(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+}
+
+async function waitForElement<T extends Element>(find: () => T | null | undefined): Promise<T> {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const element = find()
+    if (element) {
+      return element
+    }
+    await nextFrames(1)
+  }
+  throw new Error('Fixture element did not appear')
+}
+
+/** Jump always opens unfiltered, so chip fixtures pick their projects in the Filter menu. */
+async function pickProjectFilters(frame: HTMLElement, labels: readonly string[] | 'all') {
+  const doc = frame.ownerDocument
+  const buttons = () => Array.from(doc.querySelectorAll<HTMLButtonElement>('button'))
+  const trigger = await waitForElement(() =>
+    doc.querySelector<HTMLButtonElement>('button[aria-label="Filter results"]')
+  )
+  trigger.click()
+  if (labels === 'all') {
+    const selectAll = await waitForElement(() =>
+      buttons().find((button) => button.textContent?.startsWith('Select all matching'))
+    )
+    selectAll.click()
+  } else {
+    for (const label of labels) {
+      const option = await waitForElement(() =>
+        buttons().find(
+          (button) =>
+            button.getAttribute('role') === 'option' && button.textContent?.includes(label)
+        )
+      )
+      option.click()
+      await nextFrames(1)
+    }
+  }
+  await nextFrames(1)
+  doc.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextFrames(4)
+}
+
+function scaleCase(partialStore: Partial<AppState>, filterLabels?: readonly string[] | 'all') {
+  return defineFixture({
+    width: 900,
+    store: {
+      activeModal: 'worktree-palette',
+      showSleepingWorkspaces: true,
+      ...partialStore
+    },
+    render: () => <WorktreeJumpPalette />,
+    interact: filterLabels ? (frame) => pickProjectFilters(frame, filterLabels) : undefined
+  })
+}
+
+export const loading = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {}
+})
+
+export const noMatches = scaleCase({
+  repos: [],
+  worktreesByRepo: {},
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyFilterActive = scaleCase(
+  {
+    repos: [repo, secondRepo],
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree('filter-wt-1', 'workspace-01', {
+          repoId: 'repo-1',
+          path: '/work/workspace-1',
+          branch: 'refs/heads/feat/item-1',
+          lastActivityAt: 1000
+        })
+      ]
+    },
+    openFiles: [],
+    tabsByWorktree: {},
+    unifiedTabsByWorktree: {}
+  },
+  ['acme/docs']
+)
+
+export const emptyNoOtherWorktrees = scaleCase({
+  repos: [repo],
+  activeWorktreeId: 'only-wt',
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('only-wt', 'only-workspace', {
+        repoId: 'repo-1',
+        path: '/work/only-workspace',
+        branch: 'refs/heads/main',
+        isMainWorktree: true
+      })
+    ]
+  },
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const oneResult = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: { 'repo-1': makeScaleWorktrees(1) }
+})
+
+export const typical = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-2')
+  }
+})
+
+export const many = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-2')
+  }
+})
+
+const filterRepos: Repo[] = Array.from({ length: 12 }, (_, index) => ({
+  id: `filter-repo-${index + 1}`,
+  path: `/repos/acme-project-${String(index + 1).padStart(2, '0')}`,
+  displayName: `acme/project-${String(index + 1).padStart(2, '0')}`,
+  badgeColor: index % 2 === 0 ? '#22c55e' : '#60a5fa',
+  addedAt: 0
+}))
+
+const filterWorktreesByRepo = Object.fromEntries(
+  filterRepos.map((filterRepo, index) => [
+    filterRepo.id,
+    [
+      makeWorktree(`flt-wt-${index + 1}`, `workspace-${String(index + 1).padStart(2, '0')}`, {
+        repoId: filterRepo.id,
+        path: `/work/workspace-${String(index + 1).padStart(2, '0')}`,
+        branch: `refs/heads/feat/item-${index + 1}`,
+        lastActivityAt: 1000 - index
+      })
+    ]
+  ])
+)
+
+const filterStore = { repos: filterRepos, worktreesByRepo: filterWorktreesByRepo }
+
+export const filterNone = scaleCase(filterStore)
+
+export const filterOne = scaleCase(filterStore, ['acme/project-01'])
+
+export const filterThree = scaleCase(filterStore, [
+  'acme/project-01',
+  'acme/project-02',
+  'acme/project-03'
+])
+
+export const filterMany = scaleCase(filterStore, 'all')
+
+export const taskSelected = defineFixture({
+  width: 900,
+  store: {
+    activeModal: 'worktree-palette',
+    repos: [repo, secondRepo],
+    worktreesByRepo: {},
+    openFiles: [],
+    tabsByWorktree: {},
+    unifiedTabsByWorktree: {}
+  },
+  setup: () => {
+    const linear: unknown = window.api.linear
+    Reflect.set(window.api, 'linear', {
+      ...(typeof linear === 'object' && linear ? linear : {}),
+      status: async () => ({
+        connected: true,
+        selectedWorkspaceId: 'ws-acme',
+        activeWorkspaceId: 'ws-acme'
+      }),
+      searchIssues: async () => [
+        {
+          id: 'issue-acme-42',
+          identifier: 'ACME-42',
+          title: 'Align palette footer hints and clear rail',
+          url: 'https://linear.example/acme/issue/ACME-42',
+          workspaceId: 'ws-acme',
+          workspaceName: 'Acme',
+          state: { name: 'In Progress', color: '#f59e0b', type: 'started' },
+          team: { id: 'team-acme', key: 'ACME', name: 'Acme' },
+          assignee: null,
+          labels: []
+        }
+      ]
+    })
+  },
+  render: () => <WorktreeJumpPalette />,
+  interact: async (frame) => {
+    const doc = frame.ownerDocument
+    for (let attempt = 0; attempt < 60 && !doc.querySelector('[cmdk-input]'); attempt += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    const input = doc.querySelector<HTMLInputElement>('[cmdk-input]')
+    if (!input) {
+      return
+    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      input,
+      'ACME-42'
+    )
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    // Wait for the 600ms task-search debounce and result render.
+    for (
+      let attempt = 0;
+      attempt < 60 && !doc.querySelector('[data-slot="palette-footer-create-hint"]');
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+  }
+})

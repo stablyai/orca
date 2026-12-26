@@ -71,6 +71,15 @@ export function NativeChatVisualFrame({
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
 
+  // Fail closed: only visuals explicitly verified to have no host-resolved local images get CDN access.
+  const allowExternalOrigins = visual.hasLocalImages === false
+  const staticLinksRef = useRef(visual.staticLinks)
+  const allowExternalOriginsRef = useRef(allowExternalOrigins)
+  useLayoutEffect(() => {
+    staticLinksRef.current = visual.staticLinks
+    allowExternalOriginsRef.current = allowExternalOrigins
+  }, [allowExternalOrigins, visual.staticLinks])
+
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
@@ -79,13 +88,19 @@ export function NativeChatVisualFrame({
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
-        theme: themeRef.current
+        theme: themeRef.current,
+        allowExternalOrigins
       })
     }
-  }, [visual.html])
+  }, [allowExternalOrigins, visual.html])
 
-  useEffect(() => {
+  // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
+  useLayoutEffect(() => {
     const frame = frameRef.current
+    const remembered = keptVisualHeights.get(revisionRef.current)
+    if (remembered !== undefined) {
+      setHeight(remembered)
+    }
     loadsRef.current = 0
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
@@ -131,11 +146,18 @@ export function NativeChatVisualFrame({
         onReaderGestureRef.current?.(
           message.input === 'wheel'
             ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
-            : { kind: 'touch-drag' }
+            : message.input === 'press'
+              ? { kind: 'content-press' }
+              : { kind: 'touch-drag' }
         )
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+      // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
+      // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
+      if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
+        return
+      }
       const now = performance.now()
       if (
         window.document.activeElement !== frame ||

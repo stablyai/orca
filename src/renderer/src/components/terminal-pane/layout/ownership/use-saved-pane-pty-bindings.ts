@@ -1,16 +1,15 @@
 import { useLayoutEffect } from 'react'
 import { bindPanePtyId } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
-import type { TerminalPaneCloseController } from '../close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 export function useSavedPanePtyBindings({
-  managerRef,
-  paneTransportsRef,
-  savedLayout,
-  tabId
-}: Pick<
-  TerminalPaneCloseController,
-  'managerRef' | 'paneTransportsRef' | 'savedLayout' | 'tabId'
->) {
+  tabSurface,
+  paneHost,
+  savedTab
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'savedTab'>) {
+  const { tabId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { savedLayout } = savedTab
   const panePtyLayoutBindings = savedLayout.ptyIdsByLeafId
   useLayoutEffect(() => {
     const manager = managerRef.current

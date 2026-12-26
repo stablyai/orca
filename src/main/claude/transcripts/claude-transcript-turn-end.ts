@@ -1,28 +1,30 @@
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
-import { claudeMessageWithoutSyntheticText } from '../structured/journal/claude-internal-message-content'
+import {
+  ClaudeUsageLimits,
+  type ClaudeUsageLimitRow
+} from '../structured/journal/claude-usage-limits'
+import {
+  claudeMessageWithoutSyntheticText,
+  isClaudeTranscriptErrorRow
+} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
-/** Where Claude's transcript shows a turn over: its time, and Claude's own measure when written. */
-export type ClaudeTranscriptTurnEnd = { at?: number; durationMs?: number }
+export { isClaudeTranscriptErrorRow }
 
-/** An assistant row Claude wrote to report an auth or API failure rather than a completed reply. */
-export function isClaudeTranscriptErrorRow(row: Record<string, unknown>): boolean {
-  return (
-    row.isApiErrorMessage === true ||
-    row.is_api_error_message === true ||
-    (row.error !== undefined && row.error !== null && row.error !== false && row.error !== '') ||
-    (row.api_error !== undefined &&
-      row.api_error !== null &&
-      row.api_error !== false &&
-      row.api_error !== '') ||
-    (row.apiErrorStatus !== undefined && row.apiErrorStatus !== null) ||
-    (row.api_error_status !== undefined && row.api_error_status !== null)
-  )
+/** Where Claude's transcript shows a turn over: its time, outcome, and Claude's own measure when written. */
+export type ClaudeTranscriptTurnEnd = {
+  at?: number
+  durationMs?: number
+  outcome?: 'success' | 'failure'
+  limitRow?: ClaudeUsageLimitRow
 }
 
 /** A final reply's text, which ends a turn where Claude wrote no turn-duration row (most of its
  *  transcripts); a thinking line with the same stop reason can still be followed by more, and an
  *  auth/API error or synthetic repair frame never finishes a turn as a success. */
-export function isClaudeTranscriptFinalReply(row: Record<string, unknown>): boolean {
+export function isClaudeTranscriptFinalReply(
+  row: Record<string, unknown>,
+  allowMissingStop = false
+): boolean {
   if (row.type !== 'assistant' || isClaudeTranscriptErrorRow(row)) {
     return false
   }
@@ -33,21 +35,26 @@ export function isClaudeTranscriptFinalReply(row: Record<string, unknown>): bool
   const message = claudeRecord(stripped.message)
   const content = Array.isArray(message?.content) ? message.content : []
   return (
-    ['end_turn', 'stop_sequence'].includes(String(message?.stop_reason)) &&
+    ((allowMissingStop && message?.stop_reason == null) ||
+      ['end_turn', 'stop_sequence'].includes(String(message?.stop_reason))) &&
     content.some((part) => claudeRecord(part)?.type === 'text') &&
     !content.some((part) => claudeRecord(part)?.type === 'tool_use')
   )
 }
 
-/** Tracks whether rows in the running turn ended it cleanly without an auth or API failure. */
+/** Tracks whether rows in the running turn ended it cleanly or with a classified usage-limit failure. */
 export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
   let inTurn = initiallyInTurn
   let failed = false
   let end: ClaudeTranscriptTurnEnd | null = null
+  const limits = new ClaudeUsageLimits()
   return {
     setInTurn: (active: boolean) => {
       inTurn = active
       failed = false
+      if (active) {
+        end = null
+      }
     },
     onTurnDuration: (row: Record<string, unknown>, at: number | undefined) => {
       if (inTurn && !failed) {
@@ -58,13 +65,27 @@ export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
         }
       }
     },
-    onRow: (row: Record<string, unknown>, at: number | undefined, canEnd: boolean) => {
-      if (inTurn && canEnd && isClaudeTranscriptErrorRow(row)) {
-        failed = true
-        end = null
+    onRow: (
+      row: Record<string, unknown>,
+      at: number | undefined,
+      canEnd: boolean,
+      frame?: Record<string, unknown>
+    ) => {
+      if (!inTurn) {
         return
       }
-      const ended = inTurn && canEnd && isClaudeTranscriptFinalReply(row)
+      const message = frame ?? row
+      if (at !== undefined) {
+        limits.observe(message, at)
+      }
+      if (canEnd && isClaudeTranscriptErrorRow(row)) {
+        const limit =
+          at !== undefined && row.parent_tool_use_id == null ? limits.assistant(message, at) : null
+        failed = true
+        end = limit ? { outcome: 'failure', at, limitRow: limit } : null
+        return
+      }
+      const ended = canEnd && isClaudeTranscriptFinalReply(row)
       if (ended) {
         failed = false
       }

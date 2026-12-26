@@ -37,7 +37,14 @@ export function createBrowserClientPageCleanup(
   const retireRenderer = target.rendererPages.map((identity) =>
     cleanupStep(async () => {
       if (!observeViaRendererRetire) {
-        await target.renderer?.retirePage(identity)
+        try {
+          await target.renderer?.retirePage(identity)
+        } catch (error) {
+          // Source window closing mid-retire rejects IPC while claim.whenDestroyed still confirms teardown.
+          if (target.renderer && browserClientPageRendererIsCurrent(target.renderer)) {
+            throw error
+          }
+        }
         return
       }
       if (!target.renderer) {

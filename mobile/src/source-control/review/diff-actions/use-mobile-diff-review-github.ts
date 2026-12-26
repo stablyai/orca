@@ -114,6 +114,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
         return Promise.resolve(false)
       }
       if (!client || connState !== 'connected') {
+        triggerError()
         setActionError(translate('common.waitingForHost', 'Waiting for host…'))
         return Promise.resolve(false)
       }
@@ -130,6 +131,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
           return next
         })
       setPending(true)
+      triggerSelection()
       patchPrFileViewed(pullRequestId, path, nextViewed ? 'VIEWED' : 'UNVIEWED')
       return fetchSetPRFileViewed(client, worktreeId, {
         pullRequestId,

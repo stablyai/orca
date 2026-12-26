@@ -7,6 +7,7 @@ import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keyb
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { keybindingFromInputForAction } from '../../../../../shared/keybindings/input'
@@ -15,14 +16,17 @@ import type {
   KeybindingActionId,
   KeybindingDefinition,
   KeybindingInput,
-  KeybindingOverrides
+  KeybindingOverrides,
+  KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useEditablePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { useEditableRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
 import { buildShortcutDefinitionCatalog } from './shortcut-definition-catalog'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
@@ -33,9 +37,11 @@ import {
   sameBindings
 } from './keybinding-override-edits'
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isMac = navigator.userAgent.includes('Mac')
-const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
+const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
   ? 'darwin'
   : navigator.userAgent.includes('Windows')
     ? 'win32'
@@ -47,15 +53,19 @@ type KeybindingActionErrors = Partial<Record<KeybindingActionId, string>>
 export function useKeybindingActionEditor() {
   const t = useTranslate()
   const platform = SHORTCUT_EDITOR_PLATFORM
-  const keybindings = useAppStore((state) => state.keybindings)
-  const keybindingSnapshot = useAppStore((state) => state.keybindingSnapshot)
+  const keybindings = useAppStoreKey('keybindings')
+  const keybindingSnapshot = useAppStoreKey('keybindingSnapshot')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const disabledTuiAgents = useAppStore(
-    (state) => state.settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
+  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
+    isWorkspaceBoardAvailable(settings)
   )
-  const setKeybindingOverride = useAppStore((state) => state.setKeybindingOverride)
-  const resetKeybindingOverride = useAppStore((state) => state.resetKeybindingOverride)
-  const pluginCommands = useEditablePluginCommands()
+  const disabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
+  )
+  const setKeybindingOverride = appStoreActions.setKeybindingOverride
+  const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
+  const pluginCommands = useEditableRunnablePluginCommands()
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
@@ -74,13 +84,15 @@ export function useKeybindingActionEditor() {
           platform,
           macCapturedDigitChords,
           missionControlConflictMessage,
-          floatingWorkspaceShortcutsActive
+          floatingWorkspaceShortcutsActive,
+          workspaceBoardAvailable
         },
         t
       ),
     [
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
+      workspaceBoardAvailable,
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,
@@ -154,7 +166,7 @@ export function useKeybindingActionEditor() {
         ignoredActionIds: ignoredConflictActionIds,
         includeMainProcessInterception: true
       }
-    ).find((conflict) => conflict.actionIds.includes(actionId))
+    ).find((conflict) => keybindingConflictBlocksSave(conflict, actionId, platform, keybindings))
     if (blockingConflict) {
       const labels = blockingConflict.actionIds
         .filter((id) => id !== actionId)
@@ -181,7 +193,14 @@ export function useKeybindingActionEditor() {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to save shortcut.'
+          [actionId]:
+            readIpcErrorDetail(error) ??
+            (error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.saveFailed',
+                  'Failed to save shortcut.'
+                ))
         }))
       }
       return false

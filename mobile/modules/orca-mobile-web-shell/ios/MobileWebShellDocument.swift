@@ -40,12 +40,15 @@ private enum NetworkBlockRuleList {
   }
 }
 
-/// CSP fences fetch/XHR; document-start script blocks unobservable WebSocket and service-worker APIs.
+/// CSP fences fetch/XHR; document-start script blocks unobservable WebSocket, WebRTC and service-worker APIs.
 /// Match Android; both non-configurable and non-writable prevent page replacement.
 private let networkApiBlocker = """
   (function(){
   var deny=function(){throw new TypeError('Network access is disabled')};
   try{Object.defineProperty(globalThis,'WebSocket',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'RTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'webkitRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'mozRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
   try{Object.defineProperty(Navigator.prototype,'serviceWorker',{get:function(){return undefined},configurable:false})}catch(_){}
   try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:false,writable:false})}catch(_){}
   })();
@@ -235,6 +238,8 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
 
   override init() {
     let configuration = WKWebViewConfiguration()
+    // Keep iPadOS on mobile viewport and touch semantics instead of desktop mode's viewport-ignoring mouse simulation.
+    configuration.defaultWebpagePreferences.preferredContentMode = .mobile
     configuration.allowsInlineMediaPlayback = true
     configuration.mediaTypesRequiringUserActionForPlayback = .all
     // WebKit cannot disable DOM storage/databases; isolate with a non-persistent store, per-session origin and unmount destruction.
@@ -254,6 +259,8 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     webView.backgroundColor = .clear
     webView.scrollView.backgroundColor = .clear
     webView.scrollView.contentInsetAdjustmentBehavior = .never
+    // Root document is full-viewport (body overflow:hidden); prevent outer rubber-banding while inner scrollers keep bounce.
+    webView.scrollView.bounces = false
     hideKeyboardAccessoryBar(of: webView)
     ignoreKeyboardNotifications(in: webView)
     for name in [

@@ -55,9 +55,15 @@ function slackThread({
   const bot = { id: 'report-bot', folderWorkspaceId: 'reports' }
   const worktreeId = `folder:${bot.folderWorkspaceId}`
   const host = {
-    deps: { store: { getConversation: () => ({ location: { workspaceId: worktreeId } }) } }
+    deps: {
+      store: {
+        getConversation: () => ({ location: { workspaceId: worktreeId } }),
+        connectorReplies: () => null
+      }
+    },
+    publishedWork: () => null
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot membership only reads this store method.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot membership and reply acknowledgement only read these.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const inline: ConnectorReplyBody[] = []
   const formatted: ConnectorReplyBody[] = []

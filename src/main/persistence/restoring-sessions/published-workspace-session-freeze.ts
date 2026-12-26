@@ -15,7 +15,7 @@ function deepFreeze(value: unknown): void {
  * replaced, never edited. Under Vitest they are frozen so an in-place edit throws.
  */
 export function freezePublishedWorkspaceSession(session: WorkspaceSessionState): void {
-  if (process.env.VITEST) {
+  if (import.meta.env.MODE === 'test' && process.env.VITEST) {
     deepFreeze(session)
   }
 }

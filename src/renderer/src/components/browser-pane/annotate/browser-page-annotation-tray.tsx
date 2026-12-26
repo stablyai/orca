@@ -16,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  getBrowserAnnotationPayloads,
   GRAB_BUDGET,
   type BrowserAnnotationIntent,
   type BrowserPageAnnotation
@@ -125,12 +126,12 @@ export function BrowserPageAnnotationTray({
                 <button
                   ref={headerRef}
                   type="button"
-                  className="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                  <ToggleChevron className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">
                     {t('auto.components.right.sidebar.SourceControl.cc474e0b8c', 'Notes')}
                   </span>
+                  <ToggleChevron className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               </CollapsibleTrigger>
             </TooltipTrigger>
@@ -307,11 +308,41 @@ export function BrowserPageAnnotationTray({
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-foreground">
-                          {annotation.payload.target.accessibility.accessibleName ||
-                            annotation.payload.target.textSnippet ||
-                            annotation.payload.target.tagName}
-                        </div>
+                        {(() => {
+                          const targets = getBrowserAnnotationPayloads(annotation)
+                          if (targets.length === 1) {
+                            return (
+                              <div className="truncate font-medium text-foreground">
+                                {annotation.payload.target.accessibility.accessibleName ||
+                                  annotation.payload.target.textSnippet ||
+                                  annotation.payload.target.tagName}
+                              </div>
+                            )
+                          }
+                          return (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="font-medium text-foreground">
+                                {t('browser.annotateTray.elementCount', '{{count}} elements', {
+                                  count: targets.length
+                                })}
+                              </span>
+                              {targets.slice(0, 3).map((item, targetIndex) => (
+                                <span
+                                  key={`${annotation.id}-${targetIndex}`}
+                                  title={item.target.selector}
+                                  className="inline-flex max-w-28 items-center gap-1 truncate rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground"
+                                >
+                                  {item.target.tagName}
+                                </span>
+                              ))}
+                              {targets.length > 3 ? (
+                                <span className="text-3xs text-muted-foreground">
+                                  +{targets.length - 3}
+                                </span>
+                              ) : null}
+                            </div>
+                          )
+                        })()}
                         <div className="mt-0.5 line-clamp-2 text-muted-foreground">
                           {annotation.comment}
                         </div>

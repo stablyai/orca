@@ -1,13 +1,16 @@
 // Record only target_removed refusals; stale caller fences should not add run-history rows.
 
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationRunStarter
+} from '../../../shared/automations/history/automation-run'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   AutomationOwnerConflictError
 } from '../../../shared/automations/ownership/automation-owner-conflict'
 
 type RefusableAutomationService = {
-  runNow: (automationId: string) => Promise<AutomationRun>
+  runNow: (automationId: string, startedBy?: AutomationRunStarter) => Promise<AutomationRun>
   recordRefusedRun: (automationId: string) => void | Promise<void>
 }
 
@@ -15,6 +18,7 @@ export async function runAutomationNowFenced(input: {
   fence: () => void
   service: RefusableAutomationService
   automationId: string
+  startedBy?: AutomationRunStarter
 }): Promise<AutomationRun> {
   try {
     input.fence()
@@ -27,5 +31,5 @@ export async function runAutomationNowFenced(input: {
     }
     throw error
   }
-  return await input.service.runNow(input.automationId)
+  return await input.service.runNow(input.automationId, input.startedBy)
 }

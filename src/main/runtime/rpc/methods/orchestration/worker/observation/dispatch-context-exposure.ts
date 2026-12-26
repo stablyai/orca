@@ -4,10 +4,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 
 // Hide authority hashes and decode host_scope; emit one camelCase shape matching exposeWorker.
-export function exposeDispatchContext(
-  dispatch: DispatchContextRow,
-  followedBy: string | null = null
-) {
+export function exposeDispatchContext(dispatch: DispatchContextRow) {
   return {
     id: dispatch.id,
     runId: dispatch.run_id,
@@ -22,8 +19,6 @@ export function exposeDispatchContext(
     retryOfDispatchId: dispatch.retry_of_dispatch_id,
     creatorDispatchId: dispatch.creator_dispatch_id,
     followUpOf: dispatch.follow_up_of_dispatch_id,
-    // The Dispatch that continues this one's worker after a send to it, when this one has settled.
-    followedBy,
     hostScope: parseWorkerTerminalHostScope(dispatch.host_scope),
     status: dispatch.status,
     failureCount: dispatch.failure_count,
@@ -39,17 +34,15 @@ export function exposeDispatchContext(
   }
 }
 
-/** The newest Dispatch of this one's worker, when a send to it started another. */
-export function followedByOf(db: OrchestrationDb, dispatchId: string): string | null {
-  const latest = resolveWorkerLineage(db, dispatchId)?.latest.id
-  return latest && latest !== dispatchId ? latest : null
-}
-
 /** Status and successor from one read, so an observation that awaited cannot pair an old status with a new successor. */
 export function exposeDispatchContextWithSuccessor(
   db: OrchestrationDb,
   dispatch: DispatchContextRow
 ) {
-  const current = db.getDispatchContextById(dispatch.id) ?? dispatch
-  return exposeDispatchContext(current, followedByOf(db, current.id))
+  const current = db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch
+  const latestId = resolveWorkerLineage(db, current.id)?.latest.id ?? current.id
+  return {
+    ...exposeDispatchContext(current),
+    followedBy: latestId === current.id ? null : latestId
+  }
 }

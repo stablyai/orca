@@ -1,0 +1,222 @@
+// Splice helpers for replacing or removing workspace shares in assembled TerminalSurfaceIndex output.
+
+import type {
+  RuntimeSyncedLeaf,
+  RuntimeSyncedTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  insertWorkspaceSurfacesStructural,
+  removeWorkspaceSurfacesStructural,
+  replaceWorkspaceSurfacesStructural
+} from './terminal-surface-assembled'
+import {
+  assembleWorkspaceSurfaces,
+  type MainPaneFacts,
+  type WorkspaceSurfaces
+} from './terminal-surface-workspaces'
+
+export type AssembledSurfaces = {
+  tabs: RuntimeSyncedTab[]
+  leaves: RuntimeSyncedLeaf[]
+  worktreeIds: ReadonlySet<string>
+  paneFacts: ReadonlyMap<string, MainPaneFacts>
+}
+
+export type MainSurfacesDelta = {
+  removedTabs: readonly RuntimeSyncedTab[]
+  addedTabs: readonly RuntimeSyncedTab[]
+  removedLeaves: readonly RuntimeSyncedLeaf[]
+  addedLeaves: readonly RuntimeSyncedLeaf[]
+  /** Single workspace id whose share was replaced without changing workspace membership; null otherwise. */
+  changedWorktreeId?: string | null
+}
+
+const surfaceTokens = new WeakMap<AssembledSurfaces, symbol>()
+const surfaceDeltas = new WeakMap<
+  AssembledSurfaces,
+  { fromToken: symbol; delta: MainSurfacesDelta }
+>()
+
+/** Record an incremental tab/leaf delta for downstream graph composition. */
+export function recordSurfaceDelta(
+  previous: AssembledSurfaces,
+  next: AssembledSurfaces,
+  delta: MainSurfacesDelta
+): void {
+  // Key predecessor identity by symbol so consecutive splices never pin older snapshots in a chain.
+  let fromToken = surfaceTokens.get(previous)
+  if (!fromToken) {
+    fromToken = Symbol('assembled-surfaces')
+    surfaceTokens.set(previous, fromToken)
+  }
+  surfaceDeltas.set(next, { fromToken, delta })
+}
+
+/** Exact tab/leaf diff between two consecutive incrementally spliced MainTerminalSurfaces snapshots. */
+export function surfaceDeltaBetween(
+  previous: AssembledSurfaces,
+  next: AssembledSurfaces
+): MainSurfacesDelta | null {
+  const recorded = surfaceDeltas.get(next)
+  const previousToken = recorded ? surfaceTokens.get(previous) : undefined
+  return previousToken !== undefined && recorded!.fromToken === previousToken
+    ? recorded!.delta
+    : null
+}
+
+/** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
+export function replaceWorkspaceSurfaces(
+  previous: AssembledSurfaces,
+  previousShares: readonly WorkspaceSurfaces[],
+  nextShares: readonly WorkspaceSurfaces[],
+  slot: number,
+  oldShare: WorkspaceSurfaces,
+  newShare: WorkspaceSurfaces
+): AssembledSurfaces {
+  const worktreeIds =
+    oldShare.worktreeId === newShare.worktreeId
+      ? previous.worktreeIds
+      : new Set(nextShares.map((share) => share.worktreeId))
+  const delta: MainSurfacesDelta = {
+    removedTabs: oldShare.tabs,
+    addedTabs: newShare.tabs,
+    removedLeaves: oldShare.leaves,
+    addedLeaves: newShare.leaves,
+    changedWorktreeId: oldShare.worktreeId === newShare.worktreeId ? newShare.worktreeId : null
+  }
+  const structural = replaceWorkspaceSurfacesStructural(
+    previous,
+    nextShares,
+    slot,
+    oldShare,
+    newShare,
+    worktreeIds
+  )
+  if (structural) {
+    recordSurfaceDelta(previous, structural, delta)
+    return structural
+  }
+  let tabOffset = 0
+  let leafOffset = 0
+  for (let i = 0; i < slot; i++) {
+    tabOffset += previousShares[i]!.tabs.length
+    leafOffset += previousShares[i]!.leaves.length
+  }
+  const tabs = [
+    ...previous.tabs.slice(0, tabOffset),
+    ...newShare.tabs,
+    ...previous.tabs.slice(tabOffset + oldShare.tabs.length)
+  ]
+  const leaves = [
+    ...previous.leaves.slice(0, leafOffset),
+    ...newShare.leaves,
+    ...previous.leaves.slice(leafOffset + oldShare.leaves.length)
+  ]
+  const samePaneKeys =
+    oldShare.paneFacts.length === newShare.paneFacts.length &&
+    oldShare.paneFacts.every(([key], index) => newShare.paneFacts[index]![0] === key)
+  const paneFacts = new Map<string, MainPaneFacts>(samePaneKeys ? previous.paneFacts : undefined)
+  for (const share of samePaneKeys ? [newShare] : nextShares) {
+    for (const [paneKey, facts] of share.paneFacts) {
+      paneFacts.set(paneKey, facts)
+    }
+  }
+  const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
+  recordSurfaceDelta(previous, next, delta)
+  return next
+}
+
+/** Remove one or more deleted workspaces' shares from the assembled surfaces without re-flattening untouched paneFacts. */
+export function removeWorkspaceSurfaces(
+  previous: AssembledSurfaces,
+  previousShares: readonly WorkspaceSurfaces[],
+  nextShares: readonly WorkspaceSurfaces[],
+  deletions: readonly { slot: number; oldShare: WorkspaceSurfaces }[]
+): AssembledSurfaces {
+  const delta: MainSurfacesDelta = {
+    removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
+    addedTabs: [],
+    removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
+    addedLeaves: [],
+    changedWorktreeId: null
+  }
+  const structural = removeWorkspaceSurfacesStructural(previous, nextShares, deletions)
+  if (structural) {
+    recordSurfaceDelta(previous, structural, delta)
+    return structural
+  }
+  let anyTabsOrLeaves = false
+  let anyPaneFacts = false
+  for (const { oldShare } of deletions) {
+    if (oldShare.tabs.length > 0 || oldShare.leaves.length > 0) {
+      anyTabsOrLeaves = true
+    }
+    if (oldShare.paneFacts.length > 0) {
+      anyPaneFacts = true
+    }
+  }
+  let tabs = previous.tabs
+  let leaves = previous.leaves
+  if (anyTabsOrLeaves) {
+    if (deletions.length === 1) {
+      const { slot, oldShare } = deletions[0]!
+      let tabOffset = 0
+      let leafOffset = 0
+      for (let i = 0; i < slot; i++) {
+        tabOffset += previousShares[i]!.tabs.length
+        leafOffset += previousShares[i]!.leaves.length
+      }
+      tabs = [
+        ...previous.tabs.slice(0, tabOffset),
+        ...previous.tabs.slice(tabOffset + oldShare.tabs.length)
+      ]
+      leaves = [
+        ...previous.leaves.slice(0, leafOffset),
+        ...previous.leaves.slice(leafOffset + oldShare.leaves.length)
+      ]
+    } else {
+      tabs = nextShares.flatMap((share) => share.tabs)
+      leaves = nextShares.flatMap((share) => share.leaves)
+    }
+  }
+  let paneFacts: ReadonlyMap<string, MainPaneFacts> = previous.paneFacts
+  if (anyPaneFacts) {
+    const nextPaneFacts = new Map(previous.paneFacts)
+    for (const { oldShare } of deletions) {
+      for (const [paneKey] of oldShare.paneFacts) {
+        nextPaneFacts.delete(paneKey)
+      }
+    }
+    paneFacts = nextPaneFacts
+  }
+  const worktreeIds = new Set(previous.worktreeIds)
+  for (const { oldShare } of deletions) {
+    worktreeIds.delete(oldShare.worktreeId)
+  }
+  const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
+  recordSurfaceDelta(previous, next, delta)
+  return next
+}
+
+/** Insert one or more newly added workspaces' shares without re-flattening untouched paneFacts. */
+export function insertWorkspaceSurfaces(
+  previous: AssembledSurfaces,
+  nextShares: readonly WorkspaceSurfaces[],
+  insertions: readonly { slot: number; newShare: WorkspaceSurfaces }[]
+): AssembledSurfaces {
+  const delta: MainSurfacesDelta = {
+    removedTabs: [],
+    addedTabs: insertions.flatMap(({ newShare }) => newShare.tabs),
+    removedLeaves: [],
+    addedLeaves: insertions.flatMap(({ newShare }) => newShare.leaves),
+    changedWorktreeId: null
+  }
+  const structural = insertWorkspaceSurfacesStructural(previous, nextShares, insertions)
+  if (structural) {
+    recordSurfaceDelta(previous, structural, delta)
+    return structural
+  }
+  const next = assembleWorkspaceSurfaces(nextShares)
+  recordSurfaceDelta(previous, next, delta)
+  return next
+}

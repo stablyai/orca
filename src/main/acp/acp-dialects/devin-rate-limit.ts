@@ -1,9 +1,7 @@
-import {
-  usageLimitResetsAt,
-  type AgentSessionUsageLimit
-} from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
+import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 
 const FREE_MODEL_RATE_LIMIT = /\bReached free model rate limit\b/i
 const EXHAUSTED_QUOTA = /\busage quota has been exhausted\b/i
@@ -35,16 +33,11 @@ export function devinRateLimitFailure(
   }
   // Prefer the relative wait: it shares the scheduler's local clock and stays exact on sub-minute resets.
   const wait = providerResetWaitMs(words)
-  const absolute = wait === undefined ? ABSOLUTE_RESET_UTC.exec(words) : null
+  const relativeResetsAt =
+    wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)
+  const absolute = relativeResetsAt === undefined ? ABSOLUTE_RESET_UTC.exec(words) : null
   const resetsAt =
-    (wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)) ??
+    relativeResetsAt ??
     (absolute ? absoluteResetUtc(at, Number(absolute[1]), Number(absolute[2])) : undefined)
-  const usageLimit: AgentSessionUsageLimit = {
-    ...(WEEKLY_QUOTA.test(words) ? { window: 'weekly' as const } : {}),
-    ...(resetsAt === undefined ? {} : { resetsAt })
-  }
-  return {
-    stopReason: 'rate_limit',
-    ...(usageLimit.window !== undefined || usageLimit.resetsAt !== undefined ? { usageLimit } : {})
-  }
+  return providerUsageLimitEnding(WEEKLY_QUOTA.test(words), resetsAt)
 }

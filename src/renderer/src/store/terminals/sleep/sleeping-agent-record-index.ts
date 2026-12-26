@@ -197,6 +197,22 @@ export function createSleepingAgentRecordIndex() {
       update(records)
       return keysByTabPrefix.has(tabId)
     },
+    /** Records whose key or tabId belongs to `tabId`, read from the incremental tab index. */
+    tabEntries(records: Records, tabId: string): readonly RecordEntry[] {
+      update(records)
+      const keys = keysByTabPrefix.get(tabId)
+      if (!keys || keys.size === 0) {
+        return EMPTY_ENTRIES
+      }
+      const result: RecordEntry[] = []
+      for (const key of keys) {
+        const record = records[key]
+        if (record) {
+          result.push([key, record])
+        }
+      }
+      return result
+    },
     providerSessionCandidates(
       records: Records,
       record: SleepingAgentSessionRecord

@@ -6,7 +6,10 @@ import { getWorkspaceCleanupFailureIdentity } from './run/workspace-cleanup-run-
 
 export type WorkspaceCleanupRowFailures = Record<string, WorkspaceCleanupFailure>
 export type WorkspaceCleanupRowAttempts = Map<string, { token: symbol; removed?: true }>
-type BrowseSettlement = Pick<WorkspaceCleanupRemoveResult, 'removedIdentities' | 'failures'>
+type BrowseSettlement = Pick<
+  WorkspaceCleanupRemoveResult,
+  'removedIdentities' | 'removalGuards' | 'failures' | 'keptReplacementFolders'
+> & { replacedIdentities?: string[] }
 
 export function startWorkspaceCleanupRowAttempt(
   activeAttempts: WorkspaceCleanupRowAttempts,
@@ -28,20 +31,39 @@ export function startWorkspaceCleanupRowAttempt(
   return {
     owns,
     canReportFailure,
-    settle: ({ removedIdentities, failures }) => {
+    settle: ({ removedIdentities: deleted, removalGuards, failures, keptReplacementFolders }) => {
       const ownedFailures = failures.filter((failure) =>
         canReportFailure(getWorkspaceCleanupFailureIdentity(failure))
       )
-      for (const identity of removedIdentities) {
+      const ownedKept = keptReplacementFolders?.filter((kept) =>
+        owns(getWorkspaceCleanupFailureIdentity(kept))
+      )
+      const removedIdentities: string[] = []
+      const replacedIdentities: string[] = []
+      for (const identity of deleted) {
         const current = activeAttempts.get(identity)
+        if (current?.token === token) {
+          activeAttempts.delete(identity)
+        }
+        // The run records the original deletion. Browse may already show a replacement pairing.
+        if (removalGuards?.get(identity)?.() === false) {
+          if (current?.token === token) {
+            replacedIdentities.push(identity)
+          }
+          continue
+        }
+        removedIdentities.push(identity)
         if (current && current.token !== token) {
           // An authoritative deletion suppresses errors, but the retry still owns its phase.
           current.removed = true
-        } else {
-          activeAttempts.delete(identity)
         }
       }
-      return { removedIdentities, failures: ownedFailures }
+      return {
+        removedIdentities,
+        ...(replacedIdentities.length ? { replacedIdentities } : {}),
+        failures: ownedFailures,
+        ...(ownedKept && ownedKept.length > 0 ? { keptReplacementFolders: ownedKept } : {})
+      }
     }
   }
 }
@@ -56,12 +78,27 @@ export function mergeWorkspaceCleanupRowFailures(
   current: WorkspaceCleanupRowFailures,
   result: BrowseSettlement
 ): WorkspaceCleanupRowFailures {
-  if (result.removedIdentities.length === 0 && result.failures.length === 0) {
+  const kept = result.keptReplacementFolders ?? []
+  const expired = result.replacedIdentities ?? []
+  if (
+    !result.removedIdentities.length &&
+    !result.failures.length &&
+    !kept.length &&
+    !expired.some((identity) => current[identity]?.provisional)
+  ) {
     return current
   }
   const next = { ...current }
+  for (const identity of expired) {
+    if (next[identity]?.provisional) {
+      delete next[identity]
+    }
+  }
   for (const identity of result.removedIdentities) {
     delete next[identity]
+  }
+  for (const folder of kept) {
+    delete next[getWorkspaceCleanupFailureIdentity(folder)]
   }
   for (const failure of result.failures) {
     const identity = getWorkspaceCleanupFailureIdentity(failure)

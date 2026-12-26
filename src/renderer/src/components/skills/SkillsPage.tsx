@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Share2, Trash2 } from 'lucide-react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
@@ -36,6 +36,7 @@ import { useOwnedSkillShares } from './sharing/use-owned-skill-shares'
 import type { SkillsPageView } from './catalog/skills-page-view'
 import { useSkillsPageKeyboardNavigation } from './catalog/use-skills-page-keyboard-navigation'
 import { useTranslate } from '@/i18n/use-translate'
+import { skillSourceLabelsByEnglish } from '@/lib/host-copy/host-copy-text'
 import {
   INSTALLED_AGENT_SKILLS_CHANGED_EVENT,
   INSTALLED_AGENT_SKILLS_REFRESHED_EVENT
@@ -55,6 +56,7 @@ import { skillDeleteActionLabel } from './deletion/skill-delete-copy'
 import { shareSelectionActionLabel } from './presentation/skill-display-labels'
 import { SkillDeleteResultBand } from './deletion/SkillDeleteResultBand'
 import { useSkillDeleteFlow } from './deletion/use-skill-delete-flow'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_SKILLS: DiscoveredSkill[] = []
 const NO_FILTERS: SkillsFilterState = {
@@ -71,11 +73,11 @@ type SkillScanState = {
 
 export default function SkillsPage(): React.JSX.Element {
   const t = useTranslate()
-  const closeSkillsPage = useAppStore((s) => s.closeSkillsPage)
-  const pendingSkillShareId = useAppStore((s) => s.pendingSkillShareId)
-  const clearPendingSkillShare = useAppStore((s) => s.clearPendingSkillShare)
-  const pendingSkillsSharedView = useAppStore((s) => s.pendingSkillsSharedView)
-  const clearPendingSkillsSharedView = useAppStore((s) => s.clearPendingSkillsSharedView)
+  const closeSkillsPage = appStoreActions.closeSkillsPage
+  const pendingSkillShareId = useAppStoreKey('pendingSkillShareId')
+  const clearPendingSkillShare = appStoreActions.clearPendingSkillShare
+  const pendingSkillsSharedView = useAppStoreKey('pendingSkillsSharedView')
+  const clearPendingSkillsSharedView = appStoreActions.clearPendingSkillsSharedView
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
   const [scanState, setScanState] = useState<SkillScanState | null>(null)
@@ -207,9 +209,10 @@ export default function SkillsPage(): React.JSX.Element {
   const local = runtimeTarget?.kind === 'local'
   const agentByRootPath = useMemo(() => skillAgentByRootPath(result), [result])
   const agentOptions = useMemo(() => skillAgentOptions(result), [result])
+  const sourceLabels = useMemo(() => skillSourceLabelsByEnglish(result?.sources, t), [result, t])
   const visibleSkills = useMemo(
-    () => filterSkills(skills, filters, agentByRootPath),
-    [agentByRootPath, filters, skills]
+    () => filterSkills(skills, filters, agentByRootPath, sourceLabels),
+    [agentByRootPath, filters, skills, sourceLabels]
   )
   const sourceCounts = useMemo(() => countSkillsBySource(skills), [skills])
   const sourceEntries = useMemo(() => summarizeSkillSources(result), [result])
@@ -372,6 +375,7 @@ export default function SkillsPage(): React.JSX.Element {
                     runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : UNRESOLVED_OWNER_HOST_ID
                   }
                   agentByRootPath={agentByRootPath}
+                  sourceLabels={sourceLabels}
                   selectedIds={selectedSkillIds}
                   selectionMode={selectionMode}
                   deleteSupported={deleteFlow.supported}

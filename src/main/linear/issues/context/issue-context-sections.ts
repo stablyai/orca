@@ -14,6 +14,8 @@ import {
   clampLinearIssueDepth
 } from '../../../../shared/linear/agent-access'
 import { extractLinearInlineMedia } from '../../../../shared/linear/inline-media'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'
@@ -64,7 +66,7 @@ export async function readOptionalIncludes(
       includeErrors.push({
         include,
         code: includeErrorCode(error),
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     }
   }
@@ -143,7 +145,7 @@ async function readComments(resolved: ResolvedIssue): Promise<{
     const inlineMedia = extractLinearInlineMedia(body, 'comment', comment.id)
     return {
       id: comment.id,
-      body: body.slice(0, LINEAR_COMMENT_BODY_CAP),
+      body: sliceAtCodeUnitLimit(body, LINEAR_COMMENT_BODY_CAP),
       bodyTruncated: body.length > LINEAR_COMMENT_BODY_CAP,
       ...(inlineMedia.length > 0 ? { inlineMedia } : {}),
       createdAt: comment.createdAt,

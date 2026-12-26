@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN } from '../../runtime/client/settings/client-readable-settings'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
@@ -21,9 +22,17 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
-  // Main-owned: the frozen Floating Workspace cohort and its one-shot stamp are written only on load.
+  // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
+  delete sanitizedArgs.agentHookAdmission
+  delete sanitizedArgs.settingsFileState
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
+  delete sanitizedArgs.worktreeCardStyleInSettings
+  delete sanitizedArgs.workspaceBoardAvailable
+  delete sanitizedArgs.skillsPageAvailable
+  delete sanitizedArgs.orcaChatHistoryNoticeEligible
+  delete sanitizedArgs.agentCliAutoUpdatePromptSeen
+  delete sanitizedArgs.agentCliAutoUpdateDefault
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (
@@ -31,6 +40,11 @@ export function sanitizeRendererSettingsUpdate(
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
+  }
+  for (const key of SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN) {
+    if (key in sanitizedArgs && typeof sanitizedArgs[key] !== 'boolean') {
+      delete sanitizedArgs[key]
+    }
   }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {

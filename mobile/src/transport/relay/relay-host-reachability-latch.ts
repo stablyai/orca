@@ -1,13 +1,13 @@
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
-import { RelayDirectorHttpError } from './mobile-relay-resume-director'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   relayHostReachabilityForCloseCode,
   type RelayHostReachability
 } from './relay-host-reachability'
 
 // A single failure is a blip; the same verdict twice in a row is a state.
-const RELAY_HOST_REACHABILITY_STREAK = 2
+export const RELAY_HOST_REACHABILITY_STREAK = 2
 
 // A director 401 explicitly refuses the credential before the cell is reached.
 export function relayHostReachabilityForFailure(error: Error | null): RelayHostReachability {

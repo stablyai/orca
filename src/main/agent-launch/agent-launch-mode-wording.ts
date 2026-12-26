@@ -9,9 +9,6 @@ export type ChatPreference = 'requested' | 'default' | 'lineage'
 export const LINEAGE_CHATS =
   "Workers started from a persistent agent's home, and their workers, run as structured chat sessions"
 
-/** Agents whose chats can't run Orca commands as themselves, so a chat worker could never report. */
-export const CHATS_WITHOUT_ORCA_IDENTITY: readonly string[] = ['hermes']
-
 export function chatPreferenceOf(receipt: AgentLaunchModeReceipt): ChatPreference {
   return receipt.reason === 'requested'
     ? 'requested'
@@ -45,6 +42,7 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   agent_without_structured_session: 'this agent has no structured session',
   tui_launch_command: 'it asks to start in a folder other than its workspace',
   structured_sessions_unavailable: 'this runtime does not support structured agent sessions',
+  client_cannot_render_chat: "this client can't show this agent's chats",
   structured_support_unknown: 'the execution host has not established structured session support',
   wsl_execution_runtime: 'this workspace runs under WSL',
   codex_on_windows: 'Codex has no structured session on Windows',
@@ -54,8 +52,7 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   agent_cli_too_old: 'the installed CLI is too old for chat — update it to the latest version',
   chat_runtime_not_installed:
     "its chat runtime isn't installed on this host (install it from a new chat tab in Orca)",
-  chat_cannot_run_orca_commands:
-    "this agent's chats can't run Orca commands as themselves yet, so a chat worker couldn't report"
+  chat_cannot_run_orca_commands: "its chats here can't run Orca commands as themselves"
 }
 
 export function downgraded(

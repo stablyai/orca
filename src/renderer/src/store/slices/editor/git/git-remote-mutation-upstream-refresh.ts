@@ -1,0 +1,28 @@
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
+import type { AppStoreGet } from '../../../types'
+
+/** The ahead/behind refresh after a remote operation lands; polls that read Git before it cannot overwrite it. */
+export function refreshUpstreamAfterRemoteMutation(
+  get: AppStoreGet,
+  {
+    runtimeTarget,
+    worktreeId,
+    worktreePath,
+    connectionId,
+    pushTarget
+  }: {
+    runtimeTarget: RuntimeClientTarget
+    worktreeId: string
+    worktreePath: string
+    connectionId?: string
+    pushTarget?: GitPushTarget
+  }
+): Promise<GitUpstreamStatus | null> {
+  beginRemoteMutationUpstreamRefresh(worktreeId)
+  return get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
+    runtimeTarget
+  })
+}

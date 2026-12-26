@@ -32,8 +32,12 @@ export type RemoteBrowserStreamToken = {
 export type RemoteBrowserStreamSubscription = {
   token: RemoteBrowserStreamToken
   unsubscribe: () => void
-  /** Sends an in-place viewport update over the stream's binary channel; false falls back to reconnect. */
-  updateViewport?: (viewportSize: RemoteBrowserViewportSize, deviceScaleFactor: number) => boolean
+  /** Sends an in-place viewport update over the stream's binary channel; null falls back immediately, false falls back async. */
+  updateViewport?: (
+    viewportSize: RemoteBrowserViewportSize,
+    deviceScaleFactor: number,
+    requestId?: number
+  ) => Promise<boolean> | null
 }
 
 export type RemoteBrowserOperationToken = {
@@ -136,6 +140,12 @@ export class RemoteBrowserOperationTokens {
 
   releaseStreamToken(): void {
     this.activeStreamToken = null
+  }
+
+  retireAll(): void {
+    this.supersedeOperations()
+    this.supersedeStream()
+    this.releaseStreamToken()
   }
 }
 

@@ -8,6 +8,7 @@ import { runGraphql } from './project-graphql'
 import { driftError, unsupportedItemFieldsFromErrors } from './project-error-classification'
 import {
   getUnsupportedItemFields,
+  OPTIONAL_PROJECT_ITEM_FIELDS,
   hasParentFieldWarningLogged,
   markItemFieldsUnsupported,
   markParentFieldWarningLogged,
@@ -33,7 +34,7 @@ export async function fetchAllItems(args: {
 > {
   const scopeKey = ownerScopeKey(args.owner, args.ownerType, args.host)
   const inFlight = parentFieldProbeInFlight.get(scopeKey)
-  if (inFlight && getUnsupportedItemFields(scopeKey).size < 3) {
+  if (inFlight && getUnsupportedItemFields(scopeKey).size < OPTIONAL_PROJECT_ITEM_FIELDS.length) {
     await inFlight.catch(() => {})
   }
   const unsupportedFields = new Set(getUnsupportedItemFields(scopeKey))
@@ -61,13 +62,16 @@ export async function fetchAllItems(args: {
         )
         markParentFieldWarningLogged(scopeKey)
       }
-      // Each validation retry removes at least one of the three optional selections.
+      // Each validation retry removes at least one of the optional selections.
       result = await fetchPage(null)
     }
     return result
   }
   let first: Awaited<ReturnType<typeof fetchItemsPageWithRaw>>
-  if (unsupportedFields.size < 3 && !parentFieldProbeInFlight.has(scopeKey)) {
+  if (
+    unsupportedFields.size < OPTIONAL_PROJECT_ITEM_FIELDS.length &&
+    !parentFieldProbeInFlight.has(scopeKey)
+  ) {
     let resolveProbe: () => void = () => {}
     parentFieldProbeInFlight.set(
       scopeKey,

@@ -145,6 +145,7 @@ export default function ImportedWorktreesVisibilityLine({
           'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground'
         )}
       >
+        <span className="min-w-0 truncate">{lineText}</span>
         <Button
           type="button"
           variant="ghost"
@@ -174,43 +175,46 @@ export default function ImportedWorktreesVisibilityLine({
             aria-hidden="true"
           />
         </Button>
-        <span className="min-w-0 flex-1 truncate">{lineText}</span>
-        {hostContextLabel ? (
-          <span className="inline-flex min-w-0 shrink items-center gap-1">
-            {hostContextHostId ? (
-              <NoticeHostGlyph
-                hostId={hostContextHostId}
-                hostLabel={hostContextLabel}
-                keyboardFocusable
-              />
+        {hostContextLabel || onKeepHidden ? (
+          <span className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+            {hostContextLabel ? (
+              <span className="inline-flex min-w-0 shrink items-center gap-1">
+                {hostContextHostId ? (
+                  <NoticeHostGlyph
+                    hostId={hostContextHostId}
+                    hostLabel={hostContextLabel}
+                    keyboardFocusable
+                  />
+                ) : null}
+                <span className="min-w-0 truncate text-[10px] leading-none text-muted-foreground">
+                  {hostContextLabel}
+                </span>
+              </span>
             ) : null}
-            <span className="min-w-0 truncate text-[10px] leading-none text-muted-foreground">
-              {hostContextLabel}
-            </span>
+            {onKeepHidden ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={pending}
+                    aria-label={keepHiddenAriaLabel}
+                    onClick={onKeepHidden}
+                    className="shrink-0 rounded-md text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t(
+                    'auto.components.sidebar.ImportedWorktreesVisibilityLine.keepHiddenTooltip',
+                    'Keep hidden - recover from the project menu'
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
           </span>
-        ) : null}
-        {onKeepHidden ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={pending}
-                aria-label={keepHiddenAriaLabel}
-                onClick={onKeepHidden}
-                className="shrink-0 rounded-md text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground"
-              >
-                <X className="size-3" aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t(
-                'auto.components.sidebar.ImportedWorktreesVisibilityLine.keepHiddenTooltip',
-                'Keep hidden - recover from the project menu'
-              )}
-            </TooltipContent>
-          </Tooltip>
         ) : null}
       </div>
 

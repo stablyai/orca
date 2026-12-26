@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type React from 'react'
 import {
   beginCombinedDiffScrollbarDrag,
@@ -7,16 +7,11 @@ import {
 
 const COMBINED_DIFF_SCROLLBAR_THUMB_MIN_HEIGHT = 64
 
-export type CombinedDiffScrollThumb = {
-  visible: boolean
-  top: number
-  height: number
-}
-
 export type CombinedDiffScrollbar = {
   cleanupActiveScrollbarDrag: () => void
   handleScrollbarPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
-  scrollThumb: CombinedDiffScrollThumb
+  scrollbarTrackRef: React.RefObject<HTMLDivElement | null>
+  scrollbarThumbRef: React.RefObject<HTMLDivElement | null>
   updateScrollbar: () => void
 }
 
@@ -27,25 +22,18 @@ export function useCombinedDiffScrollbar({
   markDirectScrollInput: () => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
 }): CombinedDiffScrollbar {
-  const [scrollThumb, setScrollThumb] = useState<CombinedDiffScrollThumb>({
-    visible: false,
-    top: 0,
-    height: COMBINED_DIFF_SCROLLBAR_THUMB_MIN_HEIGHT
-  })
+  const scrollbarTrackRef = useRef<HTMLDivElement | null>(null)
+  const scrollbarThumbRef = useRef<HTMLDivElement | null>(null)
   const activeScrollbarDragCleanupRef = useRef<CombinedDiffScrollbarDragCleanup | null>(null)
 
   const updateScrollbar = useCallback(() => {
+    const track = scrollbarTrackRef.current
+    const thumb = scrollbarThumbRef.current
     const container = scrollContainerRef.current
     if (!container || container.scrollHeight <= container.clientHeight + 1) {
-      setScrollThumb((prev) =>
-        prev.visible
-          ? {
-              visible: false,
-              top: 0,
-              height: COMBINED_DIFF_SCROLLBAR_THUMB_MIN_HEIGHT
-            }
-          : prev
-      )
+      if (track && track.style.display !== 'none') {
+        track.style.display = 'none'
+      }
       return
     }
 
@@ -59,7 +47,13 @@ export function useCombinedDiffScrollbar({
       )
     )
     const top = ((trackHeight - height) * container.scrollTop) / maxScrollTop
-    setScrollThumb({ visible: true, top, height })
+    if (track && track.style.display !== '') {
+      track.style.display = ''
+    }
+    if (thumb) {
+      thumb.style.top = `${top}px`
+      thumb.style.height = `${height}px`
+    }
   }, [scrollContainerRef])
 
   const cleanupActiveScrollbarDrag = useCallback((): void => {
@@ -136,5 +130,11 @@ export function useCombinedDiffScrollbar({
     [cleanupActiveScrollbarDrag, markDirectScrollInput, scrollContainerRef, updateScrollbar]
   )
 
-  return { cleanupActiveScrollbarDrag, handleScrollbarPointerDown, scrollThumb, updateScrollbar }
+  return {
+    cleanupActiveScrollbarDrag,
+    handleScrollbarPointerDown,
+    scrollbarTrackRef,
+    scrollbarThumbRef,
+    updateScrollbar
+  }
 }

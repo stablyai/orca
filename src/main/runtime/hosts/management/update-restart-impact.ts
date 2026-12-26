@@ -1,5 +1,5 @@
 import type { RemoteServerUpdateRestartImpact } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { inProcessTerminalPtyIds } from '../../../ipc/pty/provider/kill-all'
+import { inProcessTerminalPtyIds } from '../../../providers/pty/kill-all'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { plainSshTerminalTargetIds } from '../../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'

@@ -2,6 +2,10 @@
 
 import { wslHostMovableDistroOfPath } from '../../shared/file-access/wsl-paths'
 import { wslHostsAcceptNewWork } from '../wsl/host-lifecycle/wsl-host-gate'
+import {
+  isWslHostsSettingOn,
+  type WslHostsSetting
+} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 
@@ -10,14 +14,13 @@ export type WslHostChatFacts = { settingOn: boolean; hostAdded: boolean }
 export type WslHostChatRecovery = { wslDistro: string; nextSteps: string[] }
 
 /** Read only to word a WSL refusal's next steps. */
+// Why: callers pass narrower settings slices; isWslHostsSettingOn reads the one field it needs.
 export type WslHostChatSettingsSource = { requireStore?: () => { getSettings(): object | null } }
 
 function readWslHostsSettingOn(source: WslHostChatSettingsSource): boolean {
   try {
-    const settings = source.requireStore?.().getSettings()
-    return (
-      !!settings && 'experimentalWslHosts' in settings && settings.experimentalWslHosts === true
-    )
+    const settings: WslHostsSetting | null | undefined = source.requireStore?.().getSettings()
+    return isWslHostsSettingOn(settings)
   } catch {
     return false
   }
@@ -48,7 +51,7 @@ export async function wslHostChatRecovery(
   }
   const move = `choose “Move to ${distro} host…” on the project in the sidebar, then launch the chat there.`
   const setup = [
-    ...(facts.settingOn ? [] : ['turn on Settings → Experimental → WSL hosts']),
+    ...(facts.settingOn ? [] : ['turn on Settings → Remote Orca servers → WSL distros as hosts']),
     ...(facts.hostAdded
       ? []
       : [`add ${distro} as a host (Add a project → Add remote host → Add WSL distro)`])

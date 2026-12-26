@@ -9,8 +9,13 @@ export function toPublicPane(pane: ManagedPaneInternal): ManagedPane {
     container: pane.container,
     linkTooltip: pane.linkTooltip,
     fitAddon: pane.fitAddon,
-    searchAddon: pane.searchAddon,
-    serializeAddon: pane.serializeAddon
+    get searchAddon() {
+      return pane.searchAddon
+    },
+    getLoadedSearchAddon: () => pane.getLoadedSearchAddon?.() ?? null,
+    get serializeAddon() {
+      return pane.serializeAddon
+    }
   }
 }
 

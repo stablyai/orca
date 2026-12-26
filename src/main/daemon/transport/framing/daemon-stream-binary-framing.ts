@@ -8,6 +8,7 @@
  */
 import { NDJSON_MAX_LINE_BYTES } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const BINARY_STREAM_FRAMING = 'binary-v1'
 export type DaemonStreamFraming = 'ndjson' | typeof BINARY_STREAM_FRAMING
@@ -111,7 +112,7 @@ const RELAY_LINE_EVENTS = new Set(['relayData', 'relayPending', 'relayInitialize
 export function encodeBinaryRelayLineFrame(
   relayId: string,
   event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept',
-  payload: { seq: number; more?: true },
+  payload: { seq: number; more?: true; attachmentId?: string },
   line: string
 ): Buffer | null {
   if (!line.isWellFormed()) {
@@ -134,10 +135,6 @@ export function encodeBinaryRelayLineFrame(
   return frame
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function decodeDataFrame(body: Buffer): DaemonEvent | null {
   if (body.length < DATA_META_LENGTH_BYTES) {
     return null
@@ -147,7 +144,7 @@ function decodeDataFrame(body: Buffer): DaemonEvent | null {
     return null
   }
   const meta: unknown = JSON.parse(body.toString('utf8', DATA_META_LENGTH_BYTES, metaEnd))
-  if (!isRecord(meta) || !isRecord(meta.payload)) {
+  if (!isPlainRecord(meta) || !isPlainRecord(meta.payload)) {
     return null
   }
   if (meta.event === 'data') {
@@ -211,7 +208,7 @@ export function createBinaryStreamFrameReader(
     } catch {
       return
     }
-    if (isRecord(event) && event.type === 'event') {
+    if (isPlainRecord(event) && event.type === 'event') {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches the NDJSON stream reader's existing record-to-DaemonEvent cast.
       onEvent(event as DaemonEvent)
     }

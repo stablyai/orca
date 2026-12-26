@@ -73,12 +73,6 @@ export function ChecksTabCheckRow({
           variant === 'page' ? 'px-3 py-2.5 hover:bg-accent/60' : 'px-2 py-1.5 hover:bg-muted/40'
         )}
       >
-        <ChevronDown
-          className={cn(
-            'size-3 shrink-0 text-muted-foreground transition-transform',
-            !expanded && '-rotate-90'
-          )}
-        />
         {conclusion === 'pending' ? (
           <SpinnerFrame>
             <Icon className={cn('block size-3.5', color)} />
@@ -88,6 +82,12 @@ export function ChecksTabCheckRow({
         )}
         <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{check.name}</span>
         <span className="shrink-0 text-[11px] text-muted-foreground">{statusLabel}</span>
+        <ChevronDown
+          className={cn(
+            'size-3 shrink-0 text-muted-foreground transition-transform',
+            !expanded && '-rotate-90'
+          )}
+        />
       </button>
       {expanded ? (
         <ChecksTabCheckDetails check={check} state={detailsState} onRetry={onRetry} />

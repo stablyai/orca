@@ -7,21 +7,43 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, OpenAIIcon } from '../../status-bar/accounts/provider-icons'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 type ClaudeActivity = { kind: 'tool'; tool: string; arg: string } | { kind: 'msg'; text: ReactNode }
 
-const CLAUDE_ACTIVITIES: readonly ClaudeActivity[] = [
-  { kind: 'tool', tool: 'Edit', arg: 'auth/withSession.ts' },
-  { kind: 'msg', text: 'Looking at the session middleware now…' },
-  { kind: 'tool', tool: 'Bash', arg: 'pnpm run typecheck:node' },
-  { kind: 'msg', text: 'Typecheck passes. Pulling on the login route next.' },
-  { kind: 'tool', tool: 'Read', arg: 'routes/login.ts' },
-  { kind: 'tool', tool: 'Edit', arg: 'middleware/session.ts' },
-  { kind: 'msg', text: 'Adding tests for the redirect path.' },
-  { kind: 'tool', tool: 'Bash', arg: 'pnpm test auth' },
-  { kind: 'tool', tool: 'Edit', arg: 'auth.test.ts' }
-]
+const CLAUDE_ACTIVITY_COUNT = 9
+
+function getClaudeActivities(t: Translate): readonly ClaudeActivity[] {
+  return [
+    { kind: 'tool', tool: 'Edit', arg: 'auth/withSession.ts' },
+    {
+      kind: 'msg',
+      text: t(
+        'auto.components.feature.wall.agents.orchestration.StatusesPage.msgSessionMiddleware',
+        'Looking at the session middleware now…'
+      )
+    },
+    { kind: 'tool', tool: 'Bash', arg: 'pnpm run typecheck:node' },
+    {
+      kind: 'msg',
+      text: t(
+        'auto.components.feature.wall.agents.orchestration.StatusesPage.msgTypecheckPasses',
+        'Typecheck passes. Pulling on the login route next.'
+      )
+    },
+    { kind: 'tool', tool: 'Read', arg: 'routes/login.ts' },
+    { kind: 'tool', tool: 'Edit', arg: 'middleware/session.ts' },
+    {
+      kind: 'msg',
+      text: t(
+        'auto.components.feature.wall.agents.orchestration.StatusesPage.msgAddingTests',
+        'Adding tests for the redirect path.'
+      )
+    },
+    { kind: 'tool', tool: 'Bash', arg: 'pnpm test auth' },
+    { kind: 'tool', tool: 'Edit', arg: 'auth.test.ts' }
+  ]
+}
 
 export function StatusesPage(props: { active: boolean; reducedMotion: boolean }): JSX.Element {
   const t = useTranslate()
@@ -55,7 +77,7 @@ export function StatusesPage(props: { active: boolean; reducedMotion: boolean })
       run: () => {
         setClaudeFading(true)
         const swap = window.setTimeout(() => {
-          idx = (idx + 1) % CLAUDE_ACTIVITIES.length
+          idx = (idx + 1) % CLAUDE_ACTIVITY_COUNT
           setClaudeIdx(idx)
           setClaudeFading(false)
         }, 280)
@@ -115,7 +137,7 @@ export function StatusesPage(props: { active: boolean; reducedMotion: boolean })
                   claudeFading ? 'opacity-0' : 'opacity-100'
                 )}
               >
-                <ClaudeActivityLine activity={CLAUDE_ACTIVITIES[claudeIdx]} />
+                <ClaudeActivityLine activity={getClaudeActivities(t)[claudeIdx]} />
               </span>
             ) : (
               <Skel widthPct={78} />

@@ -6,6 +6,7 @@ import {
   updateTomlLineScanState
 } from './config-toml-line-scan'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from './config-toml-key-path'
+import { isTomlContentLine } from './config-toml-syntax'
 
 // Decode registration names so equivalent quoted headers reconcile as one entry.
 
@@ -124,14 +125,12 @@ export function hasCodexRegistrationEntries(config: string): boolean {
   return readCodexRegistrationEntries(config).size > 0
 }
 
-// Leave trailing structural comments with the next table; preserve comments inside values.
 function readRegistrationBlock(lines: string[], start: number, end: number): string {
   let state = createTomlLineScanState()
   let lastBodyLine = start
   for (let index = start; index < end; index += 1) {
     const line = lines[index] ?? ''
-    const trimmed = line.trim()
-    if (!isTomlStructuralLine(state) || (trimmed !== '' && !trimmed.startsWith('#'))) {
+    if (isTomlContentLine(state, line)) {
       lastBodyLine = index
     }
     state = updateTomlLineScanState(state, line)

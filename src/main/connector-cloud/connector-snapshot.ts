@@ -3,14 +3,32 @@ import {
   cloudConversation,
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
+import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>
 
 export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
+
+/** A prompt and its options by ids the cloud takes; an answer names a digested one back by the
+ *  same digest. */
+export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
+  const promptId = connectorWireId(prompt.promptId)
+  return prompt.kind === 'unsupported'
+    ? { ...prompt, promptId }
+    : {
+        ...prompt,
+        promptId,
+        options: prompt.options.map(({ own: _own, ...option }) => ({
+          ...option,
+          id: connectorWireId(option.id)
+        }))
+      }
+}
 
 /** A prompt too large to carry, offered as one only Orca can answer. Who raised it stays: without it
  *  the cloud would read it as its conversation's. */
@@ -48,23 +66,33 @@ export function connectorSnapshot(
   const recent = event.conversations
     .flatMap((entry) => {
       const conversation = cloudConversation(entry.conversation)
-      const activeAt = entry.working || entry.prompt || entry.workersRunning ? now : entry.activeAt
+      const activeAt =
+        entry.working ||
+        entry.prompt ||
+        entry.workersRunning ||
+        (entry.workers?.open ?? 0) > 0 ||
+        (entry.workers?.tasks ?? 0) > 0
+          ? now
+          : entry.activeAt
       return conversation && activeAt >= since ? [{ ...entry, conversation, activeAt }] : []
     })
     .sort((a, b) => b.activeAt - a.activeAt)
+  const workersStatus = cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)
   let conversations: Snapshot['conversations'] = recent
     .slice(0, CONNECTOR_CLIENT_LIMITS.maxSnapshotConversations)
-    .map(({ conversation, paneKey, agent, working, prompt, turnId, workersRunning }) => ({
+    .map(({ conversation, paneKey, agent, working, prompt, turnId, workersRunning, workers }) => ({
       conversation,
       paneKey,
       agent,
       working,
       prompt:
-        prompt?.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE)
+        !prompt ||
+        (prompt.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE))
           ? null
-          : prompt,
+          : wirePrompt(prompt),
       ...(turnId === null ? {} : { turnId }),
-      ...(workersRunning === undefined ? {} : { workersRunning })
+      ...(workersRunning === undefined ? {} : { workersRunning }),
+      ...(workers !== undefined && workersStatus ? { workers } : {})
     }))
   const fits = (): boolean =>
     jsonBytes({ kind: 'snapshot', conversations }) <= CONNECTOR_CLIENT_LIMITS.maxEventBytes

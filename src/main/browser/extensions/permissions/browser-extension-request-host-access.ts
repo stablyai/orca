@@ -1,6 +1,6 @@
 import type { DnrHostAccess } from '../declarative-net-request/matching/extension-matcher'
 import { browserExtensionActiveTabCovers } from './browser-extension-active-tab'
-import { matchesExtensionMatchPattern } from './browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 import { manifestPermissionSets } from './browser-extension-permission-grants'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
@@ -92,8 +92,11 @@ export class DnrExtensionHostAccess {
   private patternsNow(): CompiledHostPatterns {
     const store = getBrowserExtensionProfileStateStore()
     if (!this.compiled || this.compiledAtRevision !== store.revision) {
-      const granted = store.read(this.profileId, this.extensionId).grantedOrigins
-      this.compiled = compile([...this.requiredPatterns, ...granted])
+      const saved = store.read(this.profileId, this.extensionId)
+      if (!saved) {
+        return compile(this.requiredPatterns)
+      }
+      this.compiled = compile([...this.requiredPatterns, ...saved.grantedOrigins])
       this.compiledAtRevision = store.revision
     }
     return this.compiled

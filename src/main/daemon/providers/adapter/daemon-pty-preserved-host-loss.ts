@@ -1,79 +1,91 @@
-import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
-import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
-import { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
-import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
+import type { DaemonPtyClosure } from './daemon-pty-closure'
+import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
+import type { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
+import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
+import type { DaemonPtySessions } from './daemon-pty-sessions'
+import type { DaemonPtySessionExits } from './daemon-pty-session-exits'
+import type { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 import {
   confirmPreservedEndpointLoss,
   PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS,
   preservedDaemonProcessExited
 } from './daemon-preserved-endpoint-loss'
 
+type PreservedHostLossParts = {
+  client: DaemonClient
+  closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
+  sessions: Pick<DaemonPtySessions, 'active'>
+  recovery: Pick<DaemonPtyDaemonRecovery, 'awaiting'>
+  probes: Pick<DaemonPtySessionProbes, 'canGetSize'>
+  audit: Pick<DaemonPtyIdentityAudit, 'getLastAuthenticatedDaemonIdentity'>
+  events: Pick<DaemonPtyEventSubscriptions, 'emitWriteUnavailable'>
+  exits: Pick<DaemonPtySessionExits, 'endSessionsAsHostLoss'>
+  ensureConnected: () => Promise<void>
+}
+
 /**
- * A daemon kept from an older Orca version has no respawn. Why (#38432): when it died, nothing
- * ended its PTYs, so every pane stayed "connected" on a frozen frame and input went nowhere.
+ * Ends every PTY of a daemon kept from an older Orca (no respawn) that never comes back, as host
+ * loss, so their panes can cold-restore.
+ * Why (#38432): when a kept daemon died, nothing ended its PTYs, so every pane stayed "connected"
+ * on a frozen frame and input went nowhere.
  */
-export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery {
-  private readonly preservedEndpointLossProbeDelaysMs: readonly number[]
-  private readonly preservedDaemonExited: (pid: number | undefined) => boolean
+export class DaemonPtyPreservedHostLoss {
   private preservedEndpointLossProbe: Promise<void> | null = null
+  /** Ordinal of the newest connection this kept daemon lost. */
+  private lastLostConnection: number | undefined
   /** Set once this adapter ended its sessions because its endpoint stayed gone. */
   private preservedEndpointLossDeclared = false
 
-  constructor(opts: DaemonPtyAdapterOptions) {
-    super(opts)
-    this.preservedEndpointLossProbeDelaysMs =
-      opts.preservedEndpointLossProbeDelaysMs ?? PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS
-    this.preservedDaemonExited = opts.preservedDaemonExited ?? preservedDaemonProcessExited
-  }
+  constructor(
+    private readonly parts: PreservedHostLossParts,
+    private readonly probeDelaysMs = PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS,
+    private readonly processExited = preservedDaemonProcessExited
+  ) {}
 
-  getProviderProcessClient(): DaemonClient | null {
-    return this.protocolVersion >= PROVIDER_SPAWN_PROTOCOL_VERSION ? this.client : null
-  }
-
-  /** The relay RPCs ride the same client; null on daemons that don't offer them. */
-  getProviderRelayClient(): DaemonClient | null {
-    return this.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION ? this.client : null
-  }
-
-  protected recoverAfterEndpointLoss(): void {
-    if (this.respawnFn || this.activeSessionIds.size === 0) {
-      super.recoverAfterEndpointLoss()
+  recoverAfterEndpointLoss(): void {
+    if (this.parts.sessions.active.size === 0) {
       return
     }
+    // Every drop updates this, including ones an in-flight probe never reconnects past.
+    this.lastLostConnection = daemonConnectionOrdinal(this.parts.client)
     this.confirmPreservedDaemonLoss()
   }
 
-  // A host proven gone runs no session, so restores (attached or not) route to the current daemon.
-  async probePtyLiveness(id: string): Promise<boolean | null> {
-    return this.isProvenGone() ? false : await super.probePtyLiveness(id)
-  }
-
-  listsSession(id: string): Promise<boolean | null> {
-    return this.isProvenGone() ? Promise.resolve(false) : super.listsSession(id)
-  }
-
   /** Proven gone and not reconnected since; a later reconnect restores the daemon's own answers. */
-  private isProvenGone(): boolean {
-    return this.preservedEndpointLossDeclared && !this.client.isConnected()
+  isProvenGone(): boolean {
+    return this.preservedEndpointLossDeclared && !this.parts.client.isConnected()
   }
 
   private confirmPreservedDaemonLoss(): void {
-    if (this.preservedEndpointLossProbe || this.respawnAdoptionClosed) {
+    if (this.preservedEndpointLossProbe || this.parts.closure.adoptionClosed) {
       return
     }
     const stillLost = (): boolean =>
-      !this.respawnAdoptionClosed && this.activeSessionIds.size > 0 && !this.client.isConnected()
+      !this.parts.closure.adoptionClosed &&
+      this.parts.sessions.active.size > 0 &&
+      !this.parts.client.isConnected()
     const probe = confirmPreservedEndpointLoss({
-      connect: () => this.ensureConnected(),
+      connect: () => this.parts.ensureConnected(),
       shouldContinue: stillLost,
-      processExited: () => this.preservedDaemonExited(this.lastAuthenticatedIdentity?.pid),
-      delaysMs: this.preservedEndpointLossProbeDelaysMs
+      processExited: () =>
+        this.processExited(this.parts.audit.getLastAuthenticatedDaemonIdentity()?.pid),
+      delaysMs: this.probeDelaysMs
     })
       .then((verdict) => {
         if (verdict === 'gone' && stillLost()) {
           this.endPreservedSessionsAsHostLoss()
+        } else if (
+          !this.parts.closure.adoptionClosed &&
+          this.parts.client.isConnected() &&
+          // Each re-attach reads its size; without getSize that is a full inventory per pane (N^2).
+          this.parts.probes.canGetSize
+        ) {
+          // The drop detached these streams; panes re-attach as they do on the current daemon.
+          for (const id of this.parts.recovery.awaiting) {
+            this.parts.events.emitWriteUnavailable({ id, lostConnection: this.lastLostConnection })
+          }
         }
       })
       .catch((error) => console.warn('[daemon] Preserved terminal host loss check failed:', error))
@@ -81,30 +93,25 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
         if (this.preservedEndpointLossProbe === probe) {
           this.preservedEndpointLossProbe = null
         }
+        // A drop while this probe settled was ignored by the in-flight guard; probe it now.
+        if (stillLost()) {
+          this.confirmPreservedDaemonLoss()
+        }
       })
     this.preservedEndpointLossProbe = probe
   }
 
   /** Each PTY ends as host loss with its history kept, so its pane can cold-restore. */
   private endPreservedSessionsAsHostLoss(): void {
-    const ids = [...this.activeSessionIds]
-    console.warn(
-      `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
-    )
-    this.preservedEndpointLossDeclared = true
-    const exits = ids.map((id) => {
-      const incarnationId = this.sessionIncarnations.get(id)
-      this.hostLossSessionIds.add(id)
-      this.clearExitedSessionState(id, -1, incarnationId, { closeHistory: false })
-      return createPtyExitPayload(id, { code: -1, incarnationId, hostLost: true })
-    })
-    // State is settled for every session first, so one throwing listener cannot strand the rest.
-    for (const exit of exits) {
-      try {
-        emitPtyListeners(this.exitListeners, (listener) => listener(exit))
-      } catch (error) {
-        console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
-      }
+    const ids = [...this.parts.sessions.active]
+    try {
+      console.warn(
+        `[daemon] Terminal host v${this.parts.client.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
+      )
+    } catch {
+      // Broken stderr must never block host-loss teardown.
     }
+    this.preservedEndpointLossDeclared = true
+    this.parts.exits.endSessionsAsHostLoss(ids)
   }
 }

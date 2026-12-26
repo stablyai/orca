@@ -1,6 +1,6 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
-import { delimiter, dirname } from 'node:path'
+import { basename, delimiter, dirname } from 'node:path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -18,12 +18,16 @@ import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
 import { OMP_MANAGED_CLI } from '../omp/omp-managed-runtime'
 import {
-  CURSOR_MINIMUM_VERSIONS,
+  cursorMinimumVersion,
   OPENCODE2_MINIMUM_VERSIONS,
   OPENCODE_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
-import { readInheritedPath } from '../ipc/pty/host-env/path'
+import { readInheritedPath } from '../pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
+import {
+  normalizePathDir,
+  peekCachedCodexAppBinDirectory
+} from '../../shared/shell/command-resolution/codex-app-launcher'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
 // agy current itself, so both stay the user's own install.
@@ -76,7 +80,7 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
     registryId: 'cursor',
     command: (platform) =>
       platform === 'win32' ? 'dist-package/cursor-agent.cmd' : 'dist-package/cursor-agent',
-    minimumVersions: CURSOR_MINIMUM_VERSIONS
+    minimumVersions: cursorMinimumVersion
   }),
   copilot: COPILOT_MANAGED_CLI,
   grok: GROK_MANAGED_CLI,
@@ -128,6 +132,12 @@ export function installedManagedAgentCommand(agent: ManagedAgentCliId): string |
   return folder ? MANAGED_AGENT_CLIS[agent].executable(folder) : null
 }
 
+/** The version of Orca's installed copy of `agent`; each release folder is named for it. */
+export function installedManagedAgentVersion(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? basename(folder) : null
+}
+
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */
 export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   const folder = installedFolders.get(agent)
@@ -145,27 +155,44 @@ export function onManagedAgentUse(listener: (agent: ManagedAgentCliId) => void):
   managedUseListener = listener
 }
 
-/** Last on PATH, so sign-in commands and CLI tabs reach Orca's copies and never shadow the user's own. */
-export function appendManagedAgentDirsToChildPath(
+type AppendAgentFallbackDirsOptions = {
+  includeCodexAppFallback?: boolean
+}
+
+/** Last on PATH, so sign-in commands and CLI tabs reach fallback launchers without shadowing existing CLIs. */
+export function appendAgentFallbackDirsToChildPath(
   env: Record<string, string>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  options: AppendAgentFallbackDirsOptions = {}
 ): void {
   delete env.ORCA_MANAGED_AGENT_PATH
-  // Opening a terminal isn't use of an agent, so this reads the folders without the use hook.
   const folders = MANAGED_AGENT_CLI_IDS.flatMap((agent) => {
     const folder = installedFolders.get(agent)
     return folder ? [dirname(MANAGED_AGENT_CLIS[agent].executable(folder))] : []
   })
+  if (
+    options.includeCodexAppFallback !== false &&
+    (platform === 'darwin' || platform === 'win32') &&
+    !installedFolders.has('codex')
+  ) {
+    const rawHome = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
+    const homePath = rawHome?.trim() || undefined
+    const codexAppBin = peekCachedCodexAppBinDirectory(platform, homePath)
+    if (codexAppBin) {
+      folders.push(codexAppBin)
+    }
+  }
   if (folders.length === 0) {
     return
   }
   const key = resolvePathEnvKey(env, platform)
   const separator = platform === 'win32' ? ';' : delimiter
   const entries = readInheritedPath(env, platform).split(separator).filter(Boolean)
-  const missing = folders.filter((folder) => !entries.includes(folder))
+  const existingKeys = new Set(entries.map((entry) => normalizePathDir(entry, platform)))
+  const missing = folders.filter((folder) => !existingKeys.has(normalizePathDir(folder, platform)))
   if (missing.length > 0) {
     env[key] = [...entries, ...missing].join(separator)
   }
-  // Startup files re-add them after a login profile rebuilds PATH.
+  // Startup files re-add these fallbacks after a login profile rebuilds PATH.
   env.ORCA_MANAGED_AGENT_PATH = folders.join(separator)
 }

@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { reportSecurePathHardening as report } from './secure-path-hardening-report'
-import { loadWindowsSecurity, type WindowsSecurity } from './windows-security-addon'
 import {
-  findPrivateDaclViolation,
-  findSecureDaclViolation,
-  hardenedDaclSddl
-} from './windows-secure-dacl'
+  loadWindowsSecurity,
+  loadWindowsSecurityAsync,
+  type WindowsSecurity
+} from './windows-security-addon'
+import { findSecureDaclViolation, hardenedDaclSddl } from './windows-secure-dacl'
 
 /** Restrict directories off-thread because propagation walks all descendants; report failures and resolve false for retry. */
 export function restrictWindowsDirectory(dirPath: string): Promise<boolean> {
@@ -32,6 +32,12 @@ async function restrictAsync(
     return false
   }
   return verifyAfterApply(security, targetPath, isDirectory)
+}
+
+/** restrictWindowsDirectory for a caller on the main thread: the addon loads without sync fs. */
+export async function restrictWindowsDirectoryAsync(dirPath: string): Promise<boolean> {
+  const security = await loadWindowsSecurityAsync()
+  return 'error' in security ? false : restrictAsync(security, dirPath, true)
 }
 
 /** Restricts one file on the thread pool; never rejects, resolves whether the DACL holds. */
@@ -93,21 +99,6 @@ export function writeRestrictedWindowsFile(
   // r+ opens the verified file as is, keeping its DACL.
   writeFileSync(targetPath, data, { flag: 'r+' })
   return true
-}
-
-export function readPrivateWindowsFile(path: string, maxBytes: number): Buffer | null {
-  const security = loadWindowsSecurity()
-  if ('error' in security) {
-    throw new Error('Private Windows credential-file protection is unavailable.')
-  }
-  const file = security.addon.readFileWithDacl(path, maxBytes)
-  if (!file) {
-    return null
-  }
-  if (findPrivateDaclViolation(file.dacl, security.userSid)) {
-    throw new Error('The Windows credential file permits access by another user.')
-  }
-  return Buffer.from(file.data.buffer, file.data.byteOffset, file.data.byteLength)
 }
 
 function verifyAfterApply(

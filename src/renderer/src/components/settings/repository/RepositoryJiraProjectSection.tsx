@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { JiraProjectReference } from '../../../../../shared/jira/jira-project-reference'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { useAppStore } from '@/store/index'
 import { useJiraProjectInventory } from '../../task-page/jira/project-selection/use-jira-project-inventory'
 import { JiraProjectPicker } from '../../task-page/jira/project-selection/jira-project-picker'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function RepositoryJiraProjectSection({
@@ -54,7 +56,7 @@ export function RepositoryJiraProjectSection({
         )
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
     } finally {
       setSaving(false)
     }
@@ -65,9 +67,16 @@ export function RepositoryJiraProjectSection({
       title={label}
       description={t(
         'components.RepositoryJiraProjectSection.description',
-        'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
+        'Default Jira project for Tasks and issue selection. Override per worktree.'
       )}
-      keywords={['jira', 'project', repo.displayName]}
+      keywords={searchKeywords(
+        [
+          ['components.RepositoryJiraProjectSection.keywordJira', 'jira'],
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
+          repo.displayName
+        ],
+        t
+      )}
       forceVisible={forceVisible}
       className="space-y-2 py-3"
     >

@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { useAppStore } from '@/store/index'
@@ -30,6 +31,7 @@ type RuntimeRepairDialogProps = {
   environmentId: string
   name: string
   onCloseAutoFocus?: (event: Event) => void
+  onRepaired?: () => void
 }
 
 export function RuntimeRepairDialog({
@@ -37,7 +39,8 @@ export function RuntimeRepairDialog({
   onOpenChange,
   environmentId,
   name,
-  onCloseAutoFocus
+  onCloseAutoFocus,
+  onRepaired
 }: RuntimeRepairDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
@@ -49,6 +52,7 @@ export function RuntimeRepairDialog({
           name={name}
           busy={busy}
           setBusy={setBusy}
+          onRepaired={onRepaired}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
@@ -61,12 +65,14 @@ function RuntimeRepairForm({
   name,
   busy,
   setBusy,
+  onRepaired,
   onClose
 }: {
   environmentId: string
   name: string
   busy: boolean
   setBusy: (busy: boolean) => void
+  onRepaired?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -74,7 +80,8 @@ function RuntimeRepairForm({
   const [failure, setFailure] = useState<RuntimeHostAccessFailure | null>(null)
   const mountedRef = useMountedRef()
   const parsed = useMemo(() => parseHostAccessLink(accessLink), [accessLink])
-  const inputError = accessLink.trim() !== '' && !parsed.ok
+  const [attempted, setAttempted] = useState(false)
+  const inputError = (attempted || accessLink.trim() !== '') && !parsed.ok
 
   const submit = async (): Promise<void> => {
     if (!parsed.ok || busy) {
@@ -96,6 +103,7 @@ function RuntimeRepairForm({
       clearRuntimeCompatibilityCache(environmentId)
       await refreshRuntimeEnvironmentCatalog()
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
+      onRepaired?.()
       toast.success(
         t('auto.components.settings.RuntimeRepairDialog.success', 'Re-paired with {{name}}', {
           name
@@ -106,9 +114,8 @@ function RuntimeRepairForm({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
+        readIpcErrorDetail(error) ??
+          t('auto.components.settings.RuntimeRepairDialog.failed', 'Re-pair failed')
       )
     } finally {
       setBusy(false)
@@ -120,6 +127,7 @@ function RuntimeRepairForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         void submit()
       }}
     >
@@ -152,7 +160,7 @@ function RuntimeRepairForm({
               ? 'runtime-repair-error'
               : inputError
                 ? 'runtime-repair-access-link-error'
-                : undefined
+                : 'runtime-repair-access-link-help'
           }
           onChange={(event) => {
             setFailure(null)
@@ -169,6 +177,12 @@ function RuntimeRepairForm({
             {translateHostAccessLinkError(parsed.kind, t)}
           </p>
         ) : null}
+        <p id="runtime-repair-access-link-help" className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.RuntimeRepairDialog.accessLinkHelp',
+            'On a server with no screen, run `orca pair` there to get a link.'
+          )}
+        </p>
       </div>
       {failure ? (
         <RuntimeHostAccessFailureAlert
@@ -181,7 +195,7 @@ function RuntimeRepairForm({
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           {t('auto.components.settings.RuntimeHostAccessForm.cancel', 'Cancel')}
         </Button>
-        <Button type="submit" disabled={!parsed.ok || busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <Link2 />}
           {t('auto.components.settings.RuntimeRepairDialog.submit', 'Re-pair')}
         </Button>

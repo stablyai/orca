@@ -4,17 +4,16 @@ import { ownRetainedString } from '../../../../../shared/text/own-retained-strin
 // Coalesce token deltas into text snapshots to reduce journal writes and subscriber frames.
 // Flush text before lifecycle events so completion/approval rows cannot overtake preceding text.
 
-export const AGENT_SESSION_DELTA_COALESCE_MS = 60
+const AGENT_SESSION_DELTA_COALESCE_MS = 60
 
 /** Bound accumulated legal deltas independently of input record admission. */
-export const AGENT_SESSION_STREAMED_TEXT_MAX_BYTES = 16 * 1024 * 1024
-export const AGENT_SESSION_STREAMED_TEXT_TOTAL_MAX_BYTES = 32 * 1024 * 1024
-export { AGENT_SESSION_STREAMED_TEXT_TRUNCATION_MARKER } from './agent-session-delta-prefix'
-export const AGENT_SESSION_MAX_STREAMS = 256
+const AGENT_SESSION_STREAMED_TEXT_MAX_BYTES = 16 * 1024 * 1024
+const AGENT_SESSION_STREAMED_TEXT_TOTAL_MAX_BYTES = 32 * 1024 * 1024
+const AGENT_SESSION_MAX_STREAMS = 256
 /** A stream's text is copied flat once per this many windows that added to it. */
 const APPENDS_PER_COPY = 64
 
-export type AgentSessionDeltaSnapshot = {
+type AgentSessionDeltaSnapshot = {
   text: string
   observedBytes: number
   truncated: boolean
@@ -23,6 +22,8 @@ export type AgentSessionDeltaSnapshot = {
 export type AgentSessionDeltaCoalescerDeps = {
   /** Emit the complete snapshot, not the increment. */
   emit: (key: string, text: string, snapshot: AgentSessionDeltaSnapshot) => unknown
+  /** Called before evicting a stream with unemitted text; defaults to `emit`. */
+  onEvict?: (key: string, text: string, snapshot: AgentSessionDeltaSnapshot) => unknown
   /** False skips an accepted snapshot; emit reports actual sink refusal. */
   shouldEmit?: (key: string, textLength: number) => boolean
   windowMs?: number
@@ -34,7 +35,7 @@ export type AgentSessionDeltaCoalescerDeps = {
   schedule?: (run: () => void, ms: number) => () => void
 }
 
-export type AgentSessionDeltaCoalescer = {
+type AgentSessionDeltaCoalescer = {
   /** False means a retained stream could not flush to admit this key. */
   append: (key: string, delta: string) => boolean
   flush: (key: string) => boolean
@@ -82,6 +83,8 @@ export function createAgentSessionDeltaCoalescer(
       observedBytes: number
       truncated: boolean
       dirty: boolean
+      /** Text grew since the last actual emit (including windows skipped by shouldEmit). */
+      unemitted: boolean
       /** Appends since the text was last copied flat. */
       links: number
       /** How many leading chunks are copies of their own, not raw deltas that may pin a larger string. */
@@ -91,6 +94,25 @@ export function createAgentSessionDeltaCoalescer(
   let totalRetainedBytes = 0
   let cancelTimer: (() => void) | null = null
   const evictable = new Set<string>()
+
+  const emitStream = (
+    key: string,
+    stream: Stream,
+    target: AgentSessionDeltaCoalescerDeps['emit']
+  ): boolean => {
+    const text = joined(stream)
+    const emitted = target(key, text, {
+      text,
+      observedBytes: stream.observedBytes,
+      truncated: stream.truncated
+    })
+    if (emitted === false) {
+      return false
+    }
+    stream.dirty = false
+    stream.unemitted = false
+    return true
+  }
 
   const flushKey = (key: string): boolean => {
     const stream = streams.get(key)
@@ -104,17 +126,15 @@ export function createAgentSessionDeltaCoalescer(
       stream.dirty = false
       return true
     }
-    const text = joined(stream)
-    const emitted = deps.emit(key, text, {
-      text,
-      observedBytes: stream.observedBytes,
-      truncated: stream.truncated
-    })
-    if (emitted === false) {
-      return false
+    return emitStream(key, stream, deps.emit)
+  }
+
+  const evictKey = (key: string): boolean => {
+    const stream = streams.get(key)
+    if (!stream || (!stream.dirty && !stream.unemitted)) {
+      return true
     }
-    stream.dirty = false
-    return true
+    return emitStream(key, stream, deps.onEvict ?? deps.emit)
   }
 
   const scheduleFlush = (): void => {
@@ -184,7 +204,7 @@ export function createAgentSessionDeltaCoalescer(
               continue
             }
             // Backpressure must retain observed text for retry.
-            if (!flushKey(oldest)) {
+            if (!evictKey(oldest)) {
               return false
             }
             const evicted = streams.get(oldest)
@@ -204,7 +224,8 @@ export function createAgentSessionDeltaCoalescer(
           textLength: 0,
           observedBytes: 0,
           truncated: false,
-          dirty: false
+          dirty: false,
+          unemitted: false
         }
         if (!deps.isProtected?.(key)) {
           evictable.add(key)
@@ -233,6 +254,7 @@ export function createAgentSessionDeltaCoalescer(
         stream.retainedBytes = next.retainedBytes
         stream.truncated = next.truncated
         stream.dirty = true
+        stream.unemitted = true
       }
       streams.set(key, stream)
       // Share one timer across streams to bound wakeups per window.
@@ -303,6 +325,7 @@ export function createAgentSessionDeltaCoalescer(
       const stream = streams.get(key)
       if (stream) {
         stream.dirty = false
+        stream.unemitted = false
       }
     }
   }

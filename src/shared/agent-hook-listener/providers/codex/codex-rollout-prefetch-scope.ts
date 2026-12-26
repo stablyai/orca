@@ -10,6 +10,7 @@ import {
   type JsonlCursorBytes,
   type JsonlFirstRecord
 } from './codex-rollout-jsonl-format'
+import type { SkippedLineRecovery } from './codex-rollout-skipped-line-recovery'
 
 /** Rollout reads done off the main thread before a hook is normalized; the synchronous readers use them instead of blocking. */
 export type PrefetchedRolloutReads = {
@@ -73,11 +74,14 @@ async function prefetchOnce<T>(
 /** Prefetches a cursor's next read; a sync read at the same position consumes it once. */
 export async function prefetchJsonlCursor(
   reads: PrefetchedRolloutReads,
-  cursor: JsonlCursor
+  cursor: JsonlCursor,
+  recovery?: SkippedLineRecovery
 ): Promise<void> {
   const { filePath, offset, carry } = cursor
   if (filePath && !reads.closed) {
-    const read = await prefetchOnce(filePath, () => readJsonlCursorBytes(cursor, reads.batch))
+    const read = await prefetchOnce(filePath, () =>
+      readJsonlCursorBytes(cursor, reads.batch, recovery)
+    )
     // A read over the byte budget stays unprefetched, so normalization defers it to the poll.
     if (read !== SKIPPED && read !== 'deferred') {
       reads.cursors.push({ filePath, offset, carry, read })

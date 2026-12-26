@@ -1,12 +1,17 @@
 import {
+  accessRank,
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
-  ACP_OPTION_WRITE_TIMEOUT_MS,
-  type AcpStructuredSessionAdapterDeps
-} from '../session/acp-structured-session-adapter-deps'
+  acpNonSelectorModeTakesLive,
+  acpSharedLivePermissionModes,
+  assertAutoPermissionOffered,
+  isAutoPermissionOmitted,
+  reconcileAcpHandshakePermissionChild
+} from '../launch/acp-launch-permission-modes'
+import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
@@ -22,50 +27,6 @@ export type AcpDeferredPermissionHooks = {
   isLive?: () => boolean
   onApplied?: () => void
   onFailed?: (mode: AgentChatPermissionMode, error: unknown) => void
-}
-
-/** Shared lifecycle hooks for deferred mode retries on a ready ACP child. */
-export function acpDeferredPermissionHooks(
-  session: Pick<
-    AcpStructuredSession,
-    | 'sessionId'
-    | 'fence'
-    | 'acquisitionGeneration'
-    | 'ended'
-    | 'closeRequested'
-    | 'journalClosed'
-    | 'connection'
-    | 'options'
-    | 'permissionModes'
-  > & { turns: Pick<AcpStructuredTurns, 'running' | 'whenIdle'> | null },
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'onEvent' | 'logger'>
-): AcpDeferredPermissionHooks {
-  return {
-    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-    ...(session.turns ? { turns: session.turns } : {}),
-    isLive: () =>
-      !session.ended &&
-      !session.closeRequested &&
-      session.journalClosed === null &&
-      !session.connection.closed &&
-      !session.connection.exited,
-    onApplied: () =>
-      deps.onEvent?.({
-        type: 'options-reported',
-        sessionId: session.sessionId,
-        fence: session.fence,
-        acquisitionGeneration: session.acquisitionGeneration,
-        reportedOptions: session.options.observedCurrent(session.permissionModes),
-        catalogListing: { models: session.options.read().models }
-      }),
-    onFailed: (mode, error) =>
-      deps.logger?.warn('applying deferred permission mode failed', {
-        scope: 'deferred-permission',
-        sessionId: session.sessionId,
-        mode,
-        error
-      })
-  }
 }
 
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
@@ -100,6 +61,13 @@ export function acpPermissionPickVersion(session: LivePermissionSession): number
   return pickVersions.get(session) ?? 0
 }
 
+/** The latest permission choice picked for `session`, before any deferred mode write lands. */
+export function acpLatestPermissionPick(
+  session: LivePermissionSession
+): AgentChatPermissionChoice | undefined {
+  return latestPicks.get(session)
+}
+
 /** Whether `error` is a temporary mid-turn busy refusal for this agent's permission-mode write. */
 export function isAcpPermissionModeBusy(
   session: Pick<LivePermissionSession, 'spec'>,
@@ -121,37 +89,77 @@ export function syncDeferredAcpCommandPermission(
   }
 }
 
-/** Applies the chat's permission mode during session handshake; returns a mode deferred on busy. */
+export type AcpHandshakePermissionResult = {
+  deferred?: AgentChatPermissionMode
+  permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
+}
+
+/** Applies the chat's permission mode during session handshake. */
 export async function applyAcpHandshakePermissionMode(input: {
-  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'>
+  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
+    autoUnavailableByPolicy?: boolean
+  }
   connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
+  keepStricterMode?: boolean
   wanted: AgentChatPermissionChoice | undefined
+  allowAutoFallback?: boolean
+  launchVersion: string | undefined
+  agentVersion: string | undefined
   assertStarting: () => void
-}): Promise<AgentChatPermissionMode | undefined> {
+}): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
+  let { fellBackFromAuto } = reconcileAcpHandshakePermissionChild({
+    ...input,
+    kept: Boolean(connection.kept)
+  })
+  // Hermes only lets ACP-created sessions change edit policy. Never grant more on adoption.
+  if (reopen && input.keepStricterMode && isAgentChatPermissionMode(input.wanted)) {
+    const running = acpRunningPermission(child)
+    if (!isAgentChatPermissionMode(running)) {
+      throw new Error('Permission mode could not be confirmed')
+    }
+    if (accessRank(running) < accessRank(input.wanted)) {
+      child.permission = running
+      return { permissionFallback: { from: input.wanted, to: running } }
+    }
+  }
+  const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
+    ...(deferred ? { deferred } : {}),
+    ...(fellBackFromAuto ? { permissionFallback: 'ask' } : {})
+  })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
-    return undefined
+    return outcome()
   }
-  const wanted = input.wanted ?? 'ask'
-  const requested = child.permissionModes?.[wanted]
+  let wanted: AgentChatPermissionMode = input.wanted ?? 'ask'
+  let requested = child.permissionModes?.[wanted]
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
-  const configId = options.modeConfigId()
+  const configId = options.permissionConfigId()
+  if (mode.checkAutoOffered && wanted === 'auto') {
+    if (
+      input.allowAutoFallback &&
+      isAutoPermissionOmitted(options.configOptions, configId, requested) &&
+      child.permissionModes?.ask !== undefined
+    ) {
+      wanted = 'ask'
+      requested = child.permissionModes.ask
+      child.permission = 'ask'
+      fellBackFromAuto = true
+    } else {
+      assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+    }
+  }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-  if (
-    reopen &&
-    mode.reopenReportsEnforcedMode === true &&
-    current(options.configOptions) === requested
-  ) {
-    return undefined
+  if (reopen && mode.reopenReportsEnforcedMode && current(options.configOptions) === requested) {
+    return outcome()
   }
   try {
     await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
@@ -163,11 +171,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     })
   } catch (error) {
     assertStarting()
-    if (
-      !reopen ||
-      mode.reopenReportsEnforcedMode !== true ||
-      !isAcpPermissionModeBusy(child, error)
-    ) {
+    if (!reopen || !mode.reopenReportsEnforcedMode || !isAcpPermissionModeBusy(child, error)) {
       throw error
     }
     const reported = options.reportedPermissionMode(child.permissionModes)
@@ -176,10 +180,10 @@ export async function applyAcpHandshakePermissionMode(input: {
       wanted,
       isAgentChatPermissionMode(reported) ? reported : null
     )
-    return wanted
+    return outcome(wanted)
   }
   assertStarting()
-  return undefined
+  return outcome()
 }
 
 /** The choice the agent runs under now: Orca's own for requests it answers, else the agent's
@@ -205,16 +209,17 @@ export function acpModeTakesLive(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice
 ): boolean {
-  const { kept } = session.connection
+  const sharedModes = acpSharedLivePermissionModes(session, mode)
   const liveCapable =
-    (kept != null && !kept.agentExited) ||
+    sharedModes !== undefined ||
+    session.connection.kept?.agentExited === false ||
     session.spec.permissionModeConfig?.reopenReportsEnforcedMode === true
   if (!liveCapable || mode === 'own' || unansweredModes.has(session) || refusedModes.has(session)) {
     return false
   }
   return session.spec.permissionModeConfig
-    ? session.permissionModes?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess
+    ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
+    : acpNonSelectorModeTakesLive(session, mode)
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */
@@ -276,16 +281,26 @@ async function writeAcpSessionMode(
   timeoutMs: number,
   expectedVersion?: number
 ): Promise<void> {
+  const modes = acpSharedLivePermissionModes(session, mode) ?? session.permissionModes
   // Own has no session mode to set, and a launch-granted mode has none either.
-  const value = mode === 'own' ? undefined : session.permissionModes?.[mode]
+  const value = mode === 'own' ? undefined : modes?.[mode]
   if (value === undefined) {
     return
   }
+  if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
+    assertAutoPermissionOffered(
+      session.options.configOptions,
+      session.options.permissionConfigId(),
+      value,
+      acpAgentName(session.spec.agent)
+    )
+  }
+  session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.modeConfigId()
+  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
   const reply = await session.connection
     .setConfigOption(configId, value, undefined, undefined, timeoutMs)

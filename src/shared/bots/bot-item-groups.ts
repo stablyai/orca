@@ -8,10 +8,9 @@ import {
   botItemActivityAt,
   isBotItemSnoozed,
   isBotItemStale,
-  botItemNeedsYouStaleAt,
   parseBotItemEventId,
   type BotItem
-} from './bot-items'
+} from './items/bot-items'
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
@@ -101,10 +100,21 @@ export function botItemGroupOf(
   return isBotItemStale(item, staleDays, now) ? 'stale' : item.status
 }
 
+/** Whether an item belongs to any of `chatIds` directly or via a Home Chat handoff (`madeBy.chatId`). */
+export function botItemInChats(
+  item: Pick<BotItem, 'chat' | 'madeBy'>,
+  chatIds: readonly string[]
+): boolean {
+  return (
+    chatIds.includes(item.chat.id) ||
+    (item.chat.kind === 'home' && item.madeBy != null && chatIds.includes(item.madeBy.chatId))
+  )
+}
+
 export function filterBotItems(items: readonly BotItem[], filter: BotItemFilter): BotItem[] {
   return items.filter(
     (item) =>
-      (filter.chatIds === null || filter.chatIds.includes(item.chat.id)) &&
+      (filter.chatIds === null || botItemInChats(item, filter.chatIds)) &&
       (filter.botIds === null || filter.botIds.includes(item.owner.botId)) &&
       (!filter.needsYou || item.status === 'needs_you')
   )
@@ -150,16 +160,16 @@ export function groupBotsItems(
     stale: [],
     closed: []
   }
-  const unseenUids = new Set<string>()
+  const unseenItems = new Set<BotItem>()
   for (const { items, staleDays, seenEventId } of bots) {
     for (const item of items) {
       groups[botItemGroupOf(item, staleDays, now)].push(item)
       if (isBotItemUnseen(item, seenEventId)) {
-        unseenUids.add(item.uid)
+        unseenItems.add(item)
       }
     }
   }
-  const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
+  const unseen = (item: BotItem) => Number(unseenItems.has(item))
   const activity = (item: BotItem) => botItemActivityAt(item, now)
   for (const [id, rows] of Object.entries(groups)) {
     rows.sort(
@@ -194,52 +204,11 @@ export function botItemsClosedInTimeOrder(
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt || b.number - a.number)
 }
 
-/** The tab's badge: items in Needs you that aren't stale or snoozed. */
+/** The tab's badge: items in Needs you that aren't snoozed. */
 export function botItemsNeedingOwner(
   items: readonly BotItem[],
   staleDays: number | null,
   now: number
 ): number {
   return items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you').length
-}
-
-/** The same count for every bot at once, from each Needs you item's bot, last activity and snooze: what
- *  the bot list carries so a phone shows it before reading any items; and when the count next changes,
- *  as a counted item goes stale or a snoozed one comes back (`staleInMs`, named for the first).
- *  `othersLast`: each counted bot's newest event by anyone but the owner among those items, so a window
- *  tells against the bot's `itemsSeen` whether any is new to the owner without reading them. */
-export function botItemsNeedingOwnerByBot(
-  rows: readonly {
-    botId: string
-    lastActivityAt: number
-    snoozedUntil: number | null
-    othersLastEventId?: number
-  }[],
-  bots: readonly { id: string; itemsStale?: BotItemsStale }[],
-  now: number
-): { counts: Record<string, number>; othersLast: Record<string, number>; staleInMs?: number } {
-  const staleDays = new Map(bots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
-  const counts: Record<string, number> = {}
-  const othersLast: Record<string, number> = {}
-  let staleInMs: number | undefined
-  const next = (left: number) => {
-    staleInMs = Math.min(staleInMs ?? left, left)
-  }
-  for (const row of rows) {
-    const days = staleDays.get(row.botId)
-    if (days === undefined) {
-      continue
-    }
-    const item = { status: 'needs_you' as const, links: [], ...row }
-    if (isBotItemSnoozed(item, now)) {
-      next((row.snoozedUntil ?? now) - now)
-    } else if (!isBotItemStale(item, days, now)) {
-      counts[row.botId] = (counts[row.botId] ?? 0) + 1
-      othersLast[row.botId] = Math.max(othersLast[row.botId] ?? 0, row.othersLastEventId ?? 0)
-      if (days !== null) {
-        next(botItemNeedsYouStaleAt(botItemActivityAt(item, now), days) - now)
-      }
-    }
-  }
-  return { counts, othersLast, ...(staleInMs !== undefined ? { staleInMs } : {}) }
 }

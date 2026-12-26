@@ -10,6 +10,7 @@ import type {
   CatalogOption
 } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
 import { sourceControlActionOptions } from '../../source-control/ai/recipes/source-control-action-options'
 import {
   agentPermissionChoices,
@@ -75,7 +76,7 @@ export function agentPickerEntryOptions(
         (model !== undefined || !option.apply.composedIntoModel)
     )
   }
-  if (entry.agent === 'claude') {
+  if (optionCatalogAgent(entry.agent) === 'claude') {
     options = createClaudeCatalogOptions({
       effortLevelIds: live.efforts.map((choice) => choice.value),
       supportsFastMode:

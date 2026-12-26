@@ -1,9 +1,11 @@
-import type {
-  BrowserGrabComputedStyles,
-  BrowserGrabPayload,
-  BrowserPageAnnotation
+import {
+  getBrowserAnnotationPayloads,
+  type BrowserGrabComputedStyles,
+  type BrowserGrabPayload,
+  type BrowserPageAnnotation
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 function formatPageHeading(payload: BrowserGrabPayload): string {
   // Document previews report a file path; `C:\` would otherwise parse as a URL scheme.
@@ -24,7 +26,7 @@ function annotationElementLabel(payload: BrowserGrabPayload): string {
   const base = accessibleName
     ? `${payload.target.tagName} "${inlineText(accessibleName)}"`
     : payload.target.textSnippet
-      ? `${payload.target.tagName} "${inlineText(payload.target.textSnippet).slice(0, 60)}"`
+      ? `${payload.target.tagName} "${inlineText(payload.target.textSnippet, 60)}"`
       : payload.target.tagName
   return react ? `${inlineText(react)} ${base}` : base
 }
@@ -40,7 +42,7 @@ function inlineText(
   let pendingSpace = false
   for (let index = 0; index < content.length && normalized.length < maxLength;) {
     const code = content.charCodeAt(index)
-    if (isInlineWhitespaceCode(code)) {
+    if (isWhitespaceCode(code)) {
       if (code === 13 && content.charCodeAt(index + 1) === 10) {
         index += 1
       }
@@ -66,22 +68,6 @@ function inlineText(
     index += char.length
   }
   return normalized
-}
-
-function isInlineWhitespaceCode(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }
 
 function formatStyles(styles: BrowserGrabComputedStyles): string[] {
@@ -196,26 +182,55 @@ export function formatBrowserAnnotationsAsMarkdown(
       lines.push('', `**URL:** ${inlineCode(inlineText(url))}`, '')
     }
     entries.forEach(({ annotation, index }) => {
+      const payloads = getBrowserAnnotationPayloads(annotation)
       const { payload } = annotation
-      const { target } = payload
 
-      lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
-      if (mixedPages && includeDiagnostics) {
-        lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
-        lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
-      }
-      lines.push(`**Intent:** ${annotation.intent}`)
-      lines.push(`**Selector:** ${inlineCode(target.selector)}`)
-      if (target.sourceFile) {
-        lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
-      }
-      if (target.selectedText) {
-        lines.push(`**Selected text:** "${inlineText(target.selectedText)}"`)
-      } else if (target.textSnippet) {
-        lines.push(`**Text:** "${inlineText(target.textSnippet)}"`)
-      }
-      if (includeDiagnostics) {
-        lines.push(...formatDiagnostics(payload))
+      if (payloads.length === 1) {
+        const { target } = payload
+        lines.push(`### ${index + 1}. ${annotationElementLabel(payload)}`)
+        if (mixedPages && includeDiagnostics) {
+          lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
+          lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
+        }
+        lines.push(`**Intent:** ${annotation.intent}`)
+        lines.push(`**Selector:** ${inlineCode(target.selector)}`)
+        if (target.sourceFile) {
+          lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
+        }
+        if (target.selectedText) {
+          lines.push(`**Selected text:** "${inlineText(target.selectedText)}"`)
+        } else if (target.textSnippet) {
+          lines.push(`**Text:** "${inlineText(target.textSnippet)}"`)
+        }
+        if (includeDiagnostics) {
+          lines.push(...formatDiagnostics(payload))
+        }
+      } else {
+        lines.push(`### ${index + 1}. ${payloads.length} selected elements`)
+        if (mixedPages && includeDiagnostics) {
+          lines.push(`**Browser tab id:** ${inlineCode(inlineText(annotation.browserPageId))}`)
+          lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
+        }
+        lines.push(`**Intent:** ${annotation.intent}`)
+        lines.push('**Elements:**')
+        payloads.forEach((item, itemIndex) => {
+          const { target } = item
+          const details: string[] = [`Selector: ${inlineCode(target.selector)}`]
+          if (target.sourceFile) {
+            details.push(`Source: ${inlineText(target.sourceFile)}`)
+          }
+          if (target.selectedText) {
+            details.push(`Selected text: "${inlineText(target.selectedText)}"`)
+          } else if (target.textSnippet) {
+            details.push(`Text: "${inlineText(target.textSnippet)}"`)
+          }
+          lines.push(
+            `- **[${itemIndex + 1}]** ${annotationElementLabel(item)} — ${details.join(' | ')}`
+          )
+          if (includeDiagnostics) {
+            lines.push(...formatDiagnostics(item))
+          }
+        })
       }
       lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
       if (annotation.imagePaths?.length) {

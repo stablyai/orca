@@ -113,10 +113,14 @@ export function summarizeWorkspaceReviewChecks(
   }
   if (reviewStates.size === 1) {
     summary.reviewState = reviewStates.values().next().value
-  } else if (reviewStates.has('open') || reviewStates.has('draft')) {
+  } else if (
+    reviewStates.has('open') ||
+    (reviewStates.has('draft') && reviewStates.has(undefined))
+  ) {
+    // An unloaded review could be the open one, so a draft beside it stays 'open'.
     summary.reviewState = 'open'
-  } else if (reviewStates.size > 1 && !reviewStates.has(undefined)) {
-    summary.reviewState = 'closed'
+  } else if (!reviewStates.has(undefined)) {
+    summary.reviewState = reviewStates.has('draft') ? 'draft' : 'closed'
   }
   const state = resolveProviderCheckState(summary)
   const outcome = getProviderChecksOutcome({ ...summary, state })

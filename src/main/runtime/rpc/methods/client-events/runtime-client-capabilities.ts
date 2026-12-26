@@ -6,6 +6,9 @@ export const RUNTIME_CLIENT_CAPABILITY_METHODS = [
   defineMethod({
     name: 'runtime.clientCapabilities.update',
     permission: 'workspace',
+    share: 'not-shared',
+    // The Mac also forwards it to every open server connection of that phone.
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: ClientCapabilitiesUpdate,
     handler: (params, { updateClientCapabilities }) => {
       if (!updateClientCapabilities) {

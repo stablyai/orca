@@ -112,7 +112,7 @@ function formatRunSummary(run: WorkspaceCleanupRun): string {
   const chats = run.chatHistory
   const chatLine =
     chats && (chats.deleted > 0 || chats.failed > 0)
-      ? ` Deleted ${chats.deleted} chats from deleted workspaces${
+      ? ` Deleted ${chats.deleted === 1 ? '1 chat from a deleted workspace' : `${chats.deleted} chats from deleted workspaces`}${
           chats.freedBytes > 0 ? ` (${formatBytes(chats.freedBytes)})` : ''
         }${chats.failed > 0 ? `, ${chats.failed} failed` : ''}.`
       : ''

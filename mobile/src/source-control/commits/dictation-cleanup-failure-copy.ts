@@ -19,6 +19,12 @@ export const DICTATION_CLEANUP_FAILURE_COPY = {
       'sourceControl.textGenerationFailure.agentCannotGenerateDictationCleanup',
       'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
       values
+    ),
+  claudeCliCannotRunToolFree: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.claudeCliCannotRunToolFree',
+      'Claude Code needs an update.',
+      values
     )
 } satisfies Partial<
   Record<TextGenerationFailureCode, (values: Record<string, string | number>) => string>
