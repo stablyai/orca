@@ -4761,7 +4761,8 @@
       "noteAdded": "메모 추가됨",
       "notesCopied": "메모 복사됨",
       "saveNoteFailed": "메모를 저장하지 못했습니다.",
-      "saveNotesFailed": "리뷰 메모를 저장하지 못했습니다."
+      "saveNotesFailed": "리뷰 메모를 저장하지 못했습니다.",
+      "sentNotesStillListed": "메모를 보냈지만 목록에 남아 있습니다."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "리뷰를 저장하지 못했습니다.",

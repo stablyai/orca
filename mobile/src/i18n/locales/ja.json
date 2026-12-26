@@ -4755,7 +4755,8 @@
       "noteAdded": "メモを追加しました。",
       "notesCopied": "メモをコピーしました。",
       "saveNoteFailed": "メモの保存に失敗しました。",
-      "saveNotesFailed": "レビューメモの保存に失敗しました。"
+      "saveNotesFailed": "レビューメモの保存に失敗しました。",
+      "sentNotesStillListed": "メモを送信しましたが、リストに残っています。"
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "レビューの保存に失敗しました。",

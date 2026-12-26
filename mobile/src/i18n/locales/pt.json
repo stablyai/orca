@@ -4697,7 +4697,8 @@
       "noteAdded": "Nota adicionada",
       "notesCopied": "Notas copiadas",
       "saveNoteFailed": "Falha ao salvar a nota",
-      "saveNotesFailed": "Falha ao salvar as notas de revisão"
+      "saveNotesFailed": "Falha ao salvar as notas de revisão",
+      "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Falha ao salvar a revisão",

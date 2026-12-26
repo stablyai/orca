@@ -3516,7 +3516,8 @@
       "saveNoteFailed": "Failed to save note",
       "deleteNoteFailed": "Failed to delete note",
       "notesCopied": "Notes copied",
-      "copyNotesFailed": "Couldn't copy notes"
+      "copyNotesFailed": "Couldn't copy notes",
+      "sentNotesStillListed": "Notes sent, but they're still in the list."
     },
     "useMarkdownActions": {
       "copyFailed": "Couldn't copy",

@@ -4947,7 +4947,8 @@
       "noteAdded": "Заметка добавлена",
       "notesCopied": "Заметки скопированы",
       "saveNoteFailed": "Не удалось сохранить заметку",
-      "saveNotesFailed": "Не удалось сохранить заметки по проверке"
+      "saveNotesFailed": "Не удалось сохранить заметки по проверке",
+      "sentNotesStillListed": "Заметки отправлены, но остались в списке."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Не удалось сохранить проверку",

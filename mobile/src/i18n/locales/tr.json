@@ -4571,7 +4571,8 @@
       "noteAdded": "Not eklendi",
       "notesCopied": "Notlar kopyalandı",
       "saveNoteFailed": "Not kaydedilemedi",
-      "saveNotesFailed": "İnceleme notları kaydedilemedi"
+      "saveNotesFailed": "İnceleme notları kaydedilemedi",
+      "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "İnceleme kaydedilemedi",

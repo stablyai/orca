@@ -4696,7 +4696,8 @@
       "noteAdded": "已新增備註",
       "notesCopied": "已複製備註",
       "saveNoteFailed": "儲存備註失敗",
-      "saveNotesFailed": "儲存審查備註失敗"
+      "saveNotesFailed": "儲存審查備註失敗",
+      "sentNotesStillListed": "備註已傳送，但仍在清單中。"
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "儲存審查失敗",

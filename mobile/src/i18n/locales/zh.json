@@ -4701,7 +4701,8 @@
       "noteAdded": "笔记已添加",
       "notesCopied": "笔记已复制",
       "saveNoteFailed": "保存笔记失败",
-      "saveNotesFailed": "保存评审笔记失败"
+      "saveNotesFailed": "保存评审笔记失败",
+      "sentNotesStillListed": "备注已发送，但仍在列表中。"
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "保存评审失败",

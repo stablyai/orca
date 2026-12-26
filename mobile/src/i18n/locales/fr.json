@@ -4883,7 +4883,8 @@
       "noteAdded": "Note ajoutée",
       "notesCopied": "Notes copiées",
       "saveNoteFailed": "Échec de l'enregistrement de la note",
-      "saveNotesFailed": "Échec de l'enregistrement des notes de revue"
+      "saveNotesFailed": "Échec de l'enregistrement des notes de revue",
+      "sentNotesStillListed": "Notes envoyées, mais toujours dans la liste."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Impossible d'enregistrer la revue",

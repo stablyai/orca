@@ -4762,7 +4762,8 @@
       "noteAdded": "Notiz hinzugefügt",
       "notesCopied": "Notizen kopiert",
       "saveNoteFailed": "Notiz konnte nicht gespeichert werden",
-      "saveNotesFailed": "Review-Notizen konnten nicht gespeichert werden"
+      "saveNotesFailed": "Review-Notizen konnten nicht gespeichert werden",
+      "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Review konnte nicht gespeichert werden",

@@ -297,11 +297,14 @@ export function useMobileSessionDiffComments(
       }
       const next = removeDeliveredMobileDiffComments(diffCommentsRef.current, delivered)
       setDiffCommentBusy(true)
-      // saveDiffComments already restored the delivered notes on failure.
-      await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS, delivered).catch(() => {})
+      // saveDiffComments already restored the delivered notes on failure; say they were still delivered.
+      await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS, delivered).catch(() => {
+        const message = "Notes sent, but they're still in the list."
+        showToast(translate('session.useDiffComments.sentNotesStillListed', message), 1600)
+      })
       setDiffCommentBusy(false)
     },
-    [saveDiffComments]
+    [saveDiffComments, showToast]
   )
   return {
     loadDiffComments,
