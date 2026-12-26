@@ -16,7 +16,10 @@ import {
 } from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from '../../../../../../orchestration/workers/turn-stops/worker-working-observation'
-import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  WORKER_AGENT_STARTING_STAGE,
+  WORKER_AWAITING_AGENT_STAGE
+} from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import {
@@ -80,8 +83,12 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
-  // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
-  db.workerStages.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
+  // Recorded, so a start a restart cuts from here on is known to have handed its brief over. A reused
+  // terminal's bind records it instead, right before the brief is typed.
+  db.workerStages.recordWorkerStage({
+    dispatchId: args.dispatchId,
+    stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
+  })
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {

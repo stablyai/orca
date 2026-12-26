@@ -297,6 +297,8 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
+        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
+        stage: args.reusedProcess && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

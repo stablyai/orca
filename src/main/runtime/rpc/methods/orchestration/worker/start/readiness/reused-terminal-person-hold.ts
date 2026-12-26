@@ -4,7 +4,6 @@ import type {
 } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isComposerOccupiedRefusal } from '../../../../../../terminal/input/occupied-agent-composer'
 import type { TerminalPersonHold } from '../../../../../../terminal/input/terminal-person-hold'
-import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
 
 type ReusedTerminalStart = Pick<
@@ -84,9 +83,6 @@ export async function handOverUnlessHeld(
   } catch (error) {
     if (!isRefusedOverDraft(start.reusedProcess, error)) {
       throw error
-    }
-    if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting') {
-      db.workerStages.recordWorkerStage({ dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
     }
     return 'agent-unexpected-composer-text'
   }

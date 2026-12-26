@@ -13,7 +13,10 @@ import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
+import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
+import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
@@ -93,17 +96,17 @@ async function followUp(
   const reusedProcess = reusesTerminal
     ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
     : undefined
-  const runId = db.runs.createRun({
+  const run = db.runs.createRun({
     objective: 'follow up',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
-  }).id
+  })
   const startOn = (spec: string, external: boolean) => {
-    const taskId = db.tasks.createTask({ runId, spec }).id
+    const task = db.tasks.createTask({ runId: run.id, spec })
     const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 3,
-      taskId,
+      taskId: task.id,
       startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
       runtimeEpoch: runtime.getRuntimeId()
     })
@@ -122,14 +125,14 @@ async function followUp(
       retained: undefined,
       reusedProcess: external ? reusedProcess : undefined
     })
-    return { taskId, dispatch, bindTerminal }
+    return { task, dispatch, bindTerminal }
   }
   const finishWorker = () => {
-    const { taskId, dispatch, bindTerminal } = startOn('earlier work', false)
+    const { task, dispatch, bindTerminal } = startOn('earlier work', false)
     bindTerminal()
     db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     db.workerReports.settleWorkerReport({
-      taskId,
+      taskId: task.id,
       dispatchId: dispatch.id,
       outcome: 'succeeded',
       result: '{}'
@@ -137,7 +140,7 @@ async function followUp(
     return dispatch.id
   }
   const earlierId = ownedByFinishedWorker ? finishWorker() : ''
-  const { taskId, dispatch, bindTerminal } = startOn('next work', true)
+  const { task, dispatch, bindTerminal } = startOn('next work', true)
   getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(dispatch.id, PANE_KEY)
   cleanups.push(() => {
     cancelWorkerStartWait(dispatch.id)
@@ -147,21 +150,30 @@ async function followUp(
     if (!reusedProcess) {
       bindTerminal()
     }
-    await deliverWorkerDispatchPreamble({
+    await deliverAndSettleWorkerStartReadiness({
       runtime,
       db,
+      run,
+      task,
+      dispatchId: dispatch.id,
+      dispatchDepth: dispatch.depth,
       structuredSession: null,
       terminalHandle: TERMINAL_HANDLE,
-      dispatchId: dispatch.id,
-      dispatchDepth: 1,
-      runId,
-      taskId,
-      taskSpec: 'next work',
       coordinatorHandle: 'term_coordinator',
       devMode: false,
       requestId: dispatch.id,
+      agent,
+      launchedAgent: null,
       reusedProcess,
-      bindReusedTerminal: reusedProcess && bindTerminal
+      bindReusedTerminal: reusedProcess && bindTerminal,
+      setupReceipt: SETUP,
+      launchReceipt: createWorkerLaunchReceipt({ agent }),
+      mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' },
+      timeoutMs: 60_000,
+      readinessDeadline: Date.now() + 60_000,
+      effects: [],
+      terminalRevealWarning: undefined,
+      onStage: () => {}
     })
   })
   const fail = vi.fn(async (_error: unknown, _stage: string) => {})
@@ -193,6 +205,17 @@ async function followUp(
     state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
     failStart: () =>
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
+    /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
+    restart: () => {
+      const next = { getRuntimeId: () => 'next-runtime', notifyMessageArrived: () => {} }
+      settleRestartCutStart(db, dispatch.id, next)
+      observeUnconfirmedWorkerStart(
+        db,
+        dispatch.id,
+        { surface: 'terminal' },
+        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      )
+    },
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
 }
@@ -416,3 +439,31 @@ it.each(['stopped', 'failed'] as const)(
     expect(worker.closeTerminal).toHaveBeenCalled()
   }
 )
+
+it('tells the coordinator once when a restart cuts a follow-up as its brief is typed', async () => {
+  const worker = await followUp(WORKING)
+  worker.write.mockImplementationOnce(() => {
+    worker.restart()
+    return true
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(worker.write).toHaveBeenCalled()
+  expect(worker.mail()).toEqual([
+    {
+      subject: "Worker's brief may not have been submitted",
+      body: expect.any(String)
+    }
+  ])
+})
+
+it('fails a follow-up a restart cuts before its brief is typed, and says so once', async () => {
+  const worker = await followUp(WORKING)
+  vi.spyOn(worker.runtime, 'sendTerminalAgentPrompt').mockImplementationOnce(async () => {
+    worker.restart()
+    throw new Error('request_aborted')
+  })
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('failed')
+  expect(worker.mail()).toHaveLength(1)
+})
