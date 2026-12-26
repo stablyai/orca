@@ -17,11 +17,14 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
+import {
+  assertKindChangeKeepsFolderWorkspaces,
+  markRepoProjectMembersAsGit
+} from './repo-kind-change'
 
 export type RepoUpdateMutationOperations = {
   state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
-    Partial<Pick<PersistedState, 'settings'>>
+    Partial<Pick<PersistedState, 'settings' | 'projects' | 'projectHostSetups'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
@@ -49,23 +52,6 @@ export function findRepoRowForHostScopedWrite(
     )
   }
   return undefined
-}
-
-/** Switching to git-only listing must not hide folder workspaces and trigger saved-tab purging. */
-function assertKindChangeKeepsFolderWorkspaces(
-  repo: Repo,
-  nextKind: Repo['kind'] | undefined,
-  worktreeMeta: PersistedState['worktreeMeta']
-): void {
-  if (nextKind !== 'git' || !isFolderRepo(repo)) {
-    return
-  }
-  const count = findExtraFolderWorkspaceIds(repo, worktreeMeta).length
-  if (count > 0) {
-    throw new Error(
-      `This folder project has ${count} other workspace${count === 1 ? '' : 's'} that a Git project can't show, so its type was not changed. Delete ${count === 1 ? 'that workspace' : 'those workspaces'} first, or keep it as a folder project.`
-    )
-  }
 }
 
 export class RepoUpdatePersistenceOperations {
@@ -149,6 +135,7 @@ export class RepoUpdatePersistenceOperations {
       throw new Error('This folder is already linked to another project.')
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    const becomesGit = updates.kind === 'git' && isFolderRepo(repo)
     if (updates.kind === 'folder' && !isFolderRepo(repo)) {
       repo.hadGitWorktreeCatalog = true
     }
@@ -306,6 +293,10 @@ export class RepoUpdatePersistenceOperations {
       delete repo.repoIcon
     }
     Object.assign(repo, sanitizedUpdates)
+    if (becomesGit) {
+      const { projects, projectHostSetups } = this.operations.state
+      markRepoProjectMembersAsGit(projects, projectHostSetups, repo)
+    }
     const preservesRoutingCatalog =
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)

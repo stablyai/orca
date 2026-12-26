@@ -22,6 +22,8 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
+import { useOpenFolderProjectAsGit } from './use-open-folder-project-as-git'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -44,6 +46,17 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
   }
 }
 
+function currentMembers(saved: ProjectMember[] | undefined, repo: Repo): ProjectMember[] {
+  // Why: a conversion updates the repo row before the project row, and a save in between must not write Folder back.
+  return saved?.length
+    ? saved.map((member) =>
+        member.repoId === repo.id && member.kind === 'folder' && !isFolderRepo(repo)
+          ? { ...member, kind: 'git' }
+          : member
+      )
+    : [defaultMemberForRepo(repo)]
+}
+
 export function ProjectMembersSection({
   repo,
   project,
@@ -55,12 +68,7 @@ export function ProjectMembersSection({
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const members = useMemo<ProjectMember[]>(() => {
-    if (project?.members && project.members.length > 0) {
-      return project.members
-    }
-    return [defaultMemberForRepo(repo)]
-  }, [project?.members, repo])
+  const members = useMemo(() => currentMembers(project?.members, repo), [project?.members, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
 
@@ -94,6 +102,8 @@ export function ProjectMembersSection({
     [hostRepos, linkedRepoIds, members, repoHostId]
   )
 
+  const { canOpenAsGit, openAsGit } = useOpenFolderProjectAsGit(repo)
+
   const availableRepos = useMemo(
     () =>
       hostRepos.filter(
@@ -106,6 +116,12 @@ export function ProjectMembersSection({
 
   if (!project || !updateProject) {
     return null
+  }
+
+  // Member controls stay disabled while the host converts, so a member save can't write back the Folder kind.
+  const openAsGitWhileSaving = (): Promise<string | null> => {
+    setSaving(true)
+    return openAsGit().finally(() => setSaving(false))
   }
 
   const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
@@ -132,6 +148,7 @@ export function ProjectMembersSection({
 
   const handleBrowseFromDisk = (): void => {
     setErrorText(null)
+    setSaving(true)
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -164,6 +181,7 @@ export function ProjectMembersSection({
       .catch((error: unknown) => {
         setErrorText(errorMessage(error))
       })
+      .finally(() => setSaving(false))
   }
 
   const handleRefreshFolderRepositories = (): void => {
@@ -299,6 +317,14 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                action={
+                  isAnchor && canOpenAsGit ? (
+                    <ConvertFolderProjectToGitButton
+                      onOpen={openAsGitWhileSaving}
+                      disabled={saving}
+                    />
+                  ) : undefined
+                }
                 onUpdateDefaults={(updates) => {
                   const nextMembers = members.map((entry) =>
                     entry.id === member.id
