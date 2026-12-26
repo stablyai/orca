@@ -15,7 +15,7 @@ import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/a
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { wslOfflineOf } from '../../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { wslBridgeOfflineSentence } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }

@@ -3,7 +3,7 @@ import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'

@@ -5,6 +5,8 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { openMovedProjectChat } from './structured-chat-moved-project'
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }))
@@ -19,6 +21,15 @@ vi.mock(
   })
 )
 
+const { upload } = vi.hoisted(() => ({ upload: vi.fn() }))
+vi.mock('@/store/native-chat/attachments/native-chat-session-attachment-upload', () => ({
+  prepareNativeChatSessionAttachmentUpload: async () => ({
+    ok: true,
+    target: { environmentId: 'wsl:qarun' }
+  }),
+  uploadNativeChatSessionAttachmentPaths: upload
+}))
+
 const HOST = 'runtime:wsl%3Aqarun'
 const KEY = 'folder:f1'
 const OLD_DRAFT = structuredAgentSessionDraftScopeKey('old-chat')
@@ -30,6 +41,7 @@ const draftOf = (sessionId: string) =>
   readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId)).text
 
 beforeEach(() => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'wsl:qarun', createdAt: 1, pairingRevision: 1 }])
   useAppStore.setState({
     ...initial,
     folderWorkspaces: [
@@ -49,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   call.mockReset()
+  vi.unstubAllGlobals()
 })
 
 it('keeps the typed text in the old chat until the host has started the new one', async () => {
@@ -74,6 +87,50 @@ it('keeps the typed text in the old chat until the host has started the new one'
   await opened
   expect(draftOf('old-chat')).toBe('')
   expect(draftOf(newChats()[0]!.entityId)).toBe('typed text')
+})
+
+it("uploads the moved draft's image and text file when the new chat sends them", async () => {
+  const image = 'C:\\Users\\dev\\shot.png'
+  const file = 'C:\\Users\\dev\\notes.txt'
+  const text = `read @${file} and @C:\\Users\\dev\\folder`
+  vi.stubGlobal('window', {
+    api: {
+      fs: {
+        stat: async ({ filePath }: { filePath: string }) => ({
+          isDirectory: filePath.endsWith('folder')
+        })
+      }
+    }
+  })
+  updateNativeChatComposerDraft(
+    OLD_DRAFT,
+    { text, images: [{ id: 'i', path: image }] },
+    'immediate'
+  )
+  upload.mockImplementation(async ([sourcePath]: string[]) => ({
+    uploaded: [{ sourcePath, path: `/up/${sourcePath!.split('\\').at(-1)}` }],
+    failed: []
+  }))
+  call.mockImplementation(async (_target, method) =>
+    method === 'agentSession.createSupport'
+      ? { supported: true }
+      : {
+          ok: true,
+          value: { sessionId: newChats()[0]!.entityId, fence: 1, page: { submissions: [] } }
+        }
+  )
+  await open()
+  const sessionId = newChats()[0]!.entityId
+  const scope = structuredAgentSessionDraftScopeKey(sessionId)
+  const draft = readNativeChatComposerDraft(scope)
+  const input = { text: draft.text, attachments: draft.images }
+  const sent = await captureNativeChatStagedInput(scope, input).prepare(input, {
+    sessionId,
+    runtimeEnvironmentId: 'wsl:qarun'
+  })
+  expect(sent.attachments?.map(({ path }) => path)).toEqual(['/up/shot.png'])
+  expect(sent.text).toContain('/up/notes.txt')
+  expect(sent.text).toContain('@C:\\Users\\dev\\folder')
 })
 
 it('keeps the typed text in the old chat when the host refuses the new one', async () => {

@@ -8477,6 +8477,7 @@
         "links": "Links",
         "activity": "Aktivität",
         "showEarlier": "Frühere anzeigen",
+        "earlierFailed": "Frühere konnten nicht angezeigt werden.",
         "showLess": "Weniger anzeigen",
         "showMore": "Mehr anzeigen",
         "placeOf": "{{index}} von {{total}}",

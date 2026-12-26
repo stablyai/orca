@@ -215,3 +215,30 @@ function movedProject(width: number, hostListsIt = true) {
 export const movedProjectWide = movedProject(720)
 export const movedProjectNarrow = movedProject(360)
 export const movedProjectNotListed = movedProject(720, false)
+
+function runWslAsHost(width: number) {
+  return defineFixture({
+    width,
+    render: () => (
+      <div className="native-chat-appearance p-4">
+        <NativeChatComposerNotices
+          notices={structuredSessionNotices({
+            launch: { lifecycle: 'failed', failure: null, retry: () => {} },
+            agentLabel: 'Claude',
+            wslHostOffer: {
+              distro: 'Ubuntu',
+              projectKind: 'repo',
+              projectId: 'project',
+              hostReady: false
+            },
+            sessionError: null,
+            composerError: null
+          })}
+        />
+      </div>
+    )
+  })
+}
+
+export const wslAsHost = runWslAsHost(720)
+export const wslAsHostNarrow = runWslAsHost(352)
