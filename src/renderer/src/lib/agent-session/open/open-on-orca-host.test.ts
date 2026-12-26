@@ -4,7 +4,7 @@ import { openOrchestrationDispatch } from './open-agent-message-sender'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { openOnOrcaHost, openOrcaAddress } from './open-on-orca-host'
 import { runtimeTargetForInstallation } from '@/runtime/hosts/selection/runtime-target-for-installation'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 vi.mock('./open-agent-message-sender', () => ({ openOrchestrationDispatch: vi.fn(async () => {}) }))

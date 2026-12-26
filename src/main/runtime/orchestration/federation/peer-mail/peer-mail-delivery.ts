@@ -14,8 +14,8 @@ import type {
 import {
   formatOrcaSessionAddress,
   parseOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
 import { z } from 'zod'

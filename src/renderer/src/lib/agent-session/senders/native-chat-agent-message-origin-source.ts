@@ -7,11 +7,11 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { LabelSource } from './native-chat-agent-message-sender-label'
 
 type FindTab = (state: AppState, sessionId: string, host: string) => Tab | undefined

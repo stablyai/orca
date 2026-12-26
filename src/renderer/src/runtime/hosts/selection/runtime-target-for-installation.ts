@@ -3,8 +3,8 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import {
   buildCrossStoreLineageView,
   OWN_LINEAGE_STORE_KEY
-} from '../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** This window's connection to the Orca with this installation id, by the identity each host last
  *  verified; null when the window has none or that host is offline, 'unsure' when several hosts claim

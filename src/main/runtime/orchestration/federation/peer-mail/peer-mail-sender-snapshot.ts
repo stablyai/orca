@@ -1,7 +1,7 @@
 import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
 export type PeerMailSenderSnapshotInput = Omit<PeerMailSender, 'bot'> & {
