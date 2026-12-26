@@ -33,6 +33,8 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** The gone project or workspace the text is from, for the new file's name. */
+  recoveredFrom?: string
   /** As main or this window may keep it for when its workspace returns. */
   draft?: PersistedOpenFile
 }
