@@ -23,6 +23,8 @@ When you turn it off:
 - Orca doesn't connect a saved WSL host by itself. Until you connect it, its projects, terminals and file previews don't load, and opening a terminal doesn't connect it.
 - Hosts you already saved keep serving their projects once you connect one by hand with **Connect** or **Start**, or by clicking the mark next to its project in the sidebar. Connecting starts the distro if it's stopped. After that, the host reconnects on its own for the rest of the session.
 
+If your WSL projects are [offline](#moving-wsllocalhost-projects-onto-a-host), turning the switch off also disconnects your saved hosts, and you can't connect one until you restart Orca or turn the switch back on. After a restart with the switch off, the offline projects open from Windows again.
+
 ## Adding a distro
 
 1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
@@ -37,11 +39,15 @@ Each saved host has a **Connect on launch** switch, on by default. When it's on,
 
 ## Moving `\\wsl.localhost` projects onto a host
 
-Orca is moving WSL projects onto WSL hosts. A project you opened from a `\\wsl.localhost\<distro>\…` path and haven't moved yet may still run from Windows, or it may be offline. An offline project stays in the sidebar. To open it again, move it to a WSL host. Your files stay where they are. To move a project yourself, choose **Move to &lt;distro&gt; host…** from its menu in the sidebar.
+Orca is moving WSL projects onto WSL hosts. A project you opened from a `\\wsl.localhost\<distro>\…` path and haven't moved yet may still run from Windows, or it may be offline. An offline project stays in the sidebar. To open it again, move it to a WSL host with the button in the bar under its tabs. Your files stay where they are. To move a project that isn't offline, choose **Move to &lt;distro&gt; host…** from its menu in the sidebar.
 
-While the distro is running, Orca may also show a card offering to move its projects onto the host. **Not now** hides it for a week, after which Orca asks again; it never moves them instead. **Don't ask again** stops asking for that distro. With either choice, projects you haven't moved can still go offline.
+Two kinds of offline project need a different step. If the distro runs WSL 1, convert it to WSL 2 first. If the project is a Windows drive opened through WSL (`\\wsl.localhost\<distro>\mnt\c\…`), open it at its Windows path instead; the bar offers that.
 
-With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running and once their terminals, agents and automations are idle. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**. You can still move those projects yourself.
+If you're not ready to move, turn off **WSL distros as hosts** and restart Orca. Your WSL projects then open from Windows again.
+
+When the distro's host is connected, or after you open one of the distro's projects, Orca may also show a card offering to move its projects onto the host. **Not now** hides it for a week, after which Orca asks again; it never moves them instead. **Don't ask again** stops asking for that distro, though Orca may show one more card saying that its projects still need to move. With either choice, projects you haven't moved can still go offline.
+
+With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running, once their terminals, chats, agents and automations are idle, and while you're away: no input on the computer for 10 minutes, or Orca's window minimized or hidden. Orca tells you afterwards. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**. You can still move those projects yourself.
 
 When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
 

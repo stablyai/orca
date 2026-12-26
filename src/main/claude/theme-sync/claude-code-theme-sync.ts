@@ -1,11 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
+import { resolveLinkedWritePath } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import {
   getClaudeObservedConfigDirs,
   getClaudeProfileRouter
@@ -34,13 +48,40 @@ function themeFilePath(configDir: string): string {
   return join(configDir, 'themes', 'orca.json')
 }
 
+async function themeWritePath(path: string): Promise<string> {
+  const target = await resolveLinkedWritePath(path)
+  if (target === path) {
+    return path
+  }
+  // A link to a read-only file or folder (e.g. the Nix store) is replaced, or the theme could never sync.
+  return Promise.all([
+    access(target, constants.W_OK),
+    access(dirname(target), constants.W_OK)
+  ]).then(
+    () => target,
+    () => path
+  )
+}
+
+async function isBrokenLink(path: string): Promise<boolean> {
+  // Absent because the config folder itself is unavailable: not a link, so its restore stays pending.
+  if (!(await lstat(path).catch(() => null))?.isSymbolicLink()) {
+    return false
+  }
+  return resolveLinkedWritePath(path).then(
+    () => false,
+    (error: unknown) => isDefinitiveAbsence(error) || hasErrorCode(error, 'ELOOP')
+  )
+}
+
 /** Atomic so Claude Code's theme watcher never reads a half-written file. */
 export async function replaceFile(path: string, content: string): Promise<void> {
+  const target = await themeWritePath(path)
   // Why not .json: Claude Code only loads .json files, so it never sees the temp file as a theme.
-  const tmp = join(dirname(path), `.orca-${randomUUID()}.tmp`)
+  const tmp = join(dirname(target), `.orca-${randomUUID()}.tmp`)
   try {
     await writeFile(tmp, content, 'utf-8')
-    await rename(tmp, path)
+    await rename(tmp, target)
   } finally {
     await rm(tmp, { force: true })
   }
@@ -192,7 +233,13 @@ async function restoreConfigDir(
     // Why: account homes can share the default's themes folder; the first restored look wins.
     const themeFile = await realpath(themeFilePath(configDir)).catch(() => themeFilePath(configDir))
     let replaced: string[] = []
-    if (reverted.previousTheme !== undefined && !publishedThemeFiles.has(themeFile)) {
+    if (
+      !(dirState === 'gone' && claudeProfileHomeAccountId(recorded.owner, configDir)) &&
+      reverted.previousTheme !== undefined &&
+      !publishedThemeFiles.has(themeFile) &&
+      // A broken link has no file to release; a kept record would read its repair as the user's own pick.
+      !(await isBrokenLink(themeFilePath(configDir)))
+    ) {
       // Under the lock and before the record goes, so a failed write is retried and cannot
       // overwrite the theme another Orca selects right after.
       replaced = await writeThemeFile(

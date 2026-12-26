@@ -140,7 +140,7 @@ To use your shell's usual history in new terminals instead of workspace-specific
 
 ## Windows shell
 
-The default shell on Windows is configurable between PowerShell, Command Prompt, and Git Bash (if installed) under [Settings → Terminal](/docs/settings). WSL is listed only if it's already your default shell; to work in WSL, use a project on a [WSL host](/docs/wsl-hosts). The setting affects new local panes; existing panes and SSH shells keep their current behavior. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in any shell without changing your default.
+The default shell on Windows is configurable between PowerShell, Command Prompt, and Git Bash (if installed) under [Settings → Terminal](/docs/settings). WSL is listed only if it's already your default shell; to work in WSL, use a project on a [WSL host](/docs/wsl-hosts). The setting affects new local panes; existing panes and SSH shells keep their current behavior. The **+** dropdown on the tab bar also shows a submenu so you can open a one-off tab in another shell without changing your default.
 
 On a [WSL host](/docs/wsl-hosts), terminals run natively in the distro. For a repo opened from `\\wsl.localhost\...` that isn't on a WSL host yet, Orca launches through `wsl.exe -d <distro>`, unless the project is offline. In that case, move it to a WSL host first. For Windows-path repos opened in WSL, Orca translates the cwd to `/mnt/<drive>/...` and drops you into a login bash.
 
