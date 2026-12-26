@@ -1,5 +1,6 @@
 // Claim requests through journal commit before replying so competing clients cannot answer twice.
 
+import type { AcpPermissionReview } from './acp-permission-review'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -35,7 +36,8 @@ export class AcpStructuredPrompts {
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
     /** Allows interactive requests and content from requests that settled immediately. */
-    private readonly admits: () => boolean
+    private readonly admits: () => boolean,
+    readonly review?: AcpPermissionReview
   ) {}
 
   get size(): number {
@@ -169,15 +171,20 @@ export class AcpStructuredPrompts {
     }
   }
 
+  private invalidateReviews(): void {
+    this._withdrawalGeneration += 1
+    this.review?.withdraw()
+  }
+
   /** Cancel unclaimed requests; let claimed answers finish saving. */
   withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.withdrawWhere(() => true, cause)
   }
 
   /** Cancel requests the agent abandoned when this prompt ended. */
   withdrawPrompt(clientMessageId: string): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
   }
 
@@ -205,7 +212,7 @@ export class AcpStructuredPrompts {
   }
 
   clear(): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }
