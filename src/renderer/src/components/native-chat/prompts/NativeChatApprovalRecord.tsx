@@ -6,12 +6,12 @@ import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } fro
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { truncateToolDetail } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import {
   NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
   NativeChatTimelineRightSlot
 } from '../messages/events/native-chat-timeline-row'
-import { useNativeChatClippedLine } from '../queue/use-native-chat-clipped-line'
 import type {
   NativeChatApprovalRecordLine,
   NativeChatApprovalRecordTone
@@ -25,18 +25,19 @@ const TONE_ICON: Record<NativeChatApprovalRecordTone, typeof ShieldCheck> = {
 }
 
 function ToolChip({
-  measureText,
+  title,
   children
 }: {
-  measureText: (text: HTMLElement | null) => void
+  title: string
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <span className="inline-flex max-w-[min(16rem,100%)] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground">
+    <span
+      title={title}
+      className="inline-flex max-w-[min(16rem,100%)] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground"
+    >
       <SquareTerminal className="size-3 shrink-0" aria-hidden />
-      <span ref={measureText} className="min-w-0 truncate">
-        {children}
-      </span>
+      <span className="min-w-0 truncate">{children}</span>
     </span>
   )
 }
@@ -70,9 +71,7 @@ export function NativeChatApprovalRecord({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const Icon = TONE_ICON[line.tone]
-  // A prompt with no tool name shows its whole title there, often a command the chip cuts short.
-  const [toolClipped, measureTool] = useNativeChatClippedLine(false)
-  const opens = Boolean(toolClipped || line.detail || line.reason)
+  const opens = Boolean(line.detail || line.reason)
   return (
     <div data-native-chat-approval-record={line.tone} className="flex flex-col gap-0.5">
       <div className="@container group/timeline-row flex min-h-6 items-start gap-1.5 font-sans text-sm leading-relaxed text-chat-foreground-faint">
@@ -83,7 +82,7 @@ export function NativeChatApprovalRecord({
             defaults={line.sentence}
             values={line.values}
             components={{
-              tool: <ToolChip measureText={measureTool} />,
+              tool: <ToolChip title={truncateToolDetail(line.values.tool)} />,
               task: onOpenWorker ? <TaskButton onOpen={onOpenWorker} /> : <span />
             }}
           />
@@ -126,11 +125,6 @@ export function NativeChatApprovalRecord({
       ) : null}
       {open ? (
         <div className="flex flex-col gap-0.5 pl-5 text-xs text-chat-foreground-faint">
-          {toolClipped ? (
-            <p className="scrollbar-sleek max-h-72 overflow-auto whitespace-pre-wrap break-words">
-              {line.values.tool}
-            </p>
-          ) : null}
           {line.reason ? (
             <p className="whitespace-pre-wrap break-words">
               <span className="font-medium">{line.reason.label}: </span>
