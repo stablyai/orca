@@ -44,7 +44,7 @@ export class InactiveCodexUsage {
     this.prune()
   }
 
-  async fetch(force = false): Promise<void> {
+  async fetch(force = false, plain = false): Promise<void> {
     const { gate, isStopped, cycles, push } = this.deps
     if (!gate.isEnabled('codex')) {
       return
@@ -56,7 +56,7 @@ export class InactiveCodexUsage {
     const active = this.inFlight
     if (active) {
       if (!force) {
-        return
+        return plain ? active.done : undefined
       }
       const requestedGeneration = this.generation
       if (active.generation === requestedGeneration) {
@@ -108,7 +108,7 @@ export class InactiveCodexUsage {
         if (home.kind === 'skip' || !this.isCurrent(account.id)) {
           continue
         }
-        const read = this.readAccount(account, home, isCancelled, signal)
+        const read = this.readAccount(account, home, isCancelled, signal, plain)
         // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
         if (home.backendUsageOnly) {
           concurrentReads.push(read)
@@ -147,7 +147,7 @@ export class InactiveCodexUsage {
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     signal: AbortSignal,
-    backendUsageOnly = false
+    plain: boolean
   ): Promise<ProviderRateLimits | null> {
     const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
     if (signal.aborted) {
@@ -156,7 +156,7 @@ export class InactiveCodexUsage {
     return fetchCodexRateLimits({
       codexHomePath: home.managedHomePath,
       readingAccount: account.readingAccount,
-      ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
+      backendUsageOnly: plain ? 'plain' : home.backendUsageOnly,
       networkProxySettings: this.deps.networkProxySettings(),
       signal
     })
@@ -166,14 +166,15 @@ export class InactiveCodexUsage {
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     isCancelled: () => boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    plain: boolean
   ): Promise<void> {
     const { push, history } = this.deps
     this.fetching.add(account.id)
     push()
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
-      const fresh = await this.fetchForHome(account, home, signal, home.backendUsageOnly)
+      const fresh = await this.fetchForHome(account, home, signal, plain)
       if (!fresh || isCancelled()) {
         return
       }
@@ -183,6 +184,9 @@ export class InactiveCodexUsage {
       }
       const cached = this.cache.get(account.id) ?? null
       const applied = applyStalePolicy(fresh, cached)
+      if (plain && fresh.status === 'ok' && fresh.rateLimitResetCredits === undefined) {
+        applied.rateLimitResetCredits = cached?.rateLimitResetCredits
+      }
       this.cache.set(account.id, applied)
       history.record(applied, account.id)
     } catch {

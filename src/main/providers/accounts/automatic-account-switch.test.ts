@@ -231,3 +231,103 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['room', 'failed', 'late', 'manual'] as const)(
+  'checks unread blocks once before giving up (%s)',
+  async (scenario) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
+    const rateLimits = new RateLimitService()
+    try {
+      const ids = scenario === 'late' ? [...'abcdefghijkl'] : ['a', 'b']
+      const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
+      const marks = Object.fromEntries(
+        accounts.slice(1).map(({ id }) => [`v1:m:${id}:all`, NOW + HOUR])
+      )
+      let settings = { ...initial, accountCooldowns: { codex: marks } }
+      rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+      rateLimits.setInactiveCodexAccountsResolver(() =>
+        accounts.slice(1).map(({ id, managedHomePath }) => ({
+          id,
+          readingAccount: { accountId: id, runtime: 'host', wslDistro: null },
+          resolveHome: () => ({ kind: 'ready', managedHomePath })
+        }))
+      )
+      const { makeReading } = await import('./automatic-switch.test-fixture')
+      const pending = Promise.withResolvers<void>()
+      const entered = Promise.withResolvers<void>()
+      vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
+        const id = options!.readingAccount!.accountId!
+        if (scenario === 'failed') {
+          throw new Error('offline')
+        }
+        if (scenario === 'manual') {
+          settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
+        }
+        if (scenario === 'late') {
+          entered.resolve()
+          await pending.promise
+        }
+        return makeReading('codex', id, {
+          weekly: [id === ids.at(-1) ? 10 : 100, NOW + HOUR],
+          updatedAt: NOW
+        })
+      })
+      const moves: string[] = []
+      const run = () =>
+        switchAccountAfterLimit(
+          {
+            provider: 'codex',
+            cuts: [makeCut(accounts[0].managedHomePath, 'stop', NOW)],
+            isCurrent: () => true,
+            commitAtCut: (_, run) => run()
+          },
+          {
+            lane: MANAGED_ACCOUNT_LANES.codex,
+            settings: () => settings,
+            saveState: (patch) => {
+              Object.assign(settings, patch)
+            },
+            rateLimits,
+            launchEnv: () => ({}),
+            launchHome: async () => ({ variable: 'CODEX_HOME', path: accounts[0].managedHomePath }),
+            transcript: async () => transcriptPath,
+            canPrepare: () => true,
+            now: () => NOW,
+            select: async (id, commit) => {
+              commit(() => true)
+              moves.push(id)
+              return { activeAccountId: id }
+            }
+          }
+        )
+      if (scenario === 'late') {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      }
+      const result = run()
+      if (
+        scenario === 'late' &&
+        (await Promise.race([entered.promise.then(() => true), result.then(() => false)]))
+      ) {
+        await vi.advanceTimersByTimeAsync(10001)
+      }
+      const outcome = await result
+      expect(moves).toEqual(scenario === 'room' ? ['b'] : [])
+      if (scenario === 'manual') {
+        expect(settings.activeCodexManagedAccountIdsByRuntime.host).toBe('b')
+      } else {
+        expect(outcome).toMatchObject({
+          reread: scenario === 'room' ? 'helped' : scenario === 'late' ? 'timeout' : 'no_help'
+        })
+      }
+      if (scenario === 'late') {
+        pending.resolve()
+        await vi.advanceTimersByTimeAsync(21_000)
+        await run()
+        expect(moves).toEqual(['l'])
+      }
+    } finally {
+      rateLimits.stop()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

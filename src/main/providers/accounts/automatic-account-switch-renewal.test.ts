@@ -17,6 +17,15 @@ import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wi
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: async () => null
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
+
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../telemetry/client', async (original) => ({
   ...(await original<typeof telemetryClient>()),
@@ -140,7 +149,13 @@ it.each([
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
     const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
     const reason = 'all-cooling-down'
-    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    const skip = {
+      outcome: 'skipped',
+      reason,
+      skip_reason: reason,
+      cooldown_room: room,
+      reread: 'no_help'
+    }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )

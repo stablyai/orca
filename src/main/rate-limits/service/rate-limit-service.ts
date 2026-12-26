@@ -254,6 +254,12 @@ export class RateLimitService {
     this.parts.inactiveCodex.setAccountsResolver(resolver)
   }
 
+  readOtherAccounts(provider: 'claude' | 'codex') {
+    return provider === 'claude'
+      ? this.fetchInactiveClaudeAccountsOnOpen()
+      : this.parts.inactiveCodex.fetch(false, true)
+  }
+
   fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
     return this.parts.inactiveCodex.fetch(force)
   }
