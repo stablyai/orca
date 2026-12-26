@@ -5,14 +5,22 @@ import {
 } from './native-chat-image-runtime-context'
 import { useNativeChatFileLinkContext } from '../../links/actions/use-native-chat-file-link-context'
 import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  runtimeTargetEnvironmentId,
+  runtimeTargetForOwnerEnvironment
+} from '@/runtime/rpc/targets/runtime-client-target'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 
 export type NativeChatMarkdownImageOwner = {
   fileLinkContext: NativeChatFileLinkContext | null
-  /** Its file links alone reach the host its project moved to; the chat itself still runs here. */
+  /** Its project's files are on the host the project moved to; the chat itself still runs here. */
   wslMovedFileLinkContext?: NativeChatFileLinkContext | null
+  /** Where the chat's own files are read; null for a moved chat, whose project files are `movedFiles`. */
   runtimeContext: NativeChatImageRuntimeContext
+  /** Absent while the moved project's host does not list it. */
+  movedFiles?: RuntimeFileOperationArgs
   isVisible: boolean
   sessionId?: string | null
 }
@@ -28,10 +36,59 @@ export function useNativeChatTabMarkdownImageOwner(
   const fileLinkContext = useNativeChatFileLinkContext(tabId)
   const wslMovedFileLinkContext = useWslMovedChatFileLinkContext(tabId)
   const runtimeContext = useNativeChatImageRuntimeContext(tabId)
+  const movedFiles = useMovedFilesContext(wslMovedFileLinkContext)
+  const ownContext = wslMovedFileLinkContext ? null : runtimeContext
   return useMemo(
-    () => ({ fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId }),
-    [fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId]
+    () => ({
+      fileLinkContext,
+      wslMovedFileLinkContext,
+      runtimeContext: ownContext,
+      movedFiles,
+      isVisible,
+      sessionId
+    }),
+    [fileLinkContext, wslMovedFileLinkContext, ownContext, movedFiles, isVisible, sessionId]
   )
+}
+
+function useMovedFilesContext(
+  moved: NativeChatFileLinkContext | null
+): RuntimeFileOperationArgs | undefined {
+  const environmentId = moved?.wslMove?.isProjectListed ? moved.runtimeEnvironmentId : null
+  const revision = useAppStoreKey('runtimeEnvironments', (environments) => {
+    const host = environmentId ? environments.find(({ id }) => id === environmentId) : undefined
+    return host?.pairingRevision ?? host?.createdAt
+  })
+  const { worktreeId, worktreePath } = moved ?? {}
+  return useMemo(
+    () =>
+      environmentId && worktreeId && worktreePath
+        ? {
+            target: runtimeTargetForOwnerEnvironment(environmentId),
+            worktreeId,
+            worktreePath,
+            expectedExecutionHostId: 'local',
+            expectedEnvironmentPairingRevision: revision
+          }
+        : undefined,
+    [environmentId, worktreeId, worktreePath, revision]
+  )
+}
+
+/** Where the files a transcript names are read. */
+export function nativeChatTranscriptFilesContext(
+  owner: NativeChatMarkdownImageOwner | null
+): NativeChatImageRuntimeContext {
+  return owner?.movedFiles ?? owner?.runtimeContext ?? null
+}
+
+/** How a file a transcript names opens: a moved chat's on its host, any other as its images do. */
+export function nativeChatTranscriptFileLinkContext(
+  owner: NativeChatMarkdownImageOwner | null
+): NativeChatFileLinkContext | null {
+  return owner?.movedFiles
+    ? (owner.wslMovedFileLinkContext ?? null)
+    : nativeChatImageFileLinkContext(owner)
 }
 
 /** How an image's file opens: paths resolve where its bytes are read, but it opens in the
