@@ -90,9 +90,28 @@ async function isIndexScanWorthAvoiding(
     )
   return (
     pathCount * indexBytes > INDEX_SCAN_WORTH_AVOIDING &&
-    // Git reads the .gitignore files a sparse checkout leaves out from the index.
+    // It may leave .gitignore files out, so all paths would need the index anyway.
     !(await detectSparseCheckout(worktreePath, options))
   )
+}
+
+/** Git reads a .gitignore marked skip-worktree from the index when it isn't on disk. */
+async function mayHoldIgnoreRules(
+  worktreePath: string,
+  options: CheckIgnoreOptions
+): Promise<boolean> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      [...(options.repositoryArgs ?? []), 'ls-files', '-v', '-z', '--', ':(top,glob)**/.gitignore'],
+      {
+        ...gitOptionsForWorktree(worktreePath, options),
+        timeout: GIT_CHECK_IGNORE_TIMEOUT_MS
+      }
+    )
+    return /(?:^|\0)S /i.test(stdout)
+  } catch {
+    return true
+  }
 }
 
 /** The index only exempts tracked paths from the rules, so only paths the rules match need it. */
@@ -104,11 +123,12 @@ async function runCheckIgnored(
   if (!(await isIndexScanWorthAvoiding(worktreePath, relativePaths.length, options))) {
     return runCheckIgnoredPathChunks(worktreePath, relativePaths, options)
   }
-  const matched = await runCheckIgnoredPathChunks(worktreePath, relativePaths, {
-    ...options,
-    noIndex: true
-  })
-  return matched.length === 0 ? [] : runCheckIgnoredPathChunks(worktreePath, matched, options)
+  const [matched, rulesInIndex] = await Promise.all([
+    runCheckIgnoredPathChunks(worktreePath, relativePaths, { ...options, noIndex: true }),
+    mayHoldIgnoreRules(worktreePath, options)
+  ])
+  const suspects = rulesInIndex ? relativePaths : matched
+  return suspects.length === 0 ? [] : runCheckIgnoredPathChunks(worktreePath, suspects, options)
 }
 
 /** Git accepts a path that is itself a symlink, but refuses anything below one. */
