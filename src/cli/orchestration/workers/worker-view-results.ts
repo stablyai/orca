@@ -29,7 +29,7 @@ export type WorkerShowResult = {
     runId?: string
     status: string
     followUpOf?: string | null
-    /** The newest Dispatch that continued this worker; absent from older hosts. */
+    /** The newest Dispatch that continued this worker; absent when unread, on a paired server or an older host. */
     followedBy?: string | null
     progressNote?: string | null
     progressUpdatedAt?: string | null
