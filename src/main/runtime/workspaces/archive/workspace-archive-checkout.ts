@@ -1,12 +1,20 @@
+import { realpath } from 'node:fs/promises'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ArchivedCheckout } from '#shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { readCheckedOutBranchRef } from '../../../git/worktrees/catalog/worktree-list-reader'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  resolveRevParsePath,
+  translateWorktreePath
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { resolveLinkedWorktreeAdminDir } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
 import {
@@ -25,25 +33,32 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  captureAcceptedCheckoutGuard,
+  readCheckoutRootState
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import {
-  isLocalRuntimeWorktreePathMissing,
-  runtimePathExists
-} from '../catalog/runtime-worktree-filesystem'
+import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 
+type ArchiveAttempt = {
+  hostId: ExecutionHostId
+  gitdir: string
+  root?: string
+  mark?: ArchivedCheckout
+}
+
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
   requiredHostId: ExecutionHostId | undefined
-): Promise<{ hostId: ExecutionHostId }> {
+): Promise<ArchiveAttempt> {
   const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
   if (owner.kind !== 'resolved' || isFolderRepo(owner.repo)) {
     throw new Error('Only a Git worktree in a tracked project can be archived.')
@@ -58,35 +73,40 @@ export async function resolveArchivableCheckout(
   const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, target.path)
   )
-  if (
-    !registered ||
-    registered.isMainWorktree ||
-    !(await runtimePathExists(target.path)) ||
-    (await readCheckoutMarkerState(registered.path, gitOptions)).kind !== 'file'
-  ) {
+  const root =
+    registered && !registered.isMainWorktree
+      ? await readCheckoutRootState(target.path, gitOptions)
+      : undefined
+  const guard =
+    root?.kind === 'directory'
+      ? await captureAcceptedCheckoutGuard(target.path, gitOptions, target.checkoutGuard)
+      : undefined
+  if (!registered || root?.kind !== 'directory' || !guard?.gitdir) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
   if (!normalizeLocalBranchRef(registered.branch)) {
     throw new Error('Only a workspace on a branch can be archived.')
   }
-  return { hostId: getRepoExecutionHostId(repo) }
+  return { hostId: getRepoExecutionHostId(repo), gitdir: guard.gitdir, root: root.identity }
 }
 
 // Written and flushed before Git deletes anything, so a crash mid-delete still finds the row archived.
 export async function markWorktreeCheckoutArchived(
   store: RuntimeStore,
   worktreeId: string,
-  hostId: ExecutionHostId,
+  attempt: ArchiveAttempt,
   worktree: GitWorktreeInfo
 ): Promise<void> {
+  const { hostId } = attempt
   const branch = normalizeLocalBranchRef(worktree.branch)
   if (!branch) {
     throw new Error('Only a workspace on a branch can be archived.')
   }
   const wasArchived = readWorktreeMetaForHost(store, worktreeId, hostId)?.isArchived === true
+  attempt.mark = { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
   store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
     isArchived: true,
-    archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
+    archivedCheckout: attempt.mark
   })
   await flushArchiveChange(store)
 }
@@ -114,29 +134,56 @@ export function archiveMarkStep(
   )
 }
 
-// A refusal or failure while Git still lists the checkout leaves an ordinary, visible workspace.
+// A listing may fail after a refusal or point at a replacement. Only unmark the accepted checkout.
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
-  hostId: ExecutionHostId,
-  options?: { checkoutKnownPresent?: boolean }
+  attempt: ArchiveAttempt
 ): Promise<void> {
-  const mark = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
+  const { hostId, mark } = attempt
   if (!mark) {
     return
   }
-  if (!options?.checkoutKnownPresent) {
-    const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
-    if (owner.kind !== 'resolved') {
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  if (owner.kind !== 'resolved') {
+    return
+  }
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, owner.repo)
+  // The original folder and marker can survive after Git drops the registration.
+  const registered = await listWorktreesStrict(owner.repo.path, gitOptions).catch(() => null)
+  if (registered) {
+    if (!registered.some((row) => areWorktreePathsEqual(row.path, target.path))) {
       return
     }
-    const registered = await listWorktreesStrict(
+  } else {
+    const link = await resolveLinkedWorktreeAdminDir(
       owner.repo.path,
-      getLocalProjectWorktreeGitOptions(store, owner.repo)
+      target.path,
+      gitOptions
     ).catch(() => null)
-    if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+    if (!link?.adminDir) {
       return
     }
+  }
+  const guard = await captureAcceptedCheckoutGuard(target.path, gitOptions, attempt).catch(
+    () => null
+  )
+  if (!guard || (!guard.gitdir && !attempt.root)) {
+    return
+  }
+  if (attempt.root) {
+    const root = await readCheckoutRootState(target.path, gitOptions).catch(() => null)
+    if (root?.kind !== 'directory' || root.identity !== attempt.root) {
+      return
+    }
+  }
+  const current = readWorktreeMetaForHost(store, target.id, hostId)
+  if (
+    (target.instanceId !== undefined && current?.instanceId !== target.instanceId) ||
+    current?.archivedCheckout?.archivedAt !== mark.archivedAt ||
+    current.archivedCheckout.branch !== mark.branch
+  ) {
+    return
   }
   try {
     store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
@@ -163,7 +210,7 @@ export async function recreateArchivedCheckout(
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   let registered = await listWorktreesStrict(repo.path, gitOptions)
   let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
-  if (atPath) {
+  if (atPath && normalizeLocalBranchRef(atPath.branch) === branch) {
     if (await isLocalRuntimeWorktreePathMissing(atPath.path, gitOptions)) {
       // A registration whose folder is gone would block `worktree add`; unregister only this path.
       await removeMissingWorktreeRegistration(repo.path, atPath.path, gitOptions)
@@ -174,7 +221,33 @@ export async function recreateArchivedCheckout(
     }
   }
   if (atPath) {
-    if (normalizeLocalBranchRef(atPath.branch) !== branch) {
+    // A stale registration can name a clean checkout from another repository.
+    if (
+      normalizeLocalBranchRef(atPath.branch) !== branch ||
+      (await readCheckoutRootState(path, gitOptions)).kind !== 'directory'
+    ) {
+      throw new Error(`Another checkout is already at ${path}.`)
+    }
+    const [owner, location, currentRef] = await Promise.all([
+      gitExecFileAsync(['rev-parse', '--git-common-dir'], gitExecOptions(repo.path, gitOptions)),
+      gitExecFileAsync(['rev-parse', '--absolute-git-dir'], gitExecOptions(path, gitOptions)),
+      readCheckedOutBranchRef(path, gitOptions)
+    ])
+    const commonDir = resolveRevParsePath(
+      repo.path,
+      translateWorktreePath(owner.stdout.replace(/\r?\n$/, ''), repo.path, gitOptions)
+    )
+    const gitDir = translateWorktreePath(
+      location.stdout.replace(/\r?\n$/, ''),
+      repo.path,
+      gitOptions
+    )
+    const { adminDir } = await resolveLinkedWorktreeAdminDir(commonDir, path, gitOptions)
+    if (
+      !adminDir ||
+      currentRef !== atPath.branch ||
+      !areWorktreePathsEqual(await realpath(gitDir), adminDir)
+    ) {
       throw new Error(`Another checkout is already at ${path}.`)
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.

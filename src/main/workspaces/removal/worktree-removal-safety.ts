@@ -7,8 +7,9 @@ import {
   unconfirmedCheckoutAtPathError
 } from '../../../shared/worktree/removal/removal'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { listLinkedWorktreePaths } from '../../../shared/git/worktrees/git-worktree-admin'
+import { readWorktreeAdminDirectories } from '../../../shared/git/worktrees/git-worktree-admin'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { readWorktreeAdminHead } from '../../git/worktrees/catalog/worktree-list-reader'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import { lstat, stat, readFile, realpath } from 'node:fs/promises'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
@@ -150,14 +151,40 @@ function refuseAsIdentityChange(check: () => void): void {
 export async function assertNoNestedRegisteredWorktree(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions
+  options: GitWorktreeExecOptions,
+  markerless?: GitWorktreeInfo
 ): Promise<void> {
   // Reading Git's registry directly spares large repos a second full `git worktree list` per delete.
-  const linkedPaths = wslDistroForCommand(repoPath, options.wslDistro)
+  const entries = wslDistroForCommand(repoPath, options.wslDistro)
     ? null
-    : await listLinkedWorktreePaths(repoPath).catch(() => null)
+    : await readWorktreeAdminDirectories(
+        repoPath,
+        { signal: options.signal },
+        Boolean(markerless)
+      ).catch(() => null)
+  if (markerless) {
+    const entry = entries?.find(
+      (row) => row.worktreePath && areWorktreePathsEqual(row.worktreePath, worktreePath)
+    )
+    const head =
+      entry &&
+      (await readWorktreeAdminHead(entry.gitDir, options).catch(() => {
+        throwIfSignalAborted(options.signal)
+        throw unconfirmedCheckoutAtPathError(worktreePath)
+      }))
+    const expected = markerless.branch ? `ref: ${markerless.branch}` : markerless.head
+    if (!head || (head !== expected && head.startsWith('ref:'))) {
+      // A missing entry or symbolic alias needs Git's view of the registration.
+      return assertRegisteredCheckoutUnchanged(repoPath, markerless, options, {
+        allowBranchCommits: true
+      })
+    }
+    if (markerless.branch ? head !== expected : head.toLowerCase() !== expected.toLowerCase()) {
+      throw differentCheckoutAtPathError(worktreePath)
+    }
+  }
   const rows =
-    linkedPaths?.map((path) => ({ path })) ??
+    entries?.flatMap((entry) => (entry.worktreePath ? [{ path: entry.worktreePath }] : [])) ??
     (await listRowsBeforeDelete(repoPath, worktreePath, options))
   refuseAsIdentityChange(() => assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, rows))
 }
@@ -166,13 +193,17 @@ export async function assertNoNestedRegisteredWorktree(
 export async function assertRegisteredCheckoutUnchanged(
   repoPath: string,
   accepted: GitWorktreeInfo,
-  options: GitWorktreeExecOptions
+  options: GitWorktreeExecOptions,
+  { allowBranchCommits = false }: { allowBranchCommits?: boolean } = {}
 ): Promise<void> {
   const rows = await listRowsBeforeDelete(repoPath, accepted.path, options)
   const current = rows.find((row) => areWorktreePathsEqual(row.path, accepted.path))
+  const compareHead = !accepted.branch || !allowBranchCommits
   if (
     current &&
-    (current.isMainWorktree || current.branch !== accepted.branch || current.head !== accepted.head)
+    (current.isMainWorktree ||
+      current.branch !== accepted.branch ||
+      (compareHead && current.head !== accepted.head))
   ) {
     throw differentCheckoutAtPathError(accepted.path)
   }

@@ -237,19 +237,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      try {
-        args.retirePreservedBranch?.()
-        await removeLinkedPaths()
-      } catch (error) {
-        if (args.isArchive) {
-          const { unmarkArchiveIfCheckoutRemains } =
-            await import('../archive/workspace-archive-checkout')
-          await unmarkArchiveIfCheckoutRemains(args.store, args.target, hostId, {
-            checkoutKnownPresent: true
-          })
-        }
-        throw error
-      }
+      args.retirePreservedBranch?.()
+      await removeLinkedPaths()
       accepted = true
     } finally {
       if (!accepted) {
@@ -262,7 +251,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        prepared.verifyBeforeDelete,
+        () => prepared.verifyBeforeDelete(stopSignal),
         guard.markerOptions
       )
     if (!background) {

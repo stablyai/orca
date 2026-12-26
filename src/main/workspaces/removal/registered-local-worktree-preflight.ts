@@ -161,7 +161,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
-  verifyBeforeDelete: () => Promise<void>
+  verifyBeforeDelete: (signal?: AbortSignal) => Promise<void>
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
@@ -247,7 +247,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
       assertPreflightUnlocked(current, force, args.canSkipLocked)
     },
-    verifyBeforeDelete: async () => {
+    verifyBeforeDelete: async (signal) => {
       await args.verifyCompanions?.()
       const recheck = () =>
         captureAcceptedCheckoutGuard(
@@ -265,7 +265,12 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       if (current.markerOptions.forbidAnyMarker) {
         await preflight(current.markerOptions)
       }
-      await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
+      await assertNoNestedRegisteredWorktree(
+        repo.path,
+        canonicalWorktreePath,
+        { ...localOptions, signal },
+        current.markerOptions.forbidAnyMarker ? refreshed : undefined
+      )
       // Detaching during teardown leaves the marker intact but skips detached-commit preservation.
       if (current.gitdir && refreshed.branch) {
         const gitDir = await resolveGitDir(canonicalWorktreePath, localOptions)
