@@ -3,6 +3,8 @@ import { StringDecoder } from 'node:string_decoder'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
+import { waitForSpawnWorkerReady } from './process-capture/strict-posix-worker-run'
+import { workerDisabled } from '../../worker-thread-child-process/worker-thread-child-process'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -102,6 +104,7 @@ function streamInSpan(
     span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
     span?.setAttribute('git.runs_in', gitRunsIn(resolved))
     const terminationState: { current: Promise<void> | null } = { current: null }
+    let streamTimeoutMs = timeoutMs
     const stream = (command: ResolvedCommand): Promise<GitStreamResult> =>
       new Promise<GitStreamResult>((resolve, reject) => {
         if (options.signal?.aborted) {
@@ -265,14 +268,29 @@ function streamInSpan(
         child.on('error', onError)
         child.on('close', onClose)
         options.signal?.addEventListener('abort', onAbort, { once: true })
-        if (timeoutMs !== undefined && timeoutMs > 0) {
-          timeoutTimer = setTimeout(onTimeout, timeoutMs)
+        if (streamTimeoutMs !== undefined && streamTimeoutMs > 0) {
+          timeoutTimer = setTimeout(onTimeout, streamTimeoutMs)
         }
         if (options.signal?.aborted) {
           onAbort()
         }
       })
     try {
+      if (process.platform === 'darwin' && !workerDisabled()) {
+        const budgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
+        const startedAt = performance.now()
+        const readiness = await waitForSpawnWorkerReady(budgetMs, options.signal)
+        if (readiness === 'aborted' || options.signal?.aborted) {
+          throw createAbortError()
+        }
+        if (budgetMs !== null) {
+          const remaining = budgetMs - (performance.now() - startedAt)
+          if (readiness === 'timed-out' || remaining <= 0) {
+            throw new GitCommandTimeoutError(budgetMs)
+          }
+          streamTimeoutMs = remaining
+        }
+      }
       try {
         return await stream(resolved)
       } catch (error) {
