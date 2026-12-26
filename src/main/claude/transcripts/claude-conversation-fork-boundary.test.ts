@@ -141,4 +141,46 @@ describe('claudeConversationForkBoundary', () => {
     ]
     expect(claudeConversationForkBoundary(timedEntries, unsettled)).toBe('a1')
   })
+
+  it('does not advance settled opener fallback into an unanswered peer turn (#78746)', () => {
+    const peerPrompt = (uuid: string, parentUuid: string, text: string): SessionStoreEntry =>
+      row(uuid, parentUuid, 'user', {
+        isMeta: true,
+        origin: { kind: 'peer' },
+        message: { role: 'user', content: `<cross-session-message>${text}</cross-session-message>` }
+      })
+    const fallbackCheckpoint = {
+      selectedItemId: 'missing-id',
+      settled: true,
+      rootMessage: { sessionId, uuid: 'u1' },
+      throughMessage: { sessionId, uuid: 'missing-id' }
+    }
+    const entries: SessionStoreEntry[] = [
+      prompt('u1', null, 'first'),
+      block('a1', 'u1', 'msg_1', { type: 'text', text: 'reply 1' }, 0),
+      peerPrompt('peer1', 'a1', 'first peer'),
+      block('a-peer', 'peer1', 'msg_peer', { type: 'text', text: 'peer reply' }, 0),
+      peerPrompt('peer2', 'a-peer', 'second peer')
+    ]
+
+    expect(claudeConversationForkBoundary(entries, fallbackCheckpoint)).toBe('a-peer')
+
+    const partialPeerEntries: SessionStoreEntry[] = [
+      prompt('u1', null, 'first'),
+      block('a1', 'u1', 'msg_1', { type: 'text', text: 'reply 1' }, 0),
+      peerPrompt('peer1', 'a1', 'first peer'),
+      row('a-peer', 'peer1', 'assistant', {
+        message: {
+          id: 'msg_peer',
+          role: 'assistant',
+          content: [{ type: 'text', text: 'partial peer reply' }],
+          stop_reason: null
+        },
+        apiBlockIndex: 0
+      }),
+      peerPrompt('peer2', 'a-peer', 'second peer')
+    ]
+
+    expect(claudeConversationForkBoundary(partialPeerEntries, fallbackCheckpoint)).toBe('a1')
+  })
 })

@@ -138,11 +138,49 @@ export function claudeConversationForkBoundary(
   if (selected !== -1 && selected < start) {
     return unavailable()
   }
+  const hasCompletionEvidence = (segment: Record<string, unknown>[]): boolean => {
+    const completionRow = segment.findLast((row) => {
+      if (row.type === 'assistant') {
+        return claudeMessageWithoutSyntheticText(row) !== null
+      }
+      if (row.type === 'user') {
+        return !isLocalCommandCaveatRow(row)
+      }
+      return (
+        row.type === 'attachment' &&
+        decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
+      )
+    })
+    const strippedCompletion = completionRow
+      ? claudeMessageWithoutSyntheticText(completionRow)
+      : null
+    const message = claudeRecord(strippedCompletion?.message)
+    const terminalStop =
+      strippedCompletion?.type === 'assistant' &&
+      ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(
+        String(message?.stop_reason)
+      ) &&
+      (!Array.isArray(message?.content) ||
+        !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))
+    return (
+      terminalStop ||
+      segment.some((row) => row.type === 'system' && row.subtype === 'turn_duration')
+    )
+  }
+  const peerHasCompletionEvidence = (index: number): boolean => {
+    const peerNext = chain.findIndex(
+      (row, candidate) => candidate > index && isClaudeTranscriptRootPrompt(row)
+    )
+    return hasCompletionEvidence(chain.slice(index, peerNext === -1 ? undefined : peerNext))
+  }
   const next = chain.findIndex(
     (row, index) =>
       index > start &&
       isClaudeTranscriptRootPrompt(row) &&
-      !((selected === -1 || index < selected) && isClaudePeerMessageTurnStart(row))
+      !(
+        isClaudePeerMessageTurnStart(row) &&
+        (index < selected || (selected === -1 && peerHasCompletionEvidence(index)))
+      )
   )
   // Import settles caller-owned results before the hidden task boundary.
   const end = next === -1 ? undefined : next + (boundaryHasCallerResults(next) ? 1 : 0)
@@ -159,30 +197,10 @@ export function claudeConversationForkBoundary(
       decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
     )
   })
-  const completionRow = root.findLast((row) => {
-    if (row.type === 'assistant') {
-      return claudeMessageWithoutSyntheticText(row) !== null
-    }
-    if (row.type === 'user') {
-      return !isLocalCommandCaveatRow(row)
-    }
-    return (
-      row.type === 'attachment' &&
-      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
-    )
-  })
-  const strippedCompletion = completionRow ? claudeMessageWithoutSyntheticText(completionRow) : null
-  const message = claudeRecord(strippedCompletion?.message)
-  const terminalStop =
-    strippedCompletion?.type === 'assistant' &&
-    ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(message?.stop_reason)) &&
-    (!Array.isArray(message?.content) ||
-      !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))
   if (
     !checkpoint.settled &&
     (next === -1 || isClaudePeerMessageTurnStart(chain[next]!)) &&
-    !terminalStop &&
-    !root.some((row) => row.type === 'system' && row.subtype === 'turn_duration')
+    !hasCompletionEvidence(root)
   ) {
     throw new AgentConversationCopyError(
       "Claude hasn't finished this response yet. Wait for it to finish, then try again."
