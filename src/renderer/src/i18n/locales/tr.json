@@ -30373,7 +30373,9 @@
       "openSome": "{{n}} tanesini aç",
       "open": "Aç",
       "later": "Daha sonra",
-      "hide": "Bir daha gösterme"
+      "hide": "Bir daha gösterme",
+      "handedOver_one": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın.",
+      "handedOver_other": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın."
     }
   },
   "automations": {

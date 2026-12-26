@@ -118,12 +118,16 @@ it.each([
         }
       })
       const resolved = Promise.withResolvers<void>()
-      const resolveOriginal = runtime.resolveWorktreeRemovalTarget.bind(runtime)
-      vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockImplementationOnce(async (...args) => {
-        const target = await resolveOriginal(...args)
-        resolved.resolve()
-        return target
-      })
+      const resolveOriginal = runtime.parts.workspaces.resolveWorktreeRemovalTarget.bind(
+        runtime.parts.workspaces
+      )
+      vi.spyOn(runtime.parts.workspaces, 'resolveWorktreeRemovalTarget').mockImplementationOnce(
+        async (...args) => {
+          const target = await resolveOriginal(...args)
+          resolved.resolve()
+          return target
+        }
+      )
       try {
         await blockerStarted.promise
         const pending = rpc.dispatch({
@@ -241,7 +245,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     })
     const runtime = new OrcaRuntimeService(store)
     // No PTY controller here to prove terminal liveness; this worktree has no terminals.
-    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
       terminals: [],
       totalCount: 0,
       truncated: false
@@ -260,7 +264,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
         order.push('stop')
       }
     } as unknown as IPtyProvider
-    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const resumed = new Error('terminal resumed')
     await expect(
       runtime.removeManagedWorktree(`path:${canonicalPath}`, {
