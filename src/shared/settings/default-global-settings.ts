@@ -302,6 +302,11 @@ export function buildDefaultSettings(args: {
     commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
     sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),
     voice: args.voice,
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    agentcookieSyncEnabled: false,
+    agentcookieBinaryPath: null,
+    agentcookieDetected: false,
+    agentcookieLastSyncAt: null,
+    agentcookieLastImportedCount: null
   }
 }
