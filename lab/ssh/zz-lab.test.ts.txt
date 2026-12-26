@@ -1,0 +1,86 @@
+/* eslint-disable */
+import '../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { it, vi } from 'vitest'
+import { getAppEnvironment, setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { createSqliteTestStore, closeTestStores } from '../persistence/persistence-test-harness'
+import { Store } from '../persistence/loading-store/store'
+
+const L = process.env.LAB!
+const log = (...a: unknown[]) => appendFileSync(join(L, (process.env.LOG ?? 'log2.txt')), a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n')
+vi.mock('../telemetry/client', async (orig) => ({
+  ...(await orig<object>()),
+  track: (name: string, props: unknown) => {
+    if (name === 'ssh_host_server_runtime') log('TRACK', name, props)
+  }
+}))
+
+it('launch', async () => {
+  const profile = join(L, process.env.PROFILE ?? 'profile')
+  mkdirSync(profile, { recursive: true })
+  const version = process.env.APPV ?? '1.4.214'
+  const base = getAppEnvironment()
+  setAppEnvironment({ ...base, getVersion: () => version, isPackaged: () => true, getPath: (n) => (n === 'userData' ? profile : base.getPath(n)) })
+  process.env.ORCA_ORCAD_TEMPLATE_PATH = join(L, process.env.TPL ?? 'tpl1')
+  let served = 0
+  const srv = createServer((q, r) => {
+    const f = join(L, process.env.REL ?? 'rel1', q.url!.slice(1))
+    log('HTTP', q.url!, q.headers.range ?? '')
+    if (!existsSync(f)) { r.statusCode = 404; r.end(); return }
+    if (process.env.CORRUPT && f.endsWith('.zst')) {
+      const b = readFileSync(f); b[b.length >> 1] ^= 0xff; r.setHeader('content-length', b.length); r.end(b); return
+    }
+    r.setHeader('content-length', statSync(f).size); served += statSync(f).size; createReadStream(f).pipe(r)
+  })
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok))
+  for (const [k, a] of [['ORCA_BUN_LINUX_SERVER_URL', 'x64'], ['ORCA_BUN_LINUX_SERVER_ARM64_URL', 'arm64']]) process.env[k!] = `http://127.0.0.1:${(srv.address() as any).port}/orca-server-bun-linux-${a}.tar.zst`
+  if (process.env.NOURL) { delete process.env.ORCA_BUN_LINUX_SERVER_URL }
+  { const real = globalThis.fetch; globalThis.fetch = ((u: any, o: any) => { const x = String(u?.url ?? u); if (x.includes('orca-server')) { log('FETCH', x, 'attempt'); if (process.env.NOURL) return Promise.resolve(new Response('', { status: 404 })) } return real(u, o) }) as any }
+  // The switch, through the same cached file the app writes.
+  const { writeFileSync: w } = await import('node:fs')
+  if (process.env.POLICY) w(join(profile, 'bun-aot-staged-helpers-policy-stable.json'), process.env.POLICY)
+  const store = createSqliteTestStore(Store, { dataFile: join(profile, 'data.json') })
+  store.updateSettings({ experimentalBunAotRuntime: process.env.OPTIN !== '0', experimentalBunAotRuntimeOptOut: process.env.OPTOUT === '1' } as any)
+  const early = await import('../bun-runtime/bun-aot-runtime-early-safety')
+  const staged = await import('../bun-runtime/bun-aot-staged-rollout')
+  await staged.loadCachedStagedHelperPolicy(profile, version)
+  const { startLinuxServerSelection, linuxServerSelection } = await import('../bun-runtime/linux-server-selection')
+  startLinuxServerSelection({ store, userDataPath: profile, appVersion: version, isAdmittedByRollout: () => early.evaluateStoreBunAotRollout(store, null).enabled })
+  log(`=== ${process.env.NAME} app=${version} arm64=${(linuxServerSelection as any)('linux-arm64-glibc')} x64=${(linuxServerSelection as any)('linux-x64-glibc')}`)
+  for (const k of ['warn', 'error', 'log'] as const) vi.spyOn(console, k).mockImplementation((...a: unknown[]) => log(`  [${k}]`, ...a.map((x) => (x instanceof Error ? x.message.slice(0, 400) : String(x).slice(0, 400)))))
+  ;(await import('./activation/orcad-held-fence-tokens')).initOrcadHeldFenceTokenFile(join(profile, 'data.json'))
+  const { startSshApplication } = await import('../ssh/application/ssh-application')
+  const { sshStore } = await startSshApplication({ store, register: () => {} } as any)
+  const port = Number(process.env.PORT ?? 22871)
+  const target = sshStore.listTargets().find((t) => t.port === port) ?? sshStore.addTarget({ label: 'lab', host: '127.0.0.1', port, username: 'dev', identityFile: join(L, 'key'), identitiesOnly: true } as any)
+  const { decideHostServer } = await import('../ipc/ssh/ssh-host-server-connect')
+  for (let i = 0; i < Number(process.env.CONNECTS ?? 1); i++) {
+    if (process.env.BETWEEN && i > 0) { const { execSync } = await import('node:child_process'); try { log('  host$ ' + execSync(process.env.BETWEEN, { encoding: 'utf8', env: { ...process.env, STEP: String(i) } }).trim()) } catch (e: any) { log('between', e.message) } }
+    const t0 = Date.now()
+    try { const r = await decideHostServer(sshStore.getTarget(target.id)!); log(`connect ${i + 1}: ${Date.now() - t0} ms`, r) } catch (e: any) { log(`connect ${i + 1} FAILED: ${Date.now() - t0} ms`, e?.stack?.slice(0, 1200) ?? String(e)) }
+    if (process.env.CHAT && i === Number(process.env.CHATAT ?? 0)) {
+      const { callRuntimeEnvironment } = await import('../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+      const { structuredAgentSessionCreateParams } = await import('../../shared/agent-session/lifecycle/operations/structured-agent-session-create')
+      const { randomUUID } = await import('node:crypto')
+      const envId = sshStore && ((await decideHostServer(sshStore.getTarget(target.id)!)) as any).environmentId
+      const call = async (m: string, p: unknown) => { const r: any = await callRuntimeEnvironment(profile, envId, m, p, 30000); if (!r.ok) log('RPC', m, r.error); return r.result }
+      log('resume setting', (await call('settings.update', { nativeChatResumeWorkOnRestart: process.env.RESUME !== '0' }))?.settings?.nativeChatResumeWorkOnRestart ?? '?')
+      const wt = (await call('worktree.list', {})).worktrees[0].id
+      const made = await call('agentSession.create', structuredAgentSessionCreateParams({ sessionId: randomUUID(), worktree: 'id:' + wt, agent: 'kiro' as any, randomUuid: randomUUID,
+        firstMessage: { clientMessageId: randomUUID(), body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'count please' }] } as any } }))
+      log('chat', JSON.stringify(made).slice(0, 300)); await new Promise((r) => setTimeout(r, 5000))
+    }
+    const { bunBackgroundWork } = (await import('./lifecycle/orcad-bun-background-install')) as any
+    const t1 = Date.now()
+    while (bunBackgroundWork?.() && Date.now() - t1 < Number(process.env.WAIT ?? 400) * 1000) await new Promise((r) => setTimeout(r, 200))
+    log(`background: ${Date.now() - t1} ms, served ${served}`)
+  }
+  await store.flush?.()
+  await closeTestStores()
+  srv.closeAllConnections(); srv.close()
+  const { connectionManager } = await import('../ipc/ssh/ssh-ipc-context')
+  await connectionManager?.disconnectAll?.()
+  setAppEnvironment(base)
+}, 1_500_000)

@@ -1,0 +1,68 @@
+# SCRATCH, never merged: installs the arm64 server into SSH containers
+name: scratch bun server arm checks
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-arm-checks]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-bun-server-arm-checks
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  TARGET: linux-arm64-glibc
+  # The commit this branch started from, for the app from before the change.
+  BASE: c6369ad47237036236eb03c85207eeaf657f7904
+jobs:
+  checks:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 20 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build two versions of both servers
+        run: |
+          set -euo pipefail
+          export LAB=$HOME/lab; mkdir -p "$LAB"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$TARGET
+          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); echo "V1=$V1" >> "$GITHUB_ENV"; echo "V2=$V2" >> "$GITHUB_ENV"; echo "LAB=$LAB" >> "$GITHUB_ENV"
+          for i in 1 2; do
+            v=V$i; npm pkg set version="${!v}"
+            # Two versions of one commit are otherwise the same program.
+            [ $i = 2 ] && printf '\n// %s\nprocess.env.ORCA_LAB_BUILD = "%s"\n' "${!v}" "${!v}" >> src/main/orcad/main.ts
+            pnpm build:orcad-template --targets "$TARGET"; cp -a out/orcad-template "$LAB/tpl$i"
+            ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$TARGET"
+            [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+            rm -rf out/orca-server
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+            mkdir -p "$LAB/rel$i"; (cd out/orca-server; gunzip -c ./*.tar.gz > orca-server-bun-linux-arm64.tar; zstd -10 --check -T0 -q orca-server-bun-linux-arm64.tar; sha256sum orca-server-bun-linux-arm64.tar.zst orca-server-bun-linux-arm64.tar > orca-server-bun-linux-arm64.tar.zst.sha256; mv ./*.zst* "$LAB/rel$i/"; rm orca-server-bun-linux-arm64.tar)
+            ls -l out/orca-server "$LAB/rel$i"
+            [ $i = 1 ] && cp -r out/orca-server "$LAB/pack1"
+          done
+          git checkout -q -- package.json src
+      - name: Start and pair, on the runner and on minimal images
+        run: |
+          set -euo pipefail
+          A=$(basename "$LAB"/pack1/*.tar.gz); S=config/scripts/orcad-distribution/server-artifact
+          node $S/smoke-orcad-server-artifact.mjs --archive "$LAB/pack1/$A"
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            docker run --rm --init -v "$LAB/pack1:/artifacts:ro" -v "$PWD/$S:/smoke:ro" -e A "$image" sh -ec "mkdir -p /tmp/r; tar -xzf /artifacts/$A -C /tmp/r --strip-components=1; /tmp/r/orcad/orcad --orca-internal-child run-script /smoke/smoke-orcad-server-artifact.mjs --archive /artifacts/$A" && echo "SMOKE OK $image"
+          done
+      - run: bash lab/ssh/checks.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: checks, path: '~/lab/*.txt', retention-days: 30 }
