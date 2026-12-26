@@ -1,6 +1,7 @@
 import { useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { useNativeChatOpensWhileAwaiting } from '../../messages/disclosure/native-chat-awaiting-answer'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -98,9 +99,10 @@ export function NativeChatToolRun({
     disclosureId === undefined
       ? undefined
       : `run:${disclosureId}:${expandSignal}:${revealedDiff?.requestId ?? '-'}`
+  const opensWhileAwaiting = useNativeChatOpensWhileAwaiting(activeTurnIsWorking)
   const { open, setOpen, deferToolRunMount } = useNativeChatDisclosure(
     runKey,
-    revealedDiff ? true : expandSignal
+    revealedDiff ? true : expandSignal || opensWhileAwaiting
   )
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
 
