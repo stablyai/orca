@@ -14,7 +14,8 @@ type Folder = {
   icon?: FolderIcon
   color?: string
 }
-export type BotFolderMirror = { folders: Folder[] }
+/** `root`: the desktop's top-level order, `folder:<id>` tokens and bot keys; absent from an older desktop. */
+export type BotFolderMirror = { folders: Folder[]; root?: string[] }
 
 export const BOT_FOLDER_FOLD_PREFIX = 'bot-folder:'
 
@@ -90,7 +91,24 @@ function readMirror(raw: unknown, pictureInitials: boolean): BotFolderMirror {
       ...(color && { color })
     })
   }
-  return { folders }
+  const root = readRoot(raw)
+  return root ? { folders, root } : { folders }
+}
+
+function readRoot(raw: object): string[] | undefined {
+  if (!('root' in raw) || !Array.isArray(raw.root)) {
+    return undefined
+  }
+  const keys = new Set<string>()
+  for (const key of raw.root) {
+    if (validId(key)) {
+      keys.add(key)
+    }
+    if (keys.size >= 4000) {
+      break
+    }
+  }
+  return keys.size > 0 ? [...keys] : undefined
 }
 
 export function botFolderMirrorOf(layout: {
@@ -98,8 +116,22 @@ export function botFolderMirrorOf(layout: {
     keys: readonly string[]
     icon?: string | RepoIcon
   })[]
+  loose: readonly string[]
 }): BotFolderMirror {
-  return readMirror(layout, true)
+  return { ...readMirror(layout, true), root: layoutRoot(layout) }
+}
+
+/** The desktop's own top-level order: leading folders, then the loose order, as `rootOrder` gives it. */
+function layoutRoot(layout: {
+  folders: readonly { id: string }[]
+  loose: readonly string[]
+}): string[] {
+  const folderTokens = layout.loose.filter((key) => key.startsWith('folder:')).length
+  const leading = Math.max(0, layout.folders.length - folderTokens)
+  return [
+    ...layout.folders.slice(0, leading).map((folder) => `folder:${folder.id}`),
+    ...layout.loose
+  ]
 }
 
 export function arrangeByFolders<T>(

@@ -1073,7 +1073,12 @@
       "pinsNotSaved": "Couldn’t save pins",
       "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "sort": {
+        "computer": "Same as computer",
+        "activeLabel": "Sort bots, {{mode}}",
+        "label": "Sort bots"
+      }
     },
     "computers": {
       "pairComputer": "Pair a computer"

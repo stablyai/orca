@@ -18,10 +18,11 @@ import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
 type Entry =
-  | { kind: 'bot'; at: number; row: HomeBotRow }
+  | { kind: 'bot'; at: number; rank: number; row: HomeBotRow }
   | {
       kind: 'folder'
       at: number
+      rank: number
       folder: HomeBotFolder & { rows: HomeBotRow[]; elsewhere: string[]; title: string }
     }
 
@@ -29,9 +30,9 @@ const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityA
 
 /**
  * The Bots tab's list, as Sessions: pins, then "Needs you", one line per asking bot saying what it
- * asks; then every other bot and the desktop's folders in one list, newest first. A folder sits where
- * its newest bot would and opens in place, its bots indented under a thin line. A search shows one
- * flat list.
+ * asks; then every other bot and the desktop's folders in one list, newest first, or in the order
+ * `listedRows` gives when `keepOrder` is set. A folder opens in place, its bots indented under a thin
+ * line. A search shows one flat list.
  */
 export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]
@@ -44,6 +45,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   onPin: HomeBotPinHandlers
   query: string
   narrowed: boolean
+  keepOrder: boolean
   /** Each asking bot's line, by row key, newest ask first. */
   asks: ReadonlyMap<string, HomeBotAskLine>
   /** Every ask behind those lines, for the heading's badge. */
@@ -55,7 +57,18 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { rows, listedRows, folders, asks, narrowed, titles, places, pinsFolded, onPin } = props
+  const {
+    rows,
+    listedRows,
+    folders,
+    asks,
+    narrowed,
+    titles,
+    places,
+    pinsFolded,
+    onPin,
+    keepOrder
+  } = props
   const arranged = useMemo(() => {
     const askingByKey = new Map<string, HomeBotRow>()
     const rest: HomeBotRow[] = []
@@ -96,22 +109,35 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     for (const { name } of filed) {
       names.set(name, (names.get(name) ?? 0) + 1)
     }
+    const position = new Map(rest.map((row, index) => [row.key, index]))
     const entries: Entry[] = [
-      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
-      ...pinnedRows.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
+      ...loose.map((row): Entry => ({
+        kind: 'bot',
+        at: row.activityAt,
+        rank: position.get(row.key) ?? 0,
+        row
+      })),
+      ...pinnedRows.map((row): Entry => ({
+        kind: 'bot',
+        at: row.activityAt,
+        rank: position.get(row.key) ?? 0,
+        row
+      })),
       ...filed.map((folder): Entry => {
-        const members = [...folder.rows].sort(newestFirst)
+        const members = keepOrder ? folder.rows : [...folder.rows].sort(newestFirst)
         const source = foldersById.get(folder.id)
         const hostLabel = source?.hostLabel ?? ''
         return {
           kind: 'folder',
           at: members[0]?.activityAt ?? 0,
+          rank: position.get(folder.rows[0]?.key ?? '') ?? 0,
           folder: {
             ...folder,
             keys: source?.keys ?? [],
             pinKey: source?.pinKey ?? '',
             elsewhere: (source?.keys ?? []).filter(isElsewhere).map((key) => titles.get(key) ?? ''),
             hostLabel,
+            pairedHostId: source?.pairedHostId ?? '',
             rows: members,
             // Two desktops' folders with one name say whose each is.
             title:
@@ -121,7 +147,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           }
         }
       })
-    ].sort((a, b) => b.at - a.at)
+    ].sort((a, b) => (keepOrder ? a.rank - b.rank : b.at - a.at))
     if (places.size === 0) {
       return { asking, pinned: [], pinnedAsks, entries, all: entries }
     }
@@ -130,7 +156,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     const pinned = entries.filter(placeOf).sort((a, b) => placeOf(a) - placeOf(b))
     const unpinned = entries.filter((entry) => !placeOf(entry))
     return { asking, pinned, pinnedAsks, entries: unpinned, all: entries }
-  }, [listedRows, folders, asks, titles, places])
+  }, [listedRows, folders, asks, titles, places, keepOrder])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
     const words = props.query.trim().toLowerCase()
