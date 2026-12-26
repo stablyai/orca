@@ -1,4 +1,6 @@
+import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '@/i18n/i18n'
+import { blockedAgentText } from './automation-run-blocked-agent-text'
 import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
@@ -184,11 +186,20 @@ const COPY: Record<
     ),
   wslBridgeOffline: (params) =>
     withParam(params, 'distro', (distro) =>
-      translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, {
+        distro,
+        command: wslSetVersion2Command(distro)
+      })
     ),
   wslBridgeOfflineDrive: (params) =>
     withParam(params, 'distro', (distro) =>
       translate('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, {
+        distro
+      })
+    ),
+  wslBridgeOfflineDriveWorkspace: (params) =>
+    withParam(params, 'distro', (distro) =>
+      translate('wslMove.offline.driveProjectRefusal', EN.wslBridgeOfflineDriveWorkspace, {
         distro
       })
     ),
@@ -247,55 +258,6 @@ function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailure
   return typeof code === 'string' && Object.hasOwn(COPY, code)
 }
 
-// Why: the prompt is an internal detector id; people need to know what the agent is waiting for.
-function blockedAgentText(prompt: string, agentLabel: string | undefined): string {
-  switch (prompt) {
-    case 'trust-workspace':
-      return agentLabel
-        ? translate(
-            'automations.runFailures.blocked.trustWorkspaceNamed',
-            '{{agent}} is waiting for you to trust this folder.',
-            { agent: agentLabel }
-          )
-        : translate(
-            'automations.runFailures.blocked.trustWorkspace',
-            'The agent is waiting for you to trust this folder.'
-          )
-    case 'update-prompt':
-      return translate(
-        'automations.runFailures.blocked.update',
-        'The agent is waiting for you to answer an update prompt.'
-      )
-    case 'cwd-prompt':
-      return translate(
-        'automations.runFailures.blocked.folder',
-        'The agent is asking which folder to work in.'
-      )
-    case 'model-migration-prompt':
-      return translate(
-        'automations.runFailures.blocked.model',
-        'The agent is asking you to choose a model.'
-      )
-    case 'hooks-review-prompt':
-      return translate('automations.runFailures.hooksReviewBlocked', EN.hooksReviewBlocked)
-    case 'approval-prompt':
-      return translate(
-        'automations.runFailures.blocked.approval',
-        'The agent is waiting for you to approve an action.'
-      )
-    case 'sign-in-prompt':
-      return translate(
-        'automations.runFailures.blocked.signIn',
-        'The agent is waiting for you to sign in.'
-      )
-    default:
-      return translate(
-        'automations.runFailures.blocked.prompt',
-        'The agent stopped at a prompt that needs your answer.'
-      )
-  }
-}
-
 /** Old records and older hosts omit the code; newer hosts may send unknown codes. Both show `error`. */
 export function automationRunErrorText(
   run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>,
@@ -310,4 +272,13 @@ export function automationRunErrorText(
     return blocked ? blockedAgentText(blocked, agentLabel) : run.error
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
+}
+
+/** Why a run was skipped; null for a precheck skip, which has its own detail. */
+export function automationRunSkipReason(run: AutomationRun, agentLabel?: string): string | null {
+  return run.status === 'skipped_unavailable' ||
+    run.status === 'skipped_missed' ||
+    run.status === 'skipped_needs_interactive_auth'
+    ? automationRunErrorText(run, agentLabel)
+    : null
 }

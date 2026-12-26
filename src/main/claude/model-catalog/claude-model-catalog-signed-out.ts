@@ -1,5 +1,9 @@
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { record } from '../structured/launch/claude-structured-model-catalog'
+import {
+  claudeCustomHeadersCarryCredential,
+  claudeSendsCustomAuthHeader
+} from '../structured/startup/claude-structured-init-proof'
 
 /** A first-party CLI with no credential and no other provider or endpoint is signed out. */
 export function claudeCatalogSignedOut(
@@ -16,7 +20,11 @@ export function claudeCatalogSignedOut(
     (account.apiProvider !== undefined && account.apiProvider !== 'firstParty') ||
     (account.apiKeySource && account.apiKeySource !== 'none') ||
     account.email ||
-    account.subscriptionType
+    account.subscriptionType ||
+    claudeSendsCustomAuthHeader(
+      settings,
+      claudeCustomHeadersCarryCredential(readEnvironmentVariable(env, 'ANTHROPIC_CUSTOM_HEADERS'))
+    )
   ) {
     return false
   }

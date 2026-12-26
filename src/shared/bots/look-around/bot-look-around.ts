@@ -1,6 +1,6 @@
 // Look around: a bot reads what it can a few times a day and lists next steps under Up next.
 // The setting lives on the bot; until its owner turns it on or off it follows the host's default.
-import type { BotFailure } from '../bot-failure-copy'
+import type { BotFailure } from '../core/bot-failure-copy'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { containsSecretLike } from '../../crash-reporting/crash-report-redaction'

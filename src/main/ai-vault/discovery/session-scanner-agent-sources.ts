@@ -1,14 +1,17 @@
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { GROK_AGENT_SOURCE } from '../scanners/grok/session-scanner-grok-sources'
 import {
+  codexArchivedDirForSessionsDir,
+  codexHomeForArchivedDir,
   codexHomeForSessionsDir,
   uniqueCodexSessionsDirs
 } from '../scanners/codex/session-scanner-codex-paths'
+import { isArchivedCodexRolloutName } from '../../codex/history/resume/codex-rollout-layout'
 import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
@@ -36,12 +39,13 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
-import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
+import type { AiVaultScanOptions } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
 export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
 const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
@@ -57,23 +61,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-
-/** Shared discovery rules constrain which paths the delete validator accepts. */
-export type AiVaultAgentSource = {
-  // Resolve lazily: module-time Grok resolution breaks cross-chunk initialization ordering.
-  rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
-  extensions: readonly string[]
-  filePredicate?: (filePath: string) => boolean
-  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
-  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
-  // Return false to skip a directory; depth 0 is a child of the root.
-  directoryPredicate?: (name: string, depth: number) => boolean
-  // Share the per-agent limit across alternate roots for one install.
-  mergeRootDiscoveries?: boolean
-  // Skip a root that resolves (symlink or junction) to an earlier one.
-  dedupeRealRootDirs?: boolean
-}
 
 type AiVaultAgentSourceTable = Record<
   Exclude<AiVaultFileDeletableAgent, 'antigravity'>,
@@ -130,17 +117,25 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       const defaultHome = options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
       const rank = (dir: string) => codexSessionRootRank(codexHomeForSessionsDir(dir, defaultHome))
       // Linked roots keep their first spelling, so it must be the home listing prefers.
-      return uniqueCodexSessionsDirs([
+      const liveDirs = uniqueCodexSessionsDirs([
         options.codexSessionsDir ?? codexHomeSessionsDir(),
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
-      ]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+      ])
+      const archivedDirs = options.includeArchivedCodex
+        ? uniqueCodexSessionsDirs(liveDirs.map(codexArchivedDirForSessionsDir))
+        : []
+      return [...liveDirs, ...archivedDirs].sort(
+        (a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
+      )
     },
     // Codex archives rollouts idle 7+ days as .jsonl.zst (#40312); only rollout-named archives.
     extensions: ['.jsonl', '.zst'],
-    filePredicate: (filePath) =>
-      !filePath.toLowerCase().endsWith('.zst') ||
-      /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    filePredicate: (filePath, rootDir) =>
+      codexHomeForArchivedDir(rootDir)
+        ? isArchivedCodexRolloutName(relative(rootDir, filePath))
+        : !filePath.toLowerCase().endsWith('.zst') ||
+          /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
     // Managed account homes link their sessions folder to the shared one.
     dedupeRealRootDirs: true
   },

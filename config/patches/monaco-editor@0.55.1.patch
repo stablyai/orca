@@ -153,3 +153,77 @@ diff --git a/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js b/esm/v
      }
      setDiffModel(viewModel, tx) {
          const currentModel = this._diffModel.get();
+diff --git a/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js b/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
+index 0a0b7aa6577aa3cfbf49ee01f83f47498254f3ec..05d38e7e020fcaa9856f7b2ead6aa440e54b5d14 100644
+--- a/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
++++ b/esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js
+@@ -261,19 +261,28 @@
+             }
+             this._revealPosition(position);
+         }));
+-        this._register(addDisposableListener(mainWindow, EventType.MOUSE_MOVE, mouseEvent => {
++        // Previewing a line replaces its DOM node, so track the pointer on the widget.
++        this._register(addDisposableListener(stickyScrollWidgetDomNode, EventType.MOUSE_MOVE, mouseEvent => {
+             this._mouseTarget = mouseEvent.target;
+             this._onMouseMoveOrKeyDown(mouseEvent);
+         }));
+         this._register(addDisposableListener(mainWindow, EventType.KEY_DOWN, mouseEvent => {
+             this._onMouseMoveOrKeyDown(mouseEvent);
+         }));
+-        this._register(addDisposableListener(mainWindow, EventType.KEY_UP, () => {
++        const clearEndPreview = () => {
+             if (this._showEndForLine !== undefined) {
+                 this._showEndForLine = undefined;
+                 this._renderStickyScroll();
+             }
+-        }));
++        };
++        this._register(addDisposableListener(mainWindow, EventType.KEY_UP, clearEndPreview));
++        const clearHover = () => {
++            this._mouseTarget = null;
++            clearEndPreview();
++        };
++        this._register(addDisposableListener(stickyScrollWidgetDomNode, EventType.MOUSE_LEAVE, clearHover));
++        // Changing models can detach the hovered widget without a mouseleave event.
++        this._register(this._editor.onDidChangeModel(clearHover));
+         this._register(gesture.onMouseMoveOrRelevantKeyDown(([mouseEvent, _keyboardEvent]) => {
+             const mouseTarget = getMouseEventTarget(mouseEvent);
+             if (!mouseTarget || !mouseEvent.hasTriggerModifier || !this._editor.hasModel()) {
+@@ -512,6 +521,8 @@
+     }
+     async _resetState() {
+         this._minRebuildFromLine = undefined;
++        this._mouseTarget = null;
++        this._showEndForLine = undefined;
+         this._foldingModel = undefined;
+         this._widgetState = StickyScrollWidgetState.Empty;
+         this._stickyScrollVisibleContextKey.set(false);
+@@ -546,6 +557,9 @@
+                 }
+             }
+         }
++        if (this._showEndForLine !== undefined && this._showEndForLine >= endLineNumbers.length) {
++            this._showEndForLine = undefined;
++        }
+         this._endLineNumbers = endLineNumbers;
+         return new StickyScrollWidgetState(startLineNumbers, endLineNumbers, lastLineRelativePosition, this._showEndForLine);
+     }
+diff --git a/esm/vs/editor/common/cursor/cursor.js b/esm/vs/editor/common/cursor/cursor.js
+index 7ce79947224ab03d766603891a353c3f76f9a53c..f61f76b33cf084e6b12e07e15f4476d695276aa0 100644
+--- a/esm/vs/editor/common/cursor/cursor.js
++++ b/esm/vs/editor/common/cursor/cursor.js
+@@ -449,6 +449,14 @@
+         const reason = EditSources.cursor({ kind: 'type', detailedSource: source });
+         this._executeEdit(() => {
+             if (source === 'keyboard') {
++                // A large text commit needs one undoable edit instead of a queue of per-character events.
++                if (text.length >= 1024 && !this._compositionState && this.context.cursorConfig.inputMode === 'insert') {
++                    const selections = this.getSelections();
++                    if (selections.length === 1 && selections[0].isEmpty()) {
++                        this._executeEditOperation(TypeOperations.paste(this.context.cursorConfig, this._model, selections, text, false, []), reason);
++                        return;
++                    }
++                }
+                 // If this event is coming straight from the keyboard, look for electric characters and enter
+                 const len = text.length;
+                 let offset = 0;

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 /** Turning the default back on stamps when, so no bot catches up a slot from while it was off. */
 export function applyLookAroundDefaultUpdate(
