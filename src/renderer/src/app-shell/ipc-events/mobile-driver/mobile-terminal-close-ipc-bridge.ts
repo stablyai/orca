@@ -9,6 +9,11 @@ import { detectLanguage } from '../../../../../shared/editor-language/editor-lan
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-actions/sleep/project-move-pause-follower'
 import { followWslMoveTypingLock } from '@/components/wsl-move/wsl-move-typing-lock'
+import {
+  getWorkspaceFilePreviewPlan,
+  openFileInBrowserTab
+} from '@/lib/browser/documents/file-preview'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
@@ -43,6 +48,24 @@ function openRuntimeEditorTab(
   revealWorkspaceSurface(store, worktreeId)
   open(store, 'focus')
   store.setActiveTabType('editor', worktreeId)
+}
+
+/** Opens the same preview a terminal click on the HTML path does; false means open source instead. */
+function openRuntimeHtmlPreview(
+  worktreeId: string,
+  filePath: string,
+  navigation: RuntimeNavigationTarget | undefined
+): boolean {
+  const store = useAppStore.getState()
+  if (getWorkspaceFilePreviewPlan(store, worktreeId, filePath).status === 'unsupported') {
+    return false
+  }
+  const focus = navigation === undefined || navigationTargetsHost(navigation)
+  if (focus) {
+    revealWorkspaceSurface(store, worktreeId)
+  }
+  // Like editor opens, a non-host open never changes this window's selection.
+  return openFileInBrowserTab({ filePath, worktreeId, activate: focus }).status !== 'unsupported'
 }
 
 /** Show only if the window currently draws main’s editor tab. */
@@ -92,16 +115,38 @@ export function registerMobileAndTerminalCloseIpcBridge(
   const positionFile = createRuntimeFilePositionQueue(unsubs)
   unsubs.push(
     window.api.ui.onOpenFileFromMobile(
-      ({ worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position }) => {
+      ({
+        worktreeId,
+        filePath,
+        relativePath,
+        runtimeEnvironmentId,
+        navigation,
+        position,
+        preview
+      }) => {
+        if (
+          preview &&
+          isHtmlFilePath(filePath) &&
+          openRuntimeHtmlPreview(worktreeId, filePath, navigation)
+        ) {
+          return
+        }
         const basename = relativePath.split(/[\\/]/).pop() || relativePath
+        const language = detectLanguage(basename)
         openRuntimeEditorTab(worktreeId, navigation, (store, selection) => {
+          // Edit tabs only offer source and rich, so Markdown's preview is its own read-only tab.
+          if (preview && language === 'markdown') {
+            const file = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId }
+            store.openMarkdownPreview(file, { selection })
+            return
+          }
           // Use File Explorer’s creation path so grouped ordering and markdown bridges stay consistent.
           const fileId = store.openFile(
             {
               filePath,
               relativePath,
               worktreeId,
-              language: detectLanguage(basename),
+              language,
               runtimeEnvironmentId,
               mode: 'edit'
             },

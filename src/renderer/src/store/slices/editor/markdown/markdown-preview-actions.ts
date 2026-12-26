@@ -127,7 +127,8 @@ export function createMarkdownPreviewActions(
               file.operationProvenance ??
               source?.operationProvenance)
         const runtimeEnvironmentId = resolvedRuntimeEnvironmentId
-        const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
+        const activeResult =
+          options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementWorkspaceId, id)
 
         if (existing) {
           const isPathAlias = existing.filePath !== file.filePath
@@ -217,7 +218,8 @@ export function createMarkdownPreviewActions(
           `${previewRelativePath} (preview)`,
           'editor',
           false,
-          targetGroupId
+          targetGroupId,
+          options?.selection
         )
       )
       if (linkIntent && targetGroupId) {
