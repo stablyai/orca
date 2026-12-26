@@ -8,7 +8,6 @@ import {
 } from '../../../shared/backend/backend-window-host-contract'
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
-  type HeldPtyInputSegment,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
@@ -17,10 +16,7 @@ import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
 } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import {
-  settleHeldPtyInput,
-  type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
@@ -38,6 +34,11 @@ import {
   type DesktopWindowHostDeps
 } from './desktop-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
+import {
+  awaitReleaseUntilCancelled,
+  serializeHeldInputSegments,
+  serializeOwnershipReleaseResponse
+} from './ownership-release-response-parser'
 import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
 export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & {
@@ -47,7 +48,7 @@ export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & 
 export type BackendWindowHostBridge = {
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
-  handleAction(action: BackendWindowHostAction): Promise<unknown>
+  handleAction(action: BackendWindowHostAction, signal?: AbortSignal): Promise<unknown>
   restoreStartupWindows(
     primaryWindow: BrowserWindow,
     windowListReady: Promise<readonly PersistedWindowRecord[]>
@@ -55,11 +56,6 @@ export type BackendWindowHostBridge = {
   onBackendConnectionChanged(connected: boolean, incarnation?: string | null): void
   dispose(): void
 }
-
-const strip = (segs: readonly MainHeldPtyInputSegment[]): HeldPtyInputSegment[] =>
-  segs.map(({ data, inputKind, ackId }) =>
-    ackId !== undefined ? { data, inputKind, ackId } : { data, inputKind }
-  )
 
 /** Main-side window-ownership bridge for backend mode. */
 export function createBackendWindowHostBridge(
@@ -166,7 +162,7 @@ export function createBackendWindowHostBridge(
       }
       const args = {
         ptyId,
-        segments: strip(segments),
+        segments: serializeHeldInputSegments(segments),
         allowedWorkspaces: [...allowedWorkspaces],
         rendererId
       }
@@ -181,8 +177,11 @@ export function createBackendWindowHostBridge(
   menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
 
-  const handleAction = async (a: BackendWindowHostAction): Promise<unknown> => {
-    if (disposed) {
+  const handleAction = async (
+    a: BackendWindowHostAction,
+    signal?: AbortSignal
+  ): Promise<unknown> => {
+    if (disposed || signal?.aborted) {
       return null
     }
     if (a.type === 'open') {
@@ -198,17 +197,16 @@ export function createBackendWindowHostBridge(
     if (a.type === 'release') {
       const rendererId = w.getRendererId?.(a.windowKey) ?? null
       const res =
-        rendererId === null ? null : await w.requestRelease(a.windowKey, a.request, a.timeoutMs)
-      if (!res || rendererId === null) {
-        return null
-      }
-      const pairs = Object.entries(res.heldInput).map(([id, segs]) => [id, strip(segs)])
-      const response = {
-        transferId: res.transferId,
-        heldInput: Object.fromEntries(pairs),
-        ...(res.flushIncomplete ? { flushIncomplete: true } : {})
-      }
-      return { rendererId, response }
+        rendererId === null
+          ? null
+          : await awaitReleaseUntilCancelled(
+              w.requestRelease(a.windowKey, a.request, a.timeoutMs),
+              signal,
+              () => w.notifyReleaseAborted(a.windowKey, a.request.transferId)
+            )
+      return !res || rendererId === null
+        ? null
+        : { rendererId, response: serializeOwnershipReleaseResponse(res) }
     }
     if (a.type === 'heldInputSettled') {
       const wc = webContents.fromId(a.rendererId)

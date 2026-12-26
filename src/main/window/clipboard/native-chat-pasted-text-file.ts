@@ -19,7 +19,7 @@ export type SavePastedTextAsFileArgs = {
 
 export async function savePastedTextAsFile(
   args: SavePastedTextAsFileArgs,
-  localStore?: () => Promise<AgentSessionAttachmentStore | null>
+  localStore?: () => Promise<Pick<AgentSessionAttachmentStore, 'storeFile'> | null>
 ): Promise<string> {
   if (typeof args?.text !== 'string') {
     throw new Error('Pasted text is missing.')

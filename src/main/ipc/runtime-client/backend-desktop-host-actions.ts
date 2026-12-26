@@ -28,7 +28,10 @@ import {
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
+export type DesktopWindowHostActionHandler = (
+  action: BackendWindowHostAction,
+  signal?: AbortSignal
+) => Promise<unknown>
 export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
@@ -102,10 +105,14 @@ export function forwardWslSignalsToBackend(
 
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  signal?: AbortSignal
 ): Promise<unknown> {
+  if (signal?.aborted) {
+    return null
+  }
   if (parsed.op === 'window') {
-    return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
+    return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())

@@ -115,3 +115,70 @@ export function settleAllHeldInput(
     settleHeldPtyInput(segments, accepted)
   }
 }
+
+export function serializeHeldInputSegments(
+  segs: readonly MainHeldPtyInputSegment[]
+): HeldPtyInputSegment[] {
+  return segs.map(({ data, inputKind, ackId }) =>
+    ackId !== undefined ? { data, inputKind, ackId } : { data, inputKind }
+  )
+}
+
+export function serializeOwnershipReleaseResponse(
+  res: MainOwnershipReleaseResponse
+): OwnershipReleaseResponse {
+  const pairs = Object.entries(res.heldInput).map(([id, segs]) => [
+    id,
+    serializeHeldInputSegments(segs)
+  ])
+  return {
+    transferId: res.transferId,
+    heldInput: Object.fromEntries(pairs),
+    ...(res.flushIncomplete ? { flushIncomplete: true } : {})
+  }
+}
+
+/** Ends a pending window-release wait as soon as `signal` aborts and rejects late held input. */
+export function awaitReleaseUntilCancelled(
+  pending: Promise<MainOwnershipReleaseResponse | null>,
+  signal: AbortSignal | undefined,
+  onCancelled: () => void
+): Promise<MainOwnershipReleaseResponse | null> {
+  if (!signal) {
+    return pending
+  }
+  return new Promise((resolve) => {
+    let aborted = false
+    const onAbort = (): void => {
+      if (aborted) {
+        return
+      }
+      aborted = true
+      onCancelled()
+      resolve(null)
+    }
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    void pending.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        if (aborted) {
+          if (value) {
+            settleAllHeldInput(value.heldInput, false)
+          }
+          return
+        }
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        if (!aborted) {
+          resolve(null)
+        }
+      }
+    )
+  })
+}

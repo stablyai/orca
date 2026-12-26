@@ -70,9 +70,11 @@ type ClipboardWriteFileRequest = {
   connectionId?: string
 }
 
+export type LocalChatAttachmentFileStore = Pick<AgentSessionAttachmentStore, 'storeFile'>
+
 export type ClipboardHandlerOptions = {
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
-  localChatAttachmentStore?: () => Promise<AgentSessionAttachmentStore | null>
+  localChatAttachmentStore?: () => Promise<LocalChatAttachmentFileStore | null>
 }
 
 async function saveClipboardImageBufferForTarget(

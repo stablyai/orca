@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BACKEND_DESKTOP_CORE_CHANNEL } from './backend-desktop-core-contract'
 import { BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS } from './backend-desktop-state-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS } from './backend-window-graph-ipc-channels'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-window-host-contract'
@@ -16,6 +17,7 @@ export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS,
   'runtime:syncWindowGraph',
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 

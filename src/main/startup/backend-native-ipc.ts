@@ -47,6 +47,8 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import type { BackendRuntimeControlClient } from '../ipc/runtime-client/backend-runtime-forwarding'
+import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
 
 export type RegisterBackendNativeIpcOptions = {
@@ -54,6 +56,7 @@ export type RegisterBackendNativeIpcOptions = {
   canonicalUserDataPath: string
   profileUserDataPath?: string
   homePath?: string
+  backend?: BackendRuntimeControlClient | null
   onQuit?: () => void
   onBeforeRelaunch?: () => void | Promise<void>
 }
@@ -239,6 +242,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
+  const disposeDesktopActions = registerBackendDesktopActions({
+    backend: options.backend ?? state.backend
+  })
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -261,6 +267,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()
     for (const transferId of Array.from(downloadContext.downloadSessions.keys())) {

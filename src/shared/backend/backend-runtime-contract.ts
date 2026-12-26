@@ -28,6 +28,7 @@ import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
 } from './backend-terminal-ipc-channels'
+import { BACKEND_DESKTOP_CORE_CHANNEL } from './backend-desktop-core-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostActionSchema
@@ -105,6 +106,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
