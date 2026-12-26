@@ -13,7 +13,6 @@ export type JournalSqlWriteRequest = {
     JournalSqlRequest['command'],
     | { type: 'close' }
     | { type: 'promote' }
-    | { type: 'end-lock-waits' }
     | { type: 'stored-output-writes' }
     | { type: 'text-tail-writes' }
     | { type: 'start-deferred-indexes' }

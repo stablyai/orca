@@ -16,8 +16,6 @@ export type JournalSqlRequest = {
     | { type: 'close' }
     /** Mark a chat's already queued writes urgent; no reply. */
     | { type: 'promote'; sessionId: string }
-    /** Stop waiting out a database lock, applied on receipt; no reply. */
-    | { type: 'end-lock-waits' }
     /** Compressed tool-output writes, applied on receipt so no later write runs before it; no reply. */
     | { type: 'stored-output-writes'; enabled: boolean }
     /** Appended streamed-text writes, applied on receipt so no later write runs before it; no reply. */

@@ -47,9 +47,6 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       return { ok: true as const }
     }
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
-    if (!keepRunning) {
-      host.deps.journalDatabase.endLockWaits()
-    }
     try {
       const result = await retireCapturedStructuredSessionSurface(
         host,

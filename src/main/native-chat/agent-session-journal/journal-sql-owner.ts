@@ -148,11 +148,6 @@ export class JournalSqlOwner {
     this.postControl({ type: 'promote', sessionId })
   }
 
-  /** Something waits for the writer to finish: a locked write fails after its current try. */
-  endLockWaits(): void {
-    this.postControl({ type: 'end-lock-waits' })
-  }
-
   /** Admit deferred index builds once the host reaches its serving milestone. */
   startDeferredIndexes(): void {
     this.deferredIndexesStarted = true

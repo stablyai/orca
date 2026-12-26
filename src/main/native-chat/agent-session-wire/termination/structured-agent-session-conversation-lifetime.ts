@@ -121,9 +121,6 @@ export function createStructuredAgentSessionConversationLifetime(
       return location?.workspaceId === workspaceId && location.executionHostId === executionHostId
     }
     const starts = workspaceSleepStartAborts(() => host.context().runtimeState, sessionId)
-    if (!admit) {
-      deps().journalDatabase.endLockWaits()
-    }
     // Pending creates have no record yet; their queued close waits for founding.
     if (!admit && matches() && deps().store.getRecord(sessionId)) {
       starts.cut(sessions.get(sessionId)?.journal)
@@ -308,7 +305,6 @@ export function createStructuredAgentSessionConversationLifetime(
       { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
     ) => {
       if (!admit) {
-        deps().journalDatabase.endLockWaits()
         cutClosingStructuredAgentSession(host, sessionId)
       }
       return serialize(sessionId, async () => {

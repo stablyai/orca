@@ -46,7 +46,6 @@ setJournalTextTailWrites(workerData.textTailWrites !== false)
 const CONTROL_COMMANDS = new Set([
   'close',
   'promote',
-  'end-lock-waits',
   'stored-output-writes',
   'text-tail-writes',
   'start-deferred-indexes'
@@ -87,7 +86,7 @@ async function open(): Promise<void> {
         relief: journalWalWriterRelief(db, workerData.filename)
       })
     }
-    batch = new JournalSqlBatch(db, checkpoint)
+    batch = new JournalSqlBatch(db, checkpoint, workerData.shuttingDown)
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {
@@ -113,10 +112,6 @@ function discardLegacyCustody(): void {
 port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'promote') {
     queue.promote(request.command.sessionId)
-    return
-  }
-  if (request.command.type === 'end-lock-waits') {
-    batch?.endLockWaits()
     return
   }
   if (request.command.type === 'stored-output-writes') {

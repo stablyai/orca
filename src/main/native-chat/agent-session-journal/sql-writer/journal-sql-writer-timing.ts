@@ -9,7 +9,6 @@ export function journalSqlTimingOp(command: JournalSqlRequest['command']): strin
     case 'effects':
     case 'close':
     case 'promote':
-    case 'end-lock-waits':
     case 'stored-output-writes':
     case 'text-tail-writes':
     case 'start-deferred-indexes':

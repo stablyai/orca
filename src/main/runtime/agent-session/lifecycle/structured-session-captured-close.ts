@@ -23,9 +23,6 @@ export async function closeCapturedStructuredSession(
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning =
     cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)
-  if (!keepRunning) {
-    host.deps.journalDatabase.endLockWaits()
-  }
   const result = await retireCapturedStructuredSessionSurface(
     host,
     sessionId,

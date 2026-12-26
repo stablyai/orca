@@ -1,19 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
 
 const databases: Database.Database[] = []
-const directories: string[] = []
 afterEach(() => {
   vi.restoreAllMocks()
   for (const db of databases.splice(0)) {
     db.close()
-  }
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true })
   }
 })
 
@@ -47,6 +40,28 @@ it('rolls back a failed command while later commands see preceding successful wr
     { id: 3, value: 'written' }
   ])
   expect(db.isTransaction).toBe(false)
+})
+
+it('persists queued chat messages once and in order after two busy timeouts', async () => {
+  const { db, batch } = fixture()
+  const busy = () => {
+    throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 })
+  }
+  vi.spyOn(db, 'exec').mockImplementationOnce(busy).mockImplementationOnce(busy)
+
+  await batch.run(
+    ['start', 'end'],
+    (text) => {
+      db.prepare('INSERT INTO writes (value) VALUES (?)').run(text)
+    },
+    'normal',
+    'retry'
+  )
+
+  expect(db.prepare('SELECT value FROM writes ORDER BY id').all()).toEqual([
+    { value: 'start' },
+    { value: 'end' }
+  ])
 })
 
 it('leaves newly admitted work for a new drain', async () => {
@@ -157,37 +172,4 @@ it('admits later batches after SQLite rolls back a full database before COMMIT',
   vi.restoreAllMocks()
   await batch.run([2], (id) => db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written'))
   expect(db.prepare('SELECT id FROM writes').all()).toEqual([{ id: 2 }])
-})
-
-it('keeps a write refused by another connection until its lock clears or the wait is ended', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'journal-batch-lock-'))
-  directories.push(directory)
-  const filename = join(directory, 'journal.db')
-  const holder = new Database(filename)
-  const db = new Database(filename, { timeout: 0 })
-  databases.push(holder, db)
-  holder.exec('CREATE TABLE writes (id INTEGER PRIMARY KEY, value TEXT NOT NULL)')
-  const batch = new JournalSqlBatch(db)
-  const write = (id: number) =>
-    batch.run(
-      [id],
-      () => {
-        db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written')
-        return id
-      },
-      'normal',
-      true
-    )
-  holder.exec('BEGIN IMMEDIATE')
-  const locked = write(1)
-  holder.exec('ROLLBACK')
-  expect((await locked).outcomes).toEqual([{ committed: true, value: 1 }])
-
-  holder.exec('BEGIN IMMEDIATE')
-  const abandoned = write(2)
-  batch.endLockWaits()
-  await expect(abandoned).rejects.toThrow(expect.objectContaining({ outcome: 'not-dispatched' }))
-  holder.exec('ROLLBACK')
-  await write(3)
-  expect(db.prepare('SELECT id FROM writes ORDER BY id').all()).toEqual([{ id: 1 }, { id: 3 }])
 })

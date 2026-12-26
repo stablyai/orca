@@ -71,7 +71,6 @@ export function mutateWithChatStop<TValue>(
 ): Promise<AgentSessionMutationResult<TValue>> {
   const { envelope, turnId } = params
   const { sessionId } = envelope
-  context.deps.journalDatabase.endLockWaits()
   // Replayed Stops owe no second wind-down.
   let windDown:
     | {

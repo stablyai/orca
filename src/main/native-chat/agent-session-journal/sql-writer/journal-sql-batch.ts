@@ -6,9 +6,7 @@ import {
 } from '../../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from '../output/journal-stored-output'
 
-/** Counted from a lock's first refused BEGIN; the last try can add one busy timeout. */
-const LOCK_WAIT_MS = 25_000
-const LOCK_RETRY_MS = 50
+const JOURNAL_BEGIN_RETRIES = 2
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -43,42 +41,39 @@ function batchFailureMessage(cause: unknown): string {
 /** The worker passes a fixed drain boundary; callbacks and decoded state end with each SAVEPOINT. */
 export class JournalSqlBatch {
   private failure: unknown
-  /** Shared by every batch the same lock refuses, so a stuck lock costs one wait, not one each. */
-  private lockWaitUntil: number | undefined
+  private beginRetries = JOURNAL_BEGIN_RETRIES
 
   constructor(
     private readonly db: Database.Database,
     private readonly checkpoint?: {
       afterCommit(): void
-    }
+    },
+    private readonly shuttingDown?: Int32Array<SharedArrayBuffer>
   ) {}
 
   get fault(): unknown {
     return this.failure
   }
 
-  /** Until a BEGIN succeeds, each batch gets a single try, so a close never sits out the wait. */
-  endLockWaits(): void {
-    this.lockWaitUntil = 0
-  }
-
-  /** Only BEGIN may be retried: nothing is written before it. */
-  private async begin(waitsForLock: boolean): Promise<void> {
-    const startedAt = performance.now()
-    while (true) {
+  // Queued batches share the extra busy timeouts until the writer next acquires the lock.
+  private begin(onBusy: 'retry' | 'fail'): void {
+    for (;;) {
       try {
         this.db.exec('BEGIN IMMEDIATE')
-        this.lockWaitUntil = undefined
+        this.beginRetries = JOURNAL_BEGIN_RETRIES
         return
       } catch (error) {
-        if (!waitsForLock || !isTransientSqliteContention(error)) {
+        if (
+          onBusy === 'fail' ||
+          this.beginRetries === 0 ||
+          (this.shuttingDown && Atomics.load(this.shuttingDown, 0)) ||
+          this.db.isTransaction ||
+          !isSqliteDriverError(error) ||
+          !isTransientSqliteContention(error)
+        ) {
           throw error
         }
-        this.lockWaitUntil ??= startedAt + LOCK_WAIT_MS
-        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS))
-        if (performance.now() >= this.lockWaitUntil) {
-          throw error
-        }
+        this.beginRetries--
       }
     }
   }
@@ -88,7 +83,7 @@ export class JournalSqlBatch {
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
     durability: 'normal' | 'full' | 'retirement' = 'normal',
-    waitsForLock = false
+    onBusy: 'retry' | 'fail' = 'fail'
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -116,7 +111,7 @@ export class JournalSqlBatch {
           this.db.pragma('checkpoint_fullfsync=ON')
         }
       }
-      await this.begin(waitsForLock)
+      this.begin(onBusy)
       began = true
       for (const command of drain) {
         this.db.exec('SAVEPOINT journal_command')
