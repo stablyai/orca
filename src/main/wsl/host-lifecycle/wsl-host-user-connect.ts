@@ -18,6 +18,7 @@ import {
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
 export type WslHostUserConnectPort = {
@@ -79,6 +80,8 @@ async function connectWslHost(
       })
     }
     if (replacedGuid) {
+      // Else the server could start with the old distro's id, still cached, and refuse every move.
+      await rereadWslDistroRegistryIdShared(distro)
       return connectReplacedWslDistro(port, record, replacedGuid, connect)
     }
     await connect().catch(async (error: unknown) => {
