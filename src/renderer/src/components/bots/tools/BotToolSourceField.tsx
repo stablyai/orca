@@ -8,6 +8,24 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 const SOURCE_BOX =
   'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
 
+type SourceBox = HTMLInputElement | HTMLTextAreaElement
+
+const isPaste = (event: React.ChangeEvent<SourceBox>): boolean =>
+  event.nativeEvent instanceof InputEvent &&
+  /^insertFrom(Paste|Drop)/.test(event.nativeEvent.inputType)
+
+/** Enter submits a one-line box; a pasted config of many lines keeps it for a new line. */
+function submitOnEnter(event: React.KeyboardEvent<SourceBox>): void {
+  if (event.key !== 'Enter' || event.shiftKey || event.currentTarget.value.includes('\n')) {
+    return
+  }
+  event.preventDefault()
+  // A held key must not confirm the command it just read.
+  if (!event.repeat) {
+    event.currentTarget.form?.requestSubmit()
+  }
+}
+
 /** Where a server URL or start command is pasted; with `words`, a whole config too. */
 export function BotToolSourceField({
   value,
@@ -18,7 +36,7 @@ export function BotToolSourceField({
   words
 }: {
   value: string
-  onChange: (text: string) => void
+  onChange: (text: string, pasted: boolean) => void
   invalid: boolean
   autoFocus: boolean
   hintHidden: boolean
@@ -42,7 +60,8 @@ export function BotToolSourceField({
           aria-invalid={invalid}
           placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
           className={SOURCE_BOX}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(event.target.value, isPaste(event))}
+          onKeyDown={submitOnEnter}
         />
       ) : (
         <Input
@@ -51,7 +70,8 @@ export function BotToolSourceField({
           value={value}
           aria-invalid={invalid}
           placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(event.target.value, isPaste(event))}
+          onKeyDown={submitOnEnter}
         />
       )}
       <p hidden={hintHidden} className="text-xs text-muted-foreground">
