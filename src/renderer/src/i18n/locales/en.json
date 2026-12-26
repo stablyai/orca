@@ -9850,7 +9850,8 @@
           "hostVmSetupFailed": "Setup failed",
           "hostVmSuspended": "Suspended",
           "hostVmWaking": "Waking…",
-          "hostVmProvisioning": "Provisioning…"
+          "hostVmProvisioning": "Provisioning…",
+          "collapseAllInProjectGroup": "Collapse all"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",

@@ -47,6 +47,7 @@ export function SectionHeaderActions({
           label={label}
           projectGroup={folderBackedProjectGroup}
           onRefreshProjectGroup={ctx.onRefreshProjectGroup}
+          onCollapseProjectGroup={ctx.onCollapseProjectGroup}
           onRename={ctx.onRenameProjectGroup}
           onDelete={ctx.onDeleteProjectGroup}
         />

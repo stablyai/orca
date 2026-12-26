@@ -9811,6 +9811,7 @@
           "projectGroupRefreshSuccess_other": "{{count}} Projekte zu {{group}} hinzugefügt",
           "projectGroupRefreshing": "{{group}} wird aktualisiert…",
           "refreshProjectGroup": "Projekte aktualisieren",
+          "collapseAllInProjectGroup": "Alle einklappen",
           "hostVmResumeFailed": "Fortsetzen fehlgeschlagen",
           "hostVmSetupFailed": "Einrichtung fehlgeschlagen",
           "hostVmSuspended": "Angehalten",

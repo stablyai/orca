@@ -8637,6 +8637,7 @@
           "projectGroupRefreshSuccess_other": "已将 {{count}} 个项目添加到 {{group}}",
           "projectGroupRefreshing": "正在刷新 {{group}}…",
           "refreshProjectGroup": "刷新项目",
+          "collapseAllInProjectGroup": "全部折叠",
           "hostVmResumeFailed": "恢复失败",
           "hostVmSetupFailed": "配置失败",
           "hostVmSuspended": "已挂起",

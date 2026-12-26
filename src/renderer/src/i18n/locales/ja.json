@@ -8621,6 +8621,7 @@
           "projectGroupRefreshSuccess_other": "{{group}} に {{count}} 件のプロジェクトを追加しました",
           "projectGroupRefreshing": "{{group}} を更新中…",
           "refreshProjectGroup": "プロジェクトを更新",
+          "collapseAllInProjectGroup": "すべて折りたたむ",
           "hostServerReplaced": "別のサーバー：登録を解除してから接続",
           "hostVmResumeFailed": "再開に失敗しました",
           "hostVmSetupFailed": "セットアップに失敗しました",

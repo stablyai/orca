@@ -8851,6 +8851,7 @@
           "projectGroupRefreshSuccess_many": "Se agregaron {{count}} proyectos a {{group}}",
           "projectGroupRefreshing": "Actualizando {{group}}…",
           "refreshProjectGroup": "Actualizar proyectos",
+          "collapseAllInProjectGroup": "Contraer todo",
           "hostVmResumeFailed": "No se pudo reanudar",
           "hostVmSetupFailed": "Falló la configuración",
           "hostVmSuspended": "Suspendida",
