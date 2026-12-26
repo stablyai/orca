@@ -17,6 +17,8 @@ import {
 } from './worktree-include-copy-budget'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '../../../shared/copy-path'
+import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { resolveContainedTargetParent } from './worktree-target-containment'
 
 type WorktreeLinkedPathOptions = {
   platform?: NodeJS.Platform
@@ -179,6 +181,12 @@ async function materializeWorktreePaths(
   const copyBudget = createWorktreeCopyBudgetTracker(options.copyBudget)
   const skipped: SkippedWorktreeCopyPath[] = []
   const linkedDirectories: string[] = []
+  const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
+    .then((p) => resolve(p))
+    .catch(() => null)
+  if (!canonicalWorktreeRoot) {
+    return { skipped, linkedDirectories }
+  }
 
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath, { preserveEdgeSpaces: mode === 'copy' })
@@ -202,6 +210,16 @@ async function materializeWorktreePaths(
     }
 
     if (await targetExists(target)) {
+      continue
+    }
+
+    if (
+      (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel)) ===
+      null
+    ) {
+      console.warn(
+        `[worktree-symlinks] Skipping "${safePath.rel}": parent resolves outside worktree`
+      )
       continue
     }
 
@@ -238,6 +256,16 @@ async function materializeWorktreePaths(
     }
 
     try {
+      if (
+        (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel, {
+          createMissing: true
+        })) === null
+      ) {
+        console.warn(
+          `[worktree-symlinks] Skipping "${safePath.rel}": parent resolves outside worktree`
+        )
+        continue
+      }
       const outcome = await createWorktreeLinkedPath(
         source,
         copySource,
@@ -310,9 +338,22 @@ export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[]
 ): Promise<void> {
+  const canonicalWorktreeRoot = await realpathAcrossWslDriveMount(worktreePath)
+    .then((p) => resolve(p))
+    .catch(() => null)
+  if (!canonicalWorktreeRoot) {
+    return
+  }
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
     if (!safePath.safe) {
+      continue
+    }
+    if (
+      (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, safePath.rel, {
+        requireExisting: true
+      })) === null
+    ) {
       continue
     }
     const target = resolve(worktreePath, safePath.rel)
@@ -322,7 +363,7 @@ export async function removeWorktreeLinkedPaths(
         await unlink(target)
       }
     } catch (error) {
-      if ((error as { code?: unknown })?.code !== 'ENOENT') {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         console.error(`[worktree-symlinks] Failed to remove "${safePath.rel}" (${target}):`, error)
       }
     }
