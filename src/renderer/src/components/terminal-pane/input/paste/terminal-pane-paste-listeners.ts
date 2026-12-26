@@ -18,6 +18,7 @@ import {
   requestNativePasteForUnreadWindowsClipboard
 } from './terminal-unread-clipboard-native-paste'
 import { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
+import { clipboardEventImageFile } from '../../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
@@ -157,6 +158,7 @@ export function registerTerminalPanePasteListeners({
           linkHtml: '',
           hasImage: null
         }),
+        eventImage: eventText ? null : clipboardEventImageFile(event),
         eventCopiedFilePaths,
         eventCarriedFiles,
         isUnreadWindowsClipboardFallback
