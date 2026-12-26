@@ -54,7 +54,9 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    /** Makes `replyMode` this thread's, where the thread has a choice of its own. */
+    threadId: Room.shape.threadId
   })
 )
 
@@ -83,7 +85,11 @@ export const BotGroupStop = lazyZodSchema(() =>
 )
 
 export const BotGroupNewThread = lazyZodSchema(() =>
-  GroupId.extend({ openTab: z.boolean().optional() })
+  GroupId.extend({
+    openTab: z.boolean().optional(),
+    /** Opens the thread of this post in the original room, starting it if it has none. */
+    rootPostId: z.string().min(1).max(512).optional()
+  })
 )
 
 /** A thread named by hand. */

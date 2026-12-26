@@ -106,10 +106,18 @@ function sameThreads(a: BotGroup['threads'], b: BotGroup['threads']): boolean {
         thread?.id === b[index]?.id &&
         thread?.createdAt === b[index]?.createdAt &&
         thread?.title === b[index]?.title &&
+        sameThreadReplyMode(thread.replyMode, b[index].replyMode) &&
         sameMembers(thread.members, b[index].members) &&
         sameStrings(thread.formerSessionIds, b[index].formerSessionIds)
     )
   )
+}
+
+function sameThreadReplyMode(
+  a: BotGroup['replyMode'] | undefined,
+  b: BotGroup['replyMode'] | undefined
+): boolean {
+  return a === b || (a !== undefined && b !== undefined && sameReplyMode(a, b))
 }
 
 function sameReplyMode(a: BotGroup['replyMode'], b: BotGroup['replyMode']): boolean {

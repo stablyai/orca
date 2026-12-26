@@ -80,6 +80,7 @@
 16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 32 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
+37 src/main/runtime/orchestration/db/bot-groups/bot-group-room-marks-db.ts # room reactions, edits, scheduled posts and search: one group's rows, written in the same transactions as the group stores beside it
 27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts

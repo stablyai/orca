@@ -4,9 +4,11 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
+import { botGroupRequestSequence } from '#shared/bots/groups/bot-group-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-body'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isGroupStorageBusy, retryBotGroupWrite } from './bot-group-write-retry'
 
@@ -31,13 +33,16 @@ export function isGroupTurnStopped(
   message: BotGroupMessage,
   turn: BotGroupTurn
 ): boolean {
-  return !groups.store
-    .room(message.groupId, message.threadId)
-    .members.some(
-      (member) =>
-        member.sessionId === turn.sessionId &&
-        (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
-    )
+  const sequence = botGroupRequestSequence(message)
+  return (
+    isGroupRequestChainStopped(groups, message, sequence) ||
+    !groups.store
+      .room(message.groupId, message.threadId)
+      .members.some(
+        (member) =>
+          member.sessionId === turn.sessionId && (member.stoppedThroughSequence ?? 0) < sequence
+      )
+  )
 }
 
 /** The room message of a member's queued card when the room no longer runs that turn. */

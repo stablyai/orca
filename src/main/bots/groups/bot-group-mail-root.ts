@@ -6,13 +6,15 @@ import {
 } from '../../../shared/bots/groups/bot-group'
 import {
   BotGroupPeerScopeSchema,
-  type BotGroupPeerScope
+  type BotGroupPeerScope,
+  botGroupRequestSequence
 } from '../../../shared/bots/groups/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { isBotAnswer } from './bot-group-remote-answers'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from '../items/bot-item-dispatch-facts'
 import { botOfSession } from '../chats/bot-session-tabs'
@@ -24,9 +26,10 @@ export const rootOf = (message: {
   sequence: number
   rootRequestId?: string
   rootSequence?: number
+  requestSequence?: number
 }) => ({
   rootRequestId: message.rootRequestId ?? message.id,
-  rootSequence: message.rootSequence ?? message.sequence
+  rootSequence: botGroupRequestSequence(message)
 })
 
 /** Mail that starts a request of its own: a change to the member's items, a worker's report or
@@ -93,7 +96,8 @@ function operationRoot(
   }
   const root = rootOf(message)
   // Stop ends the turn, not the workers or paired-host asks it started: their later replies wake the member.
-  return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
+  return root.rootSequence <= (member.stoppedThroughSequence ?? 0) ||
+    isGroupRequestChainStopped(groups, message, root.rootSequence)
     ? ownRequest(groups, groupId, member, mailId, 'reports')
     : {
         id: message.groupId,

@@ -7224,7 +7224,41 @@
       "correctMention": "Correct mention",
       "unavailableBot": "Unavailable bot",
       "allBotsCount": "All bots · {{count}}",
-      "mentionedCount": "{{count}} mentioned"
+      "mentionedCount": "{{count}} mentioned",
+      "post": {
+        "edited": "Edited",
+        "thread": "Reply in thread",
+        "replies_one": "{{count}} reply",
+        "roomNotPaired": "That group chat isn’t on a computer paired with this phone.",
+        "menu": "Message actions",
+        "edit": "Edit",
+        "editTitle": "Edit message",
+        "editNote": "Bots read the new words next time; they don’t answer again.",
+        "actions": "Message",
+        "copyLink": "Copy link",
+        "linkNotCopied": "Couldn’t copy the link.",
+        "gone": "That message isn’t in this chat.",
+        "you": "You",
+        "replies_other": "{{count}} replies"
+      },
+      "search": {
+        "open": "Search this group",
+        "none": "No messages found"
+      },
+      "schedule": {
+        "open": "Scheduled messages",
+        "message": "Message",
+        "new": "Schedule a message",
+        "next": "Next",
+        "failed": "Not sent: {{reason}}",
+        "remove": "Remove scheduled message",
+        "closedNote": "If Orca is closed then, it sends when Orca next opens.",
+        "pickDay": "Send on which day?",
+        "textOnlyPhone": "Only text can be sent later. Remove the photos first."
+      },
+      "canvas": {
+        "open": "Open canvas"
+      }
     },
     "templates": {
       "title": "Bot templates",

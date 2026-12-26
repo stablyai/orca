@@ -6,11 +6,15 @@ import {
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
-import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
+import {
+  botGroupRequestSequence,
+  startsBotGroupRequest
+} from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 
@@ -27,7 +31,7 @@ export async function handOffGroupMentions(
   isCurrent: () => boolean
 ): Promise<void> {
   const rootRequestId = message.rootRequestId ?? message.id
-  const rootSequence = message.rootSequence ?? message.sequence
+  const rootSequence = botGroupRequestSequence(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {
@@ -58,12 +62,13 @@ export async function handOffGroupMentions(
       mailed.add(requester.id)
     }
     const bots = groups.runtime.bots.list()
-    const named = active(turn.botId, turn.sessionId)
-      ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
-          ({ id }) =>
-            active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-        )
-      : []
+    const named =
+      active(turn.botId, turn.sessionId) && !isGroupRequestChainStopped(groups, root, rootSequence)
+        ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
+            ({ id }) =>
+              active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
+          )
+        : []
     if (!isCurrent()) {
       return []
     }

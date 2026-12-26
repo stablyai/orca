@@ -18,7 +18,7 @@ import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
 import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImageGate'
 import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
-import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
+import { useMarkdownLinkHandler } from './links/bot-group-post-links'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import { useMobileMarkdownHeadingAnchors } from './links/use-mobile-markdown-heading-anchors'
 import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
@@ -127,7 +127,7 @@ function MobileMarkdownContent({
   const t = useMobileTranslation()
   // Interactive children own their touches and must forward the row action.
   const setup = useContext(MarkdownTextContext)
-  const onOpenLink = useContext(MarkdownLinkHandlerContext)
+  const onOpenLink = useMarkdownLinkHandler()
   const links = useContext(MobileMarkdownLinksContext)
   const slackPeople = useContext(MobileMarkdownSlackPeopleContext)
   const fileLinkExists = useNativeChatFileLinkExistsFrom(

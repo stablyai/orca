@@ -522,6 +522,10 @@
       "membersHere_other": "{{names}} are here.",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
+      "post": {
+        "replies_one": "{{count}} reply",
+        "replies_other": "{{count}} replies"
+      },
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },

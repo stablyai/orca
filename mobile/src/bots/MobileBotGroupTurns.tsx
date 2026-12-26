@@ -13,7 +13,8 @@ import {
   readBotGroupDisplayTurn,
   type BotGroupMessage,
   type BotGroupTurn,
-  withBotGroupTurnAnswer
+  withBotGroupTurnAnswer,
+  withBotGroupTurnEdit
 } from '../../../src/shared/bots/groups/bot-group'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
@@ -54,6 +55,8 @@ import {
   useMobileBotGroupTurnRows
 } from './use-mobile-bot-group-turn-rows'
 import { useThemedStyles } from '../theme/themed-styles'
+import { MobileBotGroupPostMarks, MobileBotGroupPostMenuButton } from './MobileBotGroupPostMarks'
+import { useMobileBotGroupPostMark } from './use-mobile-bot-group-marks'
 
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
 
@@ -189,20 +192,25 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   )
   // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
   // journal, so prose that folding hid is not drawn again.
+  const edit = useMobileBotGroupPostMark(turn.operationId)?.edit?.text
   const shown = useMemo(
     () =>
-      withBotGroupTurnAnswer(
-        messages.filter(
-          (message, index) =>
-            !fold.foldedRows.has(index) &&
-            !undrawn.has(index) &&
-            !isAgentSessionReplyBoundary(message) &&
-            !isTaskListControlFrameMessage(message)
+      withBotGroupTurnEdit(
+        withBotGroupTurnAnswer(
+          messages.filter(
+            (message, index) =>
+              !fold.foldedRows.has(index) &&
+              !undrawn.has(index) &&
+              !isAgentSessionReplyBoundary(message) &&
+              !isTaskListControlFrameMessage(message)
+          ),
+          { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+          messages
         ),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
-        messages
+        turn.operationId,
+        edit
       ),
-    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply, edit]
   )
   const noReplyLabel = deriveMobileBotGroupTurnNoReply({
     turn,
@@ -293,6 +301,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                   withoutMeta
                 />
               ))}
+              <MobileBotGroupPostMarks postId={turn.operationId} fontScale={fontScale} />
               {limit ? (
                 <MobileBotGroupLimitLine
                   client={client}
@@ -327,6 +336,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                   >
                     <Reply size={14} color={colors.textMuted} />
                   </Pressable>
+                  <MobileBotGroupPostMenuButton
+                    postId={turn.operationId}
+                    opensThread={typeof turn.reply === 'string'}
+                  />
                 </View>
               ) : null}
             </View>

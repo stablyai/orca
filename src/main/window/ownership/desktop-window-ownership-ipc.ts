@@ -203,7 +203,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: claims.WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+      options?: {
+        focus?: boolean
+        tabId?: string
+        groupPostId?: string
+        portUrl?: string
+        revealFolderPath?: string
+      }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -239,7 +245,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
-        ...(tabId ? { tabId } : {})
+        ...(tabId ? { tabId } : {}),
+        ...(tabId && typeof options?.groupPostId === 'string' && options.groupPostId.length <= 512
+          ? { groupPostId: options.groupPostId }
+          : {})
       })
       return { ok }
     }

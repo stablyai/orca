@@ -1,3 +1,4 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -13,6 +14,7 @@ import {
   openBotLinkItem
 } from '@/app-shell/ipc-events/bot-link-open'
 import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
+import { openBotGroupPost } from '@/lib/bot-group-post-target'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
   CONNECTOR_SETTINGS_PANE,
@@ -59,6 +61,8 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
   } else if (outcome.kind === 'bot-item') {
     void openBotLinkItem(outcome.botId, outcome.botItem)
+  } else if (outcome.kind === 'group-post') {
+    void openBotGroupPost(outcome).catch((error: unknown) => toast.error(errorMessage(error)))
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

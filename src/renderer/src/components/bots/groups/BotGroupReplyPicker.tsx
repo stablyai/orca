@@ -25,11 +25,14 @@ function replyModeValue(mode: BotGroupReplyMode): string {
 
 export function BotGroupReplyPicker({
   group,
+  threadId,
   bots,
   label,
   onChange
 }: {
   group: BotGroup
+  /** The thread it sits in, whose own choice it changes. */
+  threadId: string | undefined
   bots: readonly Bot[]
   label: string
   onChange: (group: BotGroup) => void
@@ -47,6 +50,7 @@ export function BotGroupReplyPicker({
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
         groupId: group.id,
         revision: group.revision,
+        threadId,
         replyMode
       })
       // The host's bots-changed refreshes the catalog; the room takes the result now so its next send carries the new revision.

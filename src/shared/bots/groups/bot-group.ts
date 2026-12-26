@@ -48,7 +48,8 @@ export {
   BotGroupReplyMode,
   botGroupOwnerMessageBlocks,
   botGroupTurnReplyText,
-  withBotGroupTurnAnswer
+  withBotGroupTurnAnswer,
+  withBotGroupTurnEdit
 } from './bot-group-schema'
 export type {
   BotGroup,
@@ -78,7 +79,7 @@ export function findBotGroupRoom(
   return null
 }
 
-/** The group as one room sees it: that room's member sessions in `members`. */
+/** The group as one room sees it: that room's member sessions in `members`, and who answers there. */
 export function botGroupRoom(group: BotGroup, threadId: string | undefined): BotGroup {
   if (!threadId) {
     return group
@@ -87,7 +88,10 @@ export function botGroupRoom(group: BotGroup, threadId: string | undefined): Bot
   if (!thread) {
     throw new Error('This thread is no longer in the group.')
   }
-  return { ...group, members: thread.members }
+  const { members, replyMode: own } = thread
+  // A bot that left the group no longer answers its thread.
+  const held = own?.kind !== 'bot' || members.some((member) => member.botId === own.botId)
+  return { ...group, members, replyMode: (held && own) || group.replyMode }
 }
 
 /** The room a current or former member session belongs to: the original room's (no threadId) or
@@ -186,7 +190,9 @@ export function botGroupContext(
   posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
-  neverReached?: ReadonlySet<string>
+  neverReached?: ReadonlySet<string>,
+  /** When each edited post or reply was edited; one edited since the member last read is sent again. */
+  editedAt?: ReadonlyMap<string, number>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
@@ -222,7 +228,28 @@ export function botGroupContext(
     }),
     ...remoteAnswerLines(message, remoteKey)
   ])
-  return fitBotGroupContext(lines)
+  const readAt = messages[seen]?.createdAt ?? Infinity
+  const editedSince = (postId: string) => (editedAt?.get(postId) ?? 0) >= readAt
+  const corrected = messages.slice(0, seen + 1).flatMap((message, index) => [
+    ...(editedSince(message.id) &&
+    !(local && message.author.kind === 'bot' && message.author.id === local.botId)
+      ? [{ author: message.author, text: message.text, edited: true }]
+      : []),
+    // The replies to the post it last read are among `lines`.
+    ...(index === seen ? [] : message.turns).flatMap((turn) => {
+      const text = editedSince(turn.operationId) && completed.get(turn.operationId)
+      return text && turn.botId !== local?.botId
+        ? [
+            {
+              author: { kind: 'bot' as const, id: turn.botId, name: turn.botName },
+              text,
+              edited: true
+            }
+          ]
+        : []
+    })
+  ])
+  return fitBotGroupContext([...corrected, ...lines])
 }
 
 /** The serialized room history a member turn quotes, at most. */

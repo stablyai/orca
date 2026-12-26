@@ -118,7 +118,8 @@ export function isBotHomeOnlyHere(home: Omit<RoutableBotHome, 'id'>): boolean {
  *  whether main took it, or null to open it here. */
 export function routeGroupRoomToOwner(
   group: RoutableBotHome,
-  roomId?: string
+  roomId?: string,
+  postId?: string
 ): Promise<boolean> | null {
   if (isBotHomeOpenableHere(group)) {
     return null
@@ -127,21 +128,27 @@ export function routeGroupRoomToOwner(
   const taken = new Promise<boolean>((resolve) => {
     settle = resolve
   })
-  const target = { kind: 'groupRoom', ...(roomId ? { roomId } : {}) } as const
+  const target = {
+    kind: 'groupRoom',
+    ...(roomId ? { roomId } : {}),
+    ...(roomId && postId ? { postId } : {})
+  } as const
   return routeBotOpen(group, target, settle) ? taken : null
 }
 
 /** Raise the window showing a group's room tab: whether main did, or null when this client has no windows. */
 export function raiseGroupRoomTab(
   group: Omit<RoutableBotHome, 'id'>,
-  tabId: string
+  tabId: string,
+  /** The post that window scrolls to. */
+  postId?: string
 ): Promise<boolean> | null {
   const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
   if (!select) {
     return null
   }
   const home = workspaceRefForRenderer(folderWorkspaceKey(group.folderWorkspaceId), group.hostId)
-  return select(home, { focus: true, tabId }).then(
+  return select(home, { focus: true, tabId, ...(postId ? { groupPostId: postId } : {}) }).then(
     (result) => result.ok,
     (error: unknown) => {
       console.warn('[ownership] Failed to select the window showing a group room:', error)

@@ -1,4 +1,5 @@
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import { parseBotGroupPostLink } from '../../../../../src/shared/bots/groups/bot-group-post-link'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
@@ -33,6 +34,10 @@ export function routeMarkdownHref(href: string): MarkdownHrefRoute {
   const number = botItemReferenceNumber(href)
   if (number !== null) {
     return { kind: 'item', number }
+  }
+  // The one app address drawn as a link; the link handler opens its room.
+  if (parseBotGroupPostLink(href)) {
+    return { kind: 'web', url: href.trim() }
   }
   // Keep local file: URIs intact so splitFilePathLineSuffix distinguishes encoded colons from :line.
   const fileUri = preserveFileUriHref(href)

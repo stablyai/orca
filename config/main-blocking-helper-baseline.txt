@@ -1080,7 +1080,7 @@
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
 1 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 4 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
-11 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+13 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts # adds the room marks tables at database open and their delete inside the existing group delete
 1 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 5 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts

@@ -1968,6 +1968,10 @@
       "allBotsCount": "All bots · {{count}}",
       "correctMention": "Correct mention",
       "mentionedCount": "{{count}} mentioned",
+      "post": {
+        "replies_one": "{{count}} reply",
+        "replies_other": "{{count}} replies"
+      },
       "remoteAsked": "Asked on {{computer}}",
       "remoteMayAnswer": "May still answer on {{computer}}.",
       "remoteNotSent": "Not sent to {{computer}}",

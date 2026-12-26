@@ -45,6 +45,8 @@ export type NativeChatComposerRoom = {
   }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
+  /** More ways to send, opened beside Send. */
+  sendMenu?: React.ReactNode
   /** Keeps the context ring's place while its session has nothing to report. */
   holdsContextUsage?: true
   withFiles?: true

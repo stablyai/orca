@@ -12,6 +12,11 @@ import {
   botShareIdFromArguments,
   skillShareIdFromArguments
 } from '../../shared/skills/sharing/skill-share-link'
+import {
+  formatBotGroupPostLink,
+  parseBotGroupPostLink,
+  type BotGroupPostLink
+} from '#shared/bots/groups/bot-group-post-link'
 import { formatConnectorLinkDeepLink, parseConnectorLinkDeepLink } from './connector-link-deep-link'
 import { PendingDeepLinkState } from './open-routing/skill-share-deep-link-state'
 
@@ -19,6 +24,7 @@ export type DeepLink =
   | { kind: 'skill-share'; shareId: string }
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot'; link: BotDeepLink }
+  | { kind: 'group-post'; link: BotGroupPostLink }
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
 
@@ -30,6 +36,10 @@ function deepLinkOf(value: string): DeepLink | null {
   const bot = parseBotDeepLink(value)
   if (bot) {
     return { kind: 'bot', link: bot }
+  }
+  const groupPost = parseBotGroupPostLink(value)
+  if (groupPost) {
+    return { kind: 'group-post', link: groupPost }
   }
   const connector = parseConnectorLinkDeepLink(value)
   if (connector) {
@@ -49,6 +59,7 @@ export class DeepLinkState {
   private readonly skillShares: PendingDeepLinkState
   private readonly botShares: PendingDeepLinkState
   private pendingBotLink: BotDeepLink | null = null
+  private pendingGroupPost: BotGroupPostLink | null = null
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
   private pendingAccessRequest: BotAccessRequestDeepLink | null = null
@@ -77,6 +88,8 @@ export class DeepLinkState {
       }
       if (link.kind === 'bot') {
         this.pendingBotLink = link.link
+      } else if (link.kind === 'group-post') {
+        this.pendingGroupPost = link.link
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
       } else {
@@ -98,6 +111,12 @@ export class DeepLinkState {
   consumeBotLink(): BotDeepLink | null {
     const link = this.pendingBotLink
     this.pendingBotLink = null
+    return link
+  }
+
+  consumeGroupPost(): BotGroupPostLink | null {
+    const link = this.pendingGroupPost
+    this.pendingGroupPost = null
     return link
   }
 
@@ -128,6 +147,7 @@ export class DeepLinkState {
   drainArguments(): string[] {
     const shareId = this.consumeSkillShare()
     const bot = this.consumeBotLink()
+    const groupPost = this.consumeGroupPost()
     const connectorLinks = [...this.pendingConnectorLinks.values()]
     this.pendingConnectorLinks.clear()
     const accessRequest = this.consumeAccessRequest()
@@ -135,6 +155,7 @@ export class DeepLinkState {
     return [
       ...(shareId ? [`orca://skills/share/${shareId}`] : []),
       ...(bot ? [formatBotDeepLink(bot)] : []),
+      ...(groupPost ? [formatBotGroupPostLink(groupPost)] : []),
       ...connectorLinks.map(formatConnectorLinkDeepLink),
       ...(accessRequest ? [formatBotAccessRequestDeepLink(accessRequest)] : []),
       ...(botShareId ? [`orca://bots/share/${botShareId}`] : [])

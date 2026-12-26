@@ -111,7 +111,11 @@ export async function updateBotGroup(
             fresh.find((member) => member.botId === bot.id) ??
             []
         )
-      const replyMode = input.replyMode ?? previous.replyMode
+      const chosen = input.replyMode
+      const own = chosen
+        ? previous.threads?.find((thread) => thread.id === input.threadId && thread.replyMode)
+        : undefined
+      const replyMode = chosen ?? previous.replyMode
       if (
         replyMode.kind === 'bot' &&
         input.replyMode &&
@@ -128,10 +132,11 @@ export async function updateBotGroup(
         ...(previous.threads && {
           threads: previous.threads.map((thread, index) => ({
             ...thread,
+            ...(thread === own ? { replyMode: chosen } : {}),
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode: own ? previous.replyMode : replyMode
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {
@@ -161,39 +166,6 @@ export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string
       }
     })
   }
-}
-
-/** Another room in the group: every current member on a fresh session, as a new chat starts. */
-export function createBotGroupThread(
-  groups: BotGroupRuntime,
-  groupId: string
-): Promise<{ group: BotGroup; threadId: string }> {
-  return runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const previous = groups.store.get(groupId)
-    if (previous.members.length === 0) {
-      throw new BotFailureError('groupEmptyBeforeThread')
-    }
-    const bots = requireGroupBots(
-      groups,
-      previous.members.map((member) => member.botId)
-    )
-    const permissions = newBotGroupSeatPermissions(groups.runtime)
-    const members = await startMembers(groups, bots, permissions)
-    const threadId = `bot-group-thread-${randomUUID()}`
-    const group: BotGroup = {
-      ...previous,
-      threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
-    }
-    try {
-      groups.store.put(group)
-    } catch (error) {
-      await closeSessions(groups, members)
-      throw error
-    }
-    permissions.save()
-    groups.changed()
-    return { group, threadId }
-  })
 }
 
 /** Removes the room's rows first, so no queued turn is admitted while its sessions close. */

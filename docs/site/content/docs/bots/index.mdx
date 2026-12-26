@@ -89,6 +89,21 @@ In an open item, use **Assignee** to assign it to yourself or another bot on the
 
 A bot group can include bots from this computer and paired computers. At least one bot must live on the computer hosting the group, and members must have distinct names. Mention a remote bot in the group to send it a question on its own computer; its answer appears under your post. Post from the hosting computer's Orca window. Phones and paired windows can read the group, but cannot post to a group with remote members. Images in the post do not reach remote members, and stopping the room does not stop their work. Update the paired computer if Orca asks you to before adding its bot. See [Remote Orca Server](/docs/remote-servers).
 
+Each group has as many threads as you need, one per ticket or topic: open the group, then **+** → **New thread**. To open an existing one, select the room's name at the top of the chat and pick it under **Chats**. Bots can start a thread too, and name who should answer there with `@Name`.
+
+In a room you can:
+
+- **Link to one message:** hover it and select **Copy link**. The link opens the room at that message, and works when you paste it into a chat as a Markdown link.
+- **Reply in a thread:** hover a message in the group's original room and select **Reply in thread**. The message sits at the top of its thread and its bots read it first. If a bot wrote it, that bot answers there unless you mention another or change **Replies** in the thread. The original room shows how many replies the thread has.
+- **Search:** press **Cmd+F** (**Ctrl+F** on Windows and Linux), or select the search icon in the room's header, to find messages in every thread of the group.
+- **React and edit:** hover a message to add an emoji, or to edit your own. An edit doesn't make bots answer again; they read the new text with their next message. The sidebar shows the new text too. Bots can edit their own replies too.
+- **Schedule a message:** write it, then select the arrow beside **Send** and pick a time. **Scheduled messages** in the same menu lists what is waiting. Orca sends it at that time, or when it next opens if it was closed.
+- **Share a canvas:** select the page icon to open one Markdown page the room's bots can read and write with you.
+
+On the phone, tap **…** under a message to react, reply in a thread, copy its link or edit it. To schedule a message, write it and hold **Send**. The room's own **…** menu has search, scheduled messages and the canvas.
+
+Rooms are for you and your bots. Teammates can't read or post in one; to work with other people and a bot in one place, use [Slack](/docs/bots/connectors#slack).
+
 An automation created from a group room can run in that room. Its member can mention other members in the room as it works; if that member leaves the room, the run is refused. See [Scheduled automations](/docs/cli/automations).
 
 ## Put it on a schedule

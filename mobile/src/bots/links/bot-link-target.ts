@@ -3,6 +3,10 @@ import {
   parseBotDeepLink,
   type BotDeepLink
 } from '../../../../src/shared/bot-deep-link'
+import {
+  parseBotGroupPostLink,
+  type BotGroupPostLink
+} from '../../../../src/shared/bots/groups/bot-group-post-link'
 
 /** A bot link the phone opens: a bot's chat, or the owner's "Review in Orca" on a request for access. */
 // Without `sessionId` (a plain thread link) it opens the conversation's own chat, or else the bot.
@@ -13,7 +17,10 @@ export type BotSessionLinkTarget = BotDeepLink & {
   hostKey?: string
 }
 
+export type BotGroupLinkTarget = BotGroupPostLink & { kind: 'group' }
+
 export type BotLinkTarget =
+  | BotGroupLinkTarget
   | BotSessionLinkTarget
   // `conversation`: a thread link no single computer could open; picking a computer looks it up there.
   // `botItem`: a piece of the bot's tracked work, opened on its page in the bot's panel.
@@ -26,6 +33,10 @@ export type BotLinkTarget =
   | { kind: 'access-request'; token: string }
 
 export function parseBotLinkTarget(url: string): BotLinkTarget | null {
+  const group = parseBotGroupPostLink(url)
+  if (group) {
+    return { ...group, kind: 'group' }
+  }
   const bot = parseBotDeepLink(url)
   if (bot?.botItem !== undefined) {
     return { kind: 'bot', botId: bot.botId, botItem: bot.botItem }

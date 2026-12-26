@@ -88,8 +88,13 @@ export class BotGroupStore {
    * ended; replies after the same post go by the order reserved when each ended, never a clock
    * that can tie. Its text is one short line: the row shows only the start.
    */
-  setLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
-    return this.backend.records.setBotGroupLatest(groupId, latest, order)
+  setLatest(
+    groupId: string,
+    latest: BotGroupLatest,
+    order: BotGroupLatestOrder,
+    postId?: string
+  ): boolean {
+    return this.backend.records.setBotGroupLatest(groupId, latest, order, postId)
   }
 
   /** Groups saved before groups had homes, which startup migrates. */
@@ -188,7 +193,8 @@ export class BotGroupStore {
       this.setLatest(
         stored.groupId,
         { authorName: null, text: sidebarPreview(stored), at: stored.createdAt },
-        { post: stored.sequence }
+        { post: stored.sequence },
+        stored.id
       )
     })
     return stored

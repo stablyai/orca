@@ -17,8 +17,15 @@ import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcrip
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
+import {
+  MobileBotGroupRowPlacesContext,
+  useMobileBotGroupPostLanding,
+  type MobileBotGroupPostTarget
+} from './use-mobile-bot-group-post-landing'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
+import { MobileBotGroupThreadRoot } from './MobileBotGroupThreadRoot'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -48,6 +55,9 @@ export function MobileBotGroupTranscript({
   data,
   members,
   onLoadEarlier,
+  rows,
+  target,
+  onTargetSettled,
   children
 }: {
   client: RpcClient
@@ -57,6 +67,10 @@ export function MobileBotGroupTranscript({
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   onLoadEarlier?: () => void
+  rows: readonly BotGroupRoomRow[]
+  /** The post to scroll to, as a link or search names it. */
+  target: MobileBotGroupPostTarget | null
+  onTargetSettled: (found: boolean) => void
   children: (fontScale: number) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -65,23 +79,36 @@ export function MobileBotGroupTranscript({
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
   const attach = tail.listProps.ref
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
   const noteReader = () => {
     readerAt.current = Date.now()
   }
   const ref = useCallback(
-    (scroll: ScrollViewInstance | null) =>
-      attach(
+    (scroll: ScrollViewInstance | null) => {
+      scrollRef.current = scroll
+      return attach(
         scroll
           ? {
               scrollToEnd: (options) => scroll.scrollToEnd(options),
               scrollToOffset: ({ offset, animated }) => scroll.scrollTo({ y: offset, animated })
             }
           : null
-      ),
+      )
+    },
     [attach]
   )
+  const places = useMobileBotGroupPostLanding({
+    target,
+    rows,
+    ready: data !== null,
+    hasEarlier: data?.hasEarlier === true,
+    onLoadEarlier: () => onLoadEarlier?.(),
+    onSettled: onTargetSettled,
+    leaveEnd: tail.releaseFollow,
+    scrollTo: (y) => scrollRef.current?.scrollTo({ y, animated: false })
+  })
   const folderId = data?.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
   const imageSource = useMemo(
@@ -91,7 +118,8 @@ export function MobileBotGroupTranscript({
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
   const renderedPosts = useMemo(() => children(fontScale), [children, fontScale])
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
-  if (data?.messages.length === 0) {
+  const rootPostId = data?.group.threads?.find((thread) => thread.id === roomId)?.rootPostId
+  if (data?.messages.length === 0 && !rootPostId) {
     return (
       <MobileNativeChatEmptyStateView
         picture={<MobileBotFaceStack faces={members} slot={EMPTY_FACES} />}
@@ -142,6 +170,9 @@ export function MobileBotGroupTranscript({
             onMomentumScrollEnd={tail.endMomentum}
             scrollEventThrottle={32}
           >
+            {data && rootPostId ? (
+              <MobileBotGroupThreadRoot {...{ client, data, fontScale }} postId={rootPostId} />
+            ) : null}
             {data?.hasEarlier && onLoadEarlier ? (
               <Pressable accessibilityRole="button" onPress={onLoadEarlier}>
                 <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
@@ -149,7 +180,9 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileBotGroupRowPlacesContext value={places}>
+              {renderedPosts}
+            </MobileBotGroupRowPlacesContext>
           </ScrollView>
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls

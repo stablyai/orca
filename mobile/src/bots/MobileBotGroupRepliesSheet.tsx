@@ -39,6 +39,7 @@ export function MobileBotGroupRepliesSheet({
         await groupUpdate.request(client, {
           groupId: group.id,
           revision: group.revision,
+          ...(threadId ? { threadId } : {}),
           replyMode
         })
       )

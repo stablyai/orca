@@ -15,6 +15,7 @@ import type { MessageRow } from '../../runtime/orchestration/db/orchestration-re
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import {
@@ -36,6 +37,11 @@ const activeAt = (group: BotGroup, sessionId: string, rootSequence: number) =>
     (member) =>
       member.sessionId === sessionId && (member.stoppedThroughSequence ?? 0) < rootSequence
   )
+
+const chainStopped = (
+  groups: BotGroupRuntime,
+  root: Pick<BotGroupPeerScope, 'rootRequestId' | 'rootSequence'>
+) => isGroupRequestChainStopped(groups, { id: root.rootRequestId }, root.rootSequence)
 
 /** The human request the member's turn that sends a peer question serves, read from that turn as
  *  the send captured it, never from whichever turn runs by the time it is checked. */
@@ -78,7 +84,12 @@ export async function groupPeerScope(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
   )
   const root = message ? rootOf(message) : null
-  if (!root || !turn || !activeAt(group, sessionId, root.rootSequence)) {
+  if (
+    !root ||
+    !turn ||
+    !activeAt(group, sessionId, root.rootSequence) ||
+    chainStopped(groups, root)
+  ) {
     throw new Error('The original group request is stopped or cannot be verified.')
   }
   const original = groups.store.message(root.rootRequestId)
@@ -106,6 +117,7 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   const group = groups.store.memberOf(scope.source.sessionId)?.group
   if (
     !group ||
+    chainStopped(groups, scope) ||
     ![scope.source, scope.target].every((member) =>
       activeAt(group, member.sessionId, scope.rootSequence)
     )
@@ -114,8 +126,14 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   }
 }
 
-const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerScope) =>
+const rootActive = (
+  groups: BotGroupRuntime,
+  group: BotGroup,
+  member: BotGroupMember,
+  root: BotGroupPeerScope
+) =>
   root.id === group.id &&
+  !chainStopped(groups, root) &&
   activeAt(group, root.sourceSessionId, root.rootSequence) &&
   activeAt(group, root.targetSessionId, root.rootSequence) &&
   root.rootSequence > (member.stoppedThroughSequence ?? 0)
@@ -134,7 +152,7 @@ export function narrowGroupMailBatch<
   const ended: string[] = []
   for (const mail of messages) {
     const root = mailRoot(groups, found.group.id, found.member, mail)
-    if (root && rootActive(found.group, found.member, root)) {
+    if (root && rootActive(groups, found.group, found.member, root)) {
       live.push({ mail, root })
     } else if (root) {
       ended.push(mail.id)
@@ -179,7 +197,8 @@ export function reserveGroupMailTurn(
     !first ||
     roots.length !== mails.length ||
     roots.some(
-      (root) => root.rootRequestId !== first.rootRequestId || !rootActive(group, member, root)
+      (root) =>
+        root.rootRequestId !== first.rootRequestId || !rootActive(groups, group, member, root)
     )
   ) {
     throw new Error('This mail is outside the active group request; it was not delivered.')

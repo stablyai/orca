@@ -1,6 +1,7 @@
 import React from 'react'
 import { isTrustedCompactImageSrc } from './comment-markdown-sanitize'
 import type { Components } from 'react-markdown'
+import { openBotGroupPostHref } from '@/lib/bot-group-post-target'
 import { NATIVE_CHAT_FILE_HREF_PREFIX } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   CommentMarkdownDocumentCode,
@@ -88,6 +89,10 @@ function handleMarkdownAnchorClick(
 ): void {
   // Link clicks must not activate outer cards; images consume clicks only with a wired handler.
   event.stopPropagation()
+  if (openBotGroupPostHref(href)) {
+    event.preventDefault()
+    return
+  }
   const trimmedHref = href?.trim()
   if (
     trimmedHref?.toLowerCase().startsWith('file:') ||

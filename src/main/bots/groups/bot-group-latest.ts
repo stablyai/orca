@@ -306,7 +306,9 @@ async function settleReply(
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
       changed =
-        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
+        groups.store.setLatest(groupId, latest, place ?? { after, reply }, operationId) ||
+        !!place ||
+        changed
     }
   })
   if (changed) {

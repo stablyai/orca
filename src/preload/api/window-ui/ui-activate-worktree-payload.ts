@@ -11,6 +11,8 @@ export type UiActivateWorktreePayload = {
   executionHostId?: ExecutionHostId
   allowRuntimeEnvironment?: true
   tabId?: string
+  /** With `tabId`, a group room's: the post to scroll to there. */
+  groupPostId?: string
   leafId?: string
   portUrl?: string
   revealFolderPath?: string

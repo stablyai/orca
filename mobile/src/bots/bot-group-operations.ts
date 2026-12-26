@@ -6,6 +6,11 @@ import {
   BotGroupMessageSchema,
   BotGroupPostedReplySchema
 } from '../../../src/shared/bots/groups/bot-group-schema'
+import {
+  BotGroupPostMarkSchema,
+  BotGroupScheduledPostSchema,
+  BotGroupSearchHitSchema
+} from '../../../src/shared/bots/groups/bot-group-room-marks'
 import { BotGroupReplyPosition } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -36,6 +41,103 @@ export const groupRead = bindDeferredRpcOperation(
         hasEarlier: z.boolean()
       })
     )
+  })
+)
+/** One post as it reads now: the message a thread was opened from. */
+export const groupPostView = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.view',
+    method: 'bots.groups.view',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'group-post-view',
+      z.object({
+        posts: z.array(
+          z.object({
+            postId: z.string(),
+            author: z.object({ id: z.string().nullable(), name: z.string() }),
+            text: z.string(),
+            images: z.array(z.object({ path: z.string(), name: z.string() })).optional()
+          })
+        )
+      })
+    )
+  })
+)
+export const groupMarks = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.marks',
+    method: 'bots.groups.marks',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-marks', z.object({ marks: z.array(BotGroupPostMarkSchema) }))
+  })
+)
+export const groupReact = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.react',
+    method: 'bots.groups.react',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-reacted', z.object({ ok: z.literal(true) }))
+  })
+)
+export const groupEditPost = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.edit-post',
+    method: 'bots.groups.editPost',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-post-edited', z.object({ ok: z.literal(true) }))
+  })
+)
+export const groupSearch = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.search',
+    method: 'bots.groups.search',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-search', z.object({ hits: z.array(BotGroupSearchHitSchema) }))
+  })
+)
+export const groupSchedule = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.schedule',
+    method: 'bots.groups.schedule',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-scheduled', z.object({ post: BotGroupScheduledPostSchema }))
+  })
+)
+export const groupScheduled = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.scheduled',
+    method: 'bots.groups.scheduled',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'group-schedule-list',
+      z.object({ posts: z.array(BotGroupScheduledPostSchema) })
+    )
+  })
+)
+export const groupUnschedule = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.unschedule',
+    method: 'bots.groups.unschedule',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-unscheduled', z.object({ ok: z.literal(true) }))
+  })
+)
+export const groupCanvas = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.canvas',
+    method: 'bots.groups.canvas',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-canvas', z.object({ path: z.string().min(1) }))
   })
 )
 export const groupTurnRows = bindDeferredRpcOperation(

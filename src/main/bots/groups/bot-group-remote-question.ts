@@ -24,7 +24,8 @@ export function remoteAsksFor(
   history: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'command'>,
-  groupName: string
+  groupName: string,
+  editedAt?: ReadonlyMap<string, number>
 ): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
   if (!group.remoteMembers?.length) {
     return null
@@ -42,7 +43,7 @@ export function remoteAsksFor(
         { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
       ]
     }
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed))
+    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed, editedAt))
     return [ask]
   })
   return { asks, bodies }
@@ -56,13 +57,16 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
+  completed: ReadonlyMap<string, string>,
+  editedAt: ReadonlyMap<string, number> | undefined
 ): string {
   const context = maskLocalReferences(
     botGroupContext(
       remoteVisibleHistory(history, member).map(({ images: _images, ...message }) => message),
       completed,
-      { remoteKey: botGroupRemoteKey(member) }
+      { remoteKey: botGroupRemoteKey(member) },
+      undefined,
+      editedAt
     )
   )
   const images = post.images?.length ?? 0
