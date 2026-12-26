@@ -162,6 +162,7 @@ export function registerGitHubWorkItemHandlers(
         type: 'issue' | 'pr'
         preview?: boolean
         speculative?: boolean
+        omitMergeSettings?: boolean
         /** A submit, pasted link or Refresh may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
@@ -175,7 +176,11 @@ export function registerGitHubWorkItemHandlers(
           args.type,
           getGitHubRepoConnectionId(repo),
           getGitHubLocalGitOptionArgs(store, repo)[0],
-          { preview: args.preview === true, speculative: args.speculative === true }
+          {
+            preview: args.preview === true,
+            speculative: args.speculative === true,
+            omitMergeSettings: args.omitMergeSettings === true
+          }
         )
       return readGitHubRepoUnlessWslStopped(store, repo, read, {
         wake: args.wakeWslDistro === true

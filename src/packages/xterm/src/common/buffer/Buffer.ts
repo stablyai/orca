@@ -34,7 +34,7 @@ export class Buffer extends Disposable implements IBuffer {
   public x: number = 0;
   public scrollBottom: number;
   public scrollTop: number;
-  public tabs: { [column: number]: boolean | undefined } = {};
+  public tabs: (boolean | undefined)[] = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
   public savedY: number = 0;
   public savedX: number = 0;
   public savedCurAttrData = DEFAULT_ATTR_DATA.clone();
@@ -584,7 +584,7 @@ export class Buffer extends Disposable implements IBuffer {
         i = this.prevStop(i);
       }
     } else {
-      this.tabs = {};
+      this.tabs = __HEADLESS_FAST_PATH__ ? [] : ({} as []);
       i = 0;
     }
 
