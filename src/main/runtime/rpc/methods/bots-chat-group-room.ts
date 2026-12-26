@@ -9,7 +9,10 @@ export async function focusOpensBotGroupRoom(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Promise<boolean> {
-  if (!isBotGroupMemberSession(sessionId) || !runtime.isAuthoritativeWindowLive(null)) {
+  // A reloading window drops the focus event.
+  const windowReady = () =>
+    runtime.getGraphStatus() === 'ready' && runtime.isAuthoritativeWindowLive(null)
+  if (!isBotGroupMemberSession(sessionId) || !windowReady()) {
     return false
   }
   try {
@@ -17,10 +20,7 @@ export async function focusOpensBotGroupRoom(
     const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
     const groups = bots.runtimeBotGroups(runtime).store.list()
     // The window may have closed while these loaded.
-    return (
-      findBotGroupRoomOfSession(groups, sessionId) !== null &&
-      runtime.isAuthoritativeWindowLive(null)
-    )
+    return findBotGroupRoomOfSession(groups, sessionId) !== null && windowReady()
   } catch (error) {
     // An unreadable room store must not keep the chat from opening.
     console.warn('[bots] Could not read group rooms for a member chat:', error)
