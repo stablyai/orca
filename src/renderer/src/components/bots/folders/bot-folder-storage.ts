@@ -11,7 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
-import { isBotPin, readBotPins, saveBotPins } from '../bot-pins'
+import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,

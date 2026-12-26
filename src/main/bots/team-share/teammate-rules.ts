@@ -53,8 +53,8 @@ import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 
 // ── 1. Methods ──────────────────────────────────────────────────────────────────────────────────

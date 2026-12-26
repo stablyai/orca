@@ -3,7 +3,7 @@ import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import type { BotRef } from '@/lib/bot-hosts'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { readBotFolderEntryFolded, unfoldBotFolder } from './folders/bot-folder-storage'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from './hosts/bot-sidebar-entry-keys'
 import { showBotSidebarRow } from './sidebar/reveal-bot-sidebar-row'
 import type { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 

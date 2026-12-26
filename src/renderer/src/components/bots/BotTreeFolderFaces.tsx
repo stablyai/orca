@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botPreviewSignal } from '../../../../shared/bots/sidebar/bot-collapsed-preview'
 import { BotAvatar } from './avatars/BotAvatar'
-import { botHostDownText } from './BotRowActivityLine'
+import { botHostDownText } from './sidebar/rows/BotRowActivityLine'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 import type { BotSidebarTree } from './use-bot-sidebar-tree'
 

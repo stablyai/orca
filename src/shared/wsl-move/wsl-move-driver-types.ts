@@ -108,6 +108,8 @@ export type WslMovePreview =
       blockers: WslMoveBlocker[]
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
+      /** A phone reaches this computer through another one, which won't show it the host. */
+      relayedPhonesLoseProjects?: true
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
       /** What the move would carry, counted from the export the move itself sends. */

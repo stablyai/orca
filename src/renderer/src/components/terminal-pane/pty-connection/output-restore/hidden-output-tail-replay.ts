@@ -6,7 +6,10 @@ import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xter
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
-import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  waitForTerminalReplayWritesParsed
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'

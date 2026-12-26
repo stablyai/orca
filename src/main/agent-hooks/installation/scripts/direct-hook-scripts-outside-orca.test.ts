@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getManagedScript as getAntigravityScript,
   getWindowsWrapperScript as getAntigravityWindowsWrapperScript
-} from '../../../antigravity/hook-script'
+} from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getWindowsClaudeHookEntry } from '../../../claude/hooks/windows-hook-files'

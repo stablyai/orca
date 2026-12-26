@@ -1,7 +1,7 @@
 // @protected-copy scope=file
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotToolContext } from '../../../../../shared/bot-tools'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 
 /** Which agent runs the tool, on which computer, in which folder. */
 export function BotToolExecutionContext({

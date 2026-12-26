@@ -7,7 +7,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { queuedMessageWithEdit } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   nativeChatQueuedEditInput,
@@ -15,7 +15,7 @@ import {
   handBackNativeChatQueuedEdit,
   type NativeChatQueuedEditDraft
 } from './native-chat-queued-edit-draft'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { promptMarkersToImageReferences } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { nativeChatImageRowIds } from '../../composer/editor/native-chat-composer-image-references'
 import { useCallback, useContext, useEffect } from 'react'
@@ -27,11 +27,11 @@ import {
 } from '../../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { queuedEditReturnedNotice, queuedEditTooLongReason } from './queued-message-edit-notices'
-import { subscribeToNativeChatPendingAttachments } from '../../attachments/chips/native-chat-pending-attachment-cache'
+import { subscribeToNativeChatPendingAttachments } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import {
   readNativeChatReplyTarget,
   subscribeToNativeChatReplyTarget
-} from '../../composer/reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import { MAX_SKILL_REFS } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
