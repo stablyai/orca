@@ -1,5 +1,10 @@
+import { useRef } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import {
+  repoIconChoiceKey,
+  type RepoIcon
+} from '../../../../../../shared/repository/appearance/repo-icon'
+import { repoMarkKey } from '../../../../../../shared/repository/appearance/repo-mark-appearance'
 import { RotateCcw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
@@ -54,10 +59,15 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
+  // A new choice wins immediately, even while its write is still queued.
+  const choiceRevision = useRef(0)
+  const beginChoice = (): void => {
+    choiceRevision.current += 1
+  }
   const appearance = useRepoMarkAppearance(repo)
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
@@ -71,7 +81,12 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
+  const saveIcon = async (repoIcon: RepoIcon | null): Promise<boolean> =>
+    (await updateRepo(repo.id, { repoIcon })) !== false
+  const setIcon = (repoIcon: RepoIcon | null): Promise<boolean> => {
+    beginChoice()
+    return saveIcon(repoIcon)
+  }
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
@@ -90,7 +105,11 @@ export function RepositoryIconPicker({
           variant="outline"
           size="sm"
           className="gap-2"
-          onClick={actions.resetToDefault}
+          onClick={() => {
+            // Reset also cancels a pending upload when the saved icon is already the default.
+            beginChoice()
+            actions.resetToDefault()
+          }}
         >
           <RotateCcw className="size-3.5" />
           {t('auto.components.settings.RepositoryIconPicker.549d126081', 'Reset')}
@@ -100,13 +119,20 @@ export function RepositoryIconPicker({
       <RepositoryIconColorSection badgeColor={repo.badgeColor} onBadgeColorChange={setBadgeColor} />
 
       <RepositoryIconTabs
+        key={repoMarkKey(repo)}
+        iconRevision={repoIconChoiceKey(repo.repoIcon)}
+        choiceRevision={choiceRevision}
+        onImage={saveIcon}
         initialTab={initialTab}
         lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}
         selectedEmoji={selectedEmoji}
         loadingGitHub={actions.loadingGitHub}
         onSetIcon={setIcon}
-        onUseGitHubAvatar={() => void actions.applyGitHubAvatar()}
+        onUseGitHubAvatar={() => {
+          beginChoice()
+          void actions.applyGitHubAvatar()
+        }}
       />
     </div>
   )
