@@ -120,15 +120,25 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
-    const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
-    const explicitParentWorktree = explicitParent.parentWorktree
-    const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
     const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
       : undefined
+    const autoName = flags.get('auto-name') === true
+    if (autoName && (flags.has('name') || flags.has('branch'))) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--auto-name cannot be used with --name or --branch'
+      )
+    }
+    if (autoName && !agentLaunch?.prompt) {
+      throw new RuntimeClientError('invalid_argument', '--auto-name requires --agent and --prompt')
+    }
+    const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
+    const explicitParentWorktree = explicitParent.parentWorktree
+    const explicitParentWorkspace = explicitParent.parentWorkspace
     const noParent = flags.get('no-parent') === true
     const inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent
     const envParentWorkspace = inferParent ? getEnvParentWorkspace() : undefined
@@ -156,7 +166,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
-    const name = getRequiredStringFlag(flags, 'name')
+    const name = autoName ? '' : getRequiredStringFlag(flags, 'name')
     const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
       ? { repo: `id:${cwdContext.repoId}` }
       : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace).catch(
@@ -175,9 +185,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
       ...(selectedGitMemberIds ? { selectedGitMemberIds } : {}),
-      name,
-      displayName: name,
-      displayNameKind: 'user',
+      ...(autoName ? { autoName: true } : { name, displayName: name, displayNameKind: 'user' }),
       baseBranch,
       branchNameOverride,
       ...reviewLinks,

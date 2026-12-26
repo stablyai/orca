@@ -2,6 +2,8 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 /** Terminal launches create agent-first worktrees; structured launches create the workspace without an agent and add chat afterwards.
  * The executor chooses; setup, default tabs, provenance and lineage use the normal create path. */
 
+import { selectSuggestedCreatureName } from '#shared/worktree/naming/worktree-name-suggestion'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -75,6 +77,11 @@ export function agentLaunchWorkspaceFactory(
       const params = create as WorktreeCreateParams
       const { runtime } = context
       const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
+      if (params.autoName && isFolderRepo(repo)) {
+        return refusal.rethrow(
+          new OrchestrationError('invalid_argument', '--auto-name requires a Git project.')
+        )
+      }
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
           authority: runtime,
@@ -111,6 +118,16 @@ export function agentLaunchWorkspaceFactory(
             },
             context
           ),
+          // Pick only after replay admission. The create path checks retired names and collisions.
+          ...(params.autoName
+            ? {
+                name: selectSuggestedCreatureName([]),
+                nameWasGenerated: true,
+                displayNameKind: 'generated' as const,
+                branchIntent: 'create-new' as const,
+                pendingFirstAgentMessageRename: true
+              }
+            : {}),
           ...(agentArgs !== undefined ? { startupAgentArgs: agentArgs } : {}),
           ...(startupPrompt
             ? {

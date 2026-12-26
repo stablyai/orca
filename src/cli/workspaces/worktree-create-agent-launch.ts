@@ -28,6 +28,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import {
+  assertAutoNameSupported,
   assertMemberSelectionSupported,
   withMemberSelectionCheck
 } from './worktree-create-capabilities'
@@ -53,6 +54,9 @@ export async function createWorktreeWithAgent(args: {
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
+  if (create.autoName === true) {
+    assertAutoNameSupported(capabilities, launch.operationId)
+  }
   // Report unsupported selection before launch recovery would mark the outcome unknown.
   if (create.selectedGitMemberIds !== undefined) {
     assertMemberSelectionSupported(
