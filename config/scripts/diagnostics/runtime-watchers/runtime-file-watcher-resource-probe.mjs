@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { build } from 'esbuild'
 
@@ -129,6 +129,8 @@ async function loadProbe(bundleDir) {
     platform: 'node',
     format: 'cjs',
     outfile,
+    // The supervisor looks for its child entry beside its own bundle.
+    define: { __dirname: JSON.stringify(dirname(ENTRY_PATH)) },
     external: ['@parcel/watcher', 'electron'],
     logLevel: 'silent'
   })

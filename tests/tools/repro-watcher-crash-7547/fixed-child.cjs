@@ -21,15 +21,17 @@ if (isMainThread) {
     'watcher-process',
     'parcel-watcher-process.ts'
   )
+  const entry = path.join(process.cwd(), 'out', 'main', 'parcel-watcher-process-entry.js')
   require('esbuild').buildSync({
     entryPoints: [clientSrc],
     bundle: true,
     platform: 'node',
     format: 'cjs',
     external: ['electron', '@parcel/watcher'],
-    outfile: bundlePath
+    outfile: bundlePath,
+    // The supervisor looks for its child entry beside its own bundle.
+    define: { __dirname: JSON.stringify(path.dirname(entry)) }
   })
-  const entry = path.join(process.cwd(), 'out', 'main', 'parcel-watcher-process-entry.js')
   if (!fs.existsSync(entry)) {
     process.stderr.write(
       `[fixed-harness] missing ${entry}\nRun from the repo root after building (npx electron-vite build).\n`
