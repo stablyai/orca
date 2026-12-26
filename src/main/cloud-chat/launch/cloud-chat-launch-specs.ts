@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import {
   agentWithLocalSettings,
   type CloudChatAgent
-} from '../../../shared/agent-launch/cloud/cloud-chat-agent'
-import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+} from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   directoryAccountBinding,
   type AcpAccountBinding

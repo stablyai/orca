@@ -5,7 +5,7 @@ import { codexStructuredLaunchPart } from '../../../codex/structured/launch/code
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { withClaudeWorkspaceTrust } from '../../../claude/structured/launch/claude-structured-workspace-trust'
 import { withCloudChatBridge } from '../../../cloud-chat/launch/cloud-chat-bridge-launch'
-import { isCloudChatAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { withCursorAcpWorkspaceTrust } from '../../../cursor/cursor-acp-workspace-trust'
 import { claudeNamingInvocation } from '../../../claude/conversation-naming/claude-naming-invocation'
 import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog/claude-command-catalog-probe'

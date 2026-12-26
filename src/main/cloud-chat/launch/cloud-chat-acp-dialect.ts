@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AcpDialect } from '../../acp/acp-dialects/acp-dialect'
 import { CLOUD_CHAT_BUSY_ERROR_NAME } from '../bridge/cloud-chat-busy-error'
 

@@ -1,6 +1,6 @@
 import { withoutFullAccessEnv } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
-import { launchSettingsAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'

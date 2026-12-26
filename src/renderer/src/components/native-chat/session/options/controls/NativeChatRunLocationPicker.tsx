@@ -16,7 +16,7 @@ import {
   cloudChatAgentFor,
   isCloudChatAgent,
   launchSettingsAgent
-} from '../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+} from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 const LOCAL_TARGET = { kind: 'local' } as const

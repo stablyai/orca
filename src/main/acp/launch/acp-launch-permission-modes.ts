@@ -1,4 +1,4 @@
-import { agentWithLocalSettings } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import {
   hasReachedAppVersion,
   isValidAppVersion

@@ -30,8 +30,8 @@ import {
   hostRunsCloudChats,
   supportsCloudChatLocation
 } from '../../../cloud-chat/launch/cloud-chat-bridge-launch'
-import { resolveClaudeCloudAccountHome } from '../../../cloud-chat/launch/claude-cloud-account-home'
-import { isCloudChatAgent } from '../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { resolveClaudeCloudAccountHome } from './claude-cloud-account-home'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
