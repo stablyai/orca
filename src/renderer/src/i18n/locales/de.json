@@ -7910,6 +7910,11 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
+            "copilot": {
+              "cached": {
+                "label": "Zwischengespeicherte Nutzung"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe zum Aktualisieren starten",

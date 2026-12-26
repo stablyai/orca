@@ -7557,6 +7557,11 @@
             "87b5bda4d3_many": "{{value0}} crédits disponibles",
             "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte.",
+            "copilot": {
+              "cached": {
+                "label": "Utilisation en cache"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Lancez Vibe pour actualiser",

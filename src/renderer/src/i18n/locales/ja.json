@@ -6773,6 +6773,11 @@
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "copilot": {
+              "cached": {
+                "label": "キャッシュされた使用量"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe を実行して更新",
