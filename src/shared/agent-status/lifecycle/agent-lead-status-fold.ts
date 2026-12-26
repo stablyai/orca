@@ -60,7 +60,7 @@ export function isAgentStatusHeldOpenByChildWork(row: {
 
 /** The lead ended its turn and only background shells (no agent work) keep the row working, with no task wake-up owed: it takes input again. */
 export function isLeadDoneUnderMonitoring(row: {
-  state: AgentStatusState
+  state?: AgentStatusState
   workingMode?: AgentWorkingMode
   mainAgent?: Pick<AgentMainAgentStatus, 'state'>
   claudeTaskWakeupPending?: string

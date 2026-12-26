@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../../terminal/output/tail/terminal-line-ring'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import {
+  resolveRuntimeHookLiveAgentRow,
+  selectRuntimeHookAgentRowForPane
+} from './runtime-mobile-agent-status-projection'
+
+const now = 1_800_000_000_000
+const hour = 60 * 60 * 1000
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function hookRow(overrides: Partial<AgentStatusIpcPayload>): AgentStatusIpcPayload {
+  return {
+    paneKey: 'tab:leaf',
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    receivedAt: now - 3 * hour,
+    stateStartedAt: now - 3 * hour,
+    ...overrides
+  }
+}
+
+// Claude's title after the turn ended: at rest, drawn after the last hook.
+const restingClaudeTitle: RuntimePtyWorktreeRecord = {
+  ptyId: 'pty-1',
+  incarnationId: 'inc-1',
+  worktreeId: 'repo::/wt',
+  connectionId: null,
+  runtimeSessionOwned: false,
+  isWsl: null,
+  wslDistro: null,
+  launchConfig: null,
+  launchToken: null,
+  launchIncarnationId: null,
+  launchAgent: 'claude',
+  launchCommandAgent: null,
+  agentSessionOwners: [],
+  foregroundAgent: null,
+  connected: true,
+  disconnectedAt: null,
+  lastExitCode: null,
+  lastExitCause: null,
+  lastAgentStatus: 'idle',
+  lastAgentStatusObservedLive: true,
+  lastAgentStatusStartedAtEpochMs: now - 2 * hour,
+  lastAgentStatusRichInvalidatedAtEpochMs: null,
+  lastOscTitle: '✳ Claude Code',
+  lastOscTitleAt: 1,
+  lastOscTitleEpochMs: now - 2 * hour,
+  managementTitle: null,
+  managementTitleAt: null,
+  controllerTitle: null,
+  title: null,
+  titleUpdatedAt: null,
+  lastOutputAt: now - 2 * hour,
+  tailBuffer: EMPTY_TAIL_LINE_RING,
+  tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+  tailTranscriptChars: 0,
+  tailPartialLine: '',
+  tailPendingAnsi: '',
+  tailRedrawCursor: null,
+  tailTruncated: false,
+  tailLinesTotal: 0,
+  tailPreview: '',
+  waitBlockedAt: null
+}
+
+it('keeps a turn held only by background shells live after hours without hooks', () => {
+  const monitoring = hookRow({
+    workingMode: 'monitoring',
+    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour }
+  })
+  const { live } = selectRuntimeHookAgentRowForPane([monitoring])
+  const shown = resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)
+  expect(shown?.payload.state).toBe('working')
+  expect(shown?.payload.workingMode).toBe('monitoring')
+})
+
+it('still lets a silent foreground turn fall back to the title', () => {
+  const { live } = selectRuntimeHookAgentRowForPane([hookRow({})])
+  expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
+})

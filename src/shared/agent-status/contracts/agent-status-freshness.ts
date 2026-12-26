@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from './agent-status-types'
+import { isLeadDoneUnderMonitoring } from '../lifecycle/agent-lead-status-fold'
 
 /** Retain explicit status past this threshold so silent hook streams decay working dots back to active. */
 export const AGENT_STATUS_STALE_AFTER_MS = 30 * 60 * 1000
@@ -67,13 +68,16 @@ export function isAgentStatusFresh(
     | 'mirroredEvidenceReceivedAt'
     | 'restoredUnconfirmed'
     | 'structuredHostOwned'
-  >,
+  > &
+    Partial<Pick<AgentStatusEntry, 'state' | 'workingMode' | 'mainAgent'>>,
   now = Date.now(),
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
   return (
     entry.restoredUnconfirmed !== true &&
     (entry.structuredHostOwned === true ||
+      // A lead resting on background work sends no hook until that work wakes it.
+      isLeadDoneUnderMonitoring(entry) ||
       now - agentStatusEvidenceObservedAt(entry) <= staleAfterMs)
   )
 }
