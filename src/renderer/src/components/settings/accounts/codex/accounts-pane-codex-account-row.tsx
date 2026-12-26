@@ -178,11 +178,7 @@ export function renderCodexAccountRow(
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
-          {needsSignIn ? (
-            <div>{needsSignInLabel}</div>
-          ) : (
-            <AccountUsageDetails limits={reading} />
-          )}
+          {needsSignIn ? <div>{needsSignInLabel}</div> : <AccountUsageDetails limits={reading} />}
         </>
       }
       usage={
