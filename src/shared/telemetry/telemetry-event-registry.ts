@@ -24,6 +24,7 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  terminalAgentWakeOutcomeSchema,
   activityBarPositionChangedSchema,
   appEventSchemas,
   appStarredOrcaSchema,
@@ -178,6 +179,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
 
@@ -272,6 +274,7 @@ export const eventSchemas = {
   ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServer.sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServer.sshHostServerDeployFailedSchema,
+  ssh_host_server_runtime: sshHostServer.sshHostServerRuntimeSchema,
   ...remoteOutcomesEventSchemas,
   agent_share_failed: agentShareFailedSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServer.sshHostServerLegacyRelayBridgeSchema,
