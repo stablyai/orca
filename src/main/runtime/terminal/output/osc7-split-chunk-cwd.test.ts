@@ -48,13 +48,13 @@ it('updates the live cwd when a long percent-encoded OSC 7 is split before BEL',
   const previous = '\x1b]7;file://localhost/tmp\x07'
   const report = `\x1b]7;file://localhost${encodeURI(cwd)}`
 
-  runtime.onPtyData('pty', previous, 1)
+  runtime.parts.ingestion.onPtyData('pty', previous, 1)
   scanner.scan(previous)
-  runtime.onPtyData('pty', report, 2)
+  runtime.parts.ingestion.onPtyData('pty', report, 2)
   scanner.scan(report)
   expect([runtime.trackedCwd('pty'), scanner.cwd]).toEqual(['/tmp', '/tmp'])
 
-  runtime.onPtyData('pty', '\x07', 3)
+  runtime.parts.ingestion.onPtyData('pty', '\x07', 3)
   scanner.scan('\x07')
   expect([runtime.trackedCwd('pty'), scanner.cwd]).toEqual([cwd, cwd])
 })
