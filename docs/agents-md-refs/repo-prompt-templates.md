@@ -92,6 +92,6 @@ writing to `.orca/issue-command`.
 
 ## Where this lives in the app
 
-Settings → repository → Repository Hooks has one field per kind, "Custom GitHub
+Settings → project → Hooks & cleanup has one field per kind, "Custom GitHub
 issue command" and "Custom review command". Each edits that repository's local
 `.orca/` override; leaving it blank uses the `orca.yaml` value.
