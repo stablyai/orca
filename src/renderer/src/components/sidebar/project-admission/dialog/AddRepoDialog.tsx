@@ -240,6 +240,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     droppedHostPath: wslHostOffer.hostPath,
     selectedHostId: hostSelection.selectedHostId,
     setServerPath,
+    addServerPath: (path) => void handleAddServerPath('git', path),
     setStep,
     onWindowsDriveRefusal: windowsDrive.showRefusal
   })

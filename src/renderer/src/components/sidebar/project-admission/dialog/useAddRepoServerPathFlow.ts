@@ -95,7 +95,7 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (kind: 'git' | 'folder', typedPath?: string) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -108,8 +108,8 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
-      const path = serverPath.trim()
+    async (kind: 'git' | 'folder', typedPath = serverPath): Promise<void> => {
+      const path = typedPath.trim()
       if (!path) {
         return
       }

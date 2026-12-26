@@ -13,7 +13,12 @@ import {
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { translate } from '@/i18n/i18n'
 
-export type DroppedHostPath = { hostId: ExecutionHostId; path: string }
+export type DroppedHostPath = {
+  hostId: ExecutionHostId
+  path: string
+  /** The user already chose folder and host, so the host step adds it without another click. */
+  addNow?: true
+}
 
 export function readDroppedHostPath(modalData: Record<string, unknown>): DroppedHostPath | null {
   const value = modalData.droppedHostPath
