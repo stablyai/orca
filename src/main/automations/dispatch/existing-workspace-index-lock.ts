@@ -1,19 +1,16 @@
 import { access } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/automations/history/automation-run-failure-copy'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
 import { waitForIndexLockRelease } from '../../git/source-control/status/status-index-lock-wait'
 import type { Store } from '../../persistence/loading-store/store'

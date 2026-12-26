@@ -78,7 +78,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
   sessionBusy: 'Session busy',
   gitIndexLocked:
-    'Git index lock (index.lock) is present in this workspace, so Orca skipped this run. If no Git command is running, remove the stale lock file reported by git rev-parse --git-path index.lock.',
+    'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.',
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",
