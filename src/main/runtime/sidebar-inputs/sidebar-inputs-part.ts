@@ -34,7 +34,8 @@ export class SidebarInputsPart implements SidebarInputs {
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })
 
-  readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
+  // The CLI writes individual folds even when the window builds its own sidebar.
+  readonly collapseWriteOrder = new CollapseWriteOrder()
 
   readonly sidebarInputsFeed = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new SidebarInputsFeed(

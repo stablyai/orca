@@ -1296,6 +1296,7 @@ import {
   WorktreeRestore,
   WorktreeRunApprovedSetup,
   WorktreeSet,
+  WorktreeSetChildrenCollapsed,
   WorktreeShow,
   WorktreeSleepParams,
   WorktreeSortOrder,
@@ -2719,6 +2720,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.rm': WorktreeRemoveRequest,
   'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
+  'worktree.setChildrenCollapsed': WorktreeSetChildrenCollapsed,
   'worktree.show': WorktreeShow,
   'worktree.sleep': WorktreeSleepParams,
   'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams

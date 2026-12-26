@@ -156,6 +156,6 @@ export const SIDEBAR_INPUT_METHODS = [
     params: SetCollapsedParams,
     // Match ui.set callers because collapsedGroups is a shared-view preference.
     handler: (params, { runtime }) =>
-      setCollapsedSection(runtime, requireSwitchedOn(runtime.collapseWriteOrder), params)
+      setCollapsedSection(runtime, runtime.collapseWriteOrder, params)
   })
 ]

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { SetCollapsedParams } from './workspace-view-collapse-params'
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { CLIENT_PROVENANCE_SNAPSHOT_MAX } from '../../automations/ownership/automation-workspace-provenance'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
@@ -73,7 +74,8 @@ export const CliWorkspaceProvenanceRequest = lazyZodSchema(() =>
 export const WorktreeListParams = lazyZodSchema(() =>
   z.object({
     repo: OptionalString,
-    limit: OptionalFiniteNumber
+    limit: OptionalFiniteNumber,
+    includeChildrenCollapsed: z.literal(true).optional()
   })
 )
 
@@ -129,7 +131,15 @@ export const MatchFolderWorkspaces = lazyZodSchema(() => z.literal(true).optiona
 
 export const WorktreeShow = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    matchFolderWorkspaces: MatchFolderWorkspaces
+    matchFolderWorkspaces: MatchFolderWorkspaces,
+    includeChildrenCollapsed: z.literal(true).optional()
+  })
+)
+
+export const WorktreeSetChildrenCollapsed = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    collapsed: z.boolean(),
+    opId: SetCollapsedParams.shape.opId
   })
 )
 

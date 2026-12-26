@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
+import { childrenCollapsedProjection } from './worktree-children-collapsed'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
 
@@ -164,7 +165,7 @@ export const WORKTREE_CATALOG_METHODS = [
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
-      return projectWorktreeListRemovals(
+      const listed = projectWorktreeListRemovals(
         await context.runtime.listManagedWorktrees(
           params.repo,
           params.limit,
@@ -173,6 +174,8 @@ export const WORKTREE_CATALOG_METHODS = [
         context,
         pendingAtScan
       )
+      const project = childrenCollapsedProjection(context, params.includeChildrenCollapsed)
+      return project ? { ...listed, worktrees: listed.worktrees.map(project) } : listed
     }
   }),
   defineMethod({

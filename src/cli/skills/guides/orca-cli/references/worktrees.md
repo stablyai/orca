@@ -32,6 +32,15 @@ ORCA worktree set --worktree <selector> --parent-worktree <selector> --json
 ORCA worktree set --worktree <selector> --no-parent --json
 ```
 
+To fold or reveal children in the selected Orca’s main sidebar, pass the **parent’s** selector:
+
+```text
+ORCA worktree collapse --worktree <selector> --json
+ORCA worktree expand --worktree <selector> --json
+```
+
+Read `childrenCollapsed` in `worktree show` or `worktree list --json`. Missing means unknown. Pop-out windows have separate folds.
+
 Orca looks for the parent on the server where the child is; only `active` and `current` always mean this computer. When the two are on different servers, say where the parent is:
 
 ```text
