@@ -23583,6 +23583,8 @@
         "workedFor": "A travaillé pendant {{value0}}",
         "interruptedAfter": "Interrompu après {{value0}}",
         "failedAfter": "Échoué après {{value0}}",
+        "sessionTokens": "{{session}} tokens dans la session",
+        "turnTokens": "{{turn}} tokens pour ce tour · {{session}} dans la session",
         "toggleDetails": "Basculer les détails du tour",
         "compacting": "Compaction du contexte…",
         "rateLimitedRetryingInAttempts": "Limite de débit atteinte · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}})",

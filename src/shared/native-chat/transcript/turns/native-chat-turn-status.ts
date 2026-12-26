@@ -141,6 +141,7 @@ export type NativeChatTurnTiming = {
 }
 
 export type NativeChatTurnStatus = {
+  tokenUsage?: NativeChatSettledTurn['tokenUsage']
   startedAt: number | null
   thinking: boolean
   workedSeconds: number | null
@@ -225,6 +226,7 @@ export function reduceNativeChatTurnTiming(
 /** A turn duration the execution host recorded, which outranks anything this
  *  platform observed locally. */
 export type NativeChatSettledTurn = {
+  tokenUsage?: { session: number; turn?: number }
   startedAt: number
   workedSeconds: number
   verdict?: AgentTurnOutcome
@@ -268,6 +270,7 @@ export function selectNativeChatTurnStatuses(
       startedAt: settled.startedAt,
       thinking: false,
       workedSeconds: settled.workedSeconds,
+      ...(settled.tokenUsage ? { tokenUsage: settled.tokenUsage } : {}),
       ...(settled.verdict ? { verdict: settled.verdict } : {})
     }
   }

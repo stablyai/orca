@@ -23942,6 +23942,8 @@
         "workedFor": "工作時間 {{value0}}",
         "interruptedAfter": "{{value0}} 後中斷",
         "failedAfter": "{{value0}} 後失敗",
+        "sessionTokens": "工作階段累計 {{session}} 個 token",
+        "turnTokens": "本輪 {{turn}} 個 token · 工作階段累計 {{session}} 個",
         "toggleDetails": "切換回合詳細資訊",
         "compacting": "正在壓縮上下文…",
         "rateLimitedRetryingInAttempts": "已達速率限制 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）",

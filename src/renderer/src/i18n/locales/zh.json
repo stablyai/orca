@@ -22572,6 +22572,8 @@
         "workedFor": "工作了 {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
+        "sessionTokens": "会话累计 {{session}} 个 token",
+        "turnTokens": "本轮 {{turn}} 个 token · 会话累计 {{session}} 个",
         "toggleDetails": "切换回合详情",
         "waitingFor": "正在等待 {{agent}}…",
         "sendingTo": "正在发送给 {{agent}}…",

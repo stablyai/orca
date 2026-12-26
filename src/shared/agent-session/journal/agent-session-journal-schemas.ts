@@ -247,6 +247,12 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     steered: z.literal(true).optional(),
     endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
+    tokenUsage: z
+      .object({
+        session: z.number().int().positive(),
+        turn: z.number().int().positive().optional()
+      })
+      .optional(),
     providerTurnId: z.string().min(1).optional(),
     codexSpawnedHelpers: z.array(CodexSpawn).optional(),
     originTurnItemId: z.string().min(1).optional(),
