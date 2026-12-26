@@ -68,7 +68,7 @@ it('refuses ambiguous stored keys before changing any row while leaving unrelate
   expect(writes.map((write) => write.json)).toEqual([
     {
       valueInputOption: 'USER_ENTERED',
-      data: [{ range: "'Stock'!A2", values: [['unique', 6]] }]
+      data: [{ range: "'Stock'!A2", values: [[null, 6]] }]
     },
     { majorDimension: 'ROWS', values: [['new', 1]] }
   ])
