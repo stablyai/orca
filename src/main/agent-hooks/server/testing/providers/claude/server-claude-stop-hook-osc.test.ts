@@ -99,6 +99,24 @@ it('completes the held turn before a second prompt starts the next one', async (
   expect(row().state).toBe('working')
 })
 
+it.each(['PreToolUse', 'Stop'])(
+  'completes the held turn when the next turn reports %s before its prompt',
+  async (firstHook) => {
+    const first = { prompt_id: '11111111-1111-4111-8111-111111111111' }
+    const second = { prompt_id: '22222222-2222-4222-8222-222222222222' }
+    await hook('UserPromptSubmit', { prompt: 'first', ...first })
+    osc('working')
+    await stop(first)
+    published = []
+    await hook(firstHook, { tool_name: 'Read', last_assistant_message: 'Next reply.', ...second })
+    expect(published[0]).toBe(`done:${REPLY}`)
+    await hook('UserPromptSubmit', { prompt: 'next', ...second })
+    await stop({ last_assistant_message: 'Next reply.', ...second })
+    osc('done')
+    expect(row()).toMatchObject({ state: 'done', lastAssistantMessage: 'Next reply.' })
+  }
+)
+
 it('drops the held Stop when a Stop hook sends Claude back to work', async () => {
   osc('working')
   await stop()

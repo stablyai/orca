@@ -31,6 +31,10 @@ export class HeldClaudeStops {
     if (!apply) {
       return undefined
     }
+    // Claude's prompt hook is async, so another hook of the next turn can arrive before it.
+    if (event.opensTurn === true && this.land(paneKey)) {
+      return 'landed'
+    }
     if (this.runsStopHooks(previous, event)) {
       this.landings.defer(paneKey, AGENT_STATUS_STALE_AFTER_MS, (current) => {
         // A dismissed or cleared row must not come back for a turn that already ended.
