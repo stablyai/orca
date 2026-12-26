@@ -56,6 +56,7 @@ it('finds the approvals among a long mailbox by index, without opening the other
   // One index lists the mailbox, the other Orca's stop reports; only a message in both is opened.
   expect(plan.filter((step) => /^(SCAN|SEARCH) messages\b/.test(step))).toEqual([
     'SEARCH messages USING INDEX idx_messages_to_handle_sequence (to_handle=?)',
-    'SCAN messages USING INDEX idx_messages_stop_reports_type_seq'
+    'SCAN messages USING INDEX idx_messages_stop_reports_type_seq',
+    'SEARCH messages USING COVERING INDEX idx_messages_to_handle_sequence (to_handle=?)'
   ])
 })
