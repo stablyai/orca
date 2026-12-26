@@ -32,10 +32,7 @@ function forwardProjectEnvToWsl(
   }
   // An unchecked name could carry WSLENV syntax, and a pane's own value may be host-only.
   const keys = Object.keys(projectEnv).filter(
-    (key) =>
-      /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) &&
-      key.toUpperCase() !== 'WSLENV' &&
-      env[key] === projectEnv[key]
+    (key) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && env[key] === projectEnv[key]
   )
   if (keys.length > 0) {
     addWslEnvKeys(env, keys)
@@ -65,9 +62,15 @@ export function injectTerminalProjectEnv(
   spawnOptions: { env?: Record<string, string> },
   env: Record<string, string>
 ): void {
-  mergeProjectEnvDefaults(projectEnv, spawnOptions, env)
-  if (process.platform === 'win32') {
-    forwardProjectEnvToWsl(projectEnv, spawnOptions.env)
-    forwardProjectEnvToWsl(projectEnv, env)
+  if (process.platform !== 'win32') {
+    mergeProjectEnvDefaults(projectEnv, spawnOptions, env)
+    return
   }
+  // Exclude the control variable before merging: its value is itself a forwarding list.
+  const defaults = Object.fromEntries(
+    Object.entries(projectEnv).filter(([key]) => key.toUpperCase() !== 'WSLENV')
+  )
+  mergeProjectEnvDefaults(defaults, spawnOptions, env)
+  forwardProjectEnvToWsl(defaults, spawnOptions.env)
+  forwardProjectEnvToWsl(defaults, env)
 }

@@ -1,24 +1,11 @@
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env-keys'
 import type { WorkerThreadGitEnvRecipe } from './worker-thread-child-process-protocol'
 
-// Kept local to worker-thread-child-process so the worker entry never pulls node-worker-daemon (~220 KB)
-// or inflates node-worker-core. Parity with git-process-env.ts is enforced by git-process-env-worker.test.ts.
+// Share only the dependency-free WSLENV helper. Importing the full Git environment pulls in
+// node-worker-daemon. git-process-env-worker.test.ts checks parity with the main process.
 
 const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
 const GIT_CONFIG_INDEXED_KEY_RE = /^GIT_CONFIG_(?:KEY|VALUE)_(\d+)$/
-
-function addWslEnvKeys(env: Record<string, string | undefined>, keys: readonly string[]): void {
-  const existing = env.WSLENV ?? process.env.WSLENV ?? ''
-  const tokens = existing.split(':').filter(Boolean)
-  const tokenNames = new Set(tokens.map((token) => token.split('/')[0]))
-  for (const key of keys) {
-    const name = key.split('/')[0]
-    if (!tokenNames.has(name)) {
-      tokens.push(key)
-      tokenNames.add(name)
-    }
-  }
-  env.WSLENV = tokens.join(':')
-}
 
 function validGitConfigEnvKeys(env: NodeJS.ProcessEnv): string[] {
   const rawCount = env.GIT_CONFIG_COUNT
