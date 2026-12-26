@@ -5,30 +5,6 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
-import type { InFlightUpload } from './agent-session-attachment-in-flight-upload'
-import { markAudioUpload } from './agent-session-audio-upload'
-
-/** Publish the file with its audio owner. A failed commit must leave no new marker. */
-export async function commitUploadFile(
-  upload: InFlightUpload,
-  finalPath: string,
-  remember: () => void
-): Promise<void> {
-  const marker = await markAudioUpload(upload)
-  try {
-    // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
-    await renameFileWithWindowsRetryAsync(
-      join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
-      finalPath
-    )
-    remember()
-  } catch (error) {
-    if (marker) {
-      await rm(marker, { force: true }).catch(() => {})
-    }
-    throw error
-  }
-}
 
 /** Content-named folders may already hold other files, so failure undoes only this write. */
 export async function writeContent(uploadDir: string, path: string, bytes: Buffer): Promise<void> {

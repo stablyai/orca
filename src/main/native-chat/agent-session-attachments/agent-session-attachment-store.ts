@@ -1,6 +1,6 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
-import { sessionAudioUploadBytes } from './agent-session-audio-upload'
+import { markAudioUpload, sessionAudioUploadBytes } from './agent-session-audio-upload'
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
@@ -19,8 +19,8 @@ import {
   type AgentSessionAttachmentUploadStartResult
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
-  commitUploadFile,
   createUploadFolder,
   writeNewAttachment,
   removeOwnedUpload,
@@ -198,15 +198,24 @@ export class AgentSessionAttachmentStore {
     }
     const finalPath = join(upload.uploadDir, upload.name)
     const result = { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
+    let marker: string | undefined
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
     this.uploads.begin(args.uploadId)
     try {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
-      const remember = () => this.uploadedFor.remember(args.uploadId, upload, result)
-      await commitUploadFile(upload, finalPath, remember)
+      marker = await markAudioUpload(upload)
+      // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
+      await renameFileWithWindowsRetryAsync(
+        join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
+        finalPath
+      )
+      this.uploadedFor.remember(args.uploadId, upload, result)
     } catch (error) {
+      if (marker) {
+        await rm(marker, { force: true }).catch(() => {})
+      }
       await this.settleFailed(args.uploadId, upload, error)
     }
     // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
