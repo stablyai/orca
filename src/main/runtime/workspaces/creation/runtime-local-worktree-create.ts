@@ -81,8 +81,9 @@ export function createRuntimeLocalManagedWorktree<T>(args: RuntimeLocalWorktreeC
 }
 
 /** Rollback keeps a branch it cannot prove unused, such as one a hook committed to. */
-async function createdBranchMayRemain(args: {
+async function createEffectMayRemain(args: {
   repoPath: string
+  worktreePath: string
   branchName: string
   checkoutExistingBranch: boolean
   gitOptions: LocalGitExecOptions
@@ -90,7 +91,11 @@ async function createdBranchMayRemain(args: {
 }): Promise<boolean> {
   const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
     localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
-  if (!args.checkoutExistingBranch && (await mayExist(args.repoPath, args.gitOptions))) {
+  // Opening a branch has no rollback, and a hook's own text can read as a refused add.
+  const primaryMayRemain = args.checkoutExistingBranch
+    ? runtimePathExists(args.worktreePath).catch(() => true)
+    : mayExist(args.repoPath, args.gitOptions)
+  if (await primaryMayRemain) {
     return true
   }
   for (const { kind, sourcePath } of args.companions ?? []) {
@@ -318,8 +323,9 @@ async function performRuntimeLocalWorktreeCreate<T>(
     } else if (
       !registered &&
       request.onUnregisteredBranchLeft &&
-      (await createdBranchMayRemain({
+      (await createEffectMayRemain({
         repoPath: repo.path,
+        worktreePath: candidate.worktreePath,
         branchName: candidate.branchName,
         checkoutExistingBranch: candidate.checkoutExistingBranch,
         gitOptions: worktreeGitOptions,

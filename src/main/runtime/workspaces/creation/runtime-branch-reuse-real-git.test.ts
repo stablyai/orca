@@ -390,10 +390,14 @@ describe('refused worktree add with real Git', () => {
   })
 
   it.each([
-    ['only fails', 'exit 1', 0],
-    ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', 1]
-  ])('reports a branch left by a hook that %s', async (_case, body, branchesLeft) => {
+    ['only fails', 'exit 1', false, 0],
+    ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', false, 1],
+    ['sounds like a refused add of an existing branch', 'git branch main || exit 1', true, 1]
+  ])('reports what is left by a hook that %s', async (_case, body, reuse, branchesLeft) => {
     const f = await fixture()
+    if (reuse) {
+      await git(f.repoPath, 'branch', 'hooked')
+    }
     const hooks = join(f.root, 'hooks')
     await mkdir(hooks)
     await writeFile(join(hooks, 'post-checkout'), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
@@ -415,6 +419,7 @@ describe('refused worktree add with real Git', () => {
           repoSelector: 'repo',
           name: 'hooked',
           baseBranch: 'main',
+          ...(reuse ? { branchNameOverride: 'hooked', branchIntent: 'open-existing-v2' } : {}),
           onUnregisteredCheckoutLeft: () => left.push('checkout'),
           onUnregisteredBranchLeft: () => left.push('branch')
         },
@@ -434,6 +439,7 @@ describe('refused worktree add with real Git', () => {
 
     const branches = await git(f.repoPath, 'branch', '--list', 'hooked')
     expect(branches ? 1 : 0).toBe(branchesLeft)
+    await expect(runtimePathExists(join(f.workspaceRoot, 'hooked'))).resolves.toBe(reuse)
     expect(left).toEqual(branchesLeft ? ['branch'] : [])
   })
 })
