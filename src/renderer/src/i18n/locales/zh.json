@@ -7539,7 +7539,7 @@
           "connectHost": "请连接 SSH 主机"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "替换为 Orca 的副本（保留备份）"
+          "replaceWithOrca": "替换为此版本 Orca 的副本（保留备份）"
         },
         "host": {
           "local": "此机器",
@@ -14692,8 +14692,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "停止清理？",
-          "description": "虚拟机可能保持运行并产生费用，你可以稍后重试清理",
+          "title": "停止清理 {{name}}？",
+          "description": "虚拟机可能继续运行并产生费用。你可以稍后重试。",
           "cancel": "继续清理",
           "stopping": "正在停止…",
           "confirm": "停止清理"
@@ -14970,6 +14970,7 @@
           "linkedProjectsNoAutomations": "此主机的 Orca 服务器已有 {{paths}}，因此此桌面现在使用服务器的副本，此桌面在那里的标签页未被迁移，它在那里创建的工作树会显示为外部工作树",
           "automationsLeftDisabled_one": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
           "automationsLeftDisabled_other": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
+          "unsavedEditsAfterRestart": "重新启动 Orca 后，已移动项目中未保存的更改就会显示。",
           "nodeDownloadBlocked": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请使用 Node.js 镜像，或检查两台机器的网络",
           "nodeDownloadBlockedNoMirror": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请检查两台机器的网络或代理，然后重新连接",
           "nodeDownloadBlockedMirrorTried": "这台电脑和这台主机都无法下载 Node.js，包括从 Node.js 下载镜像下载，请检查镜像设置，然后重新连接",
@@ -15149,7 +15150,10 @@
           "title": "恢复已移除的主机？",
           "description": "在设置和所有主机选择器中恢复已移除的 ~/.ssh/config 主机。",
           "none": "没有从 ~/.ssh/config 移除的主机",
-          "confirm": "恢复"
+          "confirm": "恢复",
+          "showHosts": "显示主机",
+          "titleCount_one": "恢复 {{count}} 个已移除的主机？",
+          "titleCount_other": "恢复 {{count}} 个已移除的主机？"
         },
         "SshTargetList": {
           "addedInOrca": "在 Orca 中添加",
