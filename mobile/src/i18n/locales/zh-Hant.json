@@ -8457,6 +8457,7 @@
         "links": "連結",
         "activity": "活動",
         "showEarlier": "顯示較早的",
+        "earlierFailed": "無法顯示較早的。",
         "showLess": "收合",
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
