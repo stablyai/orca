@@ -2,7 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
-import type { LaunchedAgentForeground } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
 export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
