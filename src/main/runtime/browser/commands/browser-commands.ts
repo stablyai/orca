@@ -16,6 +16,7 @@ import { RuntimeBrowserDialogs } from './browser-dialogs'
 import { RuntimeBrowserGrab } from './browser-grab-commands'
 import { RuntimeBrowserPageMenu } from './browser-page-menu'
 import { admitBrowserPageCommands } from './browser-command-page-admission'
+import { RuntimeBrowserPasswordLogin } from './browser-password-login'
 
 export class RuntimeBrowserCommands {
   readonly browserSnapshot: RuntimeBrowserCommandTargets['browserSnapshot']
@@ -112,6 +113,8 @@ export class RuntimeBrowserCommands {
   readonly browserProfileSetDefault: RuntimeBrowserProfiles['browserProfileSetDefault']
   readonly browserCloseServerPagesOfMissingProfiles: RuntimeBrowserProfiles['browserCloseServerPagesOfMissingProfiles']
   readonly browserScreencast: RuntimeBrowserScreencasts['browserScreencast']
+  readonly browserPasswordLogins: RuntimeBrowserPasswordLogin['browserPasswordLogins']
+  readonly browserPasswordLogin: RuntimeBrowserPasswordLogin['browserPasswordLogin']
   readonly browserDialogAccept: RuntimeBrowserDialogs['browserDialogAccept']
   readonly browserDialogDismiss: RuntimeBrowserDialogs['browserDialogDismiss']
   readonly browserGrabSetMode: RuntimeBrowserGrab['browserGrabSetMode']
@@ -159,6 +162,9 @@ export class RuntimeBrowserCommands {
       screencasts.emitCleanFrame(pageId, signal, timeoutMs)
     )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
+    const passwordLogin = new RuntimeBrowserPasswordLogin(host, targets)
+    this.browserPasswordLogins = passwordLogin.browserPasswordLogins.bind(passwordLogin)
+    this.browserPasswordLogin = passwordLogin.browserPasswordLogin.bind(passwordLogin)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
     this.browserProfileListSourceSites = profiles.browserProfileListSourceSites.bind(profiles)

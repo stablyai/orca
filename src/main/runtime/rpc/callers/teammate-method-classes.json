@@ -601,6 +601,8 @@
     "browser.extensionReload",
     "browser.identity.get",
     "browser.identity.set",
+    "browser.passwordLogin",
+    "browser.passwordLogins",
     "browser.profileClearCookies",
     "browser.profileClearDefaultCookies",
     "browser.profileClearGoogleCookies",
