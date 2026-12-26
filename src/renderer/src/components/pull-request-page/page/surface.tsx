@@ -129,11 +129,9 @@ function PullRequestPageItem({
     syncedFrom === null || itemChanged || syncedFrom.detailsState !== detailsState
   if (workItemChanged || detailsChanged) {
     setSyncedFrom({ workItemId, workItemState, workItemLabels, detailsState })
-    // Why: follow the row on item switch or when it is newer than the details; a row that left or lags the list must not undo them.
+    // Why: reset on item switch or when the same item gets an optimistic cache patch from the table.
     if (workItemChanged && workItemState && workItemLabels) {
-      if (itemChanged || !details || workItem.updatedAt > details.item.updatedAt) {
-        setLocalState(workItemState)
-      }
+      setLocalState(workItemState)
       setLocalLabels(workItemLabels)
     }
     // Why: post-write rereads land in details, not the workItem prop; follow a changed details state so actions and header show what the host has (even after a failed write).

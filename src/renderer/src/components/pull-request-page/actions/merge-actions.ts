@@ -19,23 +19,7 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { appStoreActions } from '@/store/actions'
-
-/** Keeps a search-lagged Tasks refetch from undoing a confirmed write. */
-function holdPullRequestState(
-  { item, sourceContext }: { item: GitHubWorkItem; sourceContext?: TaskSourceContext | null },
-  state: GitHubWorkItem['state']
-): void {
-  assertTaskPageGitHubDialogStateAuthority({
-    repoId: item.repoId,
-    itemId: item.id,
-    state,
-    sourceContext,
-    ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
-  })
-}
 
 export async function changePullRequestState(args: {
   canMutateState: boolean
@@ -97,9 +81,6 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    holdPullRequestState(args, args.nextState)
-    // A search that landed during the write may have restored the old state.
-    args.applyStatePatch(args.nextState)
     appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(
       args.nextState === 'closed'
@@ -195,7 +176,6 @@ export async function mergePullRequest(args: {
     }
     // A queued merge leaves the PR open.
     if (!result.queued) {
-      holdPullRequestState(args, 'merged')
       args.applyStatePatch('merged')
     }
     if (args.mergeTarget.kind === 'environment') {

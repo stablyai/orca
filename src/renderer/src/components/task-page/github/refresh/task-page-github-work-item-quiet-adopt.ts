@@ -113,11 +113,7 @@ export function adoptQuietSearchFieldsForItem(args: {
         'state',
         ownerRepo
       )
-      const serverState = args.serverItem.state
-      // A reopened draft is held as 'open' but reads back as 'draft'.
-      return (
-        last === undefined || serverState === last || (last === 'open' && serverState === 'draft')
-      )
+      return last === undefined || args.serverItem.state === last
     },
     () =>
       getLastConfirmedClientValue(
