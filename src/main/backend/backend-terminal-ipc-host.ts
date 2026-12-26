@@ -1,5 +1,7 @@
 import type { BackendDocumentDirect } from './backend-document-peers'
+import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import { BackendAdoptedPtys, type BackendAdoptedPtyHooks } from './backend-adopted-ptys'
 import {
   BackendTerminalDocumentRegistry,
   sendTerminalSideEffects
@@ -27,7 +29,12 @@ type Direct = Required<BackendDocumentDirect>
 export type BackendTerminalIpcHost = {
   direct: Direct
   desktopTerminal: {
-    onInstalled(session: PtyIpcSession): void
+    onInstalled(session: PtyIpcSession, hooks?: BackendAdoptedPtyHooks): void
+    onRuntimePtyAttached(
+      id: string,
+      incarnationId: string | undefined,
+      provider: IPtyProvider
+    ): void
     sendTerminalSideEffects: typeof sendTerminalSideEffects
   }
   attachRuntime(runtime: OrcaRuntimeService): void
@@ -73,6 +80,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   }
 
   let documents: BackendTerminalDocumentRegistry | undefined
+  let adopted: BackendAdoptedPtys | undefined
   setPtyHostBindings({
     ipc: ipcSurface,
     windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
@@ -129,8 +137,18 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   return {
     desktopTerminal: {
       sendTerminalSideEffects,
-      onInstalled(session) {
-        documents = new BackendTerminalDocumentRegistry(session)
+      onInstalled(session, hooks) {
+        adopted?.dispose()
+        adopted =
+          session.runtime && hooks
+            ? new BackendAdoptedPtys(session.runtime, session.store, hooks, (id, key) =>
+                Boolean(documents?.isHeldBy(id, key))
+              )
+            : undefined
+        documents = new BackendTerminalDocumentRegistry(session, adopted)
+      },
+      onRuntimePtyAttached(id, incarnationId, provider) {
+        adopted?.noteAttached(id, incarnationId, provider)
       }
     },
     direct: {
@@ -306,6 +324,8 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       for (const senderId of Array.from(activeResourceViewRevokers.keys())) {
         revokeAllResourceViewsForSender(senderId)
       }
+      adopted?.dispose()
+      adopted = undefined
       documents?.dispose()
       syntheticSenders.dispose()
       admittedResourceViewCounts.clear()

@@ -426,10 +426,10 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     const frames: unknown[] = []
     pair.backendSide.toBackendPort().onMessage((frame) => frames.push(frame))
     const refused: string[] = []
-    const off = ptyApi.onWriteUnavailable(({ id }) => refused.push(id))
+    const off = ptyApi.onDroppedReconnectInput?.((ids) => refused.push(...ids))
     const offData = ptyApi.onData(() => {})
     ptyApi.write('a', 'secret', 'driving')
-    expect(refused).toEqual(['a'])
+    expect(refused).toEqual([])
     await expect(
       ptyApi.reportRendererDeliveryState({
         processedCharsByPty: { a: 100000 },
@@ -437,6 +437,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
       })
     ).rejects.toThrow('disconnected')
     await vi.advanceTimersByTimeAsync(90_000)
+    expect(refused).toEqual(['a'])
     expect(frames).toEqual([])
     const pending = ptyApi.writeAccepted('a', 'x', 'driving')
     await vi.advanceTimersByTimeAsync(35_000)
@@ -446,7 +447,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     ])
     expect(ipc.send).toHaveBeenCalledOnce()
     offData()
-    off()
+    off?.()
     pair.backendSide.close()
     await expect(pending).rejects.toThrow()
   } finally {
