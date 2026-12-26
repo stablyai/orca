@@ -18,7 +18,7 @@ import type {
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
-  GitPushTarget,
+  GitLabMrStartPoint,
   GitWorktreeInfo,
   Worktree
 } from '../../worktree/types'
@@ -42,7 +42,6 @@ export type LineageListResponse = {
 
 type WorktreeRemovalReceipt = { worktreeId: string; hostId: string; result: RemoveWorktreeResult }
 type CallerParent = { parent: CrossStoreParentRef; source: CrossStoreInferredSource }
-type MrStartPoint = { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
 
 export type WorktreeRpcResults = {
   'worktree.adoptProvisionedRoot': CreateWorktreeResult
@@ -53,7 +52,7 @@ export type WorktreeRpcResults = {
   'worktree.list': RuntimeWorktreeListResult
   'worktree.previewNestedRemoval': GitWorktreeInfo[]
   'worktree.resolveCallerParent': CallerParent | { reason: string }
-  'worktree.resolveMrBase': MrStartPoint | { error: string }
+  'worktree.resolveMrBase': GitLabMrStartPoint | { error: string }
   'worktree.resolvePrBase': GitHubPrStartPoint | { error: string }
   'worktree.rm': RuntimeWorktreeRemoveResult
   'worktree.runApprovedSetup': RunApprovedWorktreeSetupResult
