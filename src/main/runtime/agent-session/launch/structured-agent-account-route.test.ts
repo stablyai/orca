@@ -5,6 +5,7 @@ import {
   claudeChatSidecar
 } from '../../../claude/structured/launch/claude-chat-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import * as moves from '../../../providers/accounts/manual-account-moves'
 import * as routes from './structured-agent-account-route'
 
 import { writeFileSync } from 'node:fs'
@@ -105,7 +106,7 @@ it.each([false, true])(
   async (on) => {
     const enabled = on
       ? vi
-          .spyOn(routes, 'manualAccountMovesEnabled')
+          .spyOn(moves, 'manualAccountMovesEnabled')
           .mockImplementation((provider) => provider === 'claude')
       : undefined
     const routing = createClaudeAccountRouting()
