@@ -27,7 +27,7 @@ import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
-const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
+const MESSAGE_MUTATION_SAVEPOINT = 'message_mutation_commit'
 const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
@@ -195,7 +195,7 @@ export class MessageStore extends OrchestrationStore {
     }
   }
 
-  commitWorkerDoneMessageMutation<T>(mutation: () => T): T {
-    return runLifecycleWriteTransaction(this.db, WORKER_DONE_MESSAGE_SAVEPOINT, mutation)
+  commitMessageMutation<T>(mutation: () => T): T {
+    return runLifecycleWriteTransaction(this.db, MESSAGE_MUTATION_SAVEPOINT, mutation)
   }
 }

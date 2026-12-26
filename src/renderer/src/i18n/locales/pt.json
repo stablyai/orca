@@ -459,6 +459,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Texto não salvo de {{workspace}} recuperado",
+      "openedIn": "Aberto em {{target}}: {{files}}",
+      "show": "Mostrar",
+      "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
+      "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
+      "openHere": "Abrir aqui",
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+    },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
       "openAnyway": "Abrir assim mesmo"
@@ -2200,8 +2209,7 @@
       "appearance": "Aparência",
       "notifications": "Notificações",
       "keyboardShortcuts": "Atalhos de teclado",
-      "privacySecurity": "Privacidade e segurança",
-      "usageAccounts": "Uso e contas"
+      "privacySecurity": "Privacidade e segurança"
     },
     "appearance": {
       "language": {
@@ -4201,7 +4209,11 @@
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de skills de {{host}}.",
       "hostUnsupported": "{{host}} precisa de uma versão mais recente do Orca para compartilhar skills. Atualize o Orca em {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(opcional)"
+    },
     "linkedAccounts": {
+      "description": "Permite que os bots compartilhados com você saibam que é você em cada serviço.",
       "unlink": "Desvincular",
       "linkAccount": "Vincular conta",
       "anotherAccount": "Outra conta",
@@ -10432,11 +10444,11 @@
           "reportingDisclosure": "A visualização Dispositivos mostra a versão do Orca, o canal de versão, o nome do dispositivo, a plataforma, o status da atualização, os plugins obrigatórios que o Orca não conseguiu instalar e quando o dispositivo enviou o último relatório.",
           "benefitsTitle": "Incluído na sua conta",
           "artifactsTitle": "Compartilhamento de Artefatos",
-          "artifactsDescription": "Publique arquivos HTML e Markdown e depois gerencie todos os links compartilhados a partir do Orca.",
+          "artifactsDescription": "Publique arquivos HTML e Markdown como links que qualquer pessoa pode abrir.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Conecte o Orca Mobile a este desktop por rede celular ou qualquer Wi-Fi.",
+          "relayDescription": "Acesse este desktop pelo celular em qualquer rede.",
           "skillsTitle": "Compartilhamento de Skills",
-          "skillsDescription": "Compartilhe skills por um link não listado e instale-as em outros dispositivos.",
+          "skillsDescription": "Envie skills por link e instale-as em outros dispositivos.",
           "keywordAccount": "conta",
           "keywordLogin": "login",
           "keywordLogout": "logout",

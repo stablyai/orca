@@ -1,12 +1,16 @@
-// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat and every
-// chat with an open tab, then (while it is open) its workers' lines and their paging.
+// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat, open tabs
+// and side chats with active workers, then (while it is open) its workers' lines and their paging.
 import {
   botChatFoldKey,
   botOwnChatTree,
   type BotChatFold
 } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { buildBotSidebarTree } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
-import type { BotLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
+import type { BotRowLineChat } from '../../../src/shared/bots/sidebar/bot-row-line'
+import {
+  botSidebarListedChats,
+  type BotLineLive
+} from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
@@ -15,6 +19,7 @@ import type { HostBotChatTree } from './chat-tree/bot-chat-tree-reads'
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
  *  so the bot keeps its flat workspace lines. */
 export function hostBotChatItems(args: {
+  ownChats?: readonly BotRowLineChat[]
   tree: HostBotChatTree | undefined
   /** The bot's shown workers in the list's order, placed (host pills, dimming). */
   branches: readonly HostBotWorkerBranch[]
@@ -38,6 +43,7 @@ export function hostBotChatItems(args: {
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
   const view = buildBotSidebarTree({
     chats: ownTree.chats,
+    listedChats: botSidebarListedChats(ownTree.chats, args.ownChats),
     workspaces: args.branches,
     workspaceChats: ownTree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
