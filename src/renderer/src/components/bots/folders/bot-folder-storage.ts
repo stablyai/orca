@@ -1,16 +1,22 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  botFolderFoldKey,
-  botFolderMirrorOf
-} from '../../../../../shared/bots/folders/bot-folder-mirror'
+import { botFolderFoldKey, botFolderMirrorOf } from '#shared/bots/folders/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
+import {
+  botFolderPath,
+  decodeFolderLayout,
+  indexBotFolders,
+  serializeFolderLayout,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
+import { unfoldBotFolders } from './bot-folder-ops'
 import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
@@ -18,8 +24,8 @@ import {
   subscribeBotFolders
 } from './bot-folder-preference'
 
-type Snapshot = { raw: string | null; layout: FolderLayout }
-const empty: Snapshot = { raw: null, layout: readFolderLayout(null) }
+type Snapshot = { raw: string | null } & ReturnType<typeof decodeFolderLayout>
+const empty: Snapshot = { raw: null, ...decodeFolderLayout(null) }
 const readEmpty = () => empty
 const skip = () => () => {}
 
@@ -33,7 +39,7 @@ function current(raw = localStorage.getItem(key)): Snapshot {
   if (previous?.raw === raw) {
     return previous
   }
-  const snapshot = { raw, layout: readFolderLayout(raw) }
+  const snapshot = { raw, ...decodeFolderLayout(raw) }
   cached = new WeakRef(snapshot)
   return snapshot
 }
@@ -75,7 +81,19 @@ export function useBotFolders(enabled: boolean): FolderLayout {
     readEmpty
   )
   useEffect(() => {
-    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
+    if (!enabled || snapshot === unavailable || snapshot !== read()) {
+      return
+    }
+    if (snapshot.hasInlineLinks) {
+      void withFolderLock(() => {
+        if (localStorage.getItem(key) !== snapshot.raw) {
+          return false
+        }
+        writeLayout(snapshot.layout, snapshot.raw)
+        return true
+      })
+    }
+    if (!isWebClientLocation()) {
       void mirrorFolders(snapshot.layout)
     }
   }, [enabled, snapshot])
@@ -101,37 +119,7 @@ async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
   return saved
 }
 
-export async function saveFolders(
-  edit: (layout: FolderLayout) => FolderLayout,
-  {
-    recoverOnCreate = false,
-    offerRetry = false
-  }: { recoverOnCreate?: boolean; offerRetry?: boolean } = {}
-): Promise<boolean> {
-  const commit = (): boolean => {
-    const raw = localStorage.getItem(key)
-    let before: FolderLayout
-    try {
-      before = current(raw).layout
-    } catch (error) {
-      if (!recoverOnCreate || !raw) {
-        throw error
-      }
-      localStorage.setItem(`${key}.invalid`, raw)
-      before = empty.layout
-    }
-    const next = edit(before)
-    if (next === before) {
-      return false
-    }
-    if (next.folders.length || next.loose.length) {
-      localStorage.setItem(key, JSON.stringify(next))
-    } else {
-      localStorage.removeItem(key)
-    }
-    notifyBotFolders(raw)
-    return true
-  }
+async function withFolderLock(commit: () => boolean, offerRetry = false): Promise<boolean> {
   for (;;) {
     try {
       return navigator.locks
@@ -163,7 +151,54 @@ export async function saveFolders(
   }
 }
 
+function writeLayout(layout: FolderLayout, previous: string | null, onWrite?: () => void): void {
+  if (layout.folders.length || layout.loose.length) {
+    localStorage.setItem(key, serializeFolderLayout(layout))
+  } else {
+    localStorage.removeItem(key)
+  }
+  onWrite?.()
+  notifyBotFolders(previous)
+}
+
+export function saveFolders(
+  edit: (layout: FolderLayout) => FolderLayout,
+  {
+    recoverOnCreate = false,
+    offerRetry = false,
+    onWrite
+  }: { recoverOnCreate?: boolean; offerRetry?: boolean; onWrite?: () => void } = {}
+): Promise<boolean> {
+  const commit = (): boolean => {
+    const raw = localStorage.getItem(key)
+    let before: FolderLayout
+    try {
+      before = current(raw).layout
+    } catch (error) {
+      if (!recoverOnCreate || !raw) {
+        throw error
+      }
+      localStorage.setItem(`${key}.invalid`, raw)
+      before = empty.layout
+    }
+    const next = edit(before)
+    if (next === before) {
+      return false
+    }
+    writeLayout(next, raw, onWrite)
+    return true
+  }
+  return withFolderLock(commit, offerRetry)
+}
+
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
+
+const foldRevisions = new Map<string, number>()
+export const readBotFolderFoldRevision = (id: string): number => foldRevisions.get(id) ?? 0
+
+function advanceBotFolderFoldRevision(id: string): void {
+  foldRevisions.set(id, readBotFolderFoldRevision(id) + 1)
+}
 
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
@@ -171,51 +206,97 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
-  const edit = (layout: FolderLayout): FolderLayout => ({
-    ...layout,
-    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
-  })
+  const edit = (layout: FolderLayout): FolderLayout =>
+    layout.folders.some((folder) => folder.id === id)
+      ? {
+          ...layout,
+          folders: layout.folders.map((folder) =>
+            folder.id === id ? { ...folder, folded: !folded } : folder
+          )
+        }
+      : layout
   // Saving waits for a lock; a move started right after this click must already find the fold.
   const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
   mirror(edit(read().layout))
-  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
+  void saveFolders(edit, { onWrite: () => advanceBotFolderFoldRevision(id) }).then(
+    (saved) => saved || mirror(read().layout)
+  )
+}
+
+function displayedFolderPath(folders: readonly BotFolder[], entryId: string): BotFolder[] {
+  if (isBotPin(entryId)) {
+    return []
+  }
+  const path = botFolderPath(indexBotFolders(folders).byKey, entryId)
+  const pin = path.findIndex(({ id }) => isBotPin(botFolderKey(id)))
+  return pin === -1 ? path : path.slice(0, pin + 1)
+}
+
+type FolderReveal = {
+  readonly ids: ReadonlySet<string>
+  readonly current: () => boolean
+  readonly done: Promise<void>
+}
+const pendingReveals = new Set<FolderReveal>()
+
+export function pendingBotFolderReveal(id: string): Promise<void> | undefined {
+  for (const reveal of pendingReveals) {
+    if (reveal.ids.has(id) && reveal.current()) {
+      return reveal.done
+    }
+  }
+  return undefined
+}
+
+export function startBotFolderReveal(
+  entryId: string,
+  current: () => boolean
+): (found: boolean) => void {
+  if (isSecondaryAppWindow()) {
+    return () => {}
+  }
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const ids = new Set(displayedFolderPath(readBotFolders(), entryId).map(({ id }) => id))
+  const reveal = { ids, current, done: promise }
+  pendingReveals.add(reveal)
+  return (found) => {
+    if (!pendingReveals.delete(reveal)) {
+      return
+    }
+    if (found) {
+      for (const { id } of displayedFolderPath(readBotFolders(), entryId)) {
+        advanceBotFolderFoldRevision(id)
+      }
+    }
+    resolve()
+  }
 }
 
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
+  const original = displayedFolderPath(read().layout.folders, entryId)
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
-    const folder = read().layout.folders.find(
-      ({ id, keys }) => keys.includes(entryId) && collapsedGroups.has(botFolderFoldKey(id))
-    )
-    if (folder) {
-      toggleBotFolder(folder)
+    const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
+    const open = new Set([...collapsedGroups].filter((key) => !path.has(key)))
+    if (open.size === collapsedGroups.size || !current()) {
+      return false
     }
-    return folder !== undefined
+    appStoreActions.setCollapsedGroups(open)
+    return true
   }
-  const direct = isBotPin(entryId)
-  const pinsFolded = readBotPins().folded
-  // Pinned opens for its own rows only: a pin, or a member of a pinned folder, open or not.
-  const opens = (f: BotFolder) => f.folded || (pinsFolded && isBotPin(`folder:${f.id}`))
-  const folders = direct ? [] : read().layout.folders
-  const original = folders.find((f) => opens(f) && f.keys.includes(entryId))
-  const listed = direct || isBotPin(`folder:${original?.id}`)
-  const opensPins = pinsFolded && listed && current()
-  if (opensPins) {
-    saveBotPins(() => ({ folded: false }))
-  }
-  const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  if (!original?.folded) {
+  const listed = isBotPin(entryId) || original.some(({ id }) => isBotPin(botFolderKey(id)))
+  const opensPins =
+    readBotPins().folded && listed && current() && saveBotPins(() => ({ folded: false }))
+  if (!original.some((folder) => folder.folded)) {
     return opensPins
   }
   void saveFolders((layout) => {
-    const folder = layout.folders.find(containsEntry)
-    if (!current() || !folder || folder.id !== original.id) {
-      return layout
-    }
-    return {
-      ...layout,
-      folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
-    }
+    const path = displayedFolderPath(layout.folders, entryId)
+    return current() &&
+      path.length === original.length &&
+      path.every((folder, index) => folder.id === original[index]?.id)
+      ? unfoldBotFolders(layout, path)
+      : layout
   })
   return true
 }

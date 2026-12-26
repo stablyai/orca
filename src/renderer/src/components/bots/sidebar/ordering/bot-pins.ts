@@ -4,8 +4,19 @@ import { translate } from '@/i18n/i18n'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
-import type { FolderRow } from '../../folders/bot-sidebar-folders'
+import {
+  botFolderKey,
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey
+} from '#shared/bots/folders/bot-folder-tree'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { rootOrder, withRootOrder } from '../../folders/bot-folder-ops'
+import {
+  arrangeFolders,
+  type FolderLayout,
+  type FolderRow
+} from '../../folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
 type BotPins = { keys: readonly string[]; folded: boolean }
@@ -130,34 +141,67 @@ export function stillDrops(release: PinRelease, { target, keys }: PinDrop): bool
 
 /** Lists each pin once, above the rest. A pinned folder brings its open members, less those pinned themselves. */
 export function arrangePins<T extends { id: string; kind: string }>(
-  rows: readonly (T | FolderRow<T>)[],
-  all: readonly T[],
+  entries: readonly T[],
+  layout: FolderLayout,
+  manual: boolean,
   { keys, folded }: BotPins
 ) {
   const isFolder = (row: T | FolderRow<T>): row is FolderRow<T> => row.kind === 'folder'
-  const byId = new Map([...all, ...rows.filter(isFolder)].map((row) => [row.id, row]))
-  const listed = keys.filter((key) => byId.has(key))
+  const available = new Set([
+    ...entries.map(({ id }) => id),
+    ...layout.folders.map(({ id }) => botFolderKey(id))
+  ])
+  const listed = keys.filter((key) => available.has(key))
   if (!listed.length) {
     return null
   }
   const own = new Set(listed)
-  const pinned = listed.map((key) => byId.get(key)!)
-  // Each bot and group once, whether pinned, in a pinned folder, or both.
-  const reached = new Set(pinned.flatMap((row) => (isFolder(row) ? row.members : [row])))
-  const lifted = new Set([...own, ...[...reached].map(({ id }) => id)])
-  const top = (folded ? [] : pinned).flatMap((row) =>
-    isFolder(row) && !row.folder.folded
-      ? [row, ...row.members.filter(({ id }) => !own.has(id))]
-      : [row]
-  )
-  const shown = [...top, ...rows.filter(({ id }) => !lifted.has(id))]
+  const parent = indexBotFolders(layout.folders).byKey
+  const members = new Map<string, T[]>()
+  for (const entry of entries) {
+    for (const { id } of botFolderPath(parent, entry.id)) {
+      const current = members.get(id)
+      if (current) {
+        current.push(entry)
+      } else {
+        members.set(id, [entry])
+      }
+    }
+  }
+  const folders = layout.folders.map((folder) => ({
+    ...folder,
+    keys: folder.keys.filter((key) => !own.has(key))
+  }))
+  const promoted = listed.filter((key) => parent.has(key) && isBotFolderKey(key))
+  const shownLayout = promoted.length
+    ? withRootOrder(folders, [...rootOrder(layout), ...promoted])
+    : { ...layout, folders }
+  const { rows, byKey, depthById } = arrangeFolders(entries, shownLayout, manual)
+  const branches = new Map<string, (T | FolderRow<T>)[]>(listed.map((id) => [id, []]))
+  const loose: (T | FolderRow<T>)[] = []
+  const reached: T[] = []
+  let branch: (T | FolderRow<T>)[] | undefined
+  for (const row of rows) {
+    if (!depthById.get(row.id)) {
+      branch = branches.get(row.id)
+      if (branch) {
+        reached.push(...(isFolder(row) ? row.members : [row]))
+      }
+    }
+    const section = branch ?? loose
+    section.push(isFolder(row) ? { ...row, members: members.get(row.folder.id) ?? [] } : row)
+  }
+  const top = folded ? [] : listed.flatMap((id) => branches.get(id) ?? [])
+  const shown = [...top, ...loose]
   return {
     listed,
     own,
     folded,
-    reached: [...reached],
+    reached,
     topCount: top.length,
     rows: shown,
-    visible: shown.filter((row): row is T => !isFolder(row))
+    visible: shown.filter((row): row is T => !isFolder(row)),
+    byKey,
+    depthById
   }
 }

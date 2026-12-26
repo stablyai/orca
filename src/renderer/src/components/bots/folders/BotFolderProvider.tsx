@@ -15,9 +15,10 @@ import { toast } from 'sonner'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { saveFolders } from './bot-folder-storage'
+import { saveFolders, unfoldBotFolder } from './bot-folder-storage'
+import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
 import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
-import { moveToFolder } from './bot-sidebar-folders'
+import { indexBotFolders, moveToFolder, unfoldFolderPath } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import type {
@@ -50,7 +51,7 @@ export function BotFolderProvider({
   startWithFolder,
   children,
   enabled,
-  list: { sharedLayout: layout, layout: shown, manual, grouped, rows, pinned, canPin },
+  list: { sharedLayout: layout, manual, grouped, rows, pinned, canPin },
   order,
   savedEntries,
   selectionForEntry,
@@ -71,8 +72,6 @@ export function BotFolderProvider({
   endForReveal: () => void
 }) {
   const t = useTranslate()
-  const shownFolders = shown.folders
-  const manualRootIds = manual ? grouped?.rootIds : undefined
   const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
@@ -153,47 +152,52 @@ export function BotFolderProvider({
       }
     }
   }, [announce, canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
-  const menu = useMemo(
-    () =>
-      enabled
-        ? {
-            layout,
-            pins,
-            newBot: onNewBotInFolder,
-            rootIds: manualRootIds ?? shownFolders.map((f) => `folder:${f.id}`),
-            manualOrder: manualRootIds || isSecondaryAppWindow() ? order : undefined,
-            edit: (action: FolderAction) => {
-              revision.current++
-              setFolderAction(action)
-            },
-            move: (keys: readonly string[], id: string | null) => {
-              const ticket = ++revision.current
-              void saveFolders((l) => {
-                if (id !== null && !l.folders.some((folder) => folder.id === id)) {
-                  toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
-                  return l
-                }
-                return moveToFolder(l, keys, { folder: id }, order)
-              }).then((saved) => {
-                if (saved && ticket === revision.current) {
-                  finishFolderEdit(id)
-                }
-              })
-            }
+  const menu = useMemo(() => {
+    if (!enabled) {
+      return null
+    }
+    const unfoldsHere = isSecondaryAppWindow()
+    const move = (keys: readonly string[], id: string | null, from?: string) => {
+      const ticket = ++revision.current
+      let target = id
+      void saveFolders((current) => {
+        const { byId, byKey } = indexBotFolders(current.folders)
+        if (from !== undefined) {
+          if (keys.some((key) => byKey.get(key)?.id !== from)) {
+            return current
           }
-        : null,
-    [
-      enabled,
+          target = byKey.get(botFolderKey(from))?.id ?? null
+        }
+        if (target !== null && !byId.has(target)) {
+          toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
+          return current
+        }
+        const moved = moveToFolder(current, keys, { folder: target }, order)
+        return moved !== current && target !== null && !unfoldsHere
+          ? unfoldFolderPath(moved, botFolderKey(target))
+          : moved
+      }).then((saved) => {
+        if (saved && ticket === revision.current) {
+          if (unfoldsHere && target !== null) {
+            unfoldBotFolder(botFolderKey(target), () => true)
+          }
+          finishFolderEdit(target)
+        }
+      })
+    }
+    return {
       layout,
       pins,
-      shownFolders,
-      manualRootIds,
-      order,
-      finishFolderEdit,
-      onNewBotInFolder,
-      t
-    ]
-  )
+      newBot: onNewBotInFolder,
+      manualOrder: manual || unfoldsHere ? order : undefined,
+      edit: (action: FolderAction) => {
+        revision.current++
+        setFolderAction(action)
+      },
+      move,
+      moveUp: (keys: readonly string[], parentId: string) => move(keys, null, parentId)
+    }
+  }, [enabled, layout, manual, order, finishFolderEdit, pins, onNewBotInFolder, t])
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}

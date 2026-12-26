@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Ellipsis,
   FolderInput,
+  FolderPlus,
   Palette,
   Pencil,
   Plus,
@@ -32,7 +33,14 @@ import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
-import { FolderMenuContext, FolderGlyph, folderTint, movePinByKey, PinItem } from './BotFolderMenu'
+import {
+  FolderMenuContext,
+  FolderGlyph,
+  FolderSubmenu,
+  folderTint,
+  movePinByKey,
+  PinItem
+} from './BotFolderMenu'
 import { saveBotPins } from '../sidebar/ordering/bot-pins'
 import { revealBotSidebarRow } from '../sidebar/reveal-bot-sidebar-row'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
@@ -48,14 +56,13 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   if (!menu) {
     return null
   }
-  const { folder } = row
+  const { folder, siblings } = row
   const { pins, manualOrder, edit, newBot } = menu
   const pinned = pins?.own?.has(row.id) === true
-  // Pinned and unpinned folders each move among their own kind.
-  const rootIds = pinned ? pins.listed : menu.rootIds.filter((id) => !pins?.own?.has(id))
-  const index = rootIds.indexOf(row.id)
+  const order = pinned ? pins.listed : siblings.filter((id) => !pins?.own?.has(id))
+  const index = order.indexOf(row.id)
   const shift = (step: number) => {
-    const target = rootIds[index + step]
+    const target = order[index + step]
     if (pinned) {
       pins.shift(row.id, step)
     } else if (target) {
@@ -77,6 +84,10 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
         <FolderInput />
         {t('bots.folders.add', 'Add bots or group chats')}
       </Item>
+      <Item onSelect={() => edit({ kind: 'new', keys: [], parentId: folder.id })}>
+        <FolderPlus />
+        {t('bots.folders.newSubfolder', 'New subfolder')}
+      </Item>
       <Item onSelect={() => edit({ kind: 'icon', folder })}>
         <Palette />
         {t('bots.folders.icon', 'Change icon')}
@@ -86,11 +97,12 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
         {t('bots.folders.rename', 'Rename folder')}
       </Item>
       <Separator />
+      <FolderSubmenu keys={[row.id]} context={context} />
       <Item disabled={index <= 0} onSelect={() => shift(-1)}>
         <ArrowUp />
         {t('bots.folders.up', 'Move up')}
       </Item>
-      <Item disabled={index === rootIds.length - 1} onSelect={() => shift(1)}>
+      <Item disabled={index === -1 || index >= order.length - 1} onSelect={() => shift(1)}>
         <ArrowDown />
         {t('bots.folders.down', 'Move down')}
       </Item>
@@ -330,7 +342,7 @@ export function BotFolderRow({
           ))}
         </div>
       )}
-      {!folder.folded && !members.length && (!filtered || showFilterHint) && (
+      {!folder.folded && !row.hasChildren && !members.length && (!filtered || showFilterHint) && (
         <div className="pl-3">
           {filtered ? (
             <p className="px-2.5 py-1 text-xs text-muted-foreground">

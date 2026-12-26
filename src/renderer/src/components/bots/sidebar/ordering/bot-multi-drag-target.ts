@@ -1,4 +1,5 @@
 import { folderOf } from '../../folders/bot-folder-drop-plan'
+import { botFolderId, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
 import type { FolderLayout } from '../../folders/bot-sidebar-folders'
 
 type BotDropSlot = { relativeTo: string; after: boolean }
@@ -90,10 +91,10 @@ export function findBotDropSlot(
     return null
   }
   let slot = index + Number(after)
-  if (after && relativeTo.startsWith('folder:')) {
-    // A folder keeps its open members with it.
-    const folder = relativeTo.slice('folder:'.length)
-    while (rows[slot] && folderOf(layout, rows[slot]!.id) === folder) {
+  const folder = botFolderId(relativeTo)
+  if (after && folder !== undefined) {
+    const { byKey } = indexBotFolders(layout.folders)
+    while (rows[slot] && botFolderPath(byKey, rows[slot]!.id).some(({ id }) => id === folder)) {
       slot += 1
     }
   }

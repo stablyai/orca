@@ -1,11 +1,12 @@
 import { botFolderFoldKey } from '../../../../../shared/bots/folders/bot-folder-mirror'
 import {
-  isFolderKey,
-  rootOrder,
-  withFolderSlots,
-  type BotFolder,
-  type FolderLayout
-} from './bot-sidebar-folders'
+  botFolderKey,
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey
+} from '#shared/bots/folders/bot-folder-tree'
+import { rootOrder, unplacedRootKeys, withRootOrder } from './bot-folder-ops'
+import { listBotFolders, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 
 /** The shared layout as a window with only some of the entries shows it. Never saved. */
 export function folderLayoutHere(
@@ -13,9 +14,26 @@ export function folderLayoutHere(
   entries: readonly { id: string }[],
   collapsedGroups: ReadonlySet<string>
 ): FolderLayout {
-  const here = new Set(entries.map(({ id }) => id))
+  const { byKey } = indexBotFolders(layout.folders)
+  const here = new Set(
+    entries.flatMap(({ id }) => botFolderPath(byKey, id).map((folder) => folder.id))
+  )
+  const ordered = listBotFolders(layout)
+  const empty = new Set<string>()
+  for (const { folder } of ordered.toReversed()) {
+    if (folder.keys.every((key) => empty.has(key))) {
+      empty.add(botFolderKey(folder.id))
+    }
+  }
+  for (const { folder } of ordered) {
+    const key = botFolderKey(folder.id)
+    const parent = byKey.get(key)
+    if (parent && here.has(parent.id) && empty.has(key)) {
+      here.add(folder.id)
+    }
+  }
   const folders = layout.folders
-    .filter((folder) => folder.keys.some((key) => here.has(key)))
+    .filter((folder) => here.has(folder.id))
     .map((folder) => ({ ...folder, folded: collapsedGroups.has(botFolderFoldKey(folder.id)) }))
   return withFoldersShown(layout, folders)
 }
@@ -27,16 +45,28 @@ export function withoutFoldersElsewhere(
   elsewhere: ReadonlySet<string>
 ): FolderLayout {
   const listed = new Set(entries.map(({ id }) => id))
-  const folders = layout.folders.filter(({ keys }) => {
-    const members = keys.filter((key) => listed.has(key))
-    return !members.length || members.some((key) => !elsewhere.has(key))
-  })
-  return withFoldersShown(layout, folders)
+  const hidden = new Set<string>()
+  for (const { folder } of listBotFolders(layout).toReversed()) {
+    const members = folder.keys.filter((key) => isBotFolderKey(key) || listed.has(key))
+    if (members.length && members.every((key) => hidden.has(key) || elsewhere.has(key))) {
+      hidden.add(botFolderKey(folder.id))
+    }
+  }
+  return withFoldersShown(
+    layout,
+    layout.folders.filter(({ id }) => !hidden.has(botFolderKey(id)))
+  )
 }
 
 function withFoldersShown({ loose }: FolderLayout, folders: BotFolder[]): FolderLayout {
-  const shown = new Set(folders.map(({ id }) => `folder:${id}`))
-  return { folders, loose: loose.filter((key) => !isFolderKey(key) || shown.has(key)) }
+  const shown = new Set(folders.map(({ id }) => botFolderKey(id)))
+  const keep = (key: string) => !isBotFolderKey(key) || shown.has(key)
+  return {
+    folders: folders.map((folder) =>
+      folder.keys.every(keep) ? folder : { ...folder, keys: folder.keys.filter(keep) }
+    ),
+    loose: loose.filter(keep)
+  }
 }
 
 /** `snapshotVisibleOrder` for a window that shows only some rows and folders: those are put in
@@ -53,17 +83,10 @@ export function snapshotPartialOrder(
     let next = 0
     return keys.map((key) => (shown.has(key) ? seen[next++]! : key))
   }
-  const placed = new Set([...layout.loose, ...layout.folders.flatMap((folder) => folder.keys)])
-  const root = inPlace(
-    rootOrder(
-      layout,
-      every.filter((key) => !placed.has(key))
-    )
-  )
-  const byKey = new Map(layout.folders.map((folder) => [`folder:${folder.id}`, folder]))
-  const folders = root.filter(isFolderKey).map((key) => byKey.get(key)!)
-  return withFolderSlots(
-    folders.map((folder) => ({ ...folder, keys: inPlace(folder.keys) })),
+  const { byKey, roots } = indexBotFolders(layout.folders)
+  const root = inPlace(rootOrder(layout, roots, unplacedRootKeys(layout, byKey, every)))
+  return withRootOrder(
+    layout.folders.map((folder) => ({ ...folder, keys: inPlace(folder.keys) })),
     root
   )
 }

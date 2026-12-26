@@ -1,5 +1,11 @@
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import {
+  botFolderId,
+  botFolderKey,
+  indexBotFolders,
+  sanitizeBotFolderMembership
+} from './bot-folder-tree'
+import {
   sanitizeRepoIcon,
   sanitizeRepoMonogramText,
   type RepoIcon
@@ -11,6 +17,7 @@ type Folder = {
   name: string
   folded: boolean
   keys: string[]
+  childFolderIds?: string[]
   icon?: FolderIcon
   color?: string
 }
@@ -48,49 +55,90 @@ export function normalizeBotFolderMirror(raw: unknown): BotFolderMirror {
   return readMirror(raw, false)
 }
 
+export function botFolderMirrorKeys({ keys, childFolderIds }: Folder): readonly string[] {
+  return childFolderIds ? [...keys, ...childFolderIds.map(botFolderKey)] : keys
+}
+
 /** Only the desktop writer turns an uploaded picture into its folder's initials. */
 function readMirror(raw: unknown, pictureInitials: boolean): BotFolderMirror {
-  const folders: Folder[] = []
   if (!raw || typeof raw !== 'object' || !('folders' in raw) || !Array.isArray(raw.folders)) {
-    return { folders }
+    return { folders: [] }
   }
+  const candidates: { folder: Folder; keys: unknown; childFolderIds: unknown }[] = []
   const ids = new Set<string>()
-  const claimed = new Set<string>()
-  for (const folder of raw.folders) {
-    if (folders.length >= 100) {
+  for (const rawFolder of raw.folders) {
+    if (candidates.length >= 100) {
       break
     }
-    if (!folder || typeof folder !== 'object') {
+    if (!rawFolder || typeof rawFolder !== 'object') {
       continue
     }
-    const { id, name, folded, keys } = folder
+    const { id, name, folded, keys, childFolderIds } = rawFolder
     if (!validId(id) || ids.has(id) || typeof name !== 'string' || !name.trim()) {
       continue
     }
     ids.add(id)
-    const members: string[] = []
-    for (const key of Array.isArray(keys) ? keys : []) {
-      if (claimed.size >= 2000) {
-        break
-      }
-      if (validId(key) && !claimed.has(key)) {
-        claimed.add(key)
-        members.push(key)
-      }
-    }
     const label = Array.from(name.trim().slice(0, 200)).slice(0, 100).join('')
-    const icon = readIcon(folder.icon, pictureInitials ? label : undefined)
-    const color = normalizeRepoBadgeColor(atMost(folder.color, 7))
-    folders.push({
-      id,
-      name: label,
-      folded: folded === true,
-      keys: members,
-      ...(icon && { icon }),
-      ...(color && { color })
+    const icon = readIcon(rawFolder.icon, pictureInitials ? label : undefined)
+    const color = normalizeRepoBadgeColor(atMost(rawFolder.color, 7))
+    candidates.push({
+      folder: {
+        id,
+        name: label,
+        folded: folded === true,
+        keys: [],
+        ...(icon && { icon }),
+        ...(color && { color })
+      },
+      keys,
+      childFolderIds
     })
   }
-  return { folders }
+  const claimed = new Set<string>()
+  let directMembers = 0
+  const folders = candidates.map(({ folder, keys, childFolderIds }) => {
+    const add = (key: string, child: string | undefined) => {
+      if (claimed.has(key)) {
+        return
+      }
+      if (child === undefined) {
+        if (directMembers >= 2000) {
+          return
+        }
+        directMembers++
+      } else if (!ids.has(child)) {
+        return
+      }
+      claimed.add(key)
+      folder.keys.push(key)
+    }
+    for (const key of Array.isArray(keys) ? keys : []) {
+      if (validId(key)) {
+        add(key, botFolderId(key))
+      }
+    }
+    for (const child of Array.isArray(childFolderIds) ? childFolderIds : []) {
+      if (validId(child)) {
+        add(botFolderKey(child), child)
+      }
+    }
+    return folder
+  })
+  return {
+    folders: sanitizeBotFolderMembership(folders).folders.map(({ keys, ...folder }) => {
+      const direct: string[] = []
+      const children: string[] = []
+      for (const key of keys) {
+        const child = botFolderId(key)
+        if (child === undefined) {
+          direct.push(key)
+        } else {
+          children.push(child)
+        }
+      }
+      return { ...folder, keys: direct, ...(children.length && { childFolderIds: children }) }
+    })
+  }
 }
 
 export function botFolderMirrorOf(layout: {
@@ -102,24 +150,47 @@ export function botFolderMirrorOf(layout: {
   return readMirror(layout, true)
 }
 
+export type ArrangedBotFolder<T> = Omit<Folder, 'keys' | 'childFolderIds'> & {
+  rows: T[]
+  children: ArrangedBotFolder<T>[]
+}
+
 export function arrangeByFolders<T>(
   rows: readonly T[],
   mirror: BotFolderMirror | undefined,
-  keyOf: (row: T) => string | null
-): { loose: T[]; folders: (Omit<Folder, 'keys'> & { rows: T[] })[] } {
+  keyOf: (row: T) => string | null,
+  keptFolderIds?: ReadonlySet<string>
+): { loose: T[]; folders: ArrangedBotFolder<T>[] } {
   const loose: T[] = []
-  const destinations = new Map<string, T[]>()
-  const folders = (mirror?.folders ?? []).map(({ keys, ...folder }) => {
-    const members: T[] = []
-    for (const key of keys) {
-      destinations.set(key, members)
-    }
-    return { ...folder, rows: members }
-  })
+  const { byId, byKey, roots } = indexBotFolders(
+    (mirror?.folders ?? []).map((folder) => ({ ...folder, keys: botFolderMirrorKeys(folder) }))
+  )
+  const buckets = new Map<(typeof roots)[number], T[]>()
   for (const row of rows) {
     const key = keyOf(row)
-    const bucket = key === null ? loose : (destinations.get(key) ?? loose)
-    bucket.push(row)
+    const folder = key === null ? undefined : byKey.get(key)
+    if (!folder) {
+      loose.push(row)
+      continue
+    }
+    const members = buckets.get(folder)
+    if (members) {
+      members.push(row)
+    } else {
+      buckets.set(folder, [row])
+    }
   }
-  return { loose, folders: folders.filter((folder) => folder.rows.length > 0) }
+  function collect(folder: (typeof roots)[number]): ArrangedBotFolder<T>[] {
+    const { keys, childFolderIds: _childFolderIds, ...appearance } = folder
+    const children = keys.flatMap((key) => {
+      const id = botFolderId(key)
+      const child = id === undefined ? undefined : byId.get(id)
+      return child ? collect(child) : []
+    })
+    const members = buckets.get(folder) ?? []
+    return members.length || children.length || keptFolderIds?.has(folder.id)
+      ? [{ ...appearance, rows: members, children }]
+      : []
+  }
+  return { loose, folders: roots.flatMap(collect) }
 }

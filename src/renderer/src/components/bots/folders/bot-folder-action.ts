@@ -1,8 +1,11 @@
 import type { FolderAction } from './BotFolderMenu'
+import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
 import {
+  createBotFolder,
   deleteBotFolder,
   folderNameKey,
   moveToFolder,
+  unfoldFolderPath,
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
@@ -52,12 +55,14 @@ export function applyBotFolderAction(
       return layout
     }
     const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-    return moveToFolder(
-      { ...layout, folders: [next, ...layout.folders] },
-      chosen,
-      { folder: id },
-      order
-    )
+    const created = createBotFolder(layout, next, action.parentId ?? null)
+    if (created === layout) {
+      return layout
+    }
+    const moved = chosen.length ? moveToFolder(created, chosen, { folder: id }, order) : created
+    return !unfoldsHere && action.parentId !== undefined
+      ? unfoldFolderPath(moved, botFolderKey(id))
+      : moved
   }
 
   const { folder } = action
@@ -77,14 +82,19 @@ export function applyBotFolderAction(
         : patchFolder(layout, id, appearance)
     case 'delete': {
       const original = new Set(folder.keys)
-      return current.keys.some((key) => !original.has(key)) ? layout : deleteBotFolder(layout, id)
+      return current.keys.some((key) => !original.has(key))
+        ? layout
+        : deleteBotFolder(layout, id, order)
     }
-    case 'add':
-      return moveToFolder(
-        patchFolder(layout, id, unfoldsHere ? {} : { folded: false }),
+    case 'add': {
+      const moved = moveToFolder(
+        unfoldsHere ? layout : patchFolder(layout, id, { folded: false }),
         chosen,
         { folder: id },
         order
       )
+      const revealKey = chosen[0]
+      return !unfoldsHere && revealKey ? unfoldFolderPath(moved, revealKey) : moved
+    }
   }
 }

@@ -1,12 +1,20 @@
-import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import {
+  botFolderMirrorKeys,
+  type BotFolderMirror
+} from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import {
+  botFolderId,
+  botFolderKey,
+  indexBotFolders
+} from '../../../../src/shared/bots/folders/bot-folder-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
 
-/** A desktop's folder; its `keys` are Home's row keys. */
-export type HomeBotFolder = BotFolderMirror['folders'][number] & {
+/** A desktop's folder, with Home's row keys and host-qualified child folder keys. */
+export type HomeBotFolder = Omit<BotFolderMirror['folders'][number], 'childFolderIds'> & {
   hostLabel: string
   /** Shaped as a row's key, so a pin of either resolves the same way. */
   pinKey: string
@@ -40,7 +48,8 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
     }
     desktops.add(desktop)
     const hostLabel = hostNames.get(pairedHostId) ?? ''
-    for (const { id, name, folded, keys, icon, color } of answer.folders.folders) {
+    for (const mirrored of answer.folders.folders) {
+      const { id, name, folded, icon, color } = mirrored
       const folder: HomeBotFolder = {
         id: `${pairedHostId}/${id}`,
         name,
@@ -52,7 +61,12 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
         pinKey: `${routeKey}\nfolder:${id}`
       }
       folders.push(folder)
-      for (const key of keys) {
+      for (const key of botFolderMirrorKeys(mirrored)) {
+        const child = botFolderId(key)
+        if (child !== undefined) {
+          folder.keys.push(botFolderKey(`${pairedHostId}/${child}`))
+          continue
+        }
         const slash = key.lastIndexOf('/')
         const computer = computerOf.get(hostBotsKey(pairedHostId, key.slice(0, slash)))
         if (computer === undefined) {
@@ -68,15 +82,105 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
       }
     }
   }
+  const retained = new Set<HomeBotFolder>()
   for (const row of rows) {
     if (row.kind !== 'shared') {
       const id = row.kind === 'bot' ? row.bot.id : row.group.id
       const member = `${computerOf.get(row.computerKey)}/${id}`
       const folder = own.get(member) ?? others.get(member)
-      folder?.keys.push(row.key)
+      if (folder) {
+        folder.keys.push(row.key)
+        retained.add(folder)
+      }
     }
   }
-  return folders.filter((folder) => folder.keys.length > 0)
+  const { byId, byKey } = indexBotFolders(folders)
+  for (const folder of retained) {
+    const parent = byKey.get(botFolderKey(folder.id))
+    if (parent) {
+      retained.add(parent)
+    }
+  }
+  return folders.flatMap((folder) =>
+    retained.has(folder)
+      ? [
+          {
+            ...folder,
+            keys: folder.keys.filter((key) => {
+              const child = botFolderId(key)
+              const target = child === undefined ? undefined : byId.get(child)
+              return child === undefined || (target !== undefined && retained.has(target))
+            })
+          }
+        ]
+      : []
+  )
+}
+
+export function filterHomeBotRows(
+  rows: readonly HomeBotRow[],
+  query: string,
+  folders: readonly HomeBotFolder[]
+): readonly HomeBotRow[] {
+  const words = query.trim().toLowerCase()
+  if (!words) {
+    return rows
+  }
+  const pending = folders.filter(({ name }) => name.toLowerCase().includes(words))
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const visited = new Set<string>()
+  const inFoundFolder = new Set<string>()
+  while (pending.length > 0) {
+    const folder = pending.pop()!
+    if (visited.has(folder.id)) {
+      continue
+    }
+    visited.add(folder.id)
+    for (const key of folder.keys) {
+      const childId = botFolderId(key)
+      if (childId === undefined) {
+        inFoundFolder.add(key)
+      } else {
+        const child = byId.get(childId)
+        if (child) {
+          pending.push(child)
+        }
+      }
+    }
+  }
+  return rows.filter(
+    (row) =>
+      row.title.toLowerCase().includes(words) ||
+      row.hostLabel.toLowerCase().includes(words) ||
+      inFoundFolder.has(row.key)
+  )
+}
+
+export function separatelyListedFolderKeys(
+  folder: HomeBotFolder,
+  children: readonly { id: string }[],
+  foldersById: ReadonlyMap<string, HomeBotFolder>,
+  separate: ReadonlySet<string>
+): string[] {
+  const shown = new Set(children.map(({ id }) => id))
+  const seen = new Set([botFolderKey(folder.id)])
+  const pending = folder.keys.toReversed()
+  const keys: string[] = []
+  while (pending.length) {
+    const key = pending.pop()!
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    const child = foldersById.get(botFolderId(key) ?? '')
+    const listedKey = child?.pinKey ?? key
+    if (separate.has(listedKey)) {
+      keys.push(listedKey)
+    } else if (child && !shown.has(child.id)) {
+      pending.push(...child.keys.toReversed())
+    }
+  }
+  return keys
 }
 
 export const HOME_FOLDER_FACES = 3

@@ -1,15 +1,29 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import {
   matchesDragPointerEnd,
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { saveFolders } from './bot-folder-storage'
-import { isBotPin, moveBotPin, stillDrops, type PinRelease } from '../sidebar/ordering/bot-pins'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { readBotFolders, saveFolders } from './bot-folder-storage'
+import { botFolderKey, isBotFolderKey } from '#shared/bots/folders/bot-folder-tree'
+import {
+  isBotPin,
+  moveBotPin,
+  resolvePinDrop,
+  stillDrops,
+  type PinRelease
+} from '../sidebar/ordering/bot-pins'
+import {
+  indexBotFolders,
+  listBotFolders,
+  moveToFolder,
+  serializeFolderLayout,
+  type FolderLayout
+} from './bot-sidebar-folders'
+import { botFolderDragTargetAt, botFolderDropIndicator } from './bot-folder-drag-target'
 import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
-import { planFolderDrop } from './bot-folder-drop-plan'
+import { folderOf, planFolderDrop } from './bot-folder-drop-plan'
 import {
   captureBotSortSwitchGuard,
   switchBotSortToManualAfterDrop
@@ -25,98 +39,26 @@ export type FolderDrag = {
   clearSelection: () => void
 }
 
-function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual: boolean) {
-  const el = document.elementFromPoint(point.clientX, point.clientY)
-  const rootTarget = el?.closest<HTMLElement>(
-    '[data-sidebar-section-header="bots"],[data-bot-no-folder]'
-  )
-  const folderDrag = dragId.startsWith('folder:')
-  if (rootTarget && !folderDrag) {
-    return { element: rootTarget, folder: null }
-  }
-  const pinned = isBotPin(dragId)
-  // A pin passes a pinned folder whole, as a dragged folder passes any.
-  const whole = folderDrag || pinned
-  const element = el?.closest<HTMLElement>(
-    whole
-      ? '[data-bot-folder],[data-bot-parent-folder],[data-bot-sidebar-entry]'
-      : '[data-bot-folder],[data-bot-sidebar-entry]'
-  )
-  if (!element || !list.contains(element)) {
-    return null
-  }
-  const folder = element.dataset.botFolder
-  const header = folder ? element.querySelector<HTMLElement>('[data-bot-folder-header]') : null
-  const rect = (header ?? element).getBoundingClientRect()
-  const fraction = (point.clientY - rect.top) / rect.height
-  const center = fraction >= 0.25 && fraction <= 0.75
-  const parent = element.closest<HTMLElement>('[data-bot-parent-folder]')?.dataset.botParentFolder
-  const source =
-    whole && (center || parent) && list.querySelector(`[data-bot-row="${CSS.escape(dragId)}"]`)
-  const after = source
-    ? Boolean(source.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)
-    : fraction > 0.5
-  const targetFolder = folder ?? parent
-  if (targetFolder && (whole || folder)) {
-    const relativeTo = `folder:${targetFolder}`
-    // The members of a pin's own folder are no place for it.
-    const row = !folderDrag && parent && source && source.querySelector('[data-bot-sidebar-entry]')
-    if (relativeTo === dragId || (row && row.getAttribute('data-bot-filed-in') === parent)) {
-      return null
-    }
-    const beside = isBotPin(relativeTo) === pinned
-    const files = !manual || center || fraction > 1 || (!beside && !pinned)
-    if (!folderDrag && folder && files) {
-      return { element, folder: targetFolder }
-    }
-    if (!beside) {
-      return null
-    }
-    // Crossing a folder moves past its expanded members too.
-    const key = CSS.escape(targetFolder)
-    const rows = list.querySelectorAll<HTMLElement>(
-      `[data-bot-folder="${key}"],[data-bot-parent-folder="${key}"]`
-    )
-    const end = rows[after ? rows.length - 1 : 0] ?? element
-    if (!after) {
-      return { element: end, relativeTo, after }
-    }
-    // Overscan can mount the folder's end beyond the visible edge.
-    const last = list.lastElementChild
-    const tray =
-      last instanceof HTMLElement && last.hasAttribute('data-bot-no-folder') ? last : null
-    const edge = tray ? tray.getBoundingClientRect().top : list.getBoundingClientRect().bottom
-    const hidden = end.getBoundingClientRect().bottom > edge
-    return { element: hidden ? (tray ?? list) : end, relativeTo, after }
-  }
-  const relativeTo = element.dataset.botSidebarEntry
-  if (!relativeTo || relativeTo === dragId || isBotPin(relativeTo) !== pinned) {
-    return null
-  }
-  if (!manual) {
-    if (!parent) {
-      return null
-    }
-    const header = list.querySelector<HTMLElement>(`[data-bot-folder="${CSS.escape(parent)}"]`)
-    return { element: header ?? element, folder: parent }
-  }
-  return { element, relativeTo, after }
-}
-
 export function useBotFolderDrag(
   listRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   sessionRef: RefObject<DragPointerSession | null>,
+  layout: FolderLayout,
   manual: boolean
 ) {
+  const last = useRef<{ session: DragPointerSession; point: PointerEvent } | null>(null)
   useLayoutEffect(() => {
     const list = listRef.current
     const session = sessionRef.current
-    if (!list || !id || !session) {
+    if (!id || !session) {
+      last.current = null
       return
     }
+    if (!list) {
+      return
+    }
+    const { byKey } = indexBotFolders(layout.folders)
     let marked: HTMLElement | undefined
-    let pointer: PointerEvent | null = null
     let frame: number | undefined
     function scheduleDraw() {
       if (frame === undefined) {
@@ -125,56 +67,64 @@ export function useBotFolderDrag(
     }
     function draw() {
       frame = undefined
-      if (!list || !id || !pointer) {
+      const pointer = last.current
+      if (!list || !id || pointer?.session !== session || sessionRef.current !== session) {
         return
       }
-      const target = targetAt(list, pointer, id, manual)
-      const position = target?.after === undefined ? 'inside' : target.after ? 'after' : 'before'
-      if (marked && marked === target?.element && marked.dataset.botFolderDrop === position) {
+      const target = botFolderDragTargetAt(list, pointer.point, id, byKey)
+      const mark = target && botFolderDropIndicator(list, target, id, layout, manual)
+      if (marked && marked === mark?.element && marked.dataset.botFolderDrop === mark.position) {
         return
       }
       marked?.removeAttribute('data-bot-folder-drop')
-      marked = target?.element
-      if (target) {
-        target.element.dataset.botFolderDrop = position
+      marked = mark?.element
+      if (mark) {
+        mark.element.dataset.botFolderDrop = mark.position
       }
     }
     function move(event: PointerEvent) {
-      if (session && matchesDragPointerMove(session, event)) {
-        pointer = event
+      if (session && sessionRef.current === session && matchesDragPointerMove(session, event)) {
+        last.current = { session, point: event }
         scheduleDraw()
       }
     }
-    function release(event: PointerEvent) {
-      if (session && matchesDragPointerEnd(session, event)) {
-        if (frame !== undefined) {
-          cancelAnimationFrame(frame)
-        }
-        pointer = event
-        draw()
-      }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', release, true)
-    list.addEventListener('scroll', scheduleDraw)
-    return () => {
+    function clearIndicator() {
       if (frame !== undefined) {
         cancelAnimationFrame(frame)
+        frame = undefined
       }
       marked?.removeAttribute('data-bot-folder-drop')
+      marked = undefined
+    }
+    function end(event: PointerEvent) {
+      if (session && matchesDragPointerEnd(session, event)) {
+        last.current = null
+        clearIndicator()
+      }
+    }
+    if (last.current?.session === session) {
+      scheduleDraw()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+    list.addEventListener('scroll', scheduleDraw)
+    return () => {
+      clearIndicator()
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
       list.removeEventListener('scroll', scheduleDraw)
     }
-  }, [id, listRef, manual, sessionRef])
+  }, [id, listRef, layout, manual, sessionRef])
 }
 
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
-  const afterSignature = JSON.stringify(after)
+  const afterSignature = serializeFolderLayout(after)
   return async () => {
     let skipped = false
     const saved = await saveFolders((current) => {
-      if (JSON.stringify(current) !== afterSignature) {
+      if (serializeFolderLayout(current) !== afterSignature) {
         skipped = true
         return current
       }
@@ -186,7 +136,7 @@ function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => P
 
 function dropOrder({ layout, order, visibleEntries }: FolderDrag): DropOrder {
   const partial = isSecondaryAppWindow()
-  const folders = partial ? layout.folders.map(({ id }) => `folder:${id}`) : []
+  const folders = partial ? listBotFolders(layout).map(({ folder }) => botFolderKey(folder.id)) : []
   return {
     savedOrder: order,
     visibleOrder: [...folders, ...visibleEntries.map(({ id }) => id)],
@@ -204,59 +154,23 @@ export function dropInBotFolders(
   manual: boolean,
   pins: readonly string[] = []
 ): void {
-  if (!list) {
+  if (!list || !canReorder) {
     return
   }
-  const target = targetAt(list, event, id, canReorder)
+  const target = botFolderDragTargetAt(list, event, id, indexBotFolders(readBotFolders()).byKey)
   if (!target) {
     return
   }
-  if (target.relativeTo && isBotPin(id)) {
+  if (target.relativeTo && isBotPin(id) && isBotPin(target.relativeTo)) {
     const rest = pins.filter((key) => key !== id)
     moveBotPin(pins, id, rest.indexOf(target.relativeTo) + Number(target.after))
     return
   }
-  if (!drag) {
-    return
+  const release = { target, keys, grabbedId: id, direct: true }
+  const drop = resolvePinDrop(release)
+  if (drop && drag) {
+    saveFolderDrop(drop.target, drag, drop.keys, manual, release)
   }
-  if (id.startsWith('folder:')) {
-    const { relativeTo, after } = target
-    if (relativeTo && after !== undefined) {
-      const sortGuard = captureBotSortSwitchGuard()
-      let switched = false
-      let beforeLayout: FolderLayout | null = null
-      let afterLayout: FolderLayout | null = null
-      void saveFolders((layout) => {
-        if (isBotPin(id) || isBotPin(relativeTo)) {
-          return layout
-        }
-        const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
-          manual,
-          ...dropOrder(drag)
-        })
-        switched = result.switchesToManual
-        beforeLayout = layout
-        afterLayout = result.layout
-        return result.layout
-      }).then(
-        (saved) => {
-          const canSwitch = sortGuard.shouldSwitch()
-          sortGuard.release()
-          if (saved && switched && canSwitch && beforeLayout && afterLayout) {
-            switchBotSortToManualAfterDrop({
-              onRestore: restoreFolderLayout(beforeLayout, afterLayout)
-            })
-          }
-        },
-        () => sortGuard.release()
-      )
-    }
-    return
-  }
-  if (target.relativeTo && keys.includes(target.relativeTo)) {
-    return
-  }
-  saveFolderDrop(target, drag, keys, manual)
 }
 
 export function saveFolderDrop(
@@ -266,13 +180,32 @@ export function saveFolderDrop(
   manual: boolean,
   release: PinRelease = { target, keys, grabbedId: keys[0]!, direct: true }
 ): void {
+  const [first] = keys
+  const { folder, relativeTo, after } = target
+  if (!first || (relativeTo && keys.includes(relativeTo))) {
+    return
+  }
+  const folderDrag = isBotFolderKey(first)
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
   let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
-    if (!stillDrops(release, { target, keys })) {
+    if (
+      !stillDrops(release, { target, keys }) ||
+      (relativeTo !== undefined && folder !== undefined && folderOf(layout, relativeTo) !== folder)
+    ) {
       return layout
+    }
+    if (folderDrag && relativeTo !== undefined && after !== undefined) {
+      const result = applyFolderReorderDrop(layout, first, relativeTo, after, {
+        manual,
+        ...dropOrder(drag)
+      })
+      switchesToManual = result.switchesToManual
+      beforeLayout = layout
+      afterLayout = result.layout
+      return result.layout
     }
     const plan = planFolderDrop(layout, target, keys, manual)
     switchesToManual = plan.switchesToManual
@@ -292,7 +225,9 @@ export function saveFolderDrop(
       const canSwitch = sortGuard.shouldSwitch()
       sortGuard.release()
       if (saved) {
-        drag.clearSelection()
+        if (!folderDrag) {
+          drag.clearSelection()
+        }
         if (switchesToManual && canSwitch && beforeLayout && afterLayout) {
           switchBotSortToManualAfterDrop({
             onRestore: restoreFolderLayout(beforeLayout, afterLayout)
