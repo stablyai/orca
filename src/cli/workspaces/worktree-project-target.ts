@@ -31,6 +31,12 @@ export function assertWorkspaceTargetFlagsCompatible(flags: Map<string, string |
       'Choose either --repo or project target flags, not both.'
     )
   }
+  if (flags.has('project') && flags.has('project-host-setup')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Choose either --project or --project-host-setup.'
+    )
+  }
   if (flags.has('host') && !flags.has('project') && !flags.has('project-host-setup')) {
     throw new RuntimeClientError(
       'invalid_argument',
