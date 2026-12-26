@@ -102,4 +102,29 @@ describe('Repair on a project already on Git for Windows', () => {
     })
     expect(files.get(B_RECORD)).toBe('/mnt/c/src/b/.git\n')
   })
+
+  it.each([true, false])(
+    'names records it cannot read instead of throwing (on Git for Windows: %s)',
+    async (converted) => {
+      const unreadable = deps(drive())
+      const [project] = unreadable.getProjects()
+      await expect(
+        repairWslDriveProjectWorktreesForRuntime(
+          {
+            ...unreadable,
+            getProjects: () => [
+              converted ? project : { id: project.id, sourceRepoIds: project.sourceRepoIds }
+            ],
+            readWorktreeRecords: async () => {
+              throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+            }
+          },
+          { projectId: 'p', repoId: 'r' }
+        )
+      ).resolves.toEqual({
+        outcome: 'records-unreadable',
+        path: 'C:\\src\\app\\.git\\worktrees'
+      })
+    }
+  )
 })

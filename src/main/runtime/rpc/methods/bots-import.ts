@@ -12,10 +12,10 @@ import {
   BotImportPlanCard,
   BotImportSources
 } from '../../../../shared/rpc-contract/bots-import-params'
-import { findBotImportSources } from '../../../bots/bot-import-sources'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { findBotImportSources } from '../../../bots/create/bot-import-sources'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
+import { refuseBotGroupRoomCard } from '../../../bots/groups/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'

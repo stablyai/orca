@@ -8,8 +8,8 @@ import {
   type ConversationReferenceCreate
 } from '../../../../shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
-import { appendNativeChatDraftCache } from './drafts/native-chat-draft-views'
-import { nativeChatComposerDraftWriteSettled } from './drafts/native-chat-composer-draft-persistence'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { focusedNativeChatRoot } from './composer/focus/use-native-chat-root-input-routing'
 
 /** A composer a conversation reference can land in, read live so a late answer sees what changed. */

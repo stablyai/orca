@@ -9,7 +9,7 @@ import {
   historySession,
   installChats
 } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
-import { BotGroupStore } from '../../../bots/bot-group-store'
+import { BotGroupStore } from '../../../bots/groups/bot-group-store'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { BotGroupDb } from '../../orchestration/db/bot-groups/bot-group-store-db'
 import { RpcDispatcher } from '../dispatcher'

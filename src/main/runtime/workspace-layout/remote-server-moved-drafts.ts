@@ -31,6 +31,12 @@ const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
 /** A move's edits as they are now, by server workspace; null while its windows may not read them. */
 export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | null | 'put-back'
 
+/** Edits of a move that already committed. */
+export type CommittedMoveDrafts = Pick<MovedDrafts, 'migrationId' | 'drafts'> & {
+  /** The open windows do not show the edits, so only a restart does. */
+  hiddenFromWindows: boolean
+}
+
 export type MovedDrafts = {
   migrationId: string
   /** By the workspace's id on the server; a file listed without unsaved text was saved since. */
@@ -92,6 +98,25 @@ export function stageMovedDrafts(entry: PersistedServerOverlay, moved: MovedDraf
   }
 }
 
+/** Every id whose edits reached the windows of a host, or will at their next read. */
+export function handedOverMoves(entry: PersistedServerOverlay | undefined): string[] {
+  const staged = Object.keys(entry?.byWindow ?? {}).flatMap((key) =>
+    key.startsWith(STAGED_KEY_PREFIX) ? [key.slice(STAGED_KEY_PREFIX.length)] : []
+  )
+  return [...(entry?.movesWithEditsHandled ?? []), ...staged]
+}
+
+/** Whether a move's edits reached the windows of its host, or will at their next read. */
+export function isMoveHandedOver(
+  entry: PersistedServerOverlay | undefined,
+  migrationId: string
+): boolean {
+  return Boolean(
+    entry?.movesWithEditsHandled?.includes(migrationId) ||
+    entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+  )
+}
+
 /**
  * Hands a move's edits to the windows, once: a discarded edit has no copy to come back from. Those of
  * a move that was put back go: this computer's own windows still hold them.
@@ -121,6 +146,61 @@ export function releaseStagedDrafts(
   return changed
 }
 
+/** No tab names this path, so the text is recovered as a copy of its own and never fills the file's tab. */
+const pathWithoutTab = (filePath: string): string =>
+  filePath.replace(/([\\/])([^\\/]+)$/, '$1.orca-moved-edit$1$2')
+
+/**
+ * A window that never read the moved edits saved or discarded its own edit of such a file: the moved
+ * text is older than that decision, but no one has seen it yet.
+ */
+export function setMovedDraftsApart(
+  entry: PersistedServerOverlay,
+  windowKey: string,
+  endedTabKeys: readonly string[] = []
+): void {
+  const ended = endedTabKeys.filter((tabKey) => tabKey in (entry.byWindow[windowKey]?.drafts ?? {}))
+  for (const [key, { drafts }] of Object.entries(entry.byWindow)) {
+    for (const tabKey of isMovedDraftsKey(key) ? ended : []) {
+      const file = drafts[tabKey]
+      if (file) {
+        delete drafts[tabKey]
+        const apart = { ...file, filePath: pathWithoutTab(file.filePath) }
+        const apartKey = pureClientDraftTabKey(apart.worktreeId, apart.filePath)
+        const held = drafts[apartKey]
+        drafts[apartKey] = held ? foldRepeatedEditorFile(held, apart) : apart
+      }
+    }
+  }
+}
+
+/** Hands over the edits of a move that already committed, once. Returns how to take that back. */
+export function addCommittedMoveDrafts(
+  entry: PersistedServerOverlay,
+  { migrationId, drafts, hiddenFromWindows }: CommittedMoveDrafts
+): { takeBack: () => void; holdsEdits: boolean } | null {
+  const handled = entry.movesWithEditsHandled
+  if (handled?.includes(migrationId)) {
+    return null
+  }
+  const key = `${MOVED_KEY_PREFIX}${migrationId}`
+  entry.movesWithEditsHandled = [...(handled ?? []), migrationId]
+  // Before a window settled on the server, its saved session hands over the edits windows show already.
+  const added =
+    entry.draftsInitialized || hiddenFromWindows
+      ? withNewerDrafts(emptyOverlayBucket(), drafts)
+      : emptyOverlayBucket()
+  const holdsEdits = !isOverlayBucketEmpty(added)
+  if (holdsEdits) {
+    entry.byWindow[key] = added
+  }
+  const takeBack = (): void => {
+    entry.movesWithEditsHandled = handled
+    delete entry.byWindow[key]
+  }
+  return { takeBack, holdsEdits }
+}
+
 /** The unsaved texts a saved session holds for a draft's file, as one record of it. */
 function savedDraftOf(
   saved: WorkspaceSessionState | null | undefined,
@@ -137,7 +217,7 @@ function savedDraftOf(
     )
 }
 
-const textsOf = (file: PersistedOpenFile | undefined): (string | undefined)[] =>
+export const textsOf = (file: PersistedOpenFile | undefined): (string | undefined)[] =>
   file ? unsavedDraftFiles([file]).map((text) => text.dirtyDraftContent) : []
 
 export const followsSavedSession = (entry: PersistedServerOverlay): boolean =>

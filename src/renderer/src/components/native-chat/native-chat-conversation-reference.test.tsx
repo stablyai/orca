@@ -6,8 +6,8 @@ import { addConversationReferenceToComposer } from './conversation-reference-ins
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from './drafts/native-chat-composer-draft-store'
-import { clearNativeChatComposerDraftsForTests } from './drafts/native-chat-draft-reset'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import {
   CONVERSATION_REFERENCE_DRAG_TYPE,
   conversationReferenceUri,

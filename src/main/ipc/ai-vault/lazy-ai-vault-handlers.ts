@@ -5,6 +5,7 @@ import {
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -28,10 +29,11 @@ export const AI_VAULT_IPC_CHANNELS = [
 ] as const
 
 export type LazyAiVaultHandlerOptions = {
+  runtime: OrcaRuntimeService
   ensureStructuredSessionOwnership: () => Promise<void>
-  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
+  getTaskFolderRootsByWorkspaceId?: () => Readonly<Record<string, string>>
   prepareSessionResume?: AiVaultSessionResumePreparation
 }
 
@@ -39,7 +41,8 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
   // Configure sources and remote-delete Trash immediately so headless/paired-client RPC works before first desktop IPC.
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById: options.getFolderWorkspacePathsById
+    getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId: options.getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({
     removePath: (removal) => shell.trashItem(removal.path)
@@ -105,9 +108,14 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
           }
         },
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
-        assertStructuredSessionAccess: options.assertStructuredSessionAccess,
+        assertStructuredSessionAccess: async (sessionId) => {
+          const { assertBotGroupSessionAccess } =
+            await import('../../bots/groups/bot-group-session-access')
+          assertBotGroupSessionAccess(options.runtime, sessionId)
+        },
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId: options.getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: options.prepareSessionResume,
         getActiveRuntimeAiVaultHostInfos: async () =>
           await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),

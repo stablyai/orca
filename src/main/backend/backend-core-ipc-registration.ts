@@ -9,7 +9,8 @@ import {
 } from '../../shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
-  folderWorkspacePathsFromList
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
@@ -198,6 +199,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   const getFolderWorkspacePathsById = () =>
     folderWorkspacePathsFromList(store.getFolderWorkspaces())
+  const getTaskFolderRootsByWorkspaceId = () => taskFolderRootsFromStore(store)
   const removePath = (removal: { path: string }): Promise<void> => hostTrash(removal.path)
   const ensureStructuredSessionOwnership = async (): Promise<void> => {
     const mod =
@@ -208,7 +210,8 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   }
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById
+    getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   const aiVaultChannels = [
@@ -223,7 +226,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
       import('../ipc/ai-vault/ai-vault-delete'),
       import('../ai-vault/runtime-hosts/runtime-session-scanner'),
       import('../ai-vault/runtime-hosts/runtime-session-search-call'),
-      import('../bots/bot-group-session-access')
+      import('../bots/groups/bot-group-session-access')
     ])
     search.registerAiVaultSearchHandlers(
       {
@@ -252,6 +255,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
           groupAccess.assertBotGroupSessionAccess(runtime, sessionId),
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),

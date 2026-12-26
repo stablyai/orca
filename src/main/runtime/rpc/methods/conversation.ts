@@ -7,7 +7,7 @@ import {
   createLocalConversationReference,
   readLocalConversationReference
 } from '../../../ai-vault/conversation-reference-reader'
-import { assertBotGroupSessionAccess } from '../../../bots/bot-group-session-access'
+import { assertBotGroupSessionAccess } from '../../../bots/groups/bot-group-session-access'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 export const CONVERSATION_METHODS = [
