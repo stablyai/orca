@@ -25,3 +25,12 @@ export function structuredResumeAllowed(
       )
     : Promise.resolve(true)
 }
+
+/** A chat's own resume names its conversation directly, past the terminal input checks. */
+export function chatResumeAllowed(
+  session: { keepLaunchModel?: boolean },
+  command: string | undefined,
+  host: { ensureStructuredAgentSessionHost(): Promise<unknown> }
+): Promise<boolean> {
+  return session.keepLaunchModel ? structuredResumeAllowed(command, host) : Promise.resolve(true)
+}

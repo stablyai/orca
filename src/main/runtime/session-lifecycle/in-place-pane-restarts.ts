@@ -14,9 +14,8 @@ import type {
   PaneRestartSession
 } from './projection/restart-agent-pane-types'
 import type { RestartedPaneRows } from './projection/restarted-pane-rows'
-import { paneTerminalTab } from './projection/restart-pane-parts'
-import { stillCurrentLater } from './projection/restart-still-current'
-import { structuredResumeAllowed } from './projection/restart-structured-ownership'
+import { paneTerminalView } from './projection/restart-pane-parts'
+import { chatResumeAllowed } from './projection/restart-structured-ownership'
 
 /** Replaces a pane's terminal with one that continues its conversation. */
 export class InPlacePaneRestarts {
@@ -80,8 +79,7 @@ export class InPlacePaneRestarts {
       if (!command) {
         return { ok: false, reason: 'no_resume_command' }
       }
-      // A chat's own resume names its conversation directly, past the terminal input checks.
-      if (session.keepLaunchModel && !(await structuredResumeAllowed(command.command, chatHost))) {
+      if (!(await chatResumeAllowed(session, command.command, chatHost))) {
         return { ok: false, reason: 'busy' }
       }
       if (!attempt.claimConversation()) {
@@ -90,14 +88,12 @@ export class InPlacePaneRestarts {
       if (await attempt.isLiveElsewhere()) {
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
-      const paneTab = () =>
-        paneTerminalTab(
-          tabs.mobileSessionTabsByWorktree.get(pty.worktreeId),
-          paneRef.tabId,
-          paneRef.leafId
-        )
-      const shownTab = paneTab()
-      const wasActive = shownTab?.type === 'terminal' && shownTab.isActive === true
+      const view = paneTerminalView(
+        tabs.mobileSessionTabsByWorktree,
+        pty.worktreeId,
+        paneRef.tabId,
+        paneRef.leafId
+      )
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await resume.sleepResumeRecords
@@ -110,17 +106,9 @@ export class InPlacePaneRestarts {
       if (history.busy) {
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
-      // Asked together, so neither answer waits out the other's await; a conversation
-      // started outside Orca holds no claim and may have appeared since the first check.
-      attempt.watchNewHolders()
-      const [wanted, elsewhere] = await Promise.all([
-        stillCurrentLater(stillCurrent),
-        attempt.isLiveElsewhere()
-      ])
-      if (!wanted || elsewhere) {
-        return attempt.refuse(
-          manual ? (wanted ? 'shared_session' : 'foreground_unverified') : 'busy'
-        )
+      const unwanted = await attempt.stillWantedRefusal()
+      if (unwanted) {
+        return attempt.refuse(unwanted)
       }
       const finishSave =
         manual && resumeRecord
@@ -158,12 +146,11 @@ export class InPlacePaneRestarts {
         }
         attempt.assertMayCreate()
         // A chat stays a chat: the new terminal keeps the pane's view, as changed during the stop if its tab is left.
-        const viewTab = paneTab() ?? shownTab
-        const viewMode = viewTab?.type === 'terminal' ? viewTab.viewMode : undefined
+        const viewMode = view.viewModeNow()
         const followup = attempt.followup(stop.keptOldAccount)
         const created = await mobileTerminals.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
-          wasActive,
+          view.wasActive,
           undefined,
           {
             ...attempt.createOptions(command, history.historySeed, followup),

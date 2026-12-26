@@ -10,7 +10,7 @@ import type { AgentSessionResumeClaim } from './projection/agent-session-resume-
 import { trackSuccessor } from './projection/manual-pane-recovery'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
 import type { PaneRestartCommands } from './projection/pane-restart-commands'
-import { stillCurrentNow } from './projection/restart-still-current'
+import { stillCurrentLater, stillCurrentNow } from './projection/restart-still-current'
 import type {
   AgentPaneRestartRefusal,
   AgentPaneRestartResult,
@@ -115,9 +115,18 @@ export class PaneRestartAttempt {
       : Promise.resolve(false)
   }
 
-  /** From here to the stop, another pane that takes or renews this conversation refuses it. */
-  watchNewHolders(): void {
+  /** Asked together, so neither answer waits out the other's await; a conversation started outside Orca holds no
+   *  claim and may appear from here to the stop, which refuses it too. */
+  async stillWantedRefusal(): Promise<AgentPaneRestartRefusal | null> {
     this.holderAppeared = this.deps.resume.providerSessionHolders.watch(this.resumed, this.paneKey)
+    const [wanted, elsewhere] = await Promise.all([
+      stillCurrentLater(this.stillCurrent),
+      this.isLiveElsewhere()
+    ])
+    if (wanted && !elsewhere) {
+      return null
+    }
+    return this.session.manualMove ? (wanted ? 'shared_session' : 'foreground_unverified') : 'busy'
   }
 
   followSuccessor(): void {
