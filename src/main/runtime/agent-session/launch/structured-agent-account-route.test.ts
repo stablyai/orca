@@ -1,3 +1,7 @@
+import {
+  claudeChatAccount,
+  claudeChatSidecar
+} from '../../../claude/structured/launch/claude-chat-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import * as routes from './structured-agent-account-route'
 
@@ -94,9 +98,11 @@ it('only a matching manual Keep can override the selection for a proven Claude c
 it.each([false, true])(
   'preserves queued messages and routes a reopened Claude chat with Keep enabled=%s',
   async (on) => {
-    const enabled = vi
-      .spyOn(routes, 'manualAccountMovesEnabled')
-      .mockImplementation((provider) => on && provider === 'claude')
+    const enabled = on
+      ? vi
+          .spyOn(routes, 'manualAccountMovesEnabled')
+          .mockImplementation((provider) => provider === 'claude')
+      : undefined
     const routing = createClaudeAccountRouting()
     let accounts!: ReturnType<typeof routing.install>
     let host!: StructuredAgentSessionHost
@@ -166,6 +172,16 @@ it.each([false, true])(
           }
           accounts.removeAccount('a')
         }
+        const kept = rig.store.requireWritableRecord(id)
+        const sidecar = await claudeChatSidecar(kept, {})
+        expect(sidecar?.env.CLAUDE_CONFIG_DIR).toBe(on ? accounts.homeA.path : undefined)
+        if (on) {
+          const pending = claudeChatAccount(kept)!
+          pick('automatic')
+          expect(() => pending.check()).toThrow()
+          expect(claudeChatAccount(kept)).toBeUndefined()
+          pick('person')
+        }
         await send()
         await sleep()
         await rig.crashRestartHostFromDisk()
@@ -188,6 +204,7 @@ it.each([false, true])(
         const saved = accounts.savedAccount('a')!
         saved.signedOutAt = 1
         const refused = async (reason: string) => {
+          await expect(claudeChatSidecar(rig.store.requireWritableRecord(id), {})).rejects.toThrow()
           const count = accounts.launches.length
           const { id: message, result } = rig.send('waiting', undefined, { fence: fence() })
           await result
@@ -224,7 +241,7 @@ it.each([false, true])(
       }
     } finally {
       accounts?.uninstall()
-      enabled.mockRestore()
+      enabled?.mockRestore()
     }
   }
 )
