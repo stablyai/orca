@@ -27,6 +27,10 @@ export function managedProviderSummary(
   const systemActive = loaded && (codex ? model.systemCodexActive : model.systemClaudeActive)
   const usage = codex ? model.codexAccountUsage : model.claudeAccountUsage
   const runtime = model.accountRuntime
+  const systemName =
+    runtime.runtime === 'host'
+      ? (codex ? model.codexAccounts : model.claudeAccounts).systemDefaultDisplayName
+      : undefined
   const systemUsage = getObservedAccountUsage(usage, {
     accountId: null,
     runtime: runtime.runtime,
@@ -44,7 +48,8 @@ export function managedProviderSummary(
         : current
           ? getManagedAccountPrimaryLabel(current)
           : systemActive
-            ? t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+            ? (systemName ??
+              t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default'))
             : undefined,
     limits:
       selected.length > 1 || warning
@@ -57,6 +62,7 @@ export function managedProviderSummary(
           : systemActive
             ? systemUsage
             : null,
+    systemName,
     systemUsage,
     systemActive
   }

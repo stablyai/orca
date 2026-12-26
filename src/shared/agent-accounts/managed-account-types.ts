@@ -111,6 +111,8 @@ export type CodexSystemDefaultIdentity = {
 }
 
 export type CodexRateLimitAccountsState = {
+  /** Optional name for this host's own login. WSL distros have separate logins. */
+  systemDefaultDisplayName?: string
   accounts: CodexManagedAccountSummary[]
   activeAccountId: string | null
   activeAccountIdsByRuntime?: CodexManagedAccountRuntimeSelection
@@ -189,6 +191,8 @@ export type ClaudeAccountSignIn = {
 export type ClaudeSystemDefaultSignInIssue = 'missing' | 'expired'
 
 export type ClaudeRateLimitAccountsState = {
+  /** Optional name for this host's own login. WSL distros have separate logins. */
+  systemDefaultDisplayName?: string
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
   activeAccountIdsByRuntime?: ClaudeManagedAccountRuntimeSelection

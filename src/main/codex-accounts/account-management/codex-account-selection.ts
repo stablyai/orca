@@ -20,6 +20,8 @@ import {
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
+  getSystemDefaultDisplayName,
+  SYSTEM_DEFAULT_NAME_ID,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -72,6 +74,10 @@ export class CodexAccountSelection {
           toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
         )
         .sort((a, b) => b.updatedAt - a.updatedAt),
+      systemDefaultDisplayName: getSystemDefaultDisplayName(
+        settings.managedAccountDisplayNames,
+        'codex'
+      ),
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       systemDefault: await this.dependencies.resolveSystemDefault()
@@ -146,7 +152,9 @@ export class CodexAccountSelection {
     accountId: string,
     displayName: string | null
   ): Promise<CodexRateLimitAccountsState> {
-    this.requireAccount(accountId)
+    if (accountId !== SYSTEM_DEFAULT_NAME_ID) {
+      this.requireAccount(accountId)
+    }
     const names = withManagedAccountDisplayName(
       this.dependencies.store.getSettings().managedAccountDisplayNames,
       'codex',

@@ -289,13 +289,13 @@ function UsageCard(props: {
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
     : card.email == null
-      ? t('accounts.screen.default', 'System default')
+      ? (card.displayName ?? t('accounts.screen.default', 'System default'))
       : getManagedAccountPrimaryLabel({ email: card.email, displayName: card.displayName })
   // A named card keeps its email on the second line, as desktop rows do; other providers carry their own update time.
   const subtitle = !card.managedProvider
     ? (formatUpdatedLabel(card.updatedAt, props.now, t) ?? null)
     : card.email == null
-      ? t('accounts.screen.agentLogin', "Use the agent's own login")
+      ? (card.subtitle ?? t('accounts.screen.agentLogin', "Use the agent's own login"))
       : title === card.email
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')

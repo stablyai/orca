@@ -81,16 +81,20 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   /** What a server did with its own running sessions; absent from older servers. */
   hostMove?: ClaudeHostRunningSessionsMove
 }): Promise<'show-confirmation' | 'handled'> {
+  const { target, before, after } = args
+  const labels = {
+    previousAccountLabel: getClaudeAccountLabel(before.state, before.accountId, target.runtime),
+    nextAccountLabel: getClaudeAccountLabel(after.state, after.accountId, target.runtime)
+  }
   const ownerKey = hostOwnerKey(args.owner)
   const toastId = hostAskToastId(ownerKey)
   // Why: a server moves its own sessions and reports them; nothing here runs on it.
   if (args.owner.kind !== 'local') {
     const ownerGeneration = nextHostAskGeneration(ownerKey)
-    const { owner, after, hostMove } = args
+    const { owner, hostMove } = args
     return announceHostMove(
       hostMove,
-      args.before,
-      after,
+      labels,
       async () => {
         if (hostAskGenerationByOwner.get(ownerKey) !== ownerGeneration) {
           return undefined
@@ -136,7 +140,6 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   if (readClaudeRunningSessionsPolicy() === 'keep') {
     return 'show-confirmation'
   }
-  const { target, before, after } = args
   // Why: terminals no pane here is bound to have no other owner; the host moves them by this window's rule.
   const unheld = moveUnheldClaudeSessions({
     target,
@@ -193,23 +196,15 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     return 'show-confirmation'
   }
   if (uncheckedCount > 0) {
-    warnUncheckedSessions(
-      uncheckedCount,
-      getClaudeAccountLabel(args.before.state, args.before.accountId)
-    )
+    warnUncheckedSessions(uncheckedCount, labels.previousAccountLabel)
   }
-  const nextAccountLabel = getClaudeAccountLabel(args.after.state, args.after.accountId)
   const sessions: ClaudeAccountSwitchPromptSessions = {
     onAccount: found?.onAccount ?? [],
     elsewhere: (found?.elsewhere ?? []).map((session) => ({
       ...session,
-      accountLabel: getClaudeAccountLabel(args.after.state, session.accountId)
+      accountLabel: getClaudeAccountLabel(after.state, session.accountId, target.runtime)
     })),
     cantMove: found?.cantMove ?? []
-  }
-  const labels = {
-    previousAccountLabel: getClaudeAccountLabel(args.before.state, args.before.accountId),
-    nextAccountLabel
   }
   const openReview = (reviewSessions = sessions): void => {
     if (generation === switchGeneration) {
@@ -235,7 +230,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
         })
       )
     }
-    return announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    return announceHostMove(hostMove, labels, restartUnheld, toastId)
   }
   const listed = sessions.elsewhere.length + sessions.cantMove.length
   const review = listed > 0 ? () => openReview() : undefined
@@ -243,7 +238,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
     const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
     // The host's terminals have no rows here, so Review lists only this window's.
-    announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
+    announceRestart(restarting, labels.nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
   const move = {
@@ -267,7 +262,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     applySmartSwitchSessions(move)
   }
   if (hostMove?.canRestart) {
-    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    announceHostMove(hostMove, labels, restartUnheld, toastId)
   }
   return 'handled'
 }

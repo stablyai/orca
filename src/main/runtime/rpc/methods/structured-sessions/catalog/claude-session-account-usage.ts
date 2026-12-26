@@ -1,5 +1,8 @@
 import { stat } from 'node:fs/promises'
-import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import {
+  getManagedAccountDisplayName,
+  getSystemDefaultDisplayName
+} from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -107,7 +110,13 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       displayName: getManagedAccountDisplayName(settings.managedAccountDisplayNames, 'claude', id)
     }
   } else {
-    account = { kind: custom ? 'shared' : 'system', email: login?.email }
+    account = custom
+      ? { kind: 'shared', email: login?.email }
+      : {
+          kind: 'system',
+          email: login?.email,
+          displayName: getSystemDefaultDisplayName(settings.managedAccountDisplayNames, 'claude')
+        }
   }
   const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
   const live =

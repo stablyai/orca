@@ -48,13 +48,28 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
-      "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
+      "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. If several accounts share a name or email, pass the id.",
       'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
     ],
     examples: [
       'orca account select --agent claude --account me@work.example',
       'orca account select --agent codex --account system',
       'orca account select --agent antigravity --account me@gmail.example'
+    ]
+  },
+  {
+    path: ['account', 'rename'],
+    summary: 'Name a Claude or Codex account on this host',
+    rootHelp: { section: 'Accounts' },
+    usage: 'orca account rename --agent claude|codex --account <id|system> --name <name> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'name'],
+    notes: [
+      'Use a saved account id from `orca account list` or `system` for the host login. An empty name restores the original label.',
+      'Renaming leaves the sign-in and active account unchanged.'
+    ],
+    examples: [
+      'orca account rename --agent claude --account system --name Personal',
+      'orca account rename --agent codex --account system --name ""'
     ]
   },
   {

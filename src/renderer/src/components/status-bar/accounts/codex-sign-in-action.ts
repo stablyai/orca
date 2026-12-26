@@ -75,10 +75,15 @@ export async function signInCodexAccount(
       // A changed active login needs the same pane-restart prompt as an explicit account switch.
       await markLiveCodexSessionsForRestart({
         previousAccountLabel: resolveCodexRestartPromptAccountLabel(
-          accountState.accounts,
-          previousActiveAccountId
+          accountState,
+          previousActiveAccountId,
+          target.runtime
         ),
-        nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+        nextAccountLabel: resolveCodexRestartPromptAccountLabel(
+          next,
+          nextActiveAccountId,
+          target.runtime
+        ),
         previousAccountId: previousActiveAccountId ?? null,
         nextAccountId: nextActiveAccountId ?? null,
         // Why: reauthenticate is local IPC, so only this computer's panes changed.

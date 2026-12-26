@@ -171,9 +171,21 @@ export function createCodexAccountActionRunner(
     const mixedPrevious = previousIds.length > 1
     void markLiveCodexSessionsForRestart({
       previousAccountLabel: Array.from(
-        new Set(previousIds.map((id) => resolveCodexRestartPromptAccountLabel(before.accounts, id)))
+        new Set(
+          changed.map((lane) =>
+            resolveCodexRestartPromptAccountLabel(
+              before,
+              lane.previousActiveAccountId,
+              lane.runtime.runtime
+            )
+          )
+        )
       ).join(', '),
-      nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+      nextAccountLabel: resolveCodexRestartPromptAccountLabel(
+        next,
+        nextActiveAccountId,
+        runtime.runtime
+      ),
       // Emails can repeat; use IDs to detect returning to the launch account.
       ...(mixedPrevious ? {} : { previousAccountId: previousActiveAccountId ?? null }),
       nextAccountId: nextActiveAccountId ?? null,
@@ -266,8 +278,12 @@ export function createClaudeAccountActionRunner(
                   'accounts.claude.nextLaunch',
                   '{{value0}} → {{value1}}. The next Claude terminal you start uses it. Running Claude terminals keep their account.',
                   {
-                    value0: getClaudeAccountLabel(before, previousActiveAccountId),
-                    value1: getClaudeAccountLabel(next, nextActiveAccountId)
+                    value0: getClaudeAccountLabel(
+                      before,
+                      previousActiveAccountId,
+                      actionRuntime.runtime
+                    ),
+                    value1: getClaudeAccountLabel(next, nextActiveAccountId, actionRuntime.runtime)
                   }
                 )
               : translate(

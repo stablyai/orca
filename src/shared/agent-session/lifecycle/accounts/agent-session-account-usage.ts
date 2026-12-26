@@ -7,7 +7,7 @@ import type { CodexResetCreditExpectedScope } from '../../../agent-accounts/code
 export type AgentSessionUsageAccount =
   // displayName is absent from hosts older than account names.
   | { kind: 'managed'; email: string; displayName?: string }
-  | { kind: 'system'; email?: string }
+  | { kind: 'system'; email?: string; displayName?: string }
   | {
       kind: 'billing'
       method: 'apiKey' | 'gemini-api-key' | 'agent-platform' | 'oauth-business'

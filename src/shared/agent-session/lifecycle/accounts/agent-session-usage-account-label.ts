@@ -8,7 +8,9 @@ export function agentSessionUsageAccountLabel(
 ): string {
   switch (account.kind) {
     case 'system': {
-      const system = t('auto.components.status.bar.StatusBar.c676918adc', 'System default')
+      const system =
+        account.displayName ??
+        t('auto.components.status.bar.StatusBar.c676918adc', 'System default')
       return account.email ? `${system} · ${account.email}` : system
     }
     case 'managed':

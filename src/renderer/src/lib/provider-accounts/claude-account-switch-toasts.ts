@@ -1,8 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
-import { getClaudeAccountLabel } from './claude-account-label'
-import type { ClaudeAccountSnapshot } from './claude-account-switch-sessions'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceAccountRestart,
@@ -15,18 +13,14 @@ export { dismissHostAskToast } from './account-switch-toasts'
 
 export function announceHostMove(
   move: ClaudeHostRunningSessionsMove | undefined,
-  before: ClaudeAccountSnapshot,
-  after: ClaudeAccountSnapshot,
+  labels: { previousAccountLabel: string; nextAccountLabel: string },
   restart?: RestartHostSessions,
   toastId?: string
 ): 'show-confirmation' | 'handled' {
   return announceHostAccountMove(
     claudeAccountSwitchCopy(),
     move,
-    {
-      previous: getClaudeAccountLabel(before.state, before.accountId),
-      next: getClaudeAccountLabel(after.state, after.accountId)
-    },
+    { previous: labels.previousAccountLabel, next: labels.nextAccountLabel },
     restart,
     toastId
   )

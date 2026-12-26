@@ -16,6 +16,20 @@ import {
 
 export type ProviderKey = 'claude' | 'codex'
 
+export function systemDefaultAccountLabel(snapshot: AccountsSnapshot, provider: ProviderKey) {
+  // Codex selection follows the usage target. The host's name never describes a WSL login.
+  if (provider === 'codex' && snapshot.rateLimits.codexTarget.runtime === 'wsl') {
+    return undefined
+  }
+  const name = snapshot[provider].systemDefaultDisplayName
+  if (!name) {
+    return undefined
+  }
+  const email =
+    provider === 'claude' ? snapshot.claude.systemDefaultEmail : snapshot.codex.systemDefault?.email
+  return { name, email: email && email !== name ? email : undefined }
+}
+
 export type UsageBarState = {
   usedPercent: number | null
   unavailable: boolean

@@ -13,10 +13,11 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
-import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { AccountCardPlaceholder } from '../account-card'
+import { SystemDefaultAccountCard } from '../system-default-account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
-import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
+import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
@@ -107,7 +108,8 @@ function ClaudeAccounts({
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
   const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-  const showSystem = match(systemLabel, systemDefaultEmail)
+  const showSystem = match(systemLabel, summary.systemName, systemDefaultEmail)
+  const namedEmail = summary.systemName ? systemDefaultEmail : undefined
   return (
     <AccountProvider
       id="accounts-claude"
@@ -170,13 +172,10 @@ function ClaudeAccounts({
               }
             />
             {showSystem && (
-              <AccountCard
-                label={joinAccountDetails([
-                  'Claude',
-                  systemLabel,
-                  systemDefaultEmail,
-                  accountRuntime.label
-                ])}
+              <SystemDefaultAccountCard
+                model={model}
+                provider="claude"
+                email={systemDefaultEmail}
                 selecting={claudeAction === 'select:system'}
                 info={
                   !systemClaudeNeedsSignIn &&
@@ -192,7 +191,7 @@ function ClaudeAccounts({
                     ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
                         value0: systemDefaultEmail
                       })
-                    : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+                    : systemLabel
                 }
                 active={summary.systemActive}
                 attention={
@@ -202,6 +201,9 @@ function ClaudeAccounts({
                 detail={
                   <>
                     <span className="truncate">
+                      {namedEmail && (skipsWslLanes || systemClaudeNeedsSignIn)
+                        ? `${namedEmail} · `
+                        : null}
                       {shownLaneBlocked
                         ? t(
                             'accounts.selection.claudeWslLanesNotReset',
@@ -224,11 +226,12 @@ function ClaudeAccounts({
                                   'The Claude login for {{value0}} needs a fresh sign-in.',
                                   { value0: accountRuntimeSentenceLabel }
                                 )
-                            : t(
+                            : (namedEmail ??
+                              t(
                                 'auto.components.settings.AccountsPane.e05d0ff737',
                                 'Use the Claude login on {{value0}}.',
                                 { value0: accountRuntimeSentenceLabel }
-                              )}
+                              ))}
                     </span>
                     {systemClaudeNeedsSignIn && (
                       <span className="block">

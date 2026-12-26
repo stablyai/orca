@@ -1,3 +1,4 @@
+import { getRequiredStringFlagAllowingEmpty } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -19,8 +20,8 @@ type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
-/** One saved account and the names `--account` may call it by (email, label, subject). */
-type AccountChoice = { id: string; names: readonly (string | null | undefined)[] }
+/** A null id always means the host login, including when matched by name. */
+type AccountChoice = { id: string | null; names: readonly (string | null | undefined)[] }
 
 /**
  * Every provider with saved accounts, behind one shape so select and rm resolve
@@ -53,7 +54,7 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
   return {
     label: 'Claude',
     hasSystemDefault: true,
-    choices: async () => getManagedAccountLookupNames((await read()).result.claude.accounts),
+    choices: async () => getManagedAccountLookupNames((await read()).result.claude),
     list: async () => {
       const response = await read()
       printResult({ ...response, result: response.result.claude }, json, (state) =>
@@ -72,7 +73,7 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
   return {
     label: 'Codex',
     hasSystemDefault: true,
-    choices: async () => getManagedAccountLookupNames((await read()).result.codex.accounts),
+    choices: async () => getManagedAccountLookupNames((await read()).result.codex),
     list: async () => {
       const response = await read()
       printResult({ ...response, result: response.result.codex }, json, format)
@@ -193,14 +194,6 @@ function resolveAccountId(
     }
     return null
   }
-  return resolveSavedAccountId(label, accounts, query)
-}
-
-function resolveSavedAccountId(
-  label: string,
-  accounts: readonly AccountChoice[],
-  query: string
-): string {
   const byId = accounts.find((account) => account.id === query)
   if (byId) {
     return byId.id
@@ -216,7 +209,7 @@ function resolveSavedAccountId(
     throw new RuntimeClientError(
       'invalid_argument',
       `Several ${label} accounts match "${query}"; pass one of their ids: ${byName
-        .map((account) => account.id)
+        .map((account) => account.id ?? 'system')
         .join(', ')}.`
     )
   }
@@ -242,6 +235,9 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   const accountId = resolveAccountId(provider.label, await provider.choices(), query, {
     allowSystem: provider.hasSystemDefault
   })
+  if (accountId === null && query !== 'system' && getWslAccountTarget(ctx.cwd)) {
+    throw new RuntimeClientError('invalid_argument', 'A host login name cannot select a WSL login.')
+  }
   await provider.select(accountId)
 }
 
@@ -249,14 +245,42 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
 export async function removeAgentAccount(ctx: HandlerContext): Promise<void> {
   const agent = readAgentFlag(ctx)
   const query = readAccountFlag(ctx)
-  if (query === 'system') {
+  const provider = providerAccounts(ctx, agent)
+  const accountId =
+    query === 'system'
+      ? null
+      : resolveAccountId(provider.label, await provider.choices(), query, {
+          allowSystem: provider.hasSystemDefault
+        })
+  if (accountId === null) {
     throw new RuntimeClientError(
       'invalid_argument',
       'System credentials are never removed; pass a saved account from `orca account list`.'
     )
   }
-  const provider = providerAccounts(ctx, agent)
-  await provider.remove(resolveSavedAccountId(provider.label, await provider.choices(), query))
+  await provider.remove(accountId)
+}
+
+/** Use a stable id for renames so a stale label cannot rename a different account. */
+export async function renameAgentAccount(ctx: HandlerContext): Promise<void> {
+  const agent = readAgentFlag(ctx)
+  if (agent !== 'claude' && agent !== 'codex') {
+    throw new RuntimeClientError('invalid_argument', 'Use --agent claude|codex for account rename.')
+  }
+  const accountId = readAccountFlag(ctx)
+  const displayName = getRequiredStringFlagAllowingEmpty(ctx.flags, 'name')
+  if (accountId === 'system' && getWslAccountTarget(ctx.cwd)) {
+    throw new RuntimeClientError('invalid_argument', 'Rename the host login on the host itself.')
+  }
+  const label = agent === 'claude' ? 'Claude' : 'Codex'
+  printResult(
+    await ctx.client.call<ClaudeRateLimitAccountsState | CodexRateLimitAccountsState>(
+      agent === 'claude' ? 'accounts.renameClaude' : 'accounts.renameCodex',
+      { accountId, displayName }
+    ),
+    ctx.json,
+    (state) => formatAccountsBlock(label, state)
+  )
 }
 
 /** `orca account list --agent <id>`: one provider's saved accounts. */

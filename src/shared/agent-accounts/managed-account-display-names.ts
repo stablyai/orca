@@ -1,12 +1,15 @@
 export type ManagedAccountNameProvider = 'claude' | 'codex'
 
-/** User-chosen account names by saved account id; kept apart from account records so a rename never reads as a launch change. */
+// Only a key for renames and display. The host login still selects with a null account id.
+export const SYSTEM_DEFAULT_NAME_ID = 'system'
+
+/** Names live apart from account records so a rename never reads as a launch change. */
 export type ManagedAccountDisplayNames = Partial<
   Record<ManagedAccountNameProvider, Record<string, string>>
 >
 
 export type ManagedAccountNameSettings = {
-  /** Absent means every saved Claude/Codex account shows its sign-in email. */
+  /** Names for saved accounts and each provider’s host login. */
   managedAccountDisplayNames?: ManagedAccountDisplayNames
 }
 
@@ -14,7 +17,7 @@ export const MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH = 120
 
 export const MANAGED_ACCOUNT_DISPLAY_NAME_TOO_LONG_MESSAGE = `Account names can be at most ${MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH} characters.`
 
-/** Blank clears the name; the account then shows its sign-in email. */
+/** Blank restores the original label. */
 export function normalizeManagedAccountDisplayName(
   input: string | null | undefined
 ): string | null {
@@ -35,6 +38,13 @@ export function getManagedAccountDisplayName(
 ): string | undefined {
   const name = names?.[provider]?.[accountId]
   return typeof name === 'string' && name.trim() ? name : undefined
+}
+
+export function getSystemDefaultDisplayName(
+  names: ManagedAccountDisplayNames | null | undefined,
+  provider: ManagedAccountNameProvider
+): string | undefined {
+  return getManagedAccountDisplayName(names, provider, SYSTEM_DEFAULT_NAME_ID)
 }
 
 /** The next names map, or null when nothing changes (so callers skip the write). */
@@ -62,10 +72,18 @@ type NamedAccount = { email: string; displayName?: string | null }
 type NamedManagedAccount = { id: string; email: string; displayName?: string }
 
 /** The names a user may call each account by; callers refuse a name several accounts share. */
-export function getManagedAccountLookupNames(
+export function getManagedAccountLookupNames(state: {
   accounts: readonly NamedManagedAccount[]
-): { id: string; names: (string | undefined)[] }[] {
-  return accounts.map(({ id, email, displayName }) => ({ id, names: [email, displayName] }))
+  systemDefaultDisplayName?: string
+}): { id: string | null; names: (string | undefined)[] }[] {
+  const saved = state.accounts.map(({ id, email, displayName }) => ({
+    id,
+    names: [email, displayName]
+  }))
+  // The host email may match a saved login. Only an explicit name adds a selector.
+  return state.systemDefaultDisplayName
+    ? [...saved, { id: null, names: [state.systemDefaultDisplayName] }]
+    : saved
 }
 
 type OptionalEmailNamedAccount = {
@@ -119,7 +137,10 @@ export function getClaudeOrganizationLabel(
 
 /** Applies a host's saved names to its account list; returns the same list when nothing differs. */
 export function withManagedAccountDisplayNames<
-  State extends { accounts: readonly { id: string; displayName?: string }[] }
+  State extends {
+    accounts: readonly { id: string; displayName?: string }[]
+    systemDefaultDisplayName?: string
+  }
 >(
   state: State,
   names: ManagedAccountDisplayNames | null | undefined,
@@ -128,7 +149,8 @@ export function withManagedAccountDisplayNames<
   if (!names) {
     return state
   }
-  let changed = false
+  const systemDefaultDisplayName = getSystemDefaultDisplayName(names, provider)
+  let changed = systemDefaultDisplayName !== state.systemDefaultDisplayName
   const accounts = state.accounts.map((account) => {
     const displayName = getManagedAccountDisplayName(names, provider, account.id)
     if (displayName === account.displayName) {
@@ -138,5 +160,5 @@ export function withManagedAccountDisplayNames<
     const { displayName: _previous, ...rest } = account
     return displayName ? { ...rest, displayName } : rest
   })
-  return changed ? { ...state, accounts } : state
+  return changed ? { ...state, accounts, systemDefaultDisplayName } : state
 }

@@ -1,9 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { AccountCard } from '../account-card'
+import { SystemDefaultAccountCard } from '../system-default-account-card'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { getCodexSystemDefaultSubtitle, joinAccountDetails } from '../scope/accounts-pane-runtime'
+import { getCodexSystemDefaultSubtitle } from '../scope/accounts-pane-runtime'
 import {
   clearsHiddenWslLanes,
   getSystemDefaultLanes,
@@ -48,9 +48,11 @@ export function renderCodexSystemDefaultButton(
           wslDistro: accountRuntime.wslDistro ?? null
         })
   return (
-    <AccountCard
+    <SystemDefaultAccountCard
+      model={model}
+      provider="codex"
+      email={systemCodexIdentity?.email}
       title={title}
-      label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
       selecting={codexAction === 'select:system'}
       info={reading && <AccountUsageDetails limits={reading} />}
       usage={

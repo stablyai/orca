@@ -1,5 +1,6 @@
 import {
   getManagedAccountDisplayName,
+  getSystemDefaultDisplayName,
   getManagedAccountInlineLabel
 } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -126,6 +127,7 @@ export function buildClaudeStatusSwitchGroups(
     const activeId = getClaudeStatusActiveId(state, target)
     const accountsForTarget = getClaudeStatusAccountsForTarget(state, target)
     const identities = accountIdentities(accountsForTarget, activeId)
+    const displayName = target.runtime === 'host' ? state.systemDefaultDisplayName : undefined
     return {
       key: getClaudeStatusRuntimeKey(target),
       label: getCodexStatusRuntimeLabel(target, options.hostLabel),
@@ -133,7 +135,10 @@ export function buildClaudeStatusSwitchGroups(
       targets: [
         {
           id: null,
-          label: translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'),
+          label:
+            displayName ??
+            translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'),
+          detail: displayName ? state.systemDefaultEmail : undefined,
           active: activeId === null,
           runtimeTarget: target
         },
@@ -233,6 +238,10 @@ function getClaudeStatusAccountsFromSettings(
   const hostRows = new Map(runtimeState.accounts.map((account) => [account.id, account]))
   return {
     ...runtimeState,
+    systemDefaultDisplayName: getSystemDefaultDisplayName(
+      settings.managedAccountDisplayNames,
+      'claude'
+    ),
     accounts: settings.claudeManagedAccounts
       .map((account): ClaudeStatusAccount => {
         // Settings carry the fresh name too; a retained host row may predate a rename.

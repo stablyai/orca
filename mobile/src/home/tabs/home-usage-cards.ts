@@ -1,5 +1,6 @@
 import {
   getAccountUsageReadings,
+  systemDefaultAccountLabel,
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
   getOtherUsageProviders,
@@ -83,12 +84,14 @@ export function selectHomeUsageCards(
   const cards: HomeUsageCard[] = []
   const systemDefault = getSystemDefaultProviderUsage(snapshot, provider, activeId, readingFor)
   if (activeId === null || hasActiveProviderUsage(systemDefault.limits)) {
+    const system = systemDefaultAccountLabel(snapshot, provider)
     cards.push({
       provider,
       key: 'default',
       accountId: null,
       email: null,
-      subtitle: null,
+      displayName: system?.name,
+      subtitle: system?.email ?? null,
       managedProvider: true,
       active: activeId === null,
       limits: systemDefault.limits,

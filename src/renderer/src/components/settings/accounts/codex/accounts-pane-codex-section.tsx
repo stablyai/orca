@@ -70,6 +70,7 @@ function CodexAccounts({
   const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
   const showSystem = match(
     systemLabel,
+    summary.systemName,
     model.systemCodexIdentity?.email,
     model.systemCodexIdentity?.workspaceLabel
   )

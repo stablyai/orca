@@ -1,3 +1,4 @@
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import { getManagedAccountInlineLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -176,14 +177,23 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
   }
 
   const laneByPtyId = new Map(scans.map((scan) => [scan.ptyId, scan.laneKey]))
-  const resolveAccountLabel = await createCodexAccountLabelResolver()
+  // Known account IDs still support prompts when roster/email lookup fails.
+  const roster = await window.api.codexAccounts.list().catch(() => null)
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
     stalePanes.map((pane) => {
       const laneKey = laneByPtyId.get(pane.ptyId)
       return {
         ptyId: pane.ptyId,
-        previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
-        nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
+        previousAccountLabel: resolveCodexRestartPromptAccountLabel(
+          roster,
+          pane.launchAccountId,
+          laneKey
+        ),
+        nextAccountLabel: resolveCodexRestartPromptAccountLabel(
+          roster,
+          pane.activeAccountId,
+          laneKey
+        ),
         // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
         previousAccountId: pane.launchAccountId,
         nextAccountId: pane.activeAccountId,
@@ -198,17 +208,17 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
 // Same-email accounts need the same workspace or ID distinction as the switcher.
 export function resolveCodexRestartPromptAccountLabel(
-  accounts: readonly {
-    id: string
-    email: string
-    displayName?: string
-    workspaceLabel?: string | null
-  }[],
-  accountId: string | null | undefined
+  state: CodexRateLimitAccountsState | null | undefined,
+  accountId: string | null | undefined,
+  lane: string | undefined
 ): string {
   if (accountId == null) {
-    return translate('auto.lib.codex.session.restart.4bd4a3a9c7', 'System default')
+    return (
+      (lane === 'host' && state?.systemDefaultDisplayName) ||
+      translate('auto.lib.codex.session.restart.4bd4a3a9c7', 'System default')
+    )
   }
+  const accounts = state?.accounts ?? []
   const account = accounts.find((entry) => entry.id === accountId)
   if (!account) {
     return translate('auto.lib.codex.session.restart.9f0b1c2d3e', 'Codex account')
@@ -220,10 +230,4 @@ export function resolveCodexRestartPromptAccountLabel(
   return sharesEmail
     ? getCodexAccountDisplayLabel(account, accounts)
     : getManagedAccountInlineLabel(account)
-}
-
-async function createCodexAccountLabelResolver(): Promise<(accountId: string | null) => string> {
-  // Known account IDs still support prompts when roster/email lookup fails.
-  const accounts = await window.api.codexAccounts.list().catch(() => null)
-  return (accountId) => resolveCodexRestartPromptAccountLabel(accounts?.accounts ?? [], accountId)
 }

@@ -18,7 +18,10 @@ export function accountRuntimeScope(runtime?: 'host' | 'wsl', distro?: string | 
   return runtime === 'wsl' ? `wsl:${distro?.toLowerCase() ?? ''}` : 'host'
 }
 
-export function sessionAccountBinding(session: SessionAccountSource): SessionAccountBinding {
+export function sessionAccountBinding(
+  session: SessionAccountSource,
+  systemName?: string
+): SessionAccountBinding {
   if (session.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return { value: null }
   }
@@ -26,7 +29,7 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
   const defaultValue = () =>
     translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
   if (home === null) {
-    return { value: defaultValue() }
+    return { value: systemName ?? defaultValue() }
   }
   if (!home) {
     return { value: null }
