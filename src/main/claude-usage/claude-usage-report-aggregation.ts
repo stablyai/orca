@@ -7,7 +7,12 @@ import type {
   ClaudeUsageScope,
   ClaudeUsageSummary
 } from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
+import type {
+  ClaudeUsageDailyAggregate,
+  ClaudeUsageLocationBreakdown,
+  ClaudeUsagePersistedState,
+  ClaudeUsageSession
+} from './types'
 import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
 import {
   addBillableTokens,
@@ -117,6 +122,27 @@ export function buildDaily(
   return [...byDay.values()].sort((left, right) => left.day.localeCompare(right.day))
 }
 
+function scopedSessionModels(
+  session: ClaudeUsageSession,
+  matchingLocations: readonly ClaudeUsageLocationBreakdown[],
+  scope: ClaudeUsageScope
+): (string | null)[] {
+  if (matchingLocations.length === 0) {
+    return scope === 'all' ? [session.model] : []
+  }
+  const models: (string | null)[] = []
+  for (const location of matchingLocations) {
+    if (location.byModel && location.byModel.length > 0) {
+      for (const entry of location.byModel) {
+        models.push(entry.model)
+      }
+    } else {
+      models.push(session.model)
+    }
+  }
+  return models
+}
+
 export function buildBreakdown(
   state: ClaudeUsagePersistedState,
   scope: ClaudeUsageScope,
@@ -157,18 +183,24 @@ export function buildBreakdown(
   }
 
   for (const session of filteredSessions) {
-    if (kind === 'model') {
-      const key = withoutFastLabel(session.model ?? 'unknown')
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-      continue
-    }
     const matchingLocations = session.locationBreakdown.filter((entry) =>
       scope === 'all' ? true : entry.worktreeId !== null
     )
     const seen = new Set<string>()
+    if (kind === 'model') {
+      for (const model of scopedSessionModels(session, matchingLocations, scope)) {
+        const key = withoutFastLabel(model ?? 'unknown')
+        if (seen.has(key)) {
+          continue
+        }
+        seen.add(key)
+        const row = rows.get(key)
+        if (row) {
+          row.sessions++
+        }
+      }
+      continue
+    }
     for (const location of matchingLocations) {
       if (seen.has(location.locationKey)) {
         continue
