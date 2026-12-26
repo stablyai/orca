@@ -2004,7 +2004,9 @@
       "openImage": "Görseli aç",
       "wrapLines": "Satırları kaydır",
       "disableLineWrap": "Satır kaydırmayı kapat",
-      "codeLabel": "Kod"
+      "codeLabel": "Kod",
+      "copyPath": "Yolu kopyala",
+      "pathLabel": "Yol"
     },
     "markdownCarousel": {
       "label": "Görsel döngüsü",

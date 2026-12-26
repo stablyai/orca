@@ -20,6 +20,7 @@ import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { WORKER_REPORT_PATH_FENCE } from '../../../../../src/shared/agent-session/view/messages/mail-payload-display-text'
 
 const CODE_PROPS = { dataSet: NATIVE_CHAT_CODE_DATASET }
 
@@ -47,6 +48,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reportPath = language === WORKER_REPORT_PATH_FENCE
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
   const [wrapped, setWrapped] = useMobileNativeChatDisclosure(
@@ -55,8 +57,10 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   )
   const segments = useMemo(
     () =>
-      !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
-    [code, language, streaming]
+      !streaming && language && !reportPath
+        ? highlightMobileCode(code, language.toLowerCase()).segments
+        : null,
+    [code, language, reportPath, streaming]
   )
   const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
@@ -76,7 +80,9 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
         <Text numberOfLines={1} style={styles.codeLanguage}>
-          {language || t('components.markdownBlocks.codeLabel', 'Code')}
+          {reportPath
+            ? t('components.markdownBlocks.pathLabel', 'Path')
+            : language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}
         {code || streaming ? (
@@ -97,9 +103,13 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               </View>
             </Pressable>
             <MobileSourceCopyButton
-              text={code}
+              text={reportPath ? code.replace(/\n$/, '') : code}
               padded
-              accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
+              accessibilityLabel={
+                reportPath
+                  ? t('components.markdownBlocks.copyPath', 'Copy path')
+                  : t('components.markdownBlocks.copyCode', 'Copy code')
+              }
             />
           </View>
         ) : null}

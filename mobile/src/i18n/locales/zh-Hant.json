@@ -2126,7 +2126,9 @@
       "openImage": "開啟圖片",
       "wrapLines": "自動換行",
       "disableLineWrap": "停用自動換行",
-      "codeLabel": "程式碼"
+      "codeLabel": "程式碼",
+      "copyPath": "複製路徑",
+      "pathLabel": "路徑"
     },
     "markdownCarousel": {
       "label": "圖片輪播",

@@ -12,12 +12,11 @@ import { UNNAMED_SENDER } from '../../../orchestration/mailbox/sender-address-na
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { agentMessageSavedKind } from './agent-message-presentation'
-import { mailPayloadDisplayText } from './mail-payload-display-text'
+import { joinMailBodyAndPayload, mailPayloadDisplayText } from './mail-payload-display-text'
+import { orchestrationMailType } from './orchestration-mail-display-text'
 
 export const FOLDED_MAIL_ICON_LIMIT = 5
 
-const SUBJECT_PREFIX = 'Subject: '
-const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/
 const SYSTEM_SENDERS = new Set<string>([BOT_ITEM_MAIL_SENDER, BACKGROUND_WAKE_SENDER])
 
 const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -112,21 +111,6 @@ function sliceRange(
   return text.slice(start, Math.min(end, limit))
 }
 
-function extractMessageType(text: string, subjectStart: number): string | null {
-  const prefixStart = subjectStart - SUBJECT_PREFIX.length
-  if (prefixStart < 1 || !text.startsWith(SUBJECT_PREFIX, prefixStart)) {
-    return null
-  }
-  const newlineBeforeSubject = prefixStart - 1
-  if (text[newlineBeforeSubject] !== '\n') {
-    return null
-  }
-  const prevNewline = text.lastIndexOf('\n', newlineBeforeSubject - 1)
-  const headerLine = text.slice(prevNewline + 1, newlineBeforeSubject)
-  const match = BANNER_TYPE_RE.exec(headerLine)
-  return match?.[1] ?? null
-}
-
 function formatMessageTypeLabel(type: string | null): string | null {
   if (!type) {
     return null
@@ -145,21 +129,18 @@ function extractMailItemFields(
   const limit = shortened && text.endsWith('…') ? text.length - 1 : text.length
   const rawSubject = sliceRange(text, member.content.subject, limit, shortened)
   const subject = rawSubject ? collapseRepeatedReplyPrefixes(rawSubject).trim() : ''
-  const type = rawSubject !== null ? extractMessageType(text, member.content.subject[0]) : null
-  const bodyParts: string[] = []
+  const type = rawSubject !== null ? orchestrationMailType(text, member.content.subject[0]) : null
   const rawBody = sliceRange(text, member.content.body, limit, shortened)
-  if (rawBody?.trim()) {
-    bodyParts.push(rawBody)
-  }
+  const body = rawBody?.trim() ? rawBody : ''
   const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
-  const payload = rawPayload?.trim() ? mailPayloadDisplayText(rawPayload) : null
-  if (payload) {
-    bodyParts.push(payload)
-  }
+  const completePayload = member.content.payload !== undefined && member.content.payload[1] <= limit
+  const payload = rawPayload?.trim()
+    ? mailPayloadDisplayText(rawPayload, type === 'worker_done' && completePayload)
+    : null
   return {
     type,
     subject,
-    body: bodyParts.join('\n\n')
+    body: payload ? joinMailBodyAndPayload(body, payload) : body
   }
 }
 

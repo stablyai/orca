@@ -2177,7 +2177,9 @@
       "openImage": "画像を開く",
       "wrapLines": "行を折り返す",
       "disableLineWrap": "行の折り返しを無効にする",
-      "codeLabel": "コード"
+      "codeLabel": "コード",
+      "copyPath": "パスをコピー",
+      "pathLabel": "パス"
     },
     "markdownCarousel": {
       "label": "画像カルーセル",

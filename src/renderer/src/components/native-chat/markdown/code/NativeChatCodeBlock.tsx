@@ -10,6 +10,7 @@ import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
+import { WORKER_REPORT_PATH_FENCE } from '../../../../../../shared/agent-session/view/messages/mail-payload-display-text'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
@@ -33,6 +34,7 @@ export function NativeChatCodeBlock({
 }): React.JSX.Element {
   const t = useTranslate()
   const code = extractCodeText(children)
+  const reportPath = language === WORKER_REPORT_PATH_FENCE
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
   // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
   const blockKey =
@@ -52,15 +54,19 @@ export function NativeChatCodeBlock({
   const foundUnderPreview = useNativeChatFindInDrawnSource(previewing ? code : null)
   const sourceHidden = previewing && !foundUnderPreview
   const content = useRef<HTMLPreElement | null>(null)
-  const highlights = Boolean(language && code && !plain)
+  const highlights = Boolean(language && code && !plain && !reportPath)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !sourceHidden)
   const actions = code ? (
     <>
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
       <NativeChatCopyButton
-        platformLineEndings
+        platformLineEndings={!reportPath}
         text={withoutRenderedCodeNewline(code)}
-        label={t('components.native-chat.copyCode', 'Copy code')}
+        label={
+          reportPath
+            ? t('auto.components.activity.ActivityThreadContextMenu.copyPath', 'Copy Path')
+            : t('components.native-chat.copyCode', 'Copy code')
+        }
       />
     </>
   ) : null
@@ -91,7 +97,11 @@ export function NativeChatCodeBlock({
               data-native-chat-find-skip
               className="min-w-0 font-sans text-xs text-chat-foreground-faint"
             >
-              <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>
+              <span className="truncate">
+                {reportPath
+                  ? t('auto.components.sidebar.WorktreeContextMenu.copyPathOption', 'Path')
+                  : getCodeFenceLanguageLabel(language)}
+              </span>
             </span>
           )}
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
