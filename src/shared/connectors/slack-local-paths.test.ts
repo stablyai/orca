@@ -96,6 +96,15 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('in /tmp. Then /tmp.d')).toBe('in tmp. Then /tmp.d')
   })
 
+  it('reads ~ as the home folder only where a path can follow it', () => {
+    const text = 'About ~$20/month, ~\\$0.40/GB or ~±5/s; ~~src/a/b.ts~~ moved'
+    expect(redactLocalPaths(text)).toBe(text)
+    expect(redactLocalPaths('~~/Users/ada/a.md~~ ~~-I/Users/ada/inc~~ ~~/notes/b.md~')).toBe(
+      '~~a.md~~ ~~-Iinc~~ ~b.md~'
+    )
+    expect(redactLocalPaths('~:/home/ada/a.md ~$HOME/b.md ~$USER/c.md')).toBe('a.md b.md c.md')
+  })
+
   it.each([
     ['see file:///C:/Users/ada/report.pdf ok', 'see report.pdf ok'],
     ['[report](file:///C:/Users/ada/report.pdf)', 'report'],
