@@ -90,15 +90,15 @@ export async function linkedIssueNumberForTemplate({
   }
   const { isLinkedGitLabIssueInOriginProject } =
     await import('../gitlab/issues/linked-gitlab-issue')
-  return (await isLinkedGitLabIssueInOriginProject(
+  const isBareNumberSafe = await isLinkedGitLabIssueInOriginProject(
     repoPath,
     number,
     [meta.linkedWorkItem, ...(meta.linkedItems ?? [])],
     connectionId,
     localGitOptions
-  ))
-    ? number
-    : null
+    // A lookup that timed out in the queue must not stop the message from being generated.
+  ).catch(() => false)
+  return isBareNumberSafe ? number : null
 }
 
 export async function loadPullRequestLinkedIssue(

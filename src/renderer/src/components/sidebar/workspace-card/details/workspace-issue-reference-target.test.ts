@@ -70,6 +70,13 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
       { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem },
       null
     )
+    const httpItem = { ...linkedWorkItem, url: 'http://git.acme.dev/team/app/-/issues/7' }
+    expect(
+      resolveWorkspaceIssueReferenceProps(
+        { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem: httpItem },
+        null
+      )
+    ).toEqual({})
     const text = { type: 'text', value: 'see #7, other/lib#8 and #12345678901234567890' }
     const paragraph = { type: 'paragraph', children: [text] }
     linkGitHubReferences(paragraph, gitlabProject ?? null)
