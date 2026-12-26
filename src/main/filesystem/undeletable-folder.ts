@@ -1,16 +1,32 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { readdirWithFileTypes } from './asar-transparent-fs'
+import { lstat, readdirWithFileTypes } from './asar-transparent-fs'
 
 const FOLDER_CHECK_CONCURRENCY = 32
+const STICKY_BIT = 0o1000
 
-async function canChangeEntries(folder: string): Promise<boolean> {
+// In a sticky folder such as /tmp, only the owner of an entry or of the folder may delete the entry.
+async function stickyBitProtects(folder: string, names: readonly string[]): Promise<boolean> {
+  const uid = process.geteuid?.()
+  const { mode, uid: folderOwner } = await lstat(folder)
+  if (!(mode & STICKY_BIT) || uid === 0 || uid === folderOwner) {
+    return false
+  }
+  for (const name of names) {
+    if ((await lstat(join(folder, name))).uid !== uid) {
+      return true
+    }
+  }
+  return false
+}
+
+async function canDeleteEntries(folder: string, names: readonly string[]): Promise<boolean> {
   try {
     await access(folder, constants.W_OK | constants.X_OK)
-    return true
+    return !(await stickyBitProtects(folder, names))
   } catch (error) {
     const code = getErrorCode(error)
     // Anything else, such as a folder that just disappeared, is left for the delete itself to judge.
@@ -26,8 +42,9 @@ async function readDeletableFolder(folder: string): Promise<string[] | null> {
   } catch (error) {
     return getErrorCode(error) === 'EACCES' ? null : []
   }
+  const names = entries.map((entry) => entry.name)
   // An empty folder needs write access to its parent only.
-  if (entries.length > 0 && !(await canChangeEntries(folder))) {
+  if (names.length > 0 && !(await canDeleteEntries(folder, names))) {
     return null
   }
   return entries.filter((entry) => entry.isDirectory()).map((entry) => join(folder, entry.name))
@@ -37,17 +54,18 @@ async function readDeletableFolder(folder: string): Promise<string[] | null> {
  * The first folder that would stop a recursive delete of `root` partway, such as one a container
  * left owned by another user. POSIX only: Windows deletes depend on open handles, not folder modes.
  */
-export async function findUndeletableFolder(
-  root: string,
-  signal?: AbortSignal
-): Promise<string | null> {
+export async function findUndeletableFolder(root: string): Promise<string | null> {
+  try {
+    await lstat(root)
+  } catch {
+    return null
+  }
   const parent = dirname(root)
-  if (!(await canChangeEntries(parent))) {
+  if (!(await canDeleteEntries(parent, [basename(root)]))) {
     return parent
   }
   let level = [root]
   while (level.length > 0) {
-    signal?.throwIfAborted()
     const folders = level
     const children = await mapWithConcurrency(
       folders,
