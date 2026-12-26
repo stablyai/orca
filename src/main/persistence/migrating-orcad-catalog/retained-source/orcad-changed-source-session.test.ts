@@ -13,7 +13,7 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { registerSessionHandlers } from '../../../ipc/session'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { RuntimeRehydrationBarrier } from '../../../runtime/window-ownership/runtime-rehydration-barrier'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { Store } from '../../loading-store/store'
@@ -194,6 +194,35 @@ it('shows only the added project of the old session, and keeps the rows of the m
     [MOVED]: 1,
     [ADDED]: 2
   })
+})
+
+it('draws no layout of the old session for a moved project', async () => {
+  await moveAndTypeOnServer()
+  useOlderOrca([file(MOVED, 'a.ts', 'moved')])
+  await store.flushPendingOrThrowAsync()
+  await launch()
+
+  const drawn = new Set<string>()
+  const watch = (): (() => void) => {
+    const { snapshot, unsubscribe } = new OrcaRuntimeService(store).subscribeWorkspaceLayouts(
+      (event) => {
+        for (const { key } of event.type === 'records' ? event.workspaces : []) {
+          drawn.add(key)
+        }
+      }
+    )
+    snapshot.forEach(({ key }) => drawn.add(key))
+    return unsubscribe
+  }
+  const stopBeforeMark = watch()
+  await readHost(SSH)
+  await Promise.resolve()
+  stopBeforeMark()
+  expect([...drawn]).toEqual([ADDED])
+
+  drawn.clear()
+  watch()()
+  expect([...drawn]).toEqual([ADDED])
 })
 
 it('offers a text typed in the older Orca beside the one of the server, once', async () => {

@@ -18,6 +18,7 @@ import {
 } from './main-terminal-surfaces'
 import { createMainRowExternalChangeReader } from './main-owned-session-rows'
 import { RetainedSourcePartitionExclusionCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import { MovedSourceWorkspaceCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-moved-source-workspaces'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -199,6 +200,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   private readonly retainedSourceExclusions = new RetainedSourcePartitionExclusionCache()
+  private readonly movedSourceWorkspaces = new MovedSourceWorkspaceCache()
 
   protected abstract isPureClientPartitionExcluded(hostId: string): boolean
 
@@ -213,6 +215,15 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     invalidate: (hostId: ExecutionHostId) => void
   ): void {
     this.retainedSourceExclusions.refresh(this.store, invalidate)
+    this.movedSourceWorkspaces.refresh(this.store, invalidate)
+  }
+
+  /** Null for a moved workspace: its old rows would replace the server's tabs in a window. */
+  protected layoutStreamHomeOf(
+    key: string
+  ): ReturnType<typeof this.tryGetWorkspaceSessionHostIdForWorktree> {
+    const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(key)
+    return hostId && this.movedSourceWorkspaces.has(this.store, hostId, key) ? null : hostId
   }
 
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
