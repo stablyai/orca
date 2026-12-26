@@ -56,7 +56,8 @@ export async function resolveDefaultWorktreeChat(
     location: runtime.structuredSessionLocations.ofRepo(repo),
     workspacePath: async () => repo.path,
     accountHome: () => runtime.resolveStructuredAgentAccountHome(agent, 'read'),
-    requireInstalledChatProgram: true
+    requireInstalledChatProgram: true,
+    requireRunnableCommand: true
   })
   if (!support.supported) {
     throw new AgentLaunchSurfaceUnavailableError(

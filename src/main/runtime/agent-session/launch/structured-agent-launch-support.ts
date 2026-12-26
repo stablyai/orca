@@ -34,6 +34,7 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 export type LaunchEnvironmentSettings = Pick<
@@ -50,31 +51,39 @@ export type LaunchEnvironmentSettings = Pick<
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
 
-/** Check the installed release with launch env/Command settings in cwd; null means location-only admission. Unrunnable Command settings throw launch refusal. */
+/** Check the installed release with launch settings in cwd. Null means no version check. */
 export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  refreshShellOnMiss: boolean
+  refreshShellOnMiss: boolean,
+  requireRunnableCommand = false
 ): Promise<AgentCliVersionCheck | null> {
-  const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
-  if (!check) {
+  const metadata = structuredAgentRuntimeMetadata(agent)
+  const check = metadata?.launchCheck
+  // Agents without a version check still resolve a saved Command before workspace creation.
+  const resolveLaunch =
+    check?.resolveLaunch ?? (requireRunnableCommand && metadata?.chatProgram?.resolve)
+  if (!resolveLaunch) {
     return null
   }
   const settings = runtime.requireStore().getSettings()
+  if (!check && (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent))) {
+    return null
+  }
   let directory: Promise<string> | undefined
   const once = () => (directory ??= cwd())
   // Resolved as a launch resolves, sharing its refresh, so an agent installed since the shell was
   // last read counts and a found one never waits.
   const launch = await resolveAgainAfterRefreshOnMissingProgram(
     async () =>
-      check.resolveLaunch(
-        await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
-        settings
-      ),
+      resolveLaunch(await resolveHostStructuredAgentLaunchEnvironment(agent, settings), settings),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
     { env: ({ env }) => env, cwd: once }
   )
+  if (!check) {
+    return null
+  }
   return checkAgentCliVersion(
     {
       program: launch.command,
@@ -109,7 +118,8 @@ export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  admitMissingCli: boolean
+  admitMissingCli: boolean,
+  requireRunnableCommand = false
 ): Promise<{
   supported: boolean
   installation?: AgentCliInstallationProblem
@@ -120,7 +130,13 @@ export async function structuredAgentLaunchAdmission(
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
   try {
-    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true)
+    const release = await observeStructuredAgentLaunch(
+      agent,
+      cwd,
+      runtime,
+      true,
+      requireRunnableCommand
+    )
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
@@ -139,9 +155,9 @@ export async function structuredAgentLaunchAdmission(
       ...(release?.status === 'ready' ? { installedVersion: release.version } : {})
     }
   } catch (error) {
-    // An unrunnable Command setting is the launch's refusal to state, not a terminal.
+    // Other callers let the launch explain an unrunnable Command in the chat.
     if (isAgentSessionPreSpawnError(error)) {
-      return { supported: true }
+      return { supported: !requireRunnableCommand || error.reason !== 'agentCommandNotRunnable' }
     }
     throw error
   }
@@ -213,6 +229,7 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   runtime: LaunchSettingsRuntime
   /** For launches with no chat tab to offer an install. */
   requireInstalledChatProgram?: boolean
+  requireRunnableCommand?: boolean
   /** A CLI conversation moving into the chat, whose refusal keeps its working terminal. */
   resumesConversation?: boolean
 }): Promise<StructuredAgentSessionCreateSupport & { installedVersion?: string }> {
@@ -224,7 +241,8 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
         agent,
         input.workspacePath,
         runtime,
-        !input.requireInstalledChatProgram && !input.resumesConversation
+        !input.requireInstalledChatProgram && !input.resumesConversation,
+        input.requireRunnableCommand
       )
     : null
   const support = resolveStructuredAgentSessionCreateSupport({
