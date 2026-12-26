@@ -132,35 +132,38 @@ export function PluginUpdateAllDialog({
   const update = async (): Promise<void> => {
     setBusy(true)
     setFailure(null)
-    const { approved, held, failed } = await installUpdates(
-      chosen.flatMap(({ entry, preview }) =>
-        preview
-          ? [
-              {
-                preview,
-                name: entry.name,
-                reviewed: approvals.some((item) => item.entry === entry)
-              }
-            ]
-          : []
+    try {
+      const { approved, held, failed } = await installUpdates(
+        chosen.flatMap(({ entry, preview }) =>
+          preview
+            ? [
+                {
+                  preview,
+                  name: entry.name,
+                  reviewed: approvals.some((item) => item.entry === entry)
+                }
+              ]
+            : []
+        )
       )
-    )
-    const done = [...approved, ...held].map(({ preview }) => preview.pluginKey)
-    setUpdated((current) => new Set([...current, ...done]))
-    if (done.length > 0) {
-      await onUpdated(done)
-    }
-    setBusy(false)
-    if (failed.length === 0) {
-      onClose()
-      return
-    }
-    setFailure(
-      failureMessage(
-        failed.map(({ name }) => name),
-        updated.size + done.length
+      const done = [...approved, ...held].map(({ preview }) => preview.pluginKey)
+      setUpdated((current) => new Set([...current, ...done]))
+      if (done.length > 0) {
+        await onUpdated(done)
+      }
+      if (failed.length === 0) {
+        onClose()
+        return
+      }
+      setFailure(
+        failureMessage(
+          failed.map(({ name }) => name),
+          updated.size + done.length
+        )
       )
-    )
+    } finally {
+      setBusy(false)
+    }
   }
 
   const title = alone
