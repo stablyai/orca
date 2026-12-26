@@ -118,7 +118,11 @@ A keyboard shortcut for a command.
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
 | `command` | string | yes | 1.4.160 | Id of a command this plugin contributes in `contributes.commands`. Example: `"jupyter.restartKernel"` |
-| `key` | string | yes | 1.4.160 | Key chord Orca recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform. Example: `"Mod+Shift+K"` |
+| `key` | string | yes | 1.4.160 | Fallback key chord, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. |
+| `platforms` | object | no | 1.4.307 | Override `key` on selected platforms. Resolved chords must be unique on each platform. |
+| `platforms.darwin` | string | no |  | Default chord on macOS. |
+| `platforms.linux` | string | no |  | Default chord on Linux. |
+| `platforms.win32` | string | no |  | Default chord on Windows. |
 | `when` | `"global"` \| `"workspace"` | no | 1.4.160 | Where the shortcut is active; must match its command's `when`. |
 
 ## VmRecipeContribution
