@@ -42,6 +42,15 @@ const HOST_KEYS = [
   'host_server_replaced',
   'host_incompatible'
 ] as const
+const STAGED_REPLY_KEYS = [
+  'bot_item_staged_reply_ok',
+  'bot_item_staged_reply_expired',
+  'bot_item_staged_reply_malformed',
+  'bot_item_staged_reply_timeout',
+  'bot_item_staged_reply_disconnected',
+  'bot_item_staged_reply_aborted',
+  'bot_item_staged_reply_capacity'
+] as const
 const RENDERER_KEYS = [
   'browser_ok',
   'browser_page_changed',
@@ -55,7 +64,19 @@ const RENDERER_KEYS = [
   'upload_held',
   'upload_retry_held',
   ...UPLOAD_FAILS.map((k) => `upload_initial_${k}` as const),
-  ...UPLOAD_FAILS.map((k) => `upload_retry_${k}` as const)
+  ...UPLOAD_FAILS.map((k) => `upload_retry_${k}` as const),
+  'bot_item_show_ok',
+  'bot_item_show_worker_deadline',
+  'bot_item_show_timeout',
+  'bot_item_show_busy',
+  'bot_item_show_unavailable',
+  'bot_item_show_reply_too_large',
+  'bot_item_show_disconnected',
+  'bot_item_show_not_found',
+  'bot_item_show_forbidden',
+  'bot_item_show_rpc_error',
+  'doc_preview_recover_ok',
+  'doc_preview_recover_fail'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const
@@ -64,7 +85,11 @@ export type RemoteServerUpdateReason = (typeof UPDATE_REASONS)[number]
 export type RemoteUploadFailureCategory = (typeof UPLOAD_FAILS)[number]
 export type RemoteOutcomeHostCounterKey = (typeof HOST_KEYS)[number]
 export type RemoteOutcomeRendererCounterKey = (typeof RENDERER_KEYS)[number]
-export const REMOTE_OUTCOME_COUNTER_KEYS = [...HOST_KEYS, ...RENDERER_KEYS] as const
+export const REMOTE_OUTCOME_COUNTER_KEYS = [
+  ...HOST_KEYS,
+  ...STAGED_REPLY_KEYS,
+  ...RENDERER_KEYS
+] as const
 export type RemoteOutcomeCounterKey = (typeof REMOTE_OUTCOME_COUNTER_KEYS)[number]
 export const REMOTE_OUTCOME_MAX_DAILY_COUNT = 1_000_000
 export const classifyManagedUpdateDeferral = (code: string): RemoteServerUpdateReason =>

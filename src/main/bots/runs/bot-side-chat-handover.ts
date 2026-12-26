@@ -155,8 +155,10 @@ export async function handOverBotChatToHome(
         return false
       }
       const activeDb = db
+      const opts = isRep ? { reopenQuestionsOf: fromIds.map((id) => `session:${id}`) } : undefined
       return (
-        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
+        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to, opts))
+          .length > 0
       )
     }
     const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
@@ -211,7 +213,7 @@ export async function handOverBotChatToHome(
       if (tgt === undefined) {
         const homeOf = resolveHomeOf()
         const mod = await import('../chats/bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
+        const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
         db ??= rt.getExistingOrchestrationDb?.() ?? null

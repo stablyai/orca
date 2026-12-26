@@ -204,7 +204,8 @@ export function useMobileStructuredAgentSession(
     questionItemId: questionPrompt?.itemId,
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
+    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText },
+    sendFollowUp: options.steering === 'inject' ? turnIndicator.sendFollowUp : null
   })
   const busy = isWorking || queueSendsNext
   const liveQueue = online && state.status === 'ready' && savedAt === null

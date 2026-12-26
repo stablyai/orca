@@ -33,6 +33,7 @@ export const ORCHESTRATION_ASK_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AskParams,
     handler: async (
       params,

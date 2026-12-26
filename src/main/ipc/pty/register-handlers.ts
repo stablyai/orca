@@ -5,9 +5,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
-import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
-import { localProvider } from '../../providers/pty/registry'
+import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
@@ -132,7 +131,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ): Promise<void> | void =>
+  ): ReturnType<typeof assertWorkspaceAcceptsNewPtyImpl> =>
     assertWorkspaceAcceptsNewPtyImpl(
       store,
       worktreeId,
@@ -260,8 +259,6 @@ export function attachMainPtyWindow(
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
   clearDidFinishLoadHandler()
-  const inProcessProvider = () =>
-    localProvider instanceof DegradedDaemonPtyProvider ? localProvider.fallback : localProvider
   const lp = inProcessProvider()
   if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
     const mainWebContents = mainWindow.webContents

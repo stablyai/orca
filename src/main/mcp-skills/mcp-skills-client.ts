@@ -9,8 +9,9 @@ import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-tr
 import { prepareLinuxFdClosingLaunch } from '../daemon/launch/daemon-fd-closing-exec'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
+import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION } from './mcp-skill-entries'
 import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const MCP_MODERN_PROTOCOL_VERSION = '2026-07-28'
 
@@ -67,7 +68,7 @@ function requestBody(id: number, method: string, params: Record<string, unknown>
 }
 
 function settle(message: Record<string, unknown>, httpStatus: number | null = null): unknown {
-  const error = record(message.error)
+  const error = asPlainRecord(message.error)
   if (error) {
     throw new McpSkillsRequestError(
       typeof error.code === 'number' ? error.code : null,
