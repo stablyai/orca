@@ -11,6 +11,7 @@
 #include "connection-owner.h"
 #include "drive-connection.h"
 #include "isolated-spawn.h"
+#include "path-process-ids.h"
 
 #include <functional>
 #include <cstring>
@@ -678,6 +679,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("spawnDetachedAppIsolated", Napi::Function::New(env, SpawnDetachedAppIsolated));
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
   exports.Set("driveConnectionsAsync", Napi::Function::New(env, DriveConnectionsAsync));
+  exports.Set("processesUsingPathsAsync", Napi::Function::New(env, ProcessesUsingPathsAsync));
   exports.Set("isolatedSpawnBreaksAwayFromJob",
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
   exports.Set("dpapiUnprotectData", Napi::Function::New(env, DpapiUnprotectData));

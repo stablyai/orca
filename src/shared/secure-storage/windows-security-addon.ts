@@ -16,6 +16,7 @@ export type RawWindowsSecurityBinding = Omit<
   | 'hasNativeExport'
   | 'compareAndWriteGenericCredential'
   | 'driveConnectionsAsync'
+  | 'processesUsingPathsAsync'
   | 'dpapiUnprotectData'
   | 'dpapiProtectData'
 > &
@@ -25,6 +26,7 @@ export type RawWindowsSecurityBinding = Omit<
       | 'hasNativeExport'
       | 'compareAndWriteGenericCredential'
       | 'driveConnectionsAsync'
+      | 'processesUsingPathsAsync'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
     >
@@ -226,6 +228,17 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
           throw new Error('driveConnectionsAsync is unavailable in windows-security')
         }
         return raw.driveConnectionsAsync(letters)
+      },
+      processesUsingPathsAsync: async (paths) => {
+        if (
+          typeof raw.processesUsingPathsAsync !== 'function' ||
+          raw.hasNativeExport?.('processesUsingPathsAsync') === false
+        ) {
+          throw new Error(
+            'processesUsingPathsAsync is unavailable in windows-security; rebuild the addon'
+          )
+        }
+        return raw.processesUsingPathsAsync(paths.map((filePath) => toNamespacedPath(filePath)))
       },
       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
       // so a plain typeof check would pass and the native call would throw a bare TypeError instead.

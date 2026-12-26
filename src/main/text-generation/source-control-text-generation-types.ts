@@ -111,6 +111,8 @@ export type SpawnedSourceControlAgentProcess = Pick<
   Pick<ProviderChild, 'leaderExited' | 'ready' | 'outcomeLost'> & {
     /** True when the POSIX lifecycle adapter owns the agent group. */
     readonly supervised?: boolean
+    /** Terminates the full OS process container (e.g. a Windows Job Object) without PID walks. */
+    readonly terminateProcessTree?: () => boolean
   }
 
 export type LocalGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'local' }>

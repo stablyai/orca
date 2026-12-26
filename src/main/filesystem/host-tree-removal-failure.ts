@@ -16,6 +16,20 @@ const PROCESS_INSPECTION_ERROR_CODES = new Set(['ENOTEMPTY', 'EBUSY', 'EPERM'])
 const GIT_BUSY_REMOVAL_MESSAGE_RE =
   /directory not empty|device or resource busy|operation not permitted|permission denied/i
 
+function shouldInspectBlockingProcesses(code: string | undefined): boolean {
+  return (
+    code !== undefined &&
+    (PROCESS_INSPECTION_ERROR_CODES.has(code) ||
+      (process.platform === 'win32' && code === 'EACCES'))
+  )
+}
+
+function extractErrorPath(error: unknown): string | undefined {
+  return error instanceof Error && 'path' in error && typeof error.path === 'string'
+    ? error.path
+    : undefined
+}
+
 // Failed-delete rows show this message; name the blocking file instead of Node's error text.
 export function describeRemovalFailure(error: unknown, blockingProcesses?: string): unknown {
   const code = error instanceof Error && 'code' in error ? error.code : undefined
@@ -43,10 +57,14 @@ export async function describeRemovalFailureWithProcesses(
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : undefined
-  if (!code || !PROCESS_INSPECTION_ERROR_CODES.has(code)) {
+  if (!shouldInspectBlockingProcesses(code)) {
     return describeRemovalFailure(error)
   }
-  const processes = await findBlockingDirectoryProcesses(targetPath, { signal })
+  const rawPath = extractErrorPath(error)
+  const processes = await findBlockingDirectoryProcesses(targetPath, {
+    signal,
+    ...(rawPath ? { hintPath: rawPath } : {})
+  })
   const formatted = formatBlockingDirectoryProcesses(processes)
   if (code === 'ENOTEMPTY') {
     if (!formatted || !(error instanceof Error)) {
@@ -63,7 +81,15 @@ export async function describeRemovalFailureWithProcesses(
       }
     )
   }
-  return describeRemovalFailure(error, formatted)
+  const errorWithPath =
+    rawPath === undefined && error instanceof Error
+      ? Object.assign(new Error(error.message, { cause: error }), {
+          code,
+          path: targetPath,
+          ...('syscall' in error ? { syscall: error.syscall } : {})
+        })
+      : error
+  return describeRemovalFailure(errorWithPath, formatted)
 }
 
 export async function handleCheckoutRemovalFailure(
@@ -106,10 +132,16 @@ export async function describeNonEmptyLeftoverFailure(
   cause: unknown,
   signal?: AbortSignal
 ): Promise<Error> {
+  const hintPath = extractErrorPath(cause)
   return buildNonEmptyLeftoverError(
     targetPath,
     cause,
-    formatBlockingDirectoryProcesses(await findBlockingDirectoryProcesses(targetPath, { signal }))
+    formatBlockingDirectoryProcesses(
+      await findBlockingDirectoryProcesses(targetPath, {
+        signal,
+        ...(hintPath ? { hintPath } : {})
+      })
+    )
   )
 }
 
@@ -148,13 +180,17 @@ export async function enrichGitRemovalBusyError(
   if (
     detail.includes('Processes still running in this folder:') ||
     (!isDeferredLeftover &&
-      (!code || !PROCESS_INSPECTION_ERROR_CODES.has(code)) &&
+      !shouldInspectBlockingProcesses(code) &&
       !GIT_BUSY_REMOVAL_MESSAGE_RE.test(detail))
   ) {
     return error
   }
+  const hintPath = extractErrorPath(error)
   const formatted = formatBlockingDirectoryProcesses(
-    await findBlockingDirectoryProcesses(targetPath, { signal: options.signal })
+    await findBlockingDirectoryProcesses(targetPath, {
+      signal: options.signal,
+      ...(hintPath ? { hintPath } : {})
+    })
   )
   if (!formatted) {
     return error

@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
@@ -95,6 +96,16 @@ export function runLocalSourceControlPlan(
       }
       if (error instanceof WindowsCmdLineBreakError) {
         resolve({ success: false, ...userFacingUnsafeWindowsBatchArgs(plan.label) })
+        return
+      }
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        resolve({
+          success: false,
+          ...textGenerationFailure('agentBinaryNotFound', {
+            binary: plan.binary,
+            label: plan.label
+          })
+        })
         return
       }
       console.error('[commit-message] Failed to spawn local generator:', error)
