@@ -26251,7 +26251,12 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "a2uiSurfacesToggleLabel": "Toggle A2UI surfaces",
+        "a2uiSurfacesTitle": "A2UI surfaces",
+        "a2uiSurfacesCopy": "Let agents draw interactive surfaces in new chats.",
+        "a2uiSurfacesSearchSurfaces": "surfaces",
+        "a2uiSurfacesSearchGenerative": "generative"
       },
       "voice": {
         "dictationLanguage": {

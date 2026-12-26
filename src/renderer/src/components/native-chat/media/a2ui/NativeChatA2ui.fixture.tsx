@@ -4,6 +4,7 @@ import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearan
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useAppStore } from '@/store/index'
 
 const OWNER = {
   target: { kind: 'local' as const },
@@ -115,9 +116,28 @@ function message(content: string, messageId: string): React.JSX.Element {
   )
 }
 
+// The lazy host's chunk lands after the first paint; the surface's frame container is its signal.
+async function waitForSurface(frame: HTMLElement): Promise<void> {
+  const deadline = Date.now() + 5_000
+  while (Date.now() < deadline && !frame.querySelector('.a2ui-dark, .a2ui-light')) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
 export const basic = defineFixture({
   width: 640,
+  interact: waitForSurface,
   render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-basic')}</FixtureRow>
+})
+
+// The settings gate: the same fence, with nativeChatA2uiSurfaces off, stays a plain code block.
+export const surfacesOff = defineFixture({
+  width: 640,
+  setup: () =>
+    useAppStore.setState((state) =>
+      state.settings ? { settings: { ...state.settings, nativeChatA2uiSurfaces: false } } : {}
+    ),
+  render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-a2ui-off')}</FixtureRow>
 })
 
 export const streaming = defineFixture({
@@ -127,6 +147,7 @@ export const streaming = defineFixture({
 
 export const laterTurn = defineFixture({
   width: 640,
+  interact: waitForSurface,
   render: () => (
     <FixtureRow>
       {message(CREATE_SOURCE, 'msg-later-create')}

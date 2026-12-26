@@ -237,6 +237,7 @@ const PORTABLE_SETTINGS = {
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
+  nativeChatA2uiSurfaces: setting('chat.a2uiSurfaces', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
