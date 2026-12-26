@@ -103,16 +103,18 @@ export function useMobileSessionFoundation() {
       availableWidth: sessionContentRowWidth,
       dockWidth: HOST_DOCK_MIN_WIDTH
     })
+  // Items needs the wider row only to open: closing an open dock would drop its unsaved edits.
   const canDockItems =
     canDockPanel &&
-    canDockSessionPanel({
-      isWideLayout,
-      availableWidth: sessionContentRowWidth,
-      dockWidth: ITEMS_DOCK_MIN_WIDTH,
-      minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
-    })
+    (activePanel === 'items' ||
+      canDockSessionPanel({
+        isWideLayout,
+        availableWidth: sessionContentRowWidth,
+        dockWidth: ITEMS_DOCK_MIN_WIDTH,
+        minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
+      }))
   // Clear dock selection when rotation makes it too narrow so it cannot survive into push/overlay layout.
-  if (activePanel !== null && !(activePanel === 'items' ? canDockItems : canDockPanel)) {
+  if (!canDockPanel && activePanel !== null) {
     setActivePanel(null)
   }
   // Gate hosted reviews on repo provider without paying for unused branch identity reads.

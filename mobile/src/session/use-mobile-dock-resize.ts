@@ -11,12 +11,15 @@ import {
 } from '../storage/preferences'
 import { SESSION_DOCK_MIN_MAIN_WIDTH } from './session-panel-host'
 
+// A shorter drag on Items is a touch.
+const ITEMS_DOCK_MIN_RESIZE_DRAG = 8
+
 function clampDockWidthForRow(width: number, availableWidth: number, minWidth: number): number {
   const maxForRow =
     Number.isFinite(availableWidth) && availableWidth > 0
-      ? Math.max(minWidth, availableWidth - SESSION_DOCK_MIN_MAIN_WIDTH)
+      ? Math.max(HOST_DOCK_MIN_WIDTH, availableWidth - SESSION_DOCK_MIN_MAIN_WIDTH)
       : HOST_DOCK_MAX_WIDTH
-  return Math.max(minWidth, Math.min(HOST_DOCK_MAX_WIDTH, maxForRow, clampHostDockWidth(width)))
+  return Math.min(HOST_DOCK_MAX_WIDTH, maxForRow, Math.max(minWidth, clampHostDockWidth(width)))
 }
 
 // Attach the drag to a leaf edge overlay: Android child scroll views consume container move events.
@@ -64,8 +67,10 @@ export function useMobileDockResize(availableWidth = 0, minWidth = HOST_DOCK_MIN
         )
       })
       .onFinalize(() => {
-        // A touch that moves nothing must not save Items' wider minimum over the width chosen for Files.
-        if (dockWidth.value !== dragStart) {
+        const moved = Math.abs(dockWidth.value - dragStart)
+        const itemsDocked = boundsRef.current.minWidth > HOST_DOCK_MIN_WIDTH
+        // A touch must not save Items' wider minimum over the width chosen for Files.
+        if (itemsDocked ? moved >= ITEMS_DOCK_MIN_RESIZE_DRAG : moved > 0) {
           void saveHostDockWidth(dockWidth.value)
         }
       })
