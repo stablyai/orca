@@ -1,5 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
-import { LARK_APP_ID_PATTERN } from '../../shared/connector-bot-lark-contract'
+import { LARK_APP_ID_PATTERN } from '#shared/connector-bot-lark-contract'
 import {
   BOT_ROSTER_COMMANDS,
   type BotRosterClient,

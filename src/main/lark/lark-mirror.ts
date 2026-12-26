@@ -1,7 +1,7 @@
 // Desktop-to-Lark message mirroring transport for Bot chats linked to a Feishu / Lark thread.
 import { createHash } from 'node:crypto'
 import { isLarkOwnerDmMirrorLink } from '#shared/connectors/conversation-mirror-presentation'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConversationMirrorTransport } from '../external-conversations/conversation-mirror-transport'
 import { slackMirrorContent } from '../external-conversations/slack-mirror-cloud'
 import { deliverLarkAnswer } from './lark-answer-delivery'

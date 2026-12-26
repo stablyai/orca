@@ -1,15 +1,12 @@
 // Direct (non-cloud) transport contract and helpers for mirroring Orca-typed desktop messages into local IM threads.
-import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { Bot } from '../../shared/bot-types'
-import {
-  cloudConversation,
-  type ConnectorAsker
-} from '../../shared/connectors/connector-cloud-contract'
-import type { SlackMirrorStatus } from '../../shared/connectors/connector-slack-mirror-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import { cloudConversation, type ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { isLarkOwnerDmMirrorLink } from '#shared/connectors/conversation-mirror-presentation'
-import { slackMirrorAvailable } from '../../shared/connectors/slack-mirror-state'
+import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import {

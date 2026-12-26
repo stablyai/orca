@@ -15,7 +15,7 @@ import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-
 import { GoneChats, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { conversationOwnsTurn } from './external-conversation-turn-state'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type {

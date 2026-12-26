@@ -1,11 +1,11 @@
 // Captures in-flight turn completions that finish while `openAnchorThread` is awaiting network I/O,
 // enqueues their turn-scoped final reply into the durable local connector reply journal, and retains
 // failed captures in a bounded-backoff retry queue (surviving seam disposal until recovered or unlinked).
-import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
-import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '#shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyWords } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { HOST_CLOCK } from '../external-conversations/external-conversation-host'
 import { endedChatTurnRow } from '../external-conversations/external-conversation-turn-opener'

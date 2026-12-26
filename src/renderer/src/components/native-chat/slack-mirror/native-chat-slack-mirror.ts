@@ -17,7 +17,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
-import { conversationMirrorAvailable } from '../../../../../shared/connectors/conversation-mirror-presentation'
+import { conversationMirrorAvailable } from '#shared/connectors/conversation-mirror-presentation'
 import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
 
 export type NativeChatSlackMirror = {

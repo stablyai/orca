@@ -1,7 +1,7 @@
 // Orchestrates pushing a native Bot chat into a paired local IM DM topic without importing platform modules.
-import type { Bot } from '../../shared/bot-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import {

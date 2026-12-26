@@ -10,7 +10,7 @@ import {
   conversationMirrorPostLine,
   conversationMirrorPostedAsker,
   conversationMirrorView
-} from '../../../../../shared/connectors/conversation-mirror-presentation'
+} from '#shared/connectors/conversation-mirror-presentation'
 import { NativeChatConnectorAskerTag } from '../NativeChatConnectorAskerTag'
 import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 import { useSlackMirrorCopy } from './NativeChatSlackMirrorItem'

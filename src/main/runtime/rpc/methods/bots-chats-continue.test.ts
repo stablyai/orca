@@ -1,10 +1,10 @@
 // Security & caller-gate regression tests for `bots.chats.continueInConnector` RPC.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { BotChatContinueInConnector } from '#shared/rpc-contract/bots-params'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import {
   registerContinueInConnectorAdapter,
   type ContinueInConnectorAnchor

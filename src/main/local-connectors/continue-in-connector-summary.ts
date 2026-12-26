@@ -1,10 +1,10 @@
 // Zero-token, zero-latency summary builder for anchor cards when continuing a native Bot chat in IM.
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionConversationOutline } from '../../shared/agent-session/view/messages/agent-session-conversation-outline'
-import { deriveNativeChatRowContent } from '../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { withoutSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationOutline } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { withoutSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export const CONTINUE_IN_CONNECTOR_TITLE_MAX_CHARS = 80
 export const CONTINUE_IN_CONNECTOR_SNIPPET_MAX_CHARS = 420

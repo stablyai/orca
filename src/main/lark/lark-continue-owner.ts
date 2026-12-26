@@ -1,6 +1,6 @@
 // Resolves and validates the paired, connected Feishu / Lark owner DM app for a Bot.
-import type { Bot } from '../../shared/bot-types'
-import { LARK_APP_ID_PATTERN, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { Bot } from '#shared/bot-types'
+import { LARK_APP_ID_PATTERN, type LarkRegion } from '#shared/connector-bot-lark-contract'
 import type { ContinueInConnectorRuntime } from '../local-connectors/continue-in-connector-contract'
 import type { LarkHostService } from './lark-host-service'
 import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
