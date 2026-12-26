@@ -1,5 +1,5 @@
 import { matchesClaudeOpening } from './claude-terminal-onward-gate'
-import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey, paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -140,7 +140,7 @@ export class TerminalUsageLimit {
     const adapter = eligibleRow ? this.adapterForAgent(eligibleRow.agentType!) : undefined
     const limit =
       eligibleRow && adapter?.terminal ? (adapter.terminal.limit?.(eligibleRow, now) ?? null) : null
-    if (isRestored && limit?.cause === 'prediction-denied') {
+    if (isRestored && (limit?.cause === 'prediction-denied' || this.alreadySettled(eligibleRow))) {
       return
     }
     const onward = retry
@@ -194,6 +194,22 @@ export class TerminalUsageLimit {
         true
       )
     }
+  }
+
+  // Reattaching the same leaf under a new tab can replay an already settled limit.
+  private alreadySettled(row: AgentStatusIpcPayload | null): boolean {
+    if (row?.agentType !== 'claude' || !row.mainAgent?.failure) {
+      return false
+    }
+    const end = outcomes.terminalRowTurnEndedAt(row)
+    for (const key of this.settledOutcomeKeys) {
+      const prior = this.outcomeByPane.get(key)
+      const sameStop = prior?.isClaude && prior.resolvedAccount && prior.turnEndedAt === end
+      if (sameStop && key !== row.paneKey && isEquivalentPaneKey(key, row.paneKey)) {
+        return true
+      }
+    }
+    return false
   }
 
   private isPendingTurnEnd(paneKey: string): boolean {
