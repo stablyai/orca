@@ -227,6 +227,9 @@ export class PRWatchJobRunner {
     if (!job || dueAt === null || !(this.hooks?.isWatched(job) ?? false)) {
       return
     }
+    if (this.queue.get(prWatchQueueKey(job))) {
+      return
+    }
     schedulePRWatchEntry(this.queue, job, entry.candidate, dueAt, false, plan ?? undefined)
     this.drainer.schedule(Math.max(0, dueAt - Date.now()))
   }
