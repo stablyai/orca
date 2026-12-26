@@ -82,7 +82,6 @@ export type RestoredPanesDeps = {
 /** What the runtime service offers its callers from here. */
 export const RESTORED_PANES_API = [
   'ensureRestoredPaneStarted',
-  'forgetRestoredPaneStart',
   'isRestoredPaneBoundTo',
   'ptyStillLive',
   'reopenHeldTerminalPanes'
