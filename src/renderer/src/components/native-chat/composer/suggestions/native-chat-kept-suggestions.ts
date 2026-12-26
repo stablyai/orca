@@ -83,7 +83,9 @@ export function readNativeChatKeptSuggestions(scopeKey: string): KeptSuggestions
 
 export function keepNativeChatSuggestion(
   scopeKey: string,
-  suggestion: AgentSessionPromptSuggestion
+  suggestion: AgentSessionPromptSuggestion,
+  /** The journal shown: the cap may have dropped the entry that recorded it. */
+  epoch: string | null = null
 ): void {
   const kept = readNativeChatKeptSuggestions(scopeKey)
   if (kept.latestId === suggestion.id) {
@@ -94,7 +96,8 @@ export function keepNativeChatSuggestion(
   write(scopeKey, {
     ...kept,
     items: [{ ...suggestion, sends: 0 }, ...others].slice(0, MAX_PER_CHAT),
-    latestId: suggestion.id
+    latestId: suggestion.id,
+    epoch: kept.epoch ?? epoch
   })
 }
 
@@ -196,8 +199,8 @@ export function useKeepNativeChatSuggestion(
   }, [scopeKey, epoch, clears])
   useEffect(() => {
     if (suggestion) {
-      keepNativeChatSuggestion(scopeKey, suggestion)
+      keepNativeChatSuggestion(scopeKey, suggestion, epoch)
     }
-  }, [scopeKey, suggestion])
+  }, [scopeKey, suggestion, epoch])
   return suggestion?.id === dismissedId ? null : suggestion
 }
