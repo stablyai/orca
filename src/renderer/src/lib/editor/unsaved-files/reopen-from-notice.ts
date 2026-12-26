@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { reopenPlaces } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
 import { translate } from '@/i18n/i18n'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { useAppStore } from '@/store/index'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -20,10 +21,12 @@ export async function reopenFromNotice(
       const hostId = place.workspace?.executionHostId ?? activeWorkspaceExecutionHostId ?? undefined
       isOpen = (await reopen([{ ...file, ...place }])).length === 0
       if (isOpen) {
-        // Not as the user's own switch: that would start a stopped distro for the terminals there.
+        // Not as the user's own switch: that would start a stopped distro.
         show = () =>
           worktreeId &&
-          revealWorkspaceSurface(useAppStore.getState(), worktreeId, undefined, hostId)
+          runAsAutomaticWorkspaceOpen(() =>
+            revealWorkspaceSurface(useAppStore.getState(), worktreeId, undefined, hostId)
+          )
         break
       }
     }
