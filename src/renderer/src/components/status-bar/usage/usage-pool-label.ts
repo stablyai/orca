@@ -93,9 +93,11 @@ export function formatStatusBarSectionLabel(
   poolLabels?: PoolGroupLabelIndex
 ): string {
   if (isPluginUsageProvider(p)) {
-    return section.window.resetsAt === null
-      ? section.label
-      : formatRateLimitWindowChipLabel(section.window, now)
+    if (section.window.resetsAt === null) {
+      return section.label
+    }
+    const countdown = formatRateLimitWindowChipLabel(section.window, now)
+    return p.accounts.length > 1 ? `${section.label} · ${countdown}` : countdown
   }
   return isGroupedUsagePool(section.window)
     ? formatPoolShortLabel(section.window, poolLabels ?? p.buckets ?? [], now, t)

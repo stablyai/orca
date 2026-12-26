@@ -275,10 +275,16 @@ export function readOwnerAccounts(environmentId: string): OwnerAccountsState | n
 }
 
 /** One host's live stream; a forced refresh compares it to tell whether it outlived that stream. */
-export type OwnerAccountsStreamToken = Stream
+export type OwnerAccountsStreamToken = {
+  stream: Stream
+  pluginUsageProviders: ProviderAccountsSnapshot['pluginUsageProviders']
+}
 
 export function currentOwnerAccountsStream(environmentId: string): OwnerAccountsStreamToken | null {
-  return streams.get(environmentId) ?? null
+  const stream = streams.get(environmentId)
+  return stream
+    ? { stream, pluginUsageProviders: stream.state?.snapshot?.pluginUsageProviders }
+    : null
 }
 
 /**
@@ -291,11 +297,17 @@ export function applyOwnerAccountsSnapshot(
   startedOn: OwnerAccountsStreamToken | null
 ): void {
   const stream = streams.get(environmentId)
-  if (stream && stream === startedOn) {
+  if (stream && stream === startedOn?.stream) {
+    // A stream update during the read can replace or revoke quotas, including with an empty list.
+    const current = stream.state?.snapshot?.pluginUsageProviders
+    const merged =
+      current === startedOn.pluginUsageProviders
+        ? snapshot
+        : { ...snapshot, pluginUsageProviders: current }
     publish(
       environmentId,
       stream,
-      snapshotState(snapshot, stream.live ? stream.state?.pausedAccounts : undefined)
+      snapshotState(merged, stream.live ? stream.state?.pausedAccounts : undefined)
     )
   }
 }

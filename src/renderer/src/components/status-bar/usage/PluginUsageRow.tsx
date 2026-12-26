@@ -1,4 +1,5 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useNow } from '@/lib/window-activity/use-now'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -67,11 +68,7 @@ export function PluginUsageRow({
             {name}
             <UsageDisplayToggle asMenuItem />
           </div>
-          <div className="text-muted-foreground">
-            {t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
-              time: recomputeOn([now], () => formatTimeAgo(p.updatedAt, t))
-            })}
-          </div>
+          <PluginUpdateAge updatedAt={p.updatedAt} />
           {p.status !== 'unavailable' &&
             p.accounts.map((account) => (
               <div className="space-y-2" key={account.label}>
@@ -110,5 +107,17 @@ export function PluginUsageRow({
         </div>
       }
     />
+  )
+}
+
+function PluginUpdateAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
+  const t = useTranslate()
+  const minute = useNow(60_000)
+  return (
+    <div className="text-muted-foreground">
+      {t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
+        time: recomputeOn([minute], () => formatTimeAgo(updatedAt, t))
+      })}
+    </div>
   )
 }
