@@ -49,15 +49,21 @@ it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropp
 })
 
 it('never marks the words between two pairs when an earlier pair stays text', () => {
-  for (const [line, pasted] of [
-    ['使用React**组件**进行**处理**数据', '使用React\\*\\*组件\\*\\*进行**处理**数据'],
-    ['共3**个**文件**夹**', '共3\\*\\*个\\*\\*文件**夹**'],
-    ['请**注意：**这里**重要**', '请\\*\\*注意：\\*\\*这里**重要**'],
-    ['请**不要（重要）**删除**旧接口**', '请\\*\\*不要（重要）\\*\\*删除**旧接口**'],
-    ['请~~注意：~~这里~~重要~~', '请\\~\\~注意：\\~\\~这里~~重要~~']
+  for (const line of [
+    '使用React**组件**进行**处理**数据',
+    '共3**个**文件**夹**',
+    '请**注意：**这里**重要**',
+    '请**不要（重要）**删除**旧接口**',
+    '请~~注意：~~这里~~重要~~',
+    '原价~~100~200元~~现价~~50元~~起',
+    '姓名李**，请**核对**后**提交**',
+    '2 ** 3 等于**八**而**不是**六'
   ]) {
-    expect(savedAfterTyping(line)).toBe(line.replace(/[*~]/g, '\\$&'))
-    expect(savedAfterPasting(line)).toBe(pasted)
+    const literal = line.replace(/[*~]/g, '\\$&')
+    expect(savedAfterTyping(line)).toBe(literal)
+    expect(savedAfterPasting(line)).toBe(literal)
   }
-  expect(savedAfterTyping('用`a**b`时，请**注意**')).toBe('用`a**b`时，请**注意**')
+  const starsInCode = '用`a**b`时，请**注意**和**重启**'
+  expect(savedAfterTyping(starsInCode)).toBe(starsInCode)
+  expect(savedAfterPasting(starsInCode)).toBe(starsInCode)
 })

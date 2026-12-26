@@ -3,6 +3,7 @@ import {
   markInputRule,
   markPasteRule,
   PasteRule,
+  type Range,
   type AnyExtension,
   type MarkConfig
 } from '@tiptap/core'
@@ -10,6 +11,7 @@ import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
 import type { MarkType, ResolvedPos } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
@@ -30,8 +32,8 @@ const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul
 const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
 // Bounded, so that a long paste without spaces stays linear.
 const NOT_IN_URL = String.raw`(?<!(?::\/\/|www\.)\S{0,500})`
-// Every marked run edits the document three times; hundreds in one paste would freeze the editor.
-const MAX_PASTE_STEPS = 300
+// Every marked run edits the document three times; many in one paste would freeze a long note.
+const MAX_PASTE_STEPS = 90
 const MAX_PASTED_BLOCK_LENGTH = 5_000
 
 function hasLiteralDelimiterBefore($pos: ResolvedPos, delimiter: string): boolean {
@@ -51,9 +53,8 @@ function emphasisAfterCjkRules(
   const mark = `${literal}${NOT_IN_URL}`
   const text = `${WORD_CHAR}(?:[^\`${delimiter[0]}]*${WORD_CHAR})?`
   const source = `(?<=${CJK})(${mark}(${text})${mark})`
-  // Code spans and other pairs match without a group, so the paste rule steps over them.
-  const otherPair = `${literal}[^\`${delimiter[0]}]*${literal}`
-  const pasted = new RegExp(`\`+[^\`]*\`+|${source}|${otherPair}`, 'gu')
+  // Code spans match without a group, so the paste rule steps over them.
+  const pasted = new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
 
   const input = markInputRule({ find: new RegExp(`${source}(?<!\`.*)$`, 'u'), type })
   const paste = markPasteRule({
@@ -67,20 +68,28 @@ function emphasisAfterCjkRules(
           })).filter(({ replaceWith }) => replaceWith),
     type
   })
+  // An earlier delimiter that stayed text may own this one, which would mark the words between.
+  const followsLiteralDelimiter = ({
+    state,
+    range
+  }: {
+    state: EditorState
+    range: Range
+  }): boolean => hasLiteralDelimiterBefore(state.doc.resolve(range.from), delimiter)
   return {
     input: new InputRule({
       find: input.find,
-      // An earlier delimiter that stayed text may own this one, which would mark the words between.
-      handler: (props) =>
-        hasLiteralDelimiterBefore(props.state.doc.resolve(props.range.from), delimiter)
-          ? null
-          : input.handler(props)
+      handler: (props) => (followsLiteralDelimiter(props) ? null : input.handler(props))
     }),
     paste: new PasteRule({
       find: paste.find,
-      // Null leaves the whole paste as text.
-      handler: (props) =>
-        props.state.tr.steps.length >= MAX_PASTE_STEPS ? null : paste.handler(props)
+      handler: (props) => {
+        if (props.state.tr.steps.length >= MAX_PASTE_STEPS) {
+          // Null leaves the whole paste as text.
+          return null
+        }
+        return followsLiteralDelimiter(props) ? undefined : paste.handler(props)
+      }
     })
   }
 }
