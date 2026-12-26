@@ -1243,7 +1243,6 @@
       "recentProjectOrderDescription": "Most recent workspace activity",
       "detailed": "Detailed",
       "compact": "Compact",
-      "fullList": "Full list",
       "githubTicket": "GitHub ticket",
       "linearIssue": "Linear issue",
       "jiraIssue": "Jira issue",
@@ -1263,9 +1262,7 @@
       "allHosts": "All hosts",
       "allProjects": "All projects",
       "searchProjectsPlaceholder": "Search projects…",
-      "searchProjects": "Search projects",
-      "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "searchProjects": "Search projects"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
