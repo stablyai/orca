@@ -1,4 +1,4 @@
-import { request as httpRequest } from 'node:http'
+import { Server, request as httpRequest } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
@@ -87,6 +87,36 @@ async function callTool(
   const result = json.result as { content: [{ text: string }]; isError?: boolean }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: relay encodes JSON payload in text content.
   return { isError: result.isError === true, data: JSON.parse(result.content[0].text) }
+}
+
+function probeLoopbackPort(port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/health',
+        method: 'GET'
+      },
+      (res) => {
+        res.resume()
+        res.on('end', resolve)
+      }
+    )
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+function readBoundPort(server: Server): number {
+  const address = server.address()
+  return address && typeof address === 'object' ? address.port : 0
+}
+
+async function waitForServerClose(getServer: () => Server | null): Promise<void> {
+  await vi.waitFor(() => {
+    expect(getServer()?.listening).toBe(false)
+  })
 }
 
 function readListedTools(
@@ -585,5 +615,139 @@ describe('AntigravityOrchestrationMcpRelay', () => {
     })
     expect(failedGrant).toBeNull()
     brokenResolver.dispose()
+  })
+
+  it('closes the listener and yields no usable grant when disposed before listen completes', async () => {
+    const origListen = Server.prototype.listen
+
+    // Case A: resolver disposed after OS bind starts, before the listen callback executes.
+    let serverA: Server | null = null
+    const setServerA = (server: Server): void => {
+      serverA = server
+    }
+    let portA = 0
+    let markBindReady!: () => void
+    const bindReady = new Promise<void>((resolve) => {
+      markBindReady = resolve
+    })
+    let releaseCallbackA!: () => void
+    const callbackGateA = new Promise<void>((resolve) => {
+      releaseCallbackA = resolve
+    })
+    let markCallbackDoneA!: () => void
+    const callbackDoneA = new Promise<void>((resolve) => {
+      markCallbackDoneA = resolve
+    })
+    const spyA = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+      ...args: unknown[]
+    ) {
+      setServerA(this)
+      const callback = args.find((arg): arg is () => void => typeof arg === 'function')
+      return Reflect.apply(origListen, this, [
+        0,
+        '127.0.0.1',
+        () => {
+          portA = readBoundPort(this)
+          markBindReady()
+          void callbackGateA.then(() => {
+            callback?.()
+            markCallbackDoneA()
+          })
+        }
+      ])
+    })
+
+    const resolver = createAntigravityOrchestrationMcpResolver({
+      runtime: harness.runtime,
+      getExistingOrchestrationDb: () => harness.db,
+      hasActiveDispatch: (sessionId) =>
+        structuredChatActiveDispatch(harness.db, sessionId) !== null,
+      isBotHome: undefined
+    })
+
+    try {
+      const resolvePromise = resolver.resolve({
+        ...sessionRecord(WORKER_A),
+        provider: 'antigravity'
+      })
+      await bindReady
+      resolver.dispose()
+      expect(await resolvePromise).toBeNull()
+      releaseCallbackA()
+      await callbackDoneA
+      await waitForServerClose(() => serverA)
+
+      expect(portA).toBeGreaterThan(0)
+      await expect(probeLoopbackPort(portA)).rejects.toThrow()
+      expect(
+        await resolver.resolve({
+          ...sessionRecord(WORKER_A),
+          provider: 'antigravity'
+        })
+      ).toBeNull()
+    } finally {
+      releaseCallbackA()
+      spyA.mockRestore()
+      resolver.dispose()
+    }
+
+    // Case B: relay closed before OS bind finishes, and bind completes afterward.
+    let serverB: Server | null = null
+    const setServerB = (server: Server): void => {
+      serverB = server
+    }
+    let portB = 0
+    let markListenInvoked!: () => void
+    const listenInvoked = new Promise<void>((resolve) => {
+      markListenInvoked = resolve
+    })
+    let startBind!: () => void
+    const startBindGate = new Promise<void>((resolve) => {
+      startBind = resolve
+    })
+    let markLateBound!: () => void
+    const lateBound = new Promise<void>((resolve) => {
+      markLateBound = resolve
+    })
+    const spyB = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+      ...args: unknown[]
+    ) {
+      setServerB(this)
+      const callback = args.find((arg): arg is () => void => typeof arg === 'function')
+      markListenInvoked()
+      void startBindGate.then(() => {
+        Reflect.apply(origListen, this, [
+          0,
+          '127.0.0.1',
+          () => {
+            portB = readBoundPort(this)
+            callback?.()
+            markLateBound()
+          }
+        ])
+      })
+      return this
+    })
+
+    const pendingRelay = new AntigravityOrchestrationMcpRelay(harness.runtime, harness.dispatcher)
+    try {
+      const grantPromise = pendingRelay.grantForSession(WORKER_A, 'worker')
+      await listenInvoked
+      pendingRelay.close()
+      await expect(grantPromise).rejects.toThrow(/closed/i)
+      startBind()
+      await lateBound
+      await waitForServerClose(() => serverB)
+
+      expect(portB).toBeGreaterThan(0)
+      await expect(probeLoopbackPort(portB)).rejects.toThrow()
+      await expect(pendingRelay.grantForSession(WORKER_A, 'worker')).rejects.toThrow(/closed/i)
+    } finally {
+      startBind()
+      spyB.mockRestore()
+      pendingRelay.close()
+    }
   })
 })

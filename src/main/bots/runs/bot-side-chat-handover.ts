@@ -10,12 +10,17 @@ import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/messages/message-orca-provenance'
 import { handOverCoordinatorChatRuns } from '../../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botOfSession } from '../chats/bot-session-tabs'
+import { botSessionAgent } from '../turns/bot-preamble'
 import {
   clipTitle,
   readSideChatOpenQuestions,
@@ -40,6 +45,21 @@ const suppressed = new Map<string, number>()
 const toOrcaId = (id: string | null | undefined): OrcaSessionId | null =>
   id && isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : null
 const rootOf = (id: string) => toOrcaId(id) ?? id
+
+function receivingChatUsesNativeBotReply(
+  bot: Pick<Bot, 'agent'>,
+  target: OrcaSessionId,
+  targetSessionId?: string
+): boolean {
+  const records = readAgentSessionRecordStore()
+  const lookupId = targetSessionId && isOrcaSessionId(targetSessionId) ? targetSessionId : target
+  const provider = records
+    ? (lineageLiveSession(records, lookupId)?.provider ??
+      records.getRecord(lookupId)?.provider ??
+      records.getRecord(target)?.provider)
+    : undefined
+  return botSessionAgent(bot.agent, provider) === 'antigravity'
+}
 
 export const isBotHandoverSuppressed = (botId: string): boolean => suppressed.has(botId)
 export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>): Promise<T> {
@@ -267,7 +287,11 @@ export async function handOverBotChatToHome(
           : ''
         const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
         const qLine = sideChatQuestionsLine(questions)
-        const rLine = readRequestsLine(readRequests, to, bot.agent === 'antigravity')
+        const rLine = readRequestsLine(
+          readRequests,
+          to,
+          receivingChatUsesNativeBotReply(bot, target, tgt)
+        )
         const body = [lead, iLine, sideChatRunsLine(runs), aLine, rLine, qLine]
           .filter(Boolean)
           .join('\n')

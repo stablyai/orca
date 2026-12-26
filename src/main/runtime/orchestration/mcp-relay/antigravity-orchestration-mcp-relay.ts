@@ -89,6 +89,8 @@ export class AntigravityOrchestrationMcpRelay {
   private server: Server | null = null
   private port = 0
   private listening: Promise<number> | null = null
+  private closed = false
+  private abortListening: (() => void) | null = null
   private readonly grants = new Map<string, ActiveGrant>()
   private requestCounter = 0
 
@@ -101,7 +103,13 @@ export class AntigravityOrchestrationMcpRelay {
     sessionId: string,
     role: AntigravityOrchestrationMcpRole
   ): Promise<AntigravityOrchestrationMcpGrant> {
+    if (this.closed) {
+      throw new Error('Antigravity orchestration MCP relay is closed.')
+    }
     const port = await this.listen()
+    if (this.closed) {
+      throw new Error('Antigravity orchestration MCP relay is closed.')
+    }
     const token = randomBytes(32).toString('hex')
     const tokenBytes = Buffer.from(token, 'utf8')
     const activeGrant: ActiveGrant = {
@@ -135,15 +143,34 @@ export class AntigravityOrchestrationMcpRelay {
   }
 
   close(): void {
+    this.closed = true
     for (const grant of this.grants.values()) {
       grant.revoked = true
     }
     this.grants.clear()
-    this.server?.closeAllConnections()
-    this.server?.close()
+    const server = this.server
+    const abort = this.abortListening
     this.server = null
     this.port = 0
     this.listening = null
+    this.abortListening = null
+    if (server) {
+      this.closeServer(server)
+    }
+    abort?.()
+  }
+
+  private closeServer(server: Server): void {
+    try {
+      server.closeAllConnections()
+    } catch {
+      // Server may not have begun listening yet.
+    }
+    try {
+      server.close(() => undefined)
+    } catch {
+      // Server may not have begun listening yet.
+    }
   }
 
   private isGrantActive(grant: ActiveGrant): boolean {
@@ -151,20 +178,46 @@ export class AntigravityOrchestrationMcpRelay {
   }
 
   private listen(): Promise<number> {
+    if (this.closed) {
+      return Promise.reject(new Error('Antigravity orchestration MCP relay is closed.'))
+    }
     this.listening ??= new Promise<number>((resolve, reject) => {
       const server = createServer((req, res) => {
         void this.handleRequest(req, res)
       })
       server.requestTimeout = 30_000
       server.headersTimeout = 10_000
-      server.once('error', (error) => {
+      this.server = server
+      let settled = false
+      const settleError = (error: Error): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        if (this.server === server) {
+          this.server = null
+          this.abortListening = null
+        }
         this.listening = null
+        this.closeServer(server)
         reject(error)
+      }
+      this.abortListening = () => {
+        settleError(new Error('Antigravity orchestration MCP relay is closed.'))
+      }
+      server.once('error', (error) => {
+        settleError(error)
       })
       server.listen(0, '127.0.0.1', () => {
+        if (this.closed || this.server !== server || settled) {
+          this.closeServer(server)
+          settleError(new Error('Antigravity orchestration MCP relay is closed.'))
+          return
+        }
+        settled = true
+        this.abortListening = null
         const address = server.address()
         server.unref()
-        this.server = server
         this.port = address && typeof address === 'object' ? address.port : 0
         resolve(this.port)
       })

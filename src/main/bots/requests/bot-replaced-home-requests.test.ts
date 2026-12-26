@@ -5,8 +5,12 @@ import {
 } from '../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { Bot } from '../../../shared/bot-types'
 import type { StructuredSendAnswer } from '../../native-chat/agent-session-journal/submissions/journal-mail-observation'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
@@ -105,6 +109,7 @@ beforeEach(() => {
 // Deliveries a test started read `db`, `home` and `cards`, so they end before the next test's.
 afterEach(async () => {
   await Promise.all([OLD_HOME, NEW_HOME].map((id) => settled(id)))
+  setStructuredAgentSessionHost(null)
   db.close()
 })
 
@@ -140,11 +145,25 @@ function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question')
   return id
 }
 
-async function replaceHome(next: OrcaSessionId): Promise<void> {
+function installReceivingProvider(sessionId: OrcaSessionId, provider: 'claude' | 'antigravity') {
+  const view = agentSessionConversationView(agentSessionRecordFixture({ sessionId, provider }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover only reads conversation provider from the host store.
+  setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        getConversation: (id: string) => (id === sessionId ? view : null),
+        listConversations: () => [view],
+        getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [sessionId] })
+      }
+    }
+  } as unknown as StructuredAgentSessionHost)
+}
+
+async function replaceHome(next: OrcaSessionId, activeBot: Bot = bot): Promise<void> {
   const replaced = home
   home = next
-  await handOverReplacedBotChatRuns(runtime, bot, replaced, next)
-  await dropUnreadBotRequests(runtime, bot.id, 'new-chat', replaced)
+  await handOverReplacedBotChatRuns(runtime, activeBot, replaced, next)
+  await dropUnreadBotRequests(runtime, activeBot.id, 'new-chat', replaced)
 }
 
 const mailTo = (sessionId: OrcaSessionId) =>
@@ -217,4 +236,39 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
   expect(askerTold()).toEqual([expect.stringContaining('before it read your handoff')])
   expect(db.botRequestOutcomes.getBotRequestOutcome(held)).toBe('dropped')
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
+})
+
+it('uses native reply guidance when a claude bot hands over to an antigravity Home Chat', async () => {
+  const read = request('msg_cross_to_agy', OLD_HOME, 'question')
+  db.inbox.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
+  installReceivingProvider(NEW_HOME, 'antigravity')
+
+  await replaceHome(NEW_HOME, { ...bot, agent: 'claude' })
+
+  const notice = mailTo(NEW_HOME).find((row) => row.id.startsWith('msg_sidehandover_'))
+  expect(notice?.body).toContain('orca_bot_reply_message({ id: "<msg>", body: "<answer>" })')
+  expect(notice?.body).not.toContain("orca orchestration reply --id <msg> --body '<answer>'")
+})
+
+it('uses CLI reply guidance when an antigravity bot hands over to a claude Home Chat', async () => {
+  const read = request('msg_cross_to_claude', OLD_HOME, 'question')
+  db.inbox.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
+  installReceivingProvider(NEW_HOME, 'claude')
+
+  await replaceHome(NEW_HOME, { ...bot, agent: 'antigravity' })
+
+  const notice = mailTo(NEW_HOME).find((row) => row.id.startsWith('msg_sidehandover_'))
+  expect(notice?.body).toContain("`orca orchestration reply --id <msg> --body '<answer>'`")
+  expect(notice?.body).not.toContain('orca_bot_reply_message')
+})
+
+it('falls back to bot agent when the receiving Home Chat has no session record', async () => {
+  const read = request('msg_fallback_agy', OLD_HOME, 'question')
+  db.inbox.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
+  setStructuredAgentSessionHost(null)
+
+  await replaceHome(NEW_HOME, { ...bot, agent: 'antigravity' })
+
+  const notice = mailTo(NEW_HOME).find((row) => row.id.startsWith('msg_sidehandover_'))
+  expect(notice?.body).toContain('orca_bot_reply_message({ id: "<msg>", body: "<answer>" })')
 })

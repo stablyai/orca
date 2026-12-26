@@ -64,13 +64,32 @@ export function createAntigravityOrchestrationMcpResolver(deps: {
       return null
     }
     const role = isWorker ? 'worker' : 'bot'
-    const relay = await getRelay(deps.runtime)
+    let relay: AntigravityOrchestrationMcpRelay
+    try {
+      relay = await getRelay(deps.runtime)
+    } catch (error) {
+      if (disposed) {
+        return null
+      }
+      throw error
+    }
     if (disposed) {
+      relay.close()
       return null
     }
-    const grant = await relay.grantForSession(record.sessionId, role)
+    let grant: AntigravityOrchestrationMcpGrant
+    try {
+      grant = await relay.grantForSession(record.sessionId, role)
+    } catch (error) {
+      if (disposed) {
+        relay.close()
+        return null
+      }
+      throw error
+    }
     if (disposed) {
       grant.release()
+      relay.close()
       return null
     }
     return grant
@@ -82,13 +101,13 @@ export function createAntigravityOrchestrationMcpResolver(deps: {
     }
     disposed = true
     const relay = activeRelay
+    const pending = relayPromise
     activeRelay = null
+    relayPromise = null
     if (relay) {
       relay.close()
       return
     }
-    const pending = relayPromise
-    relayPromise = null
     if (pending) {
       void pending.then(
         (resolved) => resolved.close(),
