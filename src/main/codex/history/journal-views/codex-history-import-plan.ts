@@ -211,12 +211,17 @@ export function createCodexHistoryImportPlan(input: {
         }
       }
     }
+    const turnWasSettled = turn.saved?.body.kind === 'turn' && turn.saved.body.state !== 'running'
     for (const observation of turn.items.values()) {
       input.check()
       if (observation.native) {
         continue
       }
       const item = observation.item
+      // Rows only append: a prompt an older version skipped would land after its own reply.
+      if (item.type === 'functionCallOutput' && !observation.saved && turnWasSettled) {
+        continue
+      }
       let translated: AgentJournalItemBody | null
       let chosenIdentity = observation.identity,
         saved = observation.saved
