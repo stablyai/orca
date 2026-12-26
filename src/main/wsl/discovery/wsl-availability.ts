@@ -67,7 +67,7 @@ function writeWslAvailabilityCache(cache: WslAvailabilityCache | null): void {
   }
 }
 
-type WslProbeFailure = { retryable: boolean }
+type WslProbeFailure = { retryable: boolean; inconclusive: boolean }
 
 function cacheWslAvailabilityProbeResult(
   failure: WslProbeFailure | null,
@@ -75,6 +75,10 @@ function cacheWslAvailabilityProbeResult(
 ): boolean {
   if (failure && startedAtGeneration !== wslAvailabilityCacheGeneration) {
     return wslAvailableCache?.available ?? false
+  }
+  // An inconclusive desktop refresh must not hide WSL from other clients.
+  if (failure?.inconclusive && wslAvailableCache?.available) {
+    return true
   }
   writeWslAvailabilityCache(
     failure
@@ -102,31 +106,27 @@ function defaultGuestExecutionProbe(): ProcessSpec {
   }
 }
 
-async function defaultGuestRuns(): Promise<boolean> {
-  try {
-    return (await runProcess(defaultGuestExecutionProbe())).code === 0
-  } catch {
-    return false
-  }
-}
-
 async function probeWslAvailability(): Promise<WslProbeFailure | null> {
-  let status: ProcessResult
+  let status: ProcessResult | undefined
   try {
     status = await runProcess(wslExeProcessSpec(['--status'], WSL_AVAILABILITY_PROBE_TIMEOUT_MS))
+    // Only a missing kernel warrants starting a potentially stopped distro in the background.
+    const result = MISSING_WSL2_KERNEL_EXIT_CODES.has(status.code)
+      ? await runProcess(defaultGuestExecutionProbe())
+      : status
+    if (result.code === 0) {
+      return null
+    }
+    // Keep cold-start backoff based on --status even when the guest probe times out.
+    return {
+      retryable: status.code === null,
+      inconclusive: result.timedOut || result.code === null
+    }
   } catch (error) {
     // Explicit cwd rules out a deleted inherited directory, so ENOENT means wsl.exe could not be found.
-    return { retryable: !(error instanceof Error && 'code' in error && error.code === 'ENOENT') }
+    const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+    return { retryable: status === undefined && !missing, inconclusive: !missing }
   }
-  if (status.code === 0) {
-    return null
-  }
-  // Known exception to never starting a stopped distro in the background: this `--exec` can, but only on a missing kernel.
-  if (MISSING_WSL2_KERNEL_EXIT_CODES.has(status.code) && (await defaultGuestRuns())) {
-    return null
-  }
-  // Completed failures get a longer retry delay than timeouts or signal kills without an exit code.
-  return { retryable: status.code === null }
 }
 
 /** Explicit capability refreshes recheck a success, never bypassing failure backoff. */

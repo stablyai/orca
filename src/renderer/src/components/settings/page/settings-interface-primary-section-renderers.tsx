@@ -35,8 +35,10 @@ export function renderTerminalSettingsSection(
           pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
           gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
           wslAvailable={
+            // Only desktop settings writes reach the local Windows shell preference.
+            !model.isWebClient &&
             terminal.localWslSupportedPlatform &&
-            terminal.localWindowsRuntimeCapabilities.wslAvailable
+            terminal.terminalWindowsShellCapabilities.wslAvailable
           }
           isLocalWindowsHost={terminal.localWslSupportedPlatform}
           isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
