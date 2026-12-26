@@ -243,12 +243,14 @@ export class BotItemLinkJoin {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
+        const state = read ? workerState(worker) : 'unknown'
         return {
           kind: 'dispatch',
           ref: link.ref,
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
           title: worker?.title ?? null,
-          state: read ? workerState(worker) : 'unknown',
+          state,
+          ...(state === 'working' && worker?.turnEnded ? { idle: true as const } : {}),
           ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
           ...(worker?.startFailed && worker.host === 'local'
