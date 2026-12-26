@@ -1,0 +1,17 @@
+{
+  "name": "@orca-cloud/bot-mailbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/index.ts src/admin.ts --target=node --outdir=dist",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "test": "vitest run --maxWorkers=2",
+    "start": "node dist/index.js",
+    "admin": "node dist/admin.js",
+    "demo": "tsx examples/two-device-demo.ts"
+  },
+  "engines": {
+    "node": ">=24 <27"
+  }
+}
