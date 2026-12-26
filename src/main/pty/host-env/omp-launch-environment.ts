@@ -1,7 +1,7 @@
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { detectExplicitPiAgentKindFromCommand } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 
 const OMP_DIRECTORY_ENV_KEYS = [
   'XDG_CONFIG_HOME',

@@ -1,8 +1,7 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
-import type { PendingTerminalOnward } from './terminal-usage-limit-onward'
-import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
+import type { PendingTerminalOnward } from './terminal-outcome-tracking'
 
 const isLiveClaude = (r: AgentStatusIpcPayload | null): r is AgentStatusIpcPayload =>
   r?.agentType === 'claude' &&
@@ -25,45 +24,6 @@ export function liveClaudeOpening(row: AgentStatusIpcPayload | null) {
     }
   }
   return undefined
-}
-
-export function canRememberClaudeTerminalOnward(
-  latest: AgentStatusIpcPayload | null,
-  { stateStartedAt, opening }: TerminalOutcomeEntry,
-  original: AgentStatusIpcPayload,
-  sessionId: string | undefined
-): boolean {
-  if (
-    !sessionId ||
-    (opening &&
-      (latest?.turnStartedAt !== opening.turnStartedAt ||
-        latest.launchToken !== opening.launchToken))
-  ) {
-    return false
-  }
-  if (!latest) {
-    return true
-  }
-  if (!isLiveClaude(latest) || latest.providerSession?.id !== sessionId) {
-    return false
-  }
-  return Boolean(
-    (!opening &&
-      latest.observation?.origin !== 'launch' &&
-      latest.stateStartedAt === stateStartedAt &&
-      latest.turnEndedAt === original.turnEndedAt) ||
-    (!opening &&
-      latest.observation?.origin === 'launch' &&
-      latest.receivedAt === original.receivedAt &&
-      latest.mainAgent?.outcome === 'failure' &&
-      original.mainAgent?.outcome === 'failure' &&
-      latest.mainAgent.stateStartedAt === original.mainAgent.stateStartedAt &&
-      latest.mainAgent.failure?.error === original.mainAgent.failure?.error) ||
-    (latest.sessionBoundary && latest.hasEarlierTurns && latest.turnEndedAt === undefined) ||
-    (latest.mainAgent?.state === 'working' &&
-      latest.prompt === CONTINUE_PROMPT &&
-      latest.turnStartedAt !== undefined)
-  )
 }
 
 export function isPendingClaudeResume(pending: PendingTerminalOnward, row: AgentStatusIpcPayload) {
@@ -99,7 +59,7 @@ export function takeClaudeTerminalOnward(
   pending: PendingTerminalOnward,
   row: AgentStatusIpcPayload
 ) {
-  if (!pending.opening) {
+  if (!pending.accepted || !pending.opening) {
     return null
   }
   const auth = classifyClaudeTerminalAuthFailure(

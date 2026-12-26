@@ -63,13 +63,16 @@ async function scheduledBotAutomation(
       }
     }
   })
+  // The default second is too short for a real dispatch on a busy runner.
   const settled = () =>
-    vi.waitFor(() =>
-      expect(
-        store
-          .listAutomationRuns(automation.id)
-          .every((run) => isFinalAutomationRunStatus(run.status))
-      ).toBe(true)
+    vi.waitFor(
+      () =>
+        expect(
+          store
+            .listAutomationRuns(automation.id)
+            .every((run) => isFinalAutomationRunStatus(run.status))
+        ).toBe(true),
+      { timeout: 10_000 }
     )
   const runFor = async (minutes: number) => {
     service.start()

@@ -22,7 +22,6 @@ antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
-backend-media-preview-reader.ts BackendRuntimeMediaPreviewParams
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
 backend-window-host-contract.ts SerializableOwnershipReleaseResponse
 bind-first-pane.test-fixture.ts movePaneFirst
@@ -64,7 +63,6 @@ cohort-classifier.ts _setStoreForTests
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
-connector-slack-card.ts SLACK_CARD_SERIES_CHART_KINDS
 connector-slack-mirror-contract.ts SLACK_MIRROR_ERRORS
 connector-webhook-contract.ts WEBHOOK_RUN_CAPS
 connector-webhook-contract.ts WebhookCallStartConflict

@@ -20,7 +20,7 @@ import {
 type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
 
 const showBotItem = vi.hoisted(() => vi.fn<() => Promise<Page>>())
-vi.mock('./use-bot-items', async (importOriginal) => ({
+vi.mock('./list/use-bot-items', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   showBotItem
 }))
@@ -28,10 +28,10 @@ vi.mock('./use-bot-items', async (importOriginal) => ({
 vi.mock('./BotItemHeader', () => ({
   BotItemHeader: ({ item }: { item: BotItem }) => <div data-testid="item-title">{item.title}</div>
 }))
-vi.mock('./BotItemCommentBox', () => ({
+vi.mock('./comments/BotItemCommentBox', () => ({
   BotItemCommentBox: () => <div data-testid="comment-box" />
 }))
-vi.mock('./BotItemActivityList', () => ({
+vi.mock('./activity/BotItemActivityList', () => ({
   BotItemActivityList: () => <div data-testid="activity-list" />
 }))
 

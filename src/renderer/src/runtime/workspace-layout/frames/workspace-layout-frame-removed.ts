@@ -10,6 +10,9 @@ import {
   flushPurgedWorkspaceEdits,
   noticeRemovedUnsavedFiles
 } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/releasing-workspaces'
+import { workspaceIdentityForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
@@ -85,8 +88,15 @@ export function keepMissingTexts(
   return store.getState()
 }
 
-export function createRemovedWorkspaces() {
+function tabEntityIds(state: AppState, keys: readonly string[]): Set<string> {
+  return new Set(
+    keys.flatMap((key) => (state.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.entityId))
+  )
+}
+
+export function createRemovedWorkspaces(store: { getState: () => AppState }) {
   const removed = new Set<string>()
+  let taken: string[] = []
   return {
     /** Before the frame is noted: `shown` still names what the store draws. */
     noteFrame(
@@ -94,10 +104,16 @@ export function createRemovedWorkspaces() {
       after: WorkspaceLayoutCache,
       shown: ReadonlySet<string>
     ): void {
-      for (const [key, prev] of previous) {
-        if (prev !== undefined && !Object.hasOwn(after, key) && shown.has(key)) {
-          removed.add(key)
-        }
+      const gone = [...previous].flatMap(([key, prev]) =>
+        prev !== undefined && !Object.hasOwn(after, key) && shown.has(key) ? [key] : []
+      )
+      if (gone.length > 0) {
+        gone.forEach((key) => removed.add(key))
+        // Not in the flush: its builds already read the store.
+        flushPurgedWorkspaceEdits(
+          store.getState(),
+          gone.map((id) => ({ id }))
+        )
       }
     },
     /** The removed ones still absent that the source owns, as builds of this flush. */
@@ -106,15 +122,28 @@ export function createRemovedWorkspaces() {
       owns: (key: string) => boolean,
       workspaceBuilt: string[]
     ): void {
-      if (removed.size === 0) {
-        return
-      }
-      for (const key of removed) {
-        if (!cache[key] && owns(key)) {
-          workspaceBuilt.push(key)
-        }
-      }
+      taken = [...removed].filter((key) => !cache[key] && owns(key))
+      workspaceBuilt.push(...taken)
       removed.clear()
+    },
+    /** Notices the unsaved texts `patch` closes with them; for the same store write. */
+    noticeTexts(before: AppState, patch: Partial<AppState>): Partial<AppState> {
+      // Moving to another window looks the same, and that window shows the texts.
+      const gone = taken.filter((key) => {
+        const hostId = getExecutionHostIdForWorktree(before, key)
+        return !isWorkspaceReleasingInThisWindow(workspaceIdentityForRenderer(key, hostId))
+      })
+      taken = []
+      if (gone.length === 0 || !patch.openFiles) {
+        return {}
+      }
+      const closed = tabEntityIds(before, gone)
+      patch.openFiles.forEach((file) => closed.delete(file.id))
+      // A renamed workspace shows them again under its new key.
+      const shownTexts = new Set(Object.values(patch.editorDrafts ?? {}))
+      closed.forEach((id) => shownTexts.has(before.editorDrafts[id]) && closed.delete(id))
+      const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
+      return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },
     clear: (): void => removed.clear()
   }
