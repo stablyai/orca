@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
-import { desktopStructuredTranscript } from '../../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
@@ -19,7 +19,7 @@ import {
   openNativeChatSubagent,
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
-} from '../../native-chat/subagents/native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
 import {

@@ -31,7 +31,8 @@ export function OrcaProfileSignOutConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-[420px]"
+        size="confirm"
+        showCloseButton
         onCloseAutoFocus={
           returnFocusTo
             ? (event) => {

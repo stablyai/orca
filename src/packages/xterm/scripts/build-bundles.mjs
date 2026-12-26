@@ -45,7 +45,7 @@ async function run(program, args, options) {
 }
 
 /** `git apply` skips every hunk in silence when it finds a repository above the working directory. */
-export async function applyPatch(directory, patchPath) {
+async function applyPatch(directory, patchPath) {
   // Windows git otherwise rewrites patched files with CRLF.
   const args = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'apply', '--whitespace=nowarn']
   await run('git', [...args, patchPath], {
@@ -81,12 +81,15 @@ function packageDirectory(name, from = PACKAGE_DIR) {
 }
 
 /** Real copies: bundle bytes include these paths, and pnpm's real paths differ per machine. */
-function installBundledDependencies(stage) {
+function installBundledDependencies(stage, fastPath) {
   const wasmParts = packageDirectory('xterm-wasm-parts')
   const directories = {
     sixel: packageDirectory('sixel'),
     'xterm-wasm-parts': wasmParts,
-    'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts)
+    'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts),
+    'lru-cache': packageDirectory('lru-cache'),
+    'opentype.js': packageDirectory('opentype.js'),
+    '@types/opentype.js': packageDirectory('@types/opentype.js')
   }
   for (const [name, directory] of Object.entries(directories)) {
     cpSync(directory, join(stage, 'node_modules', name), {
@@ -98,7 +101,13 @@ function installBundledDependencies(stage) {
   const loader = join(stage, 'node_modules/source-map-loader')
   mkdirSync(join(loader, 'dist'), { recursive: true })
   writeFileSync(join(loader, 'package.json'), '{"main":"dist/cjs.js"}\n')
-  writeFileSync(join(loader, 'dist/cjs.js'), 'module.exports = (source) => source\n')
+  // Webpack keeps a CommonJS `require` even when every use of it was compiled out.
+  const dropFastPath =
+    'source.replace(/^const \\w+ = require\\("[./]+\\/fast\\/\\w+"\\);$/gm, \'\')'
+  writeFileSync(
+    join(loader, 'dist/cjs.js'),
+    `module.exports = (source) => ${fastPath ? 'source' : dropFastPath}\n`
+  )
 }
 
 function stampVersion(stage, version) {
@@ -114,7 +123,7 @@ function stampVersion(stage, version) {
   writeFileSync(path, stamped)
 }
 
-async function compile(stage, { target, emit }, index) {
+async function compile(stage, { target, emit, keepComments = false }, index) {
   const project = join(stage, `tsconfig.build-${index}.json`)
   const outDir = `.emit-${index}`
   writeFileSync(
@@ -140,7 +149,7 @@ async function compile(stage, { target, emit }, index) {
         },
         strict: true,
         skipLibCheck: true,
-        removeComments: true,
+        removeComments: !keepComments,
         experimentalDecorators: true,
         noEmitOnError: true
       },
@@ -159,10 +168,10 @@ async function compile(stage, { target, emit }, index) {
   }
 }
 
-function bundleCommonJs(stage, bundle) {
+function bundleCommonJs(stage, bundle, define) {
   return new Promise((resolveBundle, reject) => {
     const worker = new Worker(new URL('./bundle-worker.mjs', import.meta.url), {
-      workerData: { stage, bundle }
+      workerData: { stage, bundle, define }
     })
     worker.once('error', reject)
     worker.once('message', ({ error }) => {
@@ -176,12 +185,26 @@ function bundleCommonJs(stage, bundle) {
   })
 }
 
-async function bundleModule(stage, { source, output, tsconfig }) {
-  await esbuild({
+/** Even unused code changes the names esbuild picks, so desktop and the addons see only what `fast/` exports. */
+const hideFastPath = {
+  name: 'xterm-hide-fast-path',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]common[\\/]fast[\\/]/ }, ({ path }) => ({
+      contents: readFileSync(path, 'utf8')
+        .match(/^export (?:function|let|class) \w+/gm)
+        .map((declaration) => `export let ${declaration.split(' ')[2]};`)
+        .join('\n')
+    }))
+  }
+}
+
+async function bundleModule(stage, { source, output, platform }, define) {
+  const { metafile } = await esbuild({
     absWorkingDir: stage,
+    metafile: true,
     entryPoints: [source],
     outfile: `${output}.mjs`,
-    ...(tsconfig ? { tsconfig } : {}),
+    ...(platform ? { platform } : {}),
     bundle: true,
     format: 'esm',
     target: 'es2021',
@@ -189,8 +212,12 @@ async function bundleModule(stage, { source, output, tsconfig }) {
     minify: true,
     legalComments: 'none',
     logLevel: 'warning',
+    define,
+    plugins: define.__HEADLESS_FAST_PATH__ === 'true' ? [] : [hideFastPath],
     banner: { js: LICENSE_BANNER }
   })
+  const [{ inputs }] = Object.values(metafile.outputs)
+  return Object.keys(inputs).filter((path) => inputs[path].bytesInOutput > 0)
 }
 
 async function buildVariant(variant, { sourceRoot, stage, usePatches, version }) {
@@ -202,13 +229,30 @@ async function buildVariant(variant, { sourceRoot, stage, usePatches, version })
   if (variant.stampVersion) {
     stampVersion(stage, version)
   }
-  installBundledDependencies(stage)
-  await Promise.all([
-    ...variant.bundles.map((bundle) => bundleModule(stage, bundle)),
+  installBundledDependencies(stage, variant.fastPath)
+  const define = { __HEADLESS_FAST_PATH__: String(variant.fastPath === true) }
+  const [moduleInputs] = await Promise.all([
+    Promise.all(variant.bundles.map((bundle) => bundleModule(stage, bundle, define))),
     Promise.all(variant.compile.map((unit, index) => compile(stage, unit, index))).then(() =>
-      Promise.all(variant.bundles.map((bundle) => bundleCommonJs(stage, bundle)))
+      Promise.all(variant.bundles.map((bundle) => bundleCommonJs(stage, bundle, define)))
     )
   ])
+  if (!variant.fastPath) {
+    variant.bundles.forEach(({ output }, index) =>
+      checkNoFastPath(stage, output, moduleInputs[index])
+    )
+  }
+}
+
+/** A fast-path use outside a `__HEADLESS_FAST_PATH__` branch would crash in the browser. */
+function checkNoFastPath(stage, output, moduleInputs) {
+  const commonJs = readFileSync(join(stage, `${output}.js`), 'utf8')
+  if (
+    moduleInputs.some((file) => file.startsWith('src/common/fast/')) ||
+    /\b(FastPath|LineCells|GroundRun)_1\b/.test(commonJs)
+  ) {
+    throw new Error(`${output} uses src/common/fast outside a __HEADLESS_FAST_PATH__ branch`)
+  }
 }
 
 /** Builds every bundle; returns the directory each variant was staged in. */
