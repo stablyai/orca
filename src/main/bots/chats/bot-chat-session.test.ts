@@ -2,7 +2,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { createRestTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
-import { HOST_TEST_NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -22,6 +21,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestAttachParams,
   hostTestOperationId
