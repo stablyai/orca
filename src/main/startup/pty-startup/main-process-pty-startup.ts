@@ -6,14 +6,14 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
 import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import {
   getHostDaemonLaunchSignal,
   isHostQuitPending,
   isHostStoppingOrShuttingDown
-} from '../quit/host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
@@ -153,7 +153,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         manualRestart: options.manualRestart,
         shouldInstall: options.shouldInstall,
         shouldKillOnAbort: options.shouldKillOnAbort,
-        onCommitted: lazy ? options.onCommitted : undefined
+        onCommitted: lazy ? options.onCommitted : undefined,
+        onOnlyOlderDaemonsAdopted: lazy ? undefined : reportDaemonError
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.

@@ -67,6 +67,7 @@ export type TerminalMultiplexStream = {
   ackOutput: boolean
   ackInFlightBytes: number
   ackWindowBytes: number
+  exitDrainTimer?: ReturnType<typeof setTimeout>
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
   supportsOutputPauseDropNotice: boolean
@@ -89,6 +90,8 @@ export type TerminalMultiplexStream = {
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Exit can replay only a continuous run of output since the snapshot request. */
+  canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
@@ -117,6 +120,8 @@ export type TerminalMultiplexStream = {
   unsubscribeFit: () => void
   unsubscribeDriver: () => void
   unregisterBinaryHandler: () => void
+  // Lets the exit drain read the host's screen after the PTY's exit would have disposed it.
+  releaseHeldScreen: () => void
   // Abort on detach: runtime releases exit-waiters only on real PTY exit, so long-lived agents would leak them.
   exitWaiterAbort: AbortController
 }

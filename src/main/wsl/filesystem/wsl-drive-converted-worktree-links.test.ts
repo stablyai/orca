@@ -11,7 +11,7 @@ const B_GIT = 'C:\\src\\b\\.git'
 
 function drive(): Map<string, string> {
   return new Map([
-    // A: converted by D1c, a relative `.git` WSL Git still follows.
+    // A: converted to its drive path, a relative `.git` WSL Git still follows.
     [A_RECORD, 'C:/src/a/.git\n'],
     [A_GIT, 'gitdir: ../app/.git/worktrees/a\n'],
     // B: made later by WSL Git.
@@ -102,4 +102,29 @@ describe('Repair on a project already on Git for Windows', () => {
     })
     expect(files.get(B_RECORD)).toBe('/mnt/c/src/b/.git\n')
   })
+
+  it.each([true, false])(
+    'names records it cannot read instead of throwing (on Git for Windows: %s)',
+    async (converted) => {
+      const unreadable = deps(drive())
+      const [project] = unreadable.getProjects()
+      await expect(
+        repairWslDriveProjectWorktreesForRuntime(
+          {
+            ...unreadable,
+            getProjects: () => [
+              converted ? project : { id: project.id, sourceRepoIds: project.sourceRepoIds }
+            ],
+            readWorktreeRecords: async () => {
+              throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+            }
+          },
+          { projectId: 'p', repoId: 'r' }
+        )
+      ).resolves.toEqual({
+        outcome: 'records-unreadable',
+        path: 'C:\\src\\app\\.git\\worktrees'
+      })
+    }
+  )
 })

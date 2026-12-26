@@ -12,7 +12,7 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'

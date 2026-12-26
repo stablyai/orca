@@ -9,9 +9,11 @@ export function parseGlabAuthStatusHostHeader(line: string): string | undefined 
     : undefined
 }
 
-/** Maps each host block in the output to its subfolder, or undefined when the block has none. */
-export function parseGlabHostSubfolders(output: string): Map<string, string | undefined> {
-  const subfolders = new Map<string, string | undefined>()
+export type GlabHostWebLocation = { origin?: string; subfolder?: string; sshHost?: string }
+
+/** Maps each host block in the output to where its web UI and SSH remotes are served. */
+export function parseGlabHostWebLocations(output: string): Map<string, GlabHostWebLocation> {
+  const locations = new Map<string, GlabHostWebLocation>()
   let host: string | undefined
   for (const line of stripAnsiEscapeSequences(output).split(/\r?\n/)) {
     const detail = line.trim()
@@ -19,20 +21,43 @@ export function parseGlabHostSubfolders(output: string): Map<string, string | un
       // Detail lines only belong to the header directly above them, never to an unrecognized one.
       host = parseGlabAuthStatusHostHeader(line)
       if (host) {
-        subfolders.set(host, undefined)
+        locations.set(host, {})
       }
       continue
     }
+    const location = host ? locations.get(host) : undefined
+    if (!host || !location) {
+      continue
+    }
+    const endpoint = detail.match(
+      /^(?:\u2713[\t ]+)?REST API Endpoint:[\t ]+(https?:\/\/([^/\s]+?)(?::\d+)?)\/(?:(\S+?)\/)?api\/v4\/?$/
+    )
+    // api_host may name an API-only machine, which says nothing about the web UI.
+    if (endpoint && endpoint[2].toLowerCase() === host.replace(/:\d+$/, '')) {
+      location.origin = endpoint[1].toLowerCase()
+    }
     // A mount configured through a path in api_host appears only in the REST endpoint.
     const subfolder = (
-      detail.match(/^(?:\u2713[\t ]+)?Subfolder:[\t ]+(\S+)$/)?.[1] ??
-      detail.match(
-        /^(?:\u2713[\t ]+)?REST API Endpoint:[\t ]+https?:\/\/[^/\s]+\/(\S+?)\/api\/v4\/?$/
-      )?.[1]
+      detail.match(/^(?:\u2713[\t ]+)?Subfolder:[\t ]+(\S+)$/)?.[1] ?? endpoint?.[3]
     )?.replace(/^\/+|\/+$/g, '')
-    if (host && subfolder) {
-      subfolders.set(host, subfolder)
+    if (subfolder) {
+      location.subfolder = subfolder
+    }
+    // CI_SERVER_SHELL_SSH_PORT appends the SSH port, which remote hosts omit.
+    const sshHost = detail.match(/^(?:\u2713[\t ]+)?SSH Host:[\t ]+(\S+?)(?::\d+)?$/)?.[1]
+    if (sshHost) {
+      location.sshHost = sshHost.toLowerCase()
     }
   }
-  return subfolders
+  return locations
+}
+
+export function parseGlabAuthenticatedHosts(output: string): string[] {
+  const hosts = new Set<string>()
+  for (const match of stripAnsiEscapeSequences(output).matchAll(
+    /^[\t ]*(?:\u2713[\t ]+)?Logged in to ([a-zA-Z0-9.-]+(?::\d+)?)[\t ]+as[\t ]+[^\s(]+/gim
+  )) {
+    hosts.add(match[1].toLowerCase())
+  }
+  return Array.from(hosts)
 }

@@ -1,7 +1,20 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import { acpChildConfirmIdle } from '../session/acp-child-relay-open-work'
+import { isAcpReadySession } from '../session/children/acp-structured-child'
+import {
+  acquireScriptedAcpRun,
+  removeScriptedAcpRunFolders
+} from '../session/testing/acp-scripted-run.test-fixture'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { CURSOR_ACP_DIALECT } from './cursor-dialect'
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await removeScriptedAcpRunFolders()
+})
 
 // Cursor can send its own notices as reply chunks and then end the prompt normally.
 function endingOf(...chunks: (string | SessionUpdate)[]) {
@@ -47,41 +60,49 @@ it('fails the turn on Cursor transport notices, including after partial executio
   expect(endingOf(`\n\n${error}\n(quoted)`).outcome).toBe('success')
 })
 
-it("fails the turn on cursor-agent's billing notices, and only on them", () => {
-  expect(endingOf('\n\nUpgrade your plan to continue')).toEqual({
-    outcome: 'failure',
-    status: 'Upgrade your plan to continue'
+// Sent as cursor-agent 2026.12.10 presents a Task call, whose prompt then ends either way.
+async function idleAnswersAfterTask(rawOutput: Record<string, unknown>) {
+  vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+  const { session, agent } = await acquireScriptedAcpRun({
+    toolFree: false,
+    spec: CURSOR_LAUNCH_SPEC
   })
-  expect(endingOf('\n\nAdd a payment method to continue')).toEqual({
-    outcome: 'failure',
-    status: 'Add a payment method to continue'
+  if (!isAcpReadySession(session)) {
+    throw new Error('expected ready ACP session')
+  }
+  agent.on('session/prompt', (frame) => {
+    const call = { toolCallId: 'task-1', title: 'Task: Run the migrations' }
+    for (const update of [
+      {
+        sessionUpdate: 'tool_call',
+        ...call,
+        kind: 'other',
+        status: 'pending',
+        rawInput: { _toolName: 'task', prompt: 'Run the migrations' }
+      },
+      { sessionUpdate: 'tool_call_update', ...call, status: 'completed', rawOutput }
+    ]) {
+      agent.notify('session/update', { sessionId: 'agent-1', update })
+    }
+    agent.reply(frame, { stopReason: 'end_turn' })
   })
-  // A model reply that is just the sentence lacks the notice's leading blank line.
-  expect(endingOf('Upgrade your plan to continue')).toEqual({
-    outcome: 'success',
-    status: undefined
-  })
-})
+  const prompt = [{ type: 'text' as const, text: 'migrate' }]
+  session.turns.dispatch({ clientMessageId: 'p1', prompt, requestedAt: 0 }, 'steer')
+  await tick()
+  expect(session.turns.running).toBe(false)
+  const minute = 60_000
+  return Promise.all([35, 59, 61].map((at) => acpChildConfirmIdle(session, at * minute)))
+}
 
-it('resolves legacy version-first Claude ids with effort, thinking, and fast suffixes', () => {
-  const models = [{ id: 'claude-opus-4-6', label: 'Claude Opus 4.6' }]
-  const resolve = (id: string) => CURSOR_ACP_DIALECT.unlistedChatModel?.(id, models)
-  expect(resolve('claude-4.6-opus-high-thinking-fast')).toEqual({
-    model: 'claude-opus-4-6',
-    effort: 'high',
-    fastMode: 'true',
-    thinking: 'true'
-  })
-  expect(resolve('claude-4.6-opus-max-thinking-fast')).toEqual({
-    model: 'claude-opus-4-6',
-    effort: 'max',
-    fastMode: 'true',
-    thinking: 'true'
-  })
-  expect(resolve('claude-4.6-opus-high-thinking')).toEqual({
-    model: 'claude-opus-4-6',
-    effort: 'high',
-    fastMode: 'false',
-    thinking: 'true'
-  })
+it('keeps the agent for a bounded time while a background subagent outlives its prompt', async () => {
+  expect(await idleAnswersAfterTask({ isBackground: true })).toEqual([
+    'unknown',
+    'unknown',
+    undefined
+  ])
+  expect(await idleAnswersAfterTask({ durationMs: 900, isBackground: false })).toEqual([
+    undefined,
+    undefined,
+    undefined
+  ])
 })

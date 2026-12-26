@@ -1,13 +1,13 @@
 import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
 import {
   resolveDesktopAuthorizedPath,
   resolveUserNamedRegularFile
-} from './filesystem/access/local-file-access-resolution'
+} from '../filesystem/access/local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
 import { startNotebookKernel, type NotebookKernel } from '../notebook/notebook-kernel'
 import { trackRunningNotebookKernel } from '../notebook/running-notebook-kernels'
@@ -55,7 +55,11 @@ function kernelsOf(owner: WebContents): Map<string, NotebookKernel> {
 }
 
 // Open notebook paths select cwd/venv; project paths canonicalize to their real file.
-export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerNotebookHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar,
+  options?: { isDisposed?: () => boolean }
+): void {
   ipc.handle(
     'notebook:listPythonEnvironments',
     async (
@@ -86,7 +90,7 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
         )
       })
       const owner = event.sender
-      if (owner.isDestroyed()) {
+      if (owner.isDestroyed() || options?.isDisposed?.()) {
         return closedBeforeStart()
       }
       // Keyed by notebook so a superseded start cannot shut down or replace the newer kernel.
@@ -97,7 +101,7 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
       try {
         // Use the real notebook folder so relative imports and data paths follow disk layout.
         const cwd = dirname(await realpath(await resolveUserNamedRegularFile(args.filePath, store)))
-        if (controller.signal.aborted || owner.isDestroyed()) {
+        if (controller.signal.aborted || owner.isDestroyed() || options?.isDisposed?.()) {
           return closedBeforeStart()
         }
         const kernels = kernelsOf(owner)

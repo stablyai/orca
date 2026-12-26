@@ -8,9 +8,9 @@ import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
-import { writeBotToolServers } from '../bot-tools-file'
-import { botToolsPath } from '../bot-tools-path'
+import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
+import { writeBotToolServers } from '../tools/bot-tools-file'
+import { botToolsPath } from '../tools/bot-tools-path'
 import { botToolCredentialSource } from './bot-tool-credential-source'
 
 let opened = 0

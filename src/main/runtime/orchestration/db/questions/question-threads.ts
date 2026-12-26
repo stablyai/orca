@@ -1,74 +1,14 @@
+import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
-import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
 
-export function createQuestion(
-  this: OrchestrationDb,
-  params: {
-    runId: string
-    dispatchId: string
-    askerHandle: string
-    question: string
-    options?: string[]
-    /** The asker's report mailbox; the Run when omitted. */
-    to?: string
-  }
-): { question: QuestionRow; message: MessageRow } {
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    this.requireRun(params.runId)
-    // A finished Dispatch still asks: its worker keeps talking to the coordinator after reporting.
-    const dispatch = this.getDispatchContextById(params.dispatchId)
-    if (!dispatch || dispatch.run_id !== params.runId) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        `Dispatch ${params.dispatchId} is not in Run ${params.runId}.`
-      )
-    }
-    // A question is its own thread, set at insert so mail queued for a paired coordinator carries it.
-    const id = generateId('msg')
-    const message = this.insertMessage({
-      id,
-      threadId: id,
-      from: `dispatch:${params.dispatchId}`,
-      to: params.to ?? `run:${params.runId}`,
-      subject: 'Question',
-      body: params.question,
-      type: 'question',
-      payload: JSON.stringify({
-        taskId: dispatch.task_id,
-        dispatchId: dispatch.id,
-        question: params.question,
-        options: params.options ?? []
-      }),
-      senderDispatchId: dispatch.id,
-      runId: params.runId
-    })
-    this.db
-      .prepare(
-        `INSERT INTO question_threads (
-           message_id, run_id, dispatch_id, asker_handle
-         ) VALUES (?, ?, ?, ?)`
-      )
-      .run(message.id, params.runId, params.dispatchId, params.askerHandle)
-    const question = this.getQuestionRaw(message.id) as QuestionRow
-    const storedMessage = this.getMessageById(message.id) as MessageRow
-    this.db.exec('COMMIT')
-    return { question: exposeQuestionTimestamps(question), message: storedMessage }
-  } catch (error) {
-    this.db.exec('ROLLBACK')
-    throw error
-  }
-}
-
-export function getQuestion(this: OrchestrationDb, messageId: string): QuestionRow | undefined {
-  const question = this.getQuestionRaw(messageId)
-  return question ? exposeQuestionTimestamps(question) : undefined
-}
+/** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
+export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
+  `msg_question_notice_${dispatchId}`
 
 const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'message_id',
@@ -85,118 +25,187 @@ const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'told'
 ])
 
-export function getQuestionRaw(this: OrchestrationDb, messageId: string): QuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: QUESTION_THREAD_COLUMNS names every column of QuestionRow.
-  return this.db
-    .prepare(`SELECT ${QUESTION_THREAD_COLUMNS} FROM question_threads WHERE message_id = ?`)
-    .get(messageId) as QuestionRow | undefined
-}
-
-export function answerQuestion(
-  this: OrchestrationDb,
-  params: {
-    messageId: string
+export class QuestionStore extends OrchestrationStore {
+  createQuestion(params: {
     runId: string
-    body: string
-    captureSender?: () => string | undefined
-  } & (
-    | { consumerGeneration: number }
-    /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
-    | { answeredBy: { dispatchId: string; consumerGeneration: number } }
-  )
-): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
-  const answeredBy = 'answeredBy' in params ? params.answeredBy : null
-  const byDispatch = answeredBy?.dispatchId ?? null
-  const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    if (generation !== null) {
-      this.requireCurrentConsumer(params.runId, generation)
-    }
-    const question = this.getQuestionRaw(params.messageId)
-    if (!question || question.run_id !== params.runId) {
-      throw new OrchestrationError(
-        'question_not_found',
-        `Question ${params.messageId} was not found in Run ${params.runId}.`
-      )
-    }
-    if (answeredBy !== null) {
-      const answerer = this.getDispatchContextById(answeredBy.dispatchId)
-      if (
-        this.getMessageById(question.message_id)?.to_handle !==
-          `dispatch:${answeredBy.dispatchId}` ||
-        (answerer?.status !== 'pending' && answerer?.status !== 'dispatched') ||
-        answerer.consumer_generation !== answeredBy.consumerGeneration
-      ) {
-        throw new OrchestrationError(
-          'consumer_fenced',
-          `Question ${params.messageId} was not asked of active Dispatch ${answeredBy.dispatchId}.`
-        )
+    dispatchId: string
+    askerHandle: string
+    question: string
+    options?: string[]
+    /** The asker's report mailbox; the Run when omitted. */
+    to?: string
+  }): { question: QuestionRow; message: MessageRow } {
+    return this.notifyCrewAfter('createQuestion', params, () => {
+      this.db.exec('BEGIN IMMEDIATE')
+      try {
+        this.orchestration.runs.requireRun(params.runId)
+        // A finished Dispatch still asks: its worker keeps talking to the coordinator after reporting.
+        const dispatch = this.orchestration.dispatches.getDispatchContextById(params.dispatchId)
+        if (!dispatch || dispatch.run_id !== params.runId) {
+          throw new OrchestrationError(
+            'dispatch_inactive',
+            `Dispatch ${params.dispatchId} is not in Run ${params.runId}.`
+          )
+        }
+        this.orchestration.workerDockSources.changedDispatchProgress(params.dispatchId)
+        // A question is its own thread, set at insert so mail queued for a paired coordinator carries it.
+        const id = generateId('msg')
+        const message = this.orchestration.messages.insertMessage({
+          id,
+          threadId: id,
+          from: `dispatch:${params.dispatchId}`,
+          to: params.to ?? `run:${params.runId}`,
+          subject: 'Question',
+          body: params.question,
+          type: 'question',
+          payload: JSON.stringify({
+            taskId: dispatch.task_id,
+            dispatchId: dispatch.id,
+            question: params.question,
+            options: params.options ?? []
+          }),
+          senderDispatchId: dispatch.id,
+          runId: params.runId
+        })
+        this.db
+          .prepare(
+            `INSERT INTO question_threads (
+           message_id, run_id, dispatch_id, asker_handle
+         ) VALUES (?, ?, ?, ?)`
+          )
+          .run(message.id, params.runId, params.dispatchId, params.askerHandle)
+        const question = this.getQuestionRaw(message.id) as QuestionRow
+        const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
+        this.db.exec('COMMIT')
+        return { question: exposeQuestionTimestamps(question), message: storedMessage }
+      } catch (error) {
+        this.db.exec('ROLLBACK')
+        throw error
       }
-    }
-    if (question.status === 'closed') {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        `Question ${params.messageId} is closed because its Dispatch is inactive.`
-      )
-    }
-    this.markAsRead([question.message_id], { kind: 'reply' })
-    if (question.status === 'answered') {
-      if (question.answer_body !== params.body || !question.answer_message_id) {
-        throw new OrchestrationError(
-          'answer_conflict',
-          `Question ${params.messageId} already has a different answer.`
-        )
-      }
-      const message = this.getMessageById(question.answer_message_id)
-      if (!message) {
-        throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
-      }
-      this.db.exec('COMMIT')
-      return { question: exposeQuestionTimestamps(question), message, duplicate: true }
-    }
-
-    const message = this.insertMessage({
-      from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
-      to: `dispatch:${question.dispatch_id}`,
-      subject: 'Re: Question',
-      answerSenderSnapshot: params.captureSender?.(),
-      body: params.body,
-      threadId: question.message_id,
-      replyTo: question.message_id,
-      runId: params.runId
     })
-    // The answer is the worker's mail; a federated worker's copy lives on its execution host.
-    if (this.getFederatedDispatch(question.dispatch_id)) {
-      this.markAsReadAndDelivered([message.id], { kind: 'orca' })
-    }
-    this.db
-      .prepare(
-        `UPDATE question_threads
+  }
+
+  getQuestion(messageId: string): QuestionRow | undefined {
+    const question = this.getQuestionRaw(messageId)
+    return question ? exposeQuestionTimestamps(question) : undefined
+  }
+
+  getQuestionRaw(messageId: string): QuestionRow | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: QUESTION_THREAD_COLUMNS names every column of QuestionRow.
+    return this.db
+      .prepare(`SELECT ${QUESTION_THREAD_COLUMNS} FROM question_threads WHERE message_id = ?`)
+      .get(messageId) as QuestionRow | undefined
+  }
+
+  answerQuestion(
+    params: {
+      messageId: string
+      runId: string
+      body: string
+      captureSender?: () => string | undefined
+    } & (
+      | { consumerGeneration: number }
+      /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
+      | { answeredBy: { dispatchId: string; consumerGeneration: number } }
+    )
+  ): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
+    return this.notifyCrewAfter('answerQuestion', params, () => {
+      const answeredBy = 'answeredBy' in params ? params.answeredBy : null
+      const byDispatch = answeredBy?.dispatchId ?? null
+      const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
+      this.db.exec('BEGIN IMMEDIATE')
+      try {
+        if (generation !== null) {
+          this.orchestration.runDeliveries.requireCurrentConsumer(params.runId, generation)
+        }
+        const question = this.getQuestionRaw(params.messageId)
+        if (!question || question.run_id !== params.runId) {
+          throw new OrchestrationError(
+            'question_not_found',
+            `Question ${params.messageId} was not found in Run ${params.runId}.`
+          )
+        }
+        if (answeredBy !== null) {
+          const answerer = this.orchestration.dispatches.getDispatchContextById(
+            answeredBy.dispatchId
+          )
+          if (
+            this.orchestration.inbox.getMessageById(question.message_id)?.to_handle !==
+              `dispatch:${answeredBy.dispatchId}` ||
+            (answerer?.status !== 'pending' && answerer?.status !== 'dispatched') ||
+            answerer.consumer_generation !== answeredBy.consumerGeneration
+          ) {
+            throw new OrchestrationError(
+              'consumer_fenced',
+              `Question ${params.messageId} was not asked of active Dispatch ${answeredBy.dispatchId}.`
+            )
+          }
+        }
+        if (question.status === 'closed') {
+          throw new OrchestrationError(
+            'dispatch_inactive',
+            `Question ${params.messageId} is closed because its Dispatch is inactive.`
+          )
+        }
+        this.orchestration.inbox.markAsRead([question.message_id], { kind: 'reply' })
+        if (question.status === 'answered') {
+          if (question.answer_body !== params.body || !question.answer_message_id) {
+            throw new OrchestrationError(
+              'answer_conflict',
+              `Question ${params.messageId} already has a different answer.`
+            )
+          }
+          const message = this.orchestration.inbox.getMessageById(question.answer_message_id)
+          if (!message) {
+            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
+          }
+          this.db.exec('COMMIT')
+          return { question: exposeQuestionTimestamps(question), message, duplicate: true }
+        }
+
+        this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
+        const message = this.orchestration.messages.insertMessage({
+          from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
+          to: `dispatch:${question.dispatch_id}`,
+          subject: 'Re: Question',
+          answerSenderSnapshot: params.captureSender?.(),
+          body: params.body,
+          threadId: question.message_id,
+          replyTo: question.message_id,
+          runId: params.runId
+        })
+        // The answer is the worker's mail; a federated worker's copy lives on its execution host.
+        if (this.orchestration.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
+          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
+        }
+        this.db
+          .prepare(
+            `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
              answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
          WHERE message_id = ? AND status = 'pending'`
-      )
-      .run(message.id, params.body, generation, question.message_id)
-    const answered = this.getQuestionRaw(question.message_id) as QuestionRow
-    const storedMessage = this.getMessageById(message.id) as MessageRow
-    this.db.exec('COMMIT')
-    return {
-      question: exposeQuestionTimestamps(answered),
-      message: storedMessage,
-      duplicate: false
-    }
-  } catch (error) {
-    this.db.exec('ROLLBACK')
-    throw error
+          )
+          .run(message.id, params.body, generation, question.message_id)
+        const answered = this.getQuestionRaw(question.message_id) as QuestionRow
+        const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
+        this.db.exec('COMMIT')
+        return {
+          question: exposeQuestionTimestamps(answered),
+          message: storedMessage,
+          duplicate: false
+        }
+      } catch (error) {
+        this.db.exec('ROLLBACK')
+        throw error
+      }
+    })
   }
-}
 
-/** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
-export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: string): boolean {
-  const row = this.db
-    .prepare(
-      `SELECT EXISTS (
+  /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
+  awaitsAnswerToLatestQuestion(dispatchId: string): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT EXISTS (
          SELECT 1 FROM question_threads q JOIN messages asked ON asked.id = q.message_id
           WHERE q.dispatch_id = ? AND q.status = 'pending'
             AND NOT EXISTS (
@@ -223,56 +232,43 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.created_at > q.created_at
             )
        ) AS pending`
-    )
-    .get(dispatchId, dispatchId, dispatchId)
-  return row?.pending === 1
-}
-
-export function listPendingQuestionIdsForDispatch(
-  this: OrchestrationDb,
-  dispatchId: string
-): string[] {
-  return this.db
-    .prepare(
-      "SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending' ORDER BY rowid"
-    )
-    .all(dispatchId)
-    .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
-}
-
-export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
-  // Every settlement passes here, so transfer helper mail to the Run here too.
-  handHelperMailToRun(this, dispatchId)
-  const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
-  if (questionIds.length === 0) {
-    return []
+      )
+      .get(dispatchId, dispatchId, dispatchId)
+    return row?.pending === 1
   }
-  this.db
-    .prepare(
-      "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
-    )
-    .run(dispatchId)
-  return questionIds
-}
 
-export type QuestionThreadsMethods = {
-  createQuestion: typeof createQuestion
-  getQuestion: typeof getQuestion
-  getQuestionRaw: typeof getQuestionRaw
-  listPendingQuestionIdsForDispatch: typeof listPendingQuestionIdsForDispatch
-  answerQuestion: typeof answerQuestion
-  awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
-  closeQuestionsForDispatch: typeof closeQuestionsForDispatch
-}
+  listPendingQuestionIdsForDispatch(dispatchId: string): string[] {
+    return this.db
+      .prepare(
+        "SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending' ORDER BY rowid"
+      )
+      .all(dispatchId)
+      .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
+  }
 
-export function attachQuestionThreads(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    createQuestion,
-    getQuestion,
-    getQuestionRaw,
-    listPendingQuestionIdsForDispatch,
-    answerQuestion,
-    awaitsAnswerToLatestQuestion,
-    closeQuestionsForDispatch
-  })
+  closeQuestionsForDispatch(dispatchId: string): string[] {
+    return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
+      // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
+      const { inbox } = this.orchestration
+      const notices = inbox.getUnreadMessagesByIdPrefix(peerQuestionNoticeIdPrefix(dispatchId))
+      if (notices.length > 0) {
+        inbox.markAsReadAndDelivered(
+          notices.map(({ id }) => id),
+          { kind: 'orca' }
+        )
+      }
+      // Every settlement passes here, so transfer helper mail to the Run here too.
+      handHelperMailToRun(this.orchestration, dispatchId)
+      const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
+      if (questionIds.length === 0) {
+        return []
+      }
+      this.db
+        .prepare(
+          "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
+        )
+        .run(dispatchId)
+      return questionIds
+    })
+  }
 }

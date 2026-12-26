@@ -99,6 +99,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
+  /** The host wait's start; null for an ask known only from the transcript. */
+  nativeChatAskStartedAt?: number | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,

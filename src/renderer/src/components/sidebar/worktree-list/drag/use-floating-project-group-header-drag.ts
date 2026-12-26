@@ -6,7 +6,7 @@ import { useProjectGroupHeaderDrag } from './project-group-header-drag'
 import {
   createSidebarDragPreview,
   updateSidebarDragPreviewPosition
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 type FloatingDrag = {
   draggedCount: number

@@ -33,7 +33,7 @@ import {
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
 type LocalCliPresence =
   | { state: 'found'; executablePath: string }
-  | { state: Exclude<LocalCliPresenceState, 'found'> }
+  | { state: Exclude<LocalCliPresenceState, 'found'>; executablePath?: undefined }
 export type LocalCliPresenceByAgent<K extends string = AgentHookTarget> = Partial<
   Record<K, LocalCliPresence>
 >
@@ -192,9 +192,9 @@ export async function hydrateAgentCliShellPath(
   }
 }
 
-async function resolveSearchPath(
-  options: DetectOptions,
-  platform: NodeJS.Platform
+export async function resolveSearchPath(
+  options: Pick<DetectOptions, 'pathEnv'> = {},
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   if (options.pathEnv !== undefined) {
     return options.pathEnv

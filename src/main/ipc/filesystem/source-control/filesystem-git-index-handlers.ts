@@ -13,12 +13,12 @@ import {
 } from '../../../git/source-control/mutations/discard-changes'
 import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
 import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalRepoForRegisteredWorktree
-} from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+} from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
@@ -183,7 +183,7 @@ export function registerFilesystemGitIndexHandlers(
         await stageWorktreeChanges(worktreePath, scope, {
           ...gitOptions,
           admissionTier: 'interactive',
-          sharedLinkPaths: repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
+          sharedLinkPaths: scope === 'all' && repo ? await getInteractiveSharedLinkPaths(repo) : []
         })
         return
       }

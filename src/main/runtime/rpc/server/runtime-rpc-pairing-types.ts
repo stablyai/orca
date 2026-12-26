@@ -56,7 +56,6 @@ export type OrcaRuntimeRpcServerOptions = {
   webClientRoot?: string
   // Test-only timing overrides; production keeps the defaults.
   keepaliveIntervalMs?: number
-  longPollCap?: number
   /** An update candidate binds its endpoints but answers nothing until `openCommittedAdmission`. */
   fenceUntilCommitted?: boolean
   // Why: test-only override for the ownership reclaim cadence.
@@ -76,10 +75,12 @@ export type PairingOfferUnavailable = {
 }
 
 export type MobilePairingOfferArgs = {
+  isCurrent?: () => boolean
   address?: string | null
   connectionMode?: MobilePairingConnectionMode
   name?: string
   rotate?: boolean
+  rotateFromDeviceId?: string
   offerTtlMs?: number
   createdByDeviceId?: string
   reach?: RuntimePairingReach
