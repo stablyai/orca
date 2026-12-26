@@ -1,3 +1,4 @@
+import type { LocalAgent, LocalBinding } from './agent-cli-local-update'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import { latestReleaseFor } from './agent-cli-update-plan'
 import { homedir } from 'node:os'
@@ -15,6 +16,12 @@ const UNREAD_RETRY_MS = 10 * 60_000
 const versionReads = new PrioritySemaphore(3)
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
 
+export function localHint(agent: LocalAgent) {
+  const bin = agent === 'codex' ? '.local' : '.opencode'
+  const program = `${homedir()}/${bin}/bin/${agent}`
+  return { program, version: versions.get(program)?.version }
+}
+
 /**
  * Runs --version only when the installed file changed, or when an unread version (any version with
  * `recheck`) is due again. Only 'fresh' bypasses both the cache and the fallback.
@@ -22,13 +29,15 @@ const versions = new Map<string, { stamp: string; version: string | null; at: nu
 export async function installedVersion(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  recheck: boolean | 'fresh' = false
+  recheck: boolean | 'fresh' = false,
+  local?: LocalBinding,
+  valid?: () => boolean
 ): Promise<string | null> {
   const input = {
-    program: cli.program,
+    program: local?.program ?? cli.program,
     prefixArgs: cli.version.prefixArgs,
     cwd: homedir(),
-    env: { ...cli.version.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
+    env: { ...(local?.env ?? cli.version.env), ...BACKGROUND_PROBE_NO_INSTALL_ENV }
   }
   const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,
@@ -47,6 +56,9 @@ export async function installedVersion(
   const release = await versionReads.acquire(0)
   let read: Awaited<ReturnType<typeof readAgentCliVersion>>
   try {
+    if (local && (!(await local.current()) || (valid && !valid()))) {
+      return null
+    }
     read = parseVersion
       ? await readAgentCliVersion(input, parseVersion)
       : await readAgentCliVersion(input)
@@ -55,12 +67,19 @@ export async function installedVersion(
   }
   // Hermes' --version can outlast the probe while it checks for updates itself.
   const version = read.version ?? (unchanged ? known.version : null)
+  if (local && ((local.version && local.version !== version) || !(await local.current()))) {
+    return null
+  }
   versions.set(cli.program, { stamp, version, at: Date.now() })
   return version
 }
 
-export function forgetInstalledVersion(cli: OwnAgentCli): void {
+export function forgetInstalledVersion(cli: OwnAgentCli, aliases = false): void {
   versions.delete(cli.program)
+  if (aliases) {
+    versions.delete(cli.program.replace(/opencode2?$/, 'opencode'))
+    versions.delete(cli.program.replace(/opencode2?$/, 'opencode2'))
+  }
 }
 
 export async function cliRelease(
