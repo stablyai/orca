@@ -48,6 +48,7 @@ export async function tracksFormerBranchName(
     const { stdout } = await runGit([
       'log',
       '-g',
+      '--no-show-signature',
       '--format=%gs',
       '-F',
       `--grep-reflog=${rename}`,
