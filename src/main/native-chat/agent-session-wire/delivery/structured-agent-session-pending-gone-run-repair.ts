@@ -1,11 +1,13 @@
 // Host-delivery in-memory scheduler for foreground gone-run turns settled during transient outages.
 import * as relays from '../../../provider-relay/app-provider-relays'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
-import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
-import { journalIdentityFor } from '../acquisition/structured-agent-session-attach'
+import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
+import { openAgentSessionJournal } from '../../agent-session-journal/store/journal-store-factory'
+import {
+  attachParamsForRecord,
+  journalIdentityFor
+} from '../acquisition/structured-agent-session-attach'
 import { buildAtRestAuthorityCheck } from '../host/structured-agent-session-at-rest-history-refresh'
-import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
 import type * as HostTypes from '../host/structured-agent-session-host-types'
 import * as retryPolicy from '../recovery/structured-agent-session-recovery-retry'
 import * as commit from './structured-agent-session-pending-gone-run-commit'

@@ -129,7 +129,7 @@ export function useSettingsRepoHooksInspection(args: {
           const repoHostIdentity = getRepoHostIdentity(repo)
           const hostId = getRepoExecutionHostId(repo)
           try {
-            // Showing Settings is no act on the repo's WSL distro (E9).
+            // Showing Settings is no act on the repo's WSL distro.
             const result = await checkRuntimeHooks(hostId, repo.id, {
               background: true,
               signal: abortController.signal

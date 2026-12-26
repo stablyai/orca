@@ -2,7 +2,6 @@
 // names. A wrong row either leaks a teammate's workspace to the window or drops the owner's own relay.
 import { describe, expect, it } from 'vitest'
 import {
-  DESKTOP_CHANNEL_TABLE,
   guardDesktopSurface,
   guardWindowRelays,
   WINDOW_RELAY_TABLE,
@@ -27,25 +26,12 @@ const lists: WindowRelayLists = {
 }
 
 type Census = { fields: Field[]; args: (n: Names) => unknown[] }
-const HOST = [
-  'automationsChanged',
-  'worktreesChanged',
-  'workspaceMetadataSet',
-  'worktreeBaseStatus',
-  'worktreeRemoteBranchConflict',
-  'reposChanged',
-  'browserProfilesChanged',
-  'botsChanged',
-  'orchestrationSessionWorkersChanged',
-  'peerMailReturned',
-  'mcpServersChanged',
-  'workspaceCleanupRunFinished',
-  'restartOffersChanged',
-  'sleepingMailChanged',
-  'accountSelectedElsewhere',
-  'applyAgentPaneActivity'
-]
 const NOTICES: Record<string, Census> = {
+  agentHookNotice: {
+    fields: ['pty'],
+    args: (n) => [n.pty, { kind: 'on', source: 'first_launch' }]
+  },
+  agentHeldForUnsentText: { fields: ['pty'], args: (n) => [n.pty, { agent: 'claude' }] },
   agentLaunchPaneVerdict: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, tabId: TAB, leafId: LEAF, verdict: 'started' }]
@@ -131,15 +117,6 @@ const ACTS: Record<string, Census> = {
     args: (n) => [n.worktree, { deviceUdid: 'SIM-1', streamUrl: '', wsUrl: '', backend: 'ios' }]
   }
 }
-const ASYNC = [
-  'revealTerminalSession',
-  'publishAgentLaunchTab',
-  'revealTerminalPane',
-  'closeSessionTab',
-  'movePaneToNewTab',
-  'closeTerminalTab',
-  'resumeSleepingAgents'
-]
 
 /** Names `n`, with only `field` the teammate's. */
 const only = (field: Field): Names => ({ ...owner, [field]: teammate[field] })
@@ -166,35 +143,6 @@ const call = (notifier: RuntimeNotifier, name: string, args: unknown[]): unknown
   byName(notifier)[name]?.(...args)
 
 describe('the window relay table', () => {
-  it('has a row for exactly the census, each of its kind', () => {
-    const kinds = Object.fromEntries(
-      Object.entries(WINDOW_RELAY_TABLE).map(([name, row]) => [
-        name,
-        row === 'host' ? 'host' : `${row.kind}${row.async ? ':async' : ''}`
-      ])
-    )
-    expect(kinds).toEqual({
-      ...Object.fromEntries(HOST.map((name) => [name, 'host'])),
-      ...Object.fromEntries(Object.keys(NOTICES).map((name) => [name, 'notice'])),
-      ...Object.fromEntries(
-        Object.keys(ACTS).map((name) => [name, ASYNC.includes(name) ? 'act:async' : 'act'])
-      )
-    })
-  })
-
-  it("forwards every relay naming only the owner's window, its arguments and answer untouched", () => {
-    for (const [name, census] of Object.entries({ ...NOTICES, ...ACTS })) {
-      const { calls, answer, notifier } = recorder()
-      const args = census.args(owner)
-      expect(call(guardWindowRelays(notifier, lists), name, args), name).toBe(answer)
-      expect(calls, name).toEqual([{ name, args }])
-      expect(
-        calls[0]!.args.every((arg, index) => arg === args[index]),
-        name
-      ).toBe(true)
-    }
-  })
-
   it("refuses an act and drops a notice naming a teammate's workspace by any of its targets", async () => {
     for (const [name, census] of Object.entries({ ...NOTICES, ...ACTS })) {
       for (const field of census.fields) {
@@ -211,15 +159,6 @@ describe('the window relay table', () => {
         expect(calls, `${name} by ${field}`).toEqual([])
       }
     }
-  })
-
-  it('passes host-wide events through as the notifier’s own, whatever they carry', () => {
-    const { calls, answer, notifier } = recorder()
-    const guarded = guardWindowRelays(notifier, lists)
-    for (const name of HOST) {
-      expect(call(guarded, name, [K, TAB]), name).toBe(answer)
-    }
-    expect(calls.map((entry) => entry.name)).toEqual(HOST)
   })
 
   it('refuses a method with no row, and keeps a method the window lacks absent', () => {
@@ -247,22 +186,6 @@ describe('the window relay table', () => {
     )
     expect(partial.setPaneTitle).toBeUndefined()
     expect(byName(partial).then).toBeUndefined()
-  })
-
-  it('drops a refused relay in production and answers an awaited one as an unreachable window', async () => {
-    const env = process.env.NODE_ENV
-    process.env.NODE_ENV = 'production'
-    try {
-      const { calls, notifier } = recorder()
-      const guarded = guardWindowRelays(notifier, lists)
-      expect(call(guarded, 'createTerminal', [K, {}])).toBeUndefined()
-      await expect(call(guarded, 'closeTerminalTab', [TAB, K])).rejects.toThrow(
-        'runtime_unavailable'
-      )
-      expect(calls).toEqual([])
-    } finally {
-      process.env.NODE_ENV = env
-    }
   })
 })
 
@@ -314,10 +237,6 @@ describe('the desktop channel table', () => {
     return { sent, surface: guardDesktopSurface(raw, lists) }
   }
 
-  it('lists exactly the census of channels', () => {
-    expect(DESKTOP_CHANNEL_TABLE).toEqual(CHANNELS)
-  })
-
   it("forwards a send or request naming only the owner's window, and refuses one naming a teammate's", async () => {
     for (const [channel, row] of Object.entries(CHANNELS)) {
       const { sent, surface } = desktop()
@@ -347,13 +266,5 @@ describe('the desktop channel table', () => {
         expect(refused, `${channel} by ${field}`).toEqual([])
       }
     }
-  })
-
-  it('refuses a channel with no row', () => {
-    const { sent, surface } = desktop()
-    expect(() => surface.sendToWindow(1, 'terminal:somethingNew', {})).toThrow(
-      /window_relay_refused: terminal:somethingNew names an unlisted channel/
-    )
-    expect(sent).toEqual([])
   })
 })

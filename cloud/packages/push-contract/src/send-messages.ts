@@ -60,9 +60,30 @@ export const PushSendRequestSchema = z
 
 export const PushSendStatusSchema = z.enum(['queued', 'dead', 'rate_limited', 'error'])
 
+const ReceiptIdSchema = z.uuid()
+
 export const PushSendResultSchema = z
-  .object({ registrationId: OpaqueIdSchema, status: PushSendStatusSchema })
+  .object({
+    registrationId: OpaqueIdSchema,
+    status: PushSendStatusSchema,
+    receiptId: ReceiptIdSchema.optional()
+  })
   .strict()
+
+// One optional opaque receipt per registration, in send order. Invalid hints never block delivery.
+export function pushReceiptHints(
+  header: string | undefined,
+  count: number
+): (string | undefined)[] {
+  if (header === 'request') {
+    return Array<string>(count).fill('request')
+  }
+  const hints = header?.split(',', count + 1)
+  if (hints?.length !== count) {
+    return []
+  }
+  return hints.map((hint) => (hint === '-' ? undefined : ReceiptIdSchema.safeParse(hint).data))
+}
 
 export type PushNotification = z.infer<typeof PushNotificationSchema>
 export type PushSendRequest = z.infer<typeof PushSendRequestSchema>

@@ -6,23 +6,29 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
+import { queuedSendOptions } from './structured-agent-session-queued-send-options'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
-  filterSupportedSwitchOptions,
-  providerDisplayName
-} from '../operations/structured-agent-session-provider-handoff'
+  captureCodexSteeringInputs,
+  codexChoicesDifferFromOpeningSends,
+  codexSteerNeedsNewTurn
+} from '../options/structured-agent-session-message-options'
+import { codexRunningTurnOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { providerDisplayName } from '../operations/structured-agent-session-provider-handoff'
 import {
   sessionProviderSwitchOwedWorkBlock,
   type ProviderSwitchOwedWorkBlock
 } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   interruptStructuredSessionTurn,
   structuredSessionSupportsTurnInterrupt
@@ -30,30 +36,35 @@ import {
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
-  context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
-  row: QueuedMessageRow
+  row: QueuedMessageRow,
+  picksApply: boolean
 ): boolean {
   return Boolean(
-    row.targetSelection &&
-    record &&
-    row.targetSelection.agent !== record.provider &&
-    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+    picksApply && row.targetSelection && record && row.targetSelection.agent !== record.provider
   )
 }
 
+/** Whether a turn runs, or a send already entered will open one. */
+export function queuedSendBusy(
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): boolean {
+  return work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+}
+
 /** A manual Send that can't hand over now stays a card. Work that can't take input yet (starting,
- *  stopping, a different Codex choice) gets it as a steer; a card picked for another agent never
- *  steers, and switches once the turn ends. */
-export async function queuedSendWaits(
+ *  stopping) gets it as a steer, which the drain requeues if its Codex turn opens with other
+ *  settings; a card picked for another agent never steers, and switches once the turn ends. */
+async function queuedSendWaits(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow,
-  picksOtherAgent: boolean
+  picksOtherAgent: boolean,
+  joinedOptions?: AgentSessionExecutionOptions
 ): Promise<boolean> {
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  const busy = queuedSendBusy(work)
   if (picksOtherAgent) {
     return busy
   }
@@ -67,16 +78,17 @@ export async function queuedSendWaits(
         stopping: await context.readStopping(sessionId),
         adapter: context.deps.adapter
       },
-      row
+      row,
+      joinedOptions
     )
   )
 }
 
-function callerReadsAgentRefusal(
+export function callerReadsAgentRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  row: QueuedMessageRow
+  { targetSelection }: Pick<QueuedMessageRow, 'targetSelection'>
 ): AgentSessionWireRefusal | null {
-  const agent = row.targetSelection?.agent
+  const agent = targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
     const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
     return refuseUnclassified(
@@ -101,9 +113,9 @@ function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSession
       )
 }
 
-/** Why a manual Send of a pick can't go: unsupported device, open worker task, running turn on a
- *  returned card, or background child work still owed on the outgoing agent. */
-export async function queuedSendPickRefusal(
+/** Why a manual Send of a pick can't go: unsupported device, open worker task, or background
+ *  child work still owed on the outgoing agent. */
+async function queuedSendPickRefusal(
   context: StructuredAgentSessionMutationContext,
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
   sessionId: string,
@@ -114,7 +126,7 @@ export async function queuedSendPickRefusal(
   if (deviceRefusal) {
     return deviceRefusal
   }
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  const busy = queuedSendBusy(work)
   // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
@@ -122,15 +134,7 @@ export async function queuedSendPickRefusal(
     context.sessions.get(sessionId),
     { skipChildWork: busy }
   )
-  if (block) {
-    return owedSwitchWorkRefusal(block)
-  }
-  return row.state === 'returned' && busy
-    ? refuseUnclassified(
-        'agent_session_operation_invalid',
-        'Send this message again once the current turn ends.'
-      )
-    : null
+  return block ? owedSwitchWorkRefusal(block) : null
 }
 
 /** Guard Send all when Run 0 switches agents so handover never strands a pending submission. */
@@ -152,44 +156,137 @@ export async function queuedSendAllPickRefusal(
   return block ? owedSwitchWorkRefusal(block) : null
 }
 
-/** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
- *  otherwise the card's turn options, as the queue reads them. */
-export function queuedSendOptions(
+/** How the chat could take this card now, read without changing it. `join`: on the running turn's
+ *  settings, not its own. */
+export async function queuedCardFit(
   context: StructuredAgentSessionMutationContext,
+  sessionId: string,
   record: AgentSessionRecord | null,
   row: QueuedMessageRow,
-  picksOtherAgent: boolean
-): Record<string, string> | undefined {
-  if (picksOtherAgent && row.targetSelection) {
-    return filterSupportedSwitchOptions(
-      context.deps.agents,
-      row.targetSelection.agent,
-      row.targetSelection.options
-    )
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  picksOtherAgent: boolean,
+  picksApply: boolean
+): Promise<{
+  kind: 'send' | 'join' | 'wait' | 'new-turn'
+  options?: Record<string, string>
+  targetSelection?: QueuedMessageRow['targetSelection']
+}> {
+  const returned = row.state === 'returned'
+  const options = queuedSendOptions(context, record, row, picksOtherAgent, picksApply)
+  const pick = picksApply ? row.targetSelection : undefined
+  const targetSelection =
+    returned && !picksOtherAgent && pick && options ? { ...pick, options } : pick
+  const sent = { options, targetSelection }
+  const sentRow = returned
+    ? { ...row, ...(options && { options }), ...(targetSelection && { targetSelection }) }
+    : row
+  const child = context.sessions.get(sessionId)?.child
+  const needsNewTurn =
+    !picksOtherAgent &&
+    (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
+  if (needsNewTurn) {
+    const joinedOptions =
+      !returned && record && child
+        ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
+        : null
+    const joins =
+      joinedOptions &&
+      !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
+    return { kind: joins ? 'join' : 'new-turn', ...sent }
   }
-  // Main's one reader for a card's turn options (#56454), as claim and steer use it.
-  const base = queuedCardTurnOptions(
-    row,
-    context.deps.isProviderSwitchReleased?.(),
-    record ?? undefined
+  // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
+  const turnOpening =
+    !picksOtherAgent &&
+    !returned &&
+    record?.provider === 'codex' &&
+    work.activeTurnId() === null &&
+    codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
+  const waits =
+    turnOpening ||
+    (await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
+  return { kind: waits ? 'wait' : 'send', ...sent }
+}
+
+/** Only a returned message follows the staged switch on Retry. Commands act on the current chat. */
+export async function prepareQueuedSendDispatch(args: {
+  context: StructuredAgentSessionMutationContext
+  caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>
+  sessionId: string
+  record: AgentSessionRecord | null
+  row: QueuedMessageRow
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+  journal: SqlAgentSessionJournal
+  submissionId: string
+}): Promise<
+  | { kind: 'refused'; refusal: AgentSessionWireRefusal }
+  | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
+  | {
+      kind: 'send'
+      switchesAgent: boolean
+      options?: Record<string, string>
+      targetSelection?: QueuedMessageRow['targetSelection']
+    }
+> {
+  const { context, caller, sessionId, record, row, work, journal, submissionId } = args
+  const picksApply =
+    !row.body.command &&
+    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  const returned = row.state === 'returned'
+  const retargeted =
+    picksApply && returned && record?.stagedTargetSelection
+      ? { ...row, targetSelection: record.stagedTargetSelection }
+      : row
+  const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
+  const refusal = picksOtherAgent
+    ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
+    : null
+  if (refusal) {
+    return { kind: 'refused', refusal }
+  }
+  const { kind, options, targetSelection } = await queuedCardFit(
+    context,
+    sessionId,
+    record,
+    retargeted,
+    work,
+    picksOtherAgent,
+    picksApply
   )
-  if (
-    row.state !== 'returned' ||
-    readAgentSessionFailureFact(row.returnedRejection)?.kind !== 'modelUnavailable'
-  ) {
-    return base
+  if (kind === 'join') {
+    markPickedSteer(journal, submissionId)
+  } else if (kind !== 'send') {
+    assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
+    // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
+    if (returned) {
+      return {
+        kind: 'refused',
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          'Send this message again once the current turn ends.'
+        )
+      }
+    }
+    if (kind === 'new-turn') {
+      // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
+      await journal.queuedMessages.steerWhenReady(row.messageId, true)
+      return {
+        kind: 'refused',
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          QUEUE_BATCH_BLOCK_COPY.settings
+        )
+      }
+    }
+    const card =
+      (await journal.queuedMessages.steerWhenReady(row.messageId, picksOtherAgent)) ?? row
+    const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
+    return { kind: 'wait', card, interruptTurnId }
   }
-  const { model: _model, effort: _effort, ...rest } = base ?? {}
-  const next: Record<string, string> = {
-    ...rest,
-    ...(record?.options?.model ? { model: record.options.model } : {}),
-    ...(record?.options?.effort ? { effort: record.options.effort } : {})
-  }
-  return Object.keys(next).length > 0 ? next : undefined
+  return { kind: 'send', options, targetSelection, switchesAgent: picksOtherAgent }
 }
 
 /** The running turn a pick may end: only when the drain would hand this card over next. */
-export async function turnToInterrupt(
+async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
   picksOtherAgent: boolean,

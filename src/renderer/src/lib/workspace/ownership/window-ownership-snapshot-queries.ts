@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { ownerOfTabInSnapshot } from '../../../../../shared/window-ownership/window-ownership-snapshot-reader'
 import {
   MAIN_WINDOW_KEY,
   isNonFloatingWindowClaim,
@@ -67,6 +68,19 @@ export function workspaceIdentityForRenderer(
   return workspaceIdentityOf(ref.hostId, ref.workspaceKey)
 }
 
+// A project window can own thousands of workspaces. Check the immutable map once per snapshot.
+const hasOwnersBySnapshot = new WeakMap<WindowOwnershipSnapshot, boolean>()
+
+export function hasWorkspaceOwners(snapshot: WindowOwnershipSnapshot): boolean {
+  const cached = hasOwnersBySnapshot.get(snapshot)
+  if (cached !== undefined) {
+    return cached
+  }
+  const hasOwners = Object.keys(snapshot.ownerByWorkspace).length > 0
+  hasOwnersBySnapshot.set(snapshot, hasOwners)
+  return hasOwners
+}
+
 export function ownerWindowKeyOfWorkspace(
   workspaceKey: string,
   executionHostId: ExecutionHostId | null | undefined,
@@ -83,15 +97,11 @@ export function ownerWindowKeyOfTab(
   executionHostId: ExecutionHostId | null | undefined,
   snapshot: WindowOwnershipSnapshot
 ): string {
-  if (tabId) {
-    const entries =
-      snapshot.splitByWorkspace?.[workspaceIdentityForRenderer(workspaceKey, executionHostId)]
-    const match = entries?.find((entry) => entry.tabIds.includes(tabId))
-    if (match) {
-      return match.windowKey
-    }
-  }
-  return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot)
+  return ownerOfTabInSnapshot(
+    snapshot,
+    workspaceIdentityForRenderer(workspaceKey, executionHostId),
+    tabId
+  )
 }
 
 /** Session-level owner lookup (renderer mirror of main's ownerOfTab for any chat tab id shape,

@@ -310,7 +310,8 @@ export function buildSecondaryCommitMessageAgentSpecs({
       modelDiscovery: {
         binary: 'jcode',
         args: ['--no-update', '--quiet', 'model', 'list'],
-        parse: parseLineModels
+        // jcode run has no effort flag, so its models must not offer effort levels.
+        parse: (stdout) => parseLineModels(stdout).map(({ id, label }) => ({ id, label }))
       },
       // default omits --model so jcode’s config.toml chooses an authenticated provider; it is not a real model ID.
       models: [{ id: 'default', label: 'Config default' }],

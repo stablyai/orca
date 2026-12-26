@@ -140,30 +140,18 @@
         "activitySubagentCount_other": "{{count}} subagents running"
       },
       "NativeChatResumeToast": {
-        "didntResumeOn_one": "{{count}} agent didn’t resume on {{machine}}.",
-        "didntResumeOn_other": "{{count}} agents didn’t resume on {{machine}}.",
-        "failedSome_one": "Resume failed: {{count}}/{{total}}",
-        "failedSome_other": "Resume failed: {{count}}/{{total}}",
-        "groupNeedsYou_one": "Needs you · {{count}}",
-        "groupNeedsYou_other": "Need you · {{count}}",
-        "groupResuming_one": "Resuming · {{count}}",
-        "groupResuming_other": "Resuming · {{count}}",
-        "groupStopped_one": "Stopped · {{count}}",
-        "groupStopped_other": "Stopped · {{count}}",
+        "agentsResumed_one": "{{count}} agent resumed",
+        "agentsResumed_other": "{{count}} agents resumed",
+        "failedCount_one": "{{count}} agent didn’t resume",
+        "failedCount_other": "{{count}} agents didn’t resume",
         "needYou_one": "{{count}} needs you",
         "needYou_other": "{{count}} need you",
-        "resumedCount_one": "Resumed {{count}}",
-        "resumedCount_other": "Resumed {{count}}",
-        "resumedMany_one": "Resumed {{count}} agent",
-        "resumedMany_other": "Resumed {{count}} agents",
         "resuming_one": "Resuming {{count}} agent…",
         "resuming_other": "Resuming {{count}} agents…",
-        "stoppedOn_one": "{{count}} agent stopped on {{machine}}.",
-        "stoppedOn_other": "{{count}} agents stopped on {{machine}}.",
-        "stoppedRestart_one": "{{count}} agent stopped when Orca closed.",
-        "stoppedRestart_other": "{{count}} agents stopped when Orca closed.",
-        "stoppedUpdate_one": "{{count}} agent stopped when Orca updated.",
-        "stoppedUpdate_other": "{{count}} agents stopped when Orca updated."
+        "stopped_one": "{{count}} agent stopped",
+        "stopped_other": "{{count}} agents stopped",
+        "waitingApproval_one": "{{count}} waiting for approval",
+        "waitingApproval_other": "{{count}} waiting for approval"
       },
       "PullRequestPage": {
         "statusChecksFailing_one": "{{count}} check failing",
@@ -174,6 +162,8 @@
         "filesFound_other": "{{count}} files found"
       },
       "TaskPage": {
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues",
         "changedFileCount_one": "{{count}} file",
         "changedFileCount_other": "{{count}} files",
         "labelCount_one": "{{count}} label",
@@ -319,6 +309,16 @@
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
       },
+      "browser": {
+        "pane": {
+          "BrowserToolbarMenu": {
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
+            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}."
+          }
+        }
+      },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Hide {{count}} child agent",
@@ -362,6 +362,10 @@
           "columnCount_other": "{{formatted}} columns",
           "rowCount_one": "{{formatted}} row",
           "rowCount_other": "{{formatted}} rows"
+        },
+        "HtmlDocPreview": {
+          "networkBlockedNotice_one": "Blocked {{count}} request to {{hosts}}. Previews load only workspace files, so parts of this page may not work.",
+          "networkBlockedNotice_other": "Blocked {{count}} requests to {{hosts}}. Previews load only workspace files, so parts of this page may not work."
         },
         "IpynbViewer": {
           "cellCount_one": "{{count}} cell",
@@ -509,8 +513,6 @@
             "clearNotesFromFile_other": "Clear {{count}} notes from {{path}}?",
             "clearNotesFromWorkspace_one": "Clear {{count}} note from this workspace?",
             "clearNotesFromWorkspace_other": "Clear {{count}} notes from this workspace?",
-            "commitsAheadShort_one": "{{count}} ahead",
-            "commitsAheadShort_other": "{{count}} ahead",
             "compareBaseCommitsAhead_one": "{{count}} commit ahead of {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits ahead of {{ref}}",
             "compareBaseCommitsBehind_one": "{{count}} commit behind {{ref}}",
@@ -673,10 +675,16 @@
           },
           "source": {
             "control": {
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit ahead of {{ref}}",
-                  "commitsAhead_other": "{{count}} commits ahead of {{ref}}"
+              "branch": {
+                "line": {
+                  "total": {
+                    "chip": {
+                      "additions_one": "{{count}} addition",
+                      "additions_other": "{{count}} additions",
+                      "deletions_one": "{{count}} deletion",
+                      "deletions_other": "{{count}} deletions"
+                    }
+                  }
                 }
               },
               "discard": {
@@ -834,6 +842,10 @@
           "hostCount_one": "{{count}} host",
           "hostCount_other": "{{count}} hosts"
         },
+        "SshRestoreRemovedHosts": {
+          "titleCount_one": "Restore {{count}} removed host?",
+          "titleCount_other": "Restore {{count}} removed hosts?"
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",
@@ -926,6 +938,10 @@
           "foundRepositories_other": "Found {{count}} repositories in {{path}}."
         },
         "DeleteWorktreeDialog": {
+          "alsoDeletesChildren_one": "Also deletes {{count}} child workspace.",
+          "alsoDeletesChildren_other": "Also deletes {{count}} child workspaces.",
+          "keepsChildren_one": "Keeps {{count}} child workspace.",
+          "keepsChildren_other": "Keeps {{count}} child workspaces.",
           "removeBatchFolder_one": "Remove <target>{{count}} workspace</target> from Orca. Project folders on disk will not be deleted.",
           "removeBatchFolder_other": "Remove <target>{{count}} workspaces</target> from Orca. Project folders on disk will not be deleted.",
           "removeBatchGit_one": "Deletes {{count}} worktree and its branch (kept if unmerged).",
@@ -934,8 +950,6 @@
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
           "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
-          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
-          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
           "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
           "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk."
         },
@@ -949,6 +963,8 @@
         "HostRemoveDialog": {
           "alsoRemoveWorkspaces_one": "Also remove this workspace from Orca",
           "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Orca",
+          "automationsStop_one": "{{count}} automation will stop running.",
+          "automationsStop_other": "{{count}} automations will stop running.",
           "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Orca — remote files are not touched.",
           "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Orca — remote files are not touched."
         },
@@ -975,8 +991,6 @@
           "reviewHiddenWorktrees_other": "Review {{count}} hidden worktrees in {{scope}}"
         },
         "ProjectGroupDeleteDialog": {
-          "moreProjects_one": "+{{count}} more",
-          "moreProjects_other": "+{{count}} more",
           "removeContainedProjects_one": "Remove {{count}} contained project",
           "removeContainedProjects_other": "Remove {{count}} contained projects"
         },
@@ -1270,6 +1284,14 @@
           }
         }
       },
+      "tab": {
+        "bar": {
+          "nativeChatCliFork": {
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there.",
+            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Orca's prompt queue — they stay in the chat and may still run there."
+          }
+        }
+      },
       "task": {
         "project": {
           "source": {
@@ -1318,11 +1340,6 @@
       }
     },
     "hooks": {
-      "useComposerState": {
-        "dropPartiallyAttached": "{{failureCount}} of {{count}} items could not be attached.",
-        "dropPartiallyAttached_one": "{{failureCount}} of {{count}} item could not be attached.",
-        "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached."
-      },
       "useGlobalFileDrop": {
         "nativeDropTempCopyFailed": "Orca couldn't copy {{count}} dropped files.",
         "nativeDropTempCopyFailed_one": "Orca couldn't copy {{count}} dropped file.",
@@ -1330,6 +1347,28 @@
       }
     },
     "lib": {
+      "browser": {
+        "cookie": {
+          "import": {
+            "toast": {
+              "cookiesSkipped_one": "{{value0}} cookie skipped.",
+              "cookiesSkipped_other": "{{value0}} cookies skipped.",
+              "otherUndecryptableCookies_one": "{{count}} more cookie could not be decrypted for another reason.",
+              "otherUndecryptableCookies_other": "{{count}} more cookies could not be decrypted for another reason.",
+              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.",
+              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableUnknown_one": "{{value0}} cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.",
+              "undecryptableUnknown_other": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again."
+            }
+          }
+        }
+      },
       "cli": {
         "detail": {
           "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
@@ -1383,9 +1422,12 @@
       },
       "rateLimits": {
         "errors": {
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
           "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
           "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityConflictingSystemProxy": "Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.",
           "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
@@ -1396,6 +1438,7 @@
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
           "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
           "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
@@ -1418,6 +1461,11 @@
           "codexSignInCheckTimeout": "Timed out while checking Codex sign-in status",
           "codexSignInStatusUnavailable": "Codex sign-in status is unavailable",
           "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
           "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
           "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
           "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
@@ -1468,6 +1516,7 @@
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "noCredentials": "No credentials",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
           "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
@@ -1583,6 +1632,7 @@
       "agentNoCompletion": "Automation agent did not report completion.",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
       "automationChanged": "The automation changed before this run could launch.",
@@ -1617,7 +1667,8 @@
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -1788,6 +1839,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -1834,10 +1887,11 @@
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "groupReplierGone": "Choose a current member in Room replies.",
-      "groupReplierNotMember": "Choose a current room member in Room replies.",
+      "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
@@ -1891,6 +1945,12 @@
       "toolSourceManaged": "Orca manages this tool. Change it where you set it up.",
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
+    },
+    "folders": {
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
+      "size_one": "{{count}} bot",
+      "size_other": "{{count}} bots"
     },
     "github": {
       "pill": {
@@ -2042,11 +2102,6 @@
         }
       }
     },
-    "upNext": {
-      "newSuggestions": "{{count}} new suggestions · click to see",
-      "newSuggestions_one": "{{count}} new suggestion · click to see",
-      "newSuggestions_other": "{{count}} new suggestions · click to see"
-    },
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",
@@ -2076,11 +2131,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "workspaces": {
-      "moreAgents": "{{count}} more agents",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents"
     }
   },
   "browser": {
@@ -2140,6 +2190,34 @@
       "selectedElements_other": "{{count}} elements selected"
     },
     "import": {
+      "cookieWarning": {
+        "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "partitionSkipped_other": "{{count}} cookies had unreadable site partitions.",
+        "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_other": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session.",
+        "writeRejected_other": "{{count}} cookies couldn't be written to the session."
+      },
+      "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_other": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_other": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesPartitionSkipped_other": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "fileImported_other": "Imported {{count}} cookies from file.",
+      "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "result": {
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
@@ -2184,6 +2262,10 @@
     }
   },
   "browserExtensions": {
+    "install": {
+      "batchTitle_one": "Add {{count}} extension?",
+      "batchTitle_other": "Add {{count}} extensions?"
+    },
     "permission": {
       "manyOtherSites_one": "Read and change your data on {{hosts}} and {{count}} other site",
       "manyOtherSites_other": "Read and change your data on {{hosts}} and {{count}} other sites"
@@ -2217,6 +2299,10 @@
         "rerunPermissionDenied": "You don't have permission to rerun checks on this repository. Check your GitHub token scopes.",
         "rerunRejected": "Could not rerun checks — {{detail}}",
         "rerunTargetNotFound": "GitHub resource to rerun was not found — it may have expired or been deleted.",
+        "reviewBodyRequired": "Write a comment to submit this review.",
+        "reviewHeadChanged": "Refresh the pull request and review its latest commit before submitting.",
+        "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
+        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.",
         "reviewerRequired": "Enter at least one reviewer",
         "stackAutoMergeUnsupported": "GitHub does not support auto-merge for stacked pull requests.",
         "stackMergeInvalidResponse": "GitHub returned an invalid stack merge response.",
@@ -2266,6 +2352,13 @@
     }
   },
   "components": {
+    "emulatorPane": {
+      "drop": {
+        "addedCount": "Added {{count}} files",
+        "addedCount_one": "Added {{count}} file",
+        "addedCount_other": "Added {{count}} files"
+      }
+    },
     "native-chat": {
       "agentMessage": {
         "foldedCount_one": "{{count}} messages",
@@ -2434,61 +2527,24 @@
       "backgroundTasks": {
         "agent": "Background agent",
         "command": "Background command",
-        "countAgents_one": "{{count}} agent",
-        "countAgents_other": "{{count}} agents",
-        "countMonitors_one": "{{count}} monitor",
-        "countMonitors_other": "{{count}} monitors",
-        "countShellCommandOne": "1 shell command",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countTasks_one": "{{count}} task",
-        "countTasks_other": "{{count}} tasks",
-        "countWorkflows_one": "{{count}} workflow",
-        "countWorkflows_other": "{{count}} workflows",
         "detailsUnavailable": "Task details are unavailable for this session.",
         "groupAgents": "Agents",
         "groupMonitors": "Monitors",
         "groupShell": "Shell",
         "groupTasks": "Tasks",
         "groupWorkflows": "Workflows",
-        "headerTotal": "{{value0}} background tasks",
-        "headerTotal_one": "{{count}} background task",
-        "headerTotal_other": "{{count}} background tasks",
         "monitor": "Background monitor",
-        "monitoring": "Monitoring background tasks",
         "outputFile": "Output: {{value0}}",
         "reasonBlocked": "failed",
         "reasonWaiting": "needs approval",
         "stateBlocked": "blocked",
-        "stateBlockedCount": "{{value0}} blocked",
-        "stateBlockedCount_one": "{{value0}} blocked",
-        "stateBlockedCount_other": "{{value0}} blocked",
         "stateDone": "done",
-        "stateDoneCount": "{{value0}} done",
-        "stateDoneCount_one": "{{value0}} done",
-        "stateDoneCount_other": "{{value0}} done",
         "stateIdle": "stopped",
-        "stateIdleCount": "{{value0}} stopped",
-        "stateIdleCount_one": "{{value0}} stopped",
-        "stateIdleCount_other": "{{value0}} stopped",
         "stateMonitoring": "monitoring",
-        "stateMonitoringCount": "{{value0}} monitoring",
-        "stateMonitoringCount_one": "{{value0}} monitoring",
-        "stateMonitoringCount_other": "{{value0}} monitoring",
         "stateUnverifiable": "status unavailable",
-        "stateUnverifiableCount": "{{value0}} with status unavailable",
-        "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-        "stateUnverifiableCount_other": "{{value0}} with status unavailable",
         "stateWaiting": "waiting",
-        "stateWaitingCount": "{{value0}} waiting",
-        "stateWaitingCount_one": "{{value0}} waiting",
-        "stateWaitingCount_other": "{{value0}} waiting",
         "stateWorking": "working",
-        "stateWorkingCount": "{{value0}} working",
-        "stateWorkingCount_one": "{{value0}} working",
-        "stateWorkingCount_other": "{{value0}} working",
         "stop": "Stop",
-        "stopAll": "Stop background tasks",
         "stopTask": "Stop {{value0}}",
         "task": "Background task",
         "workflow": "Background workflow"
@@ -2627,6 +2683,7 @@
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
+        "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
@@ -2644,6 +2701,7 @@
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "historyTooLarge": "This conversation's history is too large to restore here.",
+        "hostDiskFull": "{{agent}} stopped because the disk on the computer running this chat was full.",
         "hostFault": "Orca ran into a problem, so this didn't go through.",
         "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
         "hostRestarted": "Orca restarted before this message was sent.",
@@ -2761,15 +2819,22 @@
       },
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+        "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "accountSwitchBothUnknown": "Finishing this turn on the previous account. Your next message uses the selected account.",
+        "accountSwitchFromUnknown": "Finishing this turn on the previous account. Your next message uses {{to}}.",
+        "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
         "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
+        "continuedInNewHome": "Continued in a new Home Chat.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "forkedFrom": "Forked from",
+        "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -2786,9 +2851,9 @@
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "plan": "Plan",
-        "restartContinued": "Orca asked the agent to continue after the restart.",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
+        "restartContinued": "Orca asked the agent to continue after the restart.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
         "stoppedBeforeStart": "Stopped manually"
       },
@@ -3019,7 +3084,9 @@
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers"
+        "workerCount_other": "{{count}} workers",
+        "workflowCount_one": "{{count}} workflow",
+        "workflowCount_other": "{{count}} workflows"
       },
       "writeNotice": {
         "agentRefused": "The agent turned this down.",
@@ -3231,7 +3298,9 @@
           "multipleErrorsWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "readyCount_one": "{{count}} workspace found.",
-          "readyCount_other": "{{count}} workspaces found."
+          "readyCount_other": "{{count}} workspaces found.",
+          "sharedReasonWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.",
+          "sharedReasonWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again."
         }
       },
       "delete": {
@@ -3241,15 +3310,27 @@
           "morePaths_one": "and {{count}} more local-only path",
           "morePaths_other": "and {{count}} more local-only paths"
         },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} unsent chat message will be deleted.",
+          "chatDrafts_other": "{{count}} unsent chat messages will be deleted.",
+          "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",
+          "keptFiles_other": "Unsaved edits in {{count}} files, kept from a missing workspace, will be deleted: {{files}}",
+          "savedTerminals_one": "The saved text of {{count}} terminal will be deleted.",
+          "savedTerminals_other": "The saved text of {{count}} terminals will be deleted."
+        },
         "unsavedEdits": {
           "blocked_one": "Save or close {{count}} unsaved file in {{name}} first",
           "blocked_other": "Save or close {{count}} unsaved files in {{name}} first",
           "closedToast_one": "Closed {{count}} file with unsaved edits from {{workspace}}",
           "closedToast_other": "Closed {{count}} files with unsaved edits from {{workspace}}",
+          "discardedWithServer_one": "Unsaved edits in {{count}} file on this host will be discarded.",
+          "discardedWithServer_other": "Unsaved edits in {{count}} files on this host will be discarded.",
           "discarded_one": "Unsaved edits in {{count}} file will be discarded:",
           "discarded_other": "Unsaved edits in {{count}} files will be discarded:",
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
-          "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
+          "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}",
+          "tooLargeToKeep_one": "{{count}} file is too large to keep once this message closes. Reopen it now.",
+          "tooLargeToKeep_other": "{{count}} files are too large to keep once this message closes. Reopen them now."
         }
       }
     }
@@ -3277,17 +3358,25 @@
   "emulator": {
     "errors": {
       "adbUnavailable": "adb is unavailable.",
+      "androidAppOnIos": "Android apps cannot run on an iOS Simulator.",
       "androidDeviceNotRunning": "Android device \"{{device}}\" is not running. Boot it first.",
       "androidSdkMissing": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
       "avdBootTimeout": "AVD \"{{avdName}}\" did not finish booting in time.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\" stopped before it finished booting: {{detail}}",
-      "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+      "deviceHubInputBlocked": "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
       "disabled": "Mobile Emulator is disabled in Settings.",
+      "droppedFileMissing": "File not found.",
+      "foldersUnsupported": "Folders cannot be added to a device.",
+      "iosAppOnAndroid": "iOS apps cannot run on an Android emulator.",
+      "mediaScanFailed": "Saved {{name}}, but Photos may not show it: the media scan failed.",
       "noAndroidDevices": "No Android devices or AVDs found. Create one in Android Studio.",
+      "noAppForUrl": "No app on this device can open that link.",
       "noDeviceSpecified": "No emulator device specified. Choose a default device in Settings > Mobile Emulator or pass a device.",
+      "noFilesStorage": "This simulator has no Files storage.",
       "noIosSimulators": "No iOS simulators found. Add one in Xcode Settings > Platforms.",
       "noSession": "No emulator session is active",
       "notAvailable": "Mobile Emulator is not available.",
+      "requiresMacos14": "iOS Simulator requires macOS 14 or later.",
       "requiresMacosXcode": "iOS Simulator requires macOS with Xcode Command Line Tools.",
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
@@ -3295,8 +3384,11 @@
       "serveSimNoEndpoints": "serve-sim did not return stream endpoints.",
       "serveSimUnavailable": "serve-sim is unavailable.",
       "simctlUnavailable": "xcrun simctl is unavailable.",
+      "simulatorChanged": "This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.",
       "simulatorNotFound": "Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.",
+      "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",
       "simulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
+      "uninstallableFile": "{{extension}} files cannot be installed here.",
       "unknownDeviceOrAvd": "\"{{device}}\" is not a running device or a known AVD.",
       "workspaceChanged": "The workspace changed while the emulator was starting. Reattach the emulator."
     }
@@ -3490,6 +3582,12 @@
     }
   },
   "projectViews": {
+    "empty": {
+      "unmatchedRepos_one": "{{count}} item is hidden because its repository isn't added to Orca or couldn't be matched to a GitHub remote.",
+      "unmatchedRepos_other": "{{count}} items are hidden because their repositories aren't added to Orca or couldn't be matched to a GitHub remote.",
+      "unselectedRepos_one": "{{count}} item is hidden because its repository isn't selected in Orca.",
+      "unselectedRepos_other": "{{count}} items are hidden because their repositories aren't selected in Orca."
+    },
     "error": {
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
@@ -3553,6 +3651,10 @@
     "status": {
       "roots_one": "{{count}} session folder could not be checked.",
       "roots_other": "{{count}} session folders could not be checked.",
+      "searchableSessions_one": "{{sessions}} session searchable",
+      "searchableSessions_other": "{{sessions}} sessions searchable",
+      "searchable_one": "{{sessions}} session · {{messages}} messages searchable",
+      "searchable_other": "{{sessions}} sessions · {{messages}} messages searchable",
       "unreadable_one": "{{count}} session could not be read and will be retried.",
       "unreadable_other": "{{count}} sessions could not be read and will be retried."
     }
@@ -3596,6 +3698,7 @@
         "changedMany": "Changed {{count}} lines",
         "chat": "Chat “{{title}}”",
         "chatFrom": "{{chat}} · from {{source}}",
+        "cli": "From the Orca CLI",
         "edited": "Edited: {{fact}}",
         "forgot": "Forgot: {{fact}}",
         "forgotMany": "Forgot {{count}} lines",
@@ -3773,7 +3876,6 @@
       "sharing": "Sharing",
       "skillsMcp": "Skills & MCP",
       "terminal": "Terminal",
-      "usageAccounts": "Usage & accounts",
       "workspacesInput": "Workspaces & input"
     },
     "project": {
@@ -3801,11 +3903,6 @@
       }
     },
     "shortcuts": {
-      "actions": {
-        "tab": {
-          "newAgent": "New agent tab (default agent)"
-        }
-      },
       "diagnostics": {
         "conflictingOverrides": "Conflicting custom shortcuts were ignored: {{actions}}.",
         "platformsNotObject": "platforms must be an object with darwin, linux, or win32 sections.",
@@ -3829,18 +3926,13 @@
         "terminalPanes": "Terminal Panes"
       },
       "validation": {
-        "digitIndex": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
-        "exampleChord": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
         "fileNotObject": "Keybindings file must contain a JSON object.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "invalidFormat": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
         "mixedModifiers": "Use either Mod or a platform-specific modifier, not both.",
-        "modOrPlatform": "Use either Mod or a platform-specific modifier, not both.",
         "modifierOnly": "Press a key, not only a modifier.",
         "modifierRequired": "Include at least one modifier key.",
-        "needModifier": "Include at least one modifier key.",
-        "needNonModifier": "Press a key, not only a modifier.",
         "stringArrayRequired": "Use a string array."
       }
     },
@@ -3943,12 +4035,15 @@
       }
     },
     "windowMenu": {
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
@@ -3970,7 +4065,19 @@
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
-        "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs."
+        "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
+        "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
+        "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",
+        "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
+        "setAsideNoNetworkList": "Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideNoProcessList": "Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideOtherDisk": "Orca’s data for {{distro}} is on a separate disk that another distro may be using. Move {{folder}} to the distro’s own disk, then try again.",
+        "setAsidePortHere": "A program in {{distro}} is using port {{port}}. Close it, then try again.",
+        "setAsidePortInUse": "A program in {{distro}} or another WSL distro is using port {{port}}. Close it, then try again.",
+        "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
+        "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
+        "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
       }
     }
   },
@@ -4004,12 +4111,6 @@
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
-    },
-    "multiRepo": {
-      "selectedCount_one": "1 file selected",
-      "selectedCount_other": "{{count}} files selected",
-      "stagedCount_one": "{{count}} staged only",
-      "stagedCount_other": "{{count}} staged only"
     },
     "textGeneration": {
       "errors": {
@@ -4192,7 +4293,7 @@
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
-      "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
+      "automaticInstallTerminalBusy": "Restarting now would interrupt active work. Orca will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "installerStartFailed": "Could not start the update installer. Orca remains open.",
@@ -4304,11 +4405,34 @@
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     },
+    "keptEdits": {
+      "handedOver_one": "{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.",
+      "handedOver_other": "{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca.",
+      "title_one": "Found {{count}} unsaved edit",
+      "title_other": "Found {{count}} unsaved edits"
+    },
+    "leftOut": {
+      "openChats_one": "{{count}} open chat in this project will be closed.",
+      "openChats_other": "{{count}} open chats in this project will be closed.",
+      "openTerminals_one": "{{count}} open terminal in this project will be closed.",
+      "openTerminals_other": "{{count}} open terminals in this project will be closed."
+    },
+    "offline": {
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
+      "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}"
+    },
     "orchestrator": {
+      "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
-      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings."
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
     }
   }
 }

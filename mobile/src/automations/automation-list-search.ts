@@ -7,7 +7,7 @@ import {
   parseBotSearchQuery,
   type BotSearchRange,
   type IndexedText
-} from '../../../src/shared/bots/bot-sidebar-search'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 
 // As much of a prompt as desktop's list searches.
 const PROMPT_SEARCHED = 2048

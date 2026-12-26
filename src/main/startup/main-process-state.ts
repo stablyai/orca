@@ -2,6 +2,7 @@ import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { type BrowserWindow, type Tray, app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { ShutdownCheckpointResult } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { AgentAwakeService } from '../power/agent-awake-service'
 import type { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -9,7 +10,7 @@ import type { GpuFallbackMarker, GpuFallbackEnvironment } from './gpu-recovery/g
 import type { getDevInstanceIdentity } from './profile-startup/dev-instance-identity'
 import type { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
 import type { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import type { createWindowsShellPathHydration } from './shell-environment/windows-shell-path-hydration'
+import type { createWindowsShellPathHydration } from '../shell-environment/windows-shell-path-hydration'
 import type { ServeOptions } from './serve-launch/serve-options'
 import type { HangDetectionMarker } from '../hang-watchdog/hang-detection-marker'
 import { DeepLinkState } from './deep-link-state'
@@ -63,6 +64,9 @@ export const mainProcessState = {
   core: new DesktopCore(),
   profileStateAdmission: createInitialProfileStateAdmission(),
   ...createInitialBackendServices(),
+  // Awaited before backend.stop() on will-quit so in-flight beforeunload checkpoints reach disk.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null slot assigned by main-process-ready-backend.
+  awaitPendingBackendShutdownCheckpoint: null as (() => Promise<ShutdownCheckpointResult>) | null,
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,

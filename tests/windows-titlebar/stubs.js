@@ -21,6 +21,7 @@ export {
   empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,
+  empty as supportsUnreadIconBadge,
   empty as isManagedAuthBlocked,
   empty as useAppSessionPersistence,
   empty as useAppShellServices,
@@ -46,6 +47,7 @@ export {
 }
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
+export function recordRendererCrashBreadcrumb() {}
 export const useFloatingWorkspacePanel = () => ({})
 export const useOnboardingAndFeatureTips = () => ({})
 const state = { activePendingCreationId: null, pendingWorktreeCreations: {} }
@@ -53,6 +55,7 @@ export const useAppStore = (select) => select(state)
 export const useAppStoreKey = (key, select = (value) => value) => select(state[key])
 export const appStoreActions = {}
 export const useTranslate = () => (_, fallback) => fallback
+export const isMainWindow = () => true
 export const useAppChromeLayout = () => ({
   leftTitlebarChromeLayout: {},
   collapsedSidebarHeaderWidth: 0,

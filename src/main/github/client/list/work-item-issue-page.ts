@@ -9,8 +9,8 @@ import { fetchIssueWorkItem } from '../fetch/work-item-fetch'
 import { mapIssueWorkItem } from '../map/work-item'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
-import { buildWorkItemListRequest } from './work-item-list-request'
-import { buildSearchQueryString } from './work-item-search-query'
+import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
+import { buildWorkItemSearch } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
@@ -24,13 +24,15 @@ type IssueNode = {
   createdAt: string
   updatedAt: string
   author: Actor | null
-  labels: { nodes: { name: string }[]; pageInfo: { hasNextPage: boolean } }
+  labels: { nodes: { name: string; color?: string | null }[]; pageInfo: { hasNextPage: boolean } }
   assignees: { nodes: Actor[]; pageInfo: { hasNextPage: boolean } }
+  issueDependenciesSummary?: { blockedBy: number } | null
 }
 const ISSUE_NODE_SELECTION = `__typename ... on Issue {
   number title state stateReason url createdAt updatedAt
   author { __typename login avatarUrl }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  issueDependenciesSummary { blockedBy }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { __typename login avatarUrl } pageInfo { hasNextPage } }
 }`
 
@@ -44,6 +46,7 @@ export async function listIssueWorkItemPage(args: {
   connectionId?: string | null
   localGitOptions?: LocalGitExecOptions
   noCache?: boolean
+  runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
   const options = preferGraphql
@@ -51,8 +54,14 @@ export async function listIssueWorkItemPage(args: {
     : args.options
   if (preferGraphql) {
     try {
+      const { search, advanced } = buildWorkItemSearch(args.ownerRepo, {
+        ...args.query,
+        scope: 'issue'
+      })
       const nodes = await searchWorkItemPage<IssueNode>({
-        search: buildSearchQueryString(args.ownerRepo, { ...args.query, scope: 'issue' }),
+        search,
+        repository: args.ownerRepo,
+        searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: ISSUE_NODE_SELECTION,
         limit: args.limit,
         page: args.page,
@@ -78,14 +87,16 @@ export async function listIssueWorkItemPage(args: {
           throw new Error('GitHub issue search response missing association completeness')
         }
         if (node.labels.pageInfo.hasNextPage || node.assignees.pageInfo.hasNextPage) {
-          const complete = await fetchIssueWorkItem(
-            args.repoPath,
-            args.ownerRepo,
-            node.number,
-            args.connectionId,
-            args.localGitOptions,
-            options.env
-          )
+          const fetchComplete = () =>
+            fetchIssueWorkItem(
+              args.repoPath,
+              args.ownerRepo,
+              node.number,
+              args.connectionId,
+              args.localGitOptions,
+              options.env
+            )
+          const complete = await (args.runRest ? args.runRest(fetchComplete) : fetchComplete())
           if (!complete) {
             throw new Error('GitHub issue detail response missing issue')
           }
@@ -107,7 +118,11 @@ export async function listIssueWorkItemPage(args: {
       }
       return items
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (
+        error instanceof Error &&
+        // REST search reports a hidden repository only as a bare 422, so keep this clearer error.
+        (error.name === 'AbortError' || error.message.includes('Could not resolve to a Repository'))
+      ) {
         throw error
       }
       // REST retains exact search semantics when GraphQL is unavailable for this credential.
@@ -117,7 +132,8 @@ export async function listIssueWorkItemPage(args: {
   if (args.noCache) {
     request.args.splice(1, 2)
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const runRest = () => ghExecFileAsync(request.args, options)
+  const { stdout } = await (args.runRest ? args.runRest(runRest) : runRest())
   noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
   return z
     .array(z.record(z.string(), z.unknown()))

@@ -1,7 +1,8 @@
 import type { WebContents } from 'electron'
-import type {
-  TerminalPreviewConnectResult,
-  TerminalPreviewSnapshot
+import {
+  LOCAL_PREVIEW_CLIENT_PREFIX,
+  type TerminalPreviewConnectResult,
+  type TerminalPreviewSnapshot
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -37,7 +38,8 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
   const fitClaimsByContents = new Map<number, Map<string, symbol>>()
   const rendererLifetimes = new Map<number, Lifetime>()
 
-  const previewViewerKey = (contentsId: number): string => `dashboard-popout:${contentsId}`
+  const previewViewerKey = (contentsId: number): string =>
+    `${LOCAL_PREVIEW_CLIENT_PREFIX}${contentsId}`
 
   const releaseFitClaim = (contentsId: number, ptyId: string): void => {
     const claimed = fitClaimsByContents.get(contentsId)

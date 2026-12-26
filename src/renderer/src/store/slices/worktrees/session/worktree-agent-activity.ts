@@ -4,9 +4,13 @@ import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identi
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { selectActivityStampsFor, selectWorkspaceLastActivityAt } from './workspace-activity-stamps'
 
-/** Stamp Recent for agent work with no PTY and no unread raise (a chat worker's finish). Throttled like the
- *  host's sort stamps, so a busy worker costs at most one store write and persist per window. */
-export function noteWorktreeAgentActivity(state: AppState, worktreeId: string): void {
+/** Stamp Recent for agent work done `at`. Throttled like the host's sort stamps, so a busy worker costs at
+ *  most one store write and persist per window, and work the row already counts is dropped. */
+export function noteWorktreeAgentActivity(
+  state: AppState,
+  worktreeId: string,
+  at = Date.now()
+): void {
   // The floating workspace's row is synthetic: its stamp would never land, so every turn would persist.
   if (isFloatingWorkspaceId(worktreeId)) {
     return
@@ -14,10 +18,10 @@ export function noteWorktreeAgentActivity(state: AppState, worktreeId: string): 
   const row = findKnownWorktreeById(state, worktreeId)
   if (
     !row ||
-    Date.now() - selectWorkspaceLastActivityAt(selectActivityStampsFor(state, row.id), row) <
+    at - selectWorkspaceLastActivityAt(selectActivityStampsFor(state, row.id), row) <
       RECENT_STAMP_THROTTLE_MS
   ) {
     return
   }
-  state.bumpWorktreeActivity(worktreeId)
+  state.bumpWorktreeActivity(worktreeId, at)
 }

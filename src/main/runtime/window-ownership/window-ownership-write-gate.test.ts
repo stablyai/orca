@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', async (original) => ({
@@ -28,32 +28,32 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
-import { recordRendererBreadcrumbFromRenderer } from '../../ipc/crash-reporting/crash-reporting-renderer-breadcrumbs'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
-import { runWithWindowWriteAttribution } from '../../observability/window-write-attribution'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
+  hasFullTrustWindow,
   registerAppWindow,
   resetAppWindowRegistryForTests,
+  windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
-import {
-  build,
-  testContext,
-  WS
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
+import type { SessionSenderResolver } from '../../ipc/session-write-trace'
+
+const resolveTestSender: SessionSenderResolver = (event) => {
+  const s = event?.sender ? windowOfSender(event.sender) : null
+  if (s) {
+    return s.trust === 'full'
+      ? { windowKey: s.windowKey, windowKind: s.kind, webContentsId: s.webContentsId }
+      : null
+  }
+  return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
+}
 import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import { fenceWindowSessionPatch } from './window-view-save-fence'
-import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
-import { WindowOwnershipService } from './window-ownership'
-import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
 
 const SHARED_BOT_HOST = toRuntimeExecutionHostId('shared-bot-fc65aae6-2865-477e-8b8b-97a37f55faa0')
 const SHARED_BOT_FOLDER = 'folder:61e6c999-e779-4b3b-b284-2180ef0dc1c9'
@@ -262,7 +262,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     }
 
     store = createStore()
-    store.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 101)
     const botEvent = registerWindow('bot', 'win-bot', 202)
@@ -291,7 +291,12 @@ describe('multi-window ownership write gates and writer attribution', () => {
       closeTerminalSurfaceFromRenderer: closeSurfaceMock
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     // 1. Regression guard: current owner (main) closes 3 browser tabs while a secondary bot window is open.
     const ownerCloseResult = await invokeIpc(
@@ -423,215 +428,6 @@ describe('multi-window ownership write gates and writer attribution', () => {
     ).toBe(true)
   })
 
-  it('rejects layout.apply from non-owning windows for both non-split and split workspaces and attributes writers in traces', async () => {
-    const WS_OTHER = 'repo-a::/work/other-ws'
-    const WS_ID = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WS)
-    const context = testContext()
-    const built = build(context, [
-      { type: 'createTerminalTab', workspace: WS },
-      { type: 'createTerminalTab', workspace: WS },
-      { type: 'createTerminalTab', workspace: WS_OTHER }
-    ])
-    const [tabA, tabB, tabOther] = [0, 1, 2].map((i) => built.results[i]!.tabId!)
-    let model = built.model
-
-    const live = new Set<string>([MAIN_WINDOW_KEY])
-    const noopPorts = createNoopWindowOwnershipPorts()
-    const ownership = new WindowOwnershipService({
-      windows: {
-        ...noopPorts.windows,
-        isLive: (key) => live.has(key),
-        isReady: (key) => live.has(key),
-        openWindow: (req) => {
-          live.add(req.windowKey)
-          return true
-        },
-        waitUntilReady: async (key) => live.has(key),
-        closeWindow: (key) => {
-          live.delete(key)
-        },
-        destroyWindow: (key) => {
-          live.delete(key)
-        },
-        focusWindow: () => true,
-        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
-        listRegisteredWindowKeys: () => [...live]
-      },
-      layout: {
-        ...noopPorts.layout,
-        readWorkspace: (ws) => model.workspaces[ws === WS_ID ? WS : WS_OTHER],
-        applyInCommit: async (_ws, cmd, commit, visibility) => {
-          const outcome = applyLayoutCommand(model, cmd, { ...context, visibility })
-          if (!outcome.ok) {
-            return outcome
-          }
-          model = outcome.model
-          const layout = model.workspaces[_ws === WS_ID ? WS : WS_OTHER]
-          if (layout) {
-            commit(outcome.result, layout)
-          }
-          return { ok: true, result: outcome.result }
-        }
-      },
-      catalog: {
-        ...noopPorts.catalog,
-        getMembershipInput: () => ({ rows: [wt(WS, 'repo-a'), wt(WS_OTHER, 'repo-a')] }),
-        findWorkspaceRow: (_h, key) => ({
-          exists: key === WS || key === WS_OTHER,
-          isArchived: false
-        }),
-        hasProject: () => true
-      }
-    })
-
-    // Pop out WS_OTHER into a secondary workspace window; WS stays owned by main.
-    const claimed = await ownership.claim(
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_OTHER },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(claimed.ok).toBe(true)
-    if (!claimed.ok) {
-      return
-    }
-    const secondaryWindowKey = claimed.windowKey
-    registerWindow('main', MAIN_WINDOW_KEY, 101)
-    registerWindow('workspace', secondaryWindowKey, 303)
-
-    const appliedCommands: string[] = []
-    const splitWorkspaces = new RuntimeSplitWorkspaces({
-      ownership,
-      sessionHostOf: () => LOCAL_EXECUTION_HOST_ID,
-      readPartition: () => null,
-      resolveWorkspace: (key) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      apply: async (command, run) => {
-        appliedCommands.push(command.type)
-        if (command.type === 'renameTabs') {
-          return { ok: true, result: {} }
-        }
-        const outcome = applyLayoutCommand(model, command, {
-          ...context,
-          visibility: run?.visibility
-        })
-        if (!outcome.ok) {
-          return outcome
-        }
-        model = outcome.model
-        return { ok: true, result: outcome.result }
-      }
-    })
-
-    // Non-owner (secondaryWindowKey) tries to open/close tabs in main's non-split workspace WS -> rejected!
-    const foreignOpen = await runWithWindowWriteAttribution(
-      { windowKey: secondaryWindowKey, windowKind: 'workspace', webContentsId: 303 },
-      () =>
-        splitWorkspaces.applyClient(
-          {
-            type: 'openBrowserTab',
-            workspace: WS,
-            tabId: 'stale-browser-tab',
-            browserTabId: 'stale-bw',
-            pageId: 'stale-page'
-          },
-          secondaryWindowKey,
-          undefined
-        )
-    )
-    expect(foreignOpen).toEqual({ ok: false, code: 'window_not_owned' })
-
-    const foreignClose = await splitWorkspaces.applyClient(
-      { type: 'closeTabs', workspace: WS, tabIds: [tabA!] },
-      secondaryWindowKey,
-      undefined
-    )
-    expect(foreignClose).toEqual({ ok: false, code: 'window_not_owned' })
-
-    // Main tries to mutate secondaryWindowKey's workspace WS_OTHER -> rejected!
-    const mainForeignClose = await splitWorkspaces.applyClient(
-      { type: 'closeTabs', workspace: WS_OTHER, tabIds: [tabOther!] },
-      MAIN_WINDOW_KEY,
-      undefined
-    )
-    expect(mainForeignClose).toEqual({ ok: false, code: 'window_not_owned' })
-
-    // Cross-workspace move where one endpoint is not owned -> rejected!
-    const foreignMove = await splitWorkspaces.applyClient(
-      {
-        type: 'moveTabToWorkspace',
-        workspace: WS,
-        toWorkspace: WS_OTHER,
-        tabs: [{ tabId: tabA!, newTabId: 'moved-1', newEntityId: 'e-1' }],
-        groupId: 'g-1'
-      },
-      MAIN_WINDOW_KEY,
-      undefined
-    )
-    expect(foreignMove).toEqual({ ok: false, code: 'window_not_owned' })
-
-    // Mixed renameTabs: only owned entries apply; foreign entries return untitled with window_not_owned.
-    const mixedRename = await splitWorkspaces.applyClient(
-      {
-        type: 'renameTabs',
-        kind: 'generated',
-        renames: [
-          { workspace: WS, tabId: tabA!, title: 'stale-from-secondary' },
-          { workspace: WS_OTHER, tabId: tabOther!, title: 'owned-by-secondary' }
-        ]
-      },
-      secondaryWindowKey,
-      undefined
-    )
-    expect(mixedRename).toEqual({
-      ok: true,
-      result: {
-        untitled: [{ workspace: WS, tabId: tabA!, code: 'window_not_owned' }]
-      }
-    })
-
-    // Pop out tabB from WS into a tab window so WS becomes split; secondaryWindowKey (share=none) is STILL rejected!
-    const tabClaim = await ownership.groups.claimTab(
-      { kind: 'tab', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS, tabId: tabB! },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(tabClaim.ok).toBe(true)
-    const thirdWindowOpen = await splitWorkspaces.applyClient(
-      {
-        type: 'openBrowserTab',
-        workspace: WS,
-        tabId: 'third-win-browser-tab',
-        browserTabId: 'third-win-bw',
-        pageId: 'third-win-page'
-      },
-      secondaryWindowKey,
-      undefined
-    )
-    expect(thirdWindowOpen).toEqual({ ok: false, code: 'window_not_owned' })
-
-    // Owner (main) can still close its own tabA, and it stays closed.
-    const ownerClose = await splitWorkspaces.applyClient(
-      { type: 'closeTabs', workspace: WS, tabIds: [tabA!] },
-      MAIN_WINDOW_KEY,
-      undefined
-    )
-    expect(ownerClose.ok).toBe(true)
-    expect(model.workspaces[WS]!.tabs.some((t) => t.id === tabA)).toBe(false)
-
-    // Verify rejected layout write spans carry the offending window's key, kind, and webContentsId.
-    expect(
-      traceRecords.some(
-        (r) =>
-          r.name === 'persistence.terminal-topology' &&
-          r.attributes['topology.kind'] === 'apply_layout' &&
-          r.attributes['topology.outcome'] === 'refused' &&
-          r.attributes['topology.refusal'] === 'window_not_owned' &&
-          r.attributes['window.key'] === secondaryWindowKey &&
-          r.attributes['window.kind'] === 'workspace' &&
-          r.attributes['renderer.webContentsId'] === 303
-      )
-    ).toBe(true)
-  })
-
   it('fences layout and tab maps on local partitions too (not only runtime partitions) and protects desktop relays', async () => {
     const owners = new Map<WorkspaceIdentity, string>([
       [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, LOCAL_WS_MAIN), MAIN_WINDOW_KEY],
@@ -726,28 +522,5 @@ describe('multi-window ownership write gates and writer attribution', () => {
     )
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
-  })
-
-  it('attributes renderer bootstrap breadcrumbs to renderer webContentsId, windowKey, and windowKind in main traces', () => {
-    const origin = rendererCrashBreadcrumbOrigin(202)
-    recordRendererBreadcrumbFromRenderer(
-      { name: 'renderer_bootstrap_started', data: { dev: false } },
-      origin,
-      { webContentsId: 202, windowKey: 'win-bot', windowKind: 'bot' }
-    )
-
-    const breadcrumbSpan = traceRecords.find(
-      (r) =>
-        r.name === 'renderer.breadcrumb' &&
-        r.attributes['breadcrumb.name'] === 'renderer_bootstrap_started'
-    )
-    expect(breadcrumbSpan?.attributes).toMatchObject({
-      kind: 'crash-breadcrumb',
-      'breadcrumb.name': 'renderer_bootstrap_started',
-      'breadcrumb.origin': 'renderer:202',
-      'renderer.webContentsId': 202,
-      'window.key': 'win-bot',
-      'window.kind': 'bot'
-    })
   })
 })

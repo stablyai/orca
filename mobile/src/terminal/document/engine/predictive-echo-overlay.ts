@@ -3,16 +3,21 @@ import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell } from '../document-terminal-shape'
 import { getCellHeight, getCellWidth } from '../viewport/cell-metrics'
 import {
+  readDocumentCursorMask,
+  type DocumentCursorMask
+} from './predictive-echo-overlay-cursor-mask'
+import {
+  createBlankDocumentCursorCell,
   paintDocumentCursor,
   readDocumentCursorCell,
   resolveDocumentBarCursorWidth,
   resolveDocumentCursorStyle,
-  subscribeDocumentOverlayFocusChanges
+  subscribeDocumentOverlayFocusChanges,
+  type DocumentOverlayCursorCell
 } from './predictive-echo-overlay-cursor'
 import {
   paintBox,
-  resolveAnsiColor,
-  resolveOpaqueBg,
+  resolveOverlayThemeColors,
   resolveStyledFg
 } from './predictive-echo-overlay-style'
 
@@ -21,6 +26,15 @@ export type DocumentPredictiveEchoOverlay = {
   hide: () => void
   dispose: () => void
 }
+
+const clampToGrid = (index: number, size: number) =>
+  Math.min(Math.max(0, index), Math.max(0, size - 1))
+
+const blockGlyphKey = (cell: DocumentOverlayCursorCell) =>
+  `${cell.char}:${cell.bold ? 1 : 0}:${cell.italic ? 1 : 0}:${cell.decoration}:${cell.decorationStyle}`
+
+const cursorMaskKey = (mask: DocumentCursorMask) =>
+  `${mask.col}:${mask.chars}:${mask.width}:${mask.bg}:${mask.fg}:${mask.extraCss}`
 
 /** Lazy cell overlay mounted inside `.xterm-screen` so mobile pan/pinch transforms apply natively. */
 export function createDocumentPredictiveEchoOverlay(
@@ -72,6 +86,68 @@ export function createDocumentPredictiveEchoOverlay(
     return layer
   }
 
+  function takeReusableCell(): TerminalDocumentCell | undefined {
+    reusableCell = reusableCell || scope.term?.buffer.active.getNullCell?.()
+    return reusableCell
+  }
+
+  function getCellElement(root: HTMLDivElement, index: number): HTMLSpanElement {
+    const existing = cellPool[index]
+    if (existing) {
+      return existing
+    }
+    const el = (root.ownerDocument || document).createElement('span')
+    el.className = 'orca-mobile-predictive-echo-cell'
+    root.appendChild(el)
+    cellPool.push(el)
+    return el
+  }
+
+  function paintPredictedCells(
+    root: HTMLDivElement,
+    state: PredictiveEchoOverlayState,
+    { fg, bg }: { fg: string; bg: string },
+    cellW: number,
+    cellH: number
+  ): void {
+    const styledFg = resolveStyledFg(fg, bg, state.style)
+    const charCss =
+      state.style === 'underline' ? ';text-decoration:underline;text-decoration-style:dotted' : ''
+    state.cells.forEach((cell, index) => {
+      const erased = cell.kind === 'erase'
+      paintBox(
+        getCellElement(root, index),
+        erased ? ' ' : cell.char,
+        [cell.col * cellW, cell.row * cellH, cellW, cellH],
+        bg,
+        erased ? fg : styledFg,
+        erased ? '' : charCss
+      )
+    })
+    for (let i = state.cells.length; i < activeCount; i++) {
+      cellPool[i].style.display = 'none'
+    }
+    activeCount = state.cells.length
+  }
+
+  function paintCursorMask(mask: DocumentCursorMask | null, cellW: number, cellH: number): void {
+    if (!cursorMaskEl) {
+      return
+    }
+    if (!mask) {
+      cursorMaskEl.style.display = 'none'
+      return
+    }
+    paintBox(
+      cursorMaskEl,
+      mask.chars,
+      [mask.col * cellW, mask.row * cellH, cellW * mask.width, cellH],
+      mask.bg,
+      mask.fg,
+      mask.extraCss
+    )
+  }
+
   function hide(): void {
     lastKey = ''
     lastState = null
@@ -97,105 +173,26 @@ export function createDocumentPredictiveEchoOverlay(
       }
       const term = scope.term
       const buf = term.buffer.active
-      const liveRow = buf.cursorY
-      const liveCol = buf.cursorX ?? 0
       const opts = term.options
-      const liveColors = term._core?._themeService?.colors
-      const fg = liveColors?.foreground?.css || opts.theme?.foreground || '#ffffff'
-      const bg = resolveOpaqueBg(liveColors?.background?.css || opts.theme?.background)
-      const inverseCaret = term.modes?.showCursor === false
-      const cursorColor = inverseCaret ? fg : liveColors?.cursor?.css || opts.theme?.cursor || fg
-      const cursorAccent = inverseCaret
-        ? bg
-        : liveColors?.cursorAccent?.css || opts.theme?.cursorAccent || bg
+      const colors = resolveOverlayThemeColors(term)
       const cursorStyle = resolveDocumentCursorStyle(term)
       const barWidth = cursorStyle === 'bar' ? resolveDocumentBarCursorWidth(term) : 0
-      const predCol = Math.min(Math.max(0, state.cursorCol), Math.max(0, term.cols - 1))
-      const predRow = Math.min(Math.max(0, state.cursorRow), Math.max(0, term.rows - 1))
-      const showMask =
-        liveRow >= 0 &&
-        liveRow < term.rows &&
-        liveCol >= 0 &&
-        liveCol < term.cols &&
-        (liveRow !== predRow || liveCol !== predCol) &&
-        !state.cells.some((c) => c.row === liveRow && c.col === liveCol)
-      let maskCol = liveCol
-      let maskChars = ' '
-      let maskWidth = 1
-      let maskBg = bg
-      let maskFg = fg
-      let maskExtra = ''
-      if (showMask) {
-        reusableCell = reusableCell || buf.getNullCell?.()
-        const line = buf.getLine(buf.baseY + liveRow)
-        let c = line?.getCell?.(maskCol, reusableCell)
-        if (c?.getWidth?.() === 0 && maskCol > 0) {
-          c = line?.getCell?.(--maskCol, reusableCell)
-        }
-        maskChars = c?.isInvisible?.() ? ' ' : c?.getChars?.() || ' '
-        maskWidth = Math.max(1, c?.getWidth?.() ?? 1)
-        if (c) {
-          const ansi = liveColors?.ansi
-          const bgRaw = c.isBgDefault()
-            ? bg
-            : resolveAnsiColor(
-                Boolean(c.isBgRGB?.()),
-                Boolean(c.isBgPalette?.()),
-                c.getBgColor?.() ?? -1,
-                ansi,
-                opts.theme,
-                bg
-              )
-          maskBg = resolveOpaqueBg(bgRaw)
-          const fgPal = Boolean(c.isFgPalette?.())
-          const rawCode = c.getFgColor?.() ?? -1
-          const bright =
-            c.isBold?.() &&
-            fgPal &&
-            rawCode >= 0 &&
-            rawCode < 8 &&
-            opts.drawBoldTextInBrightColors !== false
-          const fgRaw = c.isFgDefault?.()
-            ? fg
-            : resolveAnsiColor(
-                Boolean(c.isFgRGB?.()),
-                fgPal,
-                bright ? rawCode + 8 : rawCode,
-                ansi,
-                opts.theme,
-                fg
-              )
-          maskFg = c.isDim?.() ? resolveStyledFg(fgRaw, maskBg, 'dim') : fgRaw
-          const decs =
-            `${c.isUnderline?.() ? ' underline' : ''}${c.isStrikethrough?.() ? ' line-through' : ''}${c.isOverline?.() ? ' overline' : ''}`.trim()
-          maskExtra = `${c.isBold?.() ? `;font-weight:${opts.fontWeightBold || 'bold'}` : ''}${c.isItalic?.() ? ';font-style:italic' : ''}${decs ? `;text-decoration:${decs}` : ''}`
-        }
-      }
-      const needsCursorCell =
-        cursorStyle === 'block' || cursorStyle === 'underline' || cursorStyle === 'outline'
+      const predCol = clampToGrid(state.cursorCol, term.cols)
+      const predRow = clampToGrid(state.cursorRow, term.rows)
+      const mask = readDocumentCursorMask(
+        term,
+        state,
+        { row: predRow, col: predCol },
+        colors,
+        takeReusableCell
+      )
       const isBlock = cursorStyle === 'block'
-      if (needsCursorCell) {
-        reusableCell = reusableCell || buf.getNullCell?.()
-      }
-      const cursorCell = needsCursorCell
-        ? readDocumentCursorCell(term, state, predRow, predCol, reusableCell, isBlock)
-        : {
-            drawCol: predCol,
-            width: 1,
-            char: '',
-            bold: false,
-            italic: false,
-            decoration: '',
-            decorationStyle: ''
-          }
-      const blockGlyphKey = isBlock
-        ? `${cursorCell.char}:${cursorCell.bold ? 1 : 0}:${cursorCell.italic ? 1 : 0}:${cursorCell.decoration}:${cursorCell.decorationStyle}`
-        : ''
-      const cursorKey = `${cursorStyle}:${barWidth}:${cursorColor}:${cursorAccent}:${cursorCell.drawCol}:${cursorCell.width}:${blockGlyphKey}`
-      const maskKey = showMask
-        ? `${maskCol}:${maskChars}:${maskWidth}:${maskBg}:${maskFg}:${maskExtra}`
-        : ''
-      const key = `${state.revision}|${liveRow}|${liveCol}|${buf.baseY}|${fg}|${bg}|${cursorKey}|${maskKey}`
+      const cursorCell =
+        isBlock || cursorStyle === 'underline' || cursorStyle === 'outline'
+          ? readDocumentCursorCell(term, state, predRow, predCol, takeReusableCell(), isBlock)
+          : createBlankDocumentCursorCell(predCol)
+      const cursorKey = `${cursorStyle}:${barWidth}:${colors.cursorColor}:${colors.cursorAccent}:${cursorCell.drawCol}:${cursorCell.width}:${isBlock ? blockGlyphKey(cursorCell) : ''}`
+      const key = `${state.revision}|${buf.cursorY}|${buf.cursorX ?? 0}|${buf.baseY}|${colors.fg}|${colors.bg}|${cursorKey}|${mask ? cursorMaskKey(mask) : ''}`
       if (visible && key === lastKey) {
         return
       }
@@ -212,47 +209,8 @@ export function createDocumentPredictiveEchoOverlay(
       root.style.fontSize = `${opts.fontSize || 14}px`
       root.style.fontWeight = opts.fontWeight || 'normal'
       root.style.lineHeight = `${cellH}px`
-      const styledFg = resolveStyledFg(fg, bg, state.style)
-      const doc = root.ownerDocument || document
-      const count = state.cells.length
-      for (let i = 0; i < count; i++) {
-        const cell = state.cells[i]
-        let el = cellPool[i]
-        if (!el) {
-          el = doc.createElement('span')
-          el.className = 'orca-mobile-predictive-echo-cell'
-          root.appendChild(el)
-          cellPool.push(el)
-        }
-        paintBox(
-          el,
-          cell.kind === 'erase' ? ' ' : cell.char,
-          [cell.col * cellW, cell.row * cellH, cellW, cellH],
-          bg,
-          cell.kind === 'erase' ? fg : styledFg,
-          cell.kind === 'char' && state.style === 'underline'
-            ? ';text-decoration:underline;text-decoration-style:dotted'
-            : ''
-        )
-      }
-      for (let i = count; i < activeCount; i++) {
-        cellPool[i].style.display = 'none'
-      }
-      activeCount = count
-      if (cursorMaskEl) {
-        if (showMask) {
-          paintBox(
-            cursorMaskEl,
-            maskChars,
-            [maskCol * cellW, liveRow * cellH, cellW * maskWidth, cellH],
-            maskBg,
-            maskFg,
-            maskExtra
-          )
-        } else {
-          cursorMaskEl.style.display = 'none'
-        }
-      }
+      paintPredictedCells(root, state, colors, cellW, cellH)
+      paintCursorMask(mask, cellW, cellH)
       if (cursorEl) {
         paintDocumentCursor(cursorEl, {
           style: cursorStyle,
@@ -262,8 +220,8 @@ export function createDocumentPredictiveEchoOverlay(
           row: predRow,
           cell: cursorCell,
           fontWeightBold: opts.fontWeightBold || 'bold',
-          cursorColor,
-          cursorAccent
+          cursorColor: colors.cursorColor,
+          cursorAccent: colors.cursorAccent
         })
       }
       if (!visible) {

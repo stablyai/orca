@@ -1,6 +1,6 @@
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import { revokeRemoteFilePreviewGrants } from '../../../media/preview-grant-registry'
-import { clearBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-runtime'
+import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import { retireBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-retirement'
 import {
   notifyRuntimeEnvironmentRemoved,
@@ -27,10 +27,13 @@ import {
 } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import type { HostRepoCatalogSnapshotStore } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 
-export type RemovedServerStore = RemoteLayoutSnapshotStore &
-  Pick<HostRepoCatalogSnapshotStore, 'setHostRepoCatalogSnapshot'> & {
-    removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void
+export type RemovedServerStore = {
+  parts: {
+    remoteLayoutSnapshots: RemoteLayoutSnapshotStore
+    hostRepoCatalogSnapshots: Pick<HostRepoCatalogSnapshotStore, 'setHostRepoCatalogSnapshot'>
+    sessions: { removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void }
   }
+}
 
 /** Retires a removed server's client-side state; resolves once its transport is invalidated. */
 export function retireRemovedRuntimeEnvironment(
@@ -62,19 +65,25 @@ export function retireRemovedRuntimeEnvironment(
   forgetRelayedWslHostRuntimeIds(environmentId)
   // Retained session partitions make listings advertise the removed server as a known host.
   const removedHostId = toRuntimeExecutionHostId(environmentId)
-  store.removeWorkspaceSessionHost(removedHostId)
+  store.parts.sessions.removeWorkspaceSessionHost(removedHostId)
 
   forgetSavedPartitionLayout(store, removedHostId)
 
-  forgetRemoteLayoutSnapshot(store, environmentId)
-  store.setHostRepoCatalogSnapshot(environmentId, null)
+  forgetRemoteLayoutSnapshot(store.parts.remoteLayoutSnapshots, environmentId)
+  store.parts.hostRepoCatalogSnapshots.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)
   const retiring = Promise.resolve(invalidateTransport(environmentId))
   // Explicit removal retires browser storage after client hosts release their live partitions.
   void retireBrowserRoutePartitionStorageForEnvironment({
     environmentId,
     whenClientHostClosed: retiring,
-    clearStorage: clearBrowserRoutePartitionStorageForEnvironment,
+    clearStorage: async (id) => {
+      // Route sessions live in the browser hub; load it so their storage is cleared, not skipped.
+      await loadBrowserHub()
+      const { clearBrowserRoutePartitionStorageForEnvironment } =
+        await import('../../../browser/routing/partitions/browser-route-partition-storage-runtime')
+      return clearBrowserRoutePartitionStorageForEnvironment(id)
+    },
     onError: (error) => {
       console.warn('[runtime-environments] browser partition storage clear failed:', error)
     }

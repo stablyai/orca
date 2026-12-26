@@ -18,6 +18,8 @@ import {
   PRRefreshEventPublisher,
   type PRRefreshOutcomeObserver
 } from './pr-refresh-event-publisher'
+import { setPREventHooks } from './pr-event-listener'
+import { PREventFollowing } from './pr-event-following'
 import { retimeQueuedErrorRetries } from './pr-refresh-error-retry-retiming'
 import { PRRefreshPacing } from './pr-refresh-pacing'
 import { PRRefreshQueue } from './pr-refresh-queue'
@@ -69,14 +71,23 @@ setPRBranchReadCompletion((outcome, producer, prepared, request) =>
   drainer.scheduler.reconcileCompletion(outcome, prepared, request, producer)
 )
 
+const following = new PREventFollowing(visibility)
+events.addOutcomeObserver((candidate, outcome) => following.observe(candidate, outcome))
+setPREventHooks({
+  changed: (key) => {
+    const shown = visibility.shown(key)
+    if (shown) {
+      enqueuePRRefresh(visibility.candidate(key, shown), 'active', 80)
+    }
+  },
+  ended: () => {
+    queue.retimeVisible((key, candidate) => visibility.candidate(key, candidate))
+    drainer.schedule()
+  }
+})
+
 export function addPRRefreshOutcomeObserver(observer: PRRefreshOutcomeObserver): () => void {
   return events.addOutcomeObserver(observer)
-}
-
-/** An automatic single-PR read outside the queue (a mergeability re-check) takes a start from the
- *  queue's background budget; none while Auto-refresh is Off or the budget is spent. */
-export function takeBudgetedPRReadStart(): boolean {
-  return getPRAutoRefreshCadence() !== 'off' && pacing.takeBackgroundStart()
 }
 
 export function setPRRefreshRegistrationCheck(check: PRRefreshRegistrationCheck | null): void {
@@ -175,6 +186,7 @@ export async function runHostedPRSnapshot(
 export function clearVisiblePRRefreshWindow(windowId: number): void {
   const hadVisibleRefreshes = visibility.clearWindow(windowId)
   pacing.clearActiveBurstWindow(windowId)
+  following.stopUnselected()
   if (hadVisibleRefreshes) {
     queue.retimeVisible((key, candidate) => visibility.candidate(key, candidate))
     drainer.schedule()
@@ -187,6 +199,7 @@ export function clearVisiblePRRefreshWindow(windowId: number): void {
  *  report again: a row whose failure is still current gets that failure's own retry, others the
  *  follow-up the cadence gives them. Either stays automatic, so the next Off retires it. */
 export function retimePRRefreshesForCadence(): void {
+  following.stopUnselected()
   const failureRetries = retry.retimeErrors(queue)
   queue.retimeVisible((key, candidate) => visibility.candidate(key, candidate))
   retimeQueuedErrorRetries(queue, retry, (key, candidate) => visibility.candidate(key, candidate))
@@ -275,6 +288,7 @@ export function reportVisiblePRRefreshCandidates(
   if (!reported) {
     return
   }
+  following.stopUnselected()
   queue.retimeVisible((key, candidate) => visibility.candidate(key, candidate))
   for (const candidate of candidates) {
     const key = refreshKey(candidate)

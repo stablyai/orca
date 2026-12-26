@@ -5,7 +5,10 @@ import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
 } from '../../messages/rows/NativeChatTranscriptRow'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatSlotKey,
+  nativeChatSlotKeys
+} from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
@@ -49,9 +52,11 @@ export function NativeChatTranscriptItems({
   navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
-  // A streamed text revision draws the same rows, so its keys are its base's.
+  const { newKeys, sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
+  const firstStart = virtualItems[0]?.start ?? scrollMargin
+  // Reveals need a fresh array on each revision, even when the virtualizer can keep its keys.
   const keySlots = stageBesideStreamedText(slots)
-  const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
+  const rowKeys = useMemo(() => nativeChatSlotKeys(keySlots, newKeys), [newKeys, keySlots])
   const replyReveals = useNativeChatReplyReveals(
     transcriptKey,
     rowKeys,
@@ -63,7 +68,6 @@ export function NativeChatTranscriptItems({
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
     [context, placed]
   )
-  const { sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
   const { railJump, revealIndex } = navigationRequest ?? {}
   const transcript = useRef<HTMLDivElement>(null)
   const setTranscript = useCallback(
@@ -90,16 +94,23 @@ export function NativeChatTranscriptItems({
                 data-native-chat-gallery-root=""
                 className="relative w-full"
               >
+                {/* Removing a focused row can force layout while the old window is being unmounted. */}
+                <div aria-hidden style={{ height: Math.max(0, firstStart - scrollMargin) }} />
                 {virtualItems.map((item, position) => {
                   const slot = slots[item.index]
                   if (!slot) {
                     return null
                   }
-                  const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+                  const previous = virtualItems[position - 1]
                   const leavesWhole = nativeChatSlotLeavesWhole(slot)
                   return (
                     <Fragment key={item.key}>
-                      <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
+                      {previous && (
+                        <div
+                          aria-hidden
+                          style={{ height: Math.max(0, item.start - previous.end) }}
+                        />
+                      )}
                       {/* A leaving row's negative top margin passes through to close the gap before it. */}
                       <div
                         data-index={item.index}

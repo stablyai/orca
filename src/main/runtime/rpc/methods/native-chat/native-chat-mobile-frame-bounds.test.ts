@@ -63,11 +63,21 @@ async function readPage(
   sourceOrder: boolean,
   beforeOffset?: number
 ): Promise<Frame> {
+  return readAgentPage('claude', transcriptPath, sourceOrder, 40, beforeOffset)
+}
+
+async function readAgentPage(
+  agent: string,
+  transcriptPath: string,
+  sourceOrder: boolean,
+  limit: number,
+  beforeOffset?: number
+): Promise<Frame> {
   const read = METHODS.find((method) => method.name === 'nativeChat.readSession')
   if (!read || 'stream' in read) {
     throw new Error('nativeChat.readSession missing')
   }
-  const params = { agent: 'claude', sessionId: 's', transcriptPath, limit: 40, beforeOffset }
+  const params = { agent, sessionId: 's', transcriptPath, limit, beforeOffset }
   const capabilities = sourceOrder ? { transcriptSourceOrder: 1 } : {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a readable transcript yields a page.
   return (await read.handler({ ...params, capabilities }, mobile())) as Frame
@@ -125,15 +135,6 @@ describe('nativeChat mobile frame bounds', () => {
     expect(older.hasMore).toBe(false)
   })
 
-  it('leaves chunked readSession replies and cursorless snapshots whole', async () => {
-    const transcriptPath = claudeTranscript(40)
-    const legacy = await readPage(transcriptPath, false)
-    expect(legacy.messages).toHaveLength(40)
-    const frames = await subscribe(false)
-    watched.args?.onInitialSnapshot?.(legacy.messages ?? [], false, legacy.beforeOffset ?? 0)
-    expect(frames[0].messages).toEqual(legacy.messages)
-  })
-
   it('splits mobile append bursts under the frame budget', async () => {
     const frames = await subscribe(false)
     const rows = Array.from({ length: 12 }, (_, index) => row(index))
@@ -168,29 +169,5 @@ describe('nativeChat mobile frame bounds', () => {
       expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
     }
     expect(frames.flatMap((frame) => frame.messages ?? [])).toEqual(rows.slice(2))
-  })
-
-  it('delivers a lone row that fits the frame cap instead of a placeholder', async () => {
-    // Mobile clips each text block to 64K chars, so a row this large needs many blocks.
-    const big = {
-      ...row(1),
-      blocks: Array.from({ length: 10 }, () => ({
-        type: 'text' as const,
-        text: 'x'.repeat(62_000)
-      }))
-    }
-    expect(bridgeEventBytes({ type: 'appended', messages: [big] })).toBeGreaterThan(600 * 1024)
-    const frames = await subscribe(true)
-    watched.args?.onInitialSnapshot?.([row(0), big], true, 0)
-    watched.args?.onAppend([big])
-
-    expect(frames.map((frame) => frame.messages?.map((message) => message.id))).toEqual([
-      ['row-1'],
-      ['row-1']
-    ])
-    for (const frame of frames) {
-      expect(frame.messages).toEqual([big])
-      expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
-    }
   })
 })

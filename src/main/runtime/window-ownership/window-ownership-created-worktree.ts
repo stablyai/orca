@@ -13,7 +13,7 @@ export type MembershipReconcileRunner = {
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
 }
 
-/** Coordinates coalesced async reconciliation and synchronous creation placement (F8/R3/N6/Decision 5). */
+/** Coordinates coalesced async reconciliation and synchronous creation placement. */
 export class WindowMembershipReconciler {
   private queued = false
   private dirtyVersion = 0
@@ -24,7 +24,7 @@ export class WindowMembershipReconciler {
     private readonly runner: MembershipReconcileRunner
   ) {}
 
-  /** Synchronously flush pending new-project workspace placement when dirty (F8/R3). Returns true if async reconcile is still needed. */
+  /** Synchronously flush pending new-project workspace placement when dirty. Returns true if async reconcile is still needed. */
   reconcileNewProjectWorkspacesIfDirty(): boolean {
     if (
       this.dirtyVersion === this.lastReconciledVersion ||
@@ -41,7 +41,7 @@ export class WindowMembershipReconciler {
     return hasRemaining
   }
 
-  /** Place a newly created or re-created worktree into its owning window immediately (N6, Owner Decision 5). */
+  /** Place a newly created or re-created worktree into its owning window immediately. */
   async reconcileCreatedWorktree(
     hostId: ExecutionHostId,
     workspaceKey: string,
@@ -79,7 +79,7 @@ export class WindowMembershipReconciler {
     if (this.state.claimsByWindow.size === 0) {
       return
     }
-    // Coalesce O(rows) lineage/membership planning to once per task (R3).
+    // Coalesce O(rows) lineage/membership planning to once per task.
     this.dirtyVersion += 1
     if (this.queued) {
       return

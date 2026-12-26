@@ -1,3 +1,4 @@
+import { registerWorktreeListingChanged } from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -44,10 +45,14 @@ function buildRoutes(store: RuntimeStore): Map<string, WorktreeCatalogRoute> {
 }
 
 /** The catalog owner asks the live registration, not the caller, which route runs a repo's Git. */
-export function registerWorktreeCatalogRoutes(store: RuntimeStore | null | undefined): void {
+export function registerWorktreeCatalogRoutes(
+  store: RuntimeStore | null | undefined,
+  notifyListingChanged: (repoId: string) => void
+): void {
   if (!store) {
     return
   }
+  registerWorktreeListingChanged(store, notifyListingChanged)
   // Rebuilt only after a route input changes; writers advance these revisions synchronously.
   let snapshot: RouteSnapshot | null = null
   setWorktreeCatalogRouteResolver((repoId, hostId) => {

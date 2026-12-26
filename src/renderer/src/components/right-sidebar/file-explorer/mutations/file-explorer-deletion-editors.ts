@@ -1,13 +1,13 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import type { FileExplorerOperationRoute } from '../navigation/file-explorer-operation-owner'
+import type { FileExplorerOperationRoute } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   requestEditorFileSave,
   requestEditorSaveQuiesce
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 
 export type FileExplorerDeletionEditor = Pick<
   OpenFile,

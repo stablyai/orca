@@ -1,6 +1,5 @@
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -13,7 +12,10 @@ import {
   isTerminalPanePasteFocusCurrent,
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from './terminal-pane-paste-dispatch'
 import {
   formatClipboardImagePasteError,
   formatTerminalPasteExecutionError
@@ -25,9 +27,7 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../../../../shared/clipboard/clipboard-paste-content'
-import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
-import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import {
   reportUnpastedClipboardEventFiles,
   requestNativePasteForUnreadWindowsClipboard
@@ -36,18 +36,18 @@ import {
 export type TerminalPanePasteExecution = ReturnType<typeof createTerminalPanePasteExecution>
 
 export function createTerminalPanePasteExecution(
-  controller: TerminalPaneCloseController,
+  {
+    tabSurface,
+    paneHost,
+    errors,
+    config
+  }: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config'>,
   shortcutPlatform: NodeJS.Platform
 ) {
-  const {
-    cwd,
-    forceBracketedMultilineTextPaste,
-    managerRef,
-    paneTransportsRef,
-    setTerminalError,
-    tabId,
-    worktreeId
-  } = controller
+  const { cwd, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { setTerminalError } = errors
+  const { forceBracketedMultilineTextPaste } = config
   const isPanePasteTargetMounted = (
     pane: ManagedPane,
     transport: PtyTransport | undefined,
@@ -113,25 +113,14 @@ export function createTerminalPanePasteExecution(
   const resolvePaneProtectedMultilinePasteOptions = (
     pane: ManagedPane
   ): TerminalPasteTextOptions | undefined => {
-    const state = useAppStore.getState()
-    const options = resolveProtectedMultilinePasteOptionsForPane({
+    return protectedPanePasteOptions({
+      platform: shortcutPlatform,
       isWindowsClient: forceBracketedMultilineTextPaste,
-      hostPlatform: resolveTerminalInputHostPlatform({
-        clientPlatform: shortcutPlatform,
-        state,
-        statuses: readRuntimeStatuses(),
-        worktreeId,
-        transport: paneTransportsRef.current.get(pane.id) ?? null
-      }),
-      agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+      worktreeId,
       tabId,
-      leafId: pane.leafId
+      leafId: pane.leafId,
+      transport: paneTransportsRef.current.get(pane.id)
     })
-    // Why: non-Windows clients keep xterm's own bracketing; only the Windows input-record contract is added.
-    return forceBracketedMultilineTextPaste || options?.windowsInputRecordNewline
-      ? options
-      : undefined
   }
 
   const createPaneClipboardCopiedFiles = (pane: ManagedPane) =>
@@ -149,6 +138,7 @@ export function createTerminalPanePasteExecution(
     source: Extract<TerminalPasteSource, 'keyboard' | 'paste-event'>,
     {
       readClipboardContent = window.api.ui.readClipboardPasteContent,
+      eventImage,
       eventCopiedFilePaths,
       eventCarriedFiles = false,
       isUnreadWindowsClipboardFallback = false
@@ -156,6 +146,8 @@ export function createTerminalPanePasteExecution(
       readClipboardContent?: (
         options: ReadClipboardPasteContentOptions
       ) => Promise<ClipboardPasteContent>
+      /** Web only: the picture in the paste event, for pages that can't read the clipboard. */
+      eventImage?: Blob | null
       eventCopiedFilePaths?: string[]
       eventCarriedFiles?: boolean
       isUnreadWindowsClipboardFallback?: boolean
@@ -170,7 +162,8 @@ export function createTerminalPanePasteExecution(
     const activeElementAtDispatch = document.activeElement
     void pasteTerminalClipboard({
       readClipboardContent,
-      saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      saveClipboardImageAsTempFile: (args) =>
+        window.api.ui.saveClipboardImageAsTempFile(eventImage ? { ...args, eventImage } : args),
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       eventCopiedFilePaths,
       connectionId,

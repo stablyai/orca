@@ -19,6 +19,11 @@ import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogGitRepoId
 } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import {
+  buildComposerHosts,
+  resolveComposerHostScope
+} from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveComposerActiveRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import type { QuickActionPaletteItem, SettingsPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
@@ -43,7 +48,9 @@ function getComposerPrefetchRepoId(
       state.activeRepoId,
       state.runtimeEnvironments
     ),
-    focusedHostScope: state.workspaceHostScope
+    focusedHostScope: resolveComposerHostScope(state, () =>
+      buildComposerHosts(state, readRuntimeStatuses())
+    )
   })
 }
 

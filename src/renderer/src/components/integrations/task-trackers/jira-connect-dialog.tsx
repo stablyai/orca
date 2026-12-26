@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { jiraCredentialStorageCopy } from './jira-credential-storage-copy'
 import {
   taskProviderErrorMessage,
@@ -28,7 +29,7 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
-import type { JiraConnectResult } from '@/runtime/jira/runtime-jira-client'
+import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the credentials, in place of the default host. */
@@ -109,11 +110,11 @@ export function JiraConnectDialog({
   const isServerBasic = isServer && serverAuthMethod === 'basic'
   const needsIdentity = !isServer || isServerBasic
   const requiresIdentity = isServerBasic || (!isServer && !supportsScopedTokens)
-  const canSubmit =
-    Boolean(siteUrl.trim()) &&
-    (!requiresIdentity || Boolean(email.trim())) &&
-    Boolean(apiToken.trim()) &&
-    connectState !== 'connecting'
+  const connecting = connectState === 'connecting'
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const siteError = useFieldError(attempted && !siteUrl.trim())
+  const identityError = useFieldError(attempted && requiresIdentity && !email.trim())
+  const tokenError = useFieldError(attempted && !apiToken.trim())
   const credentialStorageCopy = host?.remote
     ? t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}.', {
         host: host.label
@@ -145,15 +146,11 @@ export function JiraConnectDialog({
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(isDraftDirty)
 
   const handleConnect = async (): Promise<void> => {
+    setAttempted(true)
     const trimmedSite = siteUrl.trim()
     const trimmedEmail = email.trim()
     const trimmedToken = apiToken.trim()
-    if (
-      !trimmedSite ||
-      (requiresIdentity && !trimmedEmail) ||
-      !trimmedToken ||
-      connectState === 'connecting'
-    ) {
+    if (!trimmedSite || (requiresIdentity && !trimmedEmail) || !trimmedToken || connecting) {
       return
     }
     setConnectState('connecting')
@@ -242,9 +239,9 @@ export function JiraConnectDialog({
               type="single"
               variant="outline"
               value={instanceType}
-              disabled={connectState === 'connecting'}
+              disabled={connecting}
               onValueChange={(value) => {
-                if (!value || connectState === 'connecting') {
+                if (!value || connecting) {
                   return
                 }
                 setInstanceType(value as JiraInstanceType)
@@ -264,9 +261,9 @@ export function JiraConnectDialog({
                 type="single"
                 variant="outline"
                 value={serverAuthMethod}
-                disabled={connectState === 'connecting'}
+                disabled={connecting}
                 onValueChange={(value) => {
-                  if (!value || connectState === 'connecting') {
+                  if (!value || connecting) {
                     return
                   }
                   setServerAuthMethod(value as ServerAuthMethod)
@@ -305,13 +302,15 @@ export function JiraConnectDialog({
                         'https://example.atlassian.net'
                       )
                 }
+                {...siteError.props}
                 value={siteUrl}
                 onChange={(event) => {
                   setSiteUrl(event.target.value)
                   clearErrorOnEdit()
                 }}
-                disabled={connectState === 'connecting'}
+                disabled={connecting}
               />
+              {siteError.hint}
             </div>
             {needsIdentity ? (
               <div className="space-y-2">
@@ -333,13 +332,15 @@ export function JiraConnectDialog({
                       ? t('auto.components.jira.connect.dialog.be9eba0a1b', 'username')
                       : t('auto.components.jira.connect.dialog.e91b9a4073', 'you@example.com')
                   }
+                  {...identityError.props}
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value)
                     clearErrorOnEdit()
                   }}
-                  disabled={connectState === 'connecting'}
+                  disabled={connecting}
                 />
+                {identityError.hint}
               </div>
             ) : null}
             <div className="space-y-2">
@@ -363,14 +364,17 @@ export function JiraConnectDialog({
                         )
                       : t('auto.components.jira.connect.dialog.7b3967c12f', 'Atlassian API token')
                 }
+
                 value={apiToken}
                 onChange={(event) => {
                   setApiToken(event.target.value)
                   clearErrorOnEdit()
                 }}
-                disabled={connectState === 'connecting'}
+                disabled={connecting}
                 aria-describedby={connectState === 'error' ? errorId : undefined}
+                {...tokenError.props}
               />
+              {tokenError.hint}
             </div>
             {connectState === 'error' && connectError ? (
               <p id={errorId} role="alert" className="text-xs text-destructive wrap-anywhere">
@@ -383,7 +387,7 @@ export function JiraConnectDialog({
               supportsScopedTokens={supportsScopedTokens}
             />
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-              <Lock className="size-3 shrink-0" />
+              <Lock className="size-3 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
               {credentialStorageCopy}
             </p>
           </div>
@@ -392,12 +396,12 @@ export function JiraConnectDialog({
               type="button"
               variant="ghost"
               onClick={() => onOpenChange(false)}
-              disabled={connectState === 'connecting'}
+              disabled={connecting}
             >
               {t('auto.components.jira.connect.dialog.79e7aaed39', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
-              {connectState === 'connecting' ? (
+            <Button type="submit" disabled={connecting}>
+              {connecting ? (
                 <>
                   <LoaderCircle className="size-4 animate-spin" />
                   {t('auto.components.jira.connect.dialog.4a2ab52781', 'Verifying…')}

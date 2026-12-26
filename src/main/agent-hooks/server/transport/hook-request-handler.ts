@@ -1,0 +1,203 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-envelope'
+import { HOOK_REQUEST_SLOWLORIS_MS } from '#shared/agent-hook-listener/listener-limits'
+import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { readRequestBody } from '#shared/agent-hook-listener/request-body'
+import { hookPathname, resolveHookSource } from '#shared/agent-hook-listener/source-routing'
+import type { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import type { createHookTransportInterferenceTracker } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '#shared/agent-launch/startup/opencode-startup-prompt'
+import {
+  CLAUDE_STATUSLINE_PATHNAME,
+  readClaudeStatusLineForm
+} from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { respondAfterAgentToolPluginHooks } from '../../tool-events/agent-tool-plugin-hooks'
+import type { ClaudePermissionHookHolds } from '../claude/claude-permission-hook-hold'
+import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
+import { readWindowsHookAgentProcess } from '../exits/windows-hook-agent-process'
+import type { ClaudeStatusLineIngest } from '../ingest/claude-statusline-ingest'
+import { trackEmptyPaneKeyHook } from '../ingest/empty-pane-key-telemetry'
+import type { HookOwnerChecks } from '../ingest/hook-owner-checks'
+import type { HookTranscriptPrefetch } from '../ingest/hook-transcript-prefetch'
+import type { LocalHookAdmission } from '../ingest/local-hook-admission'
+import type { LocalHookIngest } from '../ingest/local-hook-ingest'
+import type { NormalizedLocalHook } from '../ingest/normalized-local-hook'
+import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
+import type { PaneKeyAliases } from '../panes/pane-key-aliases'
+import type { HookStatusRows } from '../rows/hook-status-rows'
+import type { StatusSubscribers } from '../rows/status-subscribers'
+import { respondToHookRequestError } from './hook-request-error'
+import type { HookServerRun } from './hook-server-run'
+import type { StatusHookOwner } from './status-hook-owner'
+
+/** Answers one HTTP request to the hook server: a hook post, Claude's status line or agent view,
+ *  or OpenCode's startup-prompt claim. */
+export class HookRequestHandler {
+  constructor(
+    private readonly parts: {
+      rows: Pick<HookStatusRows, 'state'>
+      run: Pick<HookServerRun, 'acceptsToken' | 'hooksFence'>
+      owner: Pick<StatusHookOwner, 'load'>
+      aliases: Pick<PaneKeyAliases, 'normalizeHookBody'>
+      localHooks: Pick<LocalHookAdmission, 'filter' | 'acceptsClaudeRoute'>
+      subscribers: Pick<StatusSubscribers, 'claimStartupPrompt'>
+      claudeViews: Pick<PaneClaudeAgentViews, 'bridge' | 'mayGoQuiet'>
+      claudeStatusLine: Pick<ClaudeStatusLineIngest, 'ingest'>
+      claudePermissionHooks: Pick<ClaudePermissionHookHolds, 'hold'>
+      tmuxStatus: Pick<TmuxPaneStatus, 'ingest'>
+      ownerChecks: Pick<HookOwnerChecks, 'check'>
+      transcriptPrefetch: Pick<HookTranscriptPrefetch, 'prefetchLive'>
+      localHookIngest: Pick<LocalHookIngest, 'ingest'>
+      attributionDiagnostics: AgentHookAttributionDiagnostics
+      transportInterference: Pick<
+        ReturnType<typeof createHookTransportInterferenceTracker>,
+        'record'
+      >
+    }
+  ) {}
+
+  /** `isCurrent` answers false once the server that took the request stopped. */
+  async handle(req: IncomingMessage, res: ServerResponse, isCurrent: () => boolean): Promise<void> {
+    if (req.method !== 'POST') {
+      respond(res, 404)
+      return
+    }
+    if (!this.parts.run.acceptsToken(req.headers['x-orca-agent-hook-token'])) {
+      respond(res, 403)
+      return
+    }
+    // A refusal makes retained plugins retry disabled events after re-enable.
+    const disabledHookStatus = this.parts.localHooks.filter ? 204 : 404
+    const hooksCurrent = this.parts.run.hooksFence()
+    const live = () => isCurrent() && hooksCurrent()
+    // Track our slowloris timeout so it cannot count as external transport interference.
+    let destroyedBySlowlorisCap = false
+    req.setTimeout(HOOK_REQUEST_SLOWLORIS_MS, () => {
+      destroyedBySlowlorisCap = true
+      req.destroy()
+    })
+    const pathname = hookPathname(req.url)
+    try {
+      const body = await readRequestBody(req)
+      if (!isCurrent()) {
+        respond(res, 204)
+        return
+      }
+      if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
+        this.answerStartupPromptClaim(res, body)
+        return
+      }
+      if (!live()) {
+        respond(res, disabledHookStatus)
+        return
+      }
+      if (pathname === CLAUDE_AGENT_VIEW_PATH && this.parts.localHooks.acceptsClaudeRoute(body)) {
+        await this.answerClaudeAgentView(res, body)
+        return
+      }
+      await this.parts.owner.load()
+      if (!live()) {
+        respond(res, disabledHookStatus)
+        return
+      }
+      if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
+        const form =
+          this.parts.localHooks.acceptsClaudeRoute(body) && readClaudeStatusLineForm(body)
+        if (form) {
+          this.parts.claudeStatusLine.ingest(form)
+        }
+        respond(res, 204)
+        return
+      }
+      const source = resolveHookSource(pathname)
+      if (!source) {
+        respond(res, 404)
+        return
+      }
+      await this.answerHook(req, res, source, body, live)
+    } catch (error) {
+      respondToHookRequestError({
+        error,
+        req,
+        res,
+        pathname,
+        destroyedBySlowlorisCap,
+        transportInterference: this.parts.transportInterference
+      })
+    }
+  }
+
+  private answerStartupPromptClaim(res: ServerResponse, body: unknown): void {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    const claim = this.parts.subscribers.claimStartupPrompt(body)
+    res.end(
+      JSON.stringify({
+        allowed: claim === true,
+        ...(claim === 'pending' ? { pending: true } : {})
+      })
+    )
+  }
+
+  private async answerClaudeAgentView(res: ServerResponse, body: unknown): Promise<void> {
+    const { bridge } = this.parts.claudeViews
+    const { durable, observed, ...reply } = bridge.receive(body, {
+      sameMachine: this.parts.claudeViews.mayGoQuiet(body)
+    })
+    // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
+    // without the flag the mod registers again and keeps checking in.
+    const saved = (durable || observed) && (await bridge.saved())
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+  }
+
+  private async answerHook(
+    req: IncomingMessage,
+    res: ServerResponse,
+    source: AgentHookSource,
+    body: unknown,
+    live: () => boolean
+  ): Promise<void> {
+    const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, req.headers))
+    trackEmptyPaneKeyHook(hookBody, this.parts.attributionDiagnostics)
+    const aliasedBody = this.parts.aliases.normalizeHookBody(hookBody)
+    if (await this.parts.tmuxStatus.ingest(source, aliasedBody)) {
+      respond(res, 204)
+      return
+    }
+    await this.parts.ownerChecks.check(source, aliasedBody)
+    // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
+    const prefetch = await this.parts.transcriptPrefetch.prefetchLive(
+      this.parts.rows.state,
+      source,
+      aliasedBody
+    )
+    let toolCallOwner: NormalizedLocalHook['event'] = null
+    try {
+      if (!live()) {
+        respond(res, 204)
+        return
+      }
+      toolCallOwner = prefetch
+        ? prefetch.run(() => this.parts.localHookIngest.ingest(source, aliasedBody))
+        : this.parts.localHookIngest.ingest(source, aliasedBody)
+    } finally {
+      prefetch?.release()
+    }
+    // A worker's PermissionRequest waits for its coordinator's or person's answer.
+    if (
+      toolCallOwner &&
+      source === 'claude' &&
+      this.parts.claudePermissionHooks.hold(req, res, toolCallOwner)
+    ) {
+      return
+    }
+    // Plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped.
+    await respondAfterAgentToolPluginHooks(res, source, aliasedBody, req.headers, toolCallOwner)
+  }
+}
+
+function respond(res: ServerResponse, status: number): void {
+  res.writeHead(status)
+  res.end()
+}

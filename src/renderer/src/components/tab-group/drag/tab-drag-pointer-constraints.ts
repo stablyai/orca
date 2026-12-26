@@ -3,7 +3,7 @@ import type { DistanceMeasurement, PointerActivationConstraint } from '@dnd-kit/
 export type PointerCoordinates = { x: number; y: number }
 
 export const DEFAULT_POINTER_COORDINATES: PointerCoordinates = { x: 0, y: 0 }
-const TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS = 50
+export const TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS = 50
 const TAB_DRAG_CONFIRMED_DISTANCE_SAMPLE_COUNT = 2
 
 type ListenerEntry = {

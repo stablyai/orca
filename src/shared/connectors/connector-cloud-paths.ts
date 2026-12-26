@@ -37,5 +37,7 @@ export const CONNECTOR_PATHS = {
   // GET lists the account's linked Slack, GitHub and Linear people; DELETE `…/<source>/<workspace id>/<user id>`.
   links: '/v1/connector/links',
   // GET `${shares}/mine`; POST `…/<share id>/accept`; POST and GET `…/<share id>/messages` (share-messages.ts).
-  shares: '/v1/shares'
+  shares: '/v1/shares',
+  // The account's computers, for its signed-in phones (connector-computer-contract.ts).
+  computers: '/v1/computers'
 } as const

@@ -11,20 +11,12 @@ import {
   trackWorktreeCardStyleChanged,
   type WorktreeCardsIntroFromStyle
 } from './worktree-card-style-telemetry'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // Why module scope: the note unmounts when the sidebar collapses or switches body, but its Keep
 // write keeps going; a remount must join it, not start a second one or unlock dismissal.
 let pendingKeep: Promise<void> | null = null
-const listeners = new Set<() => void>()
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 async function runKeep(fromStyle: WorktreeCardsIntroFromStyle): Promise<void> {
   const store = useAppStore.getState
@@ -56,13 +48,13 @@ export function keepNewWorktreeCards(fromStyle: WorktreeCardsIntroFromStyle): Pr
   if (!pendingKeep) {
     pendingKeep = runKeep(fromStyle).finally(() => {
       pendingKeep = null
-      notify()
+      listeners.notify()
     })
-    notify()
+    listeners.notify()
   }
   return pendingKeep
 }
 
 export function useWorktreeCardsKeepPending(): boolean {
-  return useSyncExternalStore(subscribe, () => pendingKeep !== null)
+  return useSyncExternalStore(listeners.subscribe, () => pendingKeep !== null)
 }

@@ -1,28 +1,55 @@
-import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSourceControlWatchConsumers } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { subscribeEditorRuntimeFileWatch } from '@/lib/editor/external-changes/watching/editor-runtime-file-watch'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getEditorExternalWatchTargetKey,
   selectEditorExternalWatchTargets,
   type EditorExternalWatchTarget
-} from '../components/editor/external-changes/watching/editor-external-watch-targets'
-import { markWorktreeCatchUpPayload } from '../runtime/files/watching/worktree-file-change-event'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
+import {
+  markWorktreeCatchUpPayload,
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '../runtime/files/watching/worktree-file-change-event'
 import { buildEditorExternalWatchEventHandler } from '../components/editor/external-changes/watching/editor-external-watch-event-reconciliation'
+import { reconcileEditorTabsAfterOverflow } from '../components/editor/external-changes/watching/editor-external-watch-overflow'
 import { verifyLatchedEditorMoveDestinations } from '../components/editor/external-changes/watching/editor-external-watch-disk-verification'
 import {
   acquireWatchRoot,
+  indexWatchTargetsByRoot,
+  reacquireLocalWatchRoots,
   refreshDeferredWatchRoot,
   releaseAllWatchRoots,
   releaseWatchRoot,
+  watchTargetRootKey,
   type HeldWatchRoots
-} from '../components/editor/external-changes/watching/editor-external-watch-local-roots'
-import { SymlinkedTabFolderWatches } from '../components/editor/external-changes/watching/editor-external-watch-symlink-folders'
-import { selectLocalTabFoldersKey } from '../components/editor/external-changes/watching/editor-external-watch-tab-folders-key'
-import { SymlinkedTabFiles } from '../components/editor/external-changes/watching/editor-external-watch-symlink-files'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
+import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
+import { useRefusedRootRewatch } from '@/lib/editor/external-changes/watching/use-refused-root-rewatch'
+import { useExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
+import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
+import { SymlinkedTabFiles } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-files'
+import { selectVisibleFileWatchTargets } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
+import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+
+/** Consumers on the raw IPC bus never see a catch-up this window makes up itself. */
+function announceLocalCatchUp(payload: FsChangedPayload): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent<WorktreeFileChangeEventDetail>(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+        detail: { payload: markWorktreeCatchUpPayload(payload), runtimeEnvironmentId: null }
+      })
+    )
+  }
+}
 
 type FsChangedHandler = (
   payload: FsChangedPayload,
@@ -35,7 +62,7 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     connectionId: target.connectionId,
-    error: err instanceof Error ? err.message : String(err)
+    error: errorMessage(err)
   })
 }
 
@@ -48,40 +75,73 @@ export function useEditorExternalWatch(): void {
     )
   )
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])
+  const targetsByRootRef = useRef<Map<string, EditorExternalWatchTarget[]>>(new Map())
   const unwatchedTargetKeysRef = useRef<ReadonlySet<string>>(new Set())
   const remoteWatchUnsubsRef = useRef(new Map<string, () => void>())
   const heldWatchRootsRef = useRef<HeldWatchRoots>(new Map())
   const fsChangedHandlerRef = useRef<FsChangedHandler | null>(null)
-  const [symlinkedFolders] = useState(() => new SymlinkedTabFolderWatches(warnExternalWatchFailure))
+  const fileWatchesRef = useRef<VisibleFileWatches | null>(null)
+  // Why: a link found later may already report a tab's changes, so the file watches re-select.
+  const [linkCoverageVersion, noteLinkResolved] = useReducer((version: number) => version + 1, 0)
+  const [symlinkedFolders] = useState(
+    () => new SymlinkedTabFolderWatches(warnExternalWatchFailure, noteLinkResolved)
+  )
+  const explorerLinks = useExplorerLinkedFolders()
+  const watchedExplorerLinksRef = useRef<ReadonlySet<string>>(new Set())
   const tabFoldersKey = useAppStoreFields(
     ['openFiles'],
     useCallback(
-      (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets),
-      [snapshot.targets]
+      (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets, explorerLinks),
+      [snapshot.targets, explorerLinks]
     )
   )
-  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles())
+  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles(noteLinkResolved))
+  const isLinkWatched = useCallback(
+    (file: OpenFile) =>
+      symlinkedFiles.watchesTab(file.id) ||
+      symlinkedFolders.watchesFolder(file.worktreeId, parentDirForWatchPath(file.filePath)),
+    [symlinkedFiles, symlinkedFolders]
+  )
+  // Why: which window owns the floating panel lives outside the store and changes what is on screen.
+  useWindowOwnershipIndex()
+  const visibleFileTargets = useAppStoreFields(
+    [
+      ...workspaceOwnerKeys,
+      'openFiles',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree',
+      'floatingWorkspacePanelOpen',
+      'floatingWorkspaceEnabledForWindow'
+    ],
+    useCallback(
+      (state) => selectVisibleFileWatchTargets(state, isLinkWatched, linkCoverageVersion),
+      [isLinkWatched, linkCoverageVersion]
+    )
+  )
 
   // Why: one stable fs:changed listener prevents target-key changes from opening an event-loss gap.
   // Why first: a runtime watch ready at mount resyncs synchronously, so its handler must already exist.
   useEffect(() => {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const heldWatchRoots = heldWatchRootsRef.current
-    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
-      (worktreePath, runtimeEnvironmentId, connectionId) => [
-        ...targetsRef.current.filter(
-          (target) =>
-            normalizeRuntimePathForComparison(target.worktreePath) ===
-              normalizeRuntimePathForComparison(worktreePath) &&
-            target.runtimeEnvironmentId === runtimeEnvironmentId &&
-            // Why: a local and an SSH root can share a path; runtime streams are already per host.
-            (runtimeEnvironmentId !== null || target.connectionId === connectionId)
-        ),
-        // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
-        ...(runtimeEnvironmentId === null
-          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
-          : [])
-      ],
+    const findTargets = (
+      worktreePath: string,
+      runtimeEnvironmentId: string | null,
+      connectionId: string | undefined
+    ): EditorExternalWatchTarget[] => {
+      const direct =
+        targetsByRootRef.current.get(
+          watchTargetRootKey(worktreePath, runtimeEnvironmentId, connectionId)
+        ) ?? []
+      if (runtimeEnvironmentId !== null) {
+        return direct
+      }
+      // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
+      const linked = symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
+      return linked.length > 0 ? [...direct, ...linked] : direct
+    }
+    const { handleFsChanged, reconcileFileWatch, dispose } = buildEditorExternalWatchEventHandler(
+      findTargets,
       (payload, runtimeEnvironmentId) =>
         symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
     )
@@ -98,9 +158,45 @@ export function useEditorExternalWatch(): void {
     })
     fsChangedHandlerRef.current = handleFsChanged
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
+    const fileWatches = new VisibleFileWatches(reconcileFileWatch)
+    fileWatchesRef.current = fileWatches
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+      reacquireLocalWatchRoots(
+        heldWatchRoots,
+        (worktreePath, error) =>
+          console.warn('[filesystem-watch] failed to rewatch worktree after backend restart', {
+            worktreePath,
+            error: errorMessage(error)
+          }),
+        (worktreePath, status) => {
+          symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)
+          if (status !== 'watching') {
+            return
+          }
+          const targets = findTargets(worktreePath, null, undefined)
+          if (targets.length === 0) {
+            return
+          }
+          const payload = markWorktreeCatchUpPayload({
+            worktreePath,
+            events: [{ kind: 'overflow', absolutePath: worktreePath }],
+            resync: true
+          })
+          announceLocalCatchUp(payload)
+          symlinkedFiles.withLinkEvents(payload, null)
+          for (const target of targets) {
+            reconcileEditorTabsAfterOverflow(target, true)
+          }
+        }
+      )
+      fileWatches.reacquire()
+    })
 
     return () => {
+      unsubscribeBackendReady?.()
       unsubscribe()
+      fileWatches.dispose()
+      fileWatchesRef.current = null
       dispose()
       fsChangedHandlerRef.current = null
       symlinkedFolders.routeHandOversTo(undefined)
@@ -111,6 +207,7 @@ export function useEditorExternalWatch(): void {
       symlinkedFolders.clear()
       releaseAllWatchRoots(heldWatchRoots)
       targetsRef.current = []
+      targetsByRootRef.current = new Map()
       unwatchedTargetKeysRef.current = new Set()
       // Why: module-scoped reload timers survive StrictMode's synthetic cleanup; a late reload dispatch is harmless.
     }
@@ -133,6 +230,7 @@ export function useEditorExternalWatch(): void {
 
     // Why: publish first — a runtime stream that is already ready resyncs synchronously and must find its target.
     targetsRef.current = nextTargets
+    targetsByRootRef.current = indexWatchTargetsByRoot(nextTargets)
     // Why: acquire before release so a root shared by an added and a removed target is never dropped in between.
     for (const target of added) {
       // Overflow-resync missed changes through the normal pipeline, scoped to this target.
@@ -180,10 +278,43 @@ export function useEditorExternalWatch(): void {
     // Why: the selector keeps the snapshot identity until a target or unwatched key changes.
   }, [snapshot, symlinkedFolders])
 
+  useEffect(() => {
+    fileWatchesRef.current?.sync(visibleFileTargets, useAppStore.getState().openFiles)
+  }, [visibleFileTargets])
+
   // Why: runs after the target diff so targetsRef holds the targets these folders belong to.
   useEffect(() => {
     symlinkedFolders.sync(tabFoldersKey, targetsRef.current, heldWatchRootsRef.current)
   }, [symlinkedFolders, tabFoldersKey])
+
+  useRefusedRootRewatch(
+    explorerLinks,
+    symlinkedFolders,
+    heldWatchRootsRef,
+    useCallback((payload) => {
+      announceLocalCatchUp(payload)
+      fsChangedHandlerRef.current?.(payload)
+    }, [])
+  )
+
+  // Changes made while a link was collapsed, or before its watch started, reached nobody.
+  useEffect(() => {
+    const watched = new Set<string>()
+    for (const [worktreeId, links] of explorerLinks) {
+      for (const link of links) {
+        if (symlinkedFolders.watchesFolder(worktreeId, link)) {
+          watched.add(link)
+          if (!watchedExplorerLinksRef.current.has(link)) {
+            announceLocalCatchUp({
+              worktreePath: link,
+              events: [{ kind: 'update', absolutePath: link, isDirectory: true }]
+            })
+          }
+        }
+      }
+    }
+    watchedExplorerLinksRef.current = watched
+  }, [symlinkedFolders, explorerLinks, linkCoverageVersion])
 
   // Why a store subscription, not a selector: most open-files updates open no tab, and then this costs one lookup per tab.
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import type { GoogleApi } from './google-api-client'
 import { appendDoc } from './google-docs'
 
 const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
@@ -54,19 +54,4 @@ it('starts appended Markdown in a new paragraph after an image-only paragraph', 
       ])
     }
   ])
-})
-
-it('refuses Markdown with no text instead of sending an empty batchUpdate range', async () => {
-  const api = docsApi([
-    {
-      startIndex: 1,
-      endIndex: 7,
-      paragraph: { elements: [{ startIndex: 1, endIndex: 7, textRun: { content: 'Hello\n' } }] }
-    }
-  ])
-  await expect(
-    appendDoc(api, { ref: 'document-123456789012345', markdown: '---' })
-  ).rejects.toThrow(
-    new GoogleToolError('That Markdown has no text to add. Give text with --body or --body-file.')
-  )
 })

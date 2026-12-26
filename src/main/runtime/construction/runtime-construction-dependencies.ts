@@ -1,13 +1,15 @@
+import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server/panes/launch-authority'
+import type { TargetAccount } from '../agent-session/launch/structured-agent-account-route'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
-import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
+import type { paneAgentIdentity } from '../../agent-hooks/server/panes/pane-agent-identity'
 import type {
   SleepingAgentSessionRecord,
   AgentProviderSessionMetadata
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { CliWriterObservation } from '../../agent-hooks/server/cli-writer-observation'
+import type { CliWriterObservation } from '../../agent-hooks/server/rows/cli-writer-observation'
 import type { ExecutionHostScope } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import type { PrepareClaudeAuth } from '../../ipc/pty/host-env/types'
+import type { PrepareClaudeAuth } from '../../pty/host-env/types'
 import type {
   RuntimeTerminalAgentStatusEvent,
   RuntimeTerminalProgramStatusFacetEvent
@@ -16,8 +18,7 @@ import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/te
 import type { ClaudeTerminalEvidence } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-terminal-interrupt'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { StructuredAgentSessionStatusSink } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
-import type { ObservedAgentStatusPaneIdentity } from '../../ipc/agent-hooks/agent-status-ipc-boundary'
-import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server/server-types'
+import type { ObservedAgentStatusPaneIdentity } from '../../agent-hooks/observations/agent-status-ipc-boundary'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -107,13 +108,17 @@ export type RuntimeConstructionDependencies = {
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
+    targetAccount?: TargetAccount
+    onVerified?: (check: (path: string | null) => Promise<void>) => void
+    assertHome?: (home: string | null) => void | Promise<void>
+    reusePreparedLaunch?: boolean
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv
   }) => string | null | Promise<string | null>
-  prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
+  prepareCodexCatalogProbeHome?: (homePath: string) => boolean | void | Promise<boolean | void>
   buildAgentHookPtyEnv?: () => Record<string, string>
   getDesktopWindowStatus?: () => RuntimeDesktopWindowStatus
   /** Live headless-model depth; a host with no renderer to reveal from needs only its PTY provider's live window. */

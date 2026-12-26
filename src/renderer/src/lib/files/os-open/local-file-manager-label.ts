@@ -26,16 +26,6 @@ export function getLocalFileManagerLabel(userAgent?: string): string {
   }
 }
 
-export function getOpenInLocalFileManagerLabel(userAgent?: string): string {
-  return translate('auto.lib.local.file.manager.label.85cc2c844c', 'Open in {{name}}', {
-    name: getLocalFileManagerLabel(userAgent)
-  })
-}
-
-export function getOpenInLocalFileManagerPrefix(): string {
-  return translate('auto.lib.local.file.manager.label.57b632c0bd', 'Open in ')
-}
-
 /** Button label for revealing a local path, keyed by `process.platform`. */
 export function getShowInFileManagerLabel(platform: string, t: Translate = translate): string {
   if (platform === 'darwin') {

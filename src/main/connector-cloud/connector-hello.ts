@@ -20,7 +20,10 @@ import {
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
-  CONNECTOR_SHARE_NAMES_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_SHARE_NAMES_FEATURE,
+  CONNECTOR_SHARE_PHONES_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
@@ -38,7 +41,8 @@ import { jsonBytes } from './connector-snapshot'
 // handles every share delivery (share_resolved, share_accept, share_send); said whether or not
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
-// (connector-item-links.ts).
+// (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
+// deliveries, listed only while enabled and this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -57,7 +61,8 @@ const FEATURES = [
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
-  ITEM_LINKS_FEATURE
+  ITEM_LINKS_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.
@@ -80,6 +85,10 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
+  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  itemAskCard: boolean
+  /** Whether this machine advertises `shares.phones`. */
+  sharePhones: boolean
 }
 
 /**
@@ -90,23 +99,25 @@ export type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null,
-  read?: 'cached'
+  cloudFeatures: ReadonlySet<string> | null
 ): ConnectorHelloSaid {
-  const bots = machine.bots(read)
+  const bots = machine.bots()
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
+  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
+  const sharePhones = machine.takesSharePhones?.() === true
+  const same = { triggers, hostKey, itemAskCard, sharePhones }
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers, hostKey }
+    return { bots, paged: false, cut: false, ...same }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers, hostKey }
+    return { bots: null, paged: false, cut: false, ...same }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers, hostKey }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
+    ? { bots, paged: true, cut: false, ...same }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, ...same }
 }
 
 function helloBotPages(said: ConnectorHelloSaid) {
@@ -124,8 +135,7 @@ export function omittedTriggers(
   machine: ConnectorMachine,
   features: ReadonlySet<string> | null
 ): ConnectorTrigger[] {
-  // A CLI read must not schedule a refresh of the account’s GitHub installations.
-  const said = connectorHelloSaid(machine, features, 'cached')
+  const said = connectorHelloSaid(machine, features)
   const { body } = connectorHello(machine, said, helloBotPages(said))
   return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }
@@ -194,7 +204,12 @@ export function connectorHello(
     agents: [],
     projects: [],
     promptKinds: PROMPT_KINDS,
-    features: machine.prEvent ? [...FEATURES, 'prEvents'] : FEATURES,
+    features: [
+      ...FEATURES,
+      ...(machine.prEvent ? ['prEvents'] : []),
+      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
+      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : [])
+    ],
     sources: SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }

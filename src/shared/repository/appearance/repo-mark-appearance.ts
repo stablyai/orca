@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../execution-host/execution-host'
 import type { Repo } from '../repo-types'
 import type { RepoIcon } from './repo-icon'
 import { suggestRepoMonogram } from './repo-monogram'
@@ -20,17 +20,17 @@ type RepoMarkInput = Pick<Repo, 'id' | 'badgeColor' | 'repoIcon' | 'addedAt' | '
   connectionId?: Repo['connectionId']
 }
 
-// Same-ID repos can live on several hosts, so the host is part of the identity.
+// Same-ID repos can live on several hosts, or on one paired host and an SSH machine behind it.
 export function repoMarkKey(
   repo: Pick<RepoMarkInput, 'id' | 'executionHostId' | 'connectionId'>
 ): string {
-  return `${getRepoExecutionHostId(repo)}\0${repo.id}`
+  return `${getRepoExecutionHostId(repo)}\0${getRepoSshConnectionId(repo) ?? ''}\0${repo.id}`
 }
 
 const LETTERS_GROUP = '\0letters'
 const HOME_GROUP = '\0home'
 
-// The seeded home-folder project is named `~`, which has no letters and would show as `?`.
+// Legacy home projects named `~` have no letters and would show as `?`.
 const HOME_PROJECT_ICON: RepoIcon = { type: 'lucide', name: 'House' }
 const isHomeProjectName = (displayName: string): boolean => displayName.trim() === '~'
 
@@ -43,7 +43,7 @@ function glyphKey(icon: RepoIcon): string | null {
   if (icon?.type === 'letters') {
     return LETTERS_GROUP
   }
-  return icon.name
+  return icon.name === 'House' ? HOME_GROUP : icon.name
 }
 
 type MarkEntry = { repo: RepoMarkInput; icon: RepoIcon }
@@ -95,7 +95,7 @@ export function resolveRepoMarkAppearances(
       repoMarkKey(a).localeCompare(repoMarkKey(b))
   )
   for (const entry of withDefaultIcons(ordered)) {
-    const key = entry.icon === HOME_PROJECT_ICON ? HOME_GROUP : glyphKey(entry.icon)
+    const key = glyphKey(entry.icon)
     if (key === null) {
       result.set(repoMarkKey(entry.repo), {
         icon: entry.icon,

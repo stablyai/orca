@@ -23,6 +23,7 @@ export async function markPullRequestReadyForReview(args: {
   mergeTarget: RuntimeClientTarget
   setReadyPending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   args.setReadyPending(true)
@@ -34,7 +35,7 @@ export async function markPullRequestReadyForReview(args: {
         GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
         GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
       )
-      result = await callRuntimeRpc<typeof result>(
+      result = await callRuntimeRpc(
         args.mergeTarget,
         'github.markPRReadyForReview',
         {
@@ -58,7 +59,7 @@ export async function markPullRequestReadyForReview(args: {
       return
     }
     args.applyStatePatch('open')
-    toast.success(
+    args.announce(
       translate('auto.components.PullRequestPage.markedReady', 'Pull request marked ready')
     )
   } catch (err) {

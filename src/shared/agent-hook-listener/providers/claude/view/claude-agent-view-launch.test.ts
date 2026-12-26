@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  clearEnvCommand,
-  quoteStartupArg
-} from '../../../../agent-launch/startup/tui-agent-startup-shell'
+import { clearEnvCommand } from '../../../../agent-launch/startup/tui-agent-startup-shell'
 import { withClaudeAgentViewPlugin } from './claude-agent-view-launch'
 
 const MAC_PLUGIN_DIR =
@@ -11,42 +8,19 @@ const WIN_PLUGIN_DIR =
   'C:\\Users\\Jo Smith\\AppData\\Roaming\\orca\\claude-agent-view\\abc\\orca-agent-view'
 
 describe('withClaudeAgentViewPlugin', () => {
-  it('places --plugin-dir after permission and resume flags (#69344)', () => {
+  it('leaves --plugin-dir out of claude auth login (#74369)', () => {
+    expect(withClaudeAgentViewPlugin('claude auth login', MAC_PLUGIN_DIR, 'posix')).toBe(
+      'claude auth login'
+    )
+    expect(withClaudeAgentViewPlugin('claude auth login', WIN_PLUGIN_DIR, 'cmd')).toBe(
+      'claude auth login'
+    )
+    expect(withClaudeAgentViewPlugin('& claude auth login', WIN_PLUGIN_DIR, 'powershell')).toBe(
+      '& claude auth login'
+    )
     expect(
-      withClaudeAgentViewPlugin(
-        "claude '--dangerously-skip-permissions' '--resume' 'session-1' '--fork-session'",
-        MAC_PLUGIN_DIR,
-        'posix'
-      )
-    ).toBe(
-      `claude '--dangerously-skip-permissions' '--resume' 'session-1' '--fork-session' --plugin-dir '${MAC_PLUGIN_DIR}'`
-    )
-
-    expect(
-      withClaudeAgentViewPlugin(
-        "claude '--permission-mode' 'auto' '--resume' 'session-1'",
-        MAC_PLUGIN_DIR,
-        'posix'
-      )
-    ).toBe(
-      `claude '--permission-mode' 'auto' '--resume' 'session-1' --plugin-dir '${MAC_PLUGIN_DIR}'`
-    )
-
-    expect(
-      withClaudeAgentViewPlugin(
-        'claude --allow-dangerously-skip-permissions --model opus',
-        MAC_PLUGIN_DIR,
-        'posix'
-      )
-    ).toBe(
-      `claude --allow-dangerously-skip-permissions --model opus --plugin-dir '${MAC_PLUGIN_DIR}'`
-    )
-  })
-
-  it('appends --plugin-dir on a bare claude launch', () => {
-    expect(withClaudeAgentViewPlugin('claude', '/tmp/plugin', 'posix')).toBe(
-      "claude --plugin-dir '/tmp/plugin'"
-    )
+      withClaudeAgentViewPlugin("claude --model opus 'auth' login", MAC_PLUGIN_DIR, 'posix')
+    ).toBe("claude --model opus 'auth' login")
   })
 
   it('places --plugin-dir before a real -- option terminator while ignoring -- used as an option value', () => {
@@ -79,22 +53,6 @@ describe('withClaudeAgentViewPlugin', () => {
         'posix'
       )
     ).toBe("claude --append-system-prompt -- --plugin-dir '/tmp/plugin' -- 'prompt'")
-  })
-
-  it('keeps the plugin path after Orca’s terminal MCP config token, a --prefill value of --, and a prompt', () => {
-    expect(
-      withClaudeAgentViewPlugin(
-        "claude '--resume' 'sid' '--mcp-config=/a b/claude-1.json' -- hi",
-        '/p',
-        'posix'
-      )
-    ).toBe("claude '--resume' 'sid' '--mcp-config=/a b/claude-1.json' --plugin-dir '/p' -- hi")
-    expect(withClaudeAgentViewPlugin("claude --prefill '--'", '/p', 'posix')).toBe(
-      "claude --prefill '--' --plugin-dir '/p'"
-    )
-    expect(withClaudeAgentViewPlugin("claude --dsp 'fix it'", '/p', 'posix')).toBe(
-      "claude --dsp 'fix it' --plugin-dir '/p'"
-    )
   })
 
   it('quotes a Windows root with a space for PowerShell and cmd', () => {
@@ -190,28 +148,5 @@ describe('withClaudeAgentViewPlugin', () => {
     expect(
       withClaudeAgentViewPlugin('claude --add-dir %VAR% -- "hi"', 'C:\\tmp\\plugin', 'cmd')
     ).toBe('claude --plugin-dir "C:\\tmp\\plugin" --add-dir %VAR% -- "hi"')
-  })
-
-  it('treats quoted literals and Orca’s own quoting as static', () => {
-    expect(
-      withClaudeAgentViewPlugin("claude --resume abc 'price $5'", '/tmp/plugin', 'posix')
-    ).toBe("claude --resume abc 'price $5' --plugin-dir '/tmp/plugin'")
-    expect(
-      withClaudeAgentViewPlugin(
-        "claude --resume abc 'Fix $var and $(expr)'",
-        'C:\\tmp\\plugin',
-        'powershell'
-      )
-    ).toBe("claude --resume abc 'Fix $var and $(expr)' --plugin-dir 'C:\\tmp\\plugin'")
-    expect(
-      withClaudeAgentViewPlugin('claude --resume abc "100"^%" ok"', 'C:\\tmp\\plugin', 'cmd')
-    ).toBe('claude --resume abc "100"^%" ok" --plugin-dir "C:\\tmp\\plugin"')
-    expect(
-      withClaudeAgentViewPlugin(
-        `claude --prefill ${quoteStartupArg('Fix the bug!', 'cmd')}`,
-        'C:\\tmp\\plugin',
-        'cmd'
-      )
-    ).toBe('claude --prefill "Fix the bug!" --plugin-dir "C:\\tmp\\plugin"')
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { uncRouteKey } from './wsl-paths'
+import { parseWslUncPath, uncRouteKey } from './wsl-paths'
 
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 
@@ -22,5 +22,19 @@ describe('uncRouteKey', () => {
 
     setPlatform('linux')
     expect(uncRouteKey('//nas/share/repo')).toBeNull()
+  })
+})
+
+describe('parseWslUncPath', () => {
+  it('reads the namespaced UNC spellings of a distro share as the share itself', () => {
+    expect(parseWslUncPath('\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\me')).toEqual({
+      distro: 'Ubuntu',
+      linuxPath: '/home/me'
+    })
+    expect(parseWslUncPath('\\\\.\\unc\\wsl$\\Debian')).toEqual({
+      distro: 'Debian',
+      linuxPath: '/'
+    })
+    expect(parseWslUncPath('\\\\?\\UNC\\server\\share')).toBeNull()
   })
 })

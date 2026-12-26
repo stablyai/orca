@@ -80,9 +80,14 @@ export function useMobileNativeChatPromptSlot(
     promptShown,
     collapsed
   })
+  // The agent isn't waiting on a folded async question, so it holds back no worker approval or queued send.
+  const foldedAsyncAsk = prompt.collapsedPrompt != null && prompt.ask?.replyAsMessage === true
+  const chatHasPrompt =
+    !foldedAsyncAsk &&
+    (prompt.ask ?? prompt.permission ?? prompt.question ?? prompt.collapsedPrompt) != null
   const workerApproval = useMobileNativeChatWorkerApprovalSlot(
     chat.workerApprovals,
-    (prompt.ask ?? prompt.permission ?? prompt.question ?? prompt.collapsedPrompt) != null,
+    chatHasPrompt,
     chat.onDismissSendError ? null : chat.sendErrorMessage,
     composerActive
   )
@@ -104,9 +109,11 @@ export function useMobileNativeChatPromptSlot(
       setMobileComposerFocused(composer.composerScopeKey, false)
     }
   }, [promptOwnsInput, composer.composerScopeKey])
-  const onCard = promptOwnsInput && !collapsed && !chat.onDismissSendError
+  const onCard =
+    promptOwnsInput && (!collapsed || workerApproval.card !== null) && !chat.onDismissSendError
   return {
     collapsed,
+    chatHasPrompt,
     promptShown,
     promptCardState,
     promptDeferred,

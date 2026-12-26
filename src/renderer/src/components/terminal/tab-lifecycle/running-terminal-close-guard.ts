@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
-import { resolveBusyPtyCloseCopyKind } from './terminal-close-copy-kind'
+import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
 import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
 
@@ -98,7 +98,7 @@ export function guardRunningTerminalClose(params: {
     }
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
-      copyKind: resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds),
+      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
       ...(worktreeId ? { worktreeId } : {}),
       onConfirm: onClose,
       onCancel

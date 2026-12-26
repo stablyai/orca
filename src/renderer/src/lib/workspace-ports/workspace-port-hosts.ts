@@ -7,6 +7,7 @@ import {
 import { blocksFolderWorkspaceActivation } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
 import { getRuntimeEnvironmentIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner, resolveOwnerOfRoute } from '@/lib/workspace/ownership/resolve-owner'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -28,30 +29,53 @@ import {
 import { resolveWorktreeExecutionHost } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 
+type PortHost = ExecutionHostId | null
+function hostIndex<Row, Dependencies>() {
+  const cache = new WeakMap<readonly Row[], { dependencies: Dependencies; hosts: Set<PortHost> }>()
+  return (rows: readonly Row[], dependencies: Dependencies, resolve: (row: Row) => PortHost) => {
+    const cached = cache.get(rows)
+    if (cached && cached.dependencies === dependencies) {
+      return cached.hosts
+    }
+    const hosts = new Set<PortHost>()
+    for (const row of rows) {
+      hosts.add(resolve(row))
+    }
+    cache.set(rows, { dependencies, hosts })
+    return hosts
+  }
+}
+
+const folderHosts = hostIndex<AppState['folderWorkspaces'][number], AppState['projectGroups']>()
+const repoHosts = hostIndex<AppState['worktreesByRepo'][string][number], AppState['repos']>()
+
 export function selectWorkspacePortHosts(
   state: Pick<AppState, 'repos' | 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups'>
 ): Set<ExecutionHostId | null> {
-  const hosts = new Set<ExecutionHostId | null>()
-  for (const folder of selectFolderWorkspaces(state)) {
-    hosts.add(getFolderWorkspaceHostId(folder, state.projectGroups))
-  }
+  const hosts = new Set(
+    folderHosts(selectFolderWorkspaces(state), state.projectGroups, (folder) =>
+      getFolderWorkspaceHostId(folder, state.projectGroups)
+    )
+  )
   const worktrees = selectWorktreesByRepo(state)
   if (!getCachedHasAnyWorktrees(worktrees)) {
     return hosts
   }
   const lookup = getIndexedRepoExecutionHostLookup(state.repos)
+  const resolve = (row: AppState['worktreesByRepo'][string][number]): PortHost => {
+    const runtime = row.runtimeOwnerEnvironmentId?.trim()
+    if (runtime) {
+      return toRuntimeExecutionHostId(runtime)
+    }
+    if (row.hostId) {
+      return row.hostId
+    }
+    const owner = resolveWorktreeExecutionHost(lookup, row)
+    return owner.kind === 'resolved' ? owner.hostId : null
+  }
   for (const rows of Object.values(worktrees)) {
-    for (const row of rows) {
-      const runtime = row.runtimeOwnerEnvironmentId?.trim()
-      if (runtime) {
-        hosts.add(toRuntimeExecutionHostId(runtime))
-      } else if (row.hostId) {
-        hosts.add(row.hostId)
-      } else {
-        const owner = resolveWorktreeExecutionHost(lookup, row)
-        // An unresolved workspace still enables polling, but cannot signal local activity.
-        hosts.add(owner.kind === 'resolved' ? owner.hostId : null)
-      }
+    for (const host of repoHosts(rows, state.repos, resolve)) {
+      hosts.add(host)
     }
   }
   return hosts
@@ -84,6 +108,8 @@ export function workspacePortScanTargets(
       .filter((host) => !isRemovedRuntimeHostId(host, registry.removedRuntimeEnvironmentIds))
       .map(runtimeRpcTargetForAuthorityKey)
       .filter((target) => target !== null)
+      // A browser can't list ports; the ones it shows are all its server's.
+      .filter((target) => target.kind !== 'local' || !isPairedWebClientWindow())
       // The focused workspace or an old repo row can outlive its distro listing.
       .filter(
         (target) =>

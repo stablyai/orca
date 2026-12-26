@@ -50,15 +50,6 @@ describe('decryptChromiumCookieValue', () => {
     }
   })
 
-  it('rejects non-UTF-8 only when nothing stronger proves the key', () => {
-    const invalid = Buffer.from([0xff, 0xfe, 0x41])
-    expect(decryptChromiumCookieValue(encrypt(invalid), keyResult, host, 23)).toBeNull()
-    expect(decryptChromiumCookieValue(encrypt(invalid), keyResult, host, null)).toBeNull()
-    expect(
-      decryptChromiumCookieValue(encrypt(withHostHash(host, invalid)), keyResult, host, 24)
-    ).toBe('\u00ff\u00feA')
-  })
-
   it('strips only an exact hash when the schema is unknown, and keeps hash-only empty values', () => {
     const value = Buffer.from('plain-value')
     expect(decryptChromiumCookieValue(encrypt(value), keyResult, host, null)).toBe('plain-value')

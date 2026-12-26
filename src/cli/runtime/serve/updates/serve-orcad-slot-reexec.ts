@@ -15,7 +15,7 @@ import {
 import type {
   ResolvedActiveOrcadSlot,
   SupervisedOrcadBootBlocked
-} from './serve-orcad-slot-selection'
+} from './serve-orcad-slot-resolution'
 
 function canonicalPath(filePath: string): string {
   try {

@@ -2,6 +2,7 @@ import type {
   CrashReportBreadcrumbData,
   CrashReportDetailValue
 } from '../../../shared/crash-reporting/crash-reporting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb
@@ -69,7 +70,7 @@ export function siblingAttributionAttacher(
           recordDurableCrashBreadcrumb(
             'sibling_attribution_attach_failed',
             breadcrumbData,
-            error instanceof Error ? error.message : String(error),
+            errorMessage(error),
             origin
           )
         })

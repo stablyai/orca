@@ -2,6 +2,7 @@
 import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcome-log'
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
@@ -28,6 +29,7 @@ import {
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
 import { activateInstalledOrcad } from '../activation/orcad-installed-activation'
+import type { OrcadLaunchBlockedError } from '../activation/orcad-launch-blocked'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
 
 export type OrcadDeployOptions = {
@@ -36,6 +38,7 @@ export type OrcadDeployOptions = {
   remoteHome: string
   /** An already assembled bundle; otherwise materialize the packaged template for this host. */
   localOrcadDir?: string
+  packed?: PackedSlotSource
   /** The bundle's runtime target; read from `localOrcadDir` or probed when absent. */
   target?: NodeRuntimeTarget
   /** Where the pinned runtime archive is cached; defaults beside the orcad artifact cache. */
@@ -53,9 +56,9 @@ export type OrcadDeployOptions = {
   /** WSL only: a same-version deploy skips its fence; the caller's wake re-checks under its own. */
   sameVersionFencedByCaller?: boolean
   /** Recount under fence just before stopping the same incumbent; uploads may outdate initial counts and failures stay unverifiable. */
-  recountCensus: () => Promise<OrcadTerminalCensus>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
-  releaseIncumbentAdmission: () => Promise<void>
+  releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
   force?: OrcadUpdateForce
   /** The Orca app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
@@ -85,11 +88,14 @@ export type OrcadDeployResult =
       reason: string
       /** The candidate's own preflight or launch check failed; a deferral never sets this. */
       startCheckFailed?: true
+      /** The slot guard refused a first server's launch, so nothing runs. */
+      launchBlocked?: OrcadLaunchBlockedError
       /** This deploy uploaded the slot rather than finding it already installed. */
       freshlyInstalled?: true
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
       forceable?: true
       liveTerminals?: number
+      firstBlockingChatTitle?: string
     }
 
 export async function deployOrcad(
@@ -99,7 +105,7 @@ export async function deployOrcad(
   const target =
     input.target ??
     (input.localOrcadDir
-      ? readOrcadBundleTarget(input.localOrcadDir)
+      ? await readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
     input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
@@ -114,7 +120,7 @@ export async function deployOrcad(
     localOrcadDir:
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
-  const fullVersion = readLocalFullVersion(options.localOrcadDir)
+  const fullVersion = await readLocalFullVersion(options.localOrcadDir)
   const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')

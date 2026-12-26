@@ -20,6 +20,11 @@ const mockApi = {
 globalThis.window = { api: mockApi }
 
 import { createTestStore, seedStore } from '../../testing/app-store-test-fixture'
+import { makeUnifiedTab } from '../tabs/tab-group.test-fixture'
+import {
+  assertWorkspaceCleanupAgentStopApproved,
+  getWorkspaceCleanupAgentEvidence
+} from './workspace-cleanup-agent-evidence'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { AppState } from '../../types'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
@@ -29,6 +34,14 @@ import {
 } from './workspace-cleanup-local-evidence'
 import { canForgetWorkspaceCleanupCandidateLocally } from '@/components/workspace-cleanup/removal/workspace-cleanup-forget-eligibility'
 import { getWorktreeVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { setPureClientServerEnvironment } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { applyWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
+import {
+  makeSnapshot,
+  resetWebSessionTabsSyncTestState
+} from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { resetMirroredTerminalTabsForTests } from '@/runtime/web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 
 const NOW = 1_700_000_000_000
 const WT = 'repo1::/shared/workspace'
@@ -123,9 +136,169 @@ afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
   setWebClient(undefined)
+  setPureClientServerEnvironment('env-1', null)
+  resetMirroredTerminalTabsForTests()
+  resetWebSessionTabsSyncTestState()
 })
 
 describe('remote-host workspace cleanup invariants', () => {
+  it('still requires stop approval on the worker host when the status drops before Dispatch finishes', () => {
+    const store = createTestStore()
+    const tab = makeTab('worker', '✳ Claude Code', 'pty-1')
+    const leafId = '11111111-1111-4111-8111-111111111111'
+    const paneKey = `${tab.id}:${leafId}`
+    seedStore(store, {
+      worktreesByRepo: {
+        repo1: [
+          makeWorktree({ id: WT, repoId: 'repo1', path: '/shared/workspace', hostId: LOCAL }),
+          makeWorktree({ id: WT, repoId: 'repo1', path: '/shared/workspace', hostId: REMOTE })
+        ]
+      },
+      tabsByWorktree: { [WT]: [tab] },
+      unifiedTabsByWorktree: {
+        [WT]: [
+          makeUnifiedTab({ id: tab.id, worktreeId: WT, groupId: 'group', executionHostId: LOCAL })
+        ]
+      },
+      ptyIdsByTabId: { [tab.id]: ['pty-1'] },
+      terminalLayoutsByTabId: {
+        [tab.id]: {
+          root: { type: 'leaf', leafId },
+          activeLeafId: leafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leafId]: 'pty-1' }
+        }
+      }
+    })
+    store
+      .getState()
+      .setAgentStatus(paneKey, { agentType: 'claude', state: 'working', prompt: 'review' })
+    const dispatch = {
+      [paneKey]: { taskId: 'task', dispatchId: 'job', dispatchStatus: 'dispatched' as const }
+    }
+    store.getState().setRuntimeAgentOrchestrationByPaneKey(dispatch)
+    store.getState().removeAgentStatus(paneKey)
+    const local = makeCandidate(LOCAL)
+    const remote = makeCandidate(REMOTE)
+    const state = store.getState()
+    expect(() => assertWorkspaceCleanupAgentStopApproved(state, local, undefined)).toThrow()
+    expect(() => assertWorkspaceCleanupAgentStopApproved(state, remote, undefined)).not.toThrow()
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(state, local, { ...local, blockers: ['live-agent'] })
+    ).not.toThrow()
+    const moveWorker = (ptyId: string) =>
+      store.setState({
+        ptyIdsByTabId: { [tab.id]: [ptyId] },
+        terminalLayoutsByTabId: {
+          [tab.id]: {
+            ...state.terminalLayoutsByTabId[tab.id],
+            ptyIdsByLeafId: { [leafId]: ptyId }
+          }
+        }
+      })
+    store.getState().setRuntimeAgentOrchestrationByPaneKey({})
+    store.getState().setRuntimeAgentOrchestrationByPaneKey(dispatch, REMOTE)
+    moveWorker(toRemoteRuntimePtyId('worker', 'env-1'))
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), local, undefined)
+    ).not.toThrow()
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, {
+        ...local,
+        blockers: ['live-agent']
+      })
+    ).toThrow()
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, {
+        ...remote,
+        blockers: ['live-agent']
+      })
+    ).not.toThrow()
+    store.setState({ unifiedTabsByWorktree: {} })
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, undefined)
+    ).toThrow()
+    moveWorker(toRemoteRuntimePtyId('worker'))
+    const twins = new Set([LOCAL, REMOTE])
+    for (const candidate of [local, remote]) {
+      expect(() =>
+        assertWorkspaceCleanupAgentStopApproved(
+          store.getState(),
+          candidate,
+          { ...candidate, blockers: ['live-agent'] },
+          twins
+        )
+      ).toThrow()
+    }
+    store.setState({ ptyIdsByTabId: { [tab.id]: [] } })
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), local, undefined)
+    ).not.toThrow()
+  })
+
+  it.each([null, undefined])(
+    'asks before stopping a paired agent whose workspace another window draws (server connection %s)',
+    (connectionId) => {
+      setPureClientServerEnvironment('env-1', () => true)
+      const leafId = '11111111-1111-4111-8111-111111111111'
+      const remote = makeCandidate(REMOTE)
+      const stateWithAgent = (state: AgentStatusEntry['state']): AppState => {
+        const store = createTestStore()
+        seedStore(store, {
+          worktreesByRepo: {
+            repo1: [
+              makeWorktree({ id: WT, repoId: 'repo1', path: '/shared/workspace', hostId: REMOTE })
+            ]
+          }
+        })
+        const agentStatus: AgentStatusEntry = {
+          state,
+          prompt: 'review',
+          agentType: 'claude',
+          paneKey: `worker:${leafId}`,
+          connectionId,
+          updatedAt: NOW,
+          stateStartedAt: NOW,
+          stateHistory: []
+        }
+        const surface = {
+          type: 'terminal' as const,
+          id: `worker::${leafId}`,
+          title: 'worker',
+          parentTabId: 'worker',
+          leafId,
+          isActive: true,
+          status: 'ready' as const,
+          terminal: 'term-worker',
+          agentStatus
+        }
+        store.setState(
+          applyWebSessionTabsSnapshot(
+            store.getState(),
+            makeSnapshot([surface], { worktree: WT }),
+            'env-1',
+            NOW
+          )
+        )
+        expect(store.getState().tabsByWorktree[WT] ?? []).toEqual([])
+        return store.getState()
+      }
+      for (const status of ['working', 'waiting'] as const) {
+        const state = stateWithAgent(status)
+        expect(() => assertWorkspaceCleanupAgentStopApproved(state, remote, undefined)).toThrow()
+        expect(() =>
+          assertWorkspaceCleanupAgentStopApproved(state, remote, {
+            ...remote,
+            blockers: ['live-agent']
+          })
+        ).not.toThrow()
+      }
+      expect([
+        ...getWorkspaceCleanupAgentEvidence(stateWithAgent('done'), [remote]).values()
+      ]).toEqual([{ finishedAgentCount: 1 }])
+    }
+  )
+
   it('never marks remote or paired-web terminals as idle when local inspection cannot observe them', async () => {
     const store = createTestStore()
     seedStore(store, {

@@ -31,7 +31,7 @@ function resolverDevice(
   if (resolvedBy === caller || (local && isNativeChatLocalResolver(caller))) {
     return { kind: 'current' }
   }
-  const name = local ? ctx.runtime.readMachineName() : ctx.runtime.readPairedDeviceName(resolvedBy)
+  const name = local ? ctx.runtime.readMachineName() : ctx.runtime.pairedDeviceName(resolvedBy)
   return name?.trim() ? { kind: 'named', name } : undefined
 }
 

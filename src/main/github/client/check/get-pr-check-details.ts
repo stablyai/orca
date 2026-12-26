@@ -13,7 +13,8 @@ import {
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
-  getWorkflowRunIdFromCheckRun
+  getWorkflowRunIdFromCheckRun,
+  parseActionsJobId
 } from './check-detail-field-mapping'
 import { readWorkflowJobs } from './check-workflow-jobs'
 import {
@@ -28,6 +29,7 @@ import {
 } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
 export async function getPRCheckDetails(
   repoPath: string,
   args: {
@@ -127,6 +129,7 @@ export async function getPRCheckDetails(
     }
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
+    const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
     let jobs: PRCheckRunDetails['jobs'] = []
     if (workflowRunId) {
       try {
@@ -137,7 +140,11 @@ export async function getPRCheckDetails(
               async (path) => JSON.parse((await fetchMetadata(['api', path])).stdout),
               `repos/${ownerRepo.owner}/${ownerRepo.repo}`,
               workflowRunId,
-              { checkRunId: args.checkRunId, checkName: args.checkName }
+              {
+                checkRunId: args.checkRunId,
+                checkName: args.checkName,
+                linkedJobId: parseActionsJobId(detailsUrl, workflowRunId)
+              }
             )
         await waitPrevious()
         await attachFailedJobLogTails(jobs, ownerRepo, ghOptions, {
@@ -157,7 +164,7 @@ export async function getPRCheckDetails(
       status: nullableString(checkRun?.status),
       conclusion: nullableString(checkRun?.conclusion),
       url: nullableString(checkRun?.html_url) ?? args.url ?? null,
-      detailsUrl: nullableString(checkRun?.details_url) ?? args.url ?? null,
+      detailsUrl,
       startedAt: nullableString(checkRun?.started_at),
       completedAt: nullableString(checkRun?.completed_at),
       title: nullableString(output?.title),

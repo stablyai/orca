@@ -15,7 +15,7 @@ import {
   isTerminalImeInputContextRefreshing,
   isTextEntryElement,
   refreshTerminalImeInputContext
-} from '../ime/terminal-ime-input-context-refresh'
+} from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
 
 type GlobalFocusObserver = {
@@ -158,7 +158,7 @@ export function useRegularTerminalInputFocus({
       }
       if (
         (event.target instanceof Node && container.contains(event.target)) ||
-        isFocusKeepingPress(event.target)
+        isFocusKeepingPress(event.target, event.button)
       ) {
         return
       }

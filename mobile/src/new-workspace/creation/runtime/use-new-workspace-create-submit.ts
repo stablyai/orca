@@ -126,6 +126,15 @@ export function useNewWorkspaceCreateSubmit(args: {
       : undefined
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
+    let createRequested = false
+    const showCreateError = (uncertain: boolean, message: string): void => {
+      outcome = uncertain ? 'uncertain' : 'failed'
+      // Uncertain is not a failure to retry: creating again could make a second one.
+      if (!uncertain && presenting()) {
+        triggerError()
+      }
+      args.setError(uncertain ? createCopy.uncertainCreateMessage(folder !== undefined) : message)
+    }
     try {
       if (admission === null) {
         args.setError(createCopy.folderCreateBusyMessage())
@@ -231,6 +240,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
         parent: folder?.parent
       }
+      createRequested = true
       const result = selection
         ? await createWorkspaceFromComposerSource({
             ...common,
@@ -255,16 +265,7 @@ export function useNewWorkspaceCreateSubmit(args: {
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
-        outcome = result.replayed ? 'uncertain' : 'failed'
-        if (outcome === 'uncertain') {
-          // Not a failure to retry: creating again could make a second one.
-          args.setError(createCopy.uncertainCreateMessage(folder !== undefined))
-          return
-        }
-        if (presenting()) {
-          triggerError()
-        }
-        args.setError(result.error)
+        showCreateError(result.replayed === true, result.error)
         return
       }
       outcome = 'created'
@@ -288,17 +289,11 @@ export function useNewWorkspaceCreateSubmit(args: {
       args.onClose()
       args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(created.warning))
     } catch (error) {
-      // A lost reply may still have created it.
-      outcome = isRpcDeliveryUnknown(error) ? 'uncertain' : 'failed'
-      if (folder && outcome === 'uncertain') {
-        // The folder screen refreshes and holds it until its list shows it; sending again could create a second one.
-        args.setError(createCopy.uncertainCreateMessage(true))
-        return
-      }
-      if (presenting()) {
-        triggerError()
-      }
-      args.setError(createCopy.createWorkspaceErrorMessage(error))
+      // A lost create reply may still have created it; an earlier read's can't have.
+      showCreateError(
+        createRequested && isRpcDeliveryUnknown(error),
+        createCopy.createWorkspaceErrorMessage(error)
+      )
     } finally {
       admission?.settle(outcome)
       createInFlightRef.current = false

@@ -1,4 +1,5 @@
-import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
+import { withoutFullAccessEnv } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
+import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
@@ -8,22 +9,6 @@ export type StructuredAgentLaunchEnvSettings = Pick<
   GlobalSettings,
   'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules'
 >
-
-/** The configured proxy minus every spelling of a variable an override sets; proxy readers prefer
- * the lowercase name, so a leftover alias would mask the user's own value on any platform. */
-function configuredProxyEnvUnder(
-  settings: Partial<StructuredAgentLaunchEnvSettings>,
-  overrides: readonly Readonly<Record<string, string>>[]
-): Record<string, string> {
-  const overridden = new Set(
-    overrides.flatMap((env) => Object.keys(env).map((key) => key.toUpperCase()))
-  )
-  return Object.fromEntries(
-    Object.entries(buildConfiguredProxyEnv(settings)).filter(
-      ([key]) => !overridden.has(key.toUpperCase())
-    )
-  )
-}
 
 /** Keep pushed CODEX_HOME only on Codex's own overlay; other chats get it at spawn composition. */
 export function scopeHostAccountLaunchEnv(
@@ -45,17 +30,16 @@ export function structuredAgentLaunchEnv(
   accountEnv: Readonly<Record<string, string>>,
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
-  const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
+  const agentEnv = isTuiAgent(agent)
+    ? withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+    : {}
   const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)
-  return overlayEnvironmentVariables(
-    overlayEnvironmentVariables(
-      configuredProxyEnvUnder(settings, [agentEnv, scopedAccountEnv]),
-      agentEnv,
-      platform
-    ),
+  const explicit = overlayEnvironmentVariables(
+    overlayEnvironmentVariables({}, agentEnv, platform),
     scopedAccountEnv,
     platform
   )
+  return { ...buildLaunchProxyEnv(settings, explicit, platform), ...explicit }
 }
 
 /** The same overlay for a launch that has no account binding yet. */

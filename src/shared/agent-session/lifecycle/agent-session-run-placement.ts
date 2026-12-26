@@ -3,6 +3,7 @@ import {
   type AgentSessionProcessIdentity
 } from './agent-session-record'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
+import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 
 /** Which terminal-host daemon start holds a relayed run, pid-reuse-safe. */
 export type AgentSessionRunDaemon = {
@@ -49,8 +50,6 @@ export type AgentSessionRunPlacementLaunch =
       agentStartTimeMs?: number
     }
 
-const positiveInt = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 const shortString = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 256
 
@@ -62,7 +61,7 @@ function runDaemon(value: unknown): value is AgentSessionRunDaemon {
   const daemon = value as Partial<AgentSessionRunDaemon>
   return (
     shortString(daemon.instance) &&
-    positiveInt(daemon.pid) &&
+    isPositiveSafeInteger(daemon.pid) &&
     typeof daemon.startedAtMs === 'number' &&
     Number.isFinite(daemon.startedAtMs)
   )
@@ -95,7 +94,7 @@ export function agentSessionRunPlacement(record: {
     ? {
         fence,
         kind: 'relayed',
-        ...(positiveInt(placement.launchFence) && placement.launchFence <= fence
+        ...(isPositiveSafeInteger(placement.launchFence) && placement.launchFence <= fence
           ? { launchFence: placement.launchFence }
           : {}),
         relayId: placement.relayId,
@@ -106,6 +105,18 @@ export function agentSessionRunPlacement(record: {
         ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {})
       }
     : null
+}
+
+/** The first fence of the live run at `fence`: a reattached relayed run keeps the fence it launched
+ *  at, so what its agent did before the reattach is still its own. Otherwise `fence` itself. */
+export function agentSessionRunLaunchFence(
+  record: { lastRunPlacement?: unknown } | null | undefined,
+  fence: number
+): number {
+  const run = record ? agentSessionRunPlacement(record) : null
+  return run?.kind === 'relayed' && run.fence === fence && !run.rootExited && !run.outcomeLost
+    ? (run.launchFence ?? fence)
+    : fence
 }
 
 /** Whether persisted death evidence independently proves the agent root at `fence` is absent (pre-upgrade `exit-observed` could come from a lost relay). */

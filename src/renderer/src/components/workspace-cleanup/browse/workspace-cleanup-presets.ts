@@ -3,6 +3,7 @@ import {
   getWorkspaceCleanupMergeReasons,
   WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
   WORKSPACE_CLEANUP_IDLE_MS,
+  type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
@@ -25,18 +26,41 @@ export type WorkspaceCleanupPickRow = {
   presets: ReadonlySet<WorkspaceCleanupPreset>
   /** The one tag the row shows: unsaved files, then merged, idle, no changes. */
   reason: Exclude<WorkspaceCleanupPreset, 'all'> | null
+  /** Listed but never selectable: a Git-locked worktree, or a stopped WSL distro's last-known row. */
+  locked: boolean
 }
 
 const REASON_PRIORITY = ['changed', 'merged', 'idle', 'clean'] as const
 
-/** Deletable rows only, oldest activity first; unknown activity sorts last. */
+// Holds the user can clear, so the row stays listed to name them.
+const LISTED_LOCK_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'wsl-stopped',
+  'locked-by-git'
+])
+
+function isQueueableWithoutListedLocks(candidate: WorkspaceCleanupCandidate): boolean {
+  return canQueueWorkspaceCleanupCandidate({
+    blockers: candidate.blockers.filter((blocker) => !LISTED_LOCK_BLOCKERS.has(blocker))
+  })
+}
+
+/** Deletable rows, plus Git-locked and stopped-distro rows locked; oldest activity first, unknown last. */
 export function buildWorkspaceCleanupPickRows(
   candidates: readonly WorkspaceCleanupCandidate[],
   now: number
 ): WorkspaceCleanupPickRow[] {
   const rows: WorkspaceCleanupPickRow[] = []
   for (const candidate of candidates) {
+    const listed = {
+      candidate,
+      identity: getWorkspaceCleanupCandidateIdentity(candidate),
+      searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
+    }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
+      // Not deletable now, so it shows under All only; a main checkout or folder stays unlisted.
+      if (isQueueableWithoutListedLocks(candidate)) {
+        rows.push({ ...listed, presets: new Set(['all']), reason: null, locked: true })
+      }
       continue
     }
     const git = getWorkspaceCleanupGitState(candidate)
@@ -60,12 +84,10 @@ export function buildWorkspaceCleanupPickRows(
       presets.add('idle')
     }
     rows.push({
-      candidate,
-      identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      searchText:
-        `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase(),
+      ...listed,
       presets,
-      reason: REASON_PRIORITY.find((preset) => presets.has(preset)) ?? null
+      reason: REASON_PRIORITY.find((preset) => presets.has(preset)) ?? null,
+      locked: false
     })
   }
   const age = (row: WorkspaceCleanupPickRow): number => row.candidate.lastActivityAt || Infinity
@@ -93,7 +115,12 @@ export function queryWorkspaceCleanupPickRows(
       shown.push(row)
     }
   }
-  return { shown: newestFirst ? shown.toReversed() : shown, counts }
+  if (!newestFirst) {
+    return { shown, counts }
+  }
+  // Unknown activity sorts last in both directions.
+  const known = shown.filter((row) => row.candidate.lastActivityAt)
+  return { shown: [...known.toReversed(), ...shown.slice(known.length)], counts }
 }
 
 /** Ignored and bot-held rows stay individually removable, but select-all never sweeps them. */

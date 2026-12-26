@@ -61,7 +61,7 @@ On first launch Orca will:
 
 ## Updates
 
-Orca checks the **stable** channel for updates. Under **Settings → General → Orca Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
+Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
 
 When agents need to resume or updates need attention, the status bar shows a pill. Open it to find agent resume actions and updates for Orca, servers, skills, and agent CLIs.
 
@@ -96,6 +96,16 @@ Orca requires macOS 13.4 or later. Older Macs remain on their last compatible ve
 The default shell can be set to PowerShell or CMD under [Settings → Terminal](/docs/settings). Most users want PowerShell. The bundled `orca` command is a native program, so it runs without the Visual C++ Redistributable.
 
 On Windows on Arm, use the ARM64 installer for a native build. Its automatic updates stay on the ARM64 update channel.
+
+The installer asks where to put Orca. If you pick a folder that already has other files in it, Orca goes in an `Orca` subfolder. Updates stay in the folder you chose. To move Orca later, run the installer again and pick a new folder.
+
+For a silent install, pass the folder with `/D=`. It must be the last argument, without quotes, even if the path has spaces:
+
+```powershell
+.\orca-windows-setup.exe /S /D=D:\Apps\Orca
+```
+
+Orca still keeps its settings, update downloads, and a copy of its terminal host in your Windows user profile.
 
 ### Linux
 
@@ -145,3 +155,9 @@ Do not verify with `command -v orca`: on a GNOME desktop that succeeds and resol
 ```
 ln -s "$(command -v orca-ide)" ~/.local/bin/orca
 ```
+
+## Next steps
+
+- [Your first 3-agent session](/docs/first-session) — add a repository, launch three parallel agents, and review your first diff.
+- [Supported agents](/docs/agents/supported) — see every preconfigured coding CLI and its permission defaults.
+- [Ways to run Orca](/docs/ways-to-run) — run agents over SSH, on a Remote Orca Server, or in Cloud VMs.

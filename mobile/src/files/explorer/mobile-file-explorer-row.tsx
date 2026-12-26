@@ -32,7 +32,6 @@ import {
 import type { FolderPagingStatus } from './use-mobile-file-explorer-paging'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
-import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { MiddleCutFileName } from '../../components/text/MiddleCutFileName'
 import { MobileFileExplorerUploadRow } from './mobile-file-explorer-upload-row'
@@ -320,15 +319,10 @@ function TreeRow(props: {
     : item.name
   const isDirectory = item.kind === 'directory'
   const { status, ignored } = decorate(item.relativePath, isDirectory)
-  const previewable =
-    item.kind !== 'directory' &&
-    canPreviewMobileFileRow({ kind: item.kind, relativePath: item.relativePath })
   const isImage = item.kind === 'binary' && classifyMobileArtifact(item.relativePath) === 'image'
   const isVideo =
     item.kind === 'binary' &&
     playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true
-  const canOpenSymlink = Boolean(item.isSymlink && onOpenSymlink)
-  const disabled = !canOpenSymlink && item.kind === 'binary' && !previewable
   const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
   // A search result sits flush left with its folder under the name; tree rows indent instead.
   const result = item.folder !== undefined
@@ -338,12 +332,10 @@ function TreeRow(props: {
       style={({ pressed }) => [
         styles.row,
         result ? styles.resultRow : { paddingLeft },
-        pressed && !disabled && styles.rowPressed,
-        disabled && styles.rowDisabled
+        pressed && styles.rowPressed
       ]}
       accessibilityRole="button"
-      // Unpreviewable files still long-press for their actions, so the row stays enabled.
-      accessibilityState={{ disabled, expanded: isDirectory && !result ? isExpanded : undefined }}
+      accessibilityState={{ expanded: isDirectory && !result ? isExpanded : undefined }}
       aria-expanded={isDirectory && !result ? isExpanded : undefined}
       onLongPress={() => {
         triggerMediumImpact()
@@ -357,18 +349,14 @@ function TreeRow(props: {
           onToggleDirectory(item.relativePath, item.folderChain)
         } else if (item.isSymlink && onOpenSymlink) {
           onOpenSymlink(item)
-        } else if (!disabled) {
+        } else {
           onPreviewFile(item.relativePath, item.name)
         }
       }}
       accessibilityLabel={
         isDirectory
           ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: displayName })
-          : disabled
-            ? t('files.fileExplorerRow.fileUnavailable', '{{name}} unavailable on mobile', {
-                name: item.name
-              })
-            : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
+          : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
       }
     >
       <View style={styles.iconSlot}>

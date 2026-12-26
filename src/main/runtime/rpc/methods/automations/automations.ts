@@ -1,4 +1,3 @@
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -12,24 +11,29 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
-  AutomationRunCancel,
   AutomationRunNow,
+  AutomationRunRef,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
-import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
+import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
-import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
+import { automationForClient } from '../../google-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { cloudEventRules } from '../../../../../shared/bot-event-sources'
-import { onceClaimed } from '../../../../../shared/automation-once'
+import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { withLiveBotChatTitle } from './live-bot-chat-title'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import {
+  assertWslMoveAutomationRunsHere,
+  withoutWslMoveHostHeldAutomations
+} from '../../../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
+
+const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
 function mutationOwner(
   id: string,
@@ -55,65 +59,6 @@ function chatOfCaller(
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
 
-/** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
-function firedWaits(
-  runtime: Pick<RpcContext['runtime'], 'listAutomationRunsByAutomation'>,
-  automations: readonly Automation[]
-): string[] {
-  const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
-  if (waits.length === 0) {
-    return []
-  }
-  try {
-    const runs = runtime.listAutomationRunsByAutomation(waits)
-    return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
-  } catch {
-    // Unreadable run history must not fail the list; its waits read as before.
-    return []
-  }
-}
-
-// Compute against the full host inventory, but only return rules in the CLI's visible rows.
-function triggerOmissions(context: RpcContext, rows: readonly Automation[], fired?: string[]) {
-  if (!isAgentRpcCaller(context.caller)) {
-    return {}
-  }
-  const finished = new Set(fired ?? firedWaits(context.runtime, rows))
-  const visible = rows.filter(
-    (row) =>
-      row.enabled &&
-      row.bot &&
-      row.on?.length &&
-      cloudEventRules(row.on).length &&
-      !finished.has(row.id)
-  )
-  if (visible.length === 0) {
-    return {}
-  }
-  try {
-    const omitted = context.runtime.getConnectorCloud()?.omittedTriggers()
-    if (!omitted?.length) {
-      return {}
-    }
-    const byAutomation = Map.groupBy(omitted, (rule) => rule.automationId)
-    const entries = visible.flatMap(({ id, on, bot }) => {
-      const rules = byAutomation.get(id)
-      if (!rules) {
-        return []
-      }
-      const allowed = new Set(on?.map((rule) => rule.id))
-      const ids = rules.flatMap((rule) =>
-        rule.botId === bot?.botId && allowed.has(rule.id) ? [rule.id] : []
-      )
-      return ids.length ? [[id, ids] as const] : []
-    })
-    return entries.length ? { omittedTriggerIds: Object.fromEntries(entries) } : {}
-  } catch {
-    // An unavailable connector must not turn a successful save into an error.
-    return {}
-  }
-}
-
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
@@ -127,19 +72,22 @@ export const AUTOMATION_METHODS = [
     name: 'automation.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: (params, context) => {
-      const listed = context.runtime.listAutomationsForScope(params)
+    handler: async (params, context) => {
+      // User-facing only: internal sweeps read the unfiltered list.
+      const listed = withoutWslMoveHostHeldAutomations(
+        context.runtime.listAutomationsForScope(params),
+        userDataPath
+      )
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
-        ...triggerOmissions(context, listed.automations, fired),
-        ...(readsGoogleRules(context)
-          ? {}
-          : {
-              automations: listed.automations.map((entry) => automationForClient(entry, context))
-            }),
+        ...(await triggerOmissions(context, listed.automations, fired)),
+        automations: listed.automations.map((entry) =>
+          automationForClient(withLiveBotChatTitle(entry), context)
+        ),
         ...(fired.length > 0 ? { firedWaits: fired } : {})
       }
     }
@@ -148,22 +96,28 @@ export const AUTOMATION_METHODS = [
     name: 'automation.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const { runtime } = context
       const automation = automationForClient(
-        runtime.showAutomation(params.id, params.expectedOwner),
+        withLiveBotChatTitle(runtime.showAutomation(params.id, params.expectedOwner)),
         context
       )
       const owner = runtime.automationOwnerPrecondition(params.id)
-      return { automation, ...(owner ? { owner } : {}), ...triggerOmissions(context, [automation]) }
+      return {
+        automation,
+        ...(owner ? { owner } : {}),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
     name: 'automation.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationCreate,
     handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
       refuseFromLookAround(callerSessionId, context)
@@ -189,8 +143,8 @@ export const AUTOMATION_METHODS = [
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
       return {
-        automation: automationForClient(automation, context),
-        ...triggerOmissions(context, [automation])
+        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        ...(await triggerOmissions(context, [automation]))
       }
     }
   }),
@@ -198,6 +152,7 @@ export const AUTOMATION_METHODS = [
     name: 'automation.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
@@ -214,8 +169,8 @@ export const AUTOMATION_METHODS = [
       })
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
-        automation: automationForClient(automation, context),
-        ...triggerOmissions(context, [automation])
+        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        ...(await triggerOmissions(context, [automation]))
       }
     }
   }),
@@ -223,6 +178,7 @@ export const AUTOMATION_METHODS = [
     name: 'automation.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
     handler: (params, context) =>
       deleteAutomationRecordingCancelledWait(
@@ -235,9 +191,11 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRunNow,
     handler: async (params, context) => {
       const caller = chatOfCaller(params.callerSessionId, context)
+      assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
       return {
         run: await context.runtime.runAutomationNow(
           params.id,
@@ -247,11 +205,33 @@ export const AUTOMATION_METHODS = [
       }
     }
   }),
+  // Its own method: an older host refuses it instead of dropping the run id and running for today.
+  defineMethod({
+    name: 'automation.rerun',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AutomationRunRef,
+    handler: async (params, context) => {
+      assertWslMoveAutomationRunsHere(
+        context.runtime.showAutomation(params.automationId),
+        userDataPath
+      )
+      return {
+        run: await context.runtime.rerunAutomation(
+          params.automationId,
+          params.runId,
+          mutationOwner(params.automationId, params.expectedOwner, context)
+        )
+      }
+    }
+  }),
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationRunCancel,
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AutomationRunRef,
     handler: async (params, context) => ({
       run: await context.runtime.cancelAutomationRun(
         params.automationId,
@@ -264,6 +244,7 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runs',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRuns,
     handler: async (params, { runtime, requestId }) => {
       const waitingDeps = { terminals: runtime }

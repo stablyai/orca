@@ -22,6 +22,7 @@ import {
   workspaceIdsNamedByPartition
 } from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
@@ -29,6 +30,7 @@ import {
   sshPartitionCatalogAttribution,
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -36,6 +38,8 @@ type SessionReadApi = {
   listHostIds?: () => Promise<ExecutionHostId[]>
   /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
   listPureClientFrozen?: () => Promise<string[]>
+  /** Moves rows between the partitions read, before each contested key picks its primary. */
+  arrange?: (slices: HostSessionSlices) => HostSessionSlices
 }
 
 export type WorkspaceSessionHostRead = {
@@ -43,6 +47,8 @@ export type WorkspaceSessionHostRead = {
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   contestedHostWorkspaceSessions: HostSessionSlices
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
+  /** Session keys whose terminal tabs came from a runtime partition, not merely some other field. */
+  serverSavedTerminalKeys: ReadonlySet<string>
   /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
   hydratedRuntimeSessionHostIds: ExecutionHostId[]
   /** Raw main-owned partitions (`local` and `ssh:*`) returned by `session:get` for initial-save diffing. */
@@ -64,10 +70,6 @@ const WORKSPACE_SESSION_KEYED_FIELDS = [
   'lastVisitedAtByWorktreeId',
   'defaultTerminalTabsAppliedByWorktreeId'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function addWorkspaceSessionKeyForOwnerMap(ids: Set<string>, value: unknown): void {
   if (typeof value === 'string') {
@@ -121,6 +123,19 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   return owners
 }
 
+function serverSavedTerminalKeys(
+  slices: HostSessionSlices,
+  primaryHostBySessionKey: Readonly<Record<string, ExecutionHostId>>
+): Set<string> {
+  return new Set(
+    nonLocalHostSessionEntries(slices).flatMap(([hostId, slice]) =>
+      ownWorkspaceEntries(slice.tabsByWorktree)
+        .filter(([key, tabs]) => tabs.length > 0 && primaryHostBySessionKey[key] === hostId)
+        .map(([key]) => key)
+    )
+  )
+}
+
 export function listKnownRuntimeHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
@@ -146,16 +161,6 @@ function listKnownPartitionHostIds(
     }
   }
   return [...hostIds]
-}
-
-/** Read local plus saved/repo runtime and SSH partitions, then merge for hydrators. Skip rejected reads; main already validates corrupt partitions and substitutes defaults. */
-export async function fetchWorkspaceSessionFromHosts(
-  api: SessionReadApi,
-  repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],
-  additionalRuntimeHostIds: readonly ExecutionHostId[] = []
-): Promise<WorkspaceSessionState> {
-  return (await fetchWorkspaceSessionWithRuntimeHostOwners(api, repos, additionalRuntimeHostIds))
-    .session
 }
 
 export async function fetchWorkspaceSessionWithRuntimeHostOwners(
@@ -209,7 +214,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       [...sshHostIds].sort().map(async (hostId) => [hostId, await readPartition(hostId)] as const)
     )
   ])
-  const merged = mergeWorkspaceSessionsWithHostShadow(slices)
+  const merged = mergeWorkspaceSessionsWithHostShadow(api.arrange?.(slices) ?? slices)
   // Keep SSH out of rival contention splitting: local/ssh are often legacy halves of one workspace. Reunite afterwards, adopting empty session gaps instead of treating them as deletions (#12721).
   let session = merged.session
   // Widen contention evidence during SSH adoption, the only point those excluded partitions meet rival bare IDs.
@@ -276,6 +281,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
     contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
+    serverSavedTerminalKeys: serverSavedTerminalKeys(merged.slices, primaryHostBySessionKey),
     hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId]),
     hydratedMainOwnedSessionsByHost
   }

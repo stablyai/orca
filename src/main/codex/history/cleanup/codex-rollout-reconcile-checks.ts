@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison as norm } from '../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolveCodexCommandForDelete } from '../../../codex-cli/command'
 import {
   isWindowsOnlyAgentCommand,
@@ -57,8 +58,6 @@ export type DbGroup = {
   entries: NameState[]
 }
 export type TrackedChildFile = { path: string; size: number; content: string; nlink: bigint }
-
-const errStr = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export const classifyCodexReconciliationCliFailure = (err: string): Reason =>
   /timed out/i.test(err)
@@ -122,7 +121,7 @@ export async function probeCodexDeleteSupport(
     'tail'
   ).catch((e: unknown) => {
     signal?.throwIfAborted()
-    return { code: null, stdout: '', stderr: errStr(e), timedOut: false }
+    return { code: null, stdout: '', stderr: errorMessage(e), timedOut: false }
   })
   signal?.throwIfAborted()
   const out = `${res.stdout}\n${res.stderr}`.trim()
@@ -156,7 +155,7 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
           isDefinitiveAbsence(e) ? '' : e
         )
   if (typeof cfg !== 'string') {
-    return bad(errStr(cfg))
+    return bad(errorMessage(cfg))
   }
   const cfgHome = readCodexConfiguredSqliteHome(cfg)
   if (!cfgHome && hasCodexSqliteHomeConfig(cfg)) {
@@ -181,7 +180,7 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
     isDefinitiveAbsence(e) ? null : e
   )
   if (!Array.isArray(files)) {
-    return files === null ? { kind: 'absent' } : bad(errStr(files))
+    return files === null ? { kind: 'absent' } : bad(errorMessage(files))
   }
   const newest = files.reduce<{ v: number; name: string } | null>((best, name) => {
     const m = STATE_DB.exec(name)

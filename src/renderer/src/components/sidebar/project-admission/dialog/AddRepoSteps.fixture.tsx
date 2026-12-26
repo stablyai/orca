@@ -128,3 +128,37 @@ export const createFolderMode = defineFixture({
     </AddRepoDialogChrome>
   )
 })
+
+// The parent is a repository, so the note names it and points to the Folder type.
+export const createInsideGitRepo = defineFixture({
+  width: 560,
+  render: () => {
+    Reflect.set(window.api, 'runtime', {
+      call: async () => ({ ok: true, result: { rootPath: '/home/dev/code' } })
+    })
+    return (
+      <AddRepoDialogChrome
+        isOpen
+        step="create"
+        isAdding={false}
+        isCloning={false}
+        onBack={noop}
+        onOpenChange={noop}
+      >
+        <CreateStep
+          createName="foo"
+          createParent="/home/dev/code"
+          createKind="git"
+          createError={null}
+          gitAvailability="available"
+          isCreating={false}
+          onNameChange={noop}
+          onParentChange={noop}
+          onKindChange={noop}
+          onPickParent={noop}
+          onCreate={noop}
+        />
+      </AddRepoDialogChrome>
+    )
+  }
+})

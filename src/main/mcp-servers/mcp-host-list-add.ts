@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
 import type { McpServer, McpServerWorkspaces } from '../../shared/mcp-servers/mcp-servers'
+import { errorMessage } from '../../shared/errors/error-message'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import {
   changeHostEntries,
@@ -51,7 +52,7 @@ export async function addMcpServers(
       if (signal?.aborted || given.length === 1) {
         throw error
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       throw new Error(`${server.name}: ${message}`, { cause: error })
     }
   }

@@ -1,5 +1,5 @@
-import { lstat, readlink } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { lstat } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type {
   SkillInstalledFileMode,
   SkillInstallFilesystem
@@ -8,6 +8,7 @@ import type {
   SkillPlacementJournalActionV1,
   SkillPlacementJournalV1
 } from './skill-placement-recovery-journal'
+import { linkNamesPath } from './skill-removable-placement'
 
 function normalizedPath(path: string): string {
   const normalized = resolve(path)
@@ -64,12 +65,7 @@ export async function placementBackupMatchesPrevious(
   if (filesystem.aliasTargets) {
     return filesystem.aliasTargets(journal.canonicalPath, action.backupPath).catch(() => false)
   }
-  const target = await readlink(action.backupPath).catch(() => null)
-  return Boolean(
-    target &&
-    normalizedPath(resolve(dirname(action.backupPath), target)) ===
-      normalizedPath(journal.canonicalPath)
-  )
+  return linkNamesPath(action.backupPath, journal.canonicalPath)
 }
 
 export async function settleDesiredPlacementArtifacts(

@@ -7,12 +7,11 @@ import {
   type BackendPortRpcValidator
 } from './backend-port-rpc-core'
 
-export {
-  defaultBackendRpcChannel,
-  type BackendChannelLimits,
-  type BackendPort,
-  type BackendPortRpcOptions,
-  type BackendPortRpcValidator
+export type {
+  BackendChannelLimits,
+  BackendPort,
+  BackendPortRpcCallOptions,
+  BackendPortRpcOptions
 } from './backend-port-rpc-core'
 
 const zodBackendPortRpcValidator: BackendPortRpcValidator = {

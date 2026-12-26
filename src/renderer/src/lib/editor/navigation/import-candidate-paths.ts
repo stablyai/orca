@@ -1,4 +1,5 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { PackageSubpathMode } from './package-subpath-targets'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
@@ -21,7 +22,8 @@ const ECMASCRIPT_SUFFIXES = [
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
-  python: ['.py', '.pyi', '/__init__.py', ''],
+  // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
+  python: ['/__init__.py', '.py', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -29,7 +31,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   java: ['.java', ''],
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
-  php: ['.php', ''],
+  // PHP loads the exact name and never adds an extension.
+  php: [''],
   bash: ['.sh', '.bash', '']
 }
 
@@ -77,6 +80,22 @@ export async function isModuleFileExactlyOnDisk(
     lastSlash === -1 ? worktreePath : joinWorktreePath(worktreePath, entryRel.slice(0, lastSlash))
   const entries = await listDir(dirAbs).catch(() => null)
   return entries?.some((entry) => entry.name === entryName) ?? false
+}
+
+/** Falls back to an ES import's path without its query or fragment (`?url`, `#x`) only when no file has the literal name. */
+export async function resolveLiteralThenStrippedPath<T>(
+  specifier: string,
+  family: LanguageFamilyId,
+  packageMode: PackageSubpathMode,
+  resolvePath: (path: string) => Promise<T | null>,
+  signal?: AbortSignal
+): Promise<T | null> {
+  const literalTarget = await resolvePath(specifier)
+  if (literalTarget || signal?.aborted || family !== 'ecmascript' || packageMode !== 'import') {
+    return literalTarget
+  }
+  const strippedPath = specifier.replace(/(?<=.)[?#].*/, '')
+  return strippedPath === specifier ? null : resolvePath(strippedPath)
 }
 
 export function isRelativeSpecifier(specifier: string): boolean {
@@ -279,16 +298,4 @@ export async function resolveFirstExistingCandidatePaths(
     return { filePath: abs, relativePath: rel }
   }
   return null
-}
-
-export async function resolveFirstExistingRelativeImport(
-  worktreePath: string,
-  currentRelativePath: string,
-  specifier: string,
-  family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
-  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-): Promise<{ filePath: string; relativePath: string } | null> {
-  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
 }

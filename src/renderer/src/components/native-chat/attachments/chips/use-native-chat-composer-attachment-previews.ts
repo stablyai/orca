@@ -1,6 +1,6 @@
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 
 const NO_PREVIEWS: ReadonlyMap<string, string> = new Map()
 

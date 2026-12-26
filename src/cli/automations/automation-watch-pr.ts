@@ -1,10 +1,14 @@
 // `automations watch-pr`: one wait on everything that can need a pull request's next step, written
 // as the `automations create` flags it stands for.
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalPromptFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { WAIT_MAX_DEADLINE_MS } from '../../shared/automation-once'
-import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-items'
+import { parseGitHubPrRefOrLink } from '../../shared/bots/items/bot-items'
 
 type Flags = Map<string, string | boolean>
 
@@ -73,7 +77,7 @@ function watchDeadline(flags: Flags, now: number): string {
  *  ciFinished: the bot's Orca Cloud sends github.ci_finished. */
 export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolean): Flags {
   const pr = parseWatchedPr(getRequiredStringFlag(flags, 'pr'))
-  const asked = getPresentStringFlag(flags, 'prompt')
+  const asked = getOptionalPromptFlag(flags)
   // The default already reads it fresh, so only a caller's own prompt gets the deadline line.
   const prompt = asked
     ? `${asked}\n\n${deadlineLine(pr)}`

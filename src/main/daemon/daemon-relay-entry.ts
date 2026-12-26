@@ -1,5 +1,4 @@
-import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -9,7 +8,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import {
-  DAEMON_EXIT_ENDPOINT_OCCUPIED,
+  daemonEndpointUnavailableExitCode,
   DaemonEndpointUnavailableError
 } from './endpoint/publication/daemon-endpoint-ownership'
 import { parseArgs } from './launch/daemon-command-arguments'
@@ -23,6 +22,7 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -36,6 +36,7 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
+  bootstrapHostProcess('daemon-relay-entry')
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 
@@ -99,11 +100,10 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
       }
     } catch (error) {
       daemonLog.log('shutdown-error', {
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -151,20 +151,19 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
     log: daemonLog,
     ...(deathWatch ? { onAuthenticatedClientPair: () => deathWatch.notifyClientActivity() } : {}),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onShutdownRequested: beginShutdown
   })
 
   await server.start()
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)
@@ -177,8 +176,9 @@ const isDirectExecution =
   process.env.ORCA_RELAY_ENTRY_NO_AUTOSTART !== '1'
 if (isDirectExecution) {
   runRelayDaemonEntry().catch((error: unknown) => {
-    if (error instanceof DaemonEndpointUnavailableError && error.reason === 'occupied') {
-      process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
+    if (error instanceof DaemonEndpointUnavailableError) {
+      process.send?.({ type: 'endpoint-unavailable', reason: error.reason })
+      process.exit(daemonEndpointUnavailableExitCode(error.reason))
     }
     console.error('[daemon-relay] Fatal startup error:', error)
     process.exit(1)

@@ -10,6 +10,7 @@ import {
   ContextMenuRadioItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActivityBarItem } from './activity-bar-buttons'
@@ -121,10 +122,8 @@ export function ActivityBarPositionMenu({
             <ContextMenuItem
               onSelect={() => {
                 const neighbour = shown[shownIndex + 1] ?? shown[shownIndex - 1]
-                if (activeTab === selected.id) {
-                  if (neighbour) {
-                    selectTab(neighbour.id)
-                  }
+                if (activeTab === selected.id && neighbour) {
+                  selectTab(neighbour.id)
                 }
                 setHidden([...hidden, selected.id])
                 scheduleActivityBarFocusHandoff(neighbour?.id)
@@ -174,7 +173,15 @@ export function ActivityBarPositionMenu({
       </ContextMenuLabel>
       <ContextMenuRadioGroup
         value={currentPosition}
-        onValueChange={(v) => onChangePosition(v as ActivityBarPosition)}
+        onValueChange={(position) => {
+          if (position !== 'top' && position !== 'side') {
+            return
+          }
+          onChangePosition(position)
+          if (position !== currentPosition) {
+            track('activity_bar_position_changed', { position })
+          }
+        }}
       >
         <ContextMenuRadioItem value="top">
           {t('auto.components.right.sidebar.index.7b415c39e9', 'Top')}

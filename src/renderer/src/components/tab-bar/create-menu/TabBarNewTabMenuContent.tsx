@@ -12,12 +12,15 @@ import {
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
-import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import {
+  botHomeOffers,
+  type BotNewChatAgent
+} from '../../../../../shared/bots/settings/bot-agent-choices'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
+import { BotNewChatMenuItems } from '../../bots/chats/BotNewChatMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItems'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { BotGroupNewThreadMenuItems } from '../../bots/groups/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -114,6 +117,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     newTabMenuOpen,
     terminalOnly,
     showAgentLaunchItems,
+    includeChatOnlyInstalled: Boolean(bot && !sharedBot),
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,

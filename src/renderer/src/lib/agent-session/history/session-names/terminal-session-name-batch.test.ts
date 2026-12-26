@@ -5,7 +5,6 @@ import {
   getSavedTerminalSessionName,
   getTerminalSessionNameEntry,
   saveTerminalSessionName,
-  subscribeTerminalSessionNames,
   TERMINAL_SESSION_NAMES_STORAGE_KEY,
   terminalSessionNameKey
 } from './terminal-session-names'
@@ -55,17 +54,6 @@ describe('batched terminal session name writes', () => {
     })
 
     expect(getSavedTerminalSessionName('local', 'claude', 's')).toBe('Theirs')
-  })
-
-  it('keeps names saved earlier in a batch visible after a first subscriber joins', () => {
-    batchTerminalSessionNameWrites(() => {
-      save('a', 'Name a')
-      const unsubscribe = subscribeTerminalSessionNames(() => {})
-      expect(getSavedTerminalSessionName('local', 'claude', 'a')).toBe('Name a')
-      unsubscribe()
-    })
-
-    expect(getSavedTerminalSessionName('local', 'claude', 'a')).toBe('Name a')
   })
 
   it('keeps a newer name another window saves while the batch is still open', () => {

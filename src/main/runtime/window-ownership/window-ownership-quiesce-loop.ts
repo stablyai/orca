@@ -3,6 +3,7 @@ import {
   type MainHeldPtyInputSegment
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { ClaimRefusalCode } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   deliverHeldInputToCurrentOwners,
@@ -63,8 +64,8 @@ function abortUncommittedQuiescedTransfers(
 }
 
 /**
- * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources (R4).
- * Releases input holds on every exit path where a quiesced workspace did not commit (H1).
+ * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources.
+ * Releases input holds on every exit path where a quiesced workspace did not commit.
  */
 export async function quiesceAndCommitLoop(params: {
   readonly state: WindowOwnershipState
@@ -79,11 +80,8 @@ export async function quiesceAndCommitLoop(params: {
     readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
     readonly deliveredHeldPtys: Set<string>
     readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
-    readonly allowReQuiesce: boolean
   }) => CommitOwnershipTransferResult
-}): Promise<
-  { readonly ok: true } | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
-> {
+}): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: ClaimRefusalCode }> {
   const { state, ports, locked, quiesceTimeoutMs, targetWindowKey, skipQuiesceForWindows, commit } =
     params
   const heldInputByPty = new Map<string, MainHeldPtyInputSegment[]>()
@@ -149,8 +147,7 @@ export async function quiesceAndCommitLoop(params: {
       const attempt = commit({
         heldInputByPty,
         deliveredHeldPtys,
-        quiescedWorkspacesBySource,
-        allowReQuiesce: round < MAX_REQUIESCE_ROUNDS
+        quiescedWorkspacesBySource
       })
       if (!attempt.ok && attempt.code === 'needs_quiesce') {
         for (const change of attempt.unquiescedChanges) {

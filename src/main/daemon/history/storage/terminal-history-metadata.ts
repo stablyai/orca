@@ -103,16 +103,6 @@ export function newTerminalHistoryMeta(
   }
 }
 
-/** Restamps the model a fresh log is recorded against; null drops it (an older daemon). */
-export function stampTerminalHistoryResizeModel(dir: string, resizeModel: string | null): void {
-  const meta = readTerminalHistoryMetaFromDir(dir)
-  if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
-    return
-  }
-  const { resizeModel: _previous, ...rest } = meta
-  writeTerminalHistoryMeta(dir, resizeModel ? { ...rest, resizeModel } : rest)
-}
-
 const probedCwdQueueByDir = new Map<string, Promise<void>>()
 const syncMetaWriteVersionByDir = new Map<string, number>()
 const latestSyncMetaByDir = new Map<string, SessionMeta>()

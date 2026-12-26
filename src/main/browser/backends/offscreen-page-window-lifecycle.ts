@@ -3,10 +3,10 @@ import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -67,10 +67,13 @@ export function resolveOffscreenCreateProfile(
   // Reuse desktop profile partitions to preserve cookies and storage.
   const profile = profileId
     ? browserSessionRegistry.getProfile(profileId)
-    : browserSessionRegistry.getDefaultProfile()
+    : browserSessionRegistry.getDefaultNewTabProfile()
   // A deleted profile must not fall back to Default's cookie jar, as on desktop.
   if (!profile || (expectedPartition !== undefined && profile.partition !== expectedPartition)) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    throw new BrowserError(
+      'invalid_argument',
+      `Browser profile ${profileId ?? 'default'} was not found`
+    )
   }
   return profile
 }
@@ -135,21 +138,6 @@ export async function prepareOffscreenProfile<T>(
         assertOffscreenSessionReady(profile.partition)
         break
       } catch (error) {
-        const reason = browserPageAttachFailureReason(error)
-        if (reason === 'keychain_locked') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            'Cannot read saved cookies. Unlock the host’s keychain and try again.'
-          )
-        }
-        if (reason === 'keychain_unavailable') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            process.platform === 'linux'
-              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
-              : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
-          )
-        }
         if (!(error instanceof CookieClearInProgress)) {
           throw error
         }
@@ -292,9 +280,10 @@ export function startOffscreenPageLoad(args: {
   win: BrowserWindow
   requestedUrl: string
   freed: OffscreenFreedPage | undefined
+  httpReferrer?: Electron.Referrer
   requestedUrlByWindow: WeakMap<BrowserWindow, string>
 }): void {
-  const { win, requestedUrl, freed, requestedUrlByWindow } = args
+  const { win, requestedUrl, freed, httpReferrer, requestedUrlByWindow } = args
   const url = requestedUrl || 'about:blank'
   // A woken page comes back with its back/forward list; a failed or superseded restore still
   // left that history, so only an empty page needs the saved URL.
@@ -307,13 +296,10 @@ export function startOffscreenPageLoad(args: {
               ? undefined
               : loadOffscreenPageUrl(win, url)
           )
-      : loadOffscreenPageUrl(win, url)
+      : loadOffscreenPageUrl(win, url, httpReferrer)
   void load()
     .catch((error) => {
-      console.warn(
-        '[offscreen-browser] page load failed:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[offscreen-browser] page load failed:', errorMessage(error))
     })
     .finally(() => {
       // A profile switch only needs the submitted address until the first load settles.

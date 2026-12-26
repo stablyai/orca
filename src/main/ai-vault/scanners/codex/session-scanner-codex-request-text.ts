@@ -6,6 +6,7 @@ import { isHiddenContextOpening } from '../../parsing/session-scanner-text-norma
 // Codex:" (IDE context; USER_MESSAGE_BEGIN in codex-rs/protocol/src/protocol.rs).
 const MARKERS = ['\n## My request:\n', '\n## My request for Codex:\n']
 const FIRST_NON_WHITESPACE = /\S/
+const USER_SHELL_COMMAND_OPENING = '<user_shell_command>\n<command>\n'
 
 /**
  * The trimmed request after the last request marker when context precedes it. Other text, and a
@@ -36,12 +37,24 @@ function codexUserRequestText(text: string): string {
  * Apply codexUserRequestText to a string or to the text of each content block. Content without a
  * wrapper is returned as the same value, so callers can tell nothing was unwrapped.
  */
-export function codexUserRequestContent(content: unknown): unknown {
+export function codexUserRequestContent(content: unknown, initialCwd?: string | null): unknown {
   if (typeof content === 'string') {
     return codexUserRequestText(content)
   }
   if (!Array.isArray(content)) {
     return content
+  }
+  // Legacy Codex emits the environment as a user message before the first turn_context.
+  if (initialCwd && content.length === 1) {
+    const block = asRecord(content[0])
+    if (
+      block?.type === 'input_text' &&
+      typeof block.text === 'string' &&
+      block.text.startsWith(`<environment_context>\n  <cwd>${initialCwd}</cwd>\n`) &&
+      block.text.endsWith('\n</environment_context>')
+    ) {
+      return []
+    }
   }
   let unwrapped = false
   const items = content.map((item) => {
@@ -57,4 +70,20 @@ export function codexUserRequestContent(content: unknown): unknown {
     return { ...record, text }
   })
   return unwrapped ? items : content
+}
+
+/** A command run with `!`, as typed, from the user message Codex stores with its output. */
+export function codexUserShellCommand(content: unknown): string | null {
+  const block = Array.isArray(content) && content.length === 1 ? asRecord(content[0]) : null
+  const text = typeof block?.text === 'string' ? block.text : ''
+  // String searches, not a pattern: output can repeat the tags for megabytes.
+  if (
+    !text.startsWith(USER_SHELL_COMMAND_OPENING) ||
+    !text.trimEnd().endsWith('</user_shell_command>')
+  ) {
+    return null
+  }
+  const start = USER_SHELL_COMMAND_OPENING.length
+  const end = text.indexOf('\n</command>\n<result>\n', start)
+  return end > start ? `!${text.slice(start, end)}` : null
 }

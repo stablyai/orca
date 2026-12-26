@@ -1,8 +1,5 @@
 import { BackendTerminalPreview } from './backend-terminal-preview'
-import {
-  installBackendWindowsGitEnvironment,
-  registerBackendCatalogIpcHandlers
-} from './backend-catalog-ipc-registration'
+import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
@@ -11,12 +8,10 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
-  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -25,13 +20,18 @@ import {
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -46,17 +46,17 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import {
-  installBackendAgentStatusPublisher,
-  registerBackendCoreIpcHandlers
-} from './backend-core-ipc-registration'
-import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
+import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
@@ -77,6 +77,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
@@ -86,22 +87,19 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
+  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
+    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
-    await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal).catch(() => {})
+    await callHost(params).catch(() => {})
   }
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => notifyHost({ op: 'send', senderId, channel, args })
-  const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
-    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
-    }
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      sendBackendHostPush(hostSend, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -111,10 +109,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  let pendingNotebookShutdown: Promise<void> | undefined
+  registerCleanup(() => pendingNotebookShutdown)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      initializeHomeWorkspace: true,
+      desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
@@ -137,6 +139,11 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         await prepareBackendFirstRunEducation(store, config)
       },
+      startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
+      onPersistenceSaveDelayChanged: (delayed) => {
+        profileSaveDelayed = delayed
+        void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -156,41 +163,27 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const store = activatedStore
+  // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
+  void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
-  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  const ipcOptions = {
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
-    registrar: coreIpcHost.registrar,
+    coreIpcHost,
     runtime,
     store,
     services: activatedServices,
-    hasLiveDesktopRenderer,
-    hostSend
-  }
-  registerBackendCoreIpcHandlers({
-    ...ipcOptions,
-    hostTrash: async (path) => {
-      await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
-    },
-    onSenderCleanupRegistered: (cb) => {
-      onCoreIpcSenderCleanup = cb
+    hostSend,
+    callHost,
+    notifyHost,
+    registerCleanup,
+    awaitAfterProfileSave: (pending) => {
+      pendingNotebookShutdown = pending
     }
-  })
-  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
-  registerBackendIntegrationIpcHandlers({
-    ...ipcOptions,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
@@ -203,7 +196,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
           coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup?.(senderId)
+          onCoreIpcSenderCleanup(senderId)
         }
         return null
       }
@@ -211,13 +204,22 @@ export async function startDesktopBackendRuntimeHost(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        return coreIpcHost.invoke(invoke, signal)
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
+      }
+      if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
+        const { readBackendMediaPreviewRange } =
+          await import('../media/backend-media-preview-server')
+        return readBackendMediaPreviewRange(params, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)
@@ -240,7 +242,10 @@ export async function startDesktopBackendRuntimeHost(args: {
             method: rpc.method,
             params: rpc.params
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method)
+          {
+            ...desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method),
+            windowKey: rpc.windowKey
+          }
         )
       }
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {

@@ -1,3 +1,4 @@
+import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserHistoryImportCategoryResult,
@@ -5,6 +6,10 @@ import type {
 } from '../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
+import {
+  isTeamBrowserCookieImportBlocked,
+  isTeamBrowserPasswordImportBlocked
+} from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import {
@@ -12,6 +17,7 @@ import {
   type DetectedBrowser
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
+import { formatCookieWarning } from './browser-cookie-import-warning'
 
 const importCanceledError = (): string =>
   translateMain('browser.import.canceled', 'Import was canceled.')
@@ -24,57 +30,30 @@ const closeBrowserFirstError = (browser: string): string =>
     browser
   })
 
-function formatCookieWarning(
-  result: Extract<BrowserCookieImportResult, { ok: true }>
-): string | undefined {
-  const { summary } = result
-  const warnings: string[] = []
-  if (summary.warning?.code === 'cookies-undecryptable') {
-    if (summary.warning.reason === 'app-bound-encryption') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesAppBound',
-          "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else if (summary.warning.reason === 'linux-keyring-unavailable') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesKeyringUnavailable',
-          "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesUndecryptable',
-          "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    }
+export function blockedCookiesCategoryResult(): BrowserCookiesImportCategoryResult {
+  const failure = browserCookieImportFailure('blockedByTeamPolicy')
+  return {
+    status: 'error',
+    importedCookies: 0,
+    skippedCookies: 0,
+    reasonCode: failure.reasonCode,
+    error: failure.reason
   }
-  if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookiesPartitionSkipped',
-        '{{count}} cookies had unreadable site partitions and were skipped.',
-        { count: summary.partitionSkippedCookies }
-      )
+}
+
+export function blockedPasswordsCategoryResult(): BrowserPasswordsImportCategoryResult {
+  return {
+    status: 'error',
+    imported: 0,
+    duplicates: 0,
+    conflicts: 0,
+    invalid: 0,
+    undecryptable: 0,
+    error: translateMain(
+      'settings.browser.passwords.importBlockedByTeam',
+      'Password import is turned off by your team.'
     )
   }
-  if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookieWarning.writeRejected',
-        "{{count}} cookies couldn't be written to the session.",
-        { count: summary.writeRejectedCookies }
-      )
-    )
-  }
-  return warnings.length > 0 ? warnings.join(' ') : undefined
 }
 
 export async function importCookiesCategory(
@@ -86,6 +65,9 @@ export async function importCookiesCategory(
   signal?: AbortSignal,
   sites?: readonly string[]
 ): Promise<BrowserCookiesImportCategoryResult> {
+  if (isTeamBrowserCookieImportBlocked()) {
+    return blockedCookiesCategoryResult()
+  }
   if (signal?.aborted) {
     return {
       status: 'error',
@@ -106,6 +88,9 @@ export async function importCookiesCategory(
       import('../cookies/route-partition/browser-ssh-route-cookie-import'),
       isRegisteredSshTarget(sshTargetId)
     ])
+    if (isTeamBrowserCookieImportBlocked()) {
+      return blockedCookiesCategoryResult()
+    }
     if (signal?.aborted) {
       return {
         status: 'error',
@@ -198,6 +183,9 @@ export async function importPasswordsCategory(
   signal?: AbortSignal
 ): Promise<BrowserPasswordsImportCategoryResult> {
   const emptyCounts = { imported: 0, duplicates: 0, conflicts: 0, invalid: 0, undecryptable: 0 }
+  if (isTeamBrowserPasswordImportBlocked()) {
+    return blockedPasswordsCategoryResult()
+  }
   if (signal?.aborted) {
     return { status: 'error', ...emptyCounts, error: importCanceledError() }
   }
@@ -252,6 +240,10 @@ export async function importPasswordsCategory(
     }
   }
 
+  if (isTeamBrowserPasswordImportBlocked()) {
+    return blockedPasswordsCategoryResult()
+  }
+
   const imported = vault.importRows(read.rows)
   if (!imported.ok) {
     return {
@@ -268,7 +260,12 @@ export async function importPasswordsCategory(
       ? translateMain(
           'browser.import.passwordsUndecryptableCsvHint',
           "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
-          { count: read.undecryptable, browser: browser.label }
+          {
+            count: read.undecryptable,
+            browser: browser.label,
+            defaultValue_one:
+              "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it."
+          }
         )
       : undefined
   const allUndecryptable = importedCount + duplicates + conflicts === 0 && read.undecryptable > 0

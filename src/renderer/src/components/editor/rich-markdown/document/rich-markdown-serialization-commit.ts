@@ -62,7 +62,7 @@ export function commitRichMarkdownSerialization(
       editor,
       refs.originalSourceRef.current,
       edited,
-      roundTrip
+      { roundTrip }
     )
     if (preserved !== null) {
       reconciled = preserved

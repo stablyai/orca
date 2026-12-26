@@ -7,11 +7,14 @@ import {
   failure,
   linkKey,
   RelayLink,
+  relayedRequestAsk,
   relayLinkOpenBudgetMs,
   relayError,
   unavailable,
   type OpenedRelayLink,
-  type RelayedPhone
+  type RelayedPhone,
+  type RelayedRequestAsk,
+  type RelayedRequestTags
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
@@ -31,6 +34,7 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
+import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -60,7 +64,7 @@ export class MobileDesktopRelay {
       options.relayedPhoneServers
     )
     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
-      this.endLink(link, unavailable(why))
+      this.endLink(link, why)
     )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
@@ -84,30 +88,32 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string; binaryChannel?: unknown; idlePassive?: unknown },
+    request: { id: string; method: string; binaryChannel?: unknown } & RelayedRequestTags,
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
+    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
-      // Tagged a poll by its client (a catalog load, a status sync): it never wakes the host (E9).
-      link = await this.linkFor(phone, environmentId, request.method, request.idlePassive === true)
+      link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
       if (!this.isCurrent(link)) {
         throw unavailable('The server connection was reset.')
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
-      return
+      const target = redeem ? environmentId : undefined
+      const code = relayRefusalCode(refusal, request.method)
+      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    link.replies.noteForwarded(request.id, {
+    const redemption = link.replies.noteForwarded(request.id, {
       method: request.method,
+      onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
@@ -165,6 +171,8 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
+        } else if (redemption) {
+          redemption.forwarded = true
         }
       },
       () => {}
@@ -200,13 +208,14 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
-    this.binaryLanes.forgetSocket(connectionId)
     this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
       }
     }
+    // Last: ending a link records its closed channels under this socket again.
+    this.binaryLanes.forgetSocket(connectionId)
   }
 
   retireEnvironment(environmentId: string): void {
@@ -227,7 +236,7 @@ export class MobileDesktopRelay {
     phone: RelayedPhone,
     environmentId: string,
     method: string,
-    background: boolean
+    ask: RelayedRequestAsk
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
     for (let existing = this.links.get(key); existing; existing = this.links.get(key)) {
@@ -241,7 +250,7 @@ export class MobileDesktopRelay {
             this.endLink(existing, refusal)
           }
         },
-        background
+        ask
       )
       const current = this.links.get(key)
       if (current !== existing && !(endedHere && !current)) {
@@ -263,8 +272,8 @@ export class MobileDesktopRelay {
       environmentId,
       phone,
       this.options.allocateStreamId,
-      (opening) => this.open(opening, method, background),
-      relayLinkOpenBudgetMs(phone, background)
+      (opening) => this.open(opening, method, ask),
+      relayLinkOpenBudgetMs(phone, ask.background)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)
@@ -274,11 +283,9 @@ export class MobileDesktopRelay {
   private async open(
     link: RelayLink,
     openingMethod: string,
-    background: boolean
+    ask: RelayedRequestAsk
   ): Promise<OpenedRelayLink> {
-    const host = await link.setup.within(
-      link.prepare(this.options.hosts, openingMethod, background)
-    )
+    const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod, ask))
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }
@@ -310,11 +317,6 @@ export class MobileDesktopRelay {
       ({ socket }) => socket.close(),
       () => {}
     )
-    const openRequestIds = link.replies.takeOpenRequestIds()
-    if (error) {
-      for (const id of openRequestIds) {
-        link.phone.reply(failure(id, error.code, error.message))
-      }
-    }
+    link.endRequests(error)
   }
 }

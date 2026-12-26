@@ -18,8 +18,18 @@ export function buildActiveOpenFileSignature(
   diffSource: DiffSource | undefined,
   relativePath: string,
   branchCompare?: BranchCompareSnapshot,
-  branchSummary?: GitBranchCompareSummary | null
+  branchSummary?: GitBranchCompareSummary | null,
+  commitOid?: string,
+  scopeCommitOid?: string | null
 ): string | null {
+  // A commit scope lists only that commit's files, so only its own commit diffs match.
+  const inCommitScope = Boolean(scopeCommitOid)
+  if (
+    inCommitScope !== (diffSource === 'commit') ||
+    (inCommitScope && commitOid !== scopeCommitOid)
+  ) {
+    return null
+  }
   if (
     diffSource === 'branch' &&
     (!branchCompare ||
@@ -35,7 +45,7 @@ export function buildActiveOpenFileSignature(
 /** Match diffs to their staging side; plain editors prefer working-tree rows with staged-only fallback. */
 export function buildActiveOpenRowKeys(
   signature: string | null,
-  availableRowKeys: ReadonlySet<string> | undefined,
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined,
   foldsUnicodeSpellings: () => boolean
 ): ReadonlySet<string> {
   if (!signature) {
@@ -64,6 +74,11 @@ export function buildActiveOpenRowKeys(
     return filterAvailableRowKeys([`${diffSource}::${path}`], availableRowKeys)
   }
 
+  // Commit scope rows reuse the branch section and its row keys.
+  if (diffSource === 'commit') {
+    return filterAvailableRowKeys([`branch::${path}`], availableRowKeys)
+  }
+
   const workingTreeKeys = [`unstaged::${path}`, `untracked::${path}`]
   if (diffSource === 'unstaged') {
     return filterAvailableRowKeys(workingTreeKeys, availableRowKeys)
@@ -82,7 +97,7 @@ export function buildActiveOpenRowKeys(
 
 function filterAvailableRowKeys(
   candidates: string[],
-  availableRowKeys: ReadonlySet<string> | undefined
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined
 ): ReadonlySet<string> {
   if (!availableRowKeys) {
     return new Set(candidates)

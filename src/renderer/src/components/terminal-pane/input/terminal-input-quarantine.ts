@@ -35,10 +35,6 @@ export function armTerminalInputQuarantine(tabId: string, now: number = Date.now
   quarantineByTabId.set(tabId, { armedAt: now, lastInputAt: null })
 }
 
-export function isTerminalInputQuarantined(tabId: string): boolean {
-  return quarantineByTabId.has(tabId)
-}
-
 /**
  * True when `data` belongs to the interrupted line and must not reach the fresh
  * shell. Disarms on the line terminator, on an idle gap that proves the burst
@@ -70,4 +66,33 @@ export function shouldDropQuarantinedTerminalInput(
     quarantineByTabId.delete(tabId)
   }
   return true
+}
+
+/** One pane's typing: when its terminal is replaced mid-line, the rest of that line is dropped too. */
+export type InterruptedLineGuard = {
+  onTerminalReplaced: (now?: number) => void
+  /** Records what a person typed; true when it is the rest of an interrupted line. */
+  shouldDropTyped: (data: string, now?: number) => boolean
+}
+
+export function createInterruptedLineGuard(): InterruptedLineGuard {
+  // Null when the last typed data ended its line.
+  let openLineTypedAt: number | null = null
+  let dropping = false
+  const isSameBurst = (now: number): boolean =>
+    openLineTypedAt !== null && now - openLineTypedAt < QUARANTINE_IDLE_MS
+  return {
+    onTerminalReplaced(now = Date.now()) {
+      dropping ||= isSameBurst(now)
+    },
+    shouldDropTyped(data, now = Date.now()) {
+      // Why no absolute cap: the tail of a long line would run once it passed.
+      const drop = dropping && isSameBurst(now)
+      // Why the end only: a paste can hold line breaks and still leave its last line open.
+      const endsLine = LINE_TERMINATORS.some((end) => data.endsWith(end))
+      dropping = drop && !endsLine
+      openLineTypedAt = endsLine ? null : now
+      return drop
+    }
+  }
 }

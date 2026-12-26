@@ -54,12 +54,6 @@ export function subscribeAllHostListener(
   return () => listeners.delete(listener)
 }
 
-export function listHostClients(
-  entries: ReadonlyMap<string, { client: RpcClient }>
-): { hostId: string; client: RpcClient }[] {
-  return [...entries].map(([hostId, entry]) => ({ hostId, client: entry.client }))
-}
-
 export function primeHostProfiles(cache: Map<string, HostProfile>, hosts: HostProfile[]): void {
   for (const host of hosts) {
     cache.set(host.id, host)
@@ -80,6 +74,7 @@ export function createHostClientSelectors(
   }
   return {
     getKnownState,
+    getExistingClient: (hostId: string): RpcClient | null => entries.get(hostId)?.client ?? null,
     getState: (hostId: string): ConnectionState => getKnownState(hostId) ?? 'disconnected',
     getClientId: (hostId: string): string | null => entries.get(hostId)?.clientId ?? null,
     getReconnectAttempt: (hostId: string): number =>
@@ -97,17 +92,17 @@ export function createHostClientSelectors(
   }
 }
 
-export function clientRelayHostReachability(client: RpcClient | undefined): RelayHostReachability {
+function clientRelayHostReachability(client: RpcClient | undefined): RelayHostReachability {
   const logical = client as Partial<StableLogicalRpcClient> | undefined
   return logical?.getRelayHostReachability?.() ?? 'connecting'
 }
 
-export function clientPairingRejected(client: RpcClient | undefined): boolean {
+function clientPairingRejected(client: RpcClient | undefined): boolean {
   const logical = client as Partial<StableLogicalRpcClient> | undefined
   return logical?.isPairingRejected?.() ?? false
 }
 
-export function clientActivePath(client: RpcClient | undefined): MobileConnectionPath {
+function clientActivePath(client: RpcClient | undefined): MobileConnectionPath {
   const logical = client as Partial<StableLogicalRpcClient> | undefined
   if (typeof logical?.getActivePath !== 'function') {
     return 'lan'
@@ -116,7 +111,7 @@ export function clientActivePath(client: RpcClient | undefined): MobileConnectio
   return logical.getPendingPath?.() ?? logical.getActivePath()
 }
 
-export function clientPendingPath(client: RpcClient | undefined): MobileConnectionPath | null {
+function clientPendingPath(client: RpcClient | undefined): MobileConnectionPath | null {
   const logical = client as Partial<StableLogicalRpcClient> | undefined
   return logical?.getPendingPath?.() ?? null
 }

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
@@ -7,8 +8,9 @@ import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/r
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
-import { useBotsEnabled } from '../lib/bot-catalog'
+import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
+import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -21,7 +23,7 @@ const WorkspacePortScanner = lazy(() =>
 )
 // Linux and Windows never load the macOS permission prompts.
 const MacosTccPromptNoticeHost = lazy(() =>
-  import('../hooks/MacosTccPromptNoticeHost').then((module) => ({
+  import('@/app-shell/root-surfaces/MacosTccPromptNoticeHost').then((module) => ({
     default: module.MacosTccPromptNoticeHost
   }))
 )
@@ -32,7 +34,7 @@ const AgentHibernationGate = lazy(() =>
 )
 // Mounting runs a full publish, so bots turned on (or loaded) late miss no mascot.
 const BotSlackIconsPublisher = lazy(() =>
-  import('../components/bots/BotSlackIconsPublisher').then((module) => ({
+  import('../components/bots/connectors/BotSlackIconsPublisher').then((module) => ({
     default: module.BotSlackIconsPublisher
   }))
 )
@@ -70,6 +72,16 @@ export function AppBackgroundServices(): React.JSX.Element {
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   const botsEnabled = useBotsEnabled()
+  // Bots with no synced connector have no icon to draw, so the publisher stays unloaded until one is listed.
+  const hasSyncedBot = useHasSyncedConnectorBot(botsEnabled)
+  const hasListedBot = useHasListedBot(botsEnabled)
+  const warmBotBadges = botsEnabled && hasListedBot
+  useEffect(() => {
+    // Warm so a later-opened right sidebar shows any bot's badges without a 0-to-N jump.
+    if (warmBotBadges) {
+      RightSidebarBotBadgeSource.preload()
+    }
+  }, [warmBotBadges])
   const agentHibernationEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentHibernation === true
@@ -106,7 +118,7 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentHibernationGate />
         </LazyBackgroundService>
       ) : null}
-      {botsEnabled ? (
+      {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
         </LazyBackgroundService>

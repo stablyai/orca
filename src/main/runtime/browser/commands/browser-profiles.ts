@@ -17,8 +17,8 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { resolveReadyBrowserTargetWindowId } from '../tabs/browser-target-window'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { resolveReadyBrowserTargetWindow } from '../tabs/browser-target-window'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -128,11 +128,7 @@ export class RuntimeBrowserProfiles {
     // No-op switches must not tear down/remount the webview.
     const currentProfileId = browserManager.getSessionProfileIdForTab(browserPageId) ?? 'default'
     if (currentProfileId === profile.id) {
-      return {
-        browserPageId,
-        profileId: profile.id,
-        profileLabel: profile.label
-      }
+      return { browserPageId, profileId: profile.id, profileLabel: profile.label }
     }
 
     const offscreen = this.host.getOffscreenBrowserBackend()
@@ -159,16 +155,19 @@ export class RuntimeBrowserProfiles {
     requireBrowserProfile(profile.id)
     const ownerWorktreeId =
       target.worktreeId ?? browserManager.getWorktreeIdForTab(browserPageId) ?? undefined
-    const windowId = await resolveReadyBrowserTargetWindowId(
+    const targetWindow = await resolveReadyBrowserTargetWindow(
       this.host,
       { worktreeId: ownerWorktreeId, hostId: target.hostId, browserPageId },
       10_000
     )
+    if (targetWindow.remainingMs <= 0) {
+      throw new Error('Tab profile update timed out')
+    }
     requireBrowserProfile(profile.id)
     const reply = await getRuntimeDesktopSurface().requestRenderer<{
       requestId: string
       error?: string
-    }>(windowId, {
+    }>(targetWindow.windowId, {
       channel: 'browser:requestTabSetProfile',
       replyChannel: 'browser:tabSetProfileReply',
       payload: {
@@ -176,7 +175,7 @@ export class RuntimeBrowserProfiles {
         profileId: profile.id,
         sessionPartition: profile.partition
       },
-      timeoutMs: 10_000,
+      timeoutMs: targetWindow.remainingMs,
       timeoutMessage: 'Tab profile update timed out'
     })
     if (reply.error) {
@@ -231,9 +230,13 @@ export class RuntimeBrowserProfiles {
   async browserProfileList(): Promise<BrowserProfileListResult> {
     return {
       profiles: browserSessionRegistry.listProfiles(),
+      defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
       executorRuntimeId: this.host.getRuntimeId()
     }
   }
+
+  browserProfileSetDefault = async (p: { profileId: string | null }) =>
+    (await import('./browser-profile-cookie-import')).setDefaultRuntimeBrowserProfile(p.profileId)
 
   async browserProfileCreate(params: {
     label: string

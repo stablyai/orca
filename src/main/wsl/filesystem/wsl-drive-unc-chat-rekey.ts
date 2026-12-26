@@ -1,5 +1,5 @@
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type Database from '../../sqlite/sync-database'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Head and record identities change inside the writer's existing transaction. */
 export function rekeyWslDriveUncChats(
@@ -29,7 +29,7 @@ function rekeyChatRecord(json: string, ids: ReadonlyMap<string, string>): string
   } catch {
     return null
   }
-  if (!isRecord(record) || !isRecord(record.location)) {
+  if (!isPlainRecord(record) || !isPlainRecord(record.location)) {
     return null
   }
   const workspaceId = record.location.workspaceId

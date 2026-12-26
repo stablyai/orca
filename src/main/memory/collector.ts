@@ -41,9 +41,6 @@ import {
   snapshotCommitFields
 } from './memory-snapshot-values'
 
-export type { MemorySnapshotStore } from './memory-snapshot-buckets'
-export { collectSubtree, parsePsOutput } from './process-index'
-
 let inflight: Promise<MemorySnapshot> | null = null
 
 export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
@@ -101,7 +98,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     browser: browserProcesses,
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  const claimed = new Set<number>()
+  // Orca started from one of its own terminals is already counted as the app.
+  const claimed = new Set<number>([process.pid])
   const registered = partitionRegisteredPtys()
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>

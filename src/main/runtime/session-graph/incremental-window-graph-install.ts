@@ -208,7 +208,6 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   )
   const leavesAfter = host.getLeaves()
   host.leafRecordReuse.settle(upsertedRecords, leavesAfter)
-  host.pruneSleptLeafHandles()
   let leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]> = host.leavesByPtyId
   if (leavesChanged) {
     if (host.dirtyPtyIds === null) {

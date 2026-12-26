@@ -27,7 +27,7 @@ import {
 import { isDoubleTapBinding } from './normalization'
 
 // Why: off macOS the Meta key is the Windows key or Linux's Super key; "Cmd" names neither.
-function formatMetaKey(platform: NodeJS.Platform): string {
+export function formatMetaKey(platform: NodeJS.Platform): string {
   return platform === 'darwin' ? '⌘' : platform === 'win32' ? 'Win' : 'Super'
 }
 

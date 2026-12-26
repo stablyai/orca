@@ -29,6 +29,8 @@ import {
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
+  /** A CLI only its app replaces; `release` is the standalone build a manual update installs. */
+  | { kind: 'bundled'; installed: string; release: AgentCliReleaseSource }
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
@@ -52,11 +54,17 @@ export type AgentCliReleaseSource =
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-/** No single release lookup waits longer than this, so a version check always settles. */
+/** No release feed is waited for longer than this, so a version check always settles; mise and system packages set their own limits. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+// Old manifests can hold `engines` in another shape.
+const npmManifestSchema = lazyZodSchema(() =>
+  versionFieldSchema.extend({
+    engines: z.object({ node: z.string().optional() }).optional().catch(undefined)
+  })
+)
 const formulaSchema = lazyZodSchema(() =>
   z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
 )
@@ -67,6 +75,14 @@ const acpRegistrySchema = lazyZodSchema(() =>
     agents: z.array(z.object({ id: z.string(), version: z.unknown() }))
   })
 )
+
+// `package@version` -> the Node range its manifest declares, kept beside the cached version.
+const npmNodeRanges = new Map<string, string | undefined>()
+
+/** The Node range a release read from npm declares, if any. */
+export function npmReleaseNodeRange(pkg: string, version: string): string | undefined {
+  return npmNodeRanges.get(`${pkg}@${version}`)
+}
 
 const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
 
@@ -107,7 +123,9 @@ async function fetchText(url: string): Promise<string> {
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   const url = `https://registry.npmjs.org/${pkg.replace('/', '%2f')}/${tag}`
-  return versionFieldSchema.parse(await fetchJson(url)).version
+  const { version, engines } = npmManifestSchema.parse(await fetchJson(url))
+  npmNodeRanges.set(`${pkg}@${version}`, engines?.node)
+  return version
 }
 
 // The version `brew upgrade` installs, which can trail the release the cask or formula follows.
@@ -218,6 +236,11 @@ export async function latestAgentCliReleaseWithFreshness(
 ): Promise<AgentCliLookupResult<string>> {
   const unavailable = { value: null, fresh: false }
   switch (source.kind) {
+    case 'bundled':
+      // A failed standalone update that re-resolves to the bundle must not verify against the bundle.
+      return afterUpdate
+        ? latestAgentCliReleaseWithFreshness(source.release)
+        : { value: source.installed, fresh: false }
     case 'claude':
       return refreshClaudeLatest()
     case 'claude-npm':

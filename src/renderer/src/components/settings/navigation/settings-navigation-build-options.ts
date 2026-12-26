@@ -18,12 +18,14 @@ export type SettingsNavigationBuildOptions = {
   showWorkspaceCardLayout: boolean
   showPluginIconTheme?: boolean
   worktreeCardStyleInSettings: boolean
+  sidebarAppearanceInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean
   /** From the keybinding snapshot, so Shortcuts search matches the listed rows. */
   floatingWorkspaceShortcutsActive: boolean
   /** Frozen cohort: new profiles never see the Workspace board, so its shortcut row is gone too. */
   workspaceBoardAvailable?: boolean
+  skillsPageAvailable?: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility
@@ -40,9 +42,11 @@ export type SettingsNavigationBuildOptions = {
   showZcodeCliSetup?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
-  /** Update delay row is shown in General › Orca Updates. */
+  showLocalBrowserSettings?: boolean
+  /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
-  /** At least one paired remote server has an update entry in General › Orca Updates. */
+  showSettingsFile?: boolean
+  /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]

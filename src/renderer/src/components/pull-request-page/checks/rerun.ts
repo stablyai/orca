@@ -44,7 +44,7 @@ export async function rerunPullRequestChecks(args: {
   args.setRerunningOwner(rerunContextOwner)
   try {
     const result = args.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+      ? await callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.rerunPRChecks',
           {

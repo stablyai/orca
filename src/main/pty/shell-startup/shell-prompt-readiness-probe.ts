@@ -6,6 +6,7 @@ import {
   resolveShellExecutablePath
 } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
 import {
+  KIRO_PROMPT_START_SEQUENCES,
   createLineEditorReadyOutputScanState,
   scanForLineEditorReadyOutput
 } from './line-editor-ready-output-scanner'
@@ -26,6 +27,8 @@ export function createShellPromptReadinessProbe(options: {
   shellCwd?: string
   shellPathEnv?: string
   onPromptReady: () => void
+  /** Accept only the prompt of a shell behind Kiro's relay, never the pane's own shell. */
+  kiroRelayOnly?: boolean
   settleMs?: number
 }): ShellPromptReadinessProbe | null {
   const lineEditorProbe = createPtySlaveLineEditorProbe(options.slavePath)
@@ -35,7 +38,9 @@ export function createShellPromptReadinessProbe(options: {
   const settleMs = options.settleMs ?? SHELL_PROMPT_PROBE_SETTLE_MS
   const expectedShellName = options.shellPath ? basename(options.shellPath).toLowerCase() : null
   const shellCwd = options.shellCwd ?? process.cwd()
-  const outputScanState = createLineEditorReadyOutputScanState()
+  const outputScanState = createLineEditorReadyOutputScanState(
+    options.kiroRelayOnly ? KIRO_PROMPT_START_SEQUENCES : undefined
+  )
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let generation = 0
@@ -108,7 +113,7 @@ export function createShellPromptReadinessProbe(options: {
       return
     }
     const ready = (await isExpectedShell(shell.executablePath))
-      ? outerState === 'line-editor'
+      ? !options.kiroRelayOnly && outerState === 'line-editor'
       : await isRelayedShellAtPrompt(shellPid, scheduledGeneration)
     if (!ready || isStale(scheduledGeneration)) {
       return

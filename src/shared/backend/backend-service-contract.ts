@@ -7,29 +7,22 @@ export {
   BACKEND_PORT_REQUEST,
   BACKEND_PUBLIC_USAGE_METHOD,
   BACKEND_STALL_REPORT,
-  BACKEND_USAGE_CAPABILITIES,
   BACKEND_UTILITY_PROCESS_NAME,
   backendBootstrapRequirements,
   type AutomationUsageClient,
   type AutomationUsageInput,
   type BackendBootstrap,
-  type BackendConnectionDetail,
   type BackendConnectionListener,
-  type BackendConnectionPhase,
   type BackendConnectionPurpose,
   type BackendConnectionState,
-  type BackendConnectionStatus,
   type BackendDesktopOwner,
   type BackendDocumentAdmission,
   type BackendDocumentBinding,
   type BackendDocumentRetirement,
   type BackendDocumentRole,
   type BackendPortDelivery,
-  type BackendResponse,
-  type BackendService,
   type BackendStartupProgressMessage,
   type BackendSupervisorRole,
-  type UsageAction,
   type UsageCall,
   type UsageProviderKey
 } from './backend-service-constants'
@@ -95,6 +88,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
       // Shared by all runtime children of one desktop process.
       desktopLaunchId: z.string().uuid().optional(),
+      preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z
         .object({

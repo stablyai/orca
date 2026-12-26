@@ -60,7 +60,9 @@ export async function resolvePluginModuleSpecifier(
   if (target === '..' || target.startsWith('../')) {
     return { kind: 'refuse', reason: `cannot import "${specifier}": it is outside the plugin` }
   }
-  const candidates = pluginModuleCandidatePaths(target.replace(/\/$/, ''))
+  const candidates = pluginModuleCandidatePaths(
+    /(?:^|\/)\.{1,2}$/.test(decoded) ? `${target}/` : target
+  )
   // Why two passes: an alias of an earlier candidate must not displace a listed name.
   for (const candidate of candidates) {
     if (await exists(candidate)) {

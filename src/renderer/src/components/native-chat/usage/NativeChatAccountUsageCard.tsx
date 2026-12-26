@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { agentSessionUsageAccountLabel } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { useState } from 'react'
@@ -23,8 +24,10 @@ import {
   CodexResetConfirmation,
   CodexResetCredits
 } from '../../status-bar/accounts/CodexResetCredits'
-import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-panel'
+import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-labels'
 import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
+import { useResetExpiryClock } from '../../status-bar/usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 
 type UsageResult = Extract<AgentSessionAccountUsage, { status: 'ok' }>
 
@@ -204,6 +207,7 @@ function ChatUsageReset({
     'settings',
     (settings) => settings?.skipCodexRateLimitResetConfirm === true
   )
+  const now = useResetExpiryClock(usageResetTimes(result.rateLimits))
   const credits = result.rateLimits.rateLimitResetCredits
   const count = result.reset?.available ?? credits?.availableCount
   if (!busy && (!count || count <= 0)) {
@@ -232,7 +236,7 @@ function ChatUsageReset({
     setFailed(false)
     setConfirm(false)
     try {
-      const reply = await callRuntimeRpc<{ outcome?: CodexRateLimitResetOutcome }>(
+      const reply = await callRuntimeRpc<RpcResultByMethod['accounts.consumeCodexResetCredit']>(
         target,
         'accounts.consumeCodexResetCredit',
         attemptRef.current
@@ -256,7 +260,10 @@ function ChatUsageReset({
         )}
         canRedeemReset={
           busy ||
-          canOfferReset(resetRateLimits, { canRedeemReset: (result.reset?.available ?? 0) > 0 })
+          canOfferReset(resetRateLimits, {
+            canRedeemReset: (result.reset?.available ?? 0) > 0,
+            now
+          })
         }
         isRedeemingReset={busy}
         onReset={() => {

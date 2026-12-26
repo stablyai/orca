@@ -355,6 +355,7 @@ const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label}
         position="popper"
         side="bottom"
         align="start"

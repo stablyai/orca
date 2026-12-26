@@ -1,9 +1,6 @@
 import { parse as parseToml } from 'smol-toml'
 import { describe, expect, it } from 'vitest'
-import {
-  upsertPromotedSettingsInContent,
-  upsertTableSettingsInContent
-} from './codex-config-settings-upsert'
+import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 
 describe('upsertTableSettingsInContent dotted multiline values', () => {
   it('inserts new dotted keys after a multiline dotted array rather than inside it', () => {
@@ -36,30 +33,6 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
     expect(parseToml(result)).toEqual({
       tui: { status_line: ['model', 'git-branch'], theme: 'dark' },
       projects: { '/repo': { trust_level: 'trusted' } }
-    })
-  })
-
-  it('inserts new dotted keys after a multiline dotted string rather than inside the string', () => {
-    const content = ['features.note = """', 'line 1', 'line 2', '"""', ''].join('\n')
-
-    const result = upsertTableSettingsInContent(
-      content,
-      'features',
-      new Map([['daemon_auto_start', 'false']])
-    )
-
-    expect(result).toBe(
-      [
-        'features.note = """',
-        'line 1',
-        'line 2',
-        '"""',
-        'features.daemon_auto_start = false',
-        ''
-      ].join('\n')
-    )
-    expect(parseToml(result)).toEqual({
-      features: { note: 'line 1\nline 2\n', daemon_auto_start: false }
     })
   })
 

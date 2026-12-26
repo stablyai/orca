@@ -11,6 +11,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
+import { CONNECTOR_CONNECT_CODE_PATTERN } from '../connectors/connector-return-link-url'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
@@ -28,10 +29,20 @@ export const BotSlackGrant = lazyZodSchema(() =>
 export const BotSlackTeam = lazyZodSchema(() => z.object({ teamId: Id }))
 /** Without a team, the bot's first workspace (remove: every workspace). */
 export const BotSlackBot = lazyZodSchema(() => z.object({ botId: Id, teamId: Id.optional() }))
-export const BotSlackSetUp = lazyZodSchema(() => z.object({ botId: Id, teamId: Id }))
+/** `viaOrca`: the caller takes the answers of one approval for the whole workspace; `adminRequest`: and
+ *  those about an admin's approval of this bot. An older host drops them. */
+export const BotSlackSetUp = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    teamId: Id,
+    viaOrca: z.literal(true).optional(),
+    adminRequest: z.enum(['offer', 'send']).optional()
+  })
+)
+export type BotSlackSetUp = z.infer<typeof BotSlackSetUp>
 export const BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD = 'bots.slack.setUpAppForAccount'
 export const BotSlackSetUpForAccount = lazyZodSchema(() =>
-  z.object({ botId: Id, teamId: Id, expectedAccountId: Id })
+  BotSlackSetUp.extend({ expectedAccountId: Id })
 )
 export const BotSlackMembers = lazyZodSchema(() =>
   z.object({ botId: Id, query: Query, teamId: Id.optional() })
@@ -94,6 +105,13 @@ export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Qu
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
+const ClientLoopback = lazyZodSchema(() =>
+  z.object({
+    port: z.number().int().min(1024).max(65_535),
+    nonce: z.string().regex(CONNECTOR_CONNECT_CODE_PATTERN)
+  })
+)
+
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */
 export const ConnectorConnectStart = lazyZodSchema(() =>
@@ -103,8 +121,10 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
     addAccess: z
       .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
       .optional(),
-    /** The asking device opens the page in its own browser and brings "Open Orca"'s link back here. */
-    returnTo: z.literal('client').optional()
+    /** The asking device opens the page in its own browser and brings the result back here. */
+    returnTo: z.literal('client').optional(),
+    /** Paired desktop's own loopback listener for `returnTo: 'client'`; older hosts ignore it. */
+    clientLoopback: ClientLoopback.optional()
   })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))

@@ -2,16 +2,17 @@
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
-  type ConnectorBotSlackAppResponse,
   type ConnectorBotSlackHandOffResponse,
   type ConnectorBotSlackMembersResponse,
   type ConnectorBotSlackPostAsResponse,
   type ConnectorBotSlackStateResponse,
+  type ConnectorBotSlackViaOrcaResponse,
   type SlackPostAs
 } from '../../../shared/connector-bot-slack-contract'
 import type {
@@ -48,8 +49,12 @@ import type {
   ConnectorLinkKey,
   ConnectorLinksResponse
 } from '../../../shared/connectors/connector-links-contract'
-import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
+import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+  type BotSlackSetUp as SlackSetUpArgs
+} from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 
@@ -69,7 +74,7 @@ export { call as connectorHostCall }
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
   hostId: ExecutionHostId,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   timeoutMs?: number,
   scope?: { requiredCapability?: string; expectedEnvironmentPairingRevision?: number }
@@ -105,26 +110,22 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     /** The token is handed to the host's cloud and nowhere else. */
     saveGrant: (args: { refreshToken: string }) =>
       call<{ teamId: string }>(hostId, 'bots.slack.saveGrant', args),
-    forgetGrant: (args: { teamId: string }) =>
-      call<undefined>(hostId, 'bots.slack.forgetGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) =>
       call<ConnectorBotSlackStateResponse>(hostId, 'bots.slack.state', args),
-    setUpApp: (args: { botId: string; teamId: string }) =>
-      call<ConnectorBotSlackAppResponse>(hostId, 'bots.slack.setUpApp', args),
-    setUpAppForAccount: (args: { botId: string; teamId: string; expectedAccountId: string }) =>
-      callRuntimeRpc<BotSlackResult<ConnectorBotSlackAppResponse>>(
-        botHostTarget(hostId),
-        BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
-        args
-      ).catch((error: unknown): BotSlackResult<ConnectorBotSlackAppResponse> => ({
-        ok: false,
-        error:
-          error instanceof RuntimeRpcCallError &&
-          (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
-            ? CONNECT_ACCOUNT_CHANGED
-            : BOT_SLACK_DESKTOP_ERRORS.failed
-      })),
+    setUpApp: (args: SlackSetUpArgs) =>
+      call<ConnectorBotSlackViaOrcaResponse>(hostId, 'bots.slack.setUpApp', args),
+    setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
+      callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(
+        (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
+          ok: false,
+          error:
+            error instanceof RuntimeRpcCallError &&
+            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+              ? CONNECT_ACCOUNT_CHANGED
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     /** A one-time code this desktop's own Orca account redeems to create the bot's app. */
     handOff: (args: { botId: string; teamId: string }) =>
       call<ConnectorBotSlackHandOffResponse>(hostId, 'bots.slack.handOff', args),
@@ -177,7 +178,17 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
 
 export function botDiscordCalls(hostId: ExecutionHostId) {
   return {
-    state: () => call<ConnectorDiscordState>(hostId, 'bots.discord.state'),
+    /** A server too old to have Discord reads as needing an update, not a plain failure. */
+    state: () =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
+        (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
+          ok: false,
+          error:
+            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+              ? CONNECT_UPDATE_HOST
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     install: () => call<ConnectorDiscordInstallResponse>(hostId, 'bots.discord.install'),
     guilds: () => call<ConnectorDiscordGuildsResponse>(hostId, 'bots.discord.guilds'),
     join: (args: { guildId: string }) =>
@@ -244,17 +255,23 @@ export function connectorTripCalls(
       ? undefined
       : { expectedEnvironmentPairingRevision }
   return {
-    /** The page to open once the host listens for its return; `addAccess` comes back from a host
-     *  that has it. */
-    start: (switchAccount: boolean, addAccess?: { workspace?: string }, returnTo?: 'client') =>
-      call<{ tripId: string; authorizeUrl: string; addAccess?: true }>(
+    /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
+     *  back from a host that has them. */
+    start: (
+      switchAccount: boolean,
+      addAccess?: { workspace?: string },
+      returnTo?: 'client',
+      clientLoopback?: { port: number; nonce: string }
+    ) =>
+      call<{ tripId: string; authorizeUrl: string; addAccess?: true; clientLoopback?: true }>(
         hostId,
         'bots.connect.start',
         {
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
-          ...(returnTo ? { returnTo } : {})
+          ...(returnTo ? { returnTo } : {}),
+          ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
         undefined,
         scope

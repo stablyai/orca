@@ -1,17 +1,20 @@
+import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
+import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
-import { agyGroupSpentUntil, agyCooldownUntil } from '../../../antigravity/agy-quota-group'
 
+type Observations = ReturnType<RateLimitService['cachedAccountUsage']>
+const readers = new WeakMap<object, (service: RateLimitService) => Observations | undefined>()
 export function switchTargetHold(
   provider: 'claude' | 'codex' | 'antigravity',
   settings: () => Partial<AccountSwitchSettings>,
@@ -30,64 +33,138 @@ export function switchTargetHold(
     | undefined
   let cached:
     | {
-        service: ReturnType<typeof rateLimits>
+        service: NonNullable<ReturnType<typeof rateLimits>>
         revision: number
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
-  return (account: string | null | undefined, group: string | undefined, now: number) => {
-    const service = rateLimits()
-    const state = settings()
-    const cooldowns = state.accountCooldowns?.[provider]
-    if (provider === 'antigravity') {
-      if (!account) {
-        return null
-      }
-      account = account.replace(/^auth:oauth-business:(?!boot:)/, '')
-      const quota = group === 'gemini' || group === '3p' ? group : 'all'
-      const accounts = service?.cachedAntigravityAccounts()
-      if (agy?.accounts !== accounts || agy?.id !== account) {
-        agy = {
-          accounts,
-          id: account,
-          reading: accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
-        }
-      }
-      const spent = agyGroupSpentUntil(agy.reading, quota, now, STALE_THRESHOLD_MS)
-      const cooldown = agyCooldownUntil(cooldowns, account, quota, now)
-      return typeof spent === 'number'
-        ? Math.max(spent, cooldown ?? 0)
-        : spent === null
-          ? null
-          : cooldown
-    }
-    const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    const key = hostCooldownAccountKey(provider, selected)
-    let until = cooldowns?.[key]
-    if (service) {
+  let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
+  let previousRoster: unknown
+  type Grp = string | dE.AccountQuotaDemand | undefined
+  const observations = (service: ReturnType<typeof rateLimits>) => {
+    if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
       if (cached?.service !== service || cached.revision !== revision) {
         cached = { service, revision, observations: service.cachedAccountUsage(provider, true) }
       }
-      const reading = getObservedAccountUsage(cached.observations, {
-        accountId: selected,
-        runtime: 'host',
-        wslDistro: null
-      })
-      if (!cooldownHolds(state, provider, key, reading, now)) {
-        until = undefined
-      }
-      if (
-        reading &&
-        !overageCarriesTurns(reading.extraUsage) &&
-        now - reading.updatedAt <= STALE_THRESHOLD_MS
-      ) {
-        const spent = subscriptionSpentUntil(reading, undefined, now)
-        if (spent !== undefined) {
-          return spent === null ? null : Math.max(spent, until ?? 0)
-        }
-      }
     }
-    return until !== undefined && until > now ? until : undefined
+    return service ? cached?.observations : undefined
   }
+  const hold = (account: string | null | undefined, group: Grp, now: number) => {
+    const [service, s] = [rateLimits(), settings()]
+    const raw = s.accountCooldowns?.[provider]
+    const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
+    const demand =
+      typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
+    const evalHold = (
+      selected: string | null,
+      reading: ProviderRateLimits | null,
+      cd = raw,
+      auth?: { lastAuthenticatedAt: number }
+    ) => {
+      const payers = [codec.hostCooldownPayer(provider, selected)]
+      const o = {
+        payers,
+        cd,
+        staleMs: STALE_THRESHOLD_MS,
+        allowOverage: true,
+        retainStale: !!auth,
+        auth
+      }
+      const v = dE.evaluatePayerDemand(demand, reading, now, o)
+      return v.status === 'spent' ? v.freesAt : undefined
+    }
+    if (provider === 'antigravity') {
+      if (!account) {
+        return null
+      }
+      account = codec.canonicalCooldownPayerId('antigravity', account)
+      const accounts = service?.cachedAntigravityAccounts()
+      if (agy?.accounts !== accounts || agy?.id !== account) {
+        const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
+        agy = { accounts, id: account, reading }
+      }
+      return evalHold(account, agy.reading)
+    }
+    const selected = account === undefined ? (launchAccount?.() ?? null) : account
+    const obs = observations(service)
+    const reading = obs
+      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
+      : null
+    const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    if (previousRoster !== roster) {
+      authById = new Map<string, { lastAuthenticatedAt: number }>()
+      for (const account of roster ?? []) {
+        authById.set(account.id, account)
+      }
+      previousRoster = roster
+    }
+    const auth = selected ? authById?.get(selected) : undefined
+    return evalHold(
+      selected,
+      reading,
+      effectiveProviderCooldowns(s, provider, service, now, cached),
+      auth
+    )
+  }
+  readers.set(hold, observations)
+  return hold
+}
+
+export async function selectedAccountRoom(
+  service: RateLimitService,
+  { provider, accountId }: { provider: SwitchProvider; accountId: string | null },
+  current: () => boolean,
+  hold?: object
+) {
+  const account = { accountId, runtime: 'host' as const, wslDistro: null }
+  const read = () =>
+    provider === 'antigravity'
+      ? service.cachedAntigravityAccounts()?.find((a) => a.accountId === accountId)?.rateLimits
+      : getObservedAccountUsage(
+          (hold && readers.get(hold)?.(service)) ?? service.cachedAccountUsage(provider, true),
+          account
+        )
+  let revision = service.cachedUsageRevision()
+  let reading = read()
+  const fresh = () => {
+    if (revision !== service.cachedUsageRevision()) {
+      revision = service.cachedUsageRevision()
+      reading = read()
+    }
+    return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+  }
+  const ready = () => {
+    if (!fresh() || !reading) {
+      return false
+    }
+    const { updatedAt, session, weekly, monthly, fableWeekly, buckets, extraUsage } = reading
+    if (overageCarriesTurns(extraUsage)) {
+      return true
+    }
+    const now = Date.now()
+    const windows =
+      provider === 'antigravity' ? (buckets ?? []) : [session, weekly, monthly, fableWeekly]
+    // A spent window that reset since this reading needs the selection's refreshed usage.
+    return !windows.some(
+      (window) =>
+        window &&
+        window.usedPercent >= 100 &&
+        window.resetsAt !== null &&
+        updatedAt < window.resetsAt &&
+        window.resetsAt <= now
+    )
+  }
+  if (!ready()) {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const off = service.onUsageRevision(() => {
+      if (!current() || ready()) {
+        resolve()
+      }
+    })
+    await withTimeoutResult(promise, 10_000).finally(off)
+  }
+  return (demand: dE.AccountQuotaDemand, now: number) =>
+    fresh() &&
+    dE.evaluatePayerDemand(demand, reading, now, { staleMs: STALE_THRESHOLD_MS }).status === 'room'
 }

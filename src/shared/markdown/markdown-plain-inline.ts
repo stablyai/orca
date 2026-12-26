@@ -1,7 +1,9 @@
 import {
   classifyDelimiter,
+  execAt,
   findDunderEnd,
   indexCodeSpans,
+  matchAngleToken,
   resolveDelimiters,
   type InlineToken
 } from './markdown-plain-delimiters'
@@ -10,9 +12,6 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
-const BR_TAG = /<br\s*\/?>/iy
-const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
-const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
@@ -25,12 +24,11 @@ const KNOWN_FENCE_LANGUAGES = new Set(
   )
 )
 
+/** A label holding brackets of its own stores its close bitwise-inverted. */
+const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
+
 type ParenMeta = { close: number; afterSpace: number; angle: boolean }
 type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
-function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
-  regex.lastIndex = index
-  return regex.exec(text)
-}
 function scanRunEnd(text: string, start: number, ch: string): number {
   let end = start
   while (end < text.length && text[end] === ch) {
@@ -39,12 +37,100 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
-export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>, depth = 0) {
-  if (!text) {
+/** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
+function literalAt(text: string, index: number, prevCh: string): string {
+  const ch = text[index]
+  const startsWindowsPath =
+    (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
+    (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
+  if (startsWindowsPath) {
+    return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
+  }
+  if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
+    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
+  }
+  return ''
+}
+
+function codeSpanText(code: string, fenceLength: number): string {
+  if (fenceLength >= 3) {
+    // Flattened multiline fences had `\n``` ` -> trailing space before closer; keep tight inline ` ```go build``` `.
+    return code.endsWith(' ') ? stripFenceLang(code) : code.trim()
+  }
+  return code[0] === ' ' && code.at(-1) === ' ' && /[^ ]/.test(code) ? code.slice(1, -1) : code
+}
+
+/** Whether an unmatched backtick run is text; a lone opening one before a word is a cut-off code mark. */
+function keepsUnclosedBackticks(runLength: number, prevCh: string, next: string): boolean {
+  return (
+    runLength !== 1 || (prevCh !== '' && !/[\s(]/.test(prevCh)) || !next || WHITESPACE.test(next)
+  )
+}
+
+/** Where the link or image whose label opens at `openBracket` ends, or -1 when it is plain text. */
+function linkEndOf(
+  text: string,
+  openBracket: number,
+  rawClose: number,
+  { closeBracket, parenMeta }: ReturnType<typeof precomputeLinks>,
+  lastStopIndex: number,
+  refDefs: ReadonlySet<string> | undefined
+): number {
+  const labelClose = closeIndexOf(rawClose)
+  const nextCh = text[labelClose + 1]
+  if (nextCh === '(') {
+    const meta = parenMeta.get(labelClose + 1)
+    if (meta) {
+      return meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace])
+        ? meta.close + 1
+        : -1
+    }
+    const isCutOffUrl =
+      labelClose + 2 > lastStopIndex && TRUNCATED_URL_TAIL.test(text.slice(labelClose + 2))
+    return isCutOffUrl ? text.length : -1
+  }
+  if (!refDefs?.size || nextCh !== '[') {
+    return -1
+  }
+  const refClose = closeBracket.get(labelClose + 1)
+  // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
+  if (refClose === undefined || refClose < 0) {
+    return -1
+  }
+  const reusesLabel = refClose === labelClose + 2
+  if (reusesLabel && rawClose < 0) {
+    return -1
+  }
+  const refText = reusesLabel
+    ? text.slice(openBracket + 1, labelClose)
+    : text.slice(labelClose + 2, refClose)
+  return refDefs.has(refText.trim().toLowerCase()) ? refClose + 1 : -1
+}
+
+/** Skips a mid-line ATX heading mark (`##`..`######`); -1 when the hashes are text. */
+function headingMarkEnd(text: string, index: number): number {
+  const hashEnd = scanRunEnd(text, index, '#')
+  const count = hashEnd - index
+  if (count < 2 || count > 6 || hashEnd >= text.length || !WHITESPACE.test(text[hashEnd])) {
+    return -1
+  }
+  let end = hashEnd + 1
+  while (end < text.length && WHITESPACE.test(text[end])) {
+    end += 1
+  }
+  return end
+}
+
+export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string>, depth = 0) {
+  if (!source) {
     return ''
   }
+  // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
+  const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = indexCodeSpans(text)
-  const { closeBracket, parenMeta } = precomputeLinks(text, codeSpans, Boolean(refDefs?.size))
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
+  const { closeBracket } = links
   let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
   for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
     if (WHITESPACE.test(text[i])) {
@@ -55,24 +141,12 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
   const tokens: InlineToken[] = []
   for (let index = 0; index < text.length;) {
     const ch = text[index]
-
-    // Keep Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs verbatim before escaping/delimiters.
     const prevCh = text[index - 1] ?? ''
-    const isWin =
-      (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
-      (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
-    const literalRegex = isWin
-      ? WINDOWS_PATH
-      : (ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)
-        ? BARE_URL
-        : null
-    if (literalRegex) {
-      const literal = trimTrailingEmphasisMarks(execAt(literalRegex, text, index)?.[0] ?? '')
-      if (literal) {
-        tokens.push(literal)
-        index += literal.length
-        continue
-      }
+    const literal = literalAt(text, index, prevCh)
+    if (literal) {
+      tokens.push(literal)
+      index += literal.length
+      continue
     }
     if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
       tokens.push(text[index + 1])
@@ -84,14 +158,7 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
       const runLen = runEnd - index
       const spanEnd = codeSpans.get(index)
       if (spanEnd !== undefined) {
-        let code = text.slice(runEnd, spanEnd - runLen)
-        if (runLen >= 3) {
-          // Flattened multiline fences had `\n``` ` -> trailing space before closer; keep tight inline ` ```go build``` `.
-          code = code.endsWith(' ') ? stripFenceLang(code) : code.trim()
-        } else if (code[0] === ' ' && code.at(-1) === ' ' && /[^ ]/.test(code)) {
-          code = code.slice(1, -1)
-        }
-        tokens.push(code)
+        tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen))
         index = spanEnd
         continue
       }
@@ -99,8 +166,7 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
         tokens.push(stripFenceLang(text.slice(runEnd)))
         break
       }
-      const next = text[runEnd] ?? ''
-      if (runLen !== 1 || (prevCh && !/[\s(]/.test(prevCh)) || !next || WHITESPACE.test(next)) {
+      if (keepsUnclosedBackticks(runLen, prevCh, text[runEnd] ?? '')) {
         tokens.push(text.slice(index, runEnd))
       }
       index = runEnd
@@ -110,68 +176,32 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
       const openBracket = ch === '!' ? index + 1 : index
       const rawClose = closeBracket.get(openBracket)
       if (rawClose !== undefined) {
-        const closeIdx = rawClose < 0 ? ~rawClose : rawClose
-        const nextCh = text[closeIdx + 1]
-        let linkEnd = -1
-        if (nextCh === '(') {
-          const meta = parenMeta.get(closeIdx + 1)
-          if (
-            meta &&
-            (meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace]))
-          ) {
-            linkEnd = meta.close + 1
-          } else if (
-            !meta &&
-            closeIdx + 2 > lastStopIndex &&
-            TRUNCATED_URL_TAIL.test(text.slice(closeIdx + 2))
-          ) {
-            linkEnd = text.length
-          }
-        } else if (refDefs?.size && nextCh === '[') {
-          const rawRefClose = closeBracket.get(closeIdx + 1)
-          // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
-          if (
-            rawRefClose !== undefined &&
-            rawRefClose >= 0 &&
-            (rawRefClose > closeIdx + 2 || rawClose >= 0)
-          ) {
-            const refText =
-              rawRefClose === closeIdx + 2
-                ? text.slice(openBracket + 1, closeIdx)
-                : text.slice(closeIdx + 2, rawRefClose)
-            if (refDefs.has(refText.trim().toLowerCase())) {
-              linkEnd = rawRefClose + 1
-            }
-          }
-        }
+        const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
         if (linkEnd !== -1) {
-          const label = text.slice(openBracket + 1, closeIdx)
-          tokens.push(depth < 8 ? stripInlineMarkdown(label, refDefs, depth + 1) : label)
+          const labelClose = closeIndexOf(rawClose)
+          tokens.push(
+            depth < 8
+              ? stripInlineMarkdown(source.slice(openBracket + 1, labelClose), refDefs, depth + 1)
+              : text.slice(openBracket + 1, labelClose)
+          )
           index = linkEnd
           continue
         }
       }
     }
     if (ch === '<') {
-      const match =
-        execAt(BR_TAG, text, index) ??
-        execAt(SLACK_LABELED_LINK, text, index) ??
-        execAt(AUTOLINK, text, index)
-      if (match) {
-        tokens.push(match[1] !== undefined ? match[1].trim() : ' ')
-        index += match[0].length
+      const angle = matchAngleToken(text, index, lastCommentClose)
+      if (angle) {
+        tokens.push(angle.replacement)
+        index = angle.end
         continue
       }
     }
-    // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop mid-line ATX heading marks (`##`..`######`).
+    // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop the marks.
     if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
-      const hashEnd = scanRunEnd(text, index, '#')
-      const count = hashEnd - index
-      if (count >= 2 && count <= 6 && hashEnd < text.length && WHITESPACE.test(text[hashEnd])) {
-        index = hashEnd + 1
-        while (index < text.length && WHITESPACE.test(text[index])) {
-          index += 1
-        }
+      const headingEnd = headingMarkEnd(text, index)
+      if (headingEnd !== -1) {
+        index = headingEnd
         continue
       }
     }
@@ -207,7 +237,12 @@ function trimTrailingEmphasisMarks(value: string): string {
   return end < punctStart ? value.slice(0, end) : value
 }
 
-function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, hasRef: boolean) {
+function precomputeLinks(
+  text: string,
+  source: string,
+  codeSpans: ReadonlyMap<number, number>,
+  hasRef: boolean
+) {
   const closeBracket = new Map<number, number>()
   const parenMeta = new Map<number, ParenMeta>()
   if (!text.includes('[') || (!text.includes('(') && !hasRef)) {
@@ -215,6 +250,7 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
   }
   const bracketStack: { open: number; flat: boolean }[] = []
   const parenStack: ParenFrame[] = []
+  let labelClose = -1
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const topParen = parenStack.at(-1)
@@ -239,11 +275,12 @@ function precomputeLinks(text: string, codeSpans: ReadonlyMap<number, number>, h
       const frame = bracketStack.pop()
       if (frame) {
         closeBracket.set(frame.open, frame.flat ? index : ~index)
+        labelClose = index
       }
     } else if (ch === '(') {
-      if (text[index - 1] === ']' && text[index + 1] === '<') {
+      if (labelClose === index - 1 && text[index + 1] === '<') {
         let j = index + 2
-        while (j < text.length && text[j] !== '>' && text[j] !== '<' && text[j] !== ')') {
+        while (j < text.length && text[j] !== '>' && text[j] !== '<' && source[j] !== '\n') {
           j += 1
         }
         const close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1

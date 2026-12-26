@@ -78,6 +78,7 @@ export function runWatchdog(
       onIdle: () => port.close()
     })
   const enricher = createHangObservationEnricher({
+    workerEntry: __filename,
     tracePath: config.tracePath,
     isStopped: () => stopped,
     hasRecord: (id) => Boolean(store.find(id)),
@@ -147,14 +148,11 @@ export function runWatchdog(
   }
   const monotonicNow =
     deps?.monotonicNow ?? (process.platform === 'linux' ? () => performance.now() : undefined)
-  const wasSuspendedSince =
-    process.platform === 'darwin' ? (sinceMs: number) => power.suspendedSince(sinceMs) : undefined
   const loop = createHangWatchdogDetectionLoop({
     timeoutMs: config.timeoutMs,
     checkIntervalMs: config.checkIntervalMs,
     now: () => Date.now(),
     monotonicNow,
-    wasSuspendedSince,
     stallMs: config.stallMs,
     onStallDetected: (durationMs) => {
       const startedAt = Date.now() - durationMs
@@ -283,4 +281,8 @@ export function runWatchdog(
 
 if (!isMainThread && isHangWatchdogWorkerData(workerData)) {
   runWatchdog(workerData)
+} else if (!isMainThread && workerData === 'orca-hang-pressure') {
+  void import('./hang-incident-snapshot')
+    .then(({ serveMacPressureProbe }) => serveMacPressureProbe())
+    .catch(() => parentPort?.close())
 }

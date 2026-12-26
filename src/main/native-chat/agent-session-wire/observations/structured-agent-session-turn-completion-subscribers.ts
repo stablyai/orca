@@ -10,6 +10,12 @@ import {
   hearsTurnCompletionEdge,
   type TurnCompletionAudience
 } from './structured-agent-session-turn-completion-audience'
+import {
+  CoordinatorApprovalHolds,
+  type ApprovalCoordinator
+} from './structured-agent-session-coordinator-approval-hold'
+
+type PromptEdge = Extract<AgentSessionAttentionEdge, { type: 'prompt' }>
 
 export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
@@ -18,8 +24,18 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   emit: (event: AgentSessionTurnCompletionEvent) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
+  /** Its prompts alert a person, so one a coordinator may answer waits for that answer. */
+  userNotifications?: boolean
+  /** Takes a chat's sole approval in place of `emit`; names the live coordinator that may answer it. */
+  routeWorkerPrompt?: (event: PromptEdge) => void | Promise<ApprovalCoordinator | null>
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
+  /** Also hears a prompt left open before a restart, once its agent is back to take the answer. */
+  includeReopened?: boolean
+  /** Set to hear every successful end, also one a newer turn replaced before it was announced. Called
+   *  first when a turn ends while a sent message waits: its end follows once that message can no
+   *  longer join it, or the chat closes. */
+  onReplyWaits?: (sessionId: string, turnId: string) => void
   /** In-process reconciliation on restore and prompt removal. */
   onState?: (state: StructuredAttentionState) => void
   /** The session closed; a turn it was running ends with no completion. */
@@ -42,6 +58,8 @@ export class TurnCompletionSubscriberRegistry {
   private readonly observed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly state = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly closed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
+  private readonly replyWaits = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
+  readonly approvalHolds = new CoordinatorApprovalHolds()
 
   add(subscriber: StructuredAgentSessionTurnCompletionSubscriber): void {
     this.remove(subscriber.id)
@@ -65,6 +83,9 @@ export class TurnCompletionSubscriberRegistry {
     if (subscriber.onClosed) {
       this.closed.add(subscriber)
     }
+    if (subscriber.onReplyWaits) {
+      this.replyWaits.add(subscriber)
+    }
   }
 
   remove(id: string): StructuredAgentSessionTurnCompletionSubscriber | undefined {
@@ -86,6 +107,7 @@ export class TurnCompletionSubscriberRegistry {
       this.observed.delete(subscriber)
       this.state.delete(subscriber)
       this.closed.delete(subscriber)
+      this.replyWaits.delete(subscriber)
     }
     return subscriber
   }
@@ -108,6 +130,7 @@ export class TurnCompletionSubscriberRegistry {
   }
 
   notifyState(state: StructuredAttentionState): void {
+    this.approvalHolds.settle(state)
     for (const subscriber of this.state) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== state.sessionId) {
         continue
@@ -121,6 +144,7 @@ export class TurnCompletionSubscriberRegistry {
   }
 
   notifyClosed(sessionId: string): void {
+    this.approvalHolds.closed(sessionId)
     for (const subscriber of this.closed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
@@ -133,14 +157,31 @@ export class TurnCompletionSubscriberRegistry {
     }
   }
 
+  notifyReplyWaits(sessionId: string, turnId: string): void {
+    for (const subscriber of this.replyWaits) {
+      if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
+        continue
+      }
+      try {
+        subscriber.onReplyWaits?.(sessionId, turnId)
+      } catch {
+        // One subscriber's bookkeeping cannot cost another its reply.
+      }
+    }
+  }
+
   broadcast(
     event: AgentSessionAttentionEdge,
     audience: TurnCompletionAudience,
-    heard?: Set<string>
+    heard?: Set<string>,
+    solePrompt = false
   ): void {
     const recording = audience === 'held-aware'
     const sessionId =
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
+    const approval =
+      event.type === 'prompt' && solePrompt && !event.prompt.asksOnlyQuestions ? event : null
+    let routed: Promise<ApprovalCoordinator | null> | void = undefined
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
       if (
         !hearsTurnCompletionEdge(subscriber, audience) ||
@@ -148,7 +189,14 @@ export class TurnCompletionSubscriberRegistry {
       ) {
         return
       }
+      if (approval && subscriber.userNotifications) {
+        return
+      }
       try {
+        if (approval && subscriber.routeWorkerPrompt) {
+          routed = subscriber.routeWorkerPrompt(approval)
+          return
+        }
         subscriber.emit(event)
         if (recording) {
           heard?.add(subscriber.id)
@@ -164,6 +212,26 @@ export class TurnCompletionSubscriberRegistry {
     if (scoped) {
       for (const subscriber of scoped.values()) {
         deliver(subscriber)
+      }
+    }
+    if (approval && routed) {
+      this.approvalHolds.start(approval.prompt, routed, () => this.alert(approval))
+    } else if (approval) {
+      this.alert(approval)
+    }
+  }
+
+  /** Reads who listens now: a client may have reconnected during the hold. */
+  private alert(event: PromptEdge): void {
+    const scoped = this.bySession.get(event.prompt.sessionId)
+    for (const subscriber of [...this.hostWide.values(), ...(scoped?.values() ?? [])]) {
+      if (!subscriber.userNotifications || !hearsTurnCompletionEdge(subscriber, 'prompt-aware')) {
+        continue
+      }
+      try {
+        subscriber.emit(event)
+      } catch {
+        this.remove(subscriber.id)
       }
     }
   }

@@ -25,7 +25,16 @@ export type MetricEvent =
 // blobs: [event, label, version, reason, place, detail]; doubles: [value, ...extra]. place is the
 // client's '<continent>/<colo>' (e.g. 'AS/HKG'), or the object's colo for per-object events. detail
 // is a value from a fixed set (a 401 refusal's failed check, jwt.ts), or ''.
-export function metric(env: Env, event: MetricEvent, value = 1, label = '', extra: number[] = [], reason = '', place = '', detail = ''): void {
+export function metric(
+  env: Env,
+  event: MetricEvent,
+  value = 1,
+  label = '',
+  extra: number[] = [],
+  reason = '',
+  place = '',
+  detail = ''
+): void {
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
@@ -40,6 +49,8 @@ export function metric(env: Env, event: MetricEvent, value = 1, label = '', extr
 // From the Worker's request (cf is absent in local dev).
 export function requestPlace(request: Request): string {
   const cf = (request as Request & { cf?: { colo?: string; continent?: string } }).cf
-  if (!cf) { return 'local' }
+  if (!cf) {
+    return 'local'
+  }
   return `${cf.continent ?? '?'}/${cf.colo ?? '?'}`
 }

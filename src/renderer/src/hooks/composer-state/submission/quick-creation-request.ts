@@ -1,3 +1,13 @@
+import {
+  buildAgentLaunchRouteInput,
+  type AgentLaunchRouteArgs,
+  type AgentLaunchRouteStore
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  resolveAgentLaunchRoute,
+  structuredAgentLaunchSupported,
+  type AgentLaunchRoute
+} from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -6,9 +16,54 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
-import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { toFolderWorkspaceLinkedTask } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
+
+export function quickLaunchRoutes(
+  store: AgentLaunchRouteStore,
+  {
+    agent,
+    choice,
+    ...args
+  }: Omit<AgentLaunchRouteArgs, 'agent'> & {
+    agent: TuiAgent | null
+    choice?: AgentLaunchChoice
+  }
+): Pick<AgentLaunchChoice, 'requestedSurface'> & {
+  agentLaunchRoute: AgentLaunchRoute
+  canSwitchToChat?: boolean
+} {
+  if (!agent) {
+    return { agentLaunchRoute: 'terminal-tui' }
+  }
+  const input = buildAgentLaunchRouteInput(store, { ...args, agent })
+  const agentLaunchRoute = choice?.route ?? resolveAgentLaunchRoute(input)
+  return {
+    agentLaunchRoute,
+    requestedSurface: choice?.requestedSurface,
+    canSwitchToChat: agentLaunchRoute === 'terminal-tui' && structuredAgentLaunchSupported(input)
+  }
+}
+
+export function buildEphemeralVmRecipeRequest(
+  sourceRepoId: string,
+  recipeId: string | null,
+  recipes: readonly OrcaVmRecipe[],
+  workspaceTarget: WorkspaceCreationTargetResolution
+): WorktreeCreationRequest['ephemeralVmRecipe'] {
+  if (!recipeId || workspaceTarget.status !== 'ready') {
+    return undefined
+  }
+  const checkoutMode = recipes.find((recipe) => recipe.id === recipeId)?.checkoutMode
+  return {
+    sourceRepoId,
+    recipeId,
+    projectId: workspaceTarget.target.projectId,
+    ...(checkoutMode ? { checkoutMode } : {})
+  }
+}
 
 export type QuickCreationRequestInput = {
   repoId: string
@@ -35,6 +90,8 @@ export type QuickCreationRequestInput = {
   pushTarget: GitPushTarget | undefined
   agent: TuiAgent | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
+  requestedSurface?: WorktreeCreationRequest['requestedSurface']
+  canSwitchToChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
   linkedLinearIssue: string | undefined
@@ -43,6 +100,7 @@ export type QuickCreationRequestInput = {
   branchNameOverride: string | undefined
   branchIntent?: WorktreeCreationRequest['branchIntent']
   parentWorktreeId: string | null
+  submittedActiveWorkspace: WorktreeCreationRequest['submittedActiveWorkspace']
   workspaceStatus: WorktreeCreationRequest['workspaceStatus']
   linkedGitLabMR: number | null
   linkedGitLabIssue: number | null
@@ -115,6 +173,8 @@ export function buildQuickCreationRequest(
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
+    ...(input.requestedSurface ? { requestedSurface: input.requestedSurface } : {}),
+    ...(input.canSwitchToChat && !input.ephemeralVmRecipe ? { canSwitchToChat: true } : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),
     ...(input.creationStartup ? { creationStartup: input.creationStartup } : {}),
@@ -128,6 +188,7 @@ export function buildQuickCreationRequest(
     ...(input.branchNameOverride ? { branchNameOverride: input.branchNameOverride } : {}),
     ...(input.branchIntent ? { branchIntent: input.branchIntent } : {}),
     ...(input.parentWorktreeId ? { parentWorktreeId: input.parentWorktreeId } : {}),
+    submittedActiveWorkspace: input.submittedActiveWorkspace,
     ...(input.workspaceStatus ? { workspaceStatus: input.workspaceStatus } : {}),
     ...(input.includeGitLabLinks && input.linkedGitLabMR != null
       ? { linkedGitLabMR: input.linkedGitLabMR }
@@ -135,7 +196,9 @@ export function buildQuickCreationRequest(
     ...(input.includeGitLabLinks && input.linkedGitLabIssue != null
       ? { linkedGitLabIssue: input.linkedGitLabIssue }
       : {}),
-    ...(input.startup ? { startup: input.startup } : {}),
+    ...(input.startup && input.agentLaunchRoute !== 'structured-native-chat'
+      ? { startup: input.startup }
+      : {}),
     ...(input.hookPreparation ? { hookPreparation: input.hookPreparation } : {}),
     ...(input.issueCommand ? { issueCommand: input.issueCommand } : {}),
     pendingFirstAgentMessageRename: input.pendingFirstAgentMessageRename,

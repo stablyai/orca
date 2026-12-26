@@ -2,16 +2,22 @@ import type { OrderedAccountProvider as MP } from '../../../../shared/agent-acco
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
+import { isFableModel } from '../../../../shared/agent-accounts/next-account-in-order'
 import {
   activeCooldownKeys,
   clearFallbackCooldownAfterSuccess,
   clearFallbackCooldownsAfterReadings,
   effectiveProviderCooldowns,
   hasActiveFallbackCooldown,
+  recoveryTrackerKey,
+  recoveryTrackerLookupKeys,
   roomReadingAt
 } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
@@ -36,7 +42,7 @@ export function createHostAccountRecovery(
   const obs = (p: MP) => rateLimitsSource?.usageRateLimits()?.cachedAccountUsage(p, true)
   const noteRecovered = (p: MP, key: string, at: number) => {
     if (Number.isFinite(at)) {
-      const id = `${p}:${key}`
+      const id = `${p}:${recoveryTrackerKey(p, key)}`
       recoveredAt.set(id, Math.max(recoveredAt.get(id) ?? -Infinity, at))
       if (recoveredAt.size > 64) {
         recoveredAt.delete(recoveredAt.keys().next().value!)
@@ -44,18 +50,19 @@ export function createHostAccountRecovery(
     }
   }
   return {
-    hasRecoveredAfter: (p: MP, key: string, since: number) => {
-      if ((recoveredAt.get(`${p}:${key}`) ?? -Infinity) > since) {
+    hasRecoveredAfter: (p: MP, key: string, since: number, now: number) => {
+      const keys = recoveryTrackerLookupKeys(p, key)
+      if (keys.some((k) => (recoveredAt.get(`${p}:${k}`) ?? -Infinity) > since)) {
         return true
       }
-      const at = roomReadingAt(obs(p), p, key, since)
-      return at !== undefined && (noteRecovered(p, key, at), true)
+      const at = roomReadingAt(obs(p), p, key, since, now)
+      return at !== undefined && (noteRecovered(p, keys[0], at), true)
     },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
-      activeCooldownKeys(settings(), p, obs, now),
-    readCooldowns: (p: string) =>
+      activeCooldownKeys(settings(), p, rateLimitsSource?.usageRateLimits(), now),
+    readCooldowns: (p: string, now: number) =>
       p === 'claude' || p === 'codex'
-        ? effectiveProviderCooldowns(settings(), p, obs, Date.now())
+        ? effectiveProviderCooldowns(settings(), p, rateLimitsSource?.usageRateLimits(), now)
         : p === 'antigravity' || p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,
@@ -65,7 +72,9 @@ export function createHostAccountRecovery(
         const env = p === 'claude' ? launchEnv(p) : undefined
         return Boolean(
           env &&
-          CLAUDE_NON_SUBSCRIPTION_ENV.some((n) => (n in env ? env[n] : process.env[n])?.trim())
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((n) =>
+            isNonSubscriptionEnvInUse(n, n in env ? env[n] : process.env[n])
+          )
         )
       },
       rateLimitsSource
@@ -79,11 +88,12 @@ export function createAccountRecoveryDeps(
   options?: AccountRecoveryOptions
 ) {
   const sweep = (s: UsageReader) => {
+    const now = Date.now()
     for (const p of ['claude', 'codex'] as const) {
       const st = settings()
       const patch =
-        hasActiveFallbackCooldown(st, p, Date.now()) &&
-        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true), (k, at) =>
+        hasActiveFallbackCooldown(st, p, now) &&
+        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true), now, (k, at) =>
           options?.noteRecovered?.(p, k, at)
         )
       if (patch) {
@@ -93,7 +103,10 @@ export function createAccountRecoveryDeps(
   }
   return {
     noteTurnSucceeded: (
-      rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>,
+      rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount'> & {
+        location: { wslDistro: string | null }
+        options?: { model?: string }
+      },
       at: number
     ) => {
       try {
@@ -112,8 +125,13 @@ export function createAccountRecoveryDeps(
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
         if (key !== undefined) {
-          options?.noteRecovered?.(p, key, at)
-          const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
+          const mb = isFableModel(rec.options?.model) ? 'c.fableWeekly' : 'c.ordinaryWeekly'
+          const tk = p === 'claude' ? recoveryTrackerKey(p, key, mb) : key
+          const ck = recoveryTrackerKey(p, key, p === 'claude' ? 'c.credits' : 'x.credits')
+          for (const k of tk === key ? [key, ck] : [key, tk, ck]) {
+            options?.noteRecovered?.(p, k, at)
+          }
+          const patch = clearFallbackCooldownAfterSuccess(settings(), p, tk, at)
           if (patch) {
             updateSettings?.(patch)
           }

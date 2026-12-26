@@ -1,4 +1,5 @@
 import { PanelLeft } from 'lucide-react'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
@@ -13,6 +14,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { isNestedSettingsSection } from '../navigation/settings-pages'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import {
@@ -24,7 +26,7 @@ import { useSettingsSetupGuideProgress } from '../setup-guide/settings-setup-gui
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { PickedSettingsHostProvider } from '../host-scope/setting-scope-label'
@@ -138,6 +140,7 @@ function SettingsNavigation({
   context: SettingsRenderContext
   browseLabel: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const setupGuideProgress = useSettingsSetupGuideProgress()
   const { model, interactions, navigation, actions, view } = context
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
@@ -148,38 +151,41 @@ function SettingsNavigation({
       model.setSettingsSearchQuery('')
     }
   }
+  const pickedHostName = model.isWebClient ? null : getSettingsHostServerName(model, t)
   const sidebar = (
-    <SettingsSidebar
-      settings={model.settings}
-      setupGuideProgress={setupGuideProgress}
-      activeSectionId={model.activeSectionId}
-      activeCheckout={view.activeCheckout}
-      revealRequestTick={model.pendingNavRequestTick}
-      pageGroups={view.pageNavGroups}
-      pageRows={view.pageRows}
-      repoSections={view.repoNavSections}
-      projectTree={view.projectTree}
-      searchCandidates={navigation.searchCandidates}
-      searchInputRef={interactions.searchInputRef}
-      // Deep-linked panes/modals own focus; plain entry focuses search.
-      inSheet={compact}
-      searchAutoFocus={
-        !compact &&
-        interactions.contentScrollElement === null &&
-        model.settingsNavigationTarget == null
-      }
-      onBack={interactions.closeSettingsPageWithPromptGuard}
-      onSkipToContent={compact ? undefined : () => interactions.contentScrollElement?.focus()}
-      onSelectSection={(id, checkout) => {
-        closeNavigation()
-        void actions.scrollToSection(id, checkout)
-      }}
-      onPreloadSection={preloadSettingsSectionGroup}
-      onOpenSearchResult={(result) => {
-        closeNavigation()
-        void actions.openSettingsSearchResult(result)
-      }}
-    />
+    <PickedSettingsHostProvider value={pickedHostName}>
+      <SettingsSidebar
+        settings={model.settings}
+        setupGuideProgress={setupGuideProgress}
+        activeSectionId={model.activeSectionId}
+        activeCheckout={view.activeCheckout}
+        revealRequestTick={model.pendingNavRequestTick}
+        pageGroups={view.pageNavGroups}
+        pageRows={view.pageRows}
+        repoSections={view.repoNavSections}
+        projectTree={view.projectTree}
+        searchCandidates={navigation.searchCandidates}
+        searchInputRef={interactions.searchInputRef}
+        // Deep-linked panes/modals own focus; plain entry focuses search.
+        inSheet={compact}
+        searchAutoFocus={
+          !compact &&
+          interactions.contentScrollElement === null &&
+          model.settingsNavigationTarget == null
+        }
+        onBack={interactions.closeSettingsPageWithPromptGuard}
+        onSkipToContent={compact ? undefined : () => interactions.contentScrollElement?.focus()}
+        onSelectSection={(id, checkout) => {
+          closeNavigation()
+          void actions.scrollToSection(id, checkout)
+        }}
+        onPreloadSection={preloadSettingsSectionGroup}
+        onOpenSearchResult={(result) => {
+          closeNavigation()
+          void actions.openSettingsSearchResult(result)
+        }}
+      />
+    </PickedSettingsHostProvider>
   )
   return compact ? (
     <Sheet
@@ -187,6 +193,7 @@ function SettingsNavigation({
       onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
     >
       <SheetContent
+        data-settings-navigation-sheet={isMainWindow() ? '' : undefined}
         side="left"
         aria-describedby={undefined}
         className="top-(--app-header-height) h-auto w-72 max-w-full"
@@ -277,9 +284,12 @@ export function renderSettingsPage(
                 ? getGeneralSubPageTitle(model.generalSubPage, t)
                 : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
                   ? model.mcpServerSubPage.title
-                  : model.activeSectionId.startsWith('repo-') && model.projectSubPage
-                    ? getProjectSubPageTitle(model.projectSubPage, t)
-                    : undefined
+                  : isNestedSettingsSection(model.activeSectionId)
+                    ? navigation.navSections.find((section) => section.id === model.activeSectionId)
+                        ?.title
+                    : model.activeSectionId.startsWith('repo-') && model.projectSubPage
+                      ? getProjectSubPageTitle(model.projectSubPage, t)
+                      : undefined
           }
           onRoot={
             model.activeSectionId !== 'general' || model.generalSubPage !== null

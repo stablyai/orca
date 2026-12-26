@@ -20,6 +20,7 @@ describe('isBotAddressed', () => {
     expect(addressed('ping alice@scout_bot')).toBe(false)
     expect(addressed('clone git@scout_bot:org/repo')).toBe(false)
     expect(addressed('see https://example.com/ask@scout_bot')).toBe(false)
+    expect(addressed('see https://mastodon.social/@scout_bot')).toBe(false)
   })
 
   it('still matches punctuation-wrapped mentions and plain-text bot commands', () => {

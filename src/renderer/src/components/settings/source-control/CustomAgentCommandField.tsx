@@ -5,11 +5,13 @@ import { Label } from '../../ui/label'
 
 export function CustomAgentCommandField({
   id,
+  errorId,
   value,
   onChange,
   description
 }: {
   id: string
+  errorId?: string
   value: string
   onChange: (value: string) => void
   description?: React.ReactNode
@@ -41,6 +43,8 @@ export function CustomAgentCommandField({
       </div>
       <Input
         id={id}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"

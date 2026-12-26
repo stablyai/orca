@@ -100,8 +100,8 @@ it.each([
       scannedRepoKeys: new Set()
     })
     const runtime = new OrcaRuntimeService(store)
-    const feed = runtime.sidebarInputsFeed
-    const producer = runtime.workspaceRows
+    const feed = runtime.parts.sidebar.sidebarInputsFeed
+    const producer = runtime.parts.sidebar.workspaceRows
     if (!feed || !producer) {
       throw new Error('the main-owned sidebar is unavailable')
     }

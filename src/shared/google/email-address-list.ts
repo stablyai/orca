@@ -1,8 +1,16 @@
 // Address headers per RFC 5322: display names may be quoted (with \-escapes) and hold commas, @ and
 // <; (comments) and <angle-addrs> may hold commas too. Only the angle-addr, or a bare address, is real.
 
-// `blank`: nothing but whitespace and comments; `unclosed`: a quote, comment or <...> never ends.
-type Scanned = { outside: string; lastAngle: string | null; blank: boolean; unclosed: boolean }
+// `afterAngle`: where `outside` continues past `lastAngle`; `blank`: nothing but whitespace and comments;
+// `unclosed`: a quote, comment or <...> never ends.
+type Scanned = {
+  outside: string
+  lastAngle: string | null
+  angleAddresses: number
+  afterAngle: number
+  blank: boolean
+  unclosed: boolean
+}
 
 // Walks one header, dropping comments, keeping quoted text where it stands, and calling `at` for
 // each char outside quotes, comments and angle brackets.
@@ -13,6 +21,8 @@ function scan(
 ): Scanned {
   let outside = ''
   let lastAngle: string | null = null
+  let angleAddresses = 0
+  let afterAngle = 0
   let angle: string | null = null
   let quoted = false
   let comment = 0
@@ -56,6 +66,8 @@ function scan(
     } else if (angle !== null) {
       if (char === '>') {
         lastAngle = angle
+        angleAddresses += angle.includes('@') ? 1 : 0
+        afterAngle = outside.length
         angle = null
       } else {
         angle += char
@@ -67,7 +79,14 @@ function scan(
       at?.(i)
     }
   }
-  return { outside, lastAngle, blank, unclosed: quoted || comment > 0 || angle !== null }
+  return {
+    outside,
+    lastAngle,
+    angleAddresses,
+    afterAngle,
+    blank,
+    unclosed: quoted || comment > 0 || angle !== null
+  }
 }
 
 /** Remove structured address comments, preserving parentheses inside quoted names. */
@@ -140,6 +159,12 @@ export function mailboxAddress(entry: string): string | null {
     .trim()
     .toLowerCase()
   return /^[^\s@]+@[^\s@"]+$/.test(address) ? address : null
+}
+
+/** Whether one entry holds a second mailbox (a missing comma). A name may repeat its address: `a@x.com <a@x.com>`. */
+export function namesSeveralMailboxes(entry: string): boolean {
+  const { outside, lastAngle, angleAddresses, afterAngle } = scan(entry)
+  return angleAddresses > 1 || (lastAngle !== null && /\S@\S/.test(outside.slice(afterAngle)))
 }
 
 /** The real addresses in an address header, lowercased. */

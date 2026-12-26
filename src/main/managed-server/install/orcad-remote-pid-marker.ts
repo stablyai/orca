@@ -11,12 +11,16 @@ import {
   ORCAD_PID_FILENAME,
   ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
-  POSIX_NO_SUCH_PROCESS_CASE,
+  posixPidStateShellFunction,
   posixProcessAliveShellFunction,
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
+import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
+import { runOwnerProbeCommand } from './orcad-loopback-owner-gone-script'
+import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 
@@ -59,6 +63,8 @@ export function posixSlotProcessScanShellFunction(): string {
 export const ORCAD_LAUNCH_REUSED_MARKER = 'ORCAD_LAUNCH_REUSED'
 /** Marker line printed before exiting nonzero when the launch guard aborts before spawning any process (#59592). */
 export const ORCAD_LAUNCH_BLOCKED_MARKER = 'ORCAD_LAUNCH_BLOCKED'
+/** Key of the line after that marker naming the refusing check, a short code that `describeOrcadLaunchBlocked` spells out. */
+export const ORCAD_LAUNCH_BLOCKED_REASON_KEY = 'ORCAD_LAUNCH_BLOCKED_REASON'
 /** Marker line printed immediately after this launch attempt spawns a candidate process (#59592). */
 export const ORCAD_LAUNCH_SPAWNED_MARKER = 'ORCAD_LAUNCH_SPAWNED'
 
@@ -85,7 +91,7 @@ export function posixSlotServerArgsMatchShellFunction(): string {
   )
 }
 
-/** Defines `orcad_slot_live_pid` (0 found in `orcad_live_pid`, 1 confirmed none, 2 discovery unavailable/inconclusive/foreign-UID). */
+/** Defines `orcad_slot_live_pid`: 0 found (`orcad_live_pid`), 1 confirmed none, 2 inconclusive, 3 a matching server we cannot signal: kill -0 failed with anything but ESRCH (EPERM in practice, another UID). */
 export function posixSlotLivePidShellFunction(): string {
   // Under hidepid=1 or shared hosts only processes whose UID can own this slot (or unverifiable UID) make unreadable /proc cmdline inconclusive.
   const procOwnFn =
@@ -99,21 +105,21 @@ export function posixSlotLivePidShellFunction(): string {
     'orcad_ps_res=$(printf "%s\\n" "$orcad_sl" | { orcad_ps_hit=0; while read -r orcad_sp orcad_spp orcad_sa; do ' +
     '{ [ "$orcad_sp" = "$$" ] || [ "$orcad_sp" = "$PPID" ] || [ "$orcad_spp" = "$$" ]; } && continue; ' +
     'if orcad_matches_args "$orcad_sa"; then ' +
-    'orcad_pid_state "$orcad_sp"; case $? in (0) printf "PID:%s\\n" "$orcad_sp"; orcad_ps_hit=1; break;; (2) printf "UNK\\n"; orcad_ps_hit=1; break;; esac; fi; ' +
+    'orcad_pid_state "$orcad_sp"; case $? in (0) printf "PID:%s\\n" "$orcad_sp"; orcad_ps_hit=1; break;; (2) printf "EPERM\\n"; orcad_ps_hit=1; break;; esac; fi; ' +
     'case "$orcad_sa" in (\\[?*) if [ -e "/proc/$orcad_sp" ] && [ ! -r "/proc/$orcad_sp/cmdline" ] && orcad_proc_own "$orcad_sp"; then printf "UNK\\n"; orcad_ps_hit=1; break; fi ;; (*"orcad.js"* | *"orcad-server.js"* | *"/orcad --"*) ' +
     'if [ -r "/proc/$orcad_sp/cmdline" ]; then ' +
     'if orcad_raw=$(tr "\\000" " " 2>/dev/null < "/proc/$orcad_sp/cmdline"); then ' +
-    'if orcad_matches_args "$orcad_raw"; then orcad_pid_state "$orcad_sp"; case $? in (0) printf "PID:%s\\n" "$orcad_sp"; orcad_ps_hit=1; break;; (2) printf "UNK\\n"; orcad_ps_hit=1; break;; esac; fi; ' +
+    'if orcad_matches_args "$orcad_raw"; then orcad_pid_state "$orcad_sp"; case $? in (0) printf "PID:%s\\n" "$orcad_sp"; orcad_ps_hit=1; break;; (2) printf "EPERM\\n"; orcad_ps_hit=1; break;; esac; fi; ' +
     'elif [ -e "/proc/$orcad_sp" ] && orcad_proc_own "$orcad_sp"; then printf "UNK\\n"; orcad_ps_hit=1; break; fi; ' +
     'elif [ -e "/proc/$orcad_sp" ] && [ -r /proc/self/cmdline ] && orcad_proc_own "$orcad_sp"; then printf "UNK\\n"; orcad_ps_hit=1; break; fi;; esac; done; [ "$orcad_ps_hit" = 0 ] && printf "NONE\\n"; }); ' +
-    'case "$orcad_ps_res" in PID:*) orcad_live_pid=${orcad_ps_res#PID:}; return 0;; NONE) return 1;; *) return 2;; esac; fi; '
+    'case "$orcad_ps_res" in PID:*) orcad_live_pid=${orcad_ps_res#PID:}; return 0;; NONE) return 1;; EPERM) return 3;; *) return 2;; esac; fi; '
   const viaProc =
     '[ -r /proc/self/cmdline ] || return 2; ' +
     'orcad_unreadable=0; ' +
     'for orcad_sp in /proc/[0-9]*; do orcad_sp=${orcad_sp#/proc/}; ' +
     '{ [ "$orcad_sp" = "$$" ] || [ "$orcad_sp" = "$PPID" ]; } && continue; ' +
     'orcad_sa=$(tr "\\000" " " 2>/dev/null < "/proc/$orcad_sp/cmdline") || orcad_sa=$(tr "\\000" " " 2>/dev/null < "/proc/$orcad_sp/cmdline") || { orcad_proc_own "$orcad_sp" && orcad_unreadable=1; continue; }; ' +
-    'if orcad_matches_args "$orcad_sa"; then orcad_pid_state "$orcad_sp"; case $? in 0) orcad_live_pid=$orcad_sp; return 0;; 2) return 2;; esac; fi; done; ' +
+    'if orcad_matches_args "$orcad_sa"; then orcad_pid_state "$orcad_sp"; case $? in 0) orcad_live_pid=$orcad_sp; return 0;; 2) return 3;; esac; fi; done; ' +
     '[ "$orcad_unreadable" = 1 ] && return 2; return 1;'
   return `${procOwnFn}orcad_slot_live_pid() { orcad_live_pid=; if [ -r /proc/self/cmdline ]; then orcad_suid=$(stat -c %u "$orcad_ldir" 2>/dev/null || id -u 2>/dev/null); orcad_puid_pid=$(stat -c %u "$orcad_pid" 2>/dev/null); fi; ${viaPs}${viaProc} };`
 }
@@ -148,6 +154,8 @@ export function posixSlotLaunchGuardCommands(args: {
   server: string
   standalone: string
   legacyNodePath?: string
+  /** The user asked to set the last server's files aside: only proof passes, and it is fingerprinted. */
+  setAside?: boolean
 }): string[] {
   const machineIdAssignment = posixMachineIdAssignment(args.host)
   const dataRootOwnedCheck =
@@ -156,8 +164,6 @@ export function posixSlotLaunchGuardCommands(args: {
     'if [ -n "$orcad_pb" ]; then [ "$(cat "$orcad_data_boot" 2>/dev/null)" = "$orcad_pb" ] && orcad_data_root_owned=1; ' +
     'elif [ "$orcad_is_local_fs" = 1 ]; then orcad_pm_bid=$(head -n 1 "$orcad_pm_file" 2>/dev/null); orcad_cur_bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); ' +
     '[ -n "$orcad_pm_bid" ] && [ "$orcad_pm_bid" = "$orcad_cur_bid" ] && orcad_legacy_data_owned && orcad_data_root_owned=1; fi; fi;'
-  const cleanRecoveryCase =
-    'CLEAN) [ "$orcad_data_root_owned" = 1 ] && { orcad_rfile_ready || { [ "$orcad_flk" = flock ] && [ "$orcad_is_local_fs" = 1 ] && [ -n "$orcad_lboot" ] && [ "${orcad_pb%:*}" = "${orcad_lboot%:*}" ] && { [ "$orcad_pb_st" = pre:flock ] || case "$orcad_pm_mt" in [0-9]*) [ "$(($(date +%s) - orcad_pm_mt))" -ge 300 ] ;; *) false ;; esac; }; }; } && orcad_local_reboot=1 ;;'
   const bootTimeAssignment =
     args.host.os === 'darwin'
       ? 'orcad_bt=${orcad_lboot#darwin:};'
@@ -187,7 +193,7 @@ export function posixSlotLaunchGuardCommands(args: {
   const flockAcquire =
     args.host.os === 'darwin'
       ? ''
-      : 'if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && { command exec 9>>"$orcad_llock.flk"; } 2>/dev/null; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort; sleep "$orcad_wstep"; else exec 9>&-; break; fi; done; fi; '
+      : `if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && ${openPosixLockDescriptor(9, '>>', '"$orcad_llock.flk"')}; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M1; orcad_wstep; else exec 9>&-; break; fi; done; fi; `
   const localRebootCheck =
     `orcad_pm_mt=$(${fileMtimeExpr('orcad_need_reboot_check')}); ` +
     'orcad_is_local_fs=0; orcad_path_is_local "$orcad_need_reboot_check" && orcad_is_local_fs=1; ' +
@@ -195,14 +201,15 @@ export function posixSlotLaunchGuardCommands(args: {
     'if [ "$orcad_is_local_fs" = 1 ]; then ' +
     'case "$orcad_pm_mt:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_pm_mt" -lt "$orcad_bt" ] && orcad_local_reboot=1 ;; esac; fi; ' +
     'if [ "$orcad_local_reboot" = 0 ]; then ' +
-    `${dataRootOwnedCheck} orcad_ns_probe=$(orcad_ns_probe_fn); ` +
-    `case "$orcad_ns_probe" in ${args.host.os === 'darwin' ? '' : 'REFUSED) [ "$orcad_is_local_fs" = 1 ] && [ "$orcad_data_root_owned" = 1 ] && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; } && orcad_local_reboot=1 ;; '}${cleanRecoveryCase} esac; fi;`
+    `${dataRootOwnedCheck} ${runOwnerProbeCommand('orcad_ns_probe', args.setAside)} ` +
+    `case "$orcad_ns_probe" in ${posixRelaunchProbeVerdictCases(args.host, fileMtimeExpr)} esac; fi;`
   const inData = (name: string): string => `"$orcad_ud/${name}"`
   return [
     `orcad_llock=${args.lockPath}; orcad_rfile=${args.readinessFile}; orcad_data_boot=${inData(`.orcad-launch-boot-${args.slotBootTag}`)}; orcad_devices_file=${inData(DEVICE_REGISTRY_FILENAME)};`,
     `orcad_host_inst_file=${inData(HOST_INSTALLATION_FILENAME)}; orcad_keypair_file=${inData(E2EE_KEYPAIR_FILENAME)}; orcad_meta_file=${inData(PRIMARY_RUNTIME_METADATA_FILE)}; orcad_inst_lock=${inData(ORCAD_LOCK_FILE_NAME)};`,
     // Define once so WSL direct-exec commands stay well under MAX_COMMAND_LINE_CHARS.
-    `orcad_ns_probe_fn() { ${args.crossNsProbe}; }; orcad_login_umask=$(umask); umask 077; ` +
+    // The answer is the probe's last non-empty line (a runtime may warn on stdout first); only a known answer is echoed.
+    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | LC_ALL=C tr -d '\\r' | LC_ALL=C sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS} | CLEAN@???? | REFUSED@???? | MISSING_SOCK@????${args.setAside ? ' | HELD:[DPSX]:*' : ''}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
       `orcad_rfile_ready() { [ -s "$orcad_rfile" ] || return 1; [ "$(head -c ${ORCAD_READINESS_MAX_BYTES + 1} "$orcad_rfile" 2>/dev/null | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] || return 2; head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"orca_server_ready"'; };`,
     'orcad_jstr() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' ${2:+"$2"} 2>/dev/null | head -n 1; }; ' +
       'orcad_legacy_data_owned() { ' +
@@ -235,10 +242,7 @@ export function posixSlotLaunchGuardCommands(args: {
             'orcad_lk_st=$(orcad_jstr linuxStartTicks "$orcad_inst_lock"); case "$orcad_lk_st" in *[!0-9]*) orcad_lk_st= ;; esac; orcad_pid_state "$orcad_lk_pid"; orcad_lks=$?; [ "$orcad_lks" -eq 1 ] && return 0; [ "$orcad_lks" -eq 0 ] && [ -n "$orcad_lk_st" ] && { orcad_lk_cs=$(orcad_pstart "$orcad_lk_pid" 2>/dev/null); [ -n "$orcad_lk_cs" ] && [ "$orcad_lk_cs" != "$orcad_lk_st" ]; }; };'
       }`,
     posixProcessAliveShellFunction(),
-    // 0 live same-UID, 1 proven absent/zombie, 2 EPERM/unverifiable (foreign UID).
-    `orcad_pid_state() { orcad_pe=$(LC_ALL=C kill -0 "$1" 2>&1) || { case "$orcad_pe" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; *) return 2;; esac; }; ` +
-      'orcad_st=$(ps -o stat= -p "$1" 2>/dev/null) && [ -n "$orcad_st" ] || orcad_st=$(cat "/proc/$1/stat" 2>/dev/null) && orcad_st=${orcad_st##*") "}; ' +
-      'case "$orcad_st" in Z*) return 1;; esac; return 0; };',
+    posixPidStateShellFunction(),
     posixProcessArgsShellFunction(),
     `orcad_launcher=${args.launcher}; orcad_server=${args.server}; orcad_standalone=${args.standalone};${args.legacyNodePath !== undefined ? ` orcad_legacy_rt=${quotePosixShell(args.legacyNodePath)};` : ''}`,
     posixSlotServerArgsMatchShellFunction(),
@@ -248,8 +252,8 @@ export function posixSlotLaunchGuardCommands(args: {
     // Single universal POSIX mutex (mkdir + host/boot/PID-scoped owner file + start-time identity + rmdir; no unmatched globs for zsh NOMATCH).
     'orcad_lock_claim() { orcad_oc=$(ls -1 "$1" 2>/dev/null | grep -c "^owner\\."); [ "${orcad_oc:-0}" -eq 1 ] && [ -e "$1/$orcad_ofile" ]; }; ' +
       'orcad_pstart() { if orcad_ps=$(cat "/proc/$1/stat" 2>/dev/null); then printf "%s\\n" "${orcad_ps##*") "}" | { read -r _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ orcad_p20 _ && printf "%s" "$orcad_p20"; }; else TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; fi; }; ' +
-      `orcad_guard_abort() { printf "%s\\n" ${ORCAD_LAUNCH_BLOCKED_MARKER}; exit 1; }; orcad_fin_boot() { [ -n "$orcad_lboot" ] && [ "$orcad_flk" = flock ] || return 0; orcad_pbt="$orcad_pid-boot.tmp.$$"; printf "%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" > "$orcad_pbt" 2>/dev/null && command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null || { rm -f "$orcad_pbt" 2>/dev/null; return 1; }; }; ` +
-      'if sleep 0.05 2>/dev/null; then orcad_wstep=0.05; else orcad_wstep=1; fi; ' +
+      `orcad_guard_abort() { printf "%s\\n%s=%s\\n" ${ORCAD_LAUNCH_BLOCKED_MARKER} ${ORCAD_LAUNCH_BLOCKED_REASON_KEY} "$1"; exit 1; }; ${posixLaunchMutexOwnerGoneFunction(args.host, fileMtimeExpr)} orcad_owner_here() { [ -n "$orcad_lboot" ] && { [ "$1" = "$orcad_lboot" ] || { [ -n "$orcad_pns" ] && [ "\${1%:*}" = "\${orcad_lboot%:*}" ] && [ "\${1#*/}" = "$orcad_pns" ]; }; }; }; orcad_fin_boot() { [ -n "$orcad_lboot" ] && [ "$orcad_flk" = flock ] || return 0; orcad_pbt="$orcad_pid-boot.tmp.$$"; printf "%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" > "$orcad_pbt" 2>/dev/null && command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null || { rm -f "$orcad_pbt" 2>/dev/null; return 1; }; }; ` +
+      'orcad_wstep() { sleep 0.05 2>/dev/null || sleep 1; }; ' +
       `${posixLaunchBootIdentityAssignment(args.host)} ${bootTimeAssignment} ${machineIdAssignment} ${localPathCheckFn} ` +
       'orcad_lnode=$(uname -n 2>/dev/null || :); orcad_lid=${orcad_lmid:-$orcad_lnode}; orcad_self_start=$(orcad_pstart "$$" 2>/dev/null || :); ' +
       'orcad_otag=$(printf "%s" "${orcad_lid:-local}_${orcad_lboot:-noboot}" | tr -c "A-Za-z0-9_-" "_"); orcad_ofile="owner.${orcad_otag}.$$"; ' +
@@ -270,20 +274,12 @@ export function posixSlotLaunchGuardCommands(args: {
       'orcad_lp=${orcad_on##*.}; ' +
       'orcad_oh=$(head -n 1 "$orcad_of" 2>/dev/null); orcad_os=$(sed -n "2p" "$orcad_of" 2>/dev/null); orcad_omid=$(sed -n "3p" "$orcad_of" 2>/dev/null); orcad_oflk=$(sed -n "4p" "$orcad_of" 2>/dev/null); ' +
       'case "$orcad_lp" in "" | 0* | *[!0-9]* | ??????????* ) ;; * ) ' +
-      'orcad_reclaim=0; ' +
-      'if { [ -n "$orcad_lboot" ] && [ "$orcad_oh" = "$orcad_lboot" ] && { { [ -n "$orcad_lid" ] && [ "$orcad_omid" = "$orcad_lid" ]; } || { [ -z "$orcad_lmid" ] && orcad_path_is_local "$orcad_of"; }; }; } || { [ -z "$orcad_lboot" ] && [ -z "$orcad_oh" ] && orcad_path_is_local "$orcad_of"; }; then ' +
-      'orcad_pid_state "$orcad_lp"; orcad_lps=$?; ' +
-      'if [ "$orcad_lps" -eq 1 ]; then orcad_reclaim=1; ' +
-      'elif [ "$orcad_lps" -eq 0 ] && [ -n "$orcad_os" ]; then orcad_cs=$(orcad_pstart "$orcad_lp" 2>/dev/null); [ -n "$orcad_cs" ] && [ "$orcad_cs" != "$orcad_os" ] && orcad_reclaim=1; fi; ' +
-      // Kernel flock spans Linux PID namespaces: holding FD 9 proves a same-kernel local flock owner exited; otherwise require reboot.
-      `else if [ "$orcad_flk" = flock ] && [ "$orcad_oflk" = flock ] && [ -n "$orcad_lboot" ] && [ "\${orcad_oh%:*}" = "\${orcad_lboot%:*}" ] && orcad_path_is_local "$orcad_of"; then orcad_reclaim=1; ` +
-      `else orcad_om=$(${fileMtimeExpr('orcad_of')}); ` +
-      'case "$orcad_om:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_om" -lt "$orcad_bt" ] && orcad_path_is_local "$orcad_of" && orcad_reclaim=1 ;; esac; fi; fi; ' +
+      'orcad_reclaim=0; orcad_owner_gone && orcad_reclaim=1; ' +
       'if [ "$orcad_reclaim" = 1 ]; then rm -f "$orcad_of" 2>/dev/null; rmdir "$orcad_ldir" 2>/dev/null; fi;; esac; done; fi; ' +
       'if [ "$orcad_seen" = 0 ] && [ -d "$orcad_ldir" ]; then ' +
       'orcad_lempty=$((orcad_lempty + 1)); [ "$orcad_lempty" -ge 5 ] && { rmdir "$orcad_ldir" 2>/dev/null; orcad_lempty=0; }; fi; fi; ' +
-      '[ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort; ' +
-      'sleep "$orcad_wstep"; done;',
+      '[ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M2; ' +
+      'orcad_wstep; done;',
     // Never replace markers from another host or isolated PID namespace; verify boot+PID-ns identity independently of hostname.
     `orcad_pm_file="$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}";`,
     'orcad_pm_boot_file="$orcad_pid-boot";',
@@ -297,7 +293,7 @@ export function posixSlotLaunchGuardCommands(args: {
       '[ "$orcad_pm" != "$orcad_here" ] && orcad_need_reboot_check=$orcad_pm_file; fi; ' +
       'if [ -n "$orcad_need_reboot_check" ]; then ' +
       `orcad_local_reboot=0; ${localRebootCheck} ` +
-      '[ "$orcad_local_reboot" = 1 ] || orcad_guard_abort; fi;',
+      '[ "$orcad_local_reboot" = 1 ] || orcad_guard_abort "F:$orcad_ns_probe:$orcad_is_local_fs$orcad_data_root_owned"; fi;',
     `orcad_cur_pid=$(cat ${args.pidFile} 2>/dev/null);`,
     'case "$orcad_cur_pid" in "" | 0* | *[!0-9]* | ??????????* ) ;; ' +
       '* ) if [ "$orcad_cur_pid" != "$$" ] && [ "$orcad_cur_pid" != "$PPID" ]; then ' +
@@ -305,24 +301,24 @@ export function posixSlotLaunchGuardCommands(args: {
       'if [ "$orcad_cps" -eq 0 ]; then ' +
       'if orcad_cur_ma=$(orcad_args "$orcad_cur_pid"); then ' +
       `if orcad_matches_args "$orcad_cur_ma"; then printf "%s\\n%s\\n" ${ORCAD_LAUNCH_REUSED_MARKER} "$orcad_cur_pid"; exit 0; fi; ` +
-      'elif orcad_alive "$orcad_cur_pid"; then orcad_guard_abort; fi; ' +
+      'elif orcad_alive "$orcad_cur_pid"; then orcad_guard_abort P1; fi; ' +
       'elif [ "$orcad_cps" -eq 2 ]; then ' +
-      'if ! orcad_cur_ma=$(orcad_args "$orcad_cur_pid") || orcad_matches_args "$orcad_cur_ma"; then orcad_guard_abort; fi; fi; fi;; esac;',
+      'if ! orcad_cur_ma=$(orcad_args "$orcad_cur_pid") || orcad_matches_args "$orcad_cur_ma"; then orcad_guard_abort P2; fi; fi; fi;; esac;',
     'orcad_slot_live_pid; orcad_scan_st=$?;',
     // Defer .orcad-pid repair until the caller validates runtime metadata ownership so stale readiness is never promoted to LIVE.
     `if [ "$orcad_scan_st" -eq 0 ] && [ -n "$orcad_live_pid" ]; then printf "%s\\n%s\\n" ${ORCAD_LAUNCH_REUSED_MARKER} "$orcad_live_pid"; exit 0; fi;`,
-    'if [ "$orcad_scan_st" -eq 2 ]; then orcad_guard_abort; fi;',
+    'case "$orcad_scan_st" in 2) orcad_guard_abort S1 ;; 3) orcad_guard_abort S2 ;; esac;',
     // Unmarked slots, legacy .orcad-pid-machine, or Linux hosts without PID-ns ID lack namespace identity; probe the data root before replacing markers.
     'if { [ -z "$orcad_pb" ] || { [ -r /proc/self/cmdline ] && [ -z "$orcad_pns" ]; }; } && [ -z "$orcad_need_reboot_check" ]; then ' +
-      'orcad_leg_probe=$(orcad_ns_probe_fn); ' +
+      `${runOwnerProbeCommand('orcad_leg_probe', args.setAside)} ` +
       'case "$orcad_leg_probe" in CLEAN | REFUSED | MISSING_SOCK) ' +
-      'orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort ;; 2) orcad_guard_abort ;; esac; ' +
-      'if [ "$orcad_leg_probe" = REFUSED ]; then { orcad_path_is_local "$orcad_meta_file" && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; }; } || orcad_guard_abort; fi; ' +
-      'if [ "$orcad_leg_probe" = MISSING_SOCK ]; then { [ -e "$orcad_inst_lock" ] && orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; } || orcad_guard_abort; fi ;; ' +
-      'BAD_META) orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort ;; 2) orcad_guard_abort ;; esac; orcad_leg_ok=0; ' +
-      `if [ -e "$orcad_inst_lock" ]; then if orcad_path_is_local "$orcad_inst_lock"; then orcad_lkm=$(${fileMtimeExpr('orcad_inst_lock')}); case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -gt 30 ] && orcad_inst_lock_dead && orcad_leg_ok=1 ;; esac; fi; ` +
-      `elif [ -e "$orcad_meta_file" ] && orcad_path_is_local "$orcad_meta_file"; then orcad_mm=$(${fileMtimeExpr('orcad_meta_file')}); case "$orcad_mm:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_mm" -lt "$orcad_bt" ] && orcad_leg_ok=1 ;; esac; fi; [ "$orcad_leg_ok" = 1 ] || orcad_guard_abort ;; ` +
-      '*) orcad_guard_abort ;; esac; fi;'
+      'orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; ' +
+      'if [ "$orcad_leg_probe" = REFUSED ]; then { orcad_path_is_local "$orcad_meta_file" && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; }; } || orcad_guard_abort U:REFUSED; fi; ' +
+      'if [ "$orcad_leg_probe" = MISSING_SOCK ]; then { [ -e "$orcad_inst_lock" ] && orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; } || orcad_guard_abort U:MISSING_SOCK; fi ;; ' +
+      'BAD_META) orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; orcad_leg_ok=0; orcad_leg_lk=; ' +
+      `if [ -e "$orcad_inst_lock" ]; then if orcad_path_is_local "$orcad_inst_lock"; then orcad_leg_lk=1; orcad_lkm=$(${fileMtimeExpr('orcad_inst_lock')}); case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -gt 30 ] && orcad_inst_lock_dead && orcad_leg_ok=1 ;; esac; fi; ` +
+      `elif [ -e "$orcad_meta_file" ] && orcad_path_is_local "$orcad_meta_file"; then orcad_mm=$(${fileMtimeExpr('orcad_meta_file')}); case "$orcad_mm:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_mm" -lt "$orcad_bt" ] && orcad_leg_ok=1 ;; esac; fi; [ "$orcad_leg_ok" = 1 ] || { [ -z "$orcad_leg_lk" ] || orcad_guard_abort U:BAD_META:LOCK; orcad_guard_abort U:BAD_META; } ;; ` +
+      '*) orcad_guard_abort "U:$orcad_leg_probe" ;; esac; fi;'
   ]
 }
 
@@ -330,7 +326,7 @@ export function posixSlotLaunchGuardCommands(args: {
 export function posixWaitForSlotExecCommand(pidExpr: string): string {
   return (
     'orcad_eend=$(($(date +%s) + 10)); ' +
-    `while [ "$(date +%s)" -lt "$orcad_eend" ] && orcad_alive ${pidExpr} && ! orcad_matches_slot ${pidExpr}; do sleep "\${orcad_wstep:-0.05}"; done; ` +
+    `while [ "$(date +%s)" -lt "$orcad_eend" ] && orcad_alive ${pidExpr} && ! orcad_matches_slot ${pidExpr}; do orcad_wstep; done; ` +
     `if orcad_matches_slot ${pidExpr}; then :; ` +
     `elif ! orcad_alive ${pidExpr}; then [ ! -e "$orcad_inst_lock" ] && [ ! -e "$orcad_meta_file" ] && [ ! -s "$orcad_rfile" ] && rm -f "$orcad_pid-boot" "$orcad_data_boot" 2>/dev/null || :; ` +
     `else orcad_ea=$(orcad_args ${pidExpr} 2>/dev/null); ` +

@@ -1,12 +1,14 @@
-import { withWorkspaceRoute } from '../../../../src/navigation/workspace-route'
-import {
-  useWorkspaceExecutionHost,
-  workspaceRouteParams
-} from '../../../../src/navigation/workspace-execution-host'
+import { workspaceRouteParams } from '../../../../src/navigation/workspace-execution-host'
 import { useCallback } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { firstParam } from '../../../../src/navigation/route-param-reader'
-import { STANDALONE_SESSION_PARAM } from '../../../../src/navigation/host-stack-navigation'
+import {
+  firstParam,
+  readWorkspaceRouteExecutionHost
+} from '../../../../src/navigation/route-param-reader'
+import {
+  ITEM_ONLY_PARAM,
+  STANDALONE_SESSION_PARAM
+} from '../../../../src/navigation/host-stack-navigation'
 import {
   CREATED_HOST_WARNING_PARAM,
   CREATED_SETUP_UPDATE_PARAM
@@ -25,11 +27,15 @@ import type { BridgeClearableRouteParam } from '../../../../src/mobile-web-shell
 import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
 
 // paneKey selects a tab within the current session, not a new identity; remounting on it reloads the page and loses repeated taps.
-// Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it (ruling 33.1).
-export default withWorkspaceRoute(function MobileSessionScreen() {
+// Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it.
+// The desktop serves the bundle. The web session scopes workspace calls to the execution host.
+export default function MobileSessionScreen() {
   // Use firstParam for every query key; encoding String(array) could create a valid segment naming a nonexistent workspace.
   const params = useLocalSearchParams<{
     hostId?: string | string[]
+    executionHost?: string | string[]
+    expectedBotRuntimeId?: string | string[]
+    expectedBotSourceId?: string | string[]
     worktreeId?: string | string[]
     name?: string | string[]
     created?: string | string[]
@@ -42,30 +48,57 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
     openIntent?: string | string[]
     paneIntent?: string | string[]
     standalone?: string | string[]
+    itemOnly?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const worktreeId = firstParam(params.worktreeId)
-  const executionHost = useWorkspaceExecutionHost()
+  const executionHost = readWorkspaceRouteExecutionHost(params.executionHost)
   const router = useRouter()
   const paneKey = firstParam(params.paneKey) ?? ''
+  const paneIntent = firstParam(params.paneIntent)
   const botItem = firstParam(params.botItem) ?? ''
   const homeDraft = firstParam(params.homeDraft) ?? ''
+  const expectedBotRuntimeId = firstParam(params.expectedBotRuntimeId)
   const openIntent = firstParam(params.openIntent) ?? ''
   // Clear only the consumed request; a newer tap must survive.
   const eraseRequest = useCallback(
     (param: BridgeClearableRouteParam, value: string) => {
       const held: Partial<Record<BridgeClearableRouteParam, string>> = {
         paneKey,
+        paneIntent,
         botItem,
         homeDraft,
+        expectedBotRuntimeId,
         openIntent
       }
       if (value === '' || value !== held[param]) {
         return
       }
-      router.setParams({ [param]: '' })
+      if (param === 'paneIntent') {
+        if (expectedBotRuntimeId) {
+          router.setParams({
+            expectedBotRuntimeId: '',
+            expectedBotSourceId: '',
+            paneKey: '',
+            paneIntent: ''
+          })
+        }
+        return
+      }
+      if (
+        expectedBotRuntimeId &&
+        paneIntent &&
+        (param === 'expectedBotRuntimeId' || param === 'paneKey')
+      ) {
+        return
+      }
+      router.setParams(
+        param === 'expectedBotRuntimeId'
+          ? { expectedBotRuntimeId: '', expectedBotSourceId: '' }
+          : { [param]: '' }
+      )
     },
-    [botItem, homeDraft, openIntent, paneKey, router]
+    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.
@@ -79,7 +112,8 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
           CREATED_SETUP_UPDATE_PARAM,
           CREATED_HOST_WARNING_PARAM,
           ...SESSION_REQUEST_PARAMS,
-          STANDALONE_SESSION_PARAM
+          STANDALONE_SESSION_PARAM,
+          ITEM_ONLY_PARAM
         ] as const
       )
         .map((key) => [key, firstParam(params[key])] as const)
@@ -111,4 +145,4 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
       onRouteParamClear={eraseRequest}
     />
   )
-})
+}

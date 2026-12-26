@@ -1,3 +1,4 @@
+import type { TerminalProbeHold } from './terminal-provider-probe-holds'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../../store/index'
 import {
@@ -12,7 +13,7 @@ import {
   revealActivationDeferredTabs,
   takeAllPendingBackgroundTerminalWorktreeMounts,
   takePendingBackgroundTerminalWorktreeMount
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import type { StartupTerminalTabHold } from './startup-terminal-tab-hold'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
 import {
@@ -72,6 +73,7 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
   const activationDeferredMountTabIdsByWorktreeRef = useRef<Map<string, ReadonlySet<string>>>(
     new BackgroundMountTabOwners()
   )
+  const probeHoldsByWorktreeRef = useRef(new Map<string, TerminalProbeHold>())
   const lastActivationWorktreeIdRef = useRef<string | null>(null)
   const prewarmLeasesRef = useRef(new Map<string, TerminalPrewarmStage>())
   const startupTerminalTabHoldRef = useRef<StartupTerminalTabHold | null>(null)
@@ -83,6 +85,16 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
     const closeDialogDebounceTimers = closeDialogDebounceTimersRef.current
     const applyBackgroundMount = (detail: BackgroundMountTerminalWorktreeDetail): void => {
       const worktreeId = detail.worktreeId
+      const hold = probeHoldsByWorktreeRef.current.get(worktreeId)
+      if (hold) {
+        if (detail.tabIds) {
+          for (const id of detail.tabIds) {
+            hold.tabIds.delete(id)
+          }
+        } else {
+          probeHoldsByWorktreeRef.current.delete(worktreeId)
+        }
+      }
       applyBackgroundMountTabRestriction(
         backgroundMountTabIdsByWorktreeRef.current,
         mountedWorktreeIdsRef.current,
@@ -166,6 +178,7 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
     parkedCaptureDoneRef,
     backgroundMountTabIdsByWorktreeRef,
     activationDeferredMountTabIdsByWorktreeRef,
+    probeHoldsByWorktreeRef,
     lastActivationWorktreeIdRef,
     prewarmLeasesRef,
     startupTerminalTabHoldRef,

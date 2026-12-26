@@ -57,6 +57,20 @@ export function cancelPendingChatOpen(): void {
   }
 }
 
+function navigateWithin<T>(watch: OpenWatch, action: () => T): T {
+  watch.navigating = true
+  try {
+    return action()
+  } finally {
+    watch.navigating = false
+  }
+}
+
+/** Runs a pending open's own navigation, for a step of it that holds no intent. */
+export function navigateInActiveChatOpen<T>(action: () => T): T {
+  return active ? navigateWithin(active, action) : action()
+}
+
 /** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */
 export function watchChatOpenIntent(key?: string): ChatOpenIntent {
   const links = botThreadOpenRevision()
@@ -79,7 +93,9 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
         !botThreadPaneHoverIsFocusing()
       if (
         !watch.navigating &&
-        (state.activeView !== previous.activeView ||
+        ((previous.activeOrcaProfileId != null &&
+          state.activeOrcaProfileId !== previous.activeOrcaProfileId) ||
+          state.activeView !== previous.activeView ||
           state.activeWorktreeId !== previous.activeWorktreeId ||
           (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
             (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||
@@ -99,14 +115,7 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
   return {
     moved: () => active !== watch || linkOpened(),
     linkOpened,
-    navigate: (action) => {
-      watch.navigating = true
-      try {
-        return action()
-      } finally {
-        watch.navigating = false
-      }
-    },
+    navigate: (action) => navigateWithin(watch, action),
     stop: () => {
       if (!stopped) {
         stopped = true

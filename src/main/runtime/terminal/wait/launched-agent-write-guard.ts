@@ -1,7 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { LaunchedAgentForeground } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
@@ -129,7 +129,7 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches share prompt-write guards; caller-supplied terminals have no launch to guard. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,
@@ -138,4 +138,43 @@ export function createWorkerBriefWriteGuard(
   return freshLaunch && isTuiAgent(agent)
     ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
+}
+
+type GuardedBriefWrite = {
+  beforeWrite: (ptyId: string) => Promise<void>
+  onHeldPromptRetry: (retry: Promise<void>) => void
+}
+
+/** Checks each write of a worker brief, a held-prompt retry's later Enter included: a stop hands
+ *  the terminal back, so `mayTakeBrief` turning false keeps the rest of the brief out. */
+export async function sendGuardedWorkerBrief<TReceipt>(
+  guard: LaunchedAgentWriteGuard | null,
+  mayTakeBrief: () => boolean,
+  send: (write: GuardedBriefWrite) => Promise<TReceipt>
+): Promise<TReceipt> {
+  const assertTakesBrief = (): void => {
+    if (!mayTakeBrief()) {
+      throw new Error('request_aborted')
+    }
+  }
+  let heldPromptRetry: Promise<void> | undefined
+  try {
+    return await send({
+      beforeWrite: async (ptyId) => {
+        assertTakesBrief()
+        await guard?.beforeWrite(ptyId)
+        // The foreground read awaits, and a stop can land meanwhile.
+        assertTakesBrief()
+      },
+      onHeldPromptRetry: (retry) => {
+        heldPromptRetry = retry
+      }
+    })
+  } finally {
+    if (heldPromptRetry) {
+      void heldPromptRetry.finally(() => guard?.dispose())
+    } else {
+      guard?.dispose()
+    }
+  }
 }

@@ -1,29 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { reviewOrcaYamlApproval } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
-import {
-  isDesktopHookRepoTrusted,
-  showOrcaYamlReviewInspectionError
-} from '@/runtime/repo-hooks/hook-script-confirmation'
-import {
-  isPairedRuntimeHostId,
-  readPairedHostOrcaHookTrust,
-  reposForPairedHookTrustHost,
-  subscribePairedHostOrcaHookTrust
-} from '@/runtime/repo-hooks/remote-orca-hook-trust'
+import { showOrcaYamlReviewInspectionError } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { useAppStore } from '@/store/index'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaYamlApprovalState } from './use-orca-yaml-approval-state'
 
 type OrcaYamlApprovalRowProps = {
   repoId: string
   hostId: ExecutionHostId
+  hasSharedScript?: boolean
   hasSharedSetup: boolean
   forceVisible?: boolean
 }
@@ -68,17 +59,12 @@ export async function requestSettingsOrcaYamlApproval(
 export function OrcaYamlApprovalRow({
   repoId,
   hostId,
+  hasSharedScript = true,
   hasSharedSetup,
   forceVisible = false
-}: OrcaYamlApprovalRowProps): React.JSX.Element {
+}: OrcaYamlApprovalRowProps): React.JSX.Element | null {
   const t = useTranslate()
-  const isPairedHost = isPairedRuntimeHostId(hostId)
   const [pending, setPending] = useState(false)
-  const [pairedTrustState, setPairedTrustState] = useState<{
-    hostId: ExecutionHostId
-    trust: PersistedTrustedOrcaHooks | null
-    status: 'loading' | 'ready' | 'error'
-  }>({ hostId, trust: null, status: isPairedHost ? 'loading' : 'ready' })
   const abortRef = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
@@ -87,82 +73,20 @@ export function OrcaYamlApprovalRow({
     },
     []
   )
-  useEffect(() => {
-    if (!isPairedHost) {
-      return
-    }
-    const controller = new AbortController()
-    let revision = 0
-    let status: 'loading' | 'ready' | 'error' = 'loading'
-    const applyTrust = (trust: PersistedTrustedOrcaHooks): void => {
-      revision += 1
-      status = 'ready'
-      setPairedTrustState({ hostId, trust, status: 'ready' })
-    }
-    const unsubscribe = subscribePairedHostOrcaHookTrust(hostId, (trust) => {
-      if (!controller.signal.aborted) {
-        applyTrust(trust)
-      }
-    })
-    const loadTrust = (): void => {
-      const readRevision = revision
-      status = 'loading'
-      void readPairedHostOrcaHookTrust(hostId, {
-        signal: controller.signal,
-        background: true
-      }).then(
-        (trust) => {
-          if (!controller.signal.aborted && revision === readRevision) {
-            applyTrust(trust ?? {})
-          }
-        },
-        () => {
-          if (!controller.signal.aborted && revision === readRevision) {
-            status = 'error'
-            setPairedTrustState({ hostId, trust: null, status: 'error' })
-          }
-        }
-      )
-    }
-    loadTrust()
-    const retryOnFocus = (): void => {
-      if (!controller.signal.aborted && status === 'error') {
-        loadTrust()
-      }
-    }
-    window.addEventListener('focus', retryOnFocus)
-    return () => {
-      controller.abort()
-      unsubscribe()
-      window.removeEventListener('focus', retryOnFocus)
-    }
-  }, [hostId, isPairedHost])
-  const repos = useAppStoreKey('repos')
-  const projectGroups = useAppStoreKey('projectGroups')
-  const repoTrust = useAppStoreEntry('trustedOrcaHooks', repoId)
-  const pairedTrustLoading =
-    isPairedHost && (pairedTrustState.hostId !== hostId || pairedTrustState.status === 'loading')
-  const pairedTrustError =
-    isPairedHost && pairedTrustState.hostId === hostId && pairedTrustState.status === 'error'
-  // Why 'archive': folders require repo-wide trust for archive scripts, matching delete checks.
-  const isApproved = useMemo(() => {
-    const trustedOrcaHooks: PersistedTrustedOrcaHooks = isPairedHost
-      ? pairedTrustState.hostId === hostId && pairedTrustState.trust
-        ? pairedTrustState.trust
-        : {}
-      : repoTrust
-        ? { [repoId]: repoTrust }
-        : {}
-    const trustRepos = isPairedHost ? [...reposForPairedHookTrustHost(repos, hostId)] : repos
-    return isDesktopHookRepoTrusted(
-      { repos: trustRepos, projectGroups, trustedOrcaHooks },
-      repoId,
-      'workspace',
-      'archive',
-      hostId
-    )
-  }, [repos, projectGroups, isPairedHost, pairedTrustState, repoTrust, repoId, hostId])
+  const {
+    isPairedHost,
+    pairedTrustLoading,
+    pairedTrustError,
+    retryPairedTrust,
+    isApproved,
+    hasPartialApproval,
+    refreshDesktopResidue
+  } = useOrcaYamlApprovalState(repoId, hostId)
   const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
+
+  if (!hasSharedScript && !isApproved && !hasPartialApproval) {
+    return null
+  }
 
   const title = t(
     'components.settings.RepositoryHooksSection.orcaYamlApprovalTitle',
@@ -192,6 +116,26 @@ export function OrcaYamlApprovalRow({
     )
   }
 
+  const handleRevoke = (): void => {
+    if (!isPairedHost) {
+      clearOrcaHookTrustForRepo(repoId, hostId)
+      return
+    }
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setPending(true)
+    void Promise.resolve(clearOrcaHookTrustForRepo(repoId, hostId))
+      .catch(() => null)
+      .finally(() => {
+        refreshDesktopResidue()
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          setPending(false)
+        }
+      })
+  }
+
   return (
     <SearchableSetting
       title={title}
@@ -200,22 +144,16 @@ export function OrcaYamlApprovalRow({
       forceVisible={forceVisible}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.repository.search.603c68b68c', fallback: 'orca.yaml' },
-          {
-            key: 'components.settings.RepositoryHooksSection.keywordApprove',
-            fallback: 'approve'
-          },
-          {
-            key: 'components.settings.RepositoryHooksSection.keywordApproval',
-            fallback: 'approval'
-          },
-          { key: 'components.settings.RepositoryHooksSection.keywordTrust', fallback: 'trust' },
-          { key: 'components.settings.RepositoryHooksSection.keywordRevoke', fallback: 'revoke' },
-          {
-            key: 'auto.components.settings.repository.search.8655e3387b',
-            fallback: 'hooks',
-            aliases: ['scripts']
-          }
+          ['auto.components.settings.repository.search.603c68b68c', 'orca.yaml'],
+          ['components.settings.RepositoryHooksSection.keywordApprove', 'approve'],
+          ['components.settings.RepositoryHooksSection.keywordApproval', 'approval'],
+          ['components.settings.RepositoryHooksSection.keywordTrust', 'trust'],
+          ['components.settings.RepositoryHooksSection.keywordRevoke', 'revoke'],
+          [
+            'auto.components.settings.repository.search.8655e3387b',
+            'hooks',
+            { aliases: ['scripts'] }
+          ]
         ],
         t
       )}
@@ -228,9 +166,23 @@ export function OrcaYamlApprovalRow({
               <Badge variant="outline">
                 {t('auto.components.settings.RepositoryHooksSection.673a7fd10e', 'Checking...')}
               </Badge>
-            ) : pairedTrustError ? null : isApproved ? (
+            ) : pairedTrustError ? (
+              <Badge variant="warning">
+                {t(
+                  'components.settings.RepositoryHooksSection.orcaYamlApprovalUnavailable',
+                  'Server approval unavailable'
+                )}
+              </Badge>
+            ) : isApproved ? (
               <Badge variant="success">
                 {t('components.settings.RepositoryHooksSection.orcaYamlApproved', 'Approved')}
+              </Badge>
+            ) : hasPartialApproval ? (
+              <Badge variant="warning">
+                {t(
+                  'components.settings.RepositoryHooksSection.orcaYamlPartiallyApproved',
+                  'Partially approved'
+                )}
               </Badge>
             ) : (
               <Badge variant="warning">
@@ -243,34 +195,49 @@ export function OrcaYamlApprovalRow({
           </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
-        {isApproved ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => clearOrcaHookTrustForRepo(repoId, hostId)}
-            aria-label={t(
-              'components.settings.RepositoryHooksSection.revokeOrcaYamlApprovalAria',
-              'Revoke approval of orca.yaml scripts'
-            )}
-          >
-            {t('components.settings.RepositoryHooksSection.revokeOrcaYamlApproval', 'Revoke')}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={pending || pairedTrustLoading}
-            onClick={handleApprove}
-            aria-label={t(
-              'components.settings.RepositoryHooksSection.approveOrcaYamlAria',
-              'Approve orca.yaml scripts'
-            )}
-          >
-            {t('components.settings.RepositoryHooksSection.approveOrcaYaml', 'Approve')}
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {(isApproved || hasPartialApproval) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={pending || pairedTrustLoading}
+              onClick={handleRevoke}
+              aria-label={t(
+                'components.settings.RepositoryHooksSection.revokeOrcaYamlApprovalAria',
+                'Revoke approval of orca.yaml scripts'
+              )}
+            >
+              {t('components.settings.RepositoryHooksSection.revokeOrcaYamlApproval', 'Revoke')}
+            </Button>
+          )}
+          {pairedTrustError && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending}
+              onClick={retryPairedTrust}
+            >
+              {t('common.retry', 'Retry')}
+            </Button>
+          )}
+          {!pairedTrustError && !isApproved && hasSharedScript && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={pending || pairedTrustLoading}
+              onClick={handleApprove}
+              aria-label={t(
+                'components.settings.RepositoryHooksSection.approveOrcaYamlAria',
+                'Approve orca.yaml scripts'
+              )}
+            >
+              {t('components.settings.RepositoryHooksSection.approveOrcaYaml', 'Approve')}
+            </Button>
+          )}
+        </div>
       </div>
     </SearchableSetting>
   )

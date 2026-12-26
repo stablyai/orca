@@ -1,12 +1,11 @@
-import type { ChildProcess } from 'node:child_process'
-import { launchWithDefaultProcessLauncher, spawnProcess, terminateChild } from './spawn-process'
+import { launchOrSpawnProcess, terminateChild } from './spawn-process'
 import { createPosixGroupTermination, PROCESS_EXIT_GRACE_MS } from './posix-group-termination'
 import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
 import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
 
-import type { LaunchedProcess, ProcessSpec, ProcessResult } from './process-spec'
+import type { ProcessSpec, ProcessResult } from './process-spec'
 import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
 // An unverifiable, silent tree must not leave barrier callers pending forever.
 const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
@@ -30,15 +29,19 @@ export function runProcess(
       spec.onTreeTerminationVerified,
       terminationReporter.report
     )
-    let child: ChildProcess
-    let launched: LaunchedProcess | null = null
+    let started: ReturnType<typeof launchOrSpawnProcess>
     try {
-      launched = launchWithDefaultProcessLauncher(spec, outputCapture)
-      child = launched?.child ?? spawnProcess(spec)
+      started = launchOrSpawnProcess(spec, outputCapture)
     } catch (error) {
       treeTerminationReporter.report()
       return reject(error)
     }
+    if (started.pending) {
+      return resolve(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      )
+    }
+    const { child, launched } = started
 
     const stdout = createOutputSink(maxOutputBytes, outputCapture)
     const stderr = createOutputSink(maxOutputBytes, outputCapture)
@@ -79,6 +82,7 @@ export function runProcess(
 
     child.stdout?.on('data', (chunk: Buffer | string) => {
       stdout.write(chunk)
+      spec.onStdout?.(chunk)
       if (spec.killOnOutputLimit && stdout.truncated()) {
         stopAndSettle()
       }

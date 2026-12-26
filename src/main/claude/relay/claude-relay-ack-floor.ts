@@ -1,18 +1,15 @@
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 function scopeOf(frame: Record<string, unknown>): string {
   return `${String(frame.session_id ?? '')}/${String(frame.parent_tool_use_id ?? '')}`
 }
 
 function contentIds(frame: Record<string, unknown>, type: string, key: string): string[] {
-  const message = isRecord(frame.message) ? frame.message : null
+  const message = isPlainRecord(frame.message) ? frame.message : null
   const content = Array.isArray(message?.content) ? message.content : []
   return content.flatMap((part) =>
-    isRecord(part) && part.type === type && typeof part[key] === 'string' ? [part[key]] : []
+    isPlainRecord(part) && part.type === type && typeof part[key] === 'string' ? [part[key]] : []
   )
 }
 
@@ -195,7 +192,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
       } catch {
         return
       }
-      if (!isRecord(frame)) {
+      if (!isPlainRecord(frame)) {
         return
       }
       if (frame.type === 'result') {
@@ -224,7 +221,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
         }
       } else if (frame.type === 'system' && frame.subtype === 'task_updated') {
         const launch = typeof frame.task_id === 'string' ? launchOf.get(frame.task_id) : undefined
-        if (launch && isRecord(frame.patch) && frame.patch.is_backgrounded === true) {
+        if (launch && isPlainRecord(frame.patch) && frame.patch.is_backgrounded === true) {
           backgroundLaunches.add(launch)
         }
       } else if (frame.type === 'assistant') {
@@ -245,7 +242,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
         }
       } else if (
         frame.type === 'stream_event' &&
-        isRecord(frame.event) &&
+        isPlainRecord(frame.event) &&
         frame.event.type === 'message_stop'
       ) {
         const start = open.get(scopeOf(frame))
@@ -261,7 +258,7 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
         releasedOpen.delete(scopeOf(frame))
       } else if (
         frame.type === 'stream_event' &&
-        isRecord(frame.event) &&
+        isPlainRecord(frame.event) &&
         frame.event.type === 'message_start'
       ) {
         releasedOpen.delete(scopeOf(frame))

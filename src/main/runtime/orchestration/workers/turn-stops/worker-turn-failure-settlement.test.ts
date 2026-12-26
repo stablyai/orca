@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
@@ -10,7 +11,9 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import {
   HOST_TEST_LOCATION,
-  HOST_TEST_NOW as NOW
+  HOST_TEST_NOW as NOW,
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
@@ -18,11 +21,13 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { usageLimitContinueMutation } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { parseFederatedLifecycle } from '../../legacy-remote-home/federation-sync-message'
+import {
+  parseFederatedLifecycle,
+  parseRelayedMessage
+} from '../../legacy-remote-home/federation-sync-message'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -30,7 +35,6 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
-import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 import {
   endsWorkerAttempt,
@@ -65,17 +69,20 @@ afterEach(async () => {
   lane = rig = db = undefined
 })
 
-function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
+function seed(
+  paired = false,
+  stage: 'ready' | 'stopping' | 'starting' | 'agent_starting' = 'ready'
+) {
   const d = (db = new OrchestrationDb(':memory:'))
-  const run = d.createRun({
+  const run = d.runs.createRun({
     objective: 'review',
     coordinatorHandle: 'coord',
     coordinatorPaneKey: null
   })
-  const task = d.createTask({ spec: 'review diff', runId: run.id })
+  const task = d.tasks.createTask({ spec: 'review diff', runId: run.id })
   const id = paired
     ? 'dsp_remote'
-    : d.createStartingWorkerDispatch({
+    : d.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
         taskId: task.id,
@@ -92,7 +99,7 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
   }
   if (paired) {
     const receipt = { callerFingerprint: 'p', requestId: 'r1', method: 'attach', payloadHash: 'h' }
-    d.createRemoteDispatchAttachment({
+    d.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId: id,
       taskId: task.id,
       homePeerFingerprint: 'p',
@@ -100,8 +107,11 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
       runtimeEpoch: 'e1',
       mutationReceipt: receipt
     })
-    d.prepareRemoteAttachmentAuthority({ ...auth, terminalHandle: HANDLE })
-    d.recordRemoteAttachmentStage({
+    d.remoteAuthority.prepareRemoteAttachmentAuthority({
+      ...auth,
+      terminalHandle: HANDLE
+    })
+    d.remoteAttachments.recordRemoteAttachmentStage({
       dispatchId: id,
       stage,
       state: stage === 'ready' ? 'ready' : 'stop_unknown'
@@ -116,13 +126,17 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
       hostScope: HOST
     })
   } else {
-    d.prepareStartingWorkerAuthority({
+    d.workerAuthority.prepareStartingWorkerAuthority({
       ...auth,
       handle: HANDLE,
       hostScope: JSON.stringify(HOST),
       terminalOwnership: 'created'
     })
-    d.markWorkerDispatchReady(id)
+    if (stage === 'agent_starting') {
+      d.workerDispatches.markWorkerStartUnknown(id, stage, 'Waiting for provider readiness')
+    } else if (stage !== 'starting') {
+      d.workerDispatches.markWorkerDispatchReady(id)
+    }
   }
   const woken: [string, string, string | undefined][] = []
   const deps = {
@@ -130,13 +144,20 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
     notify: (h: string, t: string, m?: string) => void woken.push([h, t, m]),
     isWaitingForMail: () => false
   }
-  const cur = () => d.getDispatchContextById(id)!
+  const cur = () => d.dispatches.getDispatchContextById(id)!
   const target = () =>
     paired
-      ? ({ kind: 'remote', attachment: d.getRemoteDispatchAttachment(id)! } as const)
+      ? ({
+          kind: 'remote',
+          attachment: d.remoteAttachments.getRemoteDispatchAttachment(id)!
+        } as const)
       : ({ kind: 'local', dispatch: cur() } as const)
   const relayed = () =>
-    d.listFederationRelay({ dispatchId: id, direction: 'to_home', afterSequence: 0 })
+    d.relayReports.listFederationRelay({
+      dispatchId: id,
+      direction: 'to_home',
+      afterSequence: 0
+    })
   const settle = () => settleFailedWorkerTurn(d, target(), FAILURE, deps)
   const totalChanges = () => d.db.prepare('SELECT total_changes() AS n').get()
   return { d, run, task, id, deps, woken, cur, target, relayed, settle, totalChanges }
@@ -188,7 +209,11 @@ async function startChat(
   lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
   const failTurn = async (
-    kind: 'providerResponseFailed' | 'providerUnavailable' | 'usageLimitReached',
+    kind:
+      | 'providerResponseFailed'
+      | 'providerSafetyStopped'
+      | 'providerUnavailable'
+      | 'usageLimitReached',
     turn = 'work',
     resetsAt?: number,
     clientMessageId?: string
@@ -210,14 +235,126 @@ async function startChat(
   const mail = async () => {
     await new Promise<void>((r) => setImmediate(r))
     await Promise.all(reports)
-    return base.d
+    return base.d.runDeliveries
       .getUnreadRunMailbox(base.run.id, 20, ['escalation'])
       .map((m) => JSON.parse(m.payload ?? 'null'))
   }
   return { ...base, sink, reports, failTurn, mail }
 }
 
+async function restartAfterEarlierTurn(current: QueuedMessageTestRig) {
+  await current.proveStart()
+  const { sessions, lifetime } = current.host.collaboratorsForTests()
+  await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+  const journal = current.journal()
+  const identity = { provider: 'orca' as const, clientMessageId: 'earlier' }
+  const options = {
+    fence: sessions.get(SESSION)!.child!.fence,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  }
+  await journal.appendItem(identity, { kind: 'turn', turnId: 'earlier', state: 'running' }, options)
+  await journal.appendItem(
+    identity,
+    { kind: 'turn', turnId: 'earlier', state: 'completed', outcome: 'success', completedAt: NOW },
+    options
+  )
+  await current.host.serialize(SESSION, () =>
+    lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  const expectedRuntimeFence = current.store.requireWritableRecord(SESSION).lease.runtimeFence
+  const attach = hostTestAttachParams(expectedRuntimeFence, {
+    envelope: {
+      sessionId: SESSION,
+      expectedRuntimeFence,
+      clientOperationId: hostTestOperationId(),
+      payloadFingerprint: ''
+    }
+  })
+  expect(await current.host.attach(QUEUED_RIG_CALLER, attach)).toMatchObject({ ok: true })
+}
+
 describe('settleFailedWorkerTurn', () => {
+  it.each([
+    'ready',
+    'starting',
+    'agent_starting',
+    'after idle restart',
+    'third failed start',
+    'retried',
+    'reassigned'
+  ] as const)(
+    'settles only the matching undelivered task on startup expiry (%s)',
+    async (scenario) => {
+      const stage = scenario === 'starting' || scenario === 'agent_starting' ? scenario : 'ready'
+      const w = seed(false, stage)
+      const failed = scenario !== 'retried' && scenario !== 'reassigned'
+      const broken = scenario === 'third failed start'
+      if (broken) {
+        w.d.db.prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?').run(w.id)
+      }
+      const failure = deferred<StructuredAgentSessionRequestFailure>()
+      rig = await createQueuedMessageTestRig({
+        sessionId: SESSION,
+        starting: true,
+        restartable: true,
+        onRequestFailure: failure.resolve
+      })
+      setStructuredAgentSessionHost(rig.host)
+      const epoch = rig.journal().cursor().epoch
+      if (scenario === 'after idle restart') {
+        await restartAfterEarlierTurn(rig)
+      }
+      const from = {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'task',
+          runId: w.run.id,
+          taskId: w.task.id,
+          dispatchId: scenario === 'reassigned' ? 'dsp_previous' : w.id
+        }
+      } as const
+      const brief = rig.send('review diff', undefined, {
+        internal: true,
+        from,
+        fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+      })
+      expect(await brief.result).toMatchObject({ ok: true })
+      const { sessions, lifetime } = rig.host.collaboratorsForTests()
+      await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('starting'))
+      expect(rig.journal().cursor().epoch).toBe(epoch)
+      const child = sessions.get(SESSION)!.child!
+      lifetime.expireStartup({ sessionId: SESSION, attemptId: 'start', child })
+      const refused = await failure.promise
+      if (scenario === 'retried') {
+        const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+        const next = await rig.workingSend({ internal: true, from, fence })
+        await rig.settleAccepted(next, 'retry')
+      }
+      await escalateChatWorkerError(refused, w.deps)
+      const submission = await rig.submission(brief.id)
+      expect(submission?.rejection?.kind).toBe('hostStopped')
+      expect(submission?.handedOverAt).toBeUndefined()
+      if (scenario === 'starting') {
+        expect(w.cur().status).toBe('pending')
+        expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe('starting')
+        w.d.workerDispatches.failWorkerStart(w.id, 'dispatch_input', 'Provider startup expired')
+      }
+      expect(w.cur()).toMatchObject(
+        broken
+          ? { status: 'circuit_broken', failure_count: 3 }
+          : failed
+            ? { status: 'failed', failure_count: 1 }
+            : { status: 'dispatched', failure_count: 0 }
+      )
+      expect(w.d.workerDispatches.getWorkerDispatch(w.id)?.state).toBe(failed ? 'failed' : 'ready')
+      expect(w.d.tasks.getTask(w.task.id)?.status).toBe(failed ? 'failed' : 'dispatched')
+      expect(w.d.runDeliveries.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(
+        failed ? 1 : 0
+      )
+    }
+  )
+
   it('settles local & paired failures idempotently with dock facts, wake id, and refusal guards', () => {
     expect(endsWorkerAttempt({ kind: 'providerResponseFailed' })).toBe(true)
     for (const kind of ['usageLimitReached', 'providerUnavailable', 'cancelled', undefined]) {
@@ -238,11 +375,11 @@ describe('settleFailedWorkerTurn', () => {
     expect(w.settle()).toBe('settled')
     expect([
       w.cur().status,
-      w.d.getWorkerDispatch(w.id)?.state,
-      w.d.getTask(w.task.id)?.status
+      w.d.workerDispatches.getWorkerDispatch(w.id)?.state,
+      w.d.tasks.getTask(w.task.id)?.status
     ]).toEqual(['failed', 'failed', 'failed'])
     expect(readWorkerPresence(w.d, w.id)).toEqual(before)
-    const msg = w.d.getMessageById(turnFailureReportId(w.id, FAILURE.turnKey))!
+    const msg = w.d.inbox.getMessageById(turnFailureReportId(w.id, FAILURE.turnKey))!
     expect(msg.body).toContain('Its Dispatch is closed as failed.')
     expect(w.woken).toEqual([[msg.to_handle, 'escalation', msg.id]])
     expect(JSON.parse(w.cur().last_failure!).completedAt).toBe(JSON.parse(msg.payload!).failedAt)
@@ -285,10 +422,13 @@ describe('settleFailedWorkerTurn', () => {
           .run(x.id),
       'refused'
     )
-    check((x) => void vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true), 'refused')
+    check(
+      (x) => void vi.spyOn(x.d.dispatchLookup, 'hasOpenHelperDispatch').mockReturnValue(true),
+      'refused'
+    )
     check((x) => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
+      vi.spyOn(x.d.messages, 'insertMessage').mockImplementation(() => {
         throw new Error('disk full')
       })
     }, 'failed')
@@ -296,54 +436,31 @@ describe('settleFailedWorkerTurn', () => {
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
 
-  it('keeps paired auto-retries quiet until the limit or worker activity changes', async () => {
-    const autoContinue = { enabled: true }
-    const w = await startChat(true, undefined, autoContinue)
-    const current = rig!
-    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal!
-    const resetsAt = NOW + 60_000
-    const escalations = () => w.relayed().filter(({ kind }) => kind === 'escalation')
-    await w.failTurn('usageLimitReached', 'work', resetsAt)
-    await w.mail()
-    expect(escalations()).toHaveLength(1)
-    expect(escalations()[0]?.payload).toContain('orcaContinues')
-
-    for (const [index, nextReset] of [
-      resetsAt,
-      resetsAt,
-      resetsAt,
-      resetsAt + 60_000,
-      resetsAt + 60_000
-    ].entries()) {
-      const cut = (await journal.reads.usageLimitCut())!
-      const mutation = await usageLimitContinueMutation({
-        sessionId: SESSION,
-        cut,
-        at: NOW + index,
-        expectedRuntimeFence: current.store.requireWritableRecord(SESSION).lease.runtimeFence
-      })
-      expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
-      const id = mutation.envelope.clientOperationId
-      await current.settleAccepted(id, id)
-      if (index === 1) {
-        w.d.enqueueFederationRelay({
-          dispatchId: w.id,
-          direction: 'to_home',
-          kind: 'status',
-          payload: '{}'
-        })
-      }
-      if (index === 2) {
-        w.d.insertMessage({ from: 'coord', to: `dispatch:${w.id}`, subject: 'New work' })
-      }
-      if (index === 4) {
-        autoContinue.enabled = false
-      }
-      await w.failTurn('usageLimitReached', `retry-${index}`, nextReset, id)
-      await w.mail()
-      expect(escalations()).toHaveLength(index + 1)
+  it.each([
+    ['local', false],
+    ['paired', true]
+  ])('fails the Dispatch of a %s worker stopped by a safety check', async (_, paired) => {
+    const w = await startChat(paired)
+    await w.failTurn('providerSafetyStopped')
+    const mail = await w.mail()
+    const failed = { failureKind: 'providerSafetyStopped', outcome: 'failed' }
+    if (!paired) {
+      expect(mail).toMatchObject([failed])
+      expect(w.cur().status).toBe('failed')
+      return
     }
-    expect(escalations().at(-1)?.payload).not.toContain('orcaContinues')
+    const [relayed] = w.relayed()
+    const report = parseFederatedLifecycle(
+      parseRelayedMessage(relayed!.payload),
+      relayed!.message_id,
+      w.id,
+      w.task.id
+    )
+    expect(report).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+    expect('result' in report && JSON.parse(report.result)).toMatchObject({
+      provenance: 'turn_failure',
+      ...failed
+    })
   })
 
   it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
@@ -354,7 +471,7 @@ describe('settleFailedWorkerTurn', () => {
       return failure
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(w.d, 'enqueueFederationRelay').mockImplementationOnce(() => {
+    vi.spyOn(w.d.relayQueue, 'enqueueFederationRelay').mockImplementationOnce(() => {
       throw new Error('disk full')
     })
     await w.failTurn('usageLimitReached')
@@ -395,7 +512,11 @@ describe('settleFailedWorkerTurn', () => {
         if (change === 'new generation') {
           observeWorker(w.d, w.target(), { presence: 'working' }, w.deps)
         } else if (change === 'closed attachment') {
-          w.d.recordRemoteAttachmentStage({ dispatchId: w.id, state: 'stopped', stage: 'closed' })
+          w.d.remoteAttachments.recordRemoteAttachmentStage({
+            dispatchId: w.id,
+            state: 'stopped',
+            stage: 'closed'
+          })
         } else if (change === 'reassigned attachment') {
           w.d.db
             .prepare('UPDATE remote_dispatch_attachments SET dispatch_id = ? WHERE dispatch_id = ?')
@@ -407,84 +528,12 @@ describe('settleFailedWorkerTurn', () => {
       await w.mail()
       expect(w.relayed()).toEqual([])
       expect(
-        w.d.listFederationRelay({
+        w.d.relayReports.listFederationRelay({
           dispatchId: 'dsp_reassigned',
           direction: 'to_home',
           afterSequence: 0
         })
       ).toEqual([])
-    }
-  )
-
-  it.each([false, true])(
-    'skips superseded chat failures and settles current ones end to end (paired: %s)',
-    async (paired) => {
-      const reading = deferred<void>()
-      const resume = deferred<void>()
-      let hold = true
-      const w = await startChat(paired, (f) => {
-        if (!hold) {
-          return f
-        }
-        hold = false
-        return {
-          ...f,
-          read: async () => {
-            const snap = await f.read()
-            reading.resolve(undefined)
-            await resume.promise
-            return snap
-          }
-        }
-      })
-      observeChatWorkerWorking(SESSION, w.deps)
-      try {
-        await w.failTurn('providerResponseFailed')
-        await reading.promise
-        if (paired) {
-          lane!.apply([{ type: 'turn.open', turn: 'next', at: NOW }])
-          await w.sink.written?.()
-        } else {
-          await w.failTurn('providerUnavailable', 'next')
-          await w.reports[1]
-          expect(readWorkerPresence(w.d, w.id)?.fence).toMatch(/^request:/)
-        }
-      } finally {
-        resume.resolve(undefined)
-      }
-      const before = await w.mail()
-      if (paired) {
-        expect(w.relayed()).toEqual([])
-      } else {
-        expect(before).toMatchObject([{ failureKind: 'providerUnavailable' }])
-        expect(w.cur().status).toBe('dispatched')
-      }
-      if (!paired) {
-        const fenceBefore = readWorkerPresence(w.d, w.id)?.fence
-        const failInsert = vi.spyOn(w.d, 'insertMessage').mockImplementationOnce(() => {
-          throw Object.assign(new Error('disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
-        })
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
-        await w.failTurn('providerResponseFailed', 'disk-err')
-        expect(await w.mail()).toHaveLength(before.length)
-        expect([w.cur().status, readWorkerPresence(w.d, w.id)?.fence]).toEqual([
-          'dispatched',
-          fenceBefore
-        ])
-        failInsert.mockRestore()
-      }
-      await w.failTurn('providerResponseFailed', 'final')
-      const after = await w.mail()
-      if (paired) {
-        expect(w.relayed()).toMatchObject([{ kind: 'worker_done' }])
-      } else {
-        expect(after.at(-1)).toMatchObject({
-          dispatchId: w.id,
-          failureKind: 'providerResponseFailed',
-          outcome: 'failed'
-        })
-        expect([w.cur().status, w.d.getTask(w.task.id)?.status]).toEqual(['failed', 'failed'])
-      }
     }
   )
 })

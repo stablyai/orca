@@ -1,4 +1,5 @@
 import { app, clipboard } from 'electron'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
@@ -12,6 +13,7 @@ import { writeClipboardTextAndVerify } from './clipboard-text-write-verify'
 import { stageClipboardPublisher } from './clipboard-publisher-executable'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 import { isLegacyAppImageRuntimeIdentity } from '../../updater/linux-package/linux-update-package-type'
+import { isWslGuestProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 const WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR = 'Wayland clipboard write failed'
 const MAX_PENDING_CLIPBOARD_WRITES = 32
@@ -30,6 +32,7 @@ type ClipboardTextPublisherDeps = {
   helperPath: () => string | Promise<string>
   run: typeof runProcess
   clearCache: () => void
+  clearCacheFirst: () => boolean | Promise<boolean>
   write: (text: string, kind: ClipboardTextWriteKind) => void | Promise<void>
   validate: (text: string) => Promise<string>
 }
@@ -67,7 +70,13 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
+  /** `shouldWrite` runs in the queue right before the write, false dropping it; `afterWrite` right after it. */
+  function publishText(
+    text: unknown,
+    kind: ClipboardTextWriteKind = 'terminal',
+    shouldWrite?: () => boolean | Promise<boolean>,
+    afterWrite?: () => unknown
+  ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
     }
@@ -87,12 +96,21 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        if (!wayland) {
-          await deps.write(safeText, kind)
+        if (shouldWrite && !(await shouldWrite())) {
           return
         }
+        if (!wayland) {
+          await deps.write(safeText, kind)
+          await afterWrite?.()
+          return
+        }
+        const program = await deps.helperPath()
+        const clearFirst = await deps.clearCacheFirst()
+        if (clearFirst) {
+          deps.clearCache()
+        }
         const result = await deps.run({
-          program: await deps.helperPath(),
+          program,
           input: safeText,
           timeoutMs: 2000,
           stdio: ['pipe', 'ignore', 'ignore']
@@ -101,7 +119,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
         }
         // Discard any rejected Chromium source after the helper has established the actual owner.
-        deps.clearCache()
+        if (!clearFirst) {
+          deps.clearCache()
+        }
+        await afterWrite?.()
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
@@ -151,6 +172,8 @@ export const { publish: publishClipboardOperation, publishText: publishClipboard
     helperPath: publisherPath,
     run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
     clearCache: () => clipboard.clear(),
+    // Clearing after the helper can abort WSLg's compositor (#61998); the kernel release covers scrubbed envs.
+    clearCacheFirst: () => /microsoft|wsl/i.test(release()) || isWslGuestProcessAsync(),
     write: (text, kind) =>
       kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
     validate: assertClipboardTextWriteWithinLimitWithYield

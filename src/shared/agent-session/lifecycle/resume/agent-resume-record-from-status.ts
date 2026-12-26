@@ -46,7 +46,8 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     ...(config.agentCommand ? { agentCommand: config.agentCommand } : {}),
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
-    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {})
+    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
+    ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {})
   }
 }
 
@@ -178,6 +179,7 @@ export function liveResumeRecordChange(
             ...existing,
             providerSession: {
               ...existing.providerSession,
+              ...(live.providerSession.model ? { model: live.providerSession.model } : {}),
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
@@ -236,7 +238,26 @@ export function capturedResumeRecord(args: {
       capturedAt,
       launchConfig: args.launchConfigOf()
     })
-    return record && !recoveryRecordTargetsSameSession(existing, record) ? record : null
+    if (!record) {
+      return null
+    }
+    if (existing && recoveryRecordTargetsSameSession(existing, record)) {
+      const model = record.providerSession.model ?? existing.providerSession.model
+      const effort = record.providerSession.effort ?? existing.providerSession.effort
+      if (existing.providerSession.model === model && existing.providerSession.effort === effort) {
+        return null
+      }
+      // Why: a settings-only change keeps the existing record's origin and turn fields.
+      return {
+        ...existing,
+        providerSession: {
+          ...existing.providerSession,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {})
+        }
+      }
+    }
+    return record
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {

@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
@@ -254,35 +255,36 @@ export function JiraIssueCommentComposer({
   commentDraft,
   setCommentDraft,
   commentSubmitting,
-  canSubmitComment,
   handleSubmitComment
 }: {
   commentDraft: string
   setCommentDraft: (value: string) => void
   commentSubmitting: boolean
-  canSubmitComment: boolean
   handleSubmitComment: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const field = useCommentField(commentDraft)
   const commentPlaceholder = t(
     'auto.components.JiraIssueWorkspace.a585fd204e',
     'Add a Jira comment...'
   )
   return (
     <div className="flex-none border-t border-border/50 bg-background px-3 py-3">
+      {field.hint}
       <div className="flex gap-2">
         <textarea
+          {...field.props}
           value={commentDraft}
           onChange={(event) => setCommentDraft(event.target.value)}
           aria-label={commentPlaceholder}
           placeholder={commentPlaceholder}
           rows={2}
           disabled={commentSubmitting}
-          className="min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
         />
         <Button
           onClick={handleSubmitComment}
-          disabled={!canSubmitComment || commentSubmitting}
+          disabled={!field.canSubmit || commentSubmitting}
           className="self-end gap-2"
         >
           {commentSubmitting ? (

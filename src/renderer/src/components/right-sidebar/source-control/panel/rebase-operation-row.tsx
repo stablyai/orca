@@ -6,11 +6,9 @@ import { OperationRow, type OperationRowPrimary, type OperationRowProps } from '
 export type BaseRebaseActions = {
   state: BaseRebaseState
   isAbortingRebase: boolean
-  isContinuingRebase: boolean
   isRetryingRebaseInspect: boolean
   hasGitOwner: boolean
   onAbortRebase: () => void
-  onContinueRebase: () => void
   onRetryRebaseInspect: () => void
 }
 
@@ -78,14 +76,8 @@ export function RebaseOperationRow({
     }
   } else if (conflict) {
     ;({ primary, note } = conflict)
-  } else if (paused.continueState === 'ready' || actions.isContinuingRebase) {
-    primary = {
-      kind: 'continue',
-      busy: actions.isContinuingRebase,
-      onPress: actions.onContinueRebase
-    }
-  } else {
-    // No step to take here: Git stopped for its own reason, or the step is still being read.
+  } else if (paused.continueState !== 'ready') {
+    // 'ready' offers nothing: a rebase still running elsewhere reads the same as a paused one.
     note =
       paused.continueState === 'unknown'
         ? t(
@@ -99,11 +91,8 @@ export function RebaseOperationRow({
   }
   const abort: OperationRowProps['abort'] = {
     unavailable:
-      actions.isAbortingRebase ||
-      actions.isContinuingRebase ||
-      !actions.hasGitOwner ||
-      abortChoice.blockedReason !== null,
-    busy: actions.isAbortingRebase && !actions.isContinuingRebase,
+      actions.isAbortingRebase || !actions.hasGitOwner || abortChoice.blockedReason !== null,
+    busy: actions.isAbortingRebase,
     reason: abortChoice.blockedReason,
     onAbort: actions.onAbortRebase
   }

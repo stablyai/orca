@@ -1,14 +1,29 @@
 // Linear scans for link destinations and code spans.
 
-const LINK_SCHEME = /https?\\?:\\?\/\\?\//y
-const LINK_TITLE = /\s+"[^"]*"\)/y
+const LINK_SCHEME = /https?\\?:\\?\/\\?\//iy
+const LINK_TITLE =
+  /\s+(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|\([^()\\]*(?:\\.[^()\\]*)*\))\s*\)/y
+const LINK_CLOSE = /\s*\)/y
 const WHITESPACE = /\s/
 
-type LinkMatch = { url: string; end: number } | { failedRunEnd: number }
+type LinkDestination = { url: string; end: number }
+type LinkMatch = LinkDestination | { failedRunEnd: number }
+
+function skipWhitespace(line: string, index: number): number {
+  let i = index
+  while (i < line.length && WHITESPACE.test(line[i]!)) {
+    i += 1
+  }
+  return i
+}
 
 /** Parses an HTTP(S) link destination after `](` in one pass so unclosed runs stay linear. */
 export function matchLinkDestination(line: string, destStart: number): LinkMatch | undefined {
-  LINK_SCHEME.lastIndex = destStart
+  const start = skipWhitespace(line, destStart)
+  if (line[start] === '<') {
+    return matchAngleLinkDestination(line, start)
+  }
+  LINK_SCHEME.lastIndex = start
   if (!LINK_SCHEME.test(line)) {
     return undefined
   }
@@ -45,7 +60,7 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
         return undefined
       }
       if (depth === 0) {
-        return { url: line.slice(destStart, i), end: i + 1 }
+        return { url: line.slice(start, i), end: i + 1 }
       }
       depth -= 1
       if (firstClose === -1) {
@@ -61,15 +76,47 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
     return undefined
   }
   if (!trailingBackslash && i < line.length && (depth === 0 || firstClose === -1)) {
+    LINK_CLOSE.lastIndex = i
+    if (LINK_CLOSE.test(line)) {
+      return { url: line.slice(start, i), end: LINK_CLOSE.lastIndex }
+    }
     LINK_TITLE.lastIndex = i
     if (LINK_TITLE.test(line)) {
-      return { url: line.slice(destStart, i), end: LINK_TITLE.lastIndex }
+      return { url: line.slice(start, i), end: LINK_TITLE.lastIndex }
     }
   }
   if (firstClose !== -1) {
-    return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
+    return { url: line.slice(start, firstClose), end: firstClose + 1 }
   }
   return { failedRunEnd: trailingBackslash ? i + 1 : i }
+}
+
+/** CommonMark's `<...>` form. A malformed one stays text without blocking later links on the line. */
+function matchAngleLinkDestination(line: string, destStart: number): LinkDestination | undefined {
+  const urlStart = destStart + 1
+  LINK_SCHEME.lastIndex = urlStart
+  if (!LINK_SCHEME.test(line)) {
+    return undefined
+  }
+  const hostStart = LINK_SCHEME.lastIndex
+  let i = hostStart
+  // Stopping at the next `<` keeps each angle scan disjoint from the others, so the line stays linear.
+  while (i < line.length && line[i] !== '>') {
+    if (line[i] === '<' || WHITESPACE.test(line[i]!)) {
+      return undefined
+    }
+    i += line[i] === '\\' && i + 1 < line.length && !WHITESPACE.test(line[i + 1]!) ? 2 : 1
+  }
+  if (i >= line.length || i === hostStart) {
+    return undefined
+  }
+  const url = line.slice(urlStart, i)
+  LINK_CLOSE.lastIndex = i + 1
+  if (LINK_CLOSE.test(line)) {
+    return { url, end: LINK_CLOSE.lastIndex }
+  }
+  LINK_TITLE.lastIndex = i + 1
+  return LINK_TITLE.test(line) ? { url, end: LINK_TITLE.lastIndex } : undefined
 }
 
 /** Maps each backtick run's start to its code span's end: the next run of the same length. */

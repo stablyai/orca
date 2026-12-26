@@ -1,26 +1,37 @@
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
 import { withoutTerminalEscapePrefix } from '../../../shared/json-stream/terminal-escape-prefix'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const CONTROL_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 16 } as const
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function readClaudeControlResponses(
   stdout: string,
-  settled?: (requestId: string) => void
+  settled?: (requestId: string) => void,
+  commandsChanged?: (commands: unknown[]) => void
 ): Map<string, unknown> {
   const responses = new Map<string, unknown>()
   for (const output of stdout.split(/\r?\n/)) {
     const line = withoutTerminalEscapePrefix(output)
-    if (!line.trimStart().startsWith('{') || !line.includes('request_id')) {
+    if (
+      !line.trimStart().startsWith('{') ||
+      (!line.includes('request_id') && !(commandsChanged && line.includes('commands_changed')))
+    ) {
       continue
     }
     try {
       assertJsonTextStructureWithinLimits(line, CONTROL_JSON_LIMITS)
       const frame: unknown = JSON.parse(line)
-      if (!isRecord(frame) || !isRecord(frame.response)) {
+      if (!isPlainRecord(frame)) {
+        continue
+      }
+      if (
+        frame.type === 'system' &&
+        frame.subtype === 'commands_changed' &&
+        Array.isArray(frame.commands)
+      ) {
+        commandsChanged?.(frame.commands)
+      }
+      if (!isPlainRecord(frame.response)) {
         continue
       }
       const response = frame.response

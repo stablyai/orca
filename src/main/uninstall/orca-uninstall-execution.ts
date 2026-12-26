@@ -23,7 +23,7 @@ import {
   acquireHostUninstallValidationFence,
   drainHostLaunches,
   markHostUninstallFenced
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { terminalDaemonEntry } from './orca-uninstall-background-processes'
 import {
   buildOrcaUninstallPlan,
@@ -88,7 +88,11 @@ export async function verifyUninstallDaemon(
     plan.terminalDaemon =
       approved.plan.terminalDaemon?.state === 'error'
         ? approved.plan.terminalDaemon
-        : { ...plan.terminalDaemon, state: 'error', detail: DAEMON_STILL_RUNNING }
+        : {
+            ...plan.terminalDaemon,
+            state: 'error',
+            detail: orcaUninstallErrorText(DAEMON_STILL_RUNNING)
+          }
   }
   return { status: 'committed', preview: { ...approved, plan } }
 }

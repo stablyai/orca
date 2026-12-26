@@ -1,8 +1,13 @@
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
+  createWindowsAppPathSnapshot,
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
-} from '../../../startup/shell-environment/login-shell-environment'
+} from '../../../shell-environment/login-shell-environment'
 import { refreshAtRestCommandContext } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import {
   cachedPersistedWindowsPathSegments,
@@ -77,11 +82,34 @@ export function structuredAgentBaseEnvironment(input: {
   }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
+  inheritWindowsDiscoveryPath(input.shellEnv, base, platform)
+  if (
+    !input.policy.inheritAll &&
+    readWindowsDiscoveryPath(base, platform) === base[resolvePathEnvKey(base, platform, {})]
+  ) {
+    inheritWindowsDiscoveryPath(input.processEnv ?? process.env, base, platform)
+  }
   return base
 }
 
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
 const SHELL_ENVIRONMENT_TTL_MS = 10_000
+
+// PATH is tracked through command resolution. Shell and prompt bookkeeping can vary per capture.
+const IGNORED_CATALOG_SHELL_VARIABLES = new Set([
+  'PATH',
+  '_',
+  'SHLVL',
+  'TERM_SESSION_ID',
+  'SHELL_SESSION_ID',
+  'ATUIN_HISTORY_ID',
+  'ATUIN_SESSION',
+  'FNM_MULTISHELL_PATH',
+  'MCFLY_HISTORY',
+  'MCFLY_SESSION_ID',
+  'POSH_SESSION_ID',
+  'STARSHIP_SESSION_KEY'
+])
 
 /** Serve cached shell env immediately and refresh after TTL; Windows retains a loaded profile, retrying failures, and overlays saved installer PATH on reads. */
 export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.ProcessEnv> {
@@ -94,7 +122,7 @@ export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.P
   if (!windows) {
     return env
   }
-  const withSavedPath = { ...env }
+  const withSavedPath = createWindowsAppPathSnapshot(env)
   if (cachedOnly) {
     mergeWindowsPathSegments(
       withSavedPath,
@@ -146,7 +174,7 @@ export async function captureHostShellEnvironment<T>(
     capture,
     project: capture()
   }))
-  const before = { ...(await cachedShell) }
+  const before = createWindowsAppPathSnapshot(await cachedShell)
   if (process.platform === 'win32') {
     mergeWindowsPathSegments(before, cachedPath, process.platform, process.env)
   }
@@ -159,7 +187,9 @@ export async function captureHostShellEnvironment<T>(
       resolveLoginShellEnvironment({ startedAfter: freshAfter }),
       readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: freshAfter })
     ]).catch(() => {})
-    const after = { ...(await resolveLoginShellEnvironment({ cachedOnly: true })) }
+    const after = createWindowsAppPathSnapshot(
+      await resolveLoginShellEnvironment({ cachedOnly: true })
+    )
     if (process.platform === 'win32') {
       mergeWindowsPathSegments(
         after,
@@ -254,11 +284,9 @@ export function createStructuredAgentEnvironmentResolvers(
               return [
                 agent,
                 structuredAgentEnvironmentIdentity(
-                  Object.fromEntries(
-                    Object.entries(effective).filter(([key]) =>
-                      process.platform === 'win32' ? key.toUpperCase() !== 'PATH' : key !== 'PATH'
-                    )
-                  )
+                  effective,
+                  process.platform,
+                  IGNORED_CATALOG_SHELL_VARIABLES
                 )
               ]
             })
@@ -271,19 +299,25 @@ export function createStructuredAgentEnvironmentResolvers(
       }
     },
     resolveBaseEnvironment: resolveBase,
-    resolveAgentEnvironment: async (agent, cachedOnly) =>
-      overlayEnvironmentVariables(
-        await resolveBase(cachedOnly),
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
+    resolveAgentEnvironment: async (agent, cachedOnly) => {
+      const base = await resolveBase(cachedOnly)
+      const overlay = sources.resolveAgentLaunchEnv?.(agent)
+      const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
+      const overridesPath =
+        overlay !== undefined && Object.keys(overlay).some((key) => key.toLowerCase() === 'path')
+      if (!overridesPath) {
+        inheritWindowsDiscoveryPath(base, overlaid)
+      }
+      return overlaid
+    }
   }
 }
 
 /** Compare the environment block the launcher reads, including Windows' first matching key. */
 export function structuredAgentEnvironmentIdentity(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  ignored?: ReadonlySet<string>
 ): string {
   const effective = new Map<string, string>()
   const pathKey = resolvePathEnvKey(env, platform)
@@ -295,7 +329,7 @@ export function structuredAgentEnvironmentIdentity(
     if (platform === 'win32' && name === 'PATH' && key !== pathKey) {
       continue
     }
-    if (!effective.has(name)) {
+    if (!ignored?.has(name) && !effective.has(name)) {
       effective.set(name, value)
     }
   }

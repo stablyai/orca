@@ -6,7 +6,7 @@ import type { UpdateStatus } from '../../../../../shared/updater/update-status-t
 
 export type PillState = Pick<
   AppState,
-  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle'
+  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'updateSettingsRun'
 >
 type PillOpts = { isWeb?: boolean; t?: Translate; localCliBusy?: boolean }
 
@@ -18,7 +18,13 @@ const appVerOf = (s: UpdateStatus): string | null =>
       : null
 
 /** Allocation-free desktop status classifier; ignores download `percent` ticks. */
-export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean, isWeb: boolean) {
+export function classifyAppKind(
+  s: UpdateStatus,
+  dv: string | null,
+  cyc: boolean,
+  isWeb: boolean,
+  fromSettings = false
+) {
   if (isWeb) {
     return null
   }
@@ -54,13 +60,20 @@ export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean
     return hide ? null : ('ready-man' as const)
   }
   const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !s.version)
-  return hide || (!req && !s.userInitiated && quiet) ? null : ('fail' as const)
+  // Settings already shows failures of runs started there inline.
+  return hide || (!req && (fromSettings || (!s.userInitiated && quiet))) ? null : ('fail' as const)
 }
 
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const { updateStatus: s } = st
   const { isWeb = isPairedWebClientWindow(), t = translate, localCliBusy = false } = o
-  const appKind = classifyAppKind(s, st.dismissedUpdateVersion, st.updateUserInitiatedCycle, isWeb)
+  const appKind = classifyAppKind(
+    s,
+    st.dismissedUpdateVersion,
+    st.updateUserInitiatedCycle,
+    isWeb,
+    st.updateSettingsRun !== null
+  )
   if (!appKind) {
     return null
   }
@@ -82,8 +95,12 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
         : t('sidebarPill.prep', 'Preparing…')
   } else if (appKind === 'fail') {
     phase = 'failed'
-    label = t('sidebarPill.orcaFail', 'Orca failed')
-    ak = 'retry'
+    if (s.state === 'error' && s.messageCode === 'teamUpdatePolicy') {
+      label = t('settings.about.status.installBlocked', 'Install blocked')
+    } else {
+      label = t('sidebarPill.orcaFail', 'Orca failed')
+      ak = 'retry'
+    }
   } else {
     phase = 'offer'
     if (appKind === 'ready' || appKind === 'ready-man') {

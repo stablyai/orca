@@ -1,6 +1,7 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
 import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
 import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
+import { createInitialHomeProject } from '../../loading-store/profile-loading/initial-home-workspace'
 import { Store } from '../../loading-store/store'
 import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
 import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
@@ -30,7 +31,9 @@ const STARTUP_BACKUP_TIMEOUT_MS = 30_000
 /** Hand off the admitted revision, including when the first write opens the worker. */
 export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions & {
+    initializeHomeWorkspace?: boolean
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+    leaveUsageSharingUnset?: boolean
   },
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
@@ -89,10 +92,14 @@ export async function createLiveProfileStateStore(
       store: new Store({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
-        initializeHomeWorkspace: options.initializeHomeWorkspace,
+        initialHomeProject:
+          options.initializeHomeWorkspace && parsed === undefined && serializedState === undefined
+            ? await createInitialHomeProject(`${options.databaseFile}.initial-home`)
+            : undefined,
         // The loader enrolls only a profile with no stored document, minting its identity on this
         // launch; a first boot that published its empty database but never committed counts.
         assignOnboardingAgentSurfaceCohort: options.assignOnboardingAgentSurfaceCohort,
+        leaveUsageSharingUnset: options.leaveUsageSharingUnset,
         profileStateAuthority: authority,
         protectedSecrets,
         skipLayoutOwnerLoadRepairs,

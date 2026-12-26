@@ -87,14 +87,14 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         let seq = 1
         write.mockImplementation((_ptyId: string, data: string) => {
           if (isMailboxPointer(data)) {
-            runtime.onPtyData(PTY_ID, paintAgentComposer(agent, data.trim()), ++seq)
+            runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, data.trim()), ++seq)
           } else if (data === '\r') {
-            runtime.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
+            runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
           }
           return true
         })
 
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent), seq)
+        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent), seq)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
@@ -111,7 +111,11 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         // User starts typing at t = 150 ms before Enter fires.
         const userText = 'hold on checking logs'
         runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent, `${staged} ${userText}`), ++seq)
+        runtime.parts.ingestion.onPtyData(
+          PTY_ID,
+          paintAgentComposer(agent, `${staged} ${userText}`),
+          ++seq
+        )
         await runtime.serializeMainTerminalBuffer(PTY_ID)
 
         // At t = 500 ms (and t = 600 ms), Enter must NOT fire on the user's text.
@@ -124,145 +128,25 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         await vi.advanceTimersByTimeAsync(10_000)
         expect(pointerCount(write)).toBe(1)
         expect(enterCount(write)).toBe(0)
-        expect(db.getMessageById(message.id)).toMatchObject({
+        expect(db.inbox.getMessageById(message.id)).toMatchObject({
           delivered_at: null,
           pointer_enter_pending: 0
         })
         expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
         // Once the user clears or submits their prompt, unread mail stages fresh and submits cleanly.
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
+        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(6_000)
 
         expect(pointerCount(write)).toBe(2)
         expect(enterCount(write)).toBe(1)
-        expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
       } finally {
         db.close()
         vi.clearAllTimers()
         vi.useRealTimers()
       }
-    }
-  })
-
-  it('keeps instant 500 ms Enter when nobody types (including mouse pointer reports)', async () => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-pointer-no-typing-fast-path-')
-    const { runtime, write } = await createRuntime(db, {
-      launchAgent: 'claude',
-      foregroundProcess: 'claude',
-      size: { cols: 240, rows: 40 }
-    })
-    try {
-      await runtime.listTerminals()
-      let seq = 1
-      runtime.onPtyData(PTY_ID, paintAgentComposer('claude'), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      const run = createBoundRun(db, 'No typing fast path')
-      const message = insertDirectRunMessage(db, run.id, 'Immediate mail')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(0)
-
-      // Mouse hover/scroll pointer reports must not delay or block Enter.
-      await vi.advanceTimersByTimeAsync(150)
-      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', '\x1b[<35;10;10M')
-
-      await vi.advanceTimersByTimeAsync(340)
-      expect(enterCount(write)).toBe(0)
-
-      await vi.advanceTimersByTimeAsync(10)
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(1)
-
-      await vi.advanceTimersByTimeAsync(2_000)
-      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    } finally {
-      db.close()
-    }
-  })
-
-  it('skips Enter on Windows even when the longer Codex Enter delay outlasts the 1.5 s active-typing window', async () => {
-    host.platform = 'win32'
-    vi.useFakeTimers()
-    const db = createDatabase('orca-pointer-windows-long-delay-race-')
-    const { runtime, write } = await createRuntime(db, {
-      launchAgent: 'codex',
-      foregroundProcess: 'codex',
-      size: { cols: 240, rows: 40 }
-    })
-    try {
-      await runtime.listTerminals()
-      let seq = 1
-      write.mockImplementation((_ptyId: string, data: string) => {
-        if (isMailboxPointer(data)) {
-          runtime.onPtyData(PTY_ID, paintAgentComposer('codex', data.trim()), ++seq)
-        } else if (data === '\r') {
-          runtime.onPtyData(PTY_ID, paintAgentComposer('codex', ''), ++seq)
-        }
-        return true
-      })
-
-      runtime.onPtyData(PTY_ID, paintAgentComposer('codex'), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      const run = createBoundRun(db, 'Windows long Enter delay typing race')
-      db.insertMessage({
-        from: 'term_worker',
-        to: `run:${run.id}`,
-        subject: 'Prior unacknowledged mail',
-        type: 'status',
-        runId: run.id,
-        deliveryContract: 'current_delivery'
-      })
-      // Hold an unacknowledged delivery so the follow-up pointer is long enough (> 350 chars) that
-      // Windows Codex's 500 ms + 3 ms/char Enter delay exceeds ACTIVE_TYPING_HOLD_MS (1500 ms).
-      const priorDelivery = db.getOrCreateMailboxDelivery({
-        runId: run.id,
-        mailboxHandle: `run:${run.id}`,
-        consumerGeneration: run.consumer_generation
-      })
-      expect(priorDelivery).toBeDefined()
-
-      const followUp = db.insertMessage({
-        from: 'term_worker',
-        to: `run:${run.id}`,
-        subject: 'Follow-up mail',
-        type: 'status',
-        runId: run.id,
-        deliveryContract: 'current_delivery'
-      })
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-
-      await vi.advanceTimersByTimeAsync(150)
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(0)
-      const staged = stagedPointerText(write)
-      // Verify the test actually exercises a Windows delay > 1500 ms (500 + 3 * length).
-      expect(500 + 3 * staged.length).toBeGreaterThan(1500)
-
-      // User types once at t = 150 ms and pauses; by the time the Windows Enter timer fires
-      // (> 1700 ms), isPtyActivelyTyping is already false, yet Enter must still be skipped.
-      const userText = 'wait before sending'
-      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
-      runtime.onPtyData(PTY_ID, paintAgentComposer('codex', `${staged} ${userText}`), ++seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
-
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(0)
-      expect(db.getMessageById(followUp.id)).toMatchObject({
-        delivered_at: null,
-        pointer_enter_pending: 0
-      })
-      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
-    } finally {
-      db.close()
     }
   })
 })

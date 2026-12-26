@@ -87,6 +87,8 @@ export type Repo = {
   externalWorktreeInboxBaselinePaths?: string[]
   /** External worktree paths explicitly imported while global visibility stays hide. */
   importedExternalWorktreePaths?: string[]
+  /** Worktree paths removed from Orca without deleting their files; hidden until re-imported. */
+  forgottenWorktreePaths?: string[]
   /** Opt-in repo policy for coding-agent scratch worktrees; absent means hide. */
   agentWorktreeVisibility?: ExternalWorktreeVisibility
   /** User-defined roots classified independently from ordinary external worktrees. */
@@ -123,8 +125,10 @@ export type Repo = {
 export type BaseRefDefaultResult = {
   defaultBaseRef: string | null
   remoteCount: number
-  /** This stopped (or unverifiable) WSL distro refused the read (E9); re-ask once it runs. */
+  /** This stopped (or unverifiable) WSL distro refused the read; re-ask once it runs. */
   refusedWslDistro?: string
+  /** Set with `refusedWslDistro`: whether WSL said it is stopped or gave no answer. Older hosts omit it. */
+  refusedWslDistroState?: 'stopped' | 'unverifiable'
 }
 
 export type BaseRefSearchResult = {

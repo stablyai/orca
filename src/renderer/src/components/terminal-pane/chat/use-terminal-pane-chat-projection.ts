@@ -3,9 +3,9 @@ import {
   nativeChatLaunchAgentForLeaf,
   nativeChatLeafOwnsTabWideEvidence,
   resolveNativeChatLeafRoute
-} from '../../native-chat/pane/routing/native-chat-leaf-routing'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
-import type { TerminalPaneMobileController } from '../controller/use-terminal-pane-mobile-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -24,60 +24,53 @@ import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-ch
 import { runCliChatResume } from '../../tab-bar/session-actions/cli-chat-resume-run'
 
 export function useTerminalPaneChatProjection({
-  applyNativeChatLeafRoute,
-  canToggleChatForLeaf,
-  chatLeafId,
-  contextMenu,
-  contextMenuLeafId,
-  effectiveChatViewMode,
-  getContextMenuLeafId,
-  getNativeChatLeafIds,
-  getTabWideAgentHintLeafId,
-  isChatEligibleForLeaf,
-  isChatViewMode,
-  toggleNativeChatForLeaf,
-  paneTransportsRef,
-  resolveTitleAgentForLeaf,
-  tabId,
-  tabAgentTypeByLeaf,
-  terminalTab,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  savedTab,
+  chat,
+  paneMenu,
   activePane,
   managedPanes
-}: Pick<
-  TerminalPaneMobileController,
-  | 'applyNativeChatLeafRoute'
-  | 'canToggleChatForLeaf'
-  | 'chatLeafId'
-  | 'contextMenu'
-  | 'contextMenuLeafId'
-  | 'effectiveChatViewMode'
-  | 'getContextMenuLeafId'
-  | 'getNativeChatLeafIds'
-  | 'getTabWideAgentHintLeafId'
-  | 'isChatEligibleForLeaf'
-  | 'isChatViewMode'
-  | 'toggleNativeChatForLeaf'
-  | 'paneTransportsRef'
-  | 'resolveTitleAgentForLeaf'
-  | 'tabId'
-  | 'tabAgentTypeByLeaf'
-  | 'terminalTab'
-  | 'worktreeId'
-> & {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'savedTab' | 'chat' | 'paneMenu'> & {
   activePane:
     | ReturnType<
-        NonNullable<TerminalPaneMobileController['managerRef']['current']>['getActivePane']
+        NonNullable<TerminalPaneGroups['paneHost']['managerRef']['current']>['getActivePane']
       >
     | undefined
   managedPanes: ReturnType<
-    NonNullable<TerminalPaneMobileController['managerRef']['current']>['getPanes']
+    NonNullable<TerminalPaneGroups['paneHost']['managerRef']['current']>['getPanes']
   >
 }) {
+  const { tabId, worktreeId } = tabSurface
+  const { paneTransportsRef } = paneHost
+  const { terminalTab } = savedTab
+  const {
+    applyNativeChatLeafRoute,
+    canToggleChatForLeaf,
+    chatLeafId,
+    effectiveChatViewMode,
+    getNativeChatLeafIds,
+    getTabWideAgentHintLeafId,
+    isChatEligibleForLeaf,
+    isChatViewMode,
+    toggleNativeChatForLeaf,
+    resolveTitleAgentForLeaf,
+    tabAgentTypeByLeaf
+  } = chat
+  const { contextMenu, contextMenuLeafId, getContextMenuLeafId } = paneMenu
   const chatLeafStillMounted = chatLeafId
     ? managedPanes.some((pane) => pane.leafId === chatLeafId)
     : false
   useEffect(() => {
+    // Wait for a chat in the incoming tree to mount before inferring an exit.
+    if (
+      isChatViewMode &&
+      chatLeafId &&
+      !chatLeafStillMounted &&
+      getNativeChatLeafIds().includes(chatLeafId)
+    ) {
+      return
+    }
     const activeLeafId = activePane?.leafId ?? null
     applyNativeChatLeafRoute(
       resolveNativeChatLeafRoute({
@@ -93,6 +86,7 @@ export function useTerminalPaneChatProjection({
     chatLeafId,
     activePane?.leafId,
     chatLeafStillMounted,
+    getNativeChatLeafIds,
     applyNativeChatLeafRoute,
     isChatEligibleForLeaf
   ])

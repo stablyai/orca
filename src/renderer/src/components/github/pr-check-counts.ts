@@ -21,7 +21,7 @@ export function getCheckConclusion(check: PRCheckDetail): NonNullable<PRCheckDet
   return check.status === 'completed' ? 'neutral' : 'pending'
 }
 
-function countsFromSummary(summary: ProviderCheckSummary | undefined): PRCheckCounts {
+export function countsFromSummary(summary: ProviderCheckSummary | undefined): PRCheckCounts {
   const cancelled = summary?.cancelled ?? 0
   const needsAction = summary?.actionRequired ?? 0
   return {
@@ -119,10 +119,14 @@ export function getChecksSummaryLabel(
     return t('auto.components.right.sidebar.ChecksPanel.976cefd02f', 'Checks unavailable')
   }
   const total = complete ? owner.checksSummary!.total : checks.length
-  const counts = getOverallCheckCounts(checks, owner)
   if (total === 0) {
     return t('auto.components.prCheckCounts.noChecksFound', 'No checks found')
   }
+  return getCheckCountsHeadline(getOverallCheckCounts(checks, owner), total, t)
+}
+
+/** Headline for a non-empty check breakdown; callers own the empty/unavailable copy. */
+export function getCheckCountsHeadline(counts: PRCheckCounts, total: number, t: Translate): string {
   if (counts.failing > 0) {
     return t('auto.components.prCheckCounts.checksFailing', '{{count}} checks failing', {
       count: counts.failing,

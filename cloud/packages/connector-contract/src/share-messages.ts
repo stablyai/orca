@@ -93,7 +93,10 @@ const DeviceAsk = {
 export const ShareAcceptFields = {
   ...ShareDeliveryFields,
   accountId: OpaqueIdSchema,
-  ...DeviceAsk
+  ...DeviceAsk,
+  // Asked by a phone's own sign-in, as the cloud read its token: this device gets chat only. Sent only
+  // to a host that lists CONNECTOR_SHARE_PHONES_FEATURE.
+  phone: z.literal(true).optional()
 }
 
 // A message the teammate sent while the host was away, sealed to the host's key. The host opens it,
@@ -160,6 +163,8 @@ export const ConnectorSharesMineSchema = z.object({
       // carries hostKey, which it sends when it takes share_send. Absent, the teammate's Orca holds
       // nothing and sends only while the host is online.
       hostKey: SharePublicKeySchema.optional(),
+      // Only to a phone's own sign-in: the host doesn't list CONNECTOR_SHARE_PHONES_FEATURE.
+      ownerNeedsUpdate: z.literal(true).optional(),
       // The host's answers to this account's accepts, by device key.
       offers: z
         .array(z.object({ devicePublicKey: SharePublicKeySchema, sealedOffer: z.string().min(1) }))
@@ -194,9 +199,13 @@ export const ConnectorShareHoldSchema = z.object({ status: z.enum(['held', 'dupl
 // GET `${shares}/<share id>/messages` (phone, `Bearer <share credential>`): that share's held states.
 export const ConnectorShareHeldSchema = z.object({ v: z.literal(1), held: Held })
 
-// Refusals on the shares routes: the share isn't the caller's (or is gone), or its host's hello
-// doesn't list bots.shares.
-export const CONNECTOR_SHARE_ERRORS = ['unknown_share', 'host_not_sharing'] as const
+// Refusals on the shares routes: the share isn't the caller's (or is gone), its host's hello
+// doesn't list bots.shares, or (a phone's accept) its host doesn't list CONNECTOR_SHARE_PHONES_FEATURE.
+export const CONNECTOR_SHARE_ERRORS = [
+  'unknown_share',
+  'host_not_sharing',
+  'owner_needs_update'
+] as const
 
 export type ConnectorBotShare = z.infer<typeof ConnectorBotShareSchema>
 export type ConnectorShareOfferRequest = z.infer<typeof ConnectorShareOfferRequestSchema>

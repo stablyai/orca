@@ -6,39 +6,44 @@ import {
 } from '../../../../../shared/connectors/connector-cloud-contract'
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
+  ConnectorPostOwner,
   ConnectorReply,
   ConnectorWakeReplyPlace,
+  CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
-import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
-import { botTurnFor } from '../../../../bots/bot-turn-for'
+import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
+import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
-import { CONNECTOR_ACT_METHOD } from '../connector-act'
+import { CONNECTOR_ACT_METHOD } from './connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   connectorAcknowledgement,
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
-import { CONNECTOR_REACT_METHOD } from '../connector-react'
+import { CONNECTOR_REACT_METHOD } from './connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { botSessionAgent } from '../../../../bots/bot-preamble'
-import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import { botSessionAgent } from '../../../../bots/turns/bot-preamble'
+import { botBackgroundCompletionStartsTurn } from '../../../../bots/runs/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../bots/chats/bot-chat-session'
 import {
   localReplyAccount,
   queueLocalReply
 } from '../../../../external-conversations/local-connector-replies'
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
-import { localTextOnlyRefusal } from '../connector-act-error'
+import { postToOwner } from '../../../../local-connectors/post-to-owner'
+import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
+import { localTextOnlyRefusal } from './connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -56,13 +61,19 @@ export const CONNECTOR_METHODS = [
     name: 'connector.reply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
     handler: async (params, context) => {
-      const { replyId, text, review } = params
+      const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
       if (!target) {
         throw new Error('not_a_cloud_conversation')
+      }
+      const conversation = cloudConversation(target.key)
+      // Cloud file replies go straight to connector.act (even in a bot's Chat), matching prior CLI routing.
+      if (conversation && files?.length) {
+        throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
       }
       // A bot posts only into the conversation its chat is bound to, as that bot.
       const botRefusal = botReplyRefusal(
@@ -72,7 +83,6 @@ export const CONNECTOR_METHODS = [
       if (botRefusal) {
         throw new Error(botRefusal)
       }
-      const conversation = cloudConversation(target.key)
       if (!conversation && !localReplyAccount(target.key)) {
         throw new Error('not_a_cloud_conversation')
       }
@@ -86,15 +96,29 @@ export const CONNECTOR_METHODS = [
           throw localTextOnlyRefusal(target.key.source)
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
+        if (files?.length) {
+          return sendLocalFiles({
+            runtime: context.runtime,
+            journal,
+            paneKey,
+            replyId,
+            target: { ...target, turnId: target.turnId },
+            text,
+            files
+          })
+        }
         await queueLocalReply(journal, {
           paneKey,
           replyId,
           key: target.key,
-          text,
+          text: text!,
           turnId: target.turnId
         })
         wakeReplyDrainers(context.runtime)
         return { status: 'queued' as const, place: target.place, local: true as const }
+      }
+      if (!text) {
+        throw new InvalidArgumentError('Missing text')
       }
       const cloud = context.runtime.getConnectorCloud()
       const acknowledge =
@@ -174,6 +198,7 @@ export const CONNECTOR_METHODS = [
     name: 'connector.wakeReplyPlace',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorWakeReplyPlace,
     handler: async ({ sessionId }, context) => {
       const { runtime } = context
@@ -196,6 +221,30 @@ export const CONNECTOR_METHODS = [
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
       return placed ?? { place: null }
+    }
+  }),
+  // `orca bot post --to owner`: proactive post to the bot's paired owner DM on a desktop connector.
+  defineMethod({
+    name: 'connector.postOwner',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ConnectorPostOwner,
+    handler: async (params, context) => {
+      const { bot, caller } = namedOrCallerBot(params, context)
+      const posted = await postToOwner(context.runtime, {
+        botId: bot.id,
+        postId: params.postId,
+        text: params.text,
+        sessionId: caller
+      })
+      if (!posted.ok) {
+        if (posted.reason === 'reply_not_saved') {
+          throw new Error('reply_not_saved')
+        }
+        throw new InvalidArgumentError(posted.message)
+      }
+      return { status: 'queued' as const, source: posted.target.source, place: posted.target.label }
     }
   }),
   CONNECTOR_ACT_METHOD,

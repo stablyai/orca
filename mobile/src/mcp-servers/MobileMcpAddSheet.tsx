@@ -4,14 +4,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Plus, SlidersHorizontal, X } from 'lucide-react-native'
-import { botMcpAppLine } from '../../../src/shared/bots/bot-app-lines'
-import { botMcpAppUrl } from '../../../src/shared/bots/bot-mcp-apps'
+import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
+import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
@@ -142,7 +143,7 @@ export function MobileMcpAddSheet(props: {
       })
       .catch((caught: unknown) => {
         if (open.current) {
-          setError(caught instanceof Error ? caught.message : String(caught))
+          setError(errorMessage(caught))
         }
       })
       .finally(() => open.current && setAdding(null))

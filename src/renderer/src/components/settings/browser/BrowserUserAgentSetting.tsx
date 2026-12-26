@@ -3,6 +3,7 @@ import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
 } from '../../../../../shared/browser/identity/browser-user-agent-mode'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
@@ -50,7 +51,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
       })
       .catch((reason) => {
         if (!disposed) {
-          setError(reason instanceof Error ? reason.message : String(reason))
+          setError(errorMessage(reason))
         }
       })
     return () => {
@@ -72,7 +73,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
           setStatus({ identity: result.identity })
         }
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .catch((reason) => setError(errorMessage(reason)))
       .finally(() => setSaving(false))
   }
 

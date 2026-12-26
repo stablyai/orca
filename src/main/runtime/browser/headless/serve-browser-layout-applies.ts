@@ -41,6 +41,23 @@ export class PendingLayoutApplies {
   }
 
   async settled(): Promise<void> {
-    await Promise.all(this.pending)
+    while (this.pending.size > 0) {
+      await Promise.all(this.pending)
+    }
   }
+}
+
+/** Resolves once every durable write already queued in `store` has committed. */
+export function afterQueuedStoreWrites(
+  store: {
+    runDurableMutation?: <T>(
+      mutate: () => { value: T; persist: false; writtenHostIds: readonly [] }
+    ) => Promise<T>
+  } | null
+): Promise<void> {
+  return (
+    store
+      ?.runDurableMutation?.(() => ({ value: undefined, persist: false, writtenHostIds: [] }))
+      .catch(() => {}) ?? Promise.resolve()
+  )
 }

@@ -1,11 +1,10 @@
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import type { AccountCooldowns } from '../../../../shared/settings/host-owned-settings'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import {
   applyManagedCooldownUpdates,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../../shared/settings/account-fallback-cooldowns'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
@@ -23,32 +22,29 @@ export type CooldownStore<T = unknown> = {
 export function offHostLimitRecorder(
   storeForHost: () => CooldownStore | undefined,
   provider: 'claude' | 'codex' | 'antigravity',
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
-  return (accountId, resetAt, now, group, guessed = false) => {
+  return (accountId, resetAt, now, group, limit, turnEndedAt) => {
     const store = storeForHost()
-    if (!store?.updateSettings) {
+    const payer = store?.updateSettings ? codec.hostCooldownPayer(provider, accountId) : undefined
+    if (!store?.updateSettings || !payer) {
       return
     }
-    const settings = store.getSettings()
-    const key =
-      provider === 'antigravity'
-        ? accountId &&
-          agyCooldownKey(accountId, group === 'gemini' || group === '3p' ? group : 'all')
-        : hostCooldownAccountKey(provider, accountId)
-    if (!key) {
-      return
+    const cut = { ...(limit ?? { resetsAt: resetAt }), turnEndedAt: turnEndedAt ?? now }
+    const agy = provider === 'antigravity'
+    const fb = agy ? `a.${group === 'gemini' || group === '3p' ? group : 'all'}` : 'all'
+    const raw = codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
+    const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
+    if (!agy && hasRecoveredAfter) {
+      for (const [k, u] of Object.entries(gu)) {
+        if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
+          delete gu[k]
+        }
+      }
     }
-    const isGuess = provider !== 'antigravity' && guessed
-    if (isGuess && hasRecoveredAfter?.(key, resetAt - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
-      return
-    }
-    const [ex, gu] = isGuess ? [{}, { [key]: resetAt }] : [{ [key]: resetAt }, {}]
-    const patch = applyManagedCooldownUpdates(settings, provider, ex, gu, now)
+    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, ex, gu, now)
     if (patch) {
-      store.updateSettings(
-        provider === 'antigravity' ? { accountCooldowns: patch.accountCooldowns } : patch
-      )
+      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
     }
   }
 }
@@ -77,8 +73,7 @@ export function noteFreshOffHostLimit(
   if (limit.cause === 'prediction-denied' || !isFreshTerminalLimit(adapter, ended, reset, now)) {
     return false
   }
-  const g = limit.resetsAt === undefined
-  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group, g)
+  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group, limit, ended)
   return true
 }
 
@@ -97,6 +92,12 @@ export const canActOnTerminalLimit = (
   }
   return (
     adapter.provider !== 'antigravity' &&
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
+    isTerminalAccountSpent(
+      adapter,
+      account,
+      deps.readCooldowns(adapter.provider, now),
+      now,
+      limit.group
+    )
   )
 }

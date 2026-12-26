@@ -2,9 +2,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adop
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
 import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headless-runtime-graph'
-import { OffscreenBrowserBackend } from '../../browser/backends/offscreen-browser-backend'
-import { memorySaverIdleMs } from '../../browser/backends/offscreen-page-idle-freeing'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
@@ -15,12 +13,13 @@ import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch
 import { prepareCodexSessionResumeForLaunch } from '../agent-accounts/codex-session-resume-launch'
 import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
 import { registerHeadlessServeSshHandlers } from '../serve-launch/headless-serve-ssh-registration'
+import { startSavedRuntimeEnvironments } from '../../ipc/runtime-environments/runtime-environments'
 import { registerCliForHeadlessServe } from '../serve-launch/serve-cli-registration'
 import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/terminal-history-deletion'
 import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
 import { connectMainProcessConnectorCloud } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { setupHeadlessServeAutoUpdater } from '../../updater/lifecycle/main-window-updater'
 import { preserveStateBeforeUpdateRestart } from '../../core-desktop/update-restart-preservation'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
@@ -64,16 +63,17 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
-  await runtime.refreshRestoredOrchestrationAuthority()
-  await runtime.reconcileLegacyWorkerTerminals()
+  await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
+  await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()
-  void runtime.reportWorkerStopsAcrossRestartOnce()
+  void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 
   await placeUnshownLiveTerminalsBestEffort(runtime)
 
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
+    const { OffscreenBrowserBackend, browserManager, memorySaverIdleMs } = await loadBrowserHub()
     runtime.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
@@ -85,9 +85,13 @@ export async function launchServeMode(
     // Tabs saved under a profile an older build deleted would otherwise stay listed but never load.
     void runtime.browserCloseServerPagesOfMissingProfiles()
   }
-  publishHeadlessRuntimeGraph(runtime)
+  publishHeadlessRuntimeGraph(runtime.parts.graph)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
+  // No window opens saved servers' status here; without it paired phones list them as unreachable (#53287).
+  void startSavedRuntimeEnvironments(state.store!).catch((error) =>
+    console.warn('[runtime-environments] saved server status failed to start:', error)
+  )
   await runtimeRpc.start().catch((error) => {
     console.error('[runtime] Failed to start headless RPC transport:', error)
     throw error

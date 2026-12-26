@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import { useAppStore } from '@/store'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { canAdmitTerminalTabsForStartup } from '../workspace-mounting/background-terminal-worktree-mount'
+import { canAdmitTerminalTabsForStartup } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   getTerminalPrewarmWorktrees,
   setHeldTerminalPrewarmWorktrees,
@@ -16,7 +15,7 @@ import {
   createDeferredNarrowingUndo,
   type TerminalPrewarmNarrowing
 } from './terminal-worktree-prewarm'
-import { TERMINAL_TAB_COLD_PARK_DELAY_MS } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
+import { TERMINAL_TAB_COLD_PARK_DELAY_MS } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import { holdHoveredWebglBacking } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { getRetainedWorkspaceTerminalSurfaces } from './terminal-worktree-retained-frames'
@@ -182,19 +181,17 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       const restrictions = c.backgroundMountTabIdsByWorktreeRef.current
       const parked = c.effectiveParkedTerminalWorktreeIds.has(worktreeId)
       // A retained surface can hold individually parked tabs; measuring bypasses tab parking, so admit only what the reveal needs.
-      const hasNonLiveTab = (state.tabsByWorktree[worktreeId] ?? []).some(
-        (tab) => !hasRegisteredRuntimeTerminalTab(tab.id, worktreeId)
-      )
+      const tabs = state.tabsByWorktree[worktreeId] ?? []
+      const isTabLive = (id: string): boolean => hasRegisteredRuntimeTerminalTab(id, worktreeId)
+      const waiting = c.probeHoldsByWorktreeRef.current.get(worktreeId)?.tabIds
+      const hasNonLiveTab = tabs.some((tab) => !waiting?.has(tab.id) && !isTabLive(tab.id))
       const needsTabPlan = !mounted || restrictions.has(worktreeId) || parked || hasNonLiveTab
       // Narrowing a live unrestricted mount is temporary (undone on release).
       const narrowsLiveMount = mounted && !restrictions.has(worktreeId) && !parked && hasNonLiveTab
       let narrowedLiveMount: PrewarmLease['narrowedLiveMount'] = null
       if (needsTabPlan) {
         const sleepingTabIds = selectSleepingTabIds(state, worktreeId)
-        const tabs = state.tabsByWorktree[worktreeId] ?? []
         const revealTabIds = selectRevealTerminalTabIds(state, worktreeId)
-        const isTabLive = (tabId: string): boolean =>
-          hasRegisteredRuntimeTerminalTab(tabId, worktreeId)
         const isTabRestorable = (tab: TerminalTab): boolean =>
           canWatcherCoverParkedTerminalTab(worktreeId, tab)
         if (confirmedPtyIdsByTabId === undefined) {

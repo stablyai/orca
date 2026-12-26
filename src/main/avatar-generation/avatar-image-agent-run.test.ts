@@ -23,7 +23,7 @@ vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
     input.signal?.throwIfAborted()
     return `/bin/${input.binary}`
   },
-  spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv }) => {
+  spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv; args: string[] }) => {
     spawnCount += 1
     const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const stderr = Object.assign(new EventEmitter(), { setEncoding: () => {} })

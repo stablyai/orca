@@ -1,34 +1,35 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
-import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
-import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
-import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
+import { useConfirmBotHomeAgentSwitch } from '@/components/bots/home-chat/bot-home-agent-switch-confirm'
+import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
+import {
+  BotAgentLaunchPicker,
+  type BotAgentSetup
+} from '@/components/bots/chats/BotAgentLaunchPicker'
 import {
   botDefaultPermissionBadgeLabel,
   botDefaultPermissionLabel,
   botDefaultPermissionOfflineLabel,
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
-} from '@/components/bots/bot-default-permission-copy'
-import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
-import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
-import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
+} from '@/components/bots/settings-view/bot-default-permission-copy'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
+import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotChat } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botTarget } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
@@ -54,23 +55,21 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
-  const confirmAgentSwitch = useConfirmBotAgentSwitch()
+  const confirmAgentSwitch = useConfirmBotHomeAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+  const setAgentSetup = async (
+    { agent, launch }: BotAgentSetup,
+    modelLabel?: string
+  ): Promise<void> => {
     if (agent === bot.agent) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
       }
       return
     }
-    if (
-      !(await confirmAgentSwitch(bot, agent)) ||
-      !(await update({ agent, launch: launch ?? null }))
-    ) {
-      return
+    if (await confirmAgentSwitch(bot.name, agent, modelLabel)) {
+      await update({ agent, launch: launch ?? null })
     }
-    // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
-    await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
     <SettingsInsetGroup>
@@ -92,7 +91,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           defaultModelHint={defaultModelHint}
           withPermission={false}
           variant="switcher"
-          onChange={(setup) => void setAgentSetup(setup)}
+          browseOnTab
+          onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
         />
       </div>
     </SettingsInsetGroup>

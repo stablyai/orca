@@ -1,7 +1,9 @@
 // A CLI a Linux system package owns: it moves only to the version that package manager offers.
 
 import { access, realpath, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
+import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
@@ -93,10 +95,13 @@ export const SYSTEM_PACKAGE_MANAGERS: Record<'pacman' | 'apt' | 'dnf' | 'apk', M
         const heading = /^ {2}(\S+):$/.exec(line)
         if (heading) {
           version = cliVersion(heading[1])
-        } else if (version && /^ {4}[^\s@]/.test(line) && !line.includes('lib/apk/db/installed')) {
-          if (!candidateVersion || compareAppVersions(version, candidateVersion) > 0) {
-            candidateVersion = version
-          }
+        } else if (
+          version &&
+          /^ {4}[^\s@]/.test(line) &&
+          !line.includes('lib/apk/db/installed') &&
+          (!candidateVersion || compareAppVersions(version, candidateVersion) > 0)
+        ) {
+          candidateVersion = version
         }
       }
       return { candidateVersion }
@@ -108,16 +113,25 @@ export const SYSTEM_PACKAGE_MANAGERS: Record<'pacman' | 'apt' | 'dnf' | 'apk', M
 const OWNER_TIMEOUT_MS = 5_000
 // dnf's first cache-only query on a full workstation can take several seconds.
 const OFFER_TIMEOUT_MS = 15_000
+// FHS system package prefixes: /usr (excluding /usr/local), /bin, /sbin, /lib, /lib64, /opt.
+const SYSTEM_PACKAGE_PATH = /^\/(?:usr\/(?!local(?:\/|$))|(?:s?bin|lib(?:64)?|opt)\/)/
+
+type ResolvedManager = {
+  manager: Manager
+  ownerBin: string
+  offerBin: string
+}
 
 async function query(
   [program, args]: [string, string[]],
-  timeoutMs: number
+  timeoutMs: number,
+  pathEnv: string
 ): Promise<string | null> {
   const result = await runProcess({
     program,
     args,
     cwd: '/',
-    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LC_ALL: 'C' },
+    env: { PATH: pathEnv, LC_ALL: 'C' },
     timeoutMs,
     maxOutputBytes: 64 * 1024
   }).catch(() => null)
@@ -128,7 +142,24 @@ async function query(
   return result && result.code === 0 ? result.stdout : null
 }
 
-async function readSystemPackage(realPath: string): Promise<SystemPackage | null> {
+async function resolveOnPath(command: string, pathDirs: readonly string[]): Promise<string | null> {
+  for (const dir of pathDirs) {
+    const candidate = posix.join(dir, command)
+    const info = await stat(candidate).catch(() => null)
+    if (
+      info?.isFile() &&
+      (await access(candidate, constants.X_OK).then(
+        () => true,
+        () => false
+      ))
+    ) {
+      return candidate
+    }
+  }
+  return null
+}
+
+async function discoverAvailableManagers(pathEnv: string): Promise<ResolvedManager[]> {
   // An image-based host (Silverblue, Bazzite) refuses its package manager's upgrade.
   if (
     await access('/run/ostree-booted').then(
@@ -136,21 +167,65 @@ async function readSystemPackage(realPath: string): Promise<SystemPackage | null
       () => false
     )
   ) {
+    return []
+  }
+  const pathDirs = pathEnv.split(':').filter(Boolean)
+  const managers = Object.values(SYSTEM_PACKAGE_MANAGERS)
+  const commands = new Set<string>()
+  for (const manager of managers) {
+    commands.add(manager.owner('')[0])
+    commands.add(manager.offer('')[0])
+  }
+  const resolved = new Map<string, string | null>()
+  await Promise.all(
+    [...commands].map(async (command) => {
+      resolved.set(command, await resolveOnPath(command, pathDirs))
+    })
+  )
+  const present: ResolvedManager[] = []
+  for (const manager of managers) {
+    const ownerBin = resolved.get(manager.owner('')[0])
+    const offerBin = resolved.get(manager.offer('')[0])
+    if (ownerBin && offerBin) {
+      present.push({ manager, ownerBin, offerBin })
+    }
+  }
+  return present
+}
+
+const managerLookups = new Map<string, AgentCliCachedLookup<ResolvedManager[]>>()
+
+function availableManagers(pathEnv: string): Promise<ResolvedManager[] | null> {
+  let lookup = managerLookups.get(pathEnv)
+  if (!lookup) {
+    lookup = createAgentCliCachedLookup('Linux system package managers', () =>
+      discoverAvailableManagers(pathEnv)
+    )
+    managerLookups.set(pathEnv, lookup)
+  }
+  return lookup()
+}
+
+async function readSystemPackage(realPath: string, pathEnv: string): Promise<SystemPackage | null> {
+  const managers = await availableManagers(pathEnv)
+  if (!managers?.length) {
     return null
   }
-  for (const manager of Object.values(SYSTEM_PACKAGE_MANAGERS)) {
-    const answer = await query(manager.owner(realPath), OWNER_TIMEOUT_MS)
-    const owner = answer === null ? null : manager.readOwner(answer)
+  for (const resolved of managers) {
+    const [, ownerArgs] = resolved.manager.owner(realPath)
+    const answer = await query([resolved.ownerBin, ownerArgs], OWNER_TIMEOUT_MS, pathEnv)
+    const owner = answer === null ? null : resolved.manager.readOwner(answer)
     if (!owner) {
       continue
     }
-    const offered = await query(manager.offer(owner.name), OFFER_TIMEOUT_MS)
-    const offer = offered === null ? null : manager.readOffer(offered)
+    const [, offerArgs] = resolved.manager.offer(owner.name)
+    const offered = await query([resolved.offerBin, offerArgs], OFFER_TIMEOUT_MS, pathEnv)
+    const offer = offered === null ? null : resolved.manager.readOffer(offered)
     const installedVersion = owner.installedVersion ?? offer?.installedVersion
     if (!offer?.candidateVersion || !installedVersion) {
       return null
     }
-    const command = manager.upgradeCommand(owner.name)
+    const command = resolved.manager.upgradeCommand(owner.name)
     return {
       installedVersion,
       candidateVersion: offer.candidateVersion,
@@ -167,12 +242,12 @@ const lookups = new Map<
 >()
 let home: Promise<string> | undefined
 
-/** Asked at most hourly per installed file, and only for one outside the user's home on Linux. */
+/** Asked at most hourly per installed file, and only for one in a Linux system package prefix outside home. */
 export async function systemPackageFor(
   realPath: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<SystemPackage | null> {
-  if (platform !== 'linux') {
+  if (platform !== 'linux' || !SYSTEM_PACKAGE_PATH.test(realPath)) {
     return null
   }
   // realPath is resolved, so the home it is compared with must be too.
@@ -185,16 +260,18 @@ export async function systemPackageFor(
   if (!file) {
     return null
   }
+  const pathEnv = process.env.PATH ?? '/usr/bin:/bin'
+  const key = `${pathEnv}\n${realPath}`
   const stamp = `${file.mtimeMs}:${file.size}:${file.ino}`
-  let entry = lookups.get(realPath)
+  let entry = lookups.get(key)
   if (entry?.stamp !== stamp) {
     entry = {
       stamp,
       lookup: createAgentCliCachedLookup(`system package of ${realPath}`, () =>
-        readSystemPackage(realPath)
+        readSystemPackage(realPath, pathEnv)
       )
     }
-    lookups.set(realPath, entry)
+    lookups.set(key, entry)
   }
   return entry.lookup()
 }
@@ -202,6 +279,9 @@ export async function systemPackageFor(
 /** A forced release refresh also rereads what the package managers offer. */
 export function invalidateSystemPackages(): void {
   for (const { lookup } of lookups.values()) {
+    lookup.invalidate()
+  }
+  for (const lookup of managerLookups.values()) {
     lookup.invalidate()
   }
 }

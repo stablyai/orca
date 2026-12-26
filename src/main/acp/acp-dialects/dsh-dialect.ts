@@ -136,7 +136,8 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   sessionInOtherFolder: (error) => /session cwd does not match/i.test(dshErrorMessage(error)),
-  reopenRefusedKeepSession: (error) => /session is already active/i.test(dshErrorMessage(error)),
+  reopenRefusedKeepSession: (error) =>
+    /session is already active|DSH cannot apply this permission/i.test(dshErrorMessage(error)),
   sessionLost: (error) => /unknown session:/i.test(dshErrorMessage(error)),
   authenticationRequired: (error) => DSH_AUTH_PATTERN.test(dshErrorMessage(error)),
   // Only the rejection itself: a non-fatal server's warning reaches stderr, never this reply.

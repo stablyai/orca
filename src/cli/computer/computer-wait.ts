@@ -4,8 +4,8 @@ import type {
   ComputerSnapshotData,
   ComputerSnapshotResult,
   ComputerWindowListWindow
-} from '../../shared/computer/computer-use-runtime-types'
-import { parseComputerTreeText } from '../../shared/computer/computer-use-tree-text'
+} from '#shared/computer/computer-use-runtime-types'
+import { parseComputerTreeText } from '#shared/computer/computer-use-tree-text'
 import {
   computerTreeElementsMatching,
   isComputerTreeElementDisabled,
@@ -15,7 +15,8 @@ import { cliErrorCode } from '../output/cli-error'
 import { formatGetAppState, formatListWindows } from './computer-format'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ComputerWaitCondition =
   | { kind: 'text'; value: string }
@@ -200,7 +201,7 @@ async function pollUntil<T>(
       if (code === 'runtime_timeout' && Date.now() - startedAt >= timeoutMs) {
         miss = 'the last read did not answer before the deadline'
       } else if (code && NOT_YET_CODES.has(code)) {
-        miss = `${code}: ${error instanceof Error ? error.message : String(error)}`
+        miss = `${code}: ${errorMessage(error)}`
       } else {
         throw error
       }

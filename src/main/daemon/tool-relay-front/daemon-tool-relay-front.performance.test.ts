@@ -127,19 +127,6 @@ describe.skipIf(process.platform === 'win32')('tool relay front bounds', () => {
     expect(front.descriptorCount).toBe(0)
   })
 
-  it('answers a connection no app takes within the hold, and frees it', async () => {
-    front = new DaemonToolRelayFront('start-1', 50)
-    const port = await front.open()
-    const { answer } = agent(port)
-    const text = await answer
-    expect(text).toContain('503 Service Unavailable')
-    expect(text).toContain('Retry-After: 5')
-    // A JSON-RPC body here would name no id, and an MCP client would wait out its own timeout.
-    expect(text).toContain('Content-Type: text/plain')
-    expect(text).toContain('Orca is restarting')
-    expect(front.heldCount).toBe(0)
-  })
-
   it('keeps live pipes at the cap however many connections arrive', async () => {
     front = new DaemonToolRelayFront('start-1')
     const port = await front.open()

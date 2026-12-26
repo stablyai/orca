@@ -3,19 +3,19 @@ import {
   type EditorTabViewStateOwner,
   EditorViewStateCache,
   setWithLRU
-} from '../model-lifetime/retention/editor-view-state-cache'
-import { detectCsvDelimiter } from './document/csv-delimiter-detection'
+} from '@/lib/editor/view-state/editor-view-state-cache'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openCsvHttpLink } from './csv-link-routing'
-import { parseCsvTextDocument } from './document/csv-text-document'
+import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvInspectionRows, csvSourceRow, type CsvInspectionSort } from './editing/csv-inspection'
 import { useCsvTableEditor } from './editing/useCsvTableEditor'
 import { CsvTableToolbar } from './editing/CsvTableToolbar'
-import { remapCsvColumnWidths } from './grid/columns/csv-column-width-preferences'
+import { remapCsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 import { useCsvColumnWidths } from './grid/columns/useCsvColumnWidths'
-import { buildFileViewPreferenceKey } from '../view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { formatCsvPreviewError } from './csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
@@ -121,7 +121,7 @@ export default function CsvViewer({
   )
   const editor = useCsvTableEditor({
     document,
-    fileId,
+    viewStateOwner,
     isDirty,
     onDirtyStateHint,
     inspectionRows,
@@ -142,6 +142,11 @@ export default function CsvViewer({
       ) {
         setSort(null)
       }
+      return widths === columnWidths ? undefined : { undo: columnWidths, redo: widths }
+    },
+    onColumnWidthsRestore: (widths) => {
+      changeWidths(widths)
+      setSort(null)
     }
   })
   const header = document?.rows[0] ?? []
@@ -152,9 +157,15 @@ export default function CsvViewer({
     [document, inspectionRows]
   )
   return (
-    <div ref={editor.setRootRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={editor.setRootRef}
+      data-csv-editor={editor.interaction?.ownerId}
+      onKeyDown={editor.interaction && editor.historyKeyDown}
+      className="flex h-full min-h-0 flex-col"
+    >
       {onContentChange && (
         <CsvTableToolbar
+          header={header}
           selection={editor.selection}
           getSelectedRows={editor.selectedRows}
           sourceRow={csvSourceRow(editor.selection?.focus.row ?? 0, inspectionRows)}

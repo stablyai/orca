@@ -35,6 +35,8 @@ import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-en
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
+import { notifyDesktopBrowserBridgeSharedControlReady } from '../../browser/desktop-browser-bridge-reconcile'
+import { closeIdleReadSockets } from './runtime-environment-reused-reads'
 import * as relayLink from './runtime-environment-relay-link'
 import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
 import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
@@ -111,6 +113,7 @@ export function closeRemoteRuntimeRequestConnection(environmentId: string): void
   const cached = requestConnections.get(environmentId)
   requestConnections.delete(environmentId)
   cached?.connection.close()
+  closeIdleReadSockets(environmentId)
   closeRemoteRuntimeSharedControlConnection(environmentId)
 }
 
@@ -276,13 +279,17 @@ function getSharedControlConnection(
         // Ws pongs can come from a relay hop or a runtime whose request path is stuck (#39785).
         appHeartbeat: {},
         // Ready for one link; a direct host uses it once its status lists binary channels.
-        ...relayLink.controlLinkOptions(environmentId, pairedConnection),
-        // R39: every ready socket, including after a reconnect, re-declares this installation, and
+        ...relayLink.controlLinkOptions(environmentId, pairedConnection, undefined, () =>
+          // Only a retry it waits for: with a dial being prepared or in flight there is none to cut.
+          connection.reconnect.endWait()
+        ),
+        // Every ready socket, including after a reconnect, re-declares this installation, and
         // the Orca account it is signed in to.
         onReady: async () => {
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          notifyDesktopBrowserBridgeSharedControlReady(environmentId)
           noteRemoteRuntimeConnectionReady(environmentId)
           await declareWslHostClient(environmentId, request)
         },

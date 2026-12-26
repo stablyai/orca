@@ -16,7 +16,6 @@ import {
   estimatedRowHeight,
   fallbackRowHeight,
   isTrustedMeasuredRow,
-  observeMobileNativeChatResize,
   resolvedRowState,
   resolveRowIdentity,
   setMeasuredRowHeight,
@@ -24,10 +23,11 @@ import {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
+import { observeMobileNativeChatResize } from './mobile-native-chat-resize-observer'
+import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 
 export {
   observeMobileNativeChatResize,
@@ -35,13 +35,14 @@ export {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 }
 
 export const FIRST_ROWS = 24
 const DRAW_BATCH = 12
+// When >= 1.5 screens of draw-ahead already exist, top up in small steps to stay within one 16ms frame budget.
+const PREFETCH_BATCH = 4
 const MAX_EXTEND_ROWS = DRAW_BATCH * 3
 // Cap consecutive synchronous layout-effect window steps so long folded runs never hit React's 50 nested-update limit.
 const MAX_SYNC_WINDOW_STEPS = 8
@@ -51,29 +52,37 @@ const FETCH_AHEAD_ROWS = 40
 const FETCH_REACH_SCREENS = 10
 
 export type WindowStepGate = {
-  allow: (fromLayout: boolean, resume: () => void) => boolean
+  allow: (fromLayout: boolean, resume: () => void, preferYield?: boolean) => boolean
   reset: () => void
 }
 
 export function createWindowStepGate(): WindowStepGate {
   let steps = 0
+  let resumed = false
   let cancelPending: (() => void) | null = null
   const clear = () => {
     cancelPending?.()
     cancelPending = null
   }
   return {
-    allow(fromLayout, resume) {
+    allow(fromLayout, resume, preferYield = false) {
       if (!fromLayout) {
         steps = 0
+        resumed = false
         clear()
         return true
       }
-      if (steps >= MAX_SYNC_WINDOW_STEPS) {
+      if (resumed) {
+        resumed = false
+        steps = 1
+        return true
+      }
+      if (preferYield || steps >= MAX_SYNC_WINDOW_STEPS) {
         if (!cancelPending) {
           const run = () => {
             cancelPending = null
             steps = 0
+            resumed = true
             resume()
           }
           if (typeof requestAnimationFrame === 'function') {
@@ -91,6 +100,7 @@ export function createWindowStepGate(): WindowStepGate {
     },
     reset() {
       steps = 0
+      resumed = false
       clear()
     }
   }
@@ -176,8 +186,8 @@ export function stepMobileNativeChatWindow(
   following: boolean,
   scrollDir: 'up' | 'down' | 'idle',
   resting: boolean,
-  canCorrectMidScroll = false
-): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean } {
+  rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
+): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean; canYield?: boolean } {
   const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
   const { heights } = rowHeights
   const resolverId = resolveRowIdentity(resolveRow)
@@ -189,12 +199,14 @@ export function stepMobileNativeChatWindow(
     return { nextFirst: at, nextLast: end, shouldFetchOlder: s.scrollHeight <= s.clientHeight + 1 }
   }
   const view = s.getBoundingClientRect()
-  const box = mobileNativeChatRowBoxBounds(s)
+  const box = mobileNativeChatRowBoxBounds(s, rowBox)
   const abovePx = box ? view.top - box.top : s.scrollHeight - s.clientHeight + s.scrollTop
   const belowPx = box ? box.bottom - view.bottom : -s.scrollTop
   const aboveScreens = abovePx / s.clientHeight
   const belowScreens = belowPx / s.clientHeight
   const drawAheadPx = DRAW_AHEAD_SCREENS * s.clientHeight
+  // On WebKit a mid-scroll draw needs no scroll write, so a few rows per frame keep heavy ones from stalling a fling.
+  const batch = resting || belowPx <= 0 || !scrollWritesStopMomentum() ? DRAW_BATCH : PREFETCH_BATCH
   let nextFirst = at
   let nextLast = following ? total : end
 
@@ -202,9 +214,9 @@ export function stepMobileNativeChatWindow(
   if (following && end < total) {
     nextFirst = Math.max(at, opening)
   } else if (at > 0 && aboveScreens < DRAW_AHEAD_SCREENS) {
-    nextFirst = Math.max(0, at - DRAW_BATCH)
+    nextFirst = Math.max(0, at - (aboveScreens >= 1.5 ? PREFETCH_BATCH : DRAW_BATCH))
   } else if (aboveScreens > TRIM_SCREENS && (following ? at < opening : scrollDir === 'down')) {
-    const cutIdx = rowAt.get(mobileNativeChatRowAbove(s, drawAheadPx) ?? '')
+    const cutIdx = rowAt.get(mobileNativeChatRowAbove(s, drawAheadPx, rowBox, view) ?? '')
     if (cutIdx !== undefined && cutIdx > at) {
       nextFirst = Math.min(cutIdx, following ? opening : Math.max(at, nextLast - 1))
     }
@@ -240,8 +252,8 @@ export function stepMobileNativeChatWindow(
         nextLast = Math.max(nextFirst + 1, cursor)
       }
     } else {
-      // On Chromium (scroll writes keep momentum) mount within 1 screen and anchor synchronously; on WebKit defer untrusted rows to rest.
-      const allowUntrusted = resting || (canCorrectMidScroll && belowScreens < 1)
+      // Mid-scroll, untrusted rows wait until 1 screen away: the list has to correct for their real height.
+      const allowUntrusted = resting || belowScreens < 1
       const isTrusted = (idx: number) =>
         isTrustedMeasuredRow(heights, keys[idx]!, idx, rows[idx], resolveRow, resolverId)
       const endTrusted = allowUntrusted ? undefined : isTrusted(end)
@@ -251,9 +263,7 @@ export function stepMobileNativeChatWindow(
           let acc = 0, trusted = true;
           cursor < total &&
           cursor - end < MAX_EXTEND_ROWS &&
-          (allowUntrusted
-            ? cursor - end < DRAW_BATCH || (trusted && acc < drawAheadPx - belowPx)
-            : trusted && acc < drawAheadPx - belowPx);
+          ((allowUntrusted && cursor - end < batch) || (trusted && acc < drawAheadPx - belowPx));
           cursor += 1
         ) {
           const rowTrusted =
@@ -276,10 +286,10 @@ export function stepMobileNativeChatWindow(
     end > nextFirst + 1 &&
     belowScreens > TRIM_SCREENS
   ) {
-    const cutIdx = rowAt.get(mobileNativeChatRowBelow(s, drawAheadPx) ?? '')
+    const cutIdx = rowAt.get(mobileNativeChatRowBelow(s, drawAheadPx, rowBox, view) ?? '')
     const candidate = cutIdx !== undefined ? Math.max(nextFirst + 1, cutIdx + 1) : end
     if (candidate < end) {
-      measureMobileNativeChatRowHeightsFrom(s, keys[candidate]!).forEach((height, k) => {
+      measureMobileNativeChatRowHeightsFrom(s, keys[candidate]!, rowBox).forEach((height, k) => {
         const idx = rowAt.get(k)
         if (idx !== undefined && rows[idx]) {
           const state = resolvedRowState(heights.get(k), resolveRow, resolverId, idx, rows[idx])
@@ -291,6 +301,9 @@ export function stepMobileNativeChatWindow(
           )
         }
       })
+      if (resting && rowHeights.fallbackCount > 0) {
+        rowHeights.estimate = null
+      }
       nextLast = candidate
     }
   }
@@ -299,6 +312,9 @@ export function stepMobileNativeChatWindow(
     nextLast,
     shouldFetchOlder:
       (at === 0 && s.scrollHeight <= s.clientHeight + 1) ||
-      (!following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS)
+      (!following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS),
+    canYield:
+      (nextFirst < at && nextLast === end && aboveScreens >= 1.5) ||
+      (batch === PREFETCH_BATCH && nextFirst >= at && nextLast === end + batch)
   }
 }

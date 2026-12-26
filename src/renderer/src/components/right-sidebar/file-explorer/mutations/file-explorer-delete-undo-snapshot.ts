@@ -1,7 +1,16 @@
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
+import {
+  readRuntimeDirectoryPage,
+  runtimeDirectoryPagesSupported
+} from '@/runtime/files/reads/runtime-directory-page-client'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { translate } from '@/i18n/i18n'
+import { basename, dirname } from '@/lib/path'
+import { useAppStore } from '@/store/index'
+import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../../../../../shared/file-listing/file-dir-page'
 import {
   isConfirmedFileNotFoundError,
   isFileTooLargeToReadError
@@ -22,11 +31,49 @@ function readExplorerFileContent(
   })
 }
 
+/** Lists in pages where the host serves them, because it refuses to send a big folder whole. */
+async function findListedEntry(
+  context: RuntimeFileOperationArgs,
+  folder: string,
+  name: string
+): Promise<DirEntry | undefined> {
+  if (!runtimeDirectoryPagesSupported(context, folder)) {
+    return (await readRuntimeDirectory(context, folder)).find((entry) => entry.name === name)
+  }
+  let found: DirEntry | undefined
+  let last: DirEntry | undefined
+  let hasMore: boolean
+  do {
+    const page = await readRuntimeDirectoryPage(context, folder, {
+      ...(last ? { after: { name: last.name, isDirectory: last.isDirectory } } : {}),
+      limit: FILE_READ_DIR_MAX_PAGE_ENTRIES
+    })
+    found = page.entries.find((entry) => entry.name === name)
+    last = page.entries.at(-1)
+    hasMore = page.hasMore && last !== undefined
+  } while (!found && hasMore)
+  return found
+}
+
+async function isListedAsLink(context: RuntimeFileOperationArgs, path: string): Promise<boolean> {
+  const parent = dirname(path)
+  // Why: `C:` names the drive's current folder; the root of the drive is `C:\`.
+  const folder = /^[A-Za-z]:$/.test(parent) ? path.slice(0, parent.length + 1) : parent
+  const entry = await findListedEntry(context, folder, basename(path)).catch(() => undefined)
+  // Without a listing to tell, only a search that follows links can have found one.
+  return entry?.isSymlink ?? useAppStore.getState().settings?.followSymlinkedDirectories ?? false
+}
+
 /** The text and mode an undo writes back; null when the text cannot be written back as the same entry. */
 export async function readDeleteUndoSnapshot(
   context: RuntimeFileOperationArgs,
-  file: { path: string; relativePath: string }
+  file: { path: string; relativePath: string; isSymlink?: boolean }
 ): Promise<DeleteUndoSnapshot | null> {
+  // A link reads as its target's text, so Undo would write a copy in its place. Search rows come
+  // from a list of paths and carry no link flag, so their folder's listing decides.
+  if (file.isSymlink ?? (await isListedAsLink(context, file.path))) {
+    return null
+  }
   try {
     const [read, mode] = await Promise.all([
       readExplorerFileContent(context, file),

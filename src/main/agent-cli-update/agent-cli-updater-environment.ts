@@ -1,15 +1,21 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
-import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
+import { windowsPathSegmentKey } from '../shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'
+import type { OwnAgentCli } from './agent-cli-own-install'
+import type { AgentCliUpdatePlan } from './agent-cli-update-agents'
 
 // Codex takes a binary for a standalone install, which `codex update` reinstalls, only under this folder of `$CODEX_HOME`.
 const CODEX_STANDALONE_RELEASES = /^(.*)\/packages\/standalone\/releases\//
@@ -68,4 +74,56 @@ export async function agentCliUpdaterEnvironment(
     return entry !== '' && windowsPathSegmentKey(entry) !== system32Key
   })
   return { ...env, [key]: [system32, ...rest].join(';') }
+}
+
+/**
+ * A CLI's updater picks the install to update, and the npm that owns it, from where PATH finds them.
+ * When that is the user's own link or another Node, it refuses, waits on a prompt or installs a second copy.
+ */
+export async function agentCliUpdaterLaunch(
+  agent: AgentCliUpdateAgent,
+  cli: Pick<OwnAgentCli, 'program' | 'realPath' | 'env' | 'packageManager'>
+): Promise<{ program: string; env: Record<string, string> }> {
+  const env = await agentCliUpdaterEnvironment(agent, cli)
+  const manager = cli.packageManager
+  const program = manager?.link ?? cli.program
+  if (!manager || (manager.commandOnPath && manager.managerOnPath)) {
+    return { program, env }
+  }
+  const key = resolvePathEnvKey(env, process.platform)
+  return {
+    program,
+    env: { ...env, [key]: [dirname(program), env[key]].filter(Boolean).join(delimiter) }
+  }
+}
+
+/** The update as the user types it, led by the owning folder only where their PATH leads elsewhere. */
+export function agentCliUpdateCommand(
+  cli: Pick<OwnAgentCli, 'command' | 'packageManager' | 'windowsNpmPrefix'>,
+  plan: AgentCliUpdatePlan
+): string {
+  const manager = cli.packageManager
+  if (!manager) {
+    if (plan.runnable) {
+      return [cli.command, ...plan.args].join(' ')
+    }
+    const { windowsNpmPrefix: prefix } = cli
+    return prefix
+      ? plan.command.replace(
+          /^npm install -g /,
+          (install) => `${install}--prefix ${quoteCmdDoubleQuoted(prefix)} `
+        )
+      : plan.command
+  }
+  const command = plan.runnable
+    ? [quotePosixShellUnlessPlain(basename(manager.link)), ...plan.args].join(' ')
+    : manager.kind === 'bun'
+      ? plan.command.replace(/^npm install -g /, 'bun add -g ')
+      : plan.command
+  const found = plan.runnable
+    ? manager.commandOnPath && manager.managerOnPath
+    : manager.managerOnPath || !command.startsWith(`${manager.kind} `)
+  return found
+    ? command
+    : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
 }

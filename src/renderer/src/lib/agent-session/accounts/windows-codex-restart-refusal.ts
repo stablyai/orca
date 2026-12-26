@@ -6,7 +6,6 @@ import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
@@ -107,7 +106,7 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
 export function notifyKeptOldAccount(
   ptyId: string,
   replacedPtyId: string | null,
-  startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
+  startup: { command?: string; agent?: unknown; launchAgent?: unknown } | null | undefined,
   transportOptions?: { launchAgent?: unknown }
 ): Promise<boolean> {
   return notifyWindowsCodexRestartKeptOldAccount(
@@ -146,7 +145,10 @@ export function isWindowsCodexRestartKeptRunning(error: string): boolean {
 export function handleWindowsCodexRestartError(
   message: string,
   claimedReplacedPtyId: string | null,
-  session: ConnectPanePtySession,
+  session: {
+    settlePaneAttachAttempt: (status: 'failed') => void
+    reportError: (message: string) => void
+  },
   onKept: () => void
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {

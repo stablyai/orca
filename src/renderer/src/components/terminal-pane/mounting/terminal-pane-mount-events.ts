@@ -37,12 +37,11 @@ export function installTerminalPaneMountEvents(args: {
   deps: {
     tabId: string
     worktreeId: string
-    isActive: boolean
     managerRef: React.RefObject<PaneManager | null>
     showPaneTitle: (paneId: number, title: string | null) => void
     persistLayoutSnapshot: () => void
     syncCanExpandState: () => void
-    queueResizeAll: (focusActive: boolean) => void
+    queueResizeAll: () => void
     detachPaneToNewTab?: DetachTerminalPaneToNewTab
   }
   ptyDeps: PtyConnectionDeps
@@ -137,7 +136,7 @@ export function installTerminalPaneMountEvents(args: {
     }
     scheduleRuntimeGraphSync()
     deps.syncCanExpandState()
-    deps.queueResizeAll(deps.isActive)
+    deps.queueResizeAll()
     deps.persistLayoutSnapshot()
   })
 

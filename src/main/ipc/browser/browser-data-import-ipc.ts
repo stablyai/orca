@@ -6,14 +6,11 @@ import type {
 } from '../../../shared/browser/import/browser-data-import-types'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
   const { getSshConnectionStore } = await import('../ssh/ssh')
   return getSshConnectionStore()?.getTarget(targetId) !== undefined
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {

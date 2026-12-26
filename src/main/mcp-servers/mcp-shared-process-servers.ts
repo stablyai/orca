@@ -1,12 +1,12 @@
 // Which of the host list's command servers Orca runs once on the host for every session, read
 // without writing: a launch points its agent at them, the relay starts them.
 import type { BotToolServer } from '../../shared/bot-tools'
-import { botToolEntries, botToolsPath, readBotToolsSnapshot } from '../bots/bot-tools-file'
+import { botToolEntries, botToolsPath, readBotToolsSnapshot } from '../bots/tools/bot-tools-file'
 import {
   createIntegrationStateFileCache,
   type IntegrationStateFileCache
 } from '../credentials/integration-state-file-cache'
-import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
+import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 
 /** A host list entry's id; also what names a shared server on the relay. */
