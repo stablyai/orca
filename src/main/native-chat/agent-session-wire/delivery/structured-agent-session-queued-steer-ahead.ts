@@ -19,7 +19,10 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { queuedCardPicksOtherAgent, queuedSendBusy } from './structured-agent-session-queued-send-pick'
+import {
+  queuedCardPicksOtherAgent,
+  queuedSendBusy
+} from './structured-agent-session-queued-send-pick'
 import { queuedSendOptions } from './structured-agent-session-queued-send-options'
 import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import { codexRunningTurnOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -92,10 +95,7 @@ async function steersAheadOfSend(
       record &&
       child &&
       (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
-        ? codexRunningTurnOptions(
-            captureCodexSteeringInputs(context.deps, record, child),
-            options
-          )
+        ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
         : null
     // A turn still opening is checked as the pressed card is (queued-send-pick).
     const opening =
