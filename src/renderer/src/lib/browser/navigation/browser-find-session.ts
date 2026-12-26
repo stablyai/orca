@@ -1,14 +1,21 @@
+import { useAppStore } from '@/store'
+import { findPage } from '@/store/slices/browser/pages/browser-page-records'
+
 const findQueriesByPageId = new Map<string, string>()
-const closedBrowserPageIds = new Set<string>()
 
 export function saveBrowserFindQuery(pageId: string, query: string): void {
-  if (closedBrowserPageIds.has(pageId)) {
+  if (!query) {
     return
   }
-  if (query) {
+  const { browserPagesByWorkspace } = useAppStore.getState()
+  // Host-side closes drop unmounted pages without calling clearBrowserFindQuery.
+  for (const savedPageId of findQueriesByPageId.keys()) {
+    if (!findPage(browserPagesByWorkspace, savedPageId)) {
+      findQueriesByPageId.delete(savedPageId)
+    }
+  }
+  if (findPage(browserPagesByWorkspace, pageId)) {
     findQueriesByPageId.set(pageId, query)
-  } else {
-    findQueriesByPageId.delete(pageId)
   }
 }
 
@@ -19,7 +26,5 @@ export function consumeBrowserFindQuery(pageId: string): string {
 }
 
 export function clearBrowserFindQuery(pageId: string): void {
-  closedBrowserPageIds.add(pageId)
   findQueriesByPageId.delete(pageId)
-  queueMicrotask(() => closedBrowserPageIds.delete(pageId))
 }
