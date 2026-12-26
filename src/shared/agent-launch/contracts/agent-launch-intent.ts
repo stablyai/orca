@@ -61,6 +61,8 @@ export type AgentLaunchIntent = {
   surface?: AgentLaunchSurface
   /** `agent.launch`'s `noFallback`: with `surface: 'chat'`, refuse instead of falling back to a terminal. */
   noFallback?: boolean
+  /** Host-only: efforts this host's own listing offers this launch's model; never read from a client. */
+  listedEfforts?: readonly string[]
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

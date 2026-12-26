@@ -219,5 +219,5 @@ export function installRuntimeRepositoryCommandSurface(
     inspectRepoSetupScriptImports: hooks.inspectRepoSetupScriptImports.bind(hooks),
     readRepoIssueCommand: issueCommand.read.bind(issueCommand),
     writeRepoIssueCommand: issueCommand.write.bind(issueCommand)
-  })
+  } satisfies Partial<RuntimeRepositoryCommandSurface>)
 }

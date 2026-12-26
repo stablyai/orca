@@ -1,6 +1,9 @@
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserSessionProfile,
+  BrowserSessionProfileSource
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -134,7 +137,7 @@ export function createBrowserProfileListActions(
           // Server never observes client imports; overlay desktop-tracked import badges onto each environment’s jar.
           const clientImportSources = await window.api.browser
             .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
-            .catch(() => ({}))
+            .catch((): Record<string, BrowserSessionProfileSource> => ({}))
           const profiles = result.profiles.map((profile) =>
             !profile.source && clientImportSources?.[profile.id]
               ? { ...profile, source: clientImportSources[profile.id] }
@@ -168,7 +171,7 @@ export function createBrowserProfileListActions(
           parsedHostId?.kind === 'ssh'
             ? await window.api.browser
                 .sessionClientRouteImportSources({ sshTargetId: parsedHostId.targetId })
-                .catch(() => ({}))
+                .catch((): Record<string, BrowserSessionProfileSource> => ({}))
             : null
         const profiles = sshSources
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))

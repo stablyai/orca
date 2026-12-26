@@ -7,6 +7,7 @@ import { terminalLaunchInputs } from './agent-launch-surface-factories'
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import type { AgentLaunchExecution } from './agent-launch-execution'
 import type { AgentLaunchWorkspaceFactory } from './agent-launch-surface-factories'
 
@@ -14,15 +15,10 @@ export type InitialSurfaceLaunch = NonNullable<
   RuntimeMobileSessionTabsResult['initialSurfaceLaunch']
 >
 
-type AgentLaunchRuntimeOwner = Pick<
-  AgentLaunchExecution['runtime'],
-  'getStructuredAgentSessionCreateSupport'
->
-
-const liveLaunches = new WeakMap<AgentLaunchRuntimeOwner, Map<string, InitialSurfaceLaunch>>()
+const liveLaunches = new WeakMap<RuntimeKey, Map<string, InitialSurfaceLaunch>>()
 
 export function beginCreatedWorkspaceLaunch(
-  runtime: AgentLaunchRuntimeOwner,
+  runtime: RuntimeKey,
   agent: TuiAgent
 ): {
   onWorkspaceCreated: (worktreeId: string) => void
@@ -59,7 +55,7 @@ export function beginCreatedWorkspaceLaunch(
 }
 
 export function readCreatedWorkspaceLaunch(
-  runtime: AgentLaunchRuntimeOwner,
+  runtime: RuntimeKey,
   worktreeId: string
 ): InitialSurfaceLaunch | undefined {
   return liveLaunches.get(runtime)?.get(worktreeId)

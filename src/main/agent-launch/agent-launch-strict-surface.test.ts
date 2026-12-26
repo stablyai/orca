@@ -2,12 +2,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { StructuredAgentCreateSupportReply } from '#shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import { executeAgentLaunch } from './agent-launch-executor'
 import { decideAgentLaunchMode, resolveAgentLaunchModeOnHost } from './agent-launch-mode'
 import { AgentLaunchStructuredSessionRefusedError } from './agent-launch-surface-factories'
 
 function makeRuntime(getSupport: () => Promise<StructuredAgentCreateSupportReply>) {
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: created workspaces only use this identity as a map key.
+    ...({} as RuntimeKey),
     getStructuredAgentSessionCreateSupport: async () => getSupport(),
     requireStore: () => ({
       getSettings: () => ({ agentDefaultSurface: 'terminal' as const })

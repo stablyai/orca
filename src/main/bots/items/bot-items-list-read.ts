@@ -1,5 +1,6 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStatus } from '../../../shared/bots/items/bot-items'
+import type SyncDatabase from '../../sqlite/sync-database'
+import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -42,4 +43,15 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
+}
+
+/** Links kept as plain URLs that display as this PR; the display's own parser decides, so both agree. */
+export function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
+  return db
+    .prepare(
+      `SELECT DISTINCT ref FROM item_links WHERE kind = 'url' AND ref LIKE 'http%github.com/%/pull/%'`
+    )
+    .all()
+    .map((row) => String(row.ref))
+    .filter((url) => botItemPrRefOfUrl(url) === prRef)
 }

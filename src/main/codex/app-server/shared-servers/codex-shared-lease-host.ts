@@ -114,7 +114,7 @@ export function codexSharedLeaseRelayView(
     rebuilt: lease.restored,
     replaying: () => dispatchingReplayLeases.has(lease),
     ownServer: false,
-    releaseOutput: () => {},
+    releaseOutput: async () => {},
     endedWork: () => undefined,
     openWork: () => undefined,
     // A kept run whose reopen couldn't read its state goes on as it was, for a later reopen.

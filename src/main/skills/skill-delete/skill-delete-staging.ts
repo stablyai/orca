@@ -75,9 +75,7 @@ export async function rollbackSkillDeleteMoves(
   filesystem: SkillInstallFilesystem
 ): Promise<string[]> {
   const unrestored: string[] = []
-  // Indexed reverse iteration supports the Node 18 relay, which lacks toReversed().
-  for (let index = staged.length - 1; index >= 0; index -= 1) {
-    const move = staged[index]
+  for (const move of staged.toReversed()) {
     try {
       await filesystem.rename(move.stagedPath, move.sourcePath)
     } catch {

@@ -8,6 +8,7 @@ import {
   WORKTREE_CREATE_COLLISION_CODE
 } from '../../../../../shared/new-workspace/worktree-create-collision'
 import type { RpcContext } from '../../core'
+import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
@@ -31,10 +32,15 @@ export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
   if (refusal instanceof AgentLaunchSurfaceUnavailableError) {
     return refusal
   }
-  return Object.assign(new Error(refusal.said ?? refusal.code), {
+  const error = Object.assign(new Error(refusal.said ?? refusal.code), {
     code: refusal.code,
     ...(refusal.reason ? { data: { reason: refusal.reason } } : {})
   })
+  // Words are recorded only for a launch that failed without effects.
+  if (refusal.said !== undefined) {
+    markEffectFreeRefusal(error)
+  }
+  return error
 }
 
 export function settleQuietly(settlement: Promise<void>): Promise<void> {
@@ -85,7 +91,7 @@ export function agentLaunchReplayAnswer(error: unknown, context: RpcContext): un
     return agentLaunchTabClosedAnswer(context)
   }
   return error.failedWithoutEffects
-    ? error.cause
+    ? markEffectFreeRefusal(error.cause)
     : new Error('agent_session_operation_unknown', { cause: error.cause })
 }
 

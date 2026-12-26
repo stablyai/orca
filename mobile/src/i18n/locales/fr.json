@@ -409,7 +409,20 @@
       "certificateChallengeChanged": "La demande de certificat a changé. Rechargez la page et examinez le nouvel avertissement.",
       "certificateProceedFailed": "Orca n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
-      "thisAddress": "cette adresse"
+      "thisAddress": "cette adresse",
+      "cantReachHost": "Impossible d'accéder à {{value0}}",
+      "cantLoadPage": "Impossible de charger cette page",
+      "blockedTitle": "{{host}} est bloqué",
+      "blockedDescription": "Une extension a bloqué cette page. Pour l'ouvrir, autorisez ce site dans l'extension, puis réessayez.",
+      "notRunningTitle": "Rien ne tourne encore sur {{host}}",
+      "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
+      "refusedTitle": "{{host}} a refusé la connexion",
+      "refusedDescription": "Le site est peut-être hors service, ou l'adresse est incorrecte.",
+      "dnsTitle": "Impossible de trouver {{host}}",
+      "dnsDescription": "Vérifiez que l'adresse ne contient pas de faute.",
+      "offlineTitle": "Vous êtes hors ligne",
+      "timeoutTitle": "{{host}} a mis trop de temps à répondre",
+      "resetTitle": "La connexion à {{host}} a été interrompue"
     },
     "pagePrompt": {
       "downloadStarted": "Téléchargement vers {{path}} sur l'hôte",
@@ -3210,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Préparation du fichier pour le partage…",
-      "retry": "Réessayer le partage"
+      "retry": "Réessayer le partage",
+      "savingVideo": "Enregistrement de la vidéo…",
+      "saveVideoFailed": "Impossible d'enregistrer la vidéo",
+      "videoTooLarge": "Les vidéos de plus de 256 Mo ne peuvent pas être enregistrées sur le téléphone",
+      "videoHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour enregistrer des vidéos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Éditeur de {{title}}"
@@ -3294,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Ouvrir dans une session",
-      "saveFirst": "Enregistrez d'abord vos modifications"
+      "saveFirst": "Enregistrez d'abord vos modifications",
+      "saveVideo": "Enregistrer la vidéo",
+      "videoSaved": "Vidéo enregistrée"
     },
     "markdownFileLink": {
       "openFailed": "Impossible d’ouvrir {{path}}",
@@ -4505,6 +4524,7 @@
       "interactiveAgentNotSignedIn": "Connectez-vous à {{agent}} en exécutant `{{loginCommand}}` puis en utilisant `{{slashCommand}}` sur l’ordinateur qui exécute ce chat.",
       "launchFolderMissing": "Le dossier dans lequel ce chat s'exécutait n'existe plus. Restaurez-le pour poursuivre ce chat.",
       "launchPreparationFailed": "Orca n'a pas pu préparer le démarrage de {{agent}} sur l'ordinateur qui exécute ce chat.",
+      "wslDriveWorkspaceOffline": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Sur votre ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "managedAccountEnvOverride": "Ce lancement de Claude définit ses propres variables de connexion Anthropic. Supprimez-les pour utiliser un compte Claude géré.",
       "managedAccountUnsupported": "Un compte Claude a été ajouté dans WSL, mais les chats Claude nécessitent un compte Claude sous Windows.",
       "modelUnavailable": "{{agent}} n'a pas pu utiliser {{detail}}. Choisissez un autre modèle, puis renvoyez le message.",
@@ -4604,6 +4624,7 @@
     },
     "header": {
       "backToWorktrees": "Retour aux worktrees",
+      "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
       "reconnectToDesktop": "Se reconnecter à l'ordinateur",
       "showSidebar": "Afficher la barre latérale",
@@ -6317,6 +6338,7 @@
     "githubProjectList": {
       "browseProjects": "Parcourir les projets",
       "chooseProject": "Choisissez un projet GitHub",
+      "currentIteration": "Actuel",
       "emptyField": "Vide",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Élément de projet · {{repository}}{{number}}",
@@ -6326,6 +6348,7 @@
       "moreFields_other": "+{{count}} champs",
       "loading": "Chargement du projet…",
       "noMatches": "Aucun élément de projet ne correspond.",
+      "noField": "Aucun {{field}}",
       "noItems": "Aucun élément de projet",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} de plus"
@@ -7060,6 +7083,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Sur votre ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord sur cet ordinateur : {{command}}",
+      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Sur votre ordinateur, ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "allAutomations": "Toutes les automatisations",
       "schedule": "Planification",
       "project": "Projet",
@@ -7257,8 +7282,6 @@
         "unsupported": "L’hôte sélectionné pour l’automatisation ne prend pas en charge ce projet."
       },
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
-      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
-      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
@@ -8645,6 +8668,7 @@
         "links": "Liens",
         "activity": "Activité",
         "showEarlier": "Afficher les précédents",
+        "earlierFailed": "Impossible d’afficher les précédents.",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",

@@ -19,7 +19,12 @@ import {
   nativeSkillInstallFilesystem,
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
-import { skillDeleteJournalPath, writeSkillDeleteJournal } from './skill-delete-recovery'
+import {
+  recoverSkillDeleteTransaction,
+  skillDeleteJournalPath,
+  writeSkillDeleteJournal
+} from './skill-delete-recovery'
+import type { Repo } from '../../../shared/repository/repo-types'
 
 const roots: string[] = []
 
@@ -67,12 +72,13 @@ function run(
   home: string,
   stateDirectory: string,
   deleteRequest: SkillDeleteRequest,
-  filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
+  filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem,
+  repos: Repo[] = []
 ) {
   return deleteSkills({
     request: deleteRequest,
     target: { kind: 'native-host', cwd: undefined },
-    repos: [],
+    repos,
     filesystem,
     stateDirectory,
     homeDir: home,
@@ -185,6 +191,30 @@ describe('deleteSkills', () => {
     expect(result.skills[0].status).toBe('failed')
     expect(await exists(canonicalDirectory)).toBe(true)
     expect(await exists(aliasDirectory)).toBe(true)
+  })
+
+  it('restores an interrupted delete when the host has very many skill roots', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const repos = Array.from({ length: 1500 }, (_, index): Repo => ({
+      id: `repo-${index}`,
+      path: join(home, 'x'.repeat(200), 'y'.repeat(200), 'z'.repeat(200), `repo-${index}`),
+      displayName: `repo-${index}`,
+      badgeColor: '#000',
+      addedAt: 0
+    }))
+    let restored = false
+    const filesystem: SkillInstallFilesystem = {
+      ...nativeSkillInstallFilesystem,
+      rename: async (source, target) => {
+        await nativeSkillInstallFilesystem.rename(source, target)
+        // Startup recovery as if the app died here.
+        await recoverSkillDeleteTransaction(stateDirectory, canonicalDirectory)
+        restored = await exists(file)
+      }
+    }
+
+    await run(home, stateDirectory, await request(file), filesystem, repos)
+    expect(restored).toBe(true)
   })
 
   it('reports partial with the staged paths when the rollback itself fails', async () => {

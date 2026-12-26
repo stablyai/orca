@@ -5,6 +5,7 @@ import {
   collectNodeServerInputs
 } from '../../node-server/qualification/node-server-change-scope.mjs'
 import {
+  ORCAD_BOOT_ENTRY_POINT,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_ENTRY_POINT,
   ORCAD_LAUNCHER_ENTRY_POINT
@@ -13,6 +14,7 @@ import {
 const ENTRY_POINTS = [
   ORCAD_ENTRY_POINT,
   ORCAD_LAUNCHER_ENTRY_POINT,
+  ORCAD_BOOT_ENTRY_POINT,
   ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
   'src/cli/index.ts',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs',
