@@ -34,7 +34,7 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab?: boolean
   needsYou?: number
   connectorsNeedingOwner?: number
-  /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
+  /** The owner's window on the host of a shared agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
 }): ActivityBarItem[] {
   return [

@@ -35835,8 +35835,6 @@
       "removeAccess": "Retirer l’accès…",
       "noMatch": "Aucune personne ne correspond.",
       "newSinceLooked": "Nouveau depuis votre dernière visite",
-      "emptyNote": "Les coéquipiers disposent de leur propre espace de travail avec {{name}}, exécuté sur votre ordinateur. Leur travail reste visible pour vous.",
-      "shareButton": "Partager",
       "viewing": "Affichage de l’espace de travail de {{name}}",
       "back": "Retour",
       "backTip": "Retour (Échap)",

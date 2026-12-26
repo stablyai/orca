@@ -1,12 +1,11 @@
 // A shared agent's People tab, built like Connectors: who has access, each opening their own workspace
-// here, and who was asked; your row brings your own tabs back. Unshared, it offers the Share dialog.
+// here, and who was asked; your row brings your own tabs back. An unshared agent has no People tab.
 // A teammate sees the same people by name and opens their workspaces as the owner does; asking and
 // removing people is the owner's alone.
 import { useMemo, useState } from 'react'
-import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
+import { ArrowRight, Search, Trash2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botTarget } from '@/lib/bot-hosts'
@@ -234,14 +233,6 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
-  if (teammates.length === 0 && waiting.length === 0 && !owner) {
-    return (
-      <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
-        <NoPeople bot={bot} onShare={manage?.onShare ?? null} />
-        {manage?.dialog}
-      </div>
-    )
-  }
   const showOwn = (): void =>
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
@@ -373,39 +364,5 @@ function PeopleList({
       </section>
       {manage?.dialog}
     </div>
-  )
-}
-
-/** Built like the Connectors tab's empty state: marks, one line, one button. */
-function NoPeople({ bot, onShare }: { bot: Bot; onShare: (() => void) | null }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <section className="flex flex-col gap-0.5">
-      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-        <div aria-hidden className="flex -space-x-2">
-          {['PS', 'BC', 'AR'].map((initials) => (
-            <span
-              key={initials}
-              className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-sidebar"
-            >
-              {initials}
-            </span>
-          ))}
-        </div>
-        <p className="max-w-64 text-xs leading-5 text-muted-foreground">
-          {t(
-            'bots.people.emptyNote',
-            'Teammates get their own workspace with {{name}}, running on your computer. Their work stays visible to you.',
-            { name: bot.name }
-          )}
-        </p>
-        {onShare ? (
-          <Button size="sm" onClick={onShare}>
-            <Share2 />
-            {t('bots.people.shareButton', 'Share')}
-          </Button>
-        ) : null}
-      </div>
-    </section>
   )
 }
