@@ -6,7 +6,7 @@ import {
   isDeferredDaemonInitPending,
   registerDeferredDaemonProviderInitializer
 } from '../daemon/providers/lifecycle/daemon-provider-lazy-init'
-import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
+import { isHostUninstallFenced } from '../host/host-shutdown-state'
 import {
   commitOrcaUninstall,
   prepareUninstallQuit,

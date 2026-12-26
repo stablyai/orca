@@ -1,0 +1,214 @@
+import { latestNativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { join } from 'node:path'
+import * as readiness from '../delivery/structured-agent-session-input-readiness'
+import { expect, it, vi } from 'vitest'
+import { rig, setup } from './structured-agent-session-manual-account-move.test-fixture'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as id
+} from './testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from './testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { reading } from '../recovery/structured-agent-session-usage-limit-account-hold.test-fixture'
+
+it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
+  'honors the destination and the retry budget for %s',
+  async (changeAt) => {
+    const renewed = changeAt === 'renewed'
+    let clock = NOW
+    let selected = 'a'
+    await setup({
+      now: () => clock,
+      selected: () => selected,
+      beforeAttach: (host, root) => {
+        host.deps.launchAccountHome = async () => ({
+          variable: 'CODEX_HOME',
+          path: join(root, selected)
+        })
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        launchAccountId: () => selected,
+        automaticSwitchAdapters: renewed
+          ? new Map([
+              [
+                'codex',
+                {
+                  provider: 'codex',
+                  label: 'Codex',
+                  after: () => Infinity,
+                  idle: () => true,
+                  stateKey: () => '',
+                  switch: async () => undefined,
+                  isRenewed: (account) => account === 'a'
+                }
+              ]
+            ])
+          : undefined,
+        accountWitness: () => selected,
+        accountUsage: async () => ({
+          scope: selected,
+          account: {
+            key: selected,
+            read: () => ({
+              ...reading({ usedPercent: 5, resetsAt: NOW + 9000000 }),
+              updatedAt: clock
+            }),
+            refresh: () => true
+          }
+        })
+      }
+    })
+    const { host, store } = rig
+    await rig.settleAccepted(await rig.workingSend(), 'one')
+    await store.setSessionTabVisibility(id, true)
+    const resetsAt = NOW + 3600000
+    await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt, at: NOW + 1 })
+    const child = host.collaboratorsForTests().sessions.get(id)?.child
+    if (renewed) {
+      host.publishChildWorkEvidence(id, [
+        {
+          type: 'live',
+          observedAt: NOW,
+          child: {
+            handle: { idKind: 'task_id', id: 'background' },
+            kind: 'agent',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+      expect(host.hasChildWorkOpen(id)).toBe(true)
+    } else {
+      selected = 'c'
+    }
+    let checks = 0
+    host.usageLimitContinue['deps'].moveTarget = ({ record, cut, binding }) => {
+      expect(record.sessionId).toBe(id)
+      expect(cut.resetsAt).toBe(resetsAt)
+      if (changeAt === 'unchanged') {
+        return { kind: 'unchanged' }
+      }
+      let remaining = 5
+      return {
+        kind: 'move',
+        target: {
+          accountId: selected,
+          current: () => {
+            if (changeAt === 'unstable') {
+              return remaining-- > 0
+            }
+            if (++checks === changeAt) {
+              selected = 'd'
+            }
+            return selected === binding.witness
+          }
+        }
+      }
+    }
+    const pass = async () => {
+      clock += 60000
+      await host.usageLimitContinue.tick()
+    }
+    if (changeAt === 'quit') {
+      let ended: Promise<void> | undefined
+      let messageId = ''
+      const check = readiness.assertStructuredAgentSessionInputReady
+      const { acquireAborts } = host.collaboratorsForTests().runtimeState
+      const spy = vi
+        .spyOn(readiness, 'assertStructuredAgentSessionInputReady')
+        .mockImplementation(async (input) => {
+          const selection = input.session.restartSelection
+          if (
+            !selection ||
+            !('targetAccount' in selection) ||
+            selection.messageId !== input.next.clientMessageId
+          ) {
+            return check(input)
+          }
+          expect(input.next.origin).toBe('host')
+          messageId = selection.messageId
+          selected = 'd'
+          try {
+            await check(input)
+          } catch (error) {
+            ended = host.flushAllStreamedEvents()
+            await eventually(() => expect(acquireAborts.quitting).toBe(true))
+            throw error
+          }
+        })
+      try {
+        await eventually(async () => {
+          if (!ended) {
+            await pass()
+          }
+          expect(ended).toBeDefined()
+        })
+        await ended
+      } finally {
+        spy.mockRestore()
+      }
+      rig.crashRestartHostProcess()
+      expect(await rig.submission(messageId)).toMatchObject({
+        dispatchState: 'rejected',
+        reason: 'This message was not delivered.',
+        rejection: {
+          kind: 'notDelivered',
+          neverReachedAgent: true,
+          refusal: { details: { reason: 'continuationSuperseded' } }
+        }
+      })
+      expect(await rig.drafts()).toHaveLength(0)
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+      return
+    }
+    if (changeAt === 'unstable') {
+      const starts: number[] = []
+      for (let passNumber = 1; passNumber <= 40; passNumber++) {
+        await pass()
+        await eventually(async () => {
+          expect(await host.readUsageLimitContinue(id)).toBeDefined()
+        })
+        if (rig.starts.mock.calls.length > starts.length + 1) {
+          starts.push(passNumber)
+          const history = await host.history({ sessionId: id, direction: 'tail' })
+          if (!history.ok) {
+            throw new Error('history refused')
+          }
+          const { page } = history
+          expect(latestNativeChatUsageLimitCut(page.items, page.submissions)).toMatchObject({
+            resetsAt
+          })
+          expect(await host.readUsageLimitContinue(id)).toMatchObject({
+            state: starts.length < 5 ? 'scheduled' : 'failed'
+          })
+        }
+      }
+      expect(starts).toHaveLength(5)
+      expect(starts.map((at) => at - starts[0])).toEqual([0, 1, 3, 7, 15])
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+      expect(await host.readUsageLimitContinue(id)).toMatchObject({ state: 'failed' })
+      return
+    }
+    await eventually(async () => {
+      await pass()
+      expect(rig.dispatch).toHaveBeenCalledTimes(2)
+    })
+    if (renewed) {
+      expect(checks).toBe(0)
+      expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
+      expect(host.hasChildWorkOpen(id)).toBe(true)
+    }
+    expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe(
+      renewed ? 'a' : changeAt === 'unchanged' ? 'c' : 'd'
+    )
+    await rig.settleAccepted(rig.dispatch.mock.calls[1][0].clientMessageId, 'continued')
+    await pass()
+    await pass()
+    expect(rig.dispatch).toHaveBeenCalledTimes(2)
+  },
+  15000
+)
