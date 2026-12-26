@@ -1,3 +1,5 @@
+import { AgentCliInstallationError } from '../native-chat/agent-launch/agent-cli-installation-error'
+import * as routes from '../runtime/agent-session/launch/structured-agent-account-route'
 import { LocalHookFollowUp } from '../agent-hooks/server/ingest/local-hook-follow-up'
 import type { EnrichedAgentHookEventPayload } from '../agent-hooks/server/rows/status-row-types'
 import { publishSpawnAccount } from '../ipc/pty/spawn/spawn-account'
@@ -164,31 +166,31 @@ it('measures the new terminal hook, sampling selected starts but keeping mismatc
     expect(capture.mock.calls.at(-1)?.[1]).toMatchObject({ wanted: 'current', ran_on: 'current' })
   }
   expect(capture).toHaveBeenCalledTimes(5)
-  const rate = (props: Record<string, unknown>) =>
+  const rate = (props: Record<string, unknown>, priority?: 'kept-mismatch') =>
     telemetryEventSampleRate(
       'existing_session_started',
       props,
       Date.now(),
-      () => settings.telemetry
+      () => settings.telemetry,
+      priority
     )
   for (const [, event] of capture.mock.calls) {
     expect(rate(event)).toBe(0.05)
   }
-  settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'person' }
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
+  settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'person', keep: true }
   for (const ran_on of ['unknown', 'not_started', 'own']) {
     expect(rate({ wanted: 'own', ran_on })).toBe(0.05)
-  }
-  for (const ran_on of ['current', 'other', 'system_default']) {
-    expect(rate({ wanted: 'own', ran_on })).toBe(1)
   }
   vi.useFakeTimers()
   run('b')
   run('c')
   expect(capture).toHaveBeenCalledTimes(6)
-  expect(rate(capture.mock.calls[5][1])).toBe(1)
+  expect(rate(capture.mock.calls[5][1], capture.mock.calls[5][2])).toBe(1)
   vi.advanceTimersByTime(86_400_000)
   run('c')
   expect(capture).toHaveBeenCalledTimes(7)
+  expect(rate(capture.mock.calls[6][1], capture.mock.calls[6][2])).toBe(1)
 })
 it('does not leak refusal details, inspect a single account or emit after opt out', () => {
   const failure = Object.assign(new Error('private'), { reason: 'removed' })
@@ -335,4 +337,35 @@ it('needs a workspace identity from the live usage reply even if the user is kno
     expect(observation?.actual).toBe(accountId)
     observation?.finish()
   }
+})
+
+it('samples 40 shadow mismatches without writing a single daily mark', () => {
+  const write = vi.spyOn(client.sessionStartStore()!, 'updateSettings')
+  for (let index = 0; index < 40; index++) {
+    if (index === 20) {
+      settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = {
+        id: 'b',
+        by: 'person',
+        keep: true
+      }
+    }
+    const start = chatStart({ ...record, sessionId: String(index) })!
+    start.actual = 'b'
+    start.finish('completed')
+  }
+  expect(write).not.toHaveBeenCalled()
+  expect(capture.mock.calls).toHaveLength(40)
+  for (const [name, props, priority] of capture.mock.calls) {
+    expect(props).toMatchObject({ wanted: 'own', ran_on: 'current' })
+    expect(telemetryEventSampleRate(name, props, 0, () => settings.telemetry, priority)).toBe(0.05)
+  }
+})
+it('samples a version refusal before Claude can answer initialize', () => {
+  startRefused(
+    chatStart(record),
+    AgentCliInstallationError.tooOld('claude', { version: '1.0.0', minimumVersion: '2.1.69' })
+  )
+  const [name, props, priority] = capture.mock.calls[0]
+  expect(props).toMatchObject({ ran_on: 'not_started', reason: 'old_cli', first_turn: 'refused' })
+  expect(telemetryEventSampleRate(name, props, 0, () => settings.telemetry, priority)).toBe(0.05)
 })
