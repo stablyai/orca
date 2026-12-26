@@ -78,7 +78,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so only they can reopen it: ask them to open the Home tab, expand Closed, select item ${item.number}, and choose In progress or Planned from its status menu.`
       )
     }
   }
