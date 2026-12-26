@@ -37,12 +37,12 @@ export function botSentFilesOf(body: AgentJournalItemBody): BotSentFiles | null 
 
 export function botSentFileKinds(sent: BotSentFiles) {
   const images: { type: 'image-ref'; path: string }[] = []
-  const files: BotSentFiles['files'] = []
-  for (const file of sent.files) {
+  const files: (BotSentFiles['files'][number] & { key: string })[] = []
+  for (const [index, file] of sent.files.entries()) {
     if (file.path && isAgentInlineImagePath(file.path)) {
       images.push({ type: 'image-ref', path: file.path })
     } else {
-      files.push(file)
+      files.push({ ...file, key: file.path ?? `${index}:${file.name}` })
     }
   }
   return { images, files }

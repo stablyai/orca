@@ -1,4 +1,4 @@
-import { botSentFilesBody, type BotSentFiles } from '../../../shared/bots/connectors/bot-sent-files'
+import { botSentFilesBody, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
 import { writeInChatThrough, type ChatStatusLineHost } from '../chats/bot-chat-status-line'

@@ -1,9 +1,6 @@
-import {
-  botSentFileKinds,
-  type BotSentFiles
-} from '../../../../shared/bots/connectors/bot-sent-files'
-import { nativeChatFileType } from '../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
+import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
+import { nativeChatFileType } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
 import { NativeChatFileCard } from './files/NativeChatFileCard'
 import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
@@ -27,10 +24,10 @@ export function NativeChatSentFilesCard({
       {images.length > 0 ? (
         <NativeChatImageAttachments blocks={images} runtimeContext={runtimeContext} enablePreview />
       ) : null}
-      {files.map(({ name, path }, index) =>
+      {files.map(({ key, name, path }) =>
         path ? (
           <NativeChatTextAttachments
-            key={path}
+            key={key}
             content={formatNativeChatFileReference(path)}
             structured
             runtimeContext={runtimeContext}
@@ -38,7 +35,7 @@ export function NativeChatSentFilesCard({
           />
         ) : (
           <NativeChatFileCard
-            key={`${index}:${name}`}
+            key={key}
             variant="card"
             path={name}
             name={name}

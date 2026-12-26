@@ -9,7 +9,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { botSentFilesOf } from '../../../shared/bots/connectors/bot-sent-files'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import Database from '../../sqlite/sync-database'
 import { noteSentFiles } from './bot-note-sent-files'
 

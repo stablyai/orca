@@ -4,7 +4,7 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
-import { botSentFilesOf } from '../../../shared/bots/connectors/bot-sent-files'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type {
   AgentJournalMessageItem,
   AgentJournalQuestionItem,

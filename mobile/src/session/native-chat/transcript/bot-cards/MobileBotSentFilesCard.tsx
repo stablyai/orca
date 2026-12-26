@@ -34,13 +34,8 @@ export function MobileBotSentFilesCard({
       {images.map((image) => (
         <ImageAttachment key={image.path} block={image} fontScale={fontScale} />
       ))}
-      {files.map(({ name, path }, index) => (
-        <MobileNativeChatFileCard
-          key={path ?? `${index}:${name}`}
-          name={name}
-          path={path}
-          fontScale={fontScale}
-        />
+      {files.map(({ key, name, path }) => (
+        <MobileNativeChatFileCard key={key} name={name} path={path} fontScale={fontScale} />
       ))}
     </View>
   )
