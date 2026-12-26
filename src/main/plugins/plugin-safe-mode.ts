@@ -1,8 +1,8 @@
 import {
   PLUGIN_SYSTEM_DISABLED_CODE,
   PluginCliError
-} from '../../shared/plugins/approval/plugin-cli-approval'
-import { isPluginSafeModeLaunch } from '../../shared/plugins/plugin-safe-mode'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import { isPluginSafeModeLaunch } from '#shared/plugins/plugin-safe-mode'
 
 let safeMode: boolean | undefined
 

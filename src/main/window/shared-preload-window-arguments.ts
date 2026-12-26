@@ -7,7 +7,7 @@ import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bu
 import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isPluginSafeMode } from '../plugins/plugin-safe-mode'
-import { PLUGIN_SAFE_MODE_PRELOAD_ARG } from '../../shared/plugins/plugin-safe-mode'
+import { PLUGIN_SAFE_MODE_PRELOAD_ARG } from '#shared/plugins/plugin-safe-mode'
 
 /** Argv every window on the shared preload needs from birth; the sandboxed renderer can read neither env nor disk. */
 export function sharedPreloadWindowArguments(): string[] {
