@@ -1,5 +1,5 @@
 // The owner's one-click hook actions, shared by the card and the Webhooks row.
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,28 +9,8 @@ import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 
-// Hooks whose sample call is unanswered, kept once for every view: a view holds no copy of its own.
-const sendingSamples = new Set<string>()
-const sampleListeners = new Set<() => void>()
-
-function subscribeToSamples(listener: () => void): () => void {
-  sampleListeners.add(listener)
-  return () => sampleListeners.delete(listener)
-}
-
-function setSampleSending(hookId: string, sending: boolean): void {
-  if (sending) {
-    sendingSamples.add(hookId)
-  } else {
-    sendingSamples.delete(hookId)
-  }
-  sampleListeners.forEach((listener) => listener())
-}
-
 export type WebhookActions = {
   busy: boolean
-  /** A sample of this hook is unanswered, from any view: it holds Send only. */
-  sampling: boolean
   sendSample: () => void
   setPaused: (paused: boolean) => void
   remove: () => void
@@ -43,46 +23,33 @@ export function useWebhookActions(
 ): WebhookActions {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { hookId } = summary
   const [busy, setBusy] = useState(false)
-  const sampling = useSyncExternalStore(subscribeToSamples, () => sendingSamples.has(hookId))
+  const { hookId } = summary
 
-  /** Never rejects: the call's outcome is said in a toast. */
-  const report = async (call: () => Promise<unknown>, done: string): Promise<void> => {
+  const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
+    setBusy(true)
     try {
       await call()
       notifyWebhooksChanged()
       toast.success(done)
     } catch (error) {
       toast.error(webhookErrorMessage(webhookErrorCode(error), botName, target))
+    } finally {
+      setBusy(false)
     }
-  }
-  const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
-    setBusy(true)
-    await report(call, done)
-    setBusy(false)
   }
 
   return {
     busy,
-    sampling,
-    sendSample: () => {
-      // Read from the store, not `sampling`: a second click can land before the next render.
-      if (sendingSamples.has(hookId)) {
-        return
-      }
-      setSampleSending(hookId, true)
-      // Released when the host answers or the call fails. A remote call times out; a local one
-      // waits for this app's own main process.
-      void report(
+    sendSample: () =>
+      void run(
         () =>
           callWebhookHost(target, 'webhooks.sample', {
             hookId,
             operationId: newWebhookOperationId()
           }),
         t('bots.webhooks.sample.sent', 'Sample call sent')
-      ).finally(() => setSampleSending(hookId, false))
-    },
+      ),
     setPaused: (paused) =>
       void run(
         () => callWebhookHost(target, 'webhooks.pause', { hookId, paused }),

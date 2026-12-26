@@ -144,7 +144,7 @@ function WebhookCardBody({
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const view = webhookCardBodyView(
     summary,
-    { refreshFailed: refreshError !== null, busy: actions.busy || actions.sampling },
+    { refreshFailed: refreshError !== null, busy: actions.busy },
     say
   )
   const status = webhookStatus(summary, now)

@@ -42,7 +42,7 @@ function effectPlace(message: NativeChatMessage): MobileNativeChatEffectPlace | 
   }
   const saved = message.automationSaved
   if (saved) {
-    // A wait shows its own state, and a webhook card its URL. A replaced card says only what was saved.
+    // A wait shows its own state, and a webhook card its URL.
     return saved.automation.once || nativeChatSavedAutomationDrawsWebhookCard(saved) ? null : 'row'
   }
   const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined

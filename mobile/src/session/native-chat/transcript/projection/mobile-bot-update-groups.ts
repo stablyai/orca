@@ -44,7 +44,7 @@ export function isUnfinishedRun(row: NativeChatMessage): boolean {
 }
 
 /** What a bot chat folds: background updates, whichever way they ended. */
-export function isMobileBotUpdate(row: NativeChatMessage): boolean {
+function isMobileBotUpdate(row: NativeChatMessage): boolean {
   return nativeChatBotChatRowKind(row) === 'update' || isUnfinishedRun(row)
 }
 

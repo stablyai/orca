@@ -96,18 +96,12 @@ export function nativeChatBotNoteAskedItems(
 }
 
 /** Whether a saved automation's row draws as its webhook setup card (Copy URL); a wait stays a
- *  wait row, even when a hook can end it, and a row a newer one for the same hook replaces stays a
- *  plain row. The rows that draw the card read it too. */
+ *  wait row, even when a hook can end it. The rows that draw the card read it too. */
 export function nativeChatSavedAutomationDrawsWebhookCard(
   saved: NativeChatMessage['automationSaved']
 ): boolean {
   const automation = saved?.automation
-  return (
-    automation !== undefined &&
-    !saved?.webhookSuperseded &&
-    !automation.once &&
-    automationHookId(automation) !== null
-  )
+  return automation !== undefined && !automation.once && automationHookId(automation) !== null
 }
 
 /** What the bot's chat does with `message`, read from the row alone. A failed worker's mail is

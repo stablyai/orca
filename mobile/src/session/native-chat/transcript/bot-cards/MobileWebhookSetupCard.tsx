@@ -1,5 +1,5 @@
 // A webhook automation's setup card in its chat: its link to copy, the key and a sample call a tap away. Drawn in place of the saved row, so the URL is never folded away.
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
   webhookAdapterName,
@@ -45,40 +45,6 @@ type Hook = {
 // Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
 
-type CardNote = { text: string; failed: boolean; hostUpdate?: true }
-
-/** A copy and a sample can be waiting at once, so each keeps its own outcome. */
-type CardNotes = { copy: CardNote | null; sample: CardNote | null; last: 'copy' | 'sample' }
-
-const NO_NOTES: CardNotes = { copy: null, sample: null, last: 'copy' }
-
-// The one line under the card: a failure stays in view, else what was answered last.
-function shownNote({ copy, sample, last }: CardNotes): CardNote | null {
-  if (copy?.failed || sample?.failed) {
-    return copy?.failed ? copy : sample
-  }
-  return last === 'copy' ? (copy ?? sample) : (sample ?? copy)
-}
-
-// Unanswered sample calls, kept once for every card of a hook: none can start a second run, and
-// each says the outcome. The promise never rejects.
-const sendingSamples = new Map<string, Promise<CardNote>>()
-const sampleListeners = new Set<() => void>()
-
-function subscribeToSamples(listener: () => void): () => void {
-  sampleListeners.add(listener)
-  return () => sampleListeners.delete(listener)
-}
-
-function trackSample(hookId: string, call: Promise<CardNote>): void {
-  const sending = call.finally(() => {
-    sendingSamples.delete(hookId)
-    sampleListeners.forEach((listener) => listener())
-  })
-  sendingSamples.set(hookId, sending)
-  sampleListeners.forEach((listener) => listener())
-}
-
 export function MobileWebhookSetupCard({
   hookId,
   name,
@@ -97,13 +63,11 @@ export function MobileWebhookSetupCard({
   const clipboard = useClipboardWriter()
   const [hook, setHook] = useState<Hook | null>(null)
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
-  // A copy is under way. A sample is followed apart from it: it holds Send only.
   const [busy, setBusy] = useState(false)
-  // What the host said under the card: a refusal, or that a sample went out.
-  const [notes, setNotes] = useState(NO_NOTES)
-  const note = shownNote(notes)
-  const say = (from: CardNotes['last'], outcome: CardNote | null): void =>
-    setNotes((previous) => ({ ...previous, [from]: outcome, last: from }))
+  // The last action's outcome, said under the card: a refusal, or that a sample went out.
+  const [note, setNote] = useState<{ text: string; failed: boolean; hostUpdate?: true } | null>(
+    null
+  )
   // Only a refused link asks for its copy again; the key and the sample say so in the sheet.
   const [linkFailed, setLinkFailed] = useState(false)
   const sheet = useMobileNativeChatDetailsSheet()
@@ -180,37 +144,24 @@ export function MobileWebhookSetupCard({
     code === 'host_needs_update'
       ? { text: '', failed: true, hostUpdate: true as const }
       : { text: webhookErrorMessage(code, botName, t, ''), failed: true }
-  // One copy at a time; a refusal or a sent sample is said under the card.
+  // Copy or send, one at a time; a refusal or a sent sample is said under the card.
   const running = useRef(false)
-  const settle = (work: () => Promise<CardNote | null>): void => {
+  const settle = (work: () => Promise<{ text: string; failed: boolean } | null>): void => {
     running.current = true
     setBusy(true)
-    setNotes(NO_NOTES)
+    setNote(null)
     void work()
-      .then(
-        (outcome) => say('copy', outcome),
-        () => say('copy', { text: webhookErrorMessage('failed', botName, t, ''), failed: true })
+      .then(setNote, () =>
+        setNote({
+          text: webhookErrorMessage('failed', botName, t, ''),
+          failed: true
+        })
       )
       .finally(() => {
         running.current = false
         setBusy(false)
       })
   }
-  const sending = useSyncExternalStore(subscribeToSamples, () => sendingSamples.get(hookId))
-  const shownHook = useRef(hookId)
-  shownHook.current = hookId
-  // The effect holds the promise of its render, so an answer before it runs is still said.
-  useEffect(() => {
-    if (!sending) {
-      return
-    }
-    say('sample', null)
-    void sending.then((outcome) => {
-      if (shownHook.current === hookId) {
-        say('sample', outcome)
-      }
-    })
-  }, [hookId, sending])
   const copy = (what: 'url' | 'key'): void => {
     if (!client || running.current) {
       return
@@ -241,21 +192,17 @@ export function MobileWebhookSetupCard({
     )
   }
   const sendSample = (): void => {
-    if (!client || running.current || sendingSamples.has(hookId)) {
+    if (!client || running.current) {
       return
     }
-    setNotes(NO_NOTES)
-    trackSample(
-      hookId,
+    settle(() =>
       webhookSample
-        // The request times out on its own, so the hook is always released.
         .request(client, { hookId, operationId: randomV4Uuid() }, WEBHOOK_WRITE)
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
             : refusalNote(webhookReplyErrorCode(reply.error.code))
         )
-        .catch(() => ({ text: webhookErrorMessage('failed', botName, t, ''), failed: true }))
     )
   }
 
@@ -308,7 +255,7 @@ export function MobileWebhookSetupCard({
               title={t('chat.botCards.webhookSetup.sampleCall', 'Sample call')}
               subtitle={t('chat.botCards.webhookSetup.startsRealRun', 'Starts a real run')}
               value={t('chat.botCards.webhookSetup.send', 'Send')}
-              disabled={busy || sending !== undefined || hook?.state !== 'live'}
+              disabled={busy || hook?.state !== 'live'}
               onPress={sendSample}
             />
           </ListGroup>

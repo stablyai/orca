@@ -6,8 +6,6 @@ import { compareAgentJournalPositions } from '../../agent-session/journal/agent-
 import { agentJournalItemSubagentId } from '../../agent-session/journal/agent-session-journal-producer'
 import { stripNoiseMessages } from './messages/native-chat-noise'
 import { automationRunCoversWaitEnded } from '../../automations/automation-run-message'
-import { nativeChatSavedAutomationDrawsWebhookCard } from './bot-chat/native-chat-bot-chat-rows'
-import { supersededWebhookRow, supersededWebhookRows } from './native-chat-webhook-card-supersede'
 import type { WaitEnding } from '../../automation-once'
 import type { BotAutomationFacts } from '../../bots/automations/bot-automation-rows'
 import { foldToolMessages } from '../tools/native-chat-tool-fold'
@@ -132,24 +130,21 @@ export function joinsAutomationRunFold(message: NativeChatMessage): boolean {
     message.automationRun ||
     message.automationRunNotStarted ||
     message.waitEnded ||
-    message.automationSaved?.automation.once ||
-    // A newer webhook card turns the same hook's earlier one into a plain row.
-    nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved)
+    message.automationSaved?.automation.once
   )
 }
 
 /** Hosts before the run row was a wait's only record also wrote a Wait over card for a run; it says
  *  nothing the row doesn't, so it goes. A Couldn't start row whose run a later message carries was
- *  sent again. A wait's creation row learns how it ended from its run or card. Of one hook's
- *  webhook setup rows only the newest stays a card. Applied to the conversation's rows before any scope folds them, by every projection (the phone's too). */
+ *  sent again. A wait's creation row learns how it ended from its run or card. Applied to the
+ *  conversation's rows before any scope folds them, by every projection (the phone's too). */
 export function foldAutomationRunCards(messages: NativeChatMessage[]): NativeChatMessage[] {
   const runs = messages.flatMap((message) => {
     const run = message.automationRun ?? message.automationRunNotStarted?.run
     return run ? [run] : []
   })
   const endings = waitEndings(messages)
-  const superseded = supersededWebhookRows(messages)
-  if (runs.length === 0 && endings.size === 0 && superseded.size === 0) {
+  if (runs.length === 0 && endings.size === 0) {
     return messages
   }
   const sent = new Set(messages.flatMap((message) => message.automationRun?.runId ?? []))
@@ -163,9 +158,6 @@ export function foldAutomationRunCards(messages: NativeChatMessage[]): NativeCha
       : undefined
     if (ending) {
       return [endedWait(message, ending.ending, ending.on)]
-    }
-    if (superseded.has(message)) {
-      return [supersededWebhookRow(message)]
     }
     return message.automationRunNotStarted && sent.has(message.automationRunNotStarted.run.runId)
       ? [sentAgain(message)]
