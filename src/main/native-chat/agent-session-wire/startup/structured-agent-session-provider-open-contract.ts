@@ -35,6 +35,11 @@ export type StructuredAgentSessionProviderOpenResult = {
   permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
 }
 
+export type StructuredAgentSessionLiveOptionsReport = StructuredAgentSessionProviderOpenResult & {
+  /** A live command changed the selection, conditional on the prior input still being current. */
+  commandSelection?: Record<'previous' | 'next', Partial<Record<'model' | 'effort', string>>>
+}
+
 export type StructuredAgentSessionProviderOpen = (
   input: StructuredAgentSessionProviderOpenInput
 ) => Promise<StructuredAgentSessionProviderOpenResult>

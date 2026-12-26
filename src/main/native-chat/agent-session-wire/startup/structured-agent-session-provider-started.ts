@@ -1,4 +1,5 @@
 import { agentChatPermissionModeCopy } from '../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps,
@@ -271,6 +272,31 @@ export async function settleStructuredAgentSessionOptionsReported(
     return
   }
   noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions, false, event.steering)
+  const change = event.commandSelection
+  if (change && child.phase === 'ready' && readAgentSessionExecutionOptions(change.next)) {
+    const { sessionId, fence } = event
+    await context.serialize(sessionId, async () => {
+      const { store } = context.deps
+      const saved = store.getRecord(sessionId)?.options
+      if (
+        context.sessions.get(sessionId)?.child !== child ||
+        child.close ||
+        !saved?.model ||
+        saved.model !== change.previous.model ||
+        (saved.effort !== undefined && saved.effort !== change.previous.effort)
+      ) {
+        return
+      }
+      await store.replaceSessionOptions({
+        sessionId,
+        fence,
+        expectedOptions: saved,
+        options: { ...saved, ...change.next },
+        ...(change.next.model ? { pendingModelChange: null } : {}),
+        now: context.now()
+      })
+    })
+  }
   if (child.phase === 'starting') {
     const readiness = context.runtimeState.startupAttempts.readiness(event.sessionId, {
       generation: event.acquisitionGeneration,

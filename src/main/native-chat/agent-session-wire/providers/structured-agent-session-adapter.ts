@@ -113,7 +113,7 @@ export type StructuredAgentSessionEndedEvent = {
 
 /** Readiness never waits for optional option reports. */
 export type StructuredAgentSessionOptionsReportedEvent =
-  ProviderOpen.StructuredAgentSessionProviderOpenResult & {
+  ProviderOpen.StructuredAgentSessionLiveOptionsReport & {
     type: 'options-reported'
     sessionId: string
     fence: number
