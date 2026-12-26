@@ -104,21 +104,38 @@ export async function mayWorktreeWorkStartDistro(
   repoPath: string,
   wslDistro?: string
 ): Promise<false | 'stopped' | 'unconfirmed'> {
+  const held = await readHeldRecords(repoPath, wslDistro)
+  for (const { path } of held ?? []) {
+    if (await confirmedStoppedDistro(path)) {
+      return 'stopped'
+    }
+  }
+  return held?.length === 0 ? false : 'unconfirmed'
+}
+
+/** The distro such work would start; true for one that can't be named. */
+export async function distroWorktreeWorkMayStart(
+  repoPath: string,
+  wslDistro?: string
+): Promise<string | true | null> {
+  const held = await readHeldRecords(repoPath, wslDistro)
+  const distros = held?.flatMap(({ blockedIn }) => blockedIn ?? []) ?? [true]
+  return distros.find((distro) => distro !== true) ?? distros[0] ?? null
+}
+
+/** The linked worktrees whose folder must not be looked at; null when the records can't be read. */
+async function readHeldRecords(
+  repoPath: string,
+  wslDistro?: string
+): Promise<LinkedRecord[] | null> {
   if (process.platform !== 'win32' || wslDistro || wslGitDistroForPath(repoPath)) {
-    return false
+    return []
   }
   try {
     const directories = await readRecordDirectories(repoPath, {})
-    const linked = await readLinkedRecords(directories ?? [])
-    const blocked = linked.filter((record) => record.blockedIn)
-    for (const { path } of blocked) {
-      if (await confirmedStoppedDistro(path)) {
-        return 'stopped'
-      }
-    }
-    return blocked.length > 0 && 'unconfirmed'
+    return (await readLinkedRecords(directories ?? [])).filter((record) => record.blockedIn)
   } catch {
-    return 'unconfirmed'
+    return null
   }
 }
 
