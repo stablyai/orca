@@ -21,6 +21,8 @@ type ProjectGroupDeleteDialogProps = {
   groupName: string
   projectCount: number
   projectNames: string[]
+  /** A contained project lives on a recipe VM that its removal can destroy. */
+  touchesRecipeVm: boolean
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -34,6 +36,7 @@ export function ProjectGroupDeleteDialog({
   groupName,
   projectCount,
   projectNames,
+  touchesRecipeVm,
   removeContainedProjects,
   onRemoveContainedProjectsChange,
   onOpenChange,
@@ -164,10 +167,15 @@ export function ProjectGroupDeleteDialog({
                   id={`${removeProjectsId}-description`}
                   className="block text-muted-foreground"
                 >
-                  {t(
-                    'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
-                    'Project folders on disk are not deleted.'
-                  )}
+                  {touchesRecipeVm
+                    ? t(
+                        'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
+                        'VM recipes decide whether their environments and files are deleted.'
+                      )
+                    : t(
+                        'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
+                        'Project folders on disk are not deleted.'
+                      )}
                 </span>
               </span>
             </div>
