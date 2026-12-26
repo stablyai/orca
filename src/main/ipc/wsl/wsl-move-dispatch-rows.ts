@@ -33,12 +33,12 @@ async function chatAgent(processIncarnation: string | null): Promise<'running' |
     host && sessionId
       ? resolveLineageRunningSession(readAgentSessionRecordStore(), sessionId)
       : null
-  if (!host || session?.kind !== 'here' || host.agentRunning(session.sessionId)) {
+  if (!host || session?.kind !== 'here' || host.reads.agentRunning(session.sessionId)) {
     return 'running'
   }
   // At its usage limit a chat starts its agent again by itself once the limit resets.
   const limitWait = await host.usageLimitContinue
     .readCleanupUsageLimitWait(session.sessionId)
     .catch(() => 'unavailable')
-  return limitWait === 'none' && !host.agentRunning(session.sessionId) ? 'stopped' : 'running'
+  return limitWait === 'none' && !host.reads.agentRunning(session.sessionId) ? 'stopped' : 'running'
 }

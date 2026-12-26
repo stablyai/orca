@@ -14,6 +14,8 @@ import {
   resolveHostId,
   type SessionHostPartitionOperations
 } from '../loading-store/workspace-sessions/session-host-partitions'
+import type { SessionSnapshotOperations } from '../loading-store/workspace-sessions/session-snapshot-operations'
+import { tryLiveStatusEdit } from './command-application/live-status-record-edit'
 import type {
   BatchableDurableProfileStateMutation,
   DurableProfileStateMutation,
@@ -78,6 +80,7 @@ export class LayoutCommandPersistence {
   constructor(
     private readonly runtime: LayoutCommandRuntime,
     private readonly sessions: SessionHostPartitionOperations,
+    private readonly sessionSnapshots: Pick<SessionSnapshotOperations, 'editSleepingAgentSession'>,
     private readonly writes: PrimaryStateWriteOperations,
     /** Retries the profile write of a terminal close that failed to save. */
     private readonly writeLater?: () => void,
@@ -112,10 +115,28 @@ export class LayoutCommandPersistence {
         onApplied: run.onApplied
       })
     )
-    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
-      run.admit && !run.admit(resolved.map((hostId) => this.sessions.getWorkspaceSession(hostId)))
-        ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
-        : commit()
+    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> => {
+      if (
+        run.admit &&
+        !run.admit(resolved.map((hostId) => this.sessions.getWorkspaceSession(hostId)))
+      ) {
+        return { value: { ok: false, code: 'tab_not_found' }, persist: false }
+      }
+      if (!run.durable && !run.admit && !run.onApplied && !run.onEffects && !run.stopBeforeWrite) {
+        const liveStatus = tryLiveStatusEdit(
+          resolved,
+          command,
+          this.runtime.admission.isClosed,
+          (hostId) => this.sessions.getWorkspaceSession(hostId),
+          (paneKey, edit, hostId) =>
+            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId)
+        )
+        if (liveStatus) {
+          return liveStatus
+        }
+      }
+      return commit()
+    }
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
