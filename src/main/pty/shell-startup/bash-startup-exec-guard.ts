@@ -91,6 +91,8 @@ __orca_exec_guard() {
       case "$__orca_word" in '$SHELL'|'\${SHELL}') __orca_word="\${SHELL:-}" ;; esac
       __orca_zsh_dir="\${BASH_SOURCE[0]%/bash/rcfile}/zsh"
       [[ "\${__orca_word##*/}" == zsh && -f "$__orca_zsh_dir/.zshenv" ]] || return 0
+      # zsh -f reads no .zshenv, so the wrapper could not take these variables back.
+      case "\${__orca_words[1]:-}" in -f*|-[!-]*f*|--no-rcs) return 0 ;; esac
       # A system zshenv runs before the wrapper; with ZDOTDIR already set it would skip its own default.
       for __orca_word in /etc/zshenv /etc/zsh/zshenv; do
         [[ -f "$__orca_word" && -r "$__orca_word" ]] || continue
@@ -155,7 +157,7 @@ __orca_startup_file_mentions_exec() {
   IFS= read -r -d '' __orca_text <"$1"
   [[ "$__orca_text" == *exec[[:space:]]* ]] || return 1
 ${marksReady ? `  [[ ${marksReady} ]] && return 0\n` : ''}  # Same line, not a comment: Git Bash's stock /etc/profile holds an unrelated exec and an unrelated zsh.
-  local __orca_exec_line=$'(^|\\n)[ \\t]*([^# \\t\\n][^\\n]*)?exec[ \\t][^\\n]*(zsh|SHELL)'
+  local __orca_exec_line=$'(^|\\n)[ \\t]*([^# \\t\\n][^\\n]*[ \\t;&|({])?exec[ \\t][^\\n]*(zsh|SHELL)'
   [[ "$__orca_text" =~ $__orca_exec_line ]]
 }
 __orca_exec_guard_armed=""

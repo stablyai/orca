@@ -109,6 +109,8 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
 
     // fish or tmux never consumes the handoff, so it would keep these variables for its whole session.
     expect(run(`exec "${stubShell('tmux')}"\nexec zsh\n`, 'claude\n')).toContain('STARTED:||||')
+    // zsh -f reads no .zshenv, so the wrapper could not take them back either.
+    expect(run(`exec "${zsh}" -f\n`, 'claude\n')).toContain('STARTED:||||')
     // An exec that fails gives back the user's ZDOTDIR and bash's history file.
     expect(
       run(
