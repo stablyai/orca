@@ -169,7 +169,8 @@ export class HeldAgentPromptRetries {
         const draft = await this.drafts.read(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
-          isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
+          isCurrent() &&
+          (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits, agent))
         )
       } catch {
         return isCurrent()
@@ -237,7 +238,8 @@ export class HeldAgentPromptRetries {
           isHeldAgentPromptDraft(
             (await this.drafts.read(ptyId, agent)) ?? undefined,
             prompt,
-            1 + resubmits
+            1 + resubmits,
+            agent
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
