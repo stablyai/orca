@@ -30,11 +30,11 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
     assert(a.action === 'offer')
     expect(await answer(a.offerId, 'paired:other')).toEqual({ action: 'none' })
     vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
-    expect((await select(null)).manualSwitchId).toBeUndefined()
     expect(await Promise.all([answer(a.offerId), answer(a.offerId)])).toEqual([
       { action: 'admitted' },
       { action: 'none' }
     ])
+    expect((await select(null)).manualSwitchId).toBeUndefined()
     await vi.waitFor(() =>
       expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({
         accountId: null,
@@ -82,6 +82,8 @@ it('offers what a move left behind when the same account is picked again, and th
     move.mockResolvedValueOnce({ outcome: 'refused', reason: 'worker-changed' })
     const pick = async () => list((await select(null)).manualSwitchId!)
     for (const settled of [1, 2]) {
+      // Closing the question answers nothing, so the next pick asks again.
+      expect(await pick()).toMatchObject({ action: 'offer', count: 1 })
       const offer = await pick()
       expect(offer).toMatchObject({ action: 'offer', count: 1 })
       assert(offer.action === 'offer')
