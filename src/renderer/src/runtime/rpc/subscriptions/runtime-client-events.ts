@@ -21,6 +21,7 @@ import {
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
+export const hostSettingsChanged = hostWindowEvent('orca:host-settings-changed')
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
@@ -108,6 +109,7 @@ function handleRuntimeClientEventResponse(
     onReady?.()
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
+    hostSettingsChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
@@ -129,6 +131,7 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
+    hostSettingsChanged.emit(toRuntimeExecutionHostId(environmentId))
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }

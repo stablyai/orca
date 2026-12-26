@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { watchProviderAccounts } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import { hostSettingsChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { waitsForChatAccount } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type {
@@ -56,19 +57,16 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
       ]),
     ''
   )
-  const [remote, setRemote] = useState('')
+  const [remote, setRemote] = useState(0)
   useEffect(() => {
     if (!watching || target.kind === 'local') {
       return
     }
-    const watcher = watchProviderAccounts(target, {
-      onSnapshot: ({ claude }) =>
-        setRemote(JSON.stringify([claude.accounts, claude.activeAccountIdsByRuntime])),
-      onError: () => {}
-    })
-    return () => watcher.close()
+    // Its accounts stream would make it read usage.
+    const host = toRuntimeExecutionHostId(target.environmentId)
+    return hostSettingsChanged.on(() => setRemote((changes) => changes + 1), host)
   }, [watching, target])
-  return target.kind === 'local' ? local : remote
+  return target.kind === 'local' ? local : String(remote)
 }
 
 type Answer = { messageId: string; account: KeptChatAccount | null | undefined }
