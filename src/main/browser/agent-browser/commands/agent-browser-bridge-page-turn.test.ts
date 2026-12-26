@@ -93,10 +93,6 @@ it('starts no agent-browser session for the work', async () => {
 })
 
 it('refuses wait --url on a tab a saved password was filled into, before it runs', async () => {
-  // The page guard watches the tab for its next document.
-  mocks.fromId.mockReturnValue(
-    Object.assign(mockWebContents(100, 'https://login.example.test/'), { once: vi.fn() })
-  )
   const commands: string[][] = []
   answerAgentBrowserCommands(mocks.exec, mocks.stdin, (command, cb) => {
     commands.push(command)
