@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
@@ -108,6 +109,7 @@ export async function registerBackendIpcRows(
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
+  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
