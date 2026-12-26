@@ -5884,6 +5884,7 @@
       "items": "Öğeler",
       "moreFields_one": "+{{count}} alan",
       "moreFields_other": "+{{count}} alan",
+      "noField": "{{field}} yok",
       "noItems": "Proje öğesi yok",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} tane daha",
