@@ -165,8 +165,10 @@ export function NativeChatQueuedMessageCard({
   const textId = useId()
   const typist = useOtherPersonTypist(card.typist)
   const sender =
-    card.from || (card.orca ? words : card.itemOwner || typist) ? (
+    card.from || (card.orca ? words && card.automationRun : card.itemOwner || typist) ? (
       <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+    ) : card.orca && words ? (
+      <div className="text-xs text-chat-foreground-faint">{ORCA_SENDER}</div>
     ) : null
   if (editor) {
     return (

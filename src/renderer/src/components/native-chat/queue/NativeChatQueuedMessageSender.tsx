@@ -1,7 +1,6 @@
 import { NativeChatTypedByQueuedLine } from '@/components/native-chat/NativeChatTypedByTag'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
 import { useTranslate } from '@/i18n/use-translate'
-import { ORCA_SENDER } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 
 /** Who queued a message the viewer did not type: another agent, an automation, a bot item or another person. */
@@ -10,7 +9,7 @@ export function QueuedMessageSender({
   typist,
   chatWorktreeId
 }: {
-  card: Pick<QueuedMessageCard, 'from' | 'orca' | 'automationRun' | 'itemOwner'>
+  card: Pick<QueuedMessageCard, 'from' | 'automationRun' | 'itemOwner'>
   /** Set only when the typist is not the viewer. */
   typist: QueuedMessageCard['typist']
   chatWorktreeId: string | null
@@ -19,12 +18,10 @@ export function QueuedMessageSender({
   if (card.from) {
     return <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
   }
-  if (card.orca) {
+  if (card.automationRun) {
     return (
       <div className="text-xs text-chat-foreground-faint">
-        {card.automationRun
-          ? t('components.native-chat.queuedMessages.automationSender', 'Automation')
-          : ORCA_SENDER}
+        {t('components.native-chat.queuedMessages.automationSender', 'Automation')}
       </div>
     )
   }

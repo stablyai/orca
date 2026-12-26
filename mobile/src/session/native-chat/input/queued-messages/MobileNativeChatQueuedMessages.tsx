@@ -281,8 +281,7 @@ export function MobileNativeChatQueuedMessages({
       />
     )
   }
-  const menuEditable =
-    menuCard && !menuCard.notEditable && onEdit && !editor && !busyIds.has(menuCard.messageId)
+  const menuEditable = menuCard && onEdit && !editor && !busyIds.has(menuCard.messageId)
   const menuInterrupts =
     menuCard !== undefined &&
     queuedMessageCardSendNowAction(
@@ -383,7 +382,7 @@ export function MobileNativeChatQueuedMessages({
               ]
             : []),
           ...(menuCard?.text && unsentCopy ? [unsentCopy(menuCard.text)] : []),
-          ...(menuCard?.command
+          ...(menuCard?.command || menuCard?.notEditable
             ? []
             : [
                 {
