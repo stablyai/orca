@@ -17,7 +17,7 @@ export type ProcRow = {
   privateMemory?: number
   /** Executable basename; never a path or command line. */
   name?: string
-  /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
+  /** Windows creation time in .NET ticks, derived from elapsed time for Typeperf. */
   startTicks?: bigint
 }
 

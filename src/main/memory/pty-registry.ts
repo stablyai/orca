@@ -2,6 +2,7 @@
 import { isTeammatePty } from '../runtime/terminal/records/pty-audience'
 import type { ProcessMemoryMetric } from '#shared/diagnostics/process-stats-types'
 import type { ProcIndex, ProcRow } from './process-index'
+import { WINDOWS_UNIX_EPOCH_TICKS } from './windows-process-sample-parsing'
 
 export type PtyRegistration = {
   ptyId: string
@@ -63,8 +64,7 @@ export function recordPtyMemory(
     if (root.startTicks === undefined || rows.some((row) => row.startTicks === undefined)) {
       return
     }
-    // CIM reports .NET UTC ticks. Typeperf's relative ordering ticks predate the Unix epoch.
-    const startedAtMs = Number(root.startTicks / 10_000n) - 62_135_596_800_000
+    const startedAtMs = Number((root.startTicks - WINDOWS_UNIX_EPOCH_TICKS) / 10_000n)
     if (startedAtMs > current.registeredAtMs) {
       return
     }
