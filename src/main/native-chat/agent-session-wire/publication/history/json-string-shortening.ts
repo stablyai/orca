@@ -3,7 +3,8 @@
 
 import type { AgentJournalBoundedPayload } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
-const ELLIPSIS = '…'
+/** Ends every string the shortening cut, other than a bounded payload's head. */
+export const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
 // Tiny cuts save little and add visual noise.
 const KEEP_AT_LEAST = 64

@@ -594,7 +594,8 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     const afterSecond = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterSecond.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
-    const read = await rig.host.reads.agentReadPage(sessionId, 30)
+    const readArgs = { orcaSessionId: sessionId, limit: 30 }
+    const read = await rig.host.reads.agentReadPage(sessionId, readArgs)
     expect(read.entries.filter((entry) => entry.kind === 'approval')).toHaveLength(1)
 
     const answered = await rig.answerApproval(
