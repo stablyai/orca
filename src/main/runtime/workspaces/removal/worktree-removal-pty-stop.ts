@@ -13,7 +13,7 @@ export type WorktreeRemovalPtyStopHost = {
 export class WorktreeRemovalPtyStop {
   constructor(private readonly host: WorktreeRemovalPtyStopHost) {}
 
-  /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the teardown. */
+  /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the first stop. */
   stopFor(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
     const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
     return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
@@ -39,9 +39,6 @@ export class WorktreeRemovalPtyStop {
     if (!provider) {
       throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
     }
-    // Last before the teardown, so the veto reads what the teardown would stop.
-    await beforePtyStop?.()
-    await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
     const teardownResult = await killAllProcessesForWorktree(worktreeId, {
       runtime: this.host.runtime,
       // Host-fence path-derived ids so same-id workspaces on other connections survive.
@@ -49,6 +46,11 @@ export class WorktreeRemovalPtyStop {
       localProvider: provider,
       onPtyStopped: this.host.getOnPtyStopped() ?? undefined,
       requirePhysicalStop: true,
+      // After the teardown's slow session list, so the veto reads what the teardown would stop.
+      beforeStops: async () => {
+        await beforePtyStop?.()
+        await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
+      },
       // #11960: only explicit Force Delete bypasses unverified-stop refusal.
       ...(allowUnverifiedStop ? { allowUnverifiedStop: true } : {})
     })

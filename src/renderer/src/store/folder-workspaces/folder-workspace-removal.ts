@@ -6,7 +6,13 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
-import { launchDraftSource } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
+import {
+  flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
+  noticeRemovedUnsavedFiles
+} from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -68,6 +74,7 @@ export function createFolderWorkspaceDeleteAction(
     const chatDraftKeys = chatDrafts.captureWorkspaceChatDraftKeys(state, [
       { workspaceId: workspaceKey, executionHostId: ownerHostId }
     ])
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
       const removalOutcome = options?.remove
@@ -111,6 +118,15 @@ export function createFolderWorkspaceDeleteAction(
           ownerHostId === LOCAL_EXECUTION_HOST_ID
             ? null
             : wslMovedFolderChatSession(get(), workspaceKey)
+        if (options?.confirmedDiscards) {
+          const purged = [{ id: workspaceKey, hostId: ownerHostId }]
+          flushPurgedWorkspaceEdits(get(), purged)
+          noticeRemovedUnsavedFiles(
+            get(),
+            worktreePurgeClosedFileIds(get(), purged),
+            options.confirmedDiscards
+          )
+        }
         get().purgeWorktreeTerminalState([workspaceKey])
         if (keptChats) {
           const keys = [workspaceKey]
@@ -170,6 +186,8 @@ export function createFolderWorkspaceDeleteAction(
         })
       }
       return false
+    } finally {
+      releaseDiscards()
     }
   }
 }

@@ -12,6 +12,7 @@ on:
       - '**/package.json'
       - '!package.json'
       - '!src/packages/process-host/**'
+      - '!src/packages/xterm/**'
       - '!native/windows-notifications/**'
       - '!native/windows-power/**'
       - '!native/windows-registry/**'

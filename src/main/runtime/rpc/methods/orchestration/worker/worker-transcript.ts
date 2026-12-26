@@ -33,6 +33,7 @@ export const ORCHESTRATION_WORKER_TRANSCRIPT_METHODS = [
     access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTranscriptParams,
     // Read only: opening a worker whose terminal is gone shows what it did, never restarts it.
     handler: (params, { runtime }): OrchestrationWorkerTranscriptResult => ({

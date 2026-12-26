@@ -116,7 +116,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
     ).toBe(35)
 
     // A dropped connection caps the attach point at the loss; the painted lead still sits past it.
-    runtime.notePtyEndpointLoss(ptyId, 1)
+    runtime.parts.recovery.notePtyEndpointLoss(ptyId, 1)
     expect(
       runtime.resolveProviderSnapshotSequence(ptyId, {
         value: 80,

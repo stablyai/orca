@@ -1,7 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,

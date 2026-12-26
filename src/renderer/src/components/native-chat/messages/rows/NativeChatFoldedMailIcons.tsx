@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { mailSenderKey } from '../../../../../../shared/agent-session/view/messages/mail-message-sender'
-import { useAgentMessageSenderBot } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useAgentMessageSenderBot } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
 const STACK_SIZE = 18

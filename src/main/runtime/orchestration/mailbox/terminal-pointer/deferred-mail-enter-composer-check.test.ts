@@ -107,7 +107,9 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         delivered_at: null,
         pointer_enter_pending: 0
       })
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        false
+      )
       expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
       // Once the user submits/clears their draft, the armed recheck stages and submits the unread mail cleanly.
@@ -255,7 +257,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
 
       // Inject a live keystroke while prepareScreenBeforeEnter is awaiting catch-up on the next resume.
       let injectedKeystroke = false
-      const holds = runtime['terminalInputHolds']
+      const holds = runtime.parts.input.terminalInputHolds
       const originalPrepare = holds.prepareScreenBeforeEnter.bind(holds)
       vi.spyOn(holds, 'prepareScreenBeforeEnter').mockImplementation(
         async (ptyId: unknown, options: unknown) => {
@@ -281,7 +283,9 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(injectedKeystroke).toBe(true)
       expect(enterCount(write)).toBe(0)
       expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        true
+      )
     } finally {
       db.close()
     }

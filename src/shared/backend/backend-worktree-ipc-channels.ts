@@ -16,7 +16,7 @@ export const WORKTREE_SLEEP_CHANNELS = [
   'worktrees:sleep',
   'worktrees:sleepReopened',
   'worktrees:resumeSleptPane',
-  'worktrees:retireStrandedSleepRecord'
+  'worktrees:retireStrandedSleepRecords'
 ] as const
 export const WORKTREE_FORGET_CHANNELS = [
   'worktrees:forgetLocal',

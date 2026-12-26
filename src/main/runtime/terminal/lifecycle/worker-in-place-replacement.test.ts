@@ -71,7 +71,7 @@ function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['
 function stopForMainRestart(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
 ): ReturnType<typeof vi.fn> {
-  vi.mocked(runtime['ptyController']!.kill).mockReturnValue(true)
+  vi.mocked(runtime.parts.ptyHost.ptyController!.kill).mockReturnValue(true)
   const deps = runtime.restartResume['deps']
   vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
   const sendPrompt = vi.fn(async () => true)
@@ -81,7 +81,7 @@ function stopForMainRestart(
 }
 
 function mainRestartRun(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']) {
-  return runtime['layoutCommandRun']({
+  return runtime.parts.layout['commandWrites']['runs'].runFor({
     type: 'restartPane',
     workspace: WORKTREE_ID,
     tabId: TAB_ID,
@@ -250,8 +250,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             .prepare('UPDATE dispatch_contexts SET process_incarnation = ? WHERE id = ?')
             .run(movedTo, dispatchId)
         }
-        runtime['terminalIdentity'].setPtyIncarnationId(
-          runtime['ptysById'].get(PTY_ID)!,
+        runtime.parts.records.terminalIdentity.setPtyIncarnationId(
+          runtime.parts.records.ptysById.get(PTY_ID)!,
           incarnationId
         )
         takeOverPaneHandle(runtime)
@@ -343,9 +343,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         stage: 'input_accepted',
         state: 'ready'
       })
-      const worker = runtime.capturePaneRestartWorker({
+      const worker = runtime.parts.recovery.capturePaneRestartWorker({
         agent: 'claude',
-        pty: runtime['ptysById'].get(PTY_ID)!,
+        pty: runtime.parts.records.ptysById.get(PTY_ID)!,
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: SESSION_ID }
       })

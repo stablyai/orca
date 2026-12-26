@@ -7,6 +7,7 @@ import type { LastCompletionIdentity } from './agent-completion-identity-store'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { hookCompletionTitle } from './agent-completion-hook-title'
 import { sameCompletionIdentity } from './agent-completion-hook-end'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 type HookObserverState = {
   workingStatusObserved: boolean
@@ -43,10 +44,6 @@ type HookObserverOptions = {
   retirePreviousTurnCompletion: () => void
   recordWorkingBoundary: (timestamp: number | undefined) => void
   dropPendingTitle: () => void
-}
-
-function isFiniteTurnCompletedAt(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function isAttentionHookState(state: AgentCompletionStatusSnapshot['state']): boolean {
@@ -86,7 +83,7 @@ export function createAgentCompletionHookObserver({
       clearPendingAuthAttention()
     }
     if (payload.state === 'working') {
-      const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
+      const turnCompletedAt = isFiniteNumber(payload.turnCompletedAt)
         ? payload.turnCompletedAt
         : undefined
       if (turnCompletedAt !== undefined) {
@@ -149,7 +146,7 @@ export function createAgentCompletionHookObserver({
       return
     }
     const identity = hookCompletionIdentity(payload)
-    const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
+    const turnCompletedAt = isFiniteNumber(payload.turnCompletedAt)
       ? payload.turnCompletedAt
       : undefined
     if (
@@ -218,7 +215,7 @@ export function createAgentCompletionHookObserver({
     observeHookStatus,
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
-      if (isFiniteTurnCompletedAt(turnCompletedAt)) {
+      if (isFiniteNumber(turnCompletedAt)) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       observeHookStatus(unstampedPayload)

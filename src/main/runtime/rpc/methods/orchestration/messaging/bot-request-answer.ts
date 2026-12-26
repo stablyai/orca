@@ -10,6 +10,7 @@ import {
 } from '../../../../../bots/requests/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
+import type { GroupAnswerTurn } from '../../../../../bots/groups/bot-group-peer-answer'
 import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
@@ -78,7 +79,7 @@ export async function groupAnswerTurn(
   original: MessageRow,
   callerSessionId: string | undefined,
   body: string
-): Promise<string | null> {
+): Promise<GroupAnswerTurn | null> {
   const record = botRequestRecord(runtime.getOrchestrationDb(), original.id)
   const group = record?.group
   if (!group || callerSessionId !== group.targetSessionId || !awaitsAnswer(record.purpose)) {
@@ -86,6 +87,7 @@ export async function groupAnswerTurn(
   }
   return loadBotSubsystems()
     .then((bots) => bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body))
+    .then((turn) => turn && { ...turn, askerBotId: record.fromBotId })
     .catch((error: unknown) => {
       console.warn('[bot-groups] could not find the room turn for an answer', error)
       return null

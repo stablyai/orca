@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 

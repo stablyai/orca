@@ -1,8 +1,18 @@
-import { botGroupLatestOperation } from '../../../shared/bots/groups/bot-group'
+import {
+  botGroupLatestOperation,
+  botGroupTurnOperation,
+  botGroupWokenOperation
+} from '../../../shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotGroupTakesOver } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
+
+export type GroupTurnOperation = {
+  operationId: string
+  /** The turn's own operation, when no send opened it: `operationId` is then an earlier turn's. */
+  wokenOperationId?: string
+}
 
 /** The group operation one of a member's turns runs, owned by that member, or null. */
 export async function turnGroupOperation(
@@ -10,7 +20,7 @@ export async function turnGroupOperation(
   sessionId: string,
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string
-): Promise<string | null> {
+): Promise<GroupTurnOperation | null> {
   const owner = groups.store.memberOf(sessionId)
   if (!owner) {
     return null
@@ -34,7 +44,12 @@ export async function turnGroupOperation(
         .operationMessage(operationId)
         ?.turns.some((turn) => turn.operationId === operationId && turn.sessionId === sessionId)
     : false
-  return owned ? operationId : null
+  if (!operationId || !owned) {
+    return null
+  }
+  return botGroupTurnOperation(snapshot, turnItemId) === null
+    ? { operationId, wokenOperationId: botGroupWokenOperation(sessionId, turnItemId) }
+    : { operationId }
 }
 
 /** For a turn no send opened (a background task's end woke the member), the operation of the

@@ -9,7 +9,9 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import { relaunchedChat } from '../host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
+import { readStructuredAgentSessionScheduledContinues } from './structured-agent-session-move-chat-work'
 import { judgeStructuredAgentSessionMovePause } from './structured-agent-session-move-pause-verdict'
 
 const PID_ONLY: AgentSessionOwnerProbe = { outcome: 'indeterminate', reason: 'pid present only' }
@@ -95,6 +97,20 @@ describe("a project move's pause of a crashed chat", () => {
     unfinished = true
     await expect(sleep(current, true)).resolves.toEqual(refused('chat_unverifiable'))
   })
+})
+
+it('holds an automatic move for a chat Orca continues once its usage limit resets', async () => {
+  const { current, host, rest, setEnabled } = await relaunchedChat()
+  const { workspaceId } = current.store.getConversation(SESSION)!.location
+  await rest()
+  const scheduled = () => readStructuredAgentSessionScheduledContinues(host, [workspaceId])
+  await expect(host.sleepWorkspace.moveBlockingChats([workspaceId])).resolves.toEqual([])
+  await expect(scheduled()).resolves.toMatchObject([{ sessionId: SESSION, state: 'working' }])
+  setEnabled(false)
+  await expect(scheduled()).resolves.toEqual([])
+  setEnabled(true)
+  vi.spyOn(host.usageLimitContinue, 'readCleanupUsageLimitWait').mockRejectedValue(new Error('x'))
+  await expect(scheduled()).resolves.toMatchObject([{ state: 'unverifiable' }])
 })
 
 describe('judging a chat whose claim an earlier app run gave up', () => {

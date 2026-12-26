@@ -71,7 +71,7 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     if (!activeRunId) {
       throw new Error('expected a bound coordinator run')
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_worker'
         ? WORKER_PANE_KEY
         : handle === 'term_coord'

@@ -109,4 +109,8 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
   async confirmShellForeground(id: string): Promise<boolean> {
     return (await this.providerFor(id).confirmShellForeground?.(id)) ?? false
   }
+
+  async confirmMouseTrackingStale(id: string): Promise<boolean> {
+    return (await this.providerFor(id).confirmMouseTrackingStale?.(id)) ?? false
+  }
 }

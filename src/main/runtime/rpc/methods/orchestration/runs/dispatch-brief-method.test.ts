@@ -90,12 +90,12 @@ describe('orchestration.brief RPC and CLI command', () => {
       setupState: 'not_applicable',
       terminalOwnership: 'created'
     })
-    vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+    vi.spyOn(runtime.parts.orchestration, 'getTerminalOrchestrationCliTarget').mockReturnValue({
       cliCommand: 'orca',
       runsOnNativeWindows: true,
       runsInAntigravity: false
     })
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => {
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) => {
       if (handle === 'term_worker') {
         return 'tab_w:leaf_w'
       }
@@ -174,7 +174,9 @@ describe('orchestration.brief RPC and CLI command', () => {
   it('allows a token-carrying terminal worker without hook attestation to fetch its own brief on handle/pane match', async () => {
     const { db, runtime, dispatch } = setupFixture()
     // Non-hook agents (e.g. Pi, OpenCode) carry ORCA_AGENT_LAUNCH_TOKEN while verifier returns null.
-    vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
+    vi.spyOn(runtime.parts.orchestration, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(
+      null
+    )
     const result = await callBrief(
       { dispatch: dispatch.id },
       {

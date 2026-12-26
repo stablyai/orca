@@ -1,6 +1,7 @@
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from '../lifecycle/updater-state'
+import { abandonDeferredMacInstall } from '../mac-install/updater-mac-install'
 
 /** The download Squirrel is still staging on macOS, reported when it takes too long. */
 export class MacStagingWatch {
@@ -20,6 +21,7 @@ export class MacStagingWatch {
     this.stagingVersion = version
     this.timer = setTimeout(() => {
       this.timer = null
+      abandonDeferredMacInstall()
       const { current } = this.status
       if (current.state === 'downloading' && current.version === version) {
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.

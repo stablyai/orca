@@ -288,12 +288,11 @@ const WorktreeList = React.memo(function WorktreeList({
       <SidebarWorktreeListDialogs
         dialogs={projectGroupDialogs}
         repos={repos}
-        settings={settings}
-        suppressExternalWorktreeInboxRepoId={
-          externalWorktreeCards.suppressExternalWorktreeInboxRepoId
+        suppressExternalWorktreeInboxRepoKey={
+          externalWorktreeCards.suppressExternalWorktreeInboxRepoKey
         }
-        setSuppressExternalWorktreeInboxRepoId={
-          externalWorktreeCards.setSuppressExternalWorktreeInboxRepoId
+        setSuppressExternalWorktreeInboxRepoKey={
+          externalWorktreeCards.setSuppressExternalWorktreeInboxRepoKey
         }
         newExternalWorktreeInboxActionState={
           externalWorktreeCards.newExternalWorktreeInboxActionState

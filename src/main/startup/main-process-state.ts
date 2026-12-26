@@ -10,7 +10,7 @@ import type { GpuFallbackMarker, GpuFallbackEnvironment } from './gpu-recovery/g
 import type { getDevInstanceIdentity } from './profile-startup/dev-instance-identity'
 import type { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
 import type { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import type { createWindowsShellPathHydration } from './shell-environment/windows-shell-path-hydration'
+import type { createWindowsShellPathHydration } from '../shell-environment/windows-shell-path-hydration'
 import type { ServeOptions } from './serve-launch/serve-options'
 import type { HangDetectionMarker } from '../hang-watchdog/hang-detection-marker'
 import { DeepLinkState } from './deep-link-state'

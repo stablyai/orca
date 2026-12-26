@@ -1,18 +1,26 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { GuestTaskName } from '#shared/runtime/guest-program'
+import { startGuestTask, type GuestTaskAttempt } from '../guest-program/guest-program-task'
+import { wslGuestHelpersHost } from '../guest-program/wsl-guest-program-host'
 import { ensureWslPinnedRuntime } from './wsl-pinned-runtime'
 import { relayBundleCandidates } from './relay-bundle-paths'
 import { describeWslProcessFailure } from './wsl-process-failure'
-import { runWslProcess, type WslSpec } from './wsl-runner'
+import { runWslProcess, type WslResult, type WslSpec } from './wsl-runner'
 
-async function runGuest(
+function runGuestProcess(
   distro: string,
   spec: WslSpec,
   timeoutMs = 15_000,
   maxOutputBytes = 256 * 1024
-): Promise<string> {
-  const result = await runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes })
+): Promise<WslResult> {
+  return runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes })
+}
+
+async function runGuest(...run: Parameters<typeof runGuestProcess>): Promise<string> {
+  const [distro] = run
+  const result = await runGuestProcess(...run)
   if (result.code !== 0 || result.timedOut) {
     throw new WslGuestRunError(`WSL ${distro}: ${describeWslProcessFailure(result)}`, result.code)
   }
@@ -49,8 +57,7 @@ async function findBundledHelper(filename: string): Promise<string | null> {
 // Per distro: the pinned Node and each helper's guest path, so a warm run is one wsl.exe, not six.
 const resolvedGuests = new Map<string, { node: string; helpers: Map<string, string> }>()
 
-/** Runs a bundled guest helper on Orca's pinned Node inside the distro; returns its stdout. */
-export async function runWslGuestNodeHelper(args: {
+type WslGuestHelperArgs = {
   distro: string
   helperFilename: string
   /** Names the helper in the error when the bundle lacks it. */
@@ -61,7 +68,74 @@ export async function runWslGuestNodeHelper(args: {
   maxOutputBytes?: number
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
   requireRunning?: () => Promise<void>
-}): Promise<string> {
+}
+
+/**
+ * The same helper as a task of the guest helpers, tried first where they are installed. Only for a
+ * helper that is safe to run again after it stopped at any point: a failure repeats it on Node.
+ */
+export type RepeatableGuestTask = { name: GuestTaskName; succeeded: (stdout: string) => boolean }
+
+/** Runs a bundled guest helper inside the distro, on Orca's pinned Node by default; returns its stdout. */
+export async function runWslGuestNodeHelper(
+  args: WslGuestHelperArgs & { task?: RepeatableGuestTask }
+): Promise<string> {
+  const pending = args.task && startGuestTask(wslGuestHelpersHost(args.distro), args.task.name)
+  if (!args.task || !pending) {
+    return runOnPinnedNode(args)
+  }
+  const launch = await pending
+  const controller = new AbortController()
+  const attempt = launch.attempt(() => controller.abort())
+  if (attempt) {
+    const stdout = await runGuestTaskAttempt(args, args.task, attempt, controller.signal)
+    if (stdout !== null) {
+      return stdout
+    }
+  }
+  const startedAt = performance.now()
+  let ok = false
+  try {
+    const stdout = await runOnPinnedNode(args)
+    ok = args.task.succeeded(stdout)
+    return stdout
+  } finally {
+    launch.usedCurrent({ ok, durationMs: performance.now() - startedAt })
+  }
+}
+
+/** Null when the helper should run on Node. */
+async function runGuestTaskAttempt(
+  args: WslGuestHelperArgs,
+  task: RepeatableGuestTask,
+  attempt: GuestTaskAttempt,
+  signal: AbortSignal
+): Promise<string | null> {
+  await args.requireRunning?.()
+  const result = await runGuestProcess(
+    args.distro,
+    {
+      program: 'sh',
+      args: ['-c', attempt.script, 'sh', ...args.helperArgs],
+      input: args.input,
+      loginPath: 'none',
+      onStdout: attempt.read,
+      signal
+    },
+    args.timeoutMs,
+    args.maxOutputBytes
+  )
+  const code = result.timedOut ? null : result.code
+  const stdout = result.stdout.trim()
+  const ok = code === 0 && task.succeeded(stdout)
+  const outcome = await attempt.end({ code, ok })
+  if (outcome === 'unknown') {
+    throw new Error(`WSL ${args.distro}: ${describeWslProcessFailure(result)}`)
+  }
+  return outcome === 'finished' && ok ? stdout : null
+}
+
+async function runOnPinnedNode(args: WslGuestHelperArgs): Promise<string> {
   const helper = await findBundledHelper(args.helperFilename)
   if (!helper) {
     throw new Error(`The bundled WSL ${args.helperLabel} helper is missing. Reinstall Orca.`)

@@ -121,7 +121,7 @@ export class BotItemsOwner {
             ? question
             : this.botQuestion(answeringId)
       const answers = answering ? botItemEventId(answering.id) : undefined
-      // A question a conversation's turn asked is answered there too (bots-items-mail.ts reads it).
+      // A question a conversation's turn asked is answered there too (rpc/methods/bots/items/items-mail.ts reads it).
       const askedIn = answering?.data.askedInConversation
       const eventId = this.writeOwnerComment(
         item,

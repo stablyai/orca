@@ -27,7 +27,8 @@ import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
-import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
+import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
+import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import {
   explicitKey,
   observeTerminals,
@@ -53,10 +54,6 @@ export type WorkspaceSleepRuntime = {
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
   wakeRecordsForWorktree: (worktreeId: string) => SleepingAgentSessionRecord[]
   resumeSleptWorkspaceAgents: (worktreeId: string) => Promise<void>
-  ensureRestoredPaneStarted: (
-    pane: RestoredPane,
-    trigger?: { automatic?: boolean }
-  ) => Promise<StartedPty | null>
   /** The window's wake of its own completed-agent hibernation, which main does not hold. */
   wakeWindowHibernatedAgents: (worktreeId: string) => void
 }
@@ -99,7 +96,10 @@ export class WorkspaceSleepCoordinator {
   private readonly pendingVmOperations = new Map<string, VmOperation[]>()
   private readonly sleepRequests = new WorkspaceSleepRequests()
 
-  constructor(private readonly runtime: WorkspaceSleepRuntime) {}
+  constructor(
+    private readonly runtime: WorkspaceSleepRuntime,
+    private readonly restoredPanes: Pick<RestoredPanes, 'ensureRestoredPaneStarted'>
+  ) {}
 
   sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
@@ -278,7 +278,8 @@ export class WorkspaceSleepCoordinator {
   resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
     return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
       kind: 'wake',
-      run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
+      run: async () =>
+        (await this.restoredPanes.ensureRestoredPaneStarted(pane, { automatic })) !== null
     })
   }
 

@@ -185,7 +185,7 @@ beforeEach(async () => {
       phones: kept
     })
   access = accessWith(phones)
-  runtime.phoneAccess = access
+  runtime.parts.bots.phoneAccess = access
 })
 
 afterEach(async () => {

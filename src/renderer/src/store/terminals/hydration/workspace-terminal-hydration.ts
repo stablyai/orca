@@ -22,7 +22,7 @@ import {
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
-import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
+import { isRepoUnlistedByHost } from '../../repos/saved-host-catalog-rows'
 import { dropReplacedDistroBindingsOfLiveHosts } from '../../repos/live-catalog-stale-bindings'
 import {
   markFullWorkspaceHydration,
@@ -63,7 +63,7 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          isRepoCatalogKnown: (hostId) => repoCatalogSource(get, hostId) !== null
+          isRepoUnlisted: (hostId, repoId) => isRepoUnlistedByHost(get, hostId, repoId)
         })
         const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(s)
         const persistedWorktreeIds = collectPersistedWorktreeIdsForSessionHydration(session)
@@ -89,7 +89,9 @@ export function createWorkspaceTerminalHydrationActions(
           sleepingAgentSessionsByPaneKey,
           tabsByWorktree,
           validTabIds
-        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds)
+        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds, {
+          serverSavedKeys: options?.serverSavedTerminalKeys
+        })
         const fallbackActiveWorktreeId =
           !session.activeWorktreeId &&
           session.activeRepoId &&

@@ -55,7 +55,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
   it('allows a coordinator to complete a task it dispatched to itself, refuses coordinator --note, and enforces worker ownership and bounds', async () => {
     const state = harness.setup()
     const { db, runtime, ctx } = state
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => {
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) => {
       if (handle === 'term_coord') {
         return harness.coordinatorPaneKey
       }
@@ -67,7 +67,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       }
       return null
     })
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
     // Self-dispatched coordinator task can still be completed via task-update --id T --status completed.
     const selfTask = db.tasks.createTask({ spec: 'Coordinator self-dispatched work' })
@@ -152,18 +152,20 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     function setupPaneRuntime(state: ReturnType<typeof harness.setup>) {
       const activePanes = new Map<string, string>([['term_coord', harness.coordinatorPaneKey]])
       const activeIncarnations = new Map<string, string>()
-      vi.spyOn(state.runtime, 'getTerminalPaneKey').mockImplementation(
+      vi.spyOn(state.runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
         (handle) => activePanes.get(handle) ?? null
       )
-      vi.spyOn(state.runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) => {
-        for (const [handle, pane] of activePanes) {
-          if (pane === paneKey) {
-            return handle
+      vi.spyOn(state.runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation(
+        (paneKey) => {
+          for (const [handle, pane] of activePanes) {
+            if (pane === paneKey) {
+              return handle
+            }
           }
+          return null
         }
-        return null
-      })
-      vi.spyOn(state.runtime, 'getTerminalProcessIncarnation').mockImplementation(
+      )
+      vi.spyOn(state.runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation(
         (handle) => activeIncarnations.get(handle) ?? null
       )
       return { activePanes, activeIncarnations }
@@ -200,7 +202,10 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         .run(HOST_SCOPE, replaced.dispatch.id)
       activePanes.set(REMINTED_HANDLE, WORKER_PANE)
       activeIncarnations.set(REMINTED_HANDLE, 'runtime_test:replacement:2')
-      vi.spyOn(state.runtime, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(null)
+      vi.spyOn(
+        state.runtime.parts.records,
+        'resolveTerminalHandleByProcessIncarnation'
+      ).mockReturnValue(null)
 
       await expect(
         harness.call(
@@ -235,9 +240,11 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         .run(HOST_SCOPE, reminted.dispatch.id)
       activePanes.set(REMINTED_HANDLE, WORKER_PANE)
       activeIncarnations.set(REMINTED_HANDLE, inc)
-      vi.spyOn(state.runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
-        (incarnation, hostScope) =>
-          incarnation === inc && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
+      vi.spyOn(
+        state.runtime.parts.records,
+        'resolveTerminalHandleByProcessIncarnation'
+      ).mockImplementation((incarnation, hostScope) =>
+        incarnation === inc && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
       )
 
       await expect(

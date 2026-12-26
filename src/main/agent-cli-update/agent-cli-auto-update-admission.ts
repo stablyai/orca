@@ -1,6 +1,6 @@
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -18,7 +18,11 @@ import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { claudeManagedSettingsFile } from '../claude/configuration/claude-managed-settings-file'
 import type { AgentCliLookupResult } from './agent-cli-cached-lookup'
-import type { AgentCliUpdateSettings, OwnAgentCli } from './agent-cli-own-install'
+import {
+  claudeMacBundleVersion,
+  type AgentCliUpdateSettings,
+  type OwnAgentCli
+} from './agent-cli-own-install'
 
 type Candidate = {
   remote?: boolean
@@ -74,6 +78,39 @@ async function absent(path: string): Promise<boolean> {
   }
 }
 
+async function ownedLink(link: string, target: string): Promise<boolean> {
+  const file = await lstat(link)
+  if (!file.isSymbolicLink() || file.uid !== process.getuid?.()) {
+    return false
+  }
+  // Normalizing a raw link could hide a detour through another symlink.
+  const value = await readlink(link)
+  return value === target || value === relative(dirname(link), target)
+}
+
+async function protectedBundle(
+  home: string,
+  program: string,
+  versionLink: string,
+  realPath: string
+): Promise<boolean> {
+  const root = resolve(home)
+  const parents = [root, dirname(program)]
+  for (let dir = dirname(realPath); dir !== root; dir = dirname(dir)) {
+    if (dir === dirname(dir)) {
+      return false
+    }
+    parents.push(dir)
+  }
+  for (const parent of parents) {
+    const dir = await lstat(parent)
+    if (!dir.isDirectory() || dir.uid !== process.getuid?.() || dir.mode & 0o022) {
+      return false
+    }
+  }
+  return (await ownedLink(program, versionLink)) && (await ownedLink(versionLink, realPath))
+}
+
 export async function isAgentCliAutoUpdateEligible({
   remote,
   explicitAuto = false,
@@ -101,10 +138,13 @@ export async function isAgentCliAutoUpdateEligible({
 
   const home = homedir()
   const { program, realPath, env, unwritableDirectory } = cli
+  const versionLink = join(home, '.local/share/claude/versions', installedVersion)
+  const bundle = realPath !== versionLink
   if (
     unwritableDirectory ||
     program !== join(home, '.local/bin/claude') ||
-    realPath !== join(home, '.local/share/claude/versions', installedVersion) ||
+    (bundle &&
+      (remote || !explicitAuto || claudeMacBundleVersion(realPath) !== installedVersion)) ||
     env.HOME !== home ||
     env.CLAUDE_CONFIG_DIR ||
     disablesUpdates(userEnv) ||
@@ -116,7 +156,9 @@ export async function isAgentCliAutoUpdateEligible({
   try {
     if (
       (await realpath(dirname(program))) !== dirname(program) ||
-      resolve(dirname(program), await readlink(program)) !== realPath ||
+      (bundle
+        ? !(await protectedBundle(home, program, versionLink, realPath))
+        : resolve(dirname(program), await readlink(program)) !== realPath) ||
       (await realpath(program)) !== realPath
     ) {
       return false
