@@ -81,9 +81,11 @@ describe('a linked project skill scan', () => {
   })
 })
 
-it('links the other skills when one link cannot be made, and drops an unlinked one', async () => {
+it('links the other skills when one fails, and drops an unlinked one without touching any files', async () => {
   const skills = join(root, 'skills')
   await mkdir(join(skills, 'taken'), { recursive: true })
+  await writeFile(join(skills, 'taken', 'mine.txt'), 'kept')
+  await writeSkill('.', 'linked')
   await symlink(project, join(skills, 'unlinked'), dirLink)
   const target = await realpath(project)
   const failures = await syncSkillLinks(
@@ -96,4 +98,6 @@ it('links the other skills when one link cannot be made, and drops an unlinked o
   expect(failures).toHaveLength(1)
   expect((await readdir(skills)).sort()).toEqual(['later', 'taken'])
   expect(await realpath(join(skills, 'later'))).toBe(target)
+  expect(await readdir(join(skills, 'taken'))).toEqual(['mine.txt'])
+  expect(await readdir(target)).toEqual(['SKILL.md'])
 })
