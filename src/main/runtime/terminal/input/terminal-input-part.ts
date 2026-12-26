@@ -160,6 +160,26 @@ export class TerminalInputPart implements TerminalInput {
     return this.prompts.receipts.readAftermath(...args)
   }
 
+  settleHookTurnStart({
+    paneKey,
+    terminalHandle
+  }: Parameters<TerminalInput['settleHookTurnStart']>[0]): void {
+    const { records } = this.deps
+    const named = terminalHandle
+      ? records.getLivePtyForHandle(terminalHandle)?.pty.ptyId
+      : undefined
+    const ptyId = named ?? records.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (!ptyId || !this.agentPromptCorrelation.hasRequests(ptyId)) {
+      return
+    }
+    // An agent that outlived a restart still reports its old handle, which names no terminal now.
+    const handle = named ? terminalHandle : records.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    if (handle) {
+      // The observer's own reader, so both name a turn and its edges alike.
+      this.agentPromptCorrelation.settleHookReport(ptyId, this.prompts.readActivity(handle, ptyId))
+    }
+  }
+
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
     const pty = this.deps.records.ptysById.get(ptyId)
     if (!pty || pty.incarnationId !== incarnationId) {
