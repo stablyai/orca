@@ -10,7 +10,7 @@ import { useGitHubSourceApplication } from './linked-work-items/github-source-ap
 import { useGitHubSubmitResolution } from './linked-work-items/github-submit-resolution'
 import { useGitLabProviderSelection } from './linked-work-items/gitlab-provider-selection'
 import { useIssueSourceActions } from './linked-work-items/issue-source-actions'
-import { useLinkedItemLookupEffects } from './linked-work-items/linked-item-lookup-effects'
+import { useSourcePrefetchEffects } from './linked-work-items/source-prefetch-effects'
 import { useComposerSourceContextState } from './linked-work-items/source-context-state'
 import { useSourceIdentityActions } from './linked-work-items/source-identity-actions'
 import { useFolderSubmitOrchestration } from './submission/folder-submit-orchestration'
@@ -39,7 +39,7 @@ import type { ComposerGroups } from './composer-groups'
 const preloadComposerSubmitPipeline = (): void => {
   preloadWorktreeCreationExecute()
   void import('./submission/quick-startup-plan').catch(() => undefined)
-  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+  void import('@/lib/workspace/creation/folder/folder-workspace-composer-submit').catch(
     () => undefined
   )
   void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
@@ -67,8 +67,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   const asyncComposerState = useComposerAsyncState({
     composerTargetStore,
     runtimeTargetSelection,
-    sourceContextState,
-    workspaceIdentityState
+    sourceContextState
   })
   const providerRuntimeSync = useComposerProviderRuntimeSync({
     composerTargetStore,
@@ -97,10 +96,9 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     asyncComposerState,
     providerRuntimeSync
   })
-  useLinkedItemLookupEffects({
+  useSourcePrefetchEffects({
     composerTargetStore,
     runtimeTargetSelection,
-    sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
     derivedComposerState
@@ -119,8 +117,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   const sourceIdentityActions = useSourceIdentityActions({
     sourceContextState,
     workspaceIdentityState,
-    asyncComposerState,
-    githubSourceApplication
+    asyncComposerState
   })
   const attachmentDropState = useAttachmentDropState({
     initialTargetState,

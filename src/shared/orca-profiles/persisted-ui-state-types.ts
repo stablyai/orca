@@ -1,5 +1,5 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
-import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
@@ -143,6 +143,8 @@ export type PersistedUIState = {
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
+  agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]

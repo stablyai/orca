@@ -59,13 +59,14 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    // Older shells cannot open PDFs or Office files; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
+    // Older shells cannot open PDFs or Office files; the preview asks for an app update instead. Without native.file.share the row sheet has no Share; without native.video.save a video preview has no Save.
     // Match preview grants for in-document navigation; older shells render inert HTML links.
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
+      'native.video.save',
       'native.image.act',
       DEVICE_STORE_GRANT
     ]
@@ -79,6 +80,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
+      'native.video.save',
       'native.image.act',
       DEVICE_STORE_GRANT
     ]
@@ -192,6 +194,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.pdf.view',
       'native.document.view',
       'native.file.share',
+      'native.video.save',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',

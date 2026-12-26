@@ -1,5 +1,5 @@
 import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'

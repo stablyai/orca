@@ -107,6 +107,19 @@ export async function readBotComputerAnswers(
     .then((reply) => readProbedHostStatus(reply)?.status ?? null)
     .catch(() => null)
   options?.beforeSend?.()
+  const relays = status !== null && relaysToServers(client, status.capabilities ?? [])
+  const [answer, servers] = await Promise.all([
+    status?.capabilities
+      ? readHostBots(client, hostBotsKey(pairedHostId), options)
+      : ({ kind: 'unreadable' } as const),
+    relays
+      ? relayHostsListRead
+          .request(client, undefined, options)
+          .then((reply) => relayHostsListRead.interpret(reply))
+          .then((read) => (read.accepted ? read.value : null))
+          .catch(() => null)
+      : null
+  ])
   const own: BotComputerAnswer = {
     key: hostBotsKey(pairedHostId),
     pairedHostId,
@@ -114,24 +127,13 @@ export async function readBotComputerAnswers(
     ...(status?.hostDescriptor?.installationId
       ? { installationId: status.hostDescriptor.installationId }
       : {}),
-    answer: status?.capabilities
-      ? await readHostBots(client, hostBotsKey(pairedHostId), options)
-      : { kind: 'unreadable' }
+    answer
   }
-  if (status !== null && !relaysToServers(client, status.capabilities ?? [])) {
+  if (status !== null && !relays) {
     return [own]
   }
+  options?.beforeSend?.()
   // Without the computer's status, whether it relays to servers is unknown, as when their list fails.
-  options?.beforeSend?.()
-  const servers =
-    status === null
-      ? null
-      : await relayHostsListRead
-          .request(client, undefined, options)
-          .then((reply) => relayHostsListRead.interpret(reply))
-          .then((read) => (read.accepted ? read.value : null))
-          .catch(() => null)
-  options?.beforeSend?.()
   if (servers === null) {
     return [
       own,

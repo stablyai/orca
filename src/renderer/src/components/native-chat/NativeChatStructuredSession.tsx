@@ -84,6 +84,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
+  const { stagedTargetSelection: staged } = hostExecution
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -287,10 +288,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   ) : (
                     <NativeChatRowActionsProvider
                       pane={activeProps}
-                      chat={submits.rows}
                       // Read here: the stop context's provider sits inside this one.
                       usageLimited={continuation.view.usageLimitTurnItemId !== null}
-                      {...{ forks, messages: controller.messages }}
+                      {...{ forks, chat: submits.rows, messages: controller.messages }}
                     >
                       <NativeChatOrcaStopContext.Provider value={continuation.view}>
                         <NativeChatHostSetupContext.Provider value={setup}>
@@ -380,6 +380,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   statedFailures: startFailures,
                   steerHeld: bot.stopControls.stopping || hostHeld,
                   hideSwitchBadge: hidePreWorkSwitchUi,
+                  retrySwitches: staged ? staged.agent !== activeAgent : undefined,
                   focusComposer,
                   editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                 }}

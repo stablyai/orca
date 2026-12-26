@@ -1,5 +1,5 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { defineMethod } from '../core'
 import { assertBotGroupSessionAccess } from '../../../bots/groups/bot-group-session-access'
 import { CancelParams } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'

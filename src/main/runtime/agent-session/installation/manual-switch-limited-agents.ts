@@ -11,7 +11,7 @@ import * as limited from '../../../../shared/agent-accounts/usage-limited-switch
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
