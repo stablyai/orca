@@ -47,7 +47,7 @@ import { startAgentStateRulesLiveUpdates } from '../../runtime/agent-state-rules
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-reporting'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
-import type { RuntimeDesktopHostPorts } from '../../backend/runtime-desktop-host-ports'
+import type { RuntimeDesktopHostPorts } from '../../host/runtime-desktop-host-ports'
 import { fullAppWindows, onAppWindowsChanged } from '../../window/app-window-registry'
 import {
   attachSharedRuntimeHostPorts,

@@ -204,6 +204,8 @@ export type RepoSlice = {
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
   pendingSshRepoReadoptions: readonly SshRepoReadoption[]
+  /** SSH hosts of which this computer still lists projects, by target id: the server that lists the moved ones. */
+  serverByUnmovedSshHost: Readonly<Record<string, string>>
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>

@@ -9357,6 +9357,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "该文件夹位于 {{value0}} 中，而不是 {{value1}}",
           "outsideDistro": "请选择 {{value0}} 内的文件夹",
+          "typedPath": "请输入 Linux 路径，或 \\\\wsl.localhost\\{{value0}} 下的路径",
           "underDistro": "此主机只能添加 \\\\wsl.localhost\\{{value0}} 下的文件夹"
         },
         "RemoteFileBrowserEntryList": {
@@ -32672,6 +32673,9 @@
         "showLess": "收起",
         "showMore": "展开",
         "showEarlier": "显示更早的",
+        "earlierFailed": "无法显示更早的",
+        "readFailed": "无法读取此事项",
+        "activityFailed": "无法读取",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
         "moreLinks": "还有 {{count}} 个链接",

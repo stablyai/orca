@@ -9346,6 +9346,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "해당 폴더는 {{value1}}이(가) 아니라 {{value0}}에 있습니다.",
           "outsideDistro": "{{value0}} 안의 폴더를 선택하세요.",
+          "typedPath": "Linux 경로나 \\\\wsl.localhost\\{{value0}} 아래의 경로를 입력하세요.",
           "underDistro": "이 호스트는 \\\\wsl.localhost\\{{value0}} 아래의 폴더만 추가할 수 있습니다."
         },
         "RemoteFileBrowserEntryList": {
@@ -32970,7 +32971,10 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "showEarlier": "이전 활동 보기"
+        "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
+        "readFailed": "이 항목을 읽지 못했습니다.",
+        "activityFailed": "읽지 못했습니다."
       },
       "activity": {
         "canceled": "· 이 항목을 취소함",

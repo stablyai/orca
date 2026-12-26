@@ -4,7 +4,7 @@ import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
 } from '../../../startup/diagnostics/startup-diagnostics'
-import { getHostDaemonLaunchSignal } from '../../../startup/quit/host-shutdown-state'
+import { getHostDaemonLaunchSignal } from '../../../host/host-shutdown-state'
 import { checkDaemonHealth } from '../../health/daemon-health'
 import {
   collectPinnedDaemonVersions,

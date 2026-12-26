@@ -10,7 +10,8 @@ export function toastWebHostLaunchFailure(
 ): void {
   const pinned = message ? describeClaudePinnedLaunchError(message) : null
   if (!pinned) {
-    toast.error(fallbackMessage)
+    const reason = message === fallbackMessage ? '' : message
+    toast.error(fallbackMessage, { description: reason || undefined })
     return
   }
   const action = !relaunch
