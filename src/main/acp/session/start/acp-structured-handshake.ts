@@ -282,7 +282,7 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  readAcpUsageLimitReset(child, liveLane, spec.dialect, now)
+  readAcpUsageLimitReset(child, now)
   child.turns = new AcpStructuredTurns({
     connection,
     withdrawRequests: () => prompts.withdrawAll(),

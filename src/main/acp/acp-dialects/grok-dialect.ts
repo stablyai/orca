@@ -54,8 +54,10 @@ const hookDeniedSchema = lazyZodSchema(() =>
   })
 )
 // The notices carry no code, so a spent balance's stop is read from its words.
-const failedStop = (stopReason: string, words: string | null | undefined): string =>
-  stopReason === 'error' && isGrokBalanceExhausted(words) ? 'rate_limit' : stopReason
+const balanceFailure = (stopReason: string, words: string | null | undefined) =>
+  FAILED_STOP_REASONS.includes(stopReason) && isGrokBalanceExhausted(words)
+    ? { stopReason: 'rate_limit', readUsageLimitReset: true as const }
+    : { stopReason }
 const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
@@ -108,7 +110,7 @@ function completionEnd(
   const detail = failureDetail(completion.stop_reason, completion.agent_result)
   const blocked = hookBlock(meta)
   return {
-    stopReason: failedStop(completion.stop_reason, completion.agent_result),
+    ...balanceFailure(completion.stop_reason, completion.agent_result),
     durationMs: completion.elapsed_ms,
     ...(detail ? { failureDetail: detail } : {}),
     ...(blocked ? { hookBlock: blocked } : {})
@@ -159,7 +161,7 @@ function notification(
           disposition: 'map',
           turn: parsed.data.promptId,
           failure: {
-            stopReason: failedStop(parsed.data.stopReason, parsed.data.agentResult),
+            ...balanceFailure(parsed.data.stopReason, parsed.data.agentResult),
             ...(detail ? { failureDetail: detail } : {})
           }
         }
@@ -310,12 +312,14 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   compactionUsageIsStale: true,
   promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
   promptFailure: (error) =>
-    error.code === RATE_LIMITED_ERROR_CODE ||
-    isGrokBalanceExhausted(
-      promptErrorDataSchema.safeParse(error.data).data?.message ?? error.message
-    )
+    error.code === RATE_LIMITED_ERROR_CODE
       ? { stopReason: 'rate_limit' }
-      : undefined,
+      : isGrokBalanceExhausted(
+            promptErrorDataSchema.safeParse(error.data).data?.message ?? error.message,
+            error.data
+          )
+        ? { stopReason: 'rate_limit', readUsageLimitReset: true }
+        : undefined,
   usageLimitReset: { method: '_x.ai/billing', read: grokBillingReset },
   failedTurnText: () => 'Grok ended this turn with an error.'
 }

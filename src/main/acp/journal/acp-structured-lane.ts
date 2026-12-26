@@ -119,13 +119,12 @@ export class AcpStructuredLane {
     return this.assembler.openTurnId
   }
 
-  turnItemId = (turn: string): string =>
-    agentJournalItemKey(
-      this.requestIdentity.turn({
-        namespace: this.deps.providerSessionId,
-        key: { source: 'provider', value: turn }
-      })
+  turnItemId = (turn: string): string => {
+    const key = { source: 'provider' as const, value: turn }
+    return agentJournalItemKey(
+      this.requestIdentity.turn({ namespace: this.deps.providerSessionId, key })
     )
+  }
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
   adoptTurn(turn: string, userItemId: string, at: number): void {

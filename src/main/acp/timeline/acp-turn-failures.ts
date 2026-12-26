@@ -55,6 +55,9 @@ export class AcpTurnFailures {
     return this.rows.has(turn)
   }
 
+  needsReset = (turn: string): boolean =>
+    this.rows.peek(turn)?.usageLimited === true && !this.rows.peek(turn)?.usageLimit?.resetsAt
+
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
   takeSessionLoss(): Error | undefined {
     const pendingLost = this.provisional.takeSessionLoss(this.activeTurn())
@@ -177,13 +180,13 @@ export class AcpTurnFailures {
     return acpStopReasonFailed(ending.stopReason) ? this.row(turn, ending) : []
   }
 
-  row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
-    const previous = this.rows.peek(turn)
-    const evidence = mergeAcpTurnFailureEvidence(previous, report)
-    if (evidence.usageLimited && !previous?.usageLimited && !evidence.usageLimit?.resetsAt) {
+  row(turn: string, report: AcpTurnFailureReport & { readUsageLimitReset?: true }) {
+    const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
+    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    if (report.readUsageLimitReset && this.needsReset(turn)) {
       this.onUnknownReset?.(turn)
     }
-    return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    return events
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */

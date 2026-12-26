@@ -275,10 +275,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  usageLimitResetRead = (id: string, turnItemId: string) => {
-    const read = this.children.sessions.get(id)?.resetRead
-    return read?.turnItemId === turnItemId ? read.ready : undefined
-  }
+  usageLimitResetRead = (id: string, turnItemId: string) =>
+    this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready
 
   holdsDispatch = (id: string): boolean => {
     const s = this.session(id)

@@ -485,48 +485,54 @@ describe('settleFailedWorkerTurn', () => {
     expect(w.target()).toMatchObject({ attachment: { state: 'ready' } })
   })
 
-  it('waits for a delayed reset read and tells the coordinator once that a continue is scheduled', async () => {
-    const w = await startChat(false, undefined, { enabled: true })
-    const resetRead = deferred<void>()
-    const entered = deferred<void>()
-    const resetsAt = NOW + 60_000
-    const turnItemId = lane!.turnItemId('work')
-    rig!.host.deps.adapter.usageLimitResetRead = (id, turn) => {
-      if (id !== SESSION || turn !== turnItemId) {
-        return undefined
+  it.each(['within-deadline', 'late-write'] as const)(
+    'reports a worker quota stop once on %s without sending a second escalation',
+    async (mode) => {
+      const w = await startChat(false, undefined, { enabled: true })
+      const [resetRead, entered] = [deferred<void>(), deferred<void>()]
+      const [resetsAt, turnItemId] = [NOW + 60_000, lane!.turnItemId('work')]
+      rig!.host.deps.adapter.usageLimitResetRead = (id, turn) =>
+        id === SESSION && turn === turnItemId
+          ? (entered.resolve(undefined), resetRead.promise)
+          : undefined
+      const fill = async () => {
+        const fact = agentSessionFailureFact('usageLimitReached', {
+          usageLimit: { window: 'weekly', resetsAt }
+        })
+        const body = {
+          kind: 'status' as const,
+          ...agentSessionFailureWords(fact, { surface: 'row' })
+        }
+        lane!.apply([{ type: 'item.update', item: 'f-work', join: { turn: 'work' }, body }])
+        await w.sink.written?.()
       }
-      entered.resolve(undefined)
-      return resetRead.promise
+      await w.failTurn('usageLimitReached')
+      await entered.promise
+      expect(await rig!.host.usageLimitContinue.disposition(SESSION, 'other-turn')).toBe('ended')
+      if (mode === 'within-deadline') {
+        await fill()
+      }
+      resetRead.resolve(undefined)
+      const escalations = await w.mail()
+      expect(escalations).toHaveLength(1)
+      if (mode === 'within-deadline') {
+        const iso = new Date(resetsAt).toISOString()
+        expect(escalations[0]).toMatchObject({
+          orcaContinues: true,
+          resetsAt: iso,
+          continuesAt: iso
+        })
+      } else {
+        expect(escalations[0]).not.toHaveProperty('orcaContinues')
+        await fill()
+        const { journal } = await rig!.host.conversation(SESSION)
+        expect([(await journal.reads.usageLimitCut())?.resetsAt, (await w.mail()).length]).toEqual([
+          resetsAt,
+          1
+        ])
+      }
     }
-
-    await w.failTurn('usageLimitReached')
-    await entered.promise
-    // Turn ended in the journal before billing answered; an unrelated turn does not wait on it.
-    expect(await rig!.host.usageLimitContinue.disposition(SESSION, 'other-turn')).toBe('ended')
-
-    const words = agentSessionFailureWords(
-      agentSessionFailureFact('usageLimitReached', { usageLimit: { window: 'weekly', resetsAt } }),
-      { surface: 'row' }
-    )
-    lane!.apply([
-      {
-        type: 'item.update',
-        item: 'f-work',
-        join: { turn: 'work' },
-        body: { kind: 'status', ...words }
-      }
-    ])
-    await w.sink.written?.()
-    resetRead.resolve(undefined)
-
-    const escalations = await w.mail()
-    expect(escalations).toHaveLength(1)
-    expect(escalations[0]).toMatchObject({
-      orcaContinues: true,
-      resetsAt: new Date(resetsAt).toISOString(),
-      continuesAt: new Date(resetsAt).toISOString()
-    })
-  })
+  )
 
   it.each(['new generation', 'closed attachment', 'reassigned attachment', 'accepted move'])(
     'discards a remote quota escalation on %s',

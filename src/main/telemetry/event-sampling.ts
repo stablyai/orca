@@ -86,6 +86,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'terminal_agent_wake_outcome',
   'wsl_hook_install'
 ])
+const NO_SAMPLE_RESETS: ReadonlySet<unknown> = new Set(['no_reset', 'reset_found'])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
@@ -149,7 +150,7 @@ export function telemetryEventSampleRate(
     return 0.001
   }
   if (TENTH_SAMPLED_EVENTS.has(name)) {
-    return name === 'native_chat_reset_continue' && props.result === 'no_reset' ? 1 : 0.1
+    return name === 'native_chat_reset_continue' && NO_SAMPLE_RESETS.has(props.result) ? 1 : 0.1
   }
   if (name === 'codex_trust_grant') {
     // A retry deferred to an earlier cached result or a pending backfill; real errors keep their own reasons.

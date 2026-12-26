@@ -70,9 +70,7 @@ export function mergeAcpTurnFailureEvidence(
     usageLimited,
     providerFailure: providerFailure === true || previous?.providerFailure === true,
     ...(denied ? { predictionPermissionDenied: true as const } : {}),
-    usageLimit: previous?.usageLimit?.resetsAt
-      ? previous.usageLimit
-      : (usageLimit ?? previous?.usageLimit)
+    usageLimit: usageLimit ?? previous?.usageLimit
   }
 }
 

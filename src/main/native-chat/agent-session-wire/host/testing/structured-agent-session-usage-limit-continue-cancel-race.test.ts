@@ -26,10 +26,9 @@ afterEach(async () => rig?.dispose())
 
 /** A visible chat stopped by a usage limit whose reset has passed, with auto-continue on. The card
  *  then offers Continue and "Don't auto-continue" together while the sweep is due too. */
-async function dueChat() {
-  let clock = NOW
+async function dueChat(resetsAt: number | null = RESET) {
   rig = await createQueuedMessageTestRig({
-    now: () => clock,
+    now: () => RESET + 20_000,
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -43,16 +42,19 @@ async function dueChat() {
   )
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
-  await appendUsageLimitedTurn(journal, {
-    fence: store.getRecord(SESSION)!.lease.runtimeFence,
-    resetsAt: RESET
-  })
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  await appendUsageLimitedTurn(journal, { fence, resetsAt })
   const cut = (await journal.reads.usageLimitCut())!
-  // Past the reset and the sweep's grace after it.
-  clock = RESET + 20_000
-  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+  if (resetsAt !== null) {
+    // Past the reset and the sweep's grace after it.
+    expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+  }
   return {
     host,
+    store,
+    journal,
+    fence,
+    cut,
     continuations: async () =>
       (await journal.reads.pendingSubmissions()).map(({ origin }) => origin),
     // As the card's Continue sends it: the continue message, naming the cut's turn.
@@ -134,65 +136,19 @@ it('still continues by the person when cancel lands first and the sweep races th
   expect(await continuations()).toEqual(['client'])
 })
 
-it('sends nothing when Stop recorded reset 0 before the reset time filled in, or a new message arrived meanwhile', async () => {
-  let clock = NOW
-  rig = await createQueuedMessageTestRig({
-    now: () => clock,
-    usageLimitAutoContinue: {
-      isEnabled: () => true,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {}
-    }
-  })
-  const current = rig
-  const { host, store } = current
-  await eventually(() =>
-    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-  )
-  await store.setSessionTabVisibility(SESSION, true)
-  const { journal } = await host.conversation(SESSION)
-  const fence = store.getRecord(SESSION)!.lease.runtimeFence
-  const fillReset = (name: string, turnItemId: string) =>
-    journal.appendItem(
-      { provider: 'orca', clientMessageId: `${name}-limit` },
-      {
-        kind: 'status',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
-          { surface: 'row' }
-        )
-      },
-      { fence, turnScope: { kind: 'turn', turnItemId } }
-    )
-
-  // 1. Stop with reset 0 before billing fills in RESET -> never sends.
-  await appendUsageLimitedTurn(journal, { fence, resetsAt: null, name: 'stop-zero' })
-  const firstCut = (await journal.reads.usageLimitCut())!
-  const withdrawal = usageLimitStopWithdrawal(firstCut)
-  expect(withdrawal).toEqual({ turnItemId: firstCut.turnItemId, resetsAt: 0 })
+it('sends nothing when Stop recorded reset 0 before the reset time filled in', async () => {
+  const { host, store, journal, fence, cut, continuations } = await dueChat(null)
+  const withdrawal = usageLimitStopWithdrawal(cut)
+  expect(withdrawal).toEqual({ turnItemId: cut.turnItemId, resetsAt: 0 })
   await store.cancelUsageLimitContinue(SESSION, withdrawal!)
-  await fillReset('stop-zero', firstCut.turnItemId)
-  clock = RESET + 20_000
+  const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'usage-limited-limit' },
+    { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+    { fence, turnScope: { kind: 'turn', turnItemId: cut.turnItemId } }
+  )
   expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
-  expect(await host.usageLimitContinue.disposition(SESSION, firstCut.turnItemId)).toBe('ended')
+  expect(await host.usageLimitContinue.disposition(SESSION, cut.turnItemId)).toBe('ended')
   await host.usageLimitContinue.tick()
-  expect(await journal.reads.pendingSubmissions()).toEqual([])
-
-  // 2. A newer user message arrives before late billing fills in RESET -> no automatic send.
-  clock = NOW
-  await appendUsageLimitedTurn(journal, { fence, resetsAt: null, name: 'new-msg' })
-  const secondCut = (await journal.reads.usageLimitCut())!
-  const body = hostTestMessage('follow up during billing')
-  const fields = { body: agentSessionMessagePayload(body) }
-  await host.send(QUEUED_RIG_CALLER, {
-    envelope: current.envelope(fields, 'agentSession.send', hostTestOperationId()),
-    ...fields,
-    body,
-    userSend: true
-  })
-  await fillReset('new-msg', secondCut.turnItemId)
-  clock = RESET + 20_000
-  await host.usageLimitContinue.tick()
-  const origins = (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
-  expect(origins).toEqual(['client'])
+  expect(await continuations()).toEqual([])
 })

@@ -263,10 +263,7 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      const ended =
-        operation.settled(turn) ||
-        (this.started.has(turn) && this.activeTurn !== turn && this.prompts.current?.turn !== turn)
-      if (ended) {
+      if (this.activeTurn !== turn) {
         events.push(...this.failures.ended(turn, { ...end, at }))
       } else if (!this.prompts.awaitsReply(turn, end)) {
         events.push(...this.endTurn(turn, { ...end, at }))

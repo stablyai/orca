@@ -203,6 +203,7 @@ export type AcpTurnEnding = {
   /** The agent had no model for the prompt; why (selection or sign-in) is unknown. */
   modelNotSelected?: boolean
   usageLimit?: AgentSessionUsageLimit
+  readUsageLimitReset?: true
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   /** Exact 403 PERMISSION_DENIED on aiplatform.endpoints.predict, marked before frame truncation. */
