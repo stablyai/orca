@@ -34,6 +34,11 @@ export function decideRuntimeLifecycleEvents(
   return events
 }
 
+/** Unknown versions are not a new install: onInstalled would make the extension set itself up again. */
+function eventsWithoutSavedVersions(kind: BrowserExtensionLoadKind): RuntimeLifecycleEvent[] {
+  return kind === 'startup' ? [{ event: 'onStartup', args: [] }] : []
+}
+
 function hasServiceWorker(extension: Electron.Extension): boolean {
   const background: unknown = extension.manifest?.background
   return typeof background === 'object' && background !== null && 'service_worker' in background
@@ -48,16 +53,21 @@ export function fireRuntimeLifecycleEvents(
 ): void {
   const store = getBrowserExtensionProfileStateStore()
   const current = { extensionVersion: extension.version, chromiumVersion: process.versions.chrome }
-  const last = store.read(profileId, extension.id).lastLoaded
+  const saved = store.read(profileId, extension.id)
+  const last = saved?.lastLoaded
   if (hasServiceWorker(extension)) {
-    for (const { event, args } of decideRuntimeLifecycleEvents(last, current, kind)) {
+    const events = saved
+      ? decideRuntimeLifecycleEvents(last, current, kind)
+      : eventsWithoutSavedVersions(kind)
+    for (const { event, args } of events) {
       emitBrowserExtensionWorkerStartEvent(sess, extension.id, 'runtime', event, args)
     }
   }
   // Why after: a crash before the debounced write re-fires the event once rather than never.
   if (
-    last?.extensionVersion !== current.extensionVersion ||
-    last?.chromiumVersion !== current.chromiumVersion
+    saved &&
+    (last?.extensionVersion !== current.extensionVersion ||
+      last?.chromiumVersion !== current.chromiumVersion)
   ) {
     store.update(profileId, extension.id, (state) => ({ ...state, lastLoaded: current }))
   }
