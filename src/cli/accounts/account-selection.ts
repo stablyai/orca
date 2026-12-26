@@ -1,3 +1,8 @@
+import {
+  SYSTEM_DEFAULT_ACCOUNT_PIN,
+  agentAccountPinField,
+  type RepoAgentAccountField
+} from '#shared/agent-accounts/agent-account-pin'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -265,4 +270,44 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
   await providerAccounts(ctx, agentFlag).list()
+}
+
+/** `--account` on a workspace or launch: a saved Claude or Codex account, `system` for the host's
+ *  own login whatever the selection, or `none` to clear the workspace's own choice. */
+export async function resolveWorkspaceAccountPin(
+  ctx: HandlerContext,
+  agent: string,
+  query: string
+): Promise<{ field: RepoAgentAccountField; accountId: string | null }> {
+  if (agent !== 'claude' && agent !== 'codex') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account applies to Claude and Codex. Pass --agent claude or --agent codex.'
+    )
+  }
+  const field = agentAccountPinField(agent)
+  if (query === 'none') {
+    return { field, accountId: null }
+  }
+  if (query === 'system') {
+    return { field, accountId: SYSTEM_DEFAULT_ACCOUNT_PIN }
+  }
+  const { result } = await ctx.client.call<ClaudeCodexSnapshot>('accounts.list', {
+    refreshUsage: false
+  })
+  const label = agent === 'claude' ? 'Claude' : 'Codex'
+  const accounts = agent === 'claude' ? result.claude.accounts : result.codex.accounts
+  const accountId = resolveSavedAccountId(label, getManagedAccountLookupNames(accounts), query)
+  const runtime =
+    agent === 'claude'
+      ? result.claude.accounts.find((account) => account.id === accountId)?.managedAuthRuntime
+      : result.codex.accounts.find((account) => account.id === accountId)?.managedHomeRuntime
+  // Like the desktop pin menu: host launches never run a WSL account, so its pin would do nothing.
+  if (runtime === 'wsl') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `That ${label} account signs in inside WSL; a workspace can only use one of this computer's own accounts. Nothing was changed.`
+    )
+  }
+  return { field, accountId }
 }

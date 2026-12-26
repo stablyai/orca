@@ -1,5 +1,6 @@
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
@@ -90,19 +91,24 @@ export function applyClaudeEnvPatch(
   return baseEnv
 }
 
-/** Routes a launch to its prepared account. A saved account drops only the inherited
- *  CLAUDE_CODE_OAUTH_TOKEN, which outranks its login; other Anthropic auth (API key, gateway,
- *  Bedrock, custom headers) stays, as in the terminal claude function. Returns the dropped keys. */
+/** Routes a launch to its prepared account. A saved account, including one pinned through System
+ *  default, drops only the inherited CLAUDE_CODE_OAUTH_TOKEN, which outranks its login; other
+ *  Anthropic auth (API key, gateway, Bedrock, custom headers) stays, as in the terminal claude
+ *  function. Returns the dropped keys. */
 export function applyClaudeLaunchPreparation(
   env: Record<string, string | undefined>,
-  preparation: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance'>,
+  preparation: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance' | 'pinnedAccountId'>,
   platform: NodeJS.Platform = process.platform
 ): string[] {
-  const dropped = preparation.provenance.startsWith('profile:')
-    ? Object.keys(env).filter(
-        (key) => (platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN'
-      )
-    : []
+  const savedPin =
+    Boolean(preparation.pinnedAccountId) &&
+    preparation.pinnedAccountId !== SYSTEM_DEFAULT_ACCOUNT_PIN
+  const dropped =
+    preparation.provenance.startsWith('profile:') || savedPin
+      ? Object.keys(env).filter(
+          (key) => (platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN'
+        )
+      : []
   for (const key of dropped) {
     delete env[key]
   }

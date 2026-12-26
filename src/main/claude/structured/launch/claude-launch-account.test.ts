@@ -1,8 +1,14 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import {
+  ClaudeProfileRouter,
+  type ClaudeProfileRouterSettings
+} from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
   const savedHome = '/home/wsl/.local/share/orca/claude-profiles/previous/home'
@@ -35,9 +41,95 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
   )
 })
 
+describe('Claude launch pinned to an account System default holds', () => {
+  it('runs System default instead of the configured launch directory', async () => {
+    const router: Parameters<typeof prepareClaudeLaunchAccount>[0] = {
+      prepareLaunch: async () => ({
+        configDir: '/home/user/.claude',
+        envPatch: {},
+        provenance: 'system',
+        pinnedAccountId: 'pinned'
+      }),
+      userConfigDirAsSet: () => undefined,
+      systemDefaultHome: () => '/home/user/.claude'
+    }
+    const env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/home/user/other-account' }
+
+    const recipe = await prepareClaudeLaunchAccount(router, env, '/saved', false, {
+      worktreeId: 'wt'
+    })
+
+    expect(recipe).toEqual({ route: 'system', home: '/home/user/.claude', configDir: null })
+    expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
+  })
+
+  it('keeps the configured launch directory spelled as set, trailing slash included', async () => {
+    const configured = new ClaudeProfileRouter({
+      getSettings: (): ClaudeProfileRouterSettings => ({
+        claudeManagedAccounts: [],
+        activeClaudeManagedAccountId: null,
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: []
+      }),
+      dataRoot: '/data',
+      env: { CLAUDE_CONFIG_DIR: ' /home/user/custom/ ' }
+    })
+    const router: Parameters<typeof prepareClaudeLaunchAccount>[0] = {
+      prepareLaunch: async () => ({
+        configDir: '/home/user/custom/',
+        envPatch: {},
+        provenance: 'system',
+        pinnedAccountId: 'pinned'
+      }),
+      userConfigDirAsSet: () => configured.userConfigDirAsSet(),
+      systemDefaultHome: () => '/home/user/custom'
+    }
+    const env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/home/user/other-account' }
+
+    const recipe = await prepareClaudeLaunchAccount(router, env, '/saved', false, {
+      worktreeId: 'wt'
+    })
+
+    expect(configured.userConfigDirAsSet()).toBe('/home/user/custom/')
+    expect(env.CLAUDE_CONFIG_DIR).toBe('/home/user/custom/')
+    expect(recipe).toEqual({
+      route: 'system',
+      home: '/home/user/custom/',
+      configDir: '/home/user/custom/'
+    })
+  })
+
+  it('probes flags with the directory spelling the spawn uses', async () => {
+    const router = new ClaudeProfileRouter({
+      getSettings: (): ClaudeProfileRouterSettings => ({
+        claudeManagedAccounts: [],
+        activeClaudeManagedAccountId: null,
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: []
+      }),
+      dataRoot: '/data',
+      env: { CLAUDE_CONFIG_DIR: '/home/user/custom/' }
+    })
+    installClaudeProfileRouter(router)
+    try {
+      const probeEnv = await withClaudeLaunchAccountPin(
+        router,
+        { CLAUDE_CONFIG_DIR: '/home/user/other-account' },
+        '/saved',
+        false,
+        { worktreeId: 'wt', probedPin: SYSTEM_DEFAULT_ACCOUNT_PIN }
+      )
+      expect(probeEnv.CLAUDE_CONFIG_DIR).toBe('/home/user/custom/')
+    } finally {
+      installClaudeProfileRouter(undefined)
+    }
+  })
+})
+
 describe('Claude structured launch account auth', () => {
   const router = (provenance: string) => ({
     systemDefaultHome: () => '/home/user/.claude',
+    userConfigDirAsSet: () => undefined,
     prepareLaunch: async () => ({
       configDir: '/homes/b',
       provenance,

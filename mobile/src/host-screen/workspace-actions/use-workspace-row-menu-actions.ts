@@ -9,8 +9,10 @@ import {
   Moon,
   Pin,
   PinOff,
-  Smartphone
+  Smartphone,
+  UserRound
 } from 'lucide-react-native'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { useServerOwnPairingRequest } from './server-own-pairing'
@@ -22,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { parseWslUncPath } from '../../../../src/shared/file-access/wsl-paths'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
@@ -39,12 +42,22 @@ export function useWorkspaceRowMenuActions(args: {
   server: ReturnType<typeof useWorkspaceServer>
   onRename: (row: Worktree) => void
   onMoveToStatus: (row: Worktree) => void
+  onChooseAccount: (row: Worktree) => void
   /** Absent while this computer's Bots are off or unread. */
   onHandToBot: ((row: Worktree) => void) | null
   /** Both hand-offs are offered: the one Hand off row asks which. */
   onChooseHandOff: (choices: ActionSheetAction[]) => void
 }): ActionSheetAction[] {
-  const { controller, row, server, onRename, onMoveToStatus, onHandToBot, onChooseHandOff } = args
+  const {
+    controller,
+    row,
+    server,
+    onRename,
+    onMoveToStatus,
+    onChooseAccount,
+    onHandToBot,
+    onChooseHandOff
+  } = args
   const { actions, client, connState, hostCapabilities, hostId, state } = controller
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -185,6 +198,24 @@ export function useWorkspaceRowMenuActions(args: {
       onPress: () => onRename(row)
     },
     ...serverOwnPairing,
+    // The desktop's own local rows only: a server row's account lives on that server, an SSH or WSL
+    // row signs in on its own machine.
+    ...(!server.server &&
+    !row.hostId?.startsWith('ssh:') &&
+    !parseWslUncPath(row.path) &&
+    hostCapabilities.includes(PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY)
+      ? [
+          {
+            id: 'account',
+            group: 'change',
+            label: t('hostScreen.workspaceAccount.title', 'Account'),
+            icon: UserRound,
+            navigates: true,
+            skipAutoClose: true,
+            onPress: () => onChooseAccount(row)
+          }
+        ]
+      : []),
     // A server row's columns are that server's own, which the desktop does not relay to the phone yet.
     ...(status === null
       ? []

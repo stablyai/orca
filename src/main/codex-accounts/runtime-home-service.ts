@@ -67,15 +67,30 @@ export class CodexRuntimeHomeService {
     })
   }
 
+  /** True when a pin saved on this host decides the launch's home, not a selection. */
+  hasHostAccountPin(target?: CodexAccountSelectionTarget): boolean {
+    return this.parts.pins.hasHostAccountPin(target)
+  }
+
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
-    return this.parts.launchHomes.resolveLaunchHome(launchEnv)
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    pinTarget?: CodexAccountSelectionTarget
+  ): string | null {
+    const pinnedHome = this.parts.pins.resolvePinnedHostHomeReadOnly(pinTarget)
+    return pinnedHome !== undefined
+      ? pinnedHome
+      : this.parts.launchHomes.resolveLaunchHome(launchEnv)
   }
 
   resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(
-    launchEnv?: NodeJS.ProcessEnv
+    launchEnv?: NodeJS.ProcessEnv,
+    pinTarget?: CodexAccountSelectionTarget
   ): string | null | Promise<string | null> {
-    return this.parts.launchHomes.resolveLaunchHomeNonBlocking(launchEnv)
+    const pinnedHome = this.parts.pins.resolvePinnedHostHomeReadOnly(pinTarget)
+    return pinnedHome !== undefined
+      ? pinnedHome
+      : this.parts.launchHomes.resolveLaunchHomeNonBlocking(launchEnv)
   }
 
   resolveSelectedHostAccountCodexHomePathForResume(): string | null {

@@ -1,3 +1,4 @@
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -315,4 +316,13 @@ export function isUnknownWorkerStartOutcome(error: unknown): boolean {
     'code' in error &&
     error.code === 'operation_unknown'
   )
+}
+
+export type WorkerWorktreeCreationParams = AgentAccountPinUpdates & {
+  name?: string
+  baseBranch?: string
+  displayName?: string
+  comment?: string
+  setup?: 'run' | 'skip' | 'inherit'
+  from: string
 }

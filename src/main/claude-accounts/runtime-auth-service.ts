@@ -13,6 +13,7 @@ import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
+import { refreshInBackground } from './profiles/routing/claude-profile-pointer-refresh'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import {
   installClaudeObservedConfigDirs,
@@ -62,7 +63,7 @@ export class ClaudeRuntimeAuthService {
     purpose?: 'launch' | 'push'
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const wsl = this.wslRouteFor(target)
-    return wsl ? wsl.router.prepareLaunch(wsl.distro, purpose) : this.router.prepareLaunch()
+    return wsl ? wsl.router.prepareLaunch(wsl.distro, purpose) : this.router.prepareLaunch(target)
   }
 
   async prepareForRateLimitFetch(
@@ -76,6 +77,14 @@ export class ClaudeRuntimeAuthService {
         envPatch: {},
         provenance: 'profile:unavailable',
         usageError: `WSL distro ${wsl.distro} is not running.`
+      }
+    }
+    if (!wsl) {
+      // A System default login change must reach pinned panes' pointers before their next `claude`.
+      try {
+        await this.router.writePointer()
+      } catch (error) {
+        console.warn('[claude-runtime-auth] Could not refresh the Claude account pointers:', error)
       }
     }
     try {
@@ -136,7 +145,7 @@ export class ClaudeRuntimeAuthService {
   /** Startup and rollback must not boot stopped distros: those get the selection once they run. */
   async publishAll(): Promise<void> {
     await this.serializeMutation(async () => {
-      this.router.publish()
+      await this.router.publish()
       const router = this.wslRouter
       if (router) {
         const distros = await router.accountDistros()
@@ -178,7 +187,11 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.router.removeAccount(accountId).catch((error: unknown) => {
+        // The account stays: write its checked route over the refusal the failed removal left.
+        refreshInBackground(this.router.writePointer())
+        throw error
+      })
       return
     }
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal

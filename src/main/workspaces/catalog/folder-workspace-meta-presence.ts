@@ -65,3 +65,20 @@ export function findExtraFolderWorkspaceIds(
   }
   return extraIds
 }
+
+/** Switching to git-only listing must not hide folder workspaces and trigger saved-tab purging. */
+export function assertKindChangeKeepsFolderWorkspaces(
+  repo: Repo,
+  nextKind: Repo['kind'] | undefined,
+  worktreeMeta: Record<string, WorktreeMeta>
+): void {
+  if (nextKind !== 'git' || !isFolderRepo(repo)) {
+    return
+  }
+  const count = findExtraFolderWorkspaceIds(repo, worktreeMeta).length
+  if (count > 0) {
+    throw new Error(
+      `This folder project has ${count} other workspace${count === 1 ? '' : 's'} that a Git project can't show, so its type was not changed. Delete ${count === 1 ? 'that workspace' : 'those workspaces'} first, or keep it as a folder project.`
+    )
+  }
+}

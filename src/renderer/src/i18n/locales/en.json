@@ -2191,6 +2191,15 @@
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
       },
+      "agentAccount": {
+        "title": "Account",
+        "description": "New Claude and Codex terminals, chats, automations and workers in this project use this account, whatever account is active elsewhere. A workspace can choose its own in its details.",
+        "saveFailed": "Couldn't save the account. The Orca on this project's host may need an update.",
+        "none": "No saved Claude or Codex accounts this project can use. Add one in Settings → AI Provider Accounts on the computer that runs it. SSH and WSL projects use the sign-in on that machine.",
+        "keywordAccount": "account",
+        "keywordClaude": "claude",
+        "keywordCodex": "codex"
+      },
       "projectRuntimeWhere": "Choose where this project’s terminals and agents run."
     },
     "editor": {
@@ -23338,6 +23347,7 @@
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+        "pinnedAccountUnavailable": "The {{agent}} account pinned to this project or workspace was removed or its folder is missing. Choose another account or Active account in its settings.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -28564,6 +28574,7 @@
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
+      "workspacePinned": "{{agent}} is out of usage on this chat's account. This workspace is set to use its own account, so Orca didn't switch the chat. New sessions use the workspace's account. To change it, open the workspace's details; its account wins over the project's.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
@@ -28901,6 +28912,17 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "pin": {
+      "followActive": "Active account ({{account}})",
+      "followActiveDefault": "Active account",
+      "removedAccount": "Removed account",
+      "followProject": "Project account ({{account}})",
+      "followProjectRemoved": "Project account (removed)",
+      "systemDefault": "System default"
+    },
+    "workspacePin": {
+      "updateRemote": "Update Orca on that computer to choose the account this workspace uses."
     },
     "usageRead": {
       "updatesOnRun": "Updates the next time {{agent}} runs.",
@@ -29344,6 +29366,10 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "account": {
+      "title": "Account",
+      "help": "New Claude and Codex sessions in this workspace use this account instead of the project’s."
     }
   },
   "tabHoverCard": {
@@ -30903,7 +30929,12 @@
     "agents": "Agents",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "projectAccount": "Account",
+    "projectAccountLabel": "{{agent}} account for this project",
+    "projectAccountWorkspaceHint": "Saved for this project. This workspace uses {{account}}, set in its details.",
+    "projectAccountHint": "Saved for this project. New sessions here use it, in a terminal or a chat.",
+    "projectAccountSaveFailed": "Could not save the account. Pick it again to retry."
   },
   "automations": {
     "externalManagers": {

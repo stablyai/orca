@@ -180,10 +180,13 @@
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
 1 src/main/claude-accounts/profiles/claude-profile-homes.ts
 11 src/main/claude-accounts/profiles/claude-profile-paths.ts
+1 src/main/claude-accounts/profiles/routing/claude-account-usage-preparation.ts # a pinned launch writes its account pointer next to the existing sync launch preparation
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-8 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+2 src/main/claude-accounts/profiles/routing/claude-profile-pointer-refresh.ts # a refresh commits a changed pinned pointer synchronously, so a launch's newer sync publication can never land between its epoch check and its write; only when a route changes
+4 src/main/claude-accounts/profiles/routing/claude-profile-project-pin.ts # pointer write moved from claude-profile-router.ts; a pinned pane writes its own pointer beside the existing sync selection-pointer write; +1: publishClaudePointers now commits a changed pinned pointer synchronously
+11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts # +2: inline sync pointer write moved into helpers, plus the pinned pointer beside it on the already-sync launch path; +1: publishClaudePointers now commits a changed pinned pointer synchronously
 1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
@@ -258,6 +261,7 @@
 1 src/main/codex-accounts/runtime-home/routing/host-launch-home-lookup.ts
 3 src/main/codex-accounts/runtime-home/routing/launch-home-preparation.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
 2 src/main/codex-accounts/runtime-home/routing/managed-home-launch.ts
+2 src/main/codex-accounts/runtime-home/routing/pinned-host-homes.ts # +2: a pinned Codex launch reuses the existing sync managed-home preparation the selected account runs
 5 src/main/codex-accounts/runtime-home/routing/read-only-probe-homes.ts
 7 src/main/codex-accounts/runtime-home/routing/system-default-session-migration.ts
 1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts

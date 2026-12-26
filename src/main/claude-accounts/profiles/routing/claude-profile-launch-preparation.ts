@@ -12,6 +12,8 @@ import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-wor
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
 import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
+import { retireClaudeProjectPointer } from './claude-profile-project-pin'
+import { reconcileRetiredPointersAgain } from './claude-profile-pointer-refresh'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
@@ -48,8 +50,11 @@ export async function prepareClaudeProfileForLaunch(
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 function createAccountRemovalLock() {
   const removals = new Map<string, Promise<void>>()
+  // Finished removals: their retired pointers must never be restored, even before settings drop them.
+  const removed = new Set<string>()
   return {
     wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    removed: (accountId: string): boolean => removed.has(accountId),
     async remove(
       dataRoot: string,
       accountId: string,
@@ -57,11 +62,30 @@ function createAccountRemovalLock() {
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
       const previous = removals.get(accountId)
+      let removalFailed = false
       const run = (async () => {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          await removeClaudeAccountFolder(dataRoot, accountId)
+          // Retire first: an open pane whose pointer still names the folder would recreate it. No
+          // pane publishes a live pointer while this removal is registered, so once is enough.
+          const restore = await retireClaudeProjectPointer(dataRoot, accountId)
+          try {
+            await removeClaudeAccountFolder(dataRoot, accountId)
+            removed.add(accountId)
+          } catch (error) {
+            removalFailed = true
+            // The account stays; its panes refuse until the next refresh writes its checked route.
+            try {
+              await restore()
+            } catch (restoreError) {
+              console.warn(
+                '[claude-profile] Could not restore a pinned account pointer:',
+                restoreError
+              )
+            }
+            throw error
+          }
         } finally {
           homesCache.invalidateAccountHomes()
         }
@@ -72,6 +96,10 @@ function createAccountRemovalLock() {
       } finally {
         if (removals.get(accountId) === run) {
           removals.delete(accountId)
+        }
+        // Only once unregistered: reconciliation skips an account whose removal is still running.
+        if (removalFailed) {
+          reconcileRetiredPointersAgain()
         }
       }
     }
@@ -84,7 +112,8 @@ export class ClaudeProfileSetup {
   private readonly deferredHooks = new Set<string>()
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly releases = new Map<string, Promise<ClaudeProfileSetupReport>>()
-  private readonly removalLock = createAccountRemovalLock()
+  /** Read by pinned pointers, so no pane publishes a live pointer while an account is removed. */
+  readonly removalLock = createAccountRemovalLock()
 
   constructor(
     private readonly args: {

@@ -247,9 +247,7 @@ export async function activateBackendRuntime(
   // WSL has no host selection and keeps the desktop-prepared environment.
   await registerHeadlessPtyRuntime(
     runtime,
-    async (target, launchEnv, context) =>
-      (await codexAccountHomes.selectLaunchHome(target, launchEnv, context)) ??
-      (accountLaunch ? accountLaunch.prepareCodexHome(target, launchEnv, context) : null),
+    accountLaunch?.prepareCodexTerminalHome ?? codexAccountHomes.selectLaunchHome,
     getSettings,
     accountLaunch?.prepareClaudeAuth,
     profileStore,

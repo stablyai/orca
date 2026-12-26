@@ -1,3 +1,4 @@
+import { normalizeAgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -26,6 +27,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
@@ -79,6 +81,8 @@ export function registerRepoUpdateHandler(
             | null
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
+          claudeAccountId?: string | null
+          codexAccountId?: string | null
           browserProfileId?: string | null
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
@@ -121,6 +125,7 @@ export function registerRepoUpdateHandler(
           }
         }
       }
+      normalizeAgentAccountPinUpdates(updates)
       // Worktree materialization trims each path; reject malformed arrays at the IPC boundary.
       if ('symlinkPaths' in updates && updates.symlinkPaths !== undefined) {
         const v = updates.symlinkPaths as unknown
@@ -230,16 +235,8 @@ export function registerRepoUpdateHandler(
       ) {
         delete updates.hiddenAt
       }
-      if (
-        'externalWorktreeInboxBaselinePaths' in updates &&
-        updates.externalWorktreeInboxBaselinePaths !== undefined
-      ) {
-        const value = updates.externalWorktreeInboxBaselinePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.externalWorktreeInboxBaselinePaths
-        }
-      }
       for (const key of [
+        'externalWorktreeInboxBaselinePaths',
         'importedExternalWorktreePaths',
         'importedExternalWorktreePathsBase',
         'forgottenWorktreePathsRestore'
@@ -276,7 +273,10 @@ export function registerRepoUpdateHandler(
       if (!target) {
         return null
       }
+      const host = getRepoExecutionHostId(target)
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
+        // Judged at the write, after the kind change's await, so a removal meanwhile is caught.
+        assertRepoAccountPinUpdates(host, updates, store.getRepoForHost(target.id, host))
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }

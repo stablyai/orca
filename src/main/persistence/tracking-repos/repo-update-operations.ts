@@ -1,3 +1,4 @@
+import { takeAgentAccountPinClears } from '#shared/agent-accounts/agent-account-pin'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -17,7 +18,7 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
+import { assertKindChangeKeepsFolderWorkspaces } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
 export type RepoUpdateMutationOperations = {
   state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
@@ -49,23 +50,6 @@ export function findRepoRowForHostScopedWrite(
     )
   }
   return undefined
-}
-
-/** Switching to git-only listing must not hide folder workspaces and trigger saved-tab purging. */
-function assertKindChangeKeepsFolderWorkspaces(
-  repo: Repo,
-  nextKind: Repo['kind'] | undefined,
-  worktreeMeta: PersistedState['worktreeMeta']
-): void {
-  if (nextKind !== 'git' || !isFolderRepo(repo)) {
-    return
-  }
-  const count = findExtraFolderWorkspaceIds(repo, worktreeMeta).length
-  if (count > 0) {
-    throw new Error(
-      `This folder project has ${count} other workspace${count === 1 ? '' : 's'} that a Git project can't show, so its type was not changed. Delete ${count === 1 ? 'that workspace' : 'those workspaces'} first, or keep it as a folder project.`
-    )
-  }
 }
 
 export class RepoUpdatePersistenceOperations {
@@ -133,6 +117,8 @@ export class RepoUpdatePersistenceOperations {
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
+      claudeAccountId?: string | null
+      codexAccountId?: string | null
       browserProfileId?: string | null
     } & ExternalWorktreeImportBase
   ): Repo | null {
@@ -223,6 +209,8 @@ export class RepoUpdatePersistenceOperations {
       delete repo.ghAccount
       delete sanitizedUpdates.ghAccount
     }
+    // Null clears a pin; undefined leaves it, so it must not reach the assign below either.
+    takeAgentAccountPinClears(repo, sanitizedUpdates)
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath

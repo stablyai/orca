@@ -9,6 +9,10 @@ import { getWorkspaceAttachments } from '../workspace-attachments/workspace-atta
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { OrchestrationWorkspaceProvenance, WorkspaceBotOwner } from '../worktree/types'
+import {
+  normalizeRepoAgentAccountId,
+  pickAgentAccountPins
+} from '../agent-accounts/agent-account-pin'
 
 function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefined {
   if (
@@ -196,7 +200,11 @@ export function normalizeFolderWorkspaces(
       ...(Array.isArray(raw.externalConversations)
         ? { externalConversations: raw.externalConversations }
         : {}),
-      ...(orcadRetained ? { orcadRetained } : {})
+      ...(orcadRetained ? { orcadRetained } : {}),
+      ...pickAgentAccountPins({
+        claudeAccountId: normalizeRepoAgentAccountId(raw.claudeAccountId) ?? null,
+        codexAccountId: normalizeRepoAgentAccountId(raw.codexAccountId) ?? null
+      })
     })
   }
   return workspaces.sort(

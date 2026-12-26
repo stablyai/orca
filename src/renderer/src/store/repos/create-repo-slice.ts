@@ -51,6 +51,15 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     floatingWorkspacePath: null,
     setFloatingWorkspacePath: (path) =>
       set((s) => (s.floatingWorkspacePath === path ? s : { floatingWorkspacePath: path })),
+    projectAccountPinSaves: {},
+    setProjectAccountPinSave: (key, save) =>
+      set((s) => {
+        if ((s.projectAccountPinSaves[key] ?? null) === save) {
+          return s
+        }
+        const { [key]: _previous, ...rest } = s.projectAccountPinSaves
+        return { projectAccountPinSaves: save ? { ...rest, [key]: save } : rest }
+      }),
     activeRepoId: null,
     reposFetchGeneration: 0,
     pendingSshRepoReadoptions: [],

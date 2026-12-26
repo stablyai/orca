@@ -26,6 +26,7 @@ import type { HostAccountSelection } from './host-account-selection'
 import type { HostLaunchHomeLookup } from './host-launch-home-lookup'
 import type { HostSelectionSync } from './host-selection-sync'
 import type { ManagedHomeLaunch } from './managed-home-launch'
+import type { PinnedHostHomes } from './pinned-host-homes'
 import {
   assertStableHostLaunchHome,
   prepareHostAccountHistoryForLaunch,
@@ -57,6 +58,7 @@ export class LaunchHomePreparation {
       wslHomes: Pick<WslCodexHomes, 'getSelectedHomePath'>
       wslHistory: Pick<WslAccountHistory, 'prepare'>
       legacyWslDrains: Pick<LegacyWslAuthDrains, 'start'>
+      pins: PinnedHostHomes
     }
   ) {}
 
@@ -75,11 +77,21 @@ export class LaunchHomePreparation {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    const { store, selection, history } = this.deps
+    const { store, selection, history, pins } = this.deps
     if (options?.reusePreparedLaunch) {
       if (target?.runtime === 'wsl') {
         throw launchAccountFencedError()
       }
+      return this.prepare(target, launchEnv, options)
+    }
+    const pinned = pins.getPinnedHostAccount(target)
+    if (pinned) {
+      if (options?.assertHome) {
+        await options.assertHome(pins.resolvePinnedManagedHome(pinned))
+      }
+      return pins.preparePinnedManagedHomeForLaunchAsync(pinned, target, options)
+    }
+    if (pins.pinsHostSystemDefault(target)) {
       return this.prepare(target, launchEnv, options)
     }
     if (options?.assertHome) {
@@ -96,6 +108,10 @@ export class LaunchHomePreparation {
         isHistoryShared: () => isCodexHistorySharedAcrossAccounts(store.getSettings()),
         prepareAccountHistory: (accountHome) => history.prepare(accountHome, { forLaunch: true })
       })
+      if (pins.getPinnedHostAccount(target)) {
+        // Pinned during the pass: that account's history must finish before its home launches.
+        return this.prepareWithHistory(target, launchEnv, options)
+      }
       history.prepareAllInBackground()
       history.importInBackground()
       return this.prepareHome(target, launchEnv, options, true)
@@ -133,10 +149,14 @@ export class LaunchHomePreparation {
   private async prepareHome(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    options?: CodexHomeLaunchOptions,
+    unfencedOptions?: CodexHomeLaunchOptions,
     ensureHistoryPrepared = false
   ): Promise<string | null> {
-    const { store, selection, launchHomes, historyPasses, mirrorUpkeep } = this.deps
+    const { store, selection, launchHomes, historyPasses, mirrorUpkeep, pins } = this.deps
+    if (pins.hasHostAccountPin(target)) {
+      return pins.preparePinnedHostLaunch(target, unfencedOptions)
+    }
+    const options = this.fenceAgainstNewPin(target, unfencedOptions)
     const assertStableHome = (): Promise<VerifiedStableHostLaunchHome | null> =>
       options?.assertHome
         ? assertStableHostLaunchHome({
@@ -188,6 +208,9 @@ export class LaunchHomePreparation {
         )
     })
     if (perAccountHome) {
+      if (options?.assertHome && pins.hasHostAccountPin(target)) {
+        throw launchAccountFencedError()
+      }
       return perAccountHome
     }
     if (options?.assertHome && hadSelfContainedAccount) {
@@ -227,5 +250,25 @@ export class LaunchHomePreparation {
       )
     }
     return this.deps.layout.getRuntimeHomePath()
+  }
+
+  /** A pin saved while the selected home's evidence is read moves the launch, so refuse it. */
+  private fenceAgainstNewPin(
+    target: CodexAccountSelectionTarget | undefined,
+    options?: CodexHomeLaunchOptions
+  ): CodexHomeLaunchOptions | undefined {
+    const assertHome = options?.assertHome
+    if (!assertHome) {
+      return options
+    }
+    return {
+      ...options,
+      assertHome: async (home) => {
+        await assertHome(home)
+        if (this.deps.pins.hasHostAccountPin(target)) {
+          throw launchAccountFencedError()
+        }
+      }
+    }
   }
 }

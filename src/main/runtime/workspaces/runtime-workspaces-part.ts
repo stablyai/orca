@@ -16,7 +16,7 @@ import type { RuntimeProvisionedWorkspaceAdoption } from './creation/runtime-pro
 import { prefetchRuntimeWorktreeCreateBase } from './creation/runtime-worktree-create-base-prefetch'
 import { WorkspaceLifecycleQueue } from './lifecycle/workspace-lifecycle-queue'
 import type { ManagedWorktreeMetadataUpdates } from './metadata/managed-worktree-metadata-updates'
-import { persistRuntimeManagedWorktreeSortOrder } from './metadata/runtime-managed-worktree-metadata'
+import { persistRuntimeManagedWorktreeSortOrder } from './metadata/runtime-managed-worktree-sort-order'
 import { RuntimeWorktreeBaseReconciliation } from './metadata/runtime-worktree-base-reconciliation'
 import type { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import { watchUnreadStateWrites } from './metadata/unread-state-writes'

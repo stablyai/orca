@@ -2,11 +2,11 @@ import {
   CLAUDE_PROFILE_MISSING_MESSAGE,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
 } from '../../agent-accounts/claude/claude-profile-routing'
-import type { AgentSessionRefusalReference } from './agent-session-wire-refusals'
-import { agentSessionRefusalAgentInstallation } from './agent-session-write-failure'
-import type { AgentCliInstallationProblem } from '../../agent-launch/catalog/agent-cli-installation-problem'
+export {
+  agentCliInstallationFailureWords,
+  agentCliTooOldWords
+} from './agent-cli-installation-failure-words'
 import { LAUNCH_PREPARATION_COPY } from './agent-session-wsl-offline'
-import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 // Share whole English sentence pieces: the host interpolates them; desktop translates each with the same fallback.
 
 /** Sentences a refusal notice shows too, so a chat says them one way. */
@@ -97,6 +97,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   codexSystemHomeMissing:
     'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
+  pinnedAccountUnavailable:
+    'The {{agent}} account pinned to this project or workspace was removed or its folder is missing. Choose another account or Active account in its settings.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:
@@ -276,41 +278,6 @@ export type AgentSessionFailureSay = (
   id: AgentSessionFailureCopyId,
   values?: AgentSessionFailureCopyValues
 ) => string
-
-/** `host` is the reader's name for the chat's host; the host itself can only say this computer. */
-export function agentCliTooOldWords(
-  { agent, installedVersion, minimumVersion }: AgentCliInstallationProblem,
-  say: AgentSessionFailureSay,
-  host = 'this computer'
-): string {
-  return say('cliTooOld', {
-    agent: tuiAgentDisplayName(agent) ?? agent,
-    host,
-    installedVersion,
-    minimumVersion
-  })
-}
-
-/** A refusal's installation sentence; a refusal saved before `agentInstallation` is Codex's. */
-export function agentCliInstallationFailureWords(
-  refusal: AgentSessionRefusalReference | undefined,
-  say: AgentSessionFailureSay,
-  host?: string
-): string | null {
-  const agentInstallation = agentSessionRefusalAgentInstallation(refusal)
-  if (agentInstallation) {
-    return agentCliTooOldWords(agentInstallation, say, host)
-  }
-  const codexInstallation =
-    refusal?.code === 'agent_session_operation_invalid' ? refusal.details?.codexInstallation : null
-  if (!codexInstallation) {
-    return null
-  }
-  const { installedVersion, minimumVersion } = codexInstallation
-  return installedVersion === null
-    ? say('cliMissing', { agent: 'Codex' })
-    : agentCliTooOldWords({ agent: 'codex', installedVersion, minimumVersion }, say, host)
-}
 
 /** The host's words, and any surface without translations. */
 export const sayAgentSessionFailureEnglish: AgentSessionFailureSay = (id, values = {}) => {

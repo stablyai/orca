@@ -606,6 +606,13 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "pin": {
+      "removedAccount": "Removed account",
+      "followActive": "Active account ({{account}})",
+      "followActiveDefault": "Active account",
+      "followProject": "Project account ({{account}})",
+      "systemDefault": "System default"
     }
   },
   "agentHistory": {
@@ -1312,6 +1319,18 @@
       "thisServer": "this server",
       "keepReachable": "Keep {{server}} reachable",
       "evenWhenAsleep": "Even when {{desktop}} sleeps"
+    },
+    "workspaceAccount": {
+      "title": "Account",
+      "unavailable": "This workspace uses the sign-in on the machine that runs it.",
+      "workspaceTitle": "{{agent}} for this workspace",
+      "projectTitle": "{{agent}} for the project",
+      "workspaceRow": "{{agent}} · This workspace",
+      "projectRow": "{{agent}} · Project",
+      "description": "New Claude and Codex sessions here use this account. The workspace’s choice wins over the project’s.",
+      "none": "No saved Claude or Codex accounts on this computer. Add one in Accounts.",
+      "offline": "Connect to this computer to choose an account.",
+      "failed": "Couldn't load or save the account. Try again."
     },
     "viewSettings": {
       "desktopRejected": "The desktop did not take that change."
@@ -3726,6 +3745,7 @@
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
       "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "pinnedAccountUnavailable": "The {{agent}} account pinned to this project or workspace was removed or its folder is missing. Choose another account or Active account in its settings.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",

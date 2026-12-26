@@ -7,6 +7,7 @@ import type {
   CodexRateLimitAccountsState,
   CodexManagedAccountSummary
 } from '../../../shared/agent-accounts/managed-account-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,
@@ -72,12 +73,14 @@ export function toCodexManagedAccountSummary(
   names?: ManagedAccountDisplayNames
 ): CodexManagedAccountSummary {
   const displayName = getManagedAccountDisplayName(names, 'codex', account.id)
+  // Legacy records lack the runtime field; launches read a WSL UNC home as WSL, so report it so.
+  const legacyWsl = account.managedHomeRuntime ? null : parseWslUncPath(account.managedHomePath)
   return {
     id: account.id,
     email: account.email,
     ...(displayName ? { displayName } : {}),
-    managedHomeRuntime: account.managedHomeRuntime ?? 'host',
-    wslDistro: account.wslDistro ?? null,
+    managedHomeRuntime: account.managedHomeRuntime ?? (legacyWsl ? 'wsl' : 'host'),
+    wslDistro: account.wslDistro ?? legacyWsl?.distro ?? null,
     providerAccountId: account.providerAccountId ?? null,
     workspaceLabel: account.workspaceLabel ?? null,
     workspaceAccountId: account.workspaceAccountId ?? null,

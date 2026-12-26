@@ -5,6 +5,7 @@ import {
   resolveWorkspaceStatusInput
 } from '../../../../../shared/workspace/status/workspace-status-warning'
 import { defineMethod } from '../../core'
+import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 
 export const WORKTREE_SET_METHOD = defineMethod({
   name: 'worktree.set',
@@ -13,6 +14,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeSet,
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
+    assertHostAccountPinUpdates(params)
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
         ? await runtime.workspaceChatRecords
@@ -77,6 +79,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
           sparsePresetId: params.sparsePresetId,
           baseRef: params.baseRef,
           workspaceStatus,
+          claudeAccountId: params.claudeAccountId,
+          codexAccountId: params.codexAccountId,
           pushTarget: params.pushTarget,
           diffComments: params.diffComments,
           ...(params.diffCommentsBase !== undefined

@@ -8,6 +8,8 @@ export type ClaudeRuntimeAuthPreparation = {
   wslLinuxConfigDir?: string | null
   envPatch: ClaudeEnvPatch
   provenance: string
+  /** The workspace or project pin the launch was prepared for. */
+  pinnedAccountId?: string
   /** The account slot whose login this reads (null id: System default, including covered accounts). */
   readingAccount?: UsageReadingAccount
   /** Report unavailable usage without throwing out the entire polling cycle. */

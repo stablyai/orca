@@ -12,7 +12,10 @@ import {
   claudeProfileSetupFailed
 } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { isClaudeFolderLoginForAccount } from '../../../claude-accounts/selection/observed-claude-managed-login'
-import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  AgentSessionPreSpawnError,
+  launchAccountFencedError
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -33,6 +36,11 @@ import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-s
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  pinSystemDefaultConfigDir,
+  resolveClaudeLaunchAccount,
+  type ClaudeLaunchPinTarget
+} from './claude-launch-account-pin'
 
 /** A WSL host has no local router; its desktop sends the profile pointer for every account choice. */
 export async function followsDesktopClaudeSelection(
@@ -47,20 +55,37 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
-/** The account a launch runs under is the current selection; the receipt records what it used. */
+/** The account a launch runs under is its workspace's or project's pin, else the current
+ *  selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
-  router: Pick<ClaudeProfileRouter, 'prepareLaunch' | 'systemDefaultHome'> | undefined,
+  router:
+    | Pick<ClaudeProfileRouter, 'prepareLaunch' | 'userConfigDirAsSet' | 'systemDefaultHome'>
+    | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  pinTarget?: ClaudeLaunchPinTarget
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
-  const preparation = await router.prepareLaunch()
+  const preparation = await router.prepareLaunch(pinTarget)
+  if (
+    pinTarget?.probedPin !== undefined &&
+    (preparation.pinnedAccountId ?? null) !== pinTarget.probedPin
+  ) {
+    // The flags were checked as another account; launching would apply its refusals to this one.
+    throw new AgentSessionPreSpawnError(new Error('claude account pin changed during launch'), {
+      reason: 'accountSwitchInProgress'
+    })
+  }
+  if (preparation.provenance === 'system' && preparation.pinnedAccountId) {
+    pinSystemDefaultConfigDir(router, env)
+  }
+  // Follow the prepared pin only: rereading it could pair another account's home with this route.
   const home =
-    preparation.provenance === 'system'
+    preparation.provenance === 'system' && !preparation.pinnedAccountId
       ? await resolveStructuredClaudeAccountHomePath({
           launchEnv: env,
           wslDistro: null,
@@ -79,28 +104,42 @@ export async function withClaudeLaunchAccountPin(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  pinTarget: ClaudeLaunchPinTarget = {}
 ): Promise<Record<string, string>> {
-  const home = await claudeLaunchAccountHome(router, env, recordHome, followDesktopSelection)
-  return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
+  const account = await resolveClaudeLaunchAccount(
+    router,
+    env,
+    recordHome,
+    followDesktopSelection,
+    pinTarget
+  )
+  if (router && account.pinnedSystemDefault) {
+    // Probe with the directory the spawn will use, so its refusals and this probe share a key.
+    const pinned = { ...env }
+    pinSystemDefaultConfigDir(router, pinned)
+    return pinned
+  }
+  return { ...env, ...claudeConfigDirEnvPatch(account.home, { env }) }
 }
 
-/** The home a launch runs under now: the current selection, not the record's old home. */
+/** The home a launch runs under now: its workspace's or project's pin, else the current selection,
+ *  not the record's old home. A pinned account's missing folder refuses: writing there recreates it. */
 export async function claudeLaunchAccountHome(
-  router: Pick<ClaudeProfileRouter, 'systemDefaultHome'> | undefined,
+  router: Pick<ClaudeProfileRouter, 'systemDefaultHome' | 'savedAccount'> | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection: boolean
-): Promise<string> {
-  if (router) {
-    return resolveStructuredClaudeAccountHomePath({
-      launchEnv: env,
-      wslDistro: null,
-      purpose: 'identity',
-      getClaudeConfigDirectory: () => router.systemDefaultHome()
-    })
-  }
-  return followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
+  followDesktopSelection: boolean,
+  pinTarget: ClaudeLaunchPinTarget = {}
+): Promise<{ home: string; pinnedSystemDefault: boolean }> {
+  return resolveClaudeLaunchAccount(
+    router,
+    env,
+    recordHome,
+    followDesktopSelection,
+    pinTarget,
+    true
+  )
 }
 
 async function claudeTargetId(
@@ -248,7 +287,8 @@ export async function claudeAccountProbe(
   router: ClaudeProfileRouter | undefined,
   recordHome: string,
   followDesktopSelection: boolean,
-  bound: ClaudeAccountRecipe | undefined
+  bound: ClaudeAccountRecipe | undefined,
+  pinTarget: ClaudeLaunchPinTarget = {}
 ) {
   const env = await claudeProbeEnvAsync(sources)
   return {
@@ -257,6 +297,6 @@ export async function claudeAccountProbe(
     cwd,
     env: bound
       ? claudeTargetEnv(env, bound)
-      : await withClaudeLaunchAccountPin(router, env, recordHome, followDesktopSelection)
+      : await withClaudeLaunchAccountPin(router, env, recordHome, followDesktopSelection, pinTarget)
   }
 }

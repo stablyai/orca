@@ -287,8 +287,9 @@ export async function runTerminalSwitch(args: {
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
+  const { isCurrent } = args
   const home = await args.hostLaunchHome(args.adapter.provider)
-  if (!home || !args.isCurrent()) {
+  if (!home || !isCurrent()) {
     return undefined
   }
   const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
@@ -303,8 +304,8 @@ export async function runTerminalSwitch(args: {
       provider: args.adapter.provider,
       hostId: LOCAL_EXECUTION_HOST_ID,
       cuts: [cut],
-      isCurrent: args.isCurrent,
-      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+      isCurrent,
+      commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
     })
   )
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer

@@ -37,8 +37,12 @@ export const HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY = 'accounts.host-sign-in-rea
 // Why separate: the two above shipped before phones could call the sign-in; Windows hosts never advertise it.
 export const MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.mobile-host-sign-in.v1' as const
+// Why: an older host's repo.update and worktree.set strip claudeAccountId/codexAccountId, so a pin
+// would look saved and do nothing. Covers project pins and the workspace's own account.
+export const PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY = 'accounts.project-pin.v1' as const
 
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
+  PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY,
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,

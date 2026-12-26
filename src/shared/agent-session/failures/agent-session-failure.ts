@@ -26,8 +26,19 @@ import {
   readAgentSessionRefusalReference,
   type AgentSessionRefusalReference
 } from './agent-session-wire-refusals'
-import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
+import {
+  isProviderDiagnostic,
+  providerDiagnostic,
+  type ProviderDiagnostic
+} from './agent-session-provider-diagnostic'
+export {
+  MAX_PROVIDER_DIAGNOSTIC_CHARS,
+  providerDiagnostic,
+  providerDiagnosticOf,
+  withProviderDiagnostic,
+  type ProviderDiagnostic
+} from './agent-session-provider-diagnostic'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
@@ -53,6 +64,8 @@ const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountSetupFailed',
   /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
   'codexSystemHomeMissing',
+  /** The workspace's or project's pinned account was removed or its folder is gone. */
+  'pinnedAccountUnavailable',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   /** AGY lists its available permission modes and omits Auto on this host or account. */
@@ -145,18 +158,6 @@ export function isSubmissionRejectionKind(key: unknown): key is SubmissionReject
   )
 }
 
-/** `person`: written by the provider for whoever reads the chat, shown inline. `log`: a stderr
- *  tail or exit status, shown only behind Details. */
-type ProviderDiagnosticAudience = 'person' | 'log'
-
-export type ProviderDiagnostic = {
-  text: string
-  audience: ProviderDiagnosticAudience
-}
-
-/** Bound stderr dumps to the lease exit-reason cap so diagnostics always fit the record. */
-export const MAX_PROVIDER_DIAGNOSTIC_CHARS = 512
-
 export type {
   AgentSessionAgentSwitchFailureCause,
   AgentSessionAttachmentProblem,
@@ -231,14 +232,6 @@ export function isSubmissionRejectionFact(
   return isSubmissionRejectionKind(fact.kind)
 }
 
-export function providerDiagnostic(
-  text: string,
-  audience: ProviderDiagnosticAudience
-): ProviderDiagnostic | undefined {
-  const bounded = sliceAtCodeUnitLimit(text.trim(), MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
-  return bounded ? { text: bounded, audience } : undefined
-}
-
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
   extra: Omit<AgentSessionFailureFact, 'kind' | 'usageLimit'> & { usageLimit?: unknown } = {}
@@ -271,14 +264,6 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
       ? { predictionPermissionDenied: true as const }
       : {})
   }
-}
-
-function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
-  return (
-    isPlainRecord(value) &&
-    typeof value.text === 'string' &&
-    (value.audience === 'person' || value.audience === 'log')
-  )
 }
 
 /** A retry as a reader meets it; undefined when it names no field. */
@@ -353,39 +338,6 @@ export function readWholeAgentSessionFailureFact(
 ): AgentSessionFailureFact | undefined {
   const fact = readAgentSessionFailureFact(value)
   return fact && structuralValuesEqualIgnoringUndefined(fact, value) ? fact : undefined
-}
-
-/** Read provider-authored diagnostics through cause chains retained by wrappers such as acquisition errors. */
-export function providerDiagnosticOf(error: unknown): ProviderDiagnostic | undefined {
-  return providerDiagnosticWithin(error, 0)
-}
-
-// One depth bound across `cause` and aggregated errors, so an error that contains itself ends.
-function providerDiagnosticWithin(error: unknown, start: number): ProviderDiagnostic | undefined {
-  let current: unknown = error
-  for (let depth = start; depth < 6 && current instanceof Error; depth += 1) {
-    if ('providerDiagnostic' in current && isProviderDiagnostic(current.providerDiagnostic)) {
-      return current.providerDiagnostic
-    }
-    if (current instanceof AggregateError) {
-      for (const inner of current.errors) {
-        const found = providerDiagnosticWithin(inner, depth + 1)
-        if (found) {
-          return found
-        }
-      }
-    }
-    current = current.cause
-  }
-  return undefined
-}
-
-/** Attaches the provider's words to the error Orca built around them. */
-export function withProviderDiagnostic<TError extends Error>(
-  error: TError,
-  diagnostic: ProviderDiagnostic | undefined
-): TError {
-  return diagnostic ? Object.assign(error, { providerDiagnostic: diagnostic }) : error
 }
 
 export { agentSessionFailureDetailText } from './agent-session-failure-quoted-detail'

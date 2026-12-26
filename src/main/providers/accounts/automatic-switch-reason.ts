@@ -13,7 +13,6 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -142,6 +141,7 @@ export type AutomaticAccountSwitchSkipReason =
   | 'not-signed-in'
   | 'could-not-check'
   | 'history-cannot-move'
+  | 'workspace-pinned'
   | 'stays-on-profile'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
@@ -223,6 +223,12 @@ export function automaticAccountSwitchReasonText(
         "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
         { agent }
       )
+    case 'workspace-pinned':
+      return translate(
+        'accounts.automaticSwitchReason.workspacePinned',
+        "{{agent}} is out of usage on this chat's account. This workspace is set to use its own account, so Orca didn't switch the chat. New sessions use the workspace's account. To change it, open the workspace's details; its account wins over the project's.",
+        { agent }
+      )
   }
 }
 
@@ -239,37 +245,6 @@ export function automaticAccountSwitchOnwardStoppedText(from: string, agent: str
     'accounts.automaticSwitchReason.onwardStopped',
     "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
     { from, agent }
-  )
-}
-
-export function markAntigravityVaultAccountSignedOut(
-  service: {
-    runPromptFreeUsageOp: <T>(
-      op: (deps: {
-        store: {
-          read: () => Promise<AntigravityAccountVault>
-          write: (vault: AntigravityAccountVault) => Promise<void>
-        }
-        withVaultWrite?: <R>(op: () => Promise<R>) => Promise<R>
-      }) => Promise<T>
-    ) => Promise<T | undefined>
-  },
-  accountId: string,
-  signedOutAt: number
-): Promise<boolean | undefined> {
-  return service.runPromptFreeUsageOp((d) =>
-    (d.withVaultWrite ?? ((op: () => Promise<boolean>) => op()))(async () => {
-      const latest = await d.store.read()
-      const saved = latest.accounts.find((e) => e.id === accountId)
-      if (!saved || saved.updatedAt > signedOutAt) {
-        return false
-      }
-      if ((saved.signedOutAt ?? -1) < signedOutAt) {
-        saved.signedOutAt = signedOutAt
-        await d.store.write(latest)
-      }
-      return true
-    })
   )
 }
 

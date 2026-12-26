@@ -12,6 +12,7 @@ import { teardownStops } from '../workspaces/removal/owned-session-teardown-poli
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
 import { beginProjectRemoval } from './removed-project-ledger'
+import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
@@ -63,6 +64,9 @@ type RepositoryUpdates = Partial<
   hiddenAt?: Repo['hiddenAt'] | null
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
+  /** Only `null` clears a pin; a stripped (undefined) field leaves it. */
+  claudeAccountId?: string | null
+  codexAccountId?: string | null
   browserProfileId?: string | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
@@ -154,6 +158,8 @@ export class RuntimeRepositorySettingsController {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
       const saved = store.getRepoForHost?.(repo.id, getRepoExecutionHostId(repo)) ?? repo
+      // Judged at the write, after every await, so an account removed meanwhile is not saved.
+      assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates, saved)
       const hookSettings =
         setupAgentStartupPolicy && buildSetupHookSettings
           ? {

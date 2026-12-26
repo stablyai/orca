@@ -1,3 +1,5 @@
+import { pickAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
+import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
@@ -34,6 +36,8 @@ export function buildManagedWorktreeCreateArgs(
     runtime?: Pick<OrcaRuntimeService, 'getUIState'>
   }
 ): ManagedWorktreeCreateArgs {
+  // Refused before anything is created, as worktree.set refuses the same pin.
+  assertHostAccountPinUpdates(params, {})
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   const launchSource = callerLaunchSource(origin ?? {}, params.launchSource)
   // Why: another owner's provenance is a label only; this host's create policy stays as before.
@@ -76,6 +80,7 @@ export function buildManagedWorktreeCreateArgs(
       params.workspaceStatus,
       () => origin?.runtime?.getUIState().workspaceStatuses
     ),
+    ...pickAgentAccountPins(params),
     manualOrder: params.manualOrder,
     ...(params.nestWorkspaces !== undefined ? { nestWorkspaces: params.nestWorkspaces } : {}),
     ...(params.refreshLocalBaseRefOnWorktreeCreate !== undefined

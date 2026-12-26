@@ -1,3 +1,4 @@
+import { projectAccountSaveKey } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -25,6 +26,7 @@ import {
 } from './agent-picker-search-rows'
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
 import { NativeChatSessionOptionWriteGroup } from '../native-chat/session/options/controls/NativeChatSessionOptionWriteGroup'
@@ -154,9 +156,13 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     models.length,
     searching
   )
+  const accountSaving =
+    useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
   const use = (surface: AgentPickerSurface) => {
     const current = getDraft()
-    return current ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
+    return current && !accountSaving
+      ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface })
+      : false
   }
   // Enter opens the surface switched on under Open in.
   const enterSurface = offeredSurface(entry, draft.surface)

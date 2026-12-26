@@ -13,6 +13,7 @@ import { HostLaunchHomeLookup } from './routing/host-launch-home-lookup'
 import { HostSelectionSync } from './routing/host-selection-sync'
 import { LaunchHomePreparation } from './routing/launch-home-preparation'
 import { ManagedHomeLaunch } from './routing/managed-home-launch'
+import { PinnedHostHomes } from './routing/pinned-host-homes'
 import { ReadOnlyProbeHomes } from './routing/read-only-probe-homes'
 import { SystemDefaultSessionMigration } from './routing/system-default-session-migration'
 import { SharedCodexHomeLayout } from './shared-codex-home-layout'
@@ -66,6 +67,7 @@ export function createCodexRuntimeHomeParts(store: Store) {
     history
   })
   const launchHomes = new HostLaunchHomeLookup(selection)
+  const pins = new PinnedHostHomes({ store, selection, history, historyPasses })
   const launch = new LaunchHomePreparation({
     store,
     layout,
@@ -79,10 +81,12 @@ export function createCodexRuntimeHomeParts(store: Store) {
     sessionMigration,
     wslHomes,
     wslHistory: new WslAccountHistory(store),
-    legacyWslDrains
+    legacyWslDrains,
+    pins
   })
 
   return {
+    pins,
     layout,
     systemAuthMirror,
     selection,
