@@ -66,11 +66,11 @@ function touchAnchorScope(scopeKey: string): ToolAnchorScope {
   }
   scope = { active: new Map(), detached: new Map() }
   toolAnchorScopes.set(scopeKey, scope)
-  pruneIdleAnchorScopes()
+  pruneIdleAnchorScopes(scopeKey)
   return scope
 }
 
-function pruneIdleAnchorScopes(): void {
+function pruneIdleAnchorScopes(protectedScopeKey?: string): void {
   if (toolAnchorScopes.size <= MAX_ANCHOR_SCOPES) {
     return
   }
@@ -78,7 +78,7 @@ function pruneIdleAnchorScopes(): void {
     if (toolAnchorScopes.size <= MAX_ANCHOR_SCOPES) {
       break
     }
-    if (scope.active.size === 0) {
+    if (key !== protectedScopeKey && scope.active.size === 0) {
       toolAnchorScopes.delete(key)
     }
   }

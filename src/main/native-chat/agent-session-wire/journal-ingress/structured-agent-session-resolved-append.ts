@@ -1,4 +1,5 @@
 import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/output/journal-tool-output-cap'
+import { toolCallTimingReserveBytes } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { estimateStructuredAgentSessionItemBytes } from './structured-agent-session-event-sink-estimate'
@@ -66,7 +67,8 @@ export function createStructuredAgentSessionResolvedAppend(
     (publish: boolean): NonNullable<StructuredAgentSessionEventSink['tryAppendResolvedItem']> =>
     (identitySizeBound, resolution, options) =>
       revise(
-        estimateStructuredAgentSessionItemBytes(identitySizeBound, resolution.body),
+        estimateStructuredAgentSessionItemBytes(identitySizeBound, resolution.body) +
+          toolCallTimingReserveBytes(resolution.body),
         resolution,
         options,
         publish
@@ -80,7 +82,8 @@ export function createStructuredAgentSessionResolvedAppend(
       revise(reservedBytes, resolution, options, true, onOutcome),
     tryAppendLifecycleTransition: (identitySizeBound, resolution, options) =>
       revise(
-        estimateStructuredAgentSessionItemBytes(identitySizeBound, resolution.choice.body),
+        estimateStructuredAgentSessionItemBytes(identitySizeBound, resolution.choice.body) +
+          toolCallTimingReserveBytes(resolution.choice.body),
         resolution,
         options,
         true
