@@ -138,6 +138,7 @@ it.each([14, 20, 40, 'quit'] as const)(
           vi.spyOn(shutdown, 'isHostStoppingOrShuttingDown').mockReturnValue(true)
         } else {
           await vi.advanceTimersByTimeAsync(seconds * 1000)
+          expect(await stop()).toEqual({ outcome: 'unmoved', mayContinue: true })
         }
         expect(hostAccount()).toBe('a')
         await vi.advanceTimersByTimeAsync(0)
