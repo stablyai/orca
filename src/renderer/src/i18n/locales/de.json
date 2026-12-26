@@ -1079,6 +1079,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Nicht gespeicherter Text aus {{workspace}} wiederhergestellt",
+      "openedIn": "In {{target}} geöffnet: {{files}}",
+      "show": "Anzeigen",
+      "waitingTitle": "Nicht gespeicherter Text aus {{project}} wartet auf {{host}}",
+      "opensWhenBack": "Er wird automatisch geöffnet, sobald {{host}} wieder da ist.",
+      "openHere": "Hier öffnen",
+      "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten."
+    },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",
       "openAnyway": "Trotzdem öffnen"
@@ -1208,8 +1217,7 @@
       "appearance": "Darstellung",
       "notifications": "Benachrichtigungen",
       "keyboardShortcuts": "Tastenkürzel",
-      "privacySecurity": "Datenschutz und Sicherheit",
-      "usageAccounts": "Nutzung und Konten"
+      "privacySecurity": "Datenschutz und Sicherheit"
     },
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
@@ -3178,7 +3186,11 @@
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
       "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(optional)"
+    },
     "linkedAccounts": {
+      "description": "Damit mit dir geteilte Bots dich auf jedem Dienst erkennen.",
       "unlink": "Verknüpfung aufheben",
       "linkAccount": "Konto verknüpfen",
       "anotherAccount": "Anderes Konto",
@@ -5576,6 +5588,7 @@
         "createWorkspace": "Arbeitsbereich erstellen"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull Request zur Merge-Warteschlange hinzugefügt",
         "closeTitle": "PR #{{number}} schließen?",
         "mergeLabel": "Merge-Commit erstellen",
         "mergeTitle": "PR #{{number}} mit einem Merge-Commit mergen?",
@@ -11889,7 +11902,6 @@
           "hostSetupCheckingCapability": "Host-Funktionen werden geprüft",
           "cloneFromUrl": "Von URL klonen",
           "existingFolder": "Vorhandener Ordner",
-          "projectRuntimeDescription": "Auswählen, ob dieses Projekt unter Windows oder WSL ausgeführt wird.",
           "nestedHostLabel": "{{value0}} über {{value1}}",
           "externalWorktrees": "Externe Worktrees",
           "externalWorktreesDescription": "Für dieses Projekt abweichend festlegen, ob außerhalb von Orca erstellte Worktrees angezeigt werden.",
@@ -12878,7 +12890,6 @@
             "8a17fd6026": "stabil",
             "a79d266f71": "Sitzung",
             "afbf35be68": "Stabile Sitzung",
-            "agentRuntimeDescription": "Windows oder WSL für Agentenerkennung und -start wählen.",
             "runtime": "Laufzeitumgebung",
             "agentLocation": "Agentenstandort",
             "installedAgentsWsl": "Installierte Agenten in WSL",
@@ -14088,7 +14099,6 @@
             "883aad2801": "Projektspezifische Anzeigedetails für die Seitenleiste und Tabs.",
             "keepForkUpToDate": "Fork aktuell halten",
             "keepForkUpToDateDescription": "Diesen Fork sicher per Fast-Forward von upstream aktualisieren.",
-            "projectRuntimeDescription": "Auswählen, ob dieses Projekt unter Windows oder WSL ausgeführt wird.",
             "githubAccountDescription": "Eine im Schlüsselbund gespeicherte gh login-Anmeldung für die GitHub-API-Aufrufe dieses Projekts zuordnen.",
             "githubAccountKeyword": "GitHub-Konto",
             "ghAccount": "gh-Konto",
@@ -15610,11 +15620,11 @@
           "reportingDisclosure": "Die Geräteansicht zeigt Orca-Version, Update-Kanal, Gerätename, Plattform, Update-Status, erforderliche Plugins, die Orca nicht installieren konnte, und den Zeitpunkt der letzten Meldung des Geräts.",
           "benefitsTitle": "Im Konto enthalten",
           "artifactsTitle": "Teilen von Artefakten",
-          "artifactsDescription": "HTML- und Markdown-Dateien veröffentlichen und alle geteilten Links in Orca verwalten.",
+          "artifactsDescription": "HTML- und Markdown-Dateien als Links veröffentlichen, die alle öffnen können.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile über Mobilfunk oder ein beliebiges WLAN mit diesem Desktop verbinden.",
+          "relayDescription": "Diesen Desktop vom Smartphone aus über jedes Netzwerk erreichen.",
           "skillsTitle": "Teilen von Skills",
-          "skillsDescription": "Skills über einen nicht gelisteten Link teilen und auf anderen Geräten installieren.",
+          "skillsDescription": "Skills per Link senden und auf anderen Geräten installieren.",
           "keywordAccount": "Konto",
           "keywordLogin": "Anmeldung",
           "keywordLogout": "Abmeldung",
@@ -29752,7 +29762,6 @@
       "moveToHost": "Auf Host verschieben",
       "removeHost": "Host entfernen…",
       "distroGone": "{{distro}} ist nicht mehr installiert, daher lassen sich die auf seinen Host verschobenen Projekte nicht öffnen. Entferne den Host, um sie aus Orca zu entfernen, oder installiere {{distro}} erneut, um sie auf den neuen Host zu verschieben.",
-      "distroReplaced": "{{distro}} wurde ersetzt oder wiederhergestellt, nachdem deine Projekte dorthin verschoben wurden. Verschiebe sie auf seinen Host oder entferne den Host aus Orca. In der Distribution wird nichts gelöscht.",
       "distroReplacedConnectFailed": "Keine Verbindung zum Host von {{distro}}: {{error}}",
       "distroReplacedUnreachable": "{{distro}} war nicht erreichbar. Starte die Distribution und wähle dann erneut „Auf Host verschieben“.",
       "notFoundOne": "1 Projekt wurde in der neuen {{distro}} nicht gefunden: {{names}}",
@@ -30441,7 +30450,6 @@
     "global": {
       "title": "Neue Projekte auf Windows-Laufwerken unter Windows ausführen",
       "why": "Neue Projekte, die du auf einem Windows-Laufwerk (wie C:\\) hinzufügst, laufen standardmäßig in WSL. Orca beendet die Unterstützung dafür, daher sorgt „Windows verwenden“ dafür, dass neue Projekte auf Windows-Laufwerken unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen.",
-      "unaffected": "Bestehende Projekte behalten ihre jetzige Laufzeit. Projekte in WSL (\\\\wsl.localhost) sind nicht betroffen.",
       "useWindows": "Windows verwenden",
       "dontAskAgain": "Nicht mehr fragen",
       "movedWorkspace": "Agenten im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",

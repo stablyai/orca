@@ -2,6 +2,7 @@
  * What the WSL move driver needs from the rest of the app, as ports, so the whole run is testable
  * with fakes and the production wiring stays in one place (wsl-move-driver-wiring).
  */
+import type { WslMovedDistroVerdict } from '../orchestration/wsl-move-orchestrator-external-transitions'
 import type { WslMoveCrossProjectRows } from './wsl-move-driver-blocked-projects'
 import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
@@ -100,6 +101,8 @@ export type WslMoveDriverDeps = {
    * (a rename keeps it, and the renamed host may hold the commit); null when unreadable.
    */
   isDistroRegistered: (distro: string, distroGuid?: string) => Promise<boolean | null>
+  /** Read from the registry now: is it still the distro the earlier moves and the saved host name? */
+  checkDistro: (distro: string) => Promise<WslMovedDistroVerdict>
   exportManifest: WslMoveManifestExporter
   /** The saved rows that can name more than one project. */
   crossProjectRows: () => WslMoveCrossProjectRows

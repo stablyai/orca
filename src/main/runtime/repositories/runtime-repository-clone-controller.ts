@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/git/clone/clone-target-check'
 import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
