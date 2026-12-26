@@ -14,7 +14,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {

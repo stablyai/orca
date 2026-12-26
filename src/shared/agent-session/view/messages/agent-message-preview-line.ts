@@ -8,6 +8,9 @@ const OPEN = String.fromCharCode(1)
 const CLOSE = String.fromCharCode(2)
 const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
 const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
+// Quote marks come off first: a quoted line can carry its own list or heading mark.
+const LEADING_QUOTE_MARKS = /^(?:>+\s+)+/
+const LEADING_LIST_OR_HEADING_MARK = /^(?:#{1,6}|[-*+]|\d+[.)])\s+/
 // Single emphasis, as in *Done* or *`x`*, but not a lone star such as 5 * 3.
 const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*])\*(?=[\p{L}\p{N}${OPEN}])([^*]*?[\p{L}\p{N}${CLOSE}])\*(?![\w*])`,
@@ -54,7 +57,8 @@ function plainMarkdownLine(line: string): string {
     (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
   )
   const unmarked = masked
-    .replace(/^(?:#{1,6}|>+|[-*+]|\d+[.)])\s+/, '')
+    .replace(LEADING_QUOTE_MARKS, '')
+    .replace(LEADING_LIST_OR_HEADING_MARK, '')
     .replace(/^\[[ xX]\]\s+/, '')
     // Images and links keep their words; their addresses (which may hold parentheses) stay in
     // the open message.

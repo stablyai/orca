@@ -17,7 +17,7 @@ import {
   normalizeExistingPath
 } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  findOwnersListedThroughAnotherGit,
+  findOwnersListedThroughAnotherSource,
   shouldRelistOwner
 } from './registered-worktree-root-relist-policy'
 import {
@@ -176,6 +176,7 @@ export function registerWorktreeRootsForRepo(
   }
   owner.listed = listed
   owner.listedWslDistro = listing.wslDistro
+  owner.listedFromSaved = false
   pruneCoveredRecoveredRoots(owner.recovered, listed)
   owner.dirty = false
   advanceOwner(owner)
@@ -213,8 +214,8 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
   synchronizeOwners(store)
   // Follow one superseded refresh; continuous catalog churn must not pin authorization forever.
   for (let attempt = 0; attempt < 2; attempt++) {
-    // Runtime changes have no direct invalidation; rederive after a superseded refresh to reject old-Git listings.
-    const drifted = findOwnersListedThroughAnotherGit(store, currentOwners, registeredOwners)
+    // Runtime and WSL move changes have no direct invalidation; rederive after a superseded refresh to reject old listings.
+    const drifted = findOwnersListedThroughAnotherSource(store, currentOwners, registeredOwners)
     if (drifted.length > 0) {
       relistOwners(drifted)
     }

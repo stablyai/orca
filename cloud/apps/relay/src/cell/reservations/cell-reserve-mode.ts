@@ -1,10 +1,8 @@
 import { classifyAssignmentLease } from '../../assignment/assignment-lease.js'
 import type { RelayAssignmentStore } from '../../assignment/assignment-store.js'
 import type { RelayConfig } from '../../config.js'
-import type {
-  CellReserveAdmission,
-  HostSessionRegistry
-} from '../../connections/host-session-registry.js'
+import type { CellReserveAdmission } from '../../connections/host-session/cell-reserve-admission.js'
+import type { HostSessionRegistry } from '../../connections/host-session-registry.js'
 import type { RelayConnectionLedger } from '../../connections/relay-connection-ledger.js'
 import { defaultIntakePerSec, type CellFlags } from '../control-flags/cell-flags.js'
 import type { AppliedControlFlags } from '../control-flags/relay-control-flag-channel.js'

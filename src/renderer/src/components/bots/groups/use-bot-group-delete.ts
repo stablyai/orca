@@ -1,9 +1,9 @@
-import { botErrorText } from '../bot-presentation'
+import { botErrorText } from '../core/bot-presentation'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteBotGroup } from '@/lib/bot-group-catalog'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 
 /** Confirms, then deletes; true once the group is gone. */
 export function useBotGroupDelete(): (group: BotGroup) => Promise<boolean> {
