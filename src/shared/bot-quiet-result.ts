@@ -171,7 +171,7 @@ export function quietBotSaysNothingToReport(
   return !row.inAutomationTurn && !row.inActingTurn
 }
 
-/** Longer than any dressed marker, so a longer reply is ruled out unread. */
+/** Longer than a marker gets in practice, so a longer reply is ruled out unread. */
 const MAX_DRESSED_MARKER = 64
 
 /** Whether a reply still streaming may end as exactly one marker. */
@@ -240,9 +240,14 @@ export function quietBotAnswerBlocks(
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
   if (!row.botAnswer) {
-    const held =
-      row.streaming && blocks.find((block) => isTextBlock(block) && mayBecomeQuiet(block.text))
-    const isWhole = held && blocks.every((block) => block === held || !isTextBlock(block))
+    const hasWords = (block: NativeChatBlock) =>
+      isTextBlock(block) && (block.text.length > MAX_DRESSED_MARKER || block.text.trim() !== '')
+    const held = row.streaming ? blocks.find(hasWords) : undefined
+    const isWhole =
+      held &&
+      isTextBlock(held) &&
+      mayBecomeQuiet(held.text) &&
+      blocks.every((block) => block === held || !hasWords(block))
     return {
       blocks: isWhole ? blocks.filter((block) => block !== held) : blocks,
       nothingToReport: false

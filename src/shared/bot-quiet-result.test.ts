@@ -97,11 +97,12 @@ it.each([
 })
 
 it('holds a streaming reply in any chat only while it may be exactly the marker', () => {
+  const blank = { type: 'text' as const, text: '' }
   const draws = (text: string, streaming = true): string => {
     const row = { botAnswer: false, streaming, inAutomationTurn: false, inActingTurn: false }
     const { words } = quietBotAnswer(text, row)
-    const { blocks } = quietBotAnswerBlocks([{ type: 'text', text }], row)
-    expect(blocks).toEqual(words ? [{ type: 'text', text: words }] : [])
+    const { blocks } = quietBotAnswerBlocks([blank, { type: 'text', text }], row)
+    expect(blocks).toEqual(words ? [blank, { type: 'text', text: words }] : [blank])
     return words
   }
   // The settled turn hides its marker; its text is left alone.
