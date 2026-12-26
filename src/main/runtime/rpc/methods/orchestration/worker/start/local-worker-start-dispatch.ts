@@ -21,10 +21,7 @@ import type { WorkerEffect } from './placement/worker-placement-topology'
 /** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
  *  A launcher alias counts as the agent it starts, so it is never tried twice. */
 function fallbackStartOptions(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'resolveOrchestrationAgentLauncher' | 'getSharedFallbackAgents'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'parts'>,
   params: WorkerStartInput,
   agent: string | undefined
 ) {
@@ -34,7 +31,7 @@ function fallbackStartOptions(
       : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
   const list = resolveWorkerFallbackAgents({
     requested,
-    shared: requested === undefined ? runtime.getSharedFallbackAgents() : [],
+    shared: requested === undefined ? runtime.parts.workers.getSharedFallbackAgents() : [],
     movedByFallback: params.agentFallbackFrom !== undefined,
     modelPinned: params.model !== undefined,
     reusedTerminal: Boolean(params.terminal),
