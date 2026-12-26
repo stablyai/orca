@@ -11,7 +11,7 @@ import {
   NativeChatImageViewer
 } from '../../native-chat/media/images/NativeChatImageAttachments'
 import { useNativeChatImagePreviews } from '../../native-chat/media/images/native-chat-image-original'
-import { useNativeChatStagedScopePaths } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import { useNativeChatStagedScopePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   LOCAL_STAGED_IMAGE_CONTEXT,
   transcriptImageTiles

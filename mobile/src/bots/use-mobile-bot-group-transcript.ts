@@ -10,9 +10,9 @@ import {
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { botGroupRoomTimeline } from '../../../src/shared/bots/bot-group-room-order'
-import type { BotGroupTurn } from '../../../src/shared/bots/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
@@ -35,7 +35,7 @@ import {
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/bot-change-scope'
+} from '../../../src/shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.
@@ -73,6 +73,11 @@ function bumpEach(
     next[id] = (next[id] ?? 0) + 1
   })
   return next
+}
+
+function memberLeft(previous: BotGroupTranscript, page: BotGroupTranscript): boolean {
+  const remaining = new Set(page.group.members.map((member) => member.botId))
+  return previous.group.members.some((member) => !remaining.has(member.botId))
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -162,8 +167,9 @@ export function useMobileBotGroupTranscript(
         // Until this read lands, so one that fails is tried again by the next refresh.
         rosterLoaded = false
       }
+      const previous = roomData()
       void Promise.all([
-        readBotGroupTranscript(readRoom, roomData(), undefined, () => !closed),
+        readBotGroupTranscript(readRoom, previous, undefined, () => !closed),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
         .then(([page, botsRead]) => {
@@ -183,9 +189,10 @@ export function useMobileBotGroupTranscript(
           } else if (
             relayed &&
             !fetchRoster &&
-            page.group.members.some((member) => !loadedBotIds.has(member.botId))
+            (page.group.members.some((member) => !loadedBotIds.has(member.botId)) ||
+              (changed && previous && memberLeft(previous, page)))
           ) {
-            // Re-fetch the server roster when a new member appears; failed reads retry on the next poll tick.
+            // A departing member may have been deleted on the server, leaving old replies with a stale folder.
             pendingRead = true
             pendingRoster = true
           }

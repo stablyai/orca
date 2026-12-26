@@ -3,12 +3,17 @@ import type { BeginExternalPaneDrag } from '@/lib/pane-manager/pane-manager-type
 import { useAppStore } from '../../../../store/index'
 import { detachTerminalPaneToTab, type TerminalPaneNewTabTarget } from './terminal-pane-tab-detach'
 import { beginTerminalPaneTabDrag } from './terminal-pane-tab-drag'
-import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 /** Moving a pane out to a new tab: by dragging it onto a tab strip, or for another client. */
-export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingController) {
-  const { managerRef, paneCwdRef, paneTransportsRef, persistLayoutSnapshot, tabId, worktreeId } =
-    controller
+export function useTerminalPaneTabDetachActions({
+  tabSurface,
+  paneHost,
+  persistence
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'persistence'>) {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef, paneCwdRef, paneTransportsRef } = paneHost
+  const { persistLayoutSnapshot } = persistence
   const detachPaneToNewTab = useCallback(
     (sourcePaneId: number, target: TerminalPaneNewTabTarget) => {
       const sourceTransport = paneTransportsRef.current.get(sourcePaneId)

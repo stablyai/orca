@@ -10,7 +10,7 @@ import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { botGroupRoomMembers, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { botGroupRoomMembers, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupStatus } from '../../../../../shared/bots/groups/bot-group-status'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -28,12 +28,7 @@ import {
   type HomeFeedActivity
 } from './bot-feed-home-status-projection'
 
-export {
-  agentStatusEntryFromSessionSummary,
-  botHomeFeedAgentStatusEntries,
-  EMPTY_FEED_AGENT_STATUS_ENTRIES,
-  rankBotFeedHomeStatus
-}
+export { agentStatusEntryFromSessionSummary, rankBotFeedHomeStatus }
 
 const EMPTY_HOME_FLAGS_MAP: ReadonlyMap<string, HomeFeedActivity> = new Map()
 const NO_SUBSCRIBE = (): (() => void) => () => {}
