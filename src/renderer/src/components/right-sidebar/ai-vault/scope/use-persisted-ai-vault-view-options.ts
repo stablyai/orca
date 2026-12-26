@@ -169,7 +169,7 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     updateOptions((current) => ({
       ...createDefaultAiVaultViewOptions(),
       collapsedGroups: current.collapsedGroups,
-      // The Session History picker resets only the settings it can change.
+      // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
       ...(local
         ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
         : {})

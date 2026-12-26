@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { AiVaultScope } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { DEFAULT_AI_VAULT_SCOPE } from './ai-vault-scope-state'
-
 import { toggleAiVaultCollapsedGroup } from './ai-vault-view-options-persistence'
 
 type AiVaultPanelTransientState = {
@@ -40,7 +39,7 @@ function createPanelState() {
   }
 }
 
-// Sidebar navigation unmounts the panel; its choices last until this renderer reloads.
+// Sidebar navigation unmounts the panel; its scope lasts until this renderer reloads, its folds are saved.
 const sidebarState = createPanelState()
 
 export function useAiVaultPanelTransientState(local = false) {
