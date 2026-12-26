@@ -29,6 +29,7 @@ import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
+import { withGroupMemberAgents } from './bot-group-member-agent'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -280,7 +281,7 @@ export function readBotGroup(
   beforeSequence?: number,
   threadId?: string
 ) {
-  const group = groups.store.room(groupId, threadId)
+  const group = withGroupMemberAgents(groups.store.room(groupId, threadId))
   const messages = collectRemoteAnswers(
     groups,
     groups.store.roomMessages(groupId, threadId, 40, beforeSequence)

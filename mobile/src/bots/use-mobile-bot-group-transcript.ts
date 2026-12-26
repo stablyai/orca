@@ -287,16 +287,15 @@ export function useMobileBotGroupTranscript(
   const readers = useMemo(
     () =>
       data?.group.members.flatMap((member) => {
-        const bot = bots.find((bot) => bot.id === member.botId)
-        return bot && isBotAgent(bot.agent)
-          ? [
-              {
-                sessionId: member.sessionId,
-                agent: bot.agent,
-                operationIds: turns.get(member.sessionId)?.map((turn) => turn.operationId) ?? [],
-                personOperationIds
-              }
-            ]
+        const bot = bots.find((entry) => entry.id === member.botId)
+        const list = turns.get(member.sessionId)
+        // Prefer the earliest usable turn: a session keeps its provider, while later turns on older hosts can be mis-stamped.
+        const turnAgent = list?.find((turn) => !turn.frozenItems && turn.error === undefined)?.agent
+        const agent =
+          member.agent ?? turnAgent ?? (bot && isBotAgent(bot.agent) ? bot.agent : undefined)
+        const operationIds = list?.map((turn) => turn.operationId) ?? []
+        return agent
+          ? [{ sessionId: member.sessionId, agent, operationIds, personOperationIds }]
           : []
       }) ?? [],
     [data?.group.members, bots, turns, personOperationIds]

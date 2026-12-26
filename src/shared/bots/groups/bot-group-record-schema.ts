@@ -29,6 +29,7 @@ export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     sessionId: z.string().min(1),
+    agent: z.enum(BOT_AGENTS).optional().catch(undefined),
     stoppedThroughSequence: z.number().int().nonnegative().optional()
   })
 )

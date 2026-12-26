@@ -20,7 +20,7 @@ export async function startMembers(
         background: true
       })
       permissions.record(bot, sessionId)
-      return { botId: bot.id, sessionId }
+      return { botId: bot.id, agent: bot.agent, sessionId }
     })
   )
   const members = started.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
