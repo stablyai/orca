@@ -296,3 +296,40 @@ it('keeps the limit on its own account while previewing a move to the selected a
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('settles each named chat by its own message and looks up only that chat', async () => {
+  const store = {
+    getRecord: vi.fn(() => ({ provider: 'claude' })),
+    isSessionTabVisible: (id: string) => id !== 'closed',
+    isSessionInBackground: () => false,
+    listVisibleSessionIds: vi.fn(() => []),
+    listBackgroundSessionIds: vi.fn(() => [])
+  }
+  const wake = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queueing a named chat reads only its record and whether it is open.
+  const chats = new SelectedAccountChats({
+    deps: { host: { store } },
+    wake
+  } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
+  let current = true
+  const selection = {
+    provider: 'claude',
+    switchedAt: SWITCHED,
+    current: () => current,
+    usable: () => true
+  }
+  const ids = Array.from({ length: 300 }, (_, i) => `chat-${i}`)
+  const settled: boolean[] = []
+  const waits = ids.map((id) => chats.continueOne(id, selection).then((ok) => settled.push(ok)))
+  expect(await chats.continueOne('closed', selection)).toBe(false)
+  expect(store.getRecord).toHaveBeenCalledTimes(300)
+  expect(store.listVisibleSessionIds).not.toHaveBeenCalled()
+  expect(wake.mock.calls.map(([id]) => id)).toEqual(ids)
+  chats.retain(new Set(ids))
+  await Promise.resolve()
+  expect(settled).toEqual([])
+  current = false
+  chats.retain(new Set(ids))
+  await Promise.all(waits)
+  expect(settled).toEqual(ids.map(() => false))
+})

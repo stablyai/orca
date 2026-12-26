@@ -14,12 +14,7 @@ import { manualAccountMovesEnabled } from '../launch/structured-agent-account-ro
 
 export type Provider = 'claude' | 'codex'
 export type Pick = ReturnType<typeof capturePick>
-export function capturePick(
-  runtime: Runtime,
-  provider: Provider,
-  accountId: string | null,
-  repeat: boolean
-) {
+export function capturePick(runtime: Runtime, provider: Provider, accountId: string | null) {
   const store = runtime.requireStore()
   const settings = store.getSettings()
   const host = getStructuredAgentSessionHost()
@@ -86,7 +81,6 @@ export function capturePick(
     runtime,
     provider,
     accountId,
-    repeat,
     route,
     get auto() {
       return store.getSettings().automaticAccountSwitching === true
