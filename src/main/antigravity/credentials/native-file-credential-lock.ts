@@ -6,6 +6,7 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
 import { PRIVATE_STAGE_ERROR, type CredentialStagePaths } from './native-file-credential-stage'
+import { sleep } from '#shared/timers/sleep'
 
 export const CREDENTIAL_LOCK_STALE_MS = 4_000
 const LEGACY_EMPTY_LOCK_STALE_MS = 10_000
@@ -16,8 +17,6 @@ export const LEASE_NONCE_HEX_LENGTH = 24
 const LEASE_ENTRY_PATTERN = /^[0-9a-f]{24}\.lease$/
 const POSIX_CREATE_PRIVATE_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
-
-const pause = (ms: number): Promise<void> => new Promise((resolveFn) => setTimeout(resolveFn, ms))
 
 function createLockedError(lockPath: string): NodeJS.ErrnoException {
   return Object.assign(new Error('Antigravity credential switch lock is currently held.'), {
@@ -226,7 +225,7 @@ async function prepareAndAcquireLock(
       if (attempt >= maxAttempts) {
         throw createLockedError(paths.lockPath)
       }
-      await pause(Math.min(200, 15 * (attempt + 1)))
+      await sleep(Math.min(200, 15 * (attempt + 1)))
     }
   } finally {
     if (stagingCreated && !acquired) {
