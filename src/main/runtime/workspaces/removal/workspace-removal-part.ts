@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
   readWorktreeMetaForHost,
   removeWorktreeMetaRow

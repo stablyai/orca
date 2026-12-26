@@ -25,6 +25,7 @@ import {
   alreadySentQueuedMessageNotice,
   deleteQueuedMessageCard,
   pendingQueueSendsOnTheirWay,
+  queuedCommandStop,
   sendQueuedMessageCard,
   sendingQueuedMessageCards
 } from './structured-agent-session-sending-queued-cards'
@@ -68,6 +69,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   isWorking: boolean
   /** A new send waits, also behind a switch that background tasks hold. */
   sendsWait: boolean
+  commandStopFence?: number | null
   /** The running turn, which Send all may join once the host takes it. */
   turnId?: string | null
   queueSendsNext?: boolean
@@ -86,9 +88,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   editTransport: QueuedEditTransport
 }) {
-  const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
-  const { chatAgent, nextWhileMonitoring, sending = NO_SENDS } = args
+  const { chatAgent, enabled, mutate, nextWhileMonitoring, sending = NO_SENDS, submissions } = args
   const { sessionId, sendFingerprintCapable = false } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
@@ -121,8 +122,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     messages: queuedMessages,
     cards: allCards,
     submissions,
-    composerScopeKey,
-    promptOpen: hasPendingPrompt
+    composerScopeKey: args.composerScopeKey,
+    promptOpen: args.hasPendingPrompt
   })
   const editingMessageId = editing.editor?.messageId
   const mail = useStructuredAgentSessionWaitingAgentMail({
@@ -205,10 +206,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   )
 
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
-  const steerOrder = reordered.held
-  const head = enabled
-    ? headSendableQueuedMessageCard(steerOrder, isWorking, steerInterrupts)
-    : null
+  const order = reordered.held
+  const head = enabled ? headSendableQueuedMessageCard(order, isWorking, steerInterrupts) : null
   const steerHead = useCallback((): boolean => {
     if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
       return false
@@ -303,6 +302,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 
   return {
     ...reordered,
+    ...queuedCommandStop(args, mail.cards, run),
     queueCapable: enabled,
     clearCapable,
     pause: mail.pause,
@@ -324,6 +324,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     stopping: args.stopping,
     agentMail: mail.agentMail,
     agentMailEditable: mail.agentMailEditable,
-    mailLeads: steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
+    mailLeads: order[0] !== undefined && mail.waitingIds.has(order[0].messageId)
   }
 }

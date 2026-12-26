@@ -5,6 +5,7 @@ import {
   projectCodexHistoryItem,
   projectCodexHistoryTurn
 } from '../../../codex/history/journal-views/codex-history-projection'
+import { codexDelegatedPrompt } from '../../../codex/structured/items/codex-delegated-prompt'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -239,8 +240,9 @@ export function createCodexHistoryCollector(
       turnScope: lifecycleKey ? { kind: 'turn', turnItemId: lifecycleKey } : { kind: 'thread' }
     }
     const opensTurn = item.type === 'userMessage'
-    if (opensTurn && turn) {
-      turn.userItemId = agentJournalItemKey(row.identity)
+    if (turn && (opensTurn || (!turn.userItemId && codexDelegatedPrompt(item) !== null))) {
+      // No send opened a delegated turn, so its record names itself.
+      turn.userItemId = opensTurn ? agentJournalItemKey(row.identity) : lifecycleKey
       remember(turnKey, { turn })
       turnRow(turn)
     }
