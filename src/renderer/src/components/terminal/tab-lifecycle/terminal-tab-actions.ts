@@ -87,7 +87,9 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
   const { worktreeId, terminalTabId } = target
   const closing: ClosingTerminalTab = { state, worktreeId, terminalTabId, options }
   // Unrouted closes still prune and record locally; unproven-host PTY teardown fails closed independently.
-  const worktreeRoute = resolveTerminalCloseRoute(state, worktreeId, terminalTabId)
+  const worktreeRoute = precomputedCloseState
+    ? null
+    : resolveTerminalCloseRoute(state, worktreeId, terminalTabId)
 
   const pinnedClose = checkPinnedClose(closing, () =>
     closeTerminalTab(tabId, { ...options, force: true })

@@ -12,6 +12,7 @@ import {
 import {
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
+  omitRivalKeybindingOverrides,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
@@ -141,7 +142,12 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     platform,
     resolveKeybindingOverrides(
       platform,
-      { ...commonOverrides, ...platformOverrides[platform] },
+      omitRivalKeybindingOverrides(
+        platform,
+        { ...commonOverrides, ...platformOverrides[platform] },
+        diagnostics,
+        conflictIgnoredActionIds
+      ),
       getWebDefaultOverrides(),
       WEB_INACTIVE_ACTION_IDS
     ),

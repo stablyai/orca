@@ -120,7 +120,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         }
         const userKept = workerKeepOpenReason(resource) === 'user_kept'
         const exited =
-          userKept && !(await workerWorktreeProvenRemoved(runtime, resource))
+          userKept && !(await workerWorktreeProvenRemoved(runtime.parts.workspaceRemoval, resource))
             ? null
             : await settleProvenExitedWorkerTerminal({
                 runtime,
