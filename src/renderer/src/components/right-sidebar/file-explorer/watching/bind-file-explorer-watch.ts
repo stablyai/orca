@@ -2,7 +2,7 @@ import type { FsChangedPayload } from '../../../../../../shared/file-watch/files
 import {
   fileExplorerTreeOwner,
   fileExplorerWorktreeSnapshotKey
-} from '../tree/file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import { useAppStore } from '@/store/index'
 import { isWorktreeCatchUpPayload } from '@/runtime/files/watching/worktree-file-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'

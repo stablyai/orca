@@ -18,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -25,6 +26,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -48,7 +50,8 @@ import type {
 import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
-  PreparedDroppedPaths
+  PreparedDroppedPaths,
+  StoreLocalChatImageResult as LocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
 
 export type ExportApi = {
@@ -56,7 +59,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -84,17 +87,11 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
       rangePreview?: boolean
+      /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+      decodeUtf16Bom?: boolean
       /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
       notebookLimit?: boolean
-    }) => Promise<{
-      content: string
-      isBinary: boolean
-      mediaUrl?: string
-      size?: number
-      isImage?: boolean
-      mimeType?: string
-      fileIdentity?: string
-    }>
+    }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
@@ -197,6 +194,7 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       includeFileIdentity?: boolean
     }) => Promise<PathStat & { fileIdentity?: string }>
+    storeLocalChatImage: (filePath: string, remainingMs: number) => Promise<LocalChatImageResult>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -308,6 +306,8 @@ export type FilesystemApi = {
     interrupt: (args: { filePath: string }) => Promise<void>
     shutdownKernel: (args: { filePath: string }) => Promise<void>
     onKernelFrame: (callback: (event: KernelFrameEvent) => void) => () => void
+    /** Fires in desktop backend mode when the backend disconnects and running kernels are lost. */
+    onBackendDisconnected?: (callback: () => void) => () => void
   }
   export: ExportApi
 }

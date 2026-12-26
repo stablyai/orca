@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { SESSION_TAB_NOT_FOUND_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import { editorTabFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
@@ -64,7 +65,8 @@ async function closeEditorRowInMainLayout(
     return null
   }
   const isDirty =
-    !force && isDirtyEditorTab(host.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
+    !force &&
+    isDirtyEditorTab(host.sessions.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
   const reply = await ops.applyLayoutCommand({
     type: 'closeTabs',
     workspace: worktreeId,
@@ -100,7 +102,7 @@ function isDirtyEditorTab(
       return false
     }
     const file = editorTabFile({ worktreeId, tabs, editorFiles: files }, unifiedTab.entityId)
-    return Boolean(tab.isDirty) || file?.dirtyDraftContent !== undefined
+    return Boolean(tab.isDirty) || (file !== undefined && holdsUnsavedText(file))
   }
   return Boolean(tab.isDirty)
 }

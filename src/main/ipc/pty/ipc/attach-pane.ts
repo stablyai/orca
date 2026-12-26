@@ -1,4 +1,4 @@
-// Layout-owner build: a main-owned pane's view attaches to the terminal main started; it never starts one.
+// A main-owned pane's view attaches to the terminal main started; it never starts one.
 import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
@@ -8,11 +8,12 @@ import {
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getPtyHostBindings } from '../pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
@@ -81,7 +82,7 @@ export async function attachPaneView(
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const pane = { worktreeId, tabId, leafId }
   const mayAttach = (id: string) => mayAttachPty(deps, event, id, pane)
-  let found = await deps.runtime.settledPaneForAttach(pane)
+  let found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
   if (found.ptyId === null || (found.ptyId && !mayAttach(found.ptyId))) {
     return { state: 'unknown' }
   }
@@ -90,7 +91,7 @@ export async function attachPaneView(
     const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
     if (ready) {
       await ready
-      found = await deps.runtime.settledPaneForAttach(pane)
+      found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
       if (found.ptyId !== sessionId || !mayAttach(sessionId)) {
         return { state: 'unknown' }
       }
@@ -160,7 +161,7 @@ export async function attachPaneView(
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */
 function attachRaceMiss(error: unknown): PaneAttachMiss | null {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (isClosedPaneRefusal(message)) {
     return { state: 'unknown' }
   }

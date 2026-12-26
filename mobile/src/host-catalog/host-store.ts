@@ -4,6 +4,7 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
+import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
@@ -66,11 +67,15 @@ async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
 
 export async function resolvePairingHostIdentity(
   publicKeyB64: string,
-  newHostId: string
+  newHostId: string,
+  openedBy?: string
 ): Promise<{ id: string; name: string }> {
   await hostListMutationsSettled()
   const hosts = await readStoredHostProfilesForMutation()
-  const match = hosts.find((host) => host.publicKeyB64 === publicKeyB64)
+  // An entry keeps its origin: the same computer from another one gets its own.
+  const match = hosts.find(
+    (host) => host.publicKeyB64 === publicKeyB64 && host.openedBy === openedBy
+  )
   return match
     ? { id: match.id, name: match.name }
     : { id: newHostId, name: getNextHostNameFromHosts(hosts) }
@@ -151,11 +156,18 @@ export async function savePairedHost(
   const stored = toStoredHostProfile(validated)
   const duplicateHostIds = new Set<string>()
   let updatedExistingHost = false
+  let isPairedByCode = false
   let cleanupIntentRecordedBeforeMetadata = false
   let tokenCommittedBeforeMetadata = false
   try {
     await mutateStoredHosts(async (hosts) => {
       const index = hosts.findIndex((h) => h.id === stored.id)
+      isPairedByCode =
+        Boolean(stored.openedBy) &&
+        hosts.some((h) => h.publicKeyB64 === stored.publicKeyB64 && !h.openedBy)
+      if (isPairedByCode) {
+        return hosts
+      }
       for (const candidate of hosts) {
         if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
           duplicateHostIds.add(candidate.id)
@@ -198,6 +210,10 @@ export async function savePairedHost(
       }
     }
     throw error
+  }
+  if (isPairedByCode) {
+    // It stays the person's own, whichever pairing is saved last.
+    return scheduleUnpairedHostCredentialCleanup(stored.id).catch(() => undefined)
   }
   if (!tokenCommittedBeforeMetadata) {
     // Surface token-write failure in the catalog so recovery can retain the host.
@@ -280,17 +296,25 @@ export async function updateHostNameAndEndpoint(
   hostId: string,
   updates: { personalName?: string | null; endpoint?: string }
 ): Promise<void> {
+  let endpointChanged = false
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
     if (index === -1) {
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile =
-      updates.endpoint === undefined
-        ? current
-        : // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-          { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    let updated: StoredHostProfile
+    if (updates.endpoint === undefined) {
+      updated = current
+    } else if (updates.endpoint !== current.endpoint) {
+      endpointChanged = true
+      // Pointing this host at a new address may reach another clone; wait for its own status.get.
+      const { lastKnownInstallationId: _staleInstallationId, ...rest } = current
+      updated = { ...rest, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    } else {
+      // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
+      updated = { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }
@@ -298,6 +322,9 @@ export async function updateHostNameAndEndpoint(
     next[index] = updated
     return next
   })
+  if (endpointChanged) {
+    noteHostEndpointReplaced(hostId)
+  }
 }
 
 /** Updates the in-memory token cache after post-auth token scrubbing. */

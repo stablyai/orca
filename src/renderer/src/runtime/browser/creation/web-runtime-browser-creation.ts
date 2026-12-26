@@ -44,7 +44,7 @@ import {
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -72,7 +72,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     assertCurrentNavigationRequest(args)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
-      throw new Error('This host does not support browser panes.')
+      throw Object.assign(new Error('This host does not support browser panes.'), {
+        code: 'capability_unsupported'
+      })
     }
     stageWebRuntimeBrowserCreation(context)
     stagedPageId = context.staged?.pageId

@@ -11,14 +11,23 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  answerAsyncQuestion,
+  isAsyncQuestionPrompt,
+  pendingAsyncQuestionPrompt,
+  restoredAsyncQuestion
+} from './external-conversation-async-questions'
+export { isAsyncQuestionPrompt }
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
@@ -82,6 +91,9 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   return result || undefined
 }
 
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
+
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
@@ -92,7 +104,7 @@ export function pendingChatPrompt(
 ): PendingPrompt | null {
   const item = pendingItem(chat, link)
   if (!item) {
-    return null
+    return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
   const { body } = item
   const promptId = item.itemId
@@ -120,19 +132,23 @@ export function pendingChatPrompt(
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram'
+    markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
   return {
     kind: 'approval',
     promptId,
     tool,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
-      label,
-      ...(description ? { description } : {})
-    }))
+    options: body.options.map((option) => {
+      const { id, label, description } = option
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
+      return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
+    })
   }
 }
 
@@ -174,14 +190,18 @@ export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
   answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
-  taking?: (promptId: string) => void
+  taking?: (promptId: string) => void,
+  deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   const item = work
     ?.actionablePrompts()
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
-  if (!chat || !item) {
+  if (!chat) {
     return refused('prompt_not_pending')
+  }
+  if (!item) {
+    return answerAsyncQuestion(chat, link, answer, taking, deliverMessage)
   }
   taking?.(item.itemId)
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
@@ -197,7 +217,7 @@ export async function answerChatPrompt(
     return refused(mutation ? refusalOf(answer.signal) : 'agent_not_reachable')
   }
   try {
-    const result = await chat.respondToPrompt(callerFor(link), {
+    const result = await chat.mutations.respondToPrompt(callerFor(link), {
       ...fields,
       kind,
       envelope: mutation
@@ -221,12 +241,20 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
     pendingPrompts: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.actionablePrompts ?? [],
+    openAsyncQuestionId: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.awaitsQuestion?.itemId ??
+      restoredAsyncQuestion(currentChat(chats), sessionId)?.itemId ??
+      null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    asyncQuestionOpener: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null
     },
+    turnCommand: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.toolCommand,
+    planWrite: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.planWrite,
     turnPlan: async (sessionId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null

@@ -1,42 +1,35 @@
 // Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import type { PhoneBot } from '../../bots/host-bots-operations'
-import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { pairedNewBotComputers, type NewBotComputer } from '../../bots/create/new-bot-computers'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
+import type { HomeBotFolderSource } from './home-bot-folders'
 import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
   foldComputerRead,
+  homeComputerProblem,
   keptComputerEntries,
-  type HomeComputerEntry
+  placeholderComputerEntry,
+  type HomeComputerEntry,
+  type HomeComputerProblem
 } from './home-computer-record'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeComputerBots } from './home-bots-query'
-import {
-  agentsByHome,
-  homeAgentsKey,
-  ownAgentsByPane,
-  botRow,
-  workersByHome,
-  groupRow,
-  keptRows,
-  NO_AGENTS,
-  placeKey,
-  type HomeBotRow,
-  type Place
-} from './home-bot-row-views'
+import { liveComputerRows, nextRowsAgeChangeAt } from './home-bot-row-time'
+import { agentsByHome, keptRows, placeKey, type HomeBotRow, type Place } from './home-bot-row-views'
 
 export type { HomeBotRow } from './home-bot-row-views'
+export { reuseUnchangedHomeBotRows } from './home-bot-row-stability'
 
 export type HomeBots = {
   rows: readonly HomeBotRow[]
-  /** The Bots tab's badge. */
-  needsYou: number
+  folderSource: HomeBotFolderSource
   /** Every computer Home knows, a server two computers relay once, in Home's order, with how its
    *  answer is held: Runs on lists each, and only a live one takes a new bot. */
   computers: readonly HomeComputerEntry[]
@@ -50,11 +43,13 @@ export type HomeBots = {
   awaiting: boolean
   /** Each live computer's rows' last activity, by row key: what its kept copy dates dimmed rows by. */
   activityByHost: ReadonlyMap<string, Readonly<Record<string, number>>>
+  /** Earliest timestamp `> input.now` at which any row could change solely from time passing. */
+  nextTimeChangeAt: number
 }
 
 export type HomeBotRowsInput = {
   /** Paired computers in Home's order. */
-  hosts: readonly { id: string; name: string }[]
+  hosts: readonly { id: string; name: string; installationId?: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
   /** Paired computers that answer nothing until something changes, as their Home rows say. */
   unreachableHosts: ReadonlySet<string>
@@ -86,25 +81,13 @@ export function compareHomeBotRows(a: HomeBotRow, b: HomeBotRow): number {
 export type HomeBotsUnavailable = {
   key: string
   label: string
-  reason: 'update' | 'off' | 'unreachable'
+  reason: HomeComputerProblem
   /** A server's paired computer, whose Settings hold its Bots switch. */
   desktopLabel?: string
 }
 
 const succeeded = (entry: HomeComputerEntry): boolean =>
   entry.answer.kind === 'bots' || entry.answer.kind === 'no-capability'
-
-/** A paired computer with no answer yet and nothing kept: Runs on still lists it, disabled. */
-function placeholder(pairedHostId: string, mode: 'pending' | 'offline'): HomeComputerEntry {
-  return {
-    key: hostBotsKey(pairedHostId),
-    pairedHostId,
-    executionHost: LOCAL_EXECUTION_HOST_ID,
-    readAt: 0,
-    answer: { kind: mode === 'offline' ? 'unreachable' : 'unreadable' },
-    mode
-  }
-}
 
 const isOwnEntry = (entry: HomeComputerEntry): boolean =>
   entry.key === hostBotsKey(entry.pairedHostId)
@@ -115,11 +98,12 @@ const isOwnEntry = (entry: HomeComputerEntry): boolean =>
 export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   const names = new Map(input.hosts.map((host) => [host.id, host.name]))
   const unavailable: HomeBotsUnavailable[] = []
+  const discoveryFailed = new Set<string>()
   let awaiting = false
   const all: HomeComputerEntry[] = []
   const placeholders = new Set<HomeComputerEntry>()
-  const holdPlace = (hostId: string, mode: 'pending' | 'offline') => {
-    const entry = placeholder(hostId, mode)
+  const holdPlace = (hostId: string, mode: 'pending' | 'offline', installationId?: string) => {
+    const entry = placeholderComputerEntry(hostId, mode, installationId)
     placeholders.add(entry)
     all.push(entry)
   }
@@ -133,25 +117,23 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const start = all.length
     if (input.hostStates[host.id] === 'connected' && read && input.freshHosts.has(host.id)) {
       const folded = foldComputerRead(host.id, last, read)
+      if (hydrated && folded.inventoryFailed) {
+        discoveryFailed.add(host.id)
+      }
       // Until the device copy is in, a failed answer may yet have a kept one: show only good ones, and wait.
       all.push(...(hydrated ? folded.entries : folded.entries.filter(succeeded)))
       Object.entries(folded.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
       Object.entries(read.groupsByKey).forEach(([key, groups]) => freshGroupsOf.set(key, groups))
       awaiting ||= !hydrated
     } else if (last) {
-      all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending'))
+      all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending', host.installationId))
       Object.entries(last.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.
     if (!all.slice(start).some(isOwnEntry)) {
       const settled = offline && hydrated
-      if (settled) {
-        unavailable.push({ key: host.id, label: host.name, reason: 'unreachable' })
-      } else {
-        awaiting = true
-      }
-      holdPlace(host.id, settled ? 'offline' : 'pending')
+      holdPlace(host.id, settled ? 'offline' : 'pending', host.installationId)
     }
   }
   // A paired computer's Bots switch off hides its servers too, as on the desktop: in the list, Runs on and
@@ -185,6 +167,13 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     }
   }
   const entries = bestHomeRoutes(eligible)
+  // A healthy relay can replace the desktop route, but cannot refresh its server inventory.
+  const direct = new Set(entries.filter(isOwnEntry).map((entry) => entry.pairedHostId))
+  for (const id of discoveryFailed) {
+    if (!direct.has(id) && !switchedOff.has(id)) {
+      unavailable.push({ key: hostBotsKey(id), label: names.get(id) ?? '', reason: 'discovery' })
+    }
+  }
   const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
   const homesOf = (pairedHostId: string) => {
     let homes = homesByHost.get(pairedHostId)
@@ -198,6 +187,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   const rows: HomeBotRow[] = []
   const activityByHost = new Map<string, Record<string, number>>()
   let listable = false
+  let nextTimeChangeAt = Infinity
   for (const entry of entries) {
     const { pairedHostId, answer } = entry
     const own = entry.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -205,28 +195,23 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     labels.set(entry.key, hostLabel)
     // A computer with no answer yet and nothing kept lists nothing; Runs on shows it, disabled.
     if (placeholders.has(entry)) {
+      if (entry.mode === 'offline') {
+        unavailable.push({ key: entry.pairedHostId, label: hostLabel, reason: 'unreachable' })
+      } else {
+        awaiting = true
+      }
       continue
     }
-    const why = (reason: HomeBotsUnavailable['reason']) =>
+    const reason = homeComputerProblem(entry, discoveryFailed.has(pairedHostId))
+    if (reason) {
       unavailable.push({
         key: entry.key,
         label: hostLabel,
         reason,
         ...(own ? {} : { desktopLabel: names.get(pairedHostId) ?? '' })
       })
-    if (answer.kind === 'no-capability') {
-      why('update')
-      continue
     }
-    if (answer.kind === 'unreachable') {
-      why('unreachable')
-      continue
-    }
-    if (answer.kind !== 'bots') {
-      continue
-    }
-    if (!answer.enabled) {
-      why('off')
+    if (answer.kind !== 'bots' || !answer.enabled) {
       continue
     }
     listable = true
@@ -253,55 +238,27 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
+      if (entry.mode === 'offline') {
+        nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
+      }
     } else {
-      const homes = homesOf(pairedHostId)
-      const workersOf = own
-        ? workersByHome(input.worktreeInfo[pairedHostId], entry.installationId)
-        : null
-      const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
-      // Only the paired computer's own agents answered its own-work read.
-      const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
-      for (const bot of answer.bots) {
-        const home = botHomeWorktreeId(bot)
-        rows.push(
-          botRow(
-            place,
-            answer,
-            bot,
-            homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
-            input.now,
-            {
-              workers: workersOf?.(home, bot, ownWork?.othersWork?.[bot.id]),
-              access,
-              ...(ownWork
-                ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
-                : {})
-            },
-            input.t
-          )
-        )
-      }
-      if (groups.length > 0) {
-        const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
-        const byPane = own ? ownAgentsByPane(homes) : null
-        // A member's finished reply marks the room's hidden home unread, as on the computer's list.
-        const unread = own
-          ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])
-          : null
-        for (const group of groups) {
-          rows.push(
-            groupRow(
-              place,
-              group,
-              botsById,
-              (paneKey) => byPane?.get(paneKey),
-              unread?.has(botHomeWorktreeId(group)) ?? false,
-              input.now,
-              input.t
-            )
-          )
-        }
-      }
+      const built = liveComputerRows({
+        place,
+        answer,
+        own,
+        installationId: entry.installationId,
+        groups,
+        groupBots,
+        homes: homesOf(pairedHostId),
+        worktreeInfo: input.worktreeInfo[pairedHostId],
+        accessRequests: input.botsByHost[pairedHostId]?.accessRequests[entry.key],
+        // Only the paired computer's own agents answered its own-work read.
+        ownWork: own ? input.ownWorkByHost?.[pairedHostId] : undefined,
+        now: input.now,
+        t: input.t
+      })
+      rows.push(...built.rows)
+      nextTimeChangeAt = Math.min(nextTimeChangeAt, built.nextTimeChangeAt)
     }
     // Kept rows too: a computer's next kept copy dates its offline servers' bots as they were.
     let activity = activityByHost.get(pairedHostId)
@@ -318,20 +275,20 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
   rows.sort(compareHomeBotRows)
   return {
     rows,
-    needsYou: rows.reduce((sum, row) => sum + row.needsYou, 0),
+    folderSource: { routes: eligible, rows, hostNames: names },
     computers: entries,
     labels,
     unavailable,
     listable,
     awaiting,
-    activityByHost
+    activityByHost,
+    nextTimeChangeAt
   }
 }
 
-/** Runs on from Home: every computer Home knows. One without a live answer stays listed, "Checking…"
- *  while it may answer and "Offline" while it is down, and takes no bot until it answers. */
+/** A stale answer can still show rows, but never authorizes creation. */
 export function homeNewBotComputers(bots: HomeBots, t: Translate): NewBotComputer[] {
-  const asAnswered = bots.computers.map((computer): BotComputerAnswer =>
+  const asAnswered = bots.computers.map((computer): BotComputerAnswer & { readFailed?: true } =>
     computer.mode === 'live'
       ? computer
       : {

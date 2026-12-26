@@ -3,7 +3,7 @@ import {
   buildTaskPageGitHubWorkItemMutationPatch,
   type TaskPageGitHubMutationIntent
 } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-patches'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
@@ -25,9 +25,11 @@ import {
   getTaskPageGitHubSoftHiddenItemKeys,
   subscribeTaskPageGitHubMutationRegistry,
   setTaskPageGitHubMutationQueryKey
-} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
+import { getPullRequestQueuedMessage } from '@/components/github/pull-request-confirmation-copy'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type UseTaskPageGitHubWorkItemMutationArgs = {
   queryKey: string
@@ -57,7 +59,11 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
     item: GitHubWorkItem
     intent: TaskPageGitHubMutationIntent
     sourceContext?: TaskSourceContext | null
-    mutate: () => Promise<{ ok?: boolean; error?: string | { message?: string } } | void>
+    mutate: () => Promise<{
+      ok?: boolean
+      queued?: boolean
+      error?: string | { message?: string }
+    } | void>
     successToast?: string
     errorToast: string
     serverEntityFromResult?: (result: unknown) => Partial<GitHubWorkItem> | undefined
@@ -114,6 +120,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
       sourceContext?: TaskSourceContext | null
       mutate: () => Promise<{
         ok?: boolean
+        queued?: boolean
         error?: string | { message?: string }
         errorCode?: unknown
         errorDetail?: unknown
@@ -177,7 +184,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
         const result = await input.mutate()
         const activeQuery = activeQueryRef.current
         const typed = result
-        if (typed && typeof typed === 'object' && typed.ok === false) {
+        if (typed && typeof typed === 'object' && (typed.ok === false || typed.queued)) {
           const rolled = rollbackTaskPageGitHubWorkItemMutation({
             key: began.key,
             generation: began.generation,
@@ -188,6 +195,14 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
             viewerLogin: activeQuery.viewerLogin,
             item: input.item
           })
+          if (typed.ok !== false) {
+            // Only added to the merge queue: the pull request is still open.
+            if (rolled === 'rolled_back' && mountedRef.current) {
+              toast.success(getPullRequestQueuedMessage())
+            }
+            useAppStore.getState().recordFeatureInteraction('github-tasks')
+            return rolled
+          }
           if (rolled === 'rolled_back' && mountedRef.current) {
             const message =
               typeof typed.error === 'string'
@@ -230,7 +245,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
           item: input.item
         })
         if (rolled === 'rolled_back' && mountedRef.current) {
-          toast.error(err instanceof Error ? err.message : input.errorToast)
+          toast.error(readIpcErrorDetail(err) ?? input.errorToast)
         }
         return rolled
       }
@@ -238,5 +253,9 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
     [query, queryKey, viewerLogin, mountedRef, patchWorkItem]
   )
 
-  return { run, isIntentPending, softHiddenItemKeys }
+  // Every pending-op change notifies the registry and replaces softHiddenItemKeys, so rows still re-read isIntentPending.
+  return useMemo(
+    () => ({ run, isIntentPending, softHiddenItemKeys }),
+    [run, isIntentPending, softHiddenItemKeys]
+  )
 }

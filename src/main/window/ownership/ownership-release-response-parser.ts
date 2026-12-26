@@ -2,6 +2,7 @@ import { isTerminalInputKind } from '../../../shared/terminal/input/terminal-inp
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type HeldPtyInputSegment,
+  type OwnershipReleaseRequest,
   type OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -9,10 +10,7 @@ import {
   type MainHeldPtyInputSegment
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 function createHeldInputSettler(
   sender: Electron.WebContents,
@@ -43,7 +41,7 @@ function parseSerializableHeldInputSegments(rawEntry: unknown): HeldPtyInputSegm
   }
   const segments: HeldPtyInputSegment[] = []
   for (const item of rawEntry) {
-    if (!isPlainObject(item)) {
+    if (!isPlainRecord(item)) {
       continue
     }
     const { data, inputKind, ackId } = item
@@ -62,7 +60,7 @@ function parseSerializableHeldInputSegments(rawEntry: unknown): HeldPtyInputSegm
 export function parseSerializableOwnershipReleaseResponse(
   raw: unknown
 ): OwnershipReleaseResponse | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const transferId = raw.transferId
@@ -71,7 +69,7 @@ export function parseSerializableOwnershipReleaseResponse(
   }
   const heldInput: Record<string, HeldPtyInputSegment[]> = {}
   const rawHeldInput = raw.heldInput
-  if (isPlainObject(rawHeldInput)) {
+  if (isPlainRecord(rawHeldInput)) {
     for (const [ptyId, rawEntry] of Object.entries(rawHeldInput)) {
       const segments = parseSerializableHeldInputSegments(rawEntry)
       if (segments.length > 0) {
@@ -116,5 +114,119 @@ export function settleAllHeldInput(
 ): void {
   for (const segments of Object.values(heldInput)) {
     settleHeldPtyInput(segments, accepted)
+  }
+}
+
+export function serializeHeldInputSegments(
+  segs: readonly MainHeldPtyInputSegment[]
+): HeldPtyInputSegment[] {
+  return segs.map(({ data, inputKind, ackId }) =>
+    ackId !== undefined ? { data, inputKind, ackId } : { data, inputKind }
+  )
+}
+
+function serializeOwnershipReleaseResponse(
+  res: MainOwnershipReleaseResponse
+): OwnershipReleaseResponse {
+  const pairs = Object.entries(res.heldInput).map(([id, segs]) => [
+    id,
+    serializeHeldInputSegments(segs)
+  ])
+  return {
+    transferId: res.transferId,
+    heldInput: Object.fromEntries(pairs),
+    ...(res.flushIncomplete ? { flushIncomplete: true } : {})
+  }
+}
+
+/** Ends a pending window-release wait as soon as `signal` aborts and rejects late held input. */
+function awaitReleaseUntilCancelled(
+  pending: Promise<MainOwnershipReleaseResponse | null>,
+  signal: AbortSignal | undefined,
+  onCancelled: () => void
+): Promise<MainOwnershipReleaseResponse | null> {
+  if (!signal) {
+    return pending
+  }
+  return new Promise((resolve) => {
+    let aborted = false
+    const onAbort = (): void => {
+      if (aborted) {
+        return
+      }
+      aborted = true
+      onCancelled()
+      resolve(null)
+    }
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    void pending.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        if (aborted) {
+          if (value) {
+            settleAllHeldInput(value.heldInput, false)
+          }
+          return
+        }
+        resolve(value)
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort)
+        if (!aborted) {
+          resolve(null)
+        }
+      }
+    )
+  })
+}
+
+/** Tracks answered releases until commit or backend disconnect so both waiting and answered windows abort. */
+export function createBackendReleaseTracker(ports: {
+  getRendererId?: (windowKey: string) => number | null
+  requestRelease: (
+    windowKey: string,
+    request: OwnershipReleaseRequest,
+    timeoutMs: number
+  ) => Promise<MainOwnershipReleaseResponse | null>
+  notifyReleaseAborted: (windowKey: string, transferId: string) => void
+}) {
+  const replied = new Map<string, string>()
+  return {
+    async release(
+      windowKey: string,
+      request: OwnershipReleaseRequest,
+      timeoutMs: number,
+      signal?: AbortSignal
+    ) {
+      const rendererId = ports.getRendererId?.(windowKey) ?? null
+      const res =
+        rendererId === null
+          ? null
+          : await awaitReleaseUntilCancelled(
+              ports.requestRelease(windowKey, request, timeoutMs),
+              signal,
+              () => ports.notifyReleaseAborted(windowKey, request.transferId)
+            )
+      if (!res || rendererId === null) {
+        return null
+      }
+      replied.set(request.transferId, windowKey)
+      return { rendererId, response: serializeOwnershipReleaseResponse(res) }
+    },
+    abort(windowKey: string, transferId: string): void {
+      replied.delete(transferId)
+      ports.notifyReleaseAborted(windowKey, transferId)
+    },
+    abortAll(): void {
+      replied.forEach((windowKey, transferId) => ports.notifyReleaseAborted(windowKey, transferId))
+      replied.clear()
+    },
+    clear(): void {
+      replied.clear()
+    }
   }
 }

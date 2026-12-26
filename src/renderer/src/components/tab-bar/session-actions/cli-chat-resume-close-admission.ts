@@ -19,9 +19,15 @@ import {
   type CliChatResumeClose
 } from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
-import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
+import {
+  isWorkerTaskOpenRefusal,
+  siblingPaneHasUnsettledWorkerDispatch,
+  workerTaskOpenToastMessage
+} from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
+import { offlineWslResumeRefusalText } from '@/lib/agent-session/resume/history/offline-wsl-resume-refusal'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { structuredLaunchesHoldingIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-holders'
 import { structuredLaunchIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
@@ -155,18 +161,21 @@ export async function admitCliChatResumeClose(
   if (support.kind === 'refused') {
     const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
     toast.error(
-      isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
-        ? translate(
-            'components.native-chat.resumeInNewChat.notSavedYet',
-            "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
-            { agent: agentLabel(source.agent) }
-          )
-        : isIdentityRefusal
-          ? agentSessionWriteFailureText(
-              agentSessionRefusalFailure(support.refusal),
-              'read-history'
+      isWorkerTaskOpenRefusal(support.refusal)
+        ? workerTaskOpenToastMessage()
+        : isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
+          ? translate(
+              'components.native-chat.resumeInNewChat.notSavedYet',
+              "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+              { agent: agentLabel(source.agent) }
             )
-          : cliConversationExitGuidance(source.agent)
+          : isIdentityRefusal
+            ? agentSessionWriteFailureText(
+                agentSessionRefusalFailure(support.refusal),
+                'read-history'
+              )
+            : (offlineWslResumeRefusalText(agentSessionRefusalFailure(support.refusal)) ??
+              cliConversationExitGuidance(source.agent))
     )
     return null
   }
@@ -191,5 +200,13 @@ export async function admitCliChatResumeClose(
     notifyHostPermissionRefused(agent, permission.kind)
     return null
   }
-  return isCurrent() ? close : null
+  if (!isCurrent()) {
+    return null
+  }
+  // Hosts that predate their own worker check admit the close.
+  if (siblingPaneHasUnsettledWorkerDispatch(useAppStore.getState(), source)) {
+    toast.error(workerTaskOpenToastMessage())
+    return null
+  }
+  return close
 }

@@ -8,6 +8,7 @@ import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { useLinkBubble } from '../links/useLinkBubble'
 import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
+import { useRichMarkdownSelectionSnapshot } from '../viewport/rich-markdown-selection-restore'
 import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
@@ -163,6 +164,7 @@ export default function RichMarkdownEditor({
     htmlSuperscriptLinkContext,
     content,
     filePath,
+    scrollCacheKey,
     worktreeId,
     worktreeRoot,
     externalSshTargetId,
@@ -248,6 +250,7 @@ export default function RichMarkdownEditor({
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useRichMarkdownSelectionSnapshot(editor, scrollCacheKey, fileId, viewStateId)
 
   useModifierHeldClass(rootRef, isMac)
 
@@ -289,7 +292,6 @@ export default function RichMarkdownEditor({
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     toggleLinkFromToolbar,
     cancelHoverBubble,
     onBubblePointerEnter,
@@ -384,7 +386,6 @@ export default function RichMarkdownEditor({
         handleLinkSave,
         handleLinkRemove,
         handleLinkEditCancel,
-        handleLinkCopy,
         onBubblePointerEnter,
         onBubblePointerLeave,
         setIsEditingLink

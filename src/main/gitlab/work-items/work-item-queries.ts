@@ -8,11 +8,17 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapIssueToWorkItem, mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
-import { classifyListFetchError } from '../requests/glab-error-classification'
+import {
+  classifyListFetchError,
+  isGlabSignedOutFailure,
+  isRejectedGlabToken
+} from '../requests/glab-error-classification'
+import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import {
   getProjectRef,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -49,8 +55,11 @@ export async function getWorkItemByProjectRef(
       return mapMRToWorkItem(data, projectRef.path, projectRef)
     }
     return mapIssueToWorkItem(data, projectRef.path, projectRef)
-  } catch {
-    return null
+  } catch (error) {
+    if (classifyListFetchError(error).type === 'not_found') {
+      return null
+    }
+    throw error
   } finally {
     release()
   }
@@ -68,6 +77,26 @@ function mrStateToIssueState(state: MRListState): IssueListState | null {
     case 'merged':
       return null
   }
+}
+
+// Projects can disable issues or merge requests individually (HTTP 403/404) while the token stays valid.
+function isGitLabFeatureUnavailableError(error: ClassifiedError): boolean {
+  return (
+    error.type === 'not_found' ||
+    (error.type === 'permission_denied' && !isRejectedGlabToken(error.message))
+  )
+}
+
+function combineWorkItemErrors(
+  issueState: IssueListState | null,
+  mrError: ClassifiedError | undefined,
+  issueError: ClassifiedError | undefined
+): ClassifiedError | undefined {
+  if (issueState === null || (mrError && issueError)) {
+    return mrError
+  }
+  const partialError = mrError ?? issueError
+  return partialError && !isGitLabFeatureUnavailableError(partialError) ? partialError : undefined
 }
 
 export async function listWorkItems(
@@ -133,8 +162,7 @@ export async function listWorkItems(
   const merged = [...mrs.items, ...issues.items].sort((a, b) =>
     (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')
   )
-  // Prefer MR failures because projects can legitimately disable issues.
-  const error: ClassifiedError | undefined = mrs.error ?? issues.error
+  const error = combineWorkItemErrors(issueState, mrs.error, issues.error)
   return {
     items: merged,
     page,
@@ -166,7 +194,7 @@ export async function fetchIssuesAsWorkItems(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/issues?page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${searchParam}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = parseGlabJsonList<Parameters<typeof mapIssueToWorkItem>[0]>(stdout)
     return {
@@ -207,7 +235,7 @@ export async function listTodos(
         ...(projectRef ? glabHostnameArgs(projectRef, connectionId) : []),
         'todos?state=pending&per_page=50'
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     type RESTTodo = {
       id?: number
@@ -224,7 +252,7 @@ export async function listTodos(
       updated_at?: string
       state?: string
     }
-    const data = JSON.parse(stdout) as RESTTodo[]
+    const data = parseGlabJsonList<RESTTodo>(stdout)
     return data.map<GitLabTodo>((t) => ({
       id: t.id ?? 0,
       actionName: t.action_name ?? '',
@@ -238,9 +266,15 @@ export async function listTodos(
       updatedAt: t.updated_at ?? '',
       state: t.state === 'done' ? 'done' : 'pending'
     }))
-  } catch {
-    // Compatibility behavior returns []; callers own connectivity presentation.
-    return []
+  } catch (err) {
+    // Signed out still reads as no todos; anything else must not pass for "all caught up".
+    if (isGlabSignedOutFailure(err)) {
+      return []
+    }
+    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on.
+    throw isWslDistroNotRunningRefusal(err)
+      ? err
+      : new Error(classifyListFetchError(err, 'todos').message)
   } finally {
     release()
   }

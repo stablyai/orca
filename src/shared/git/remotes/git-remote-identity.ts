@@ -4,6 +4,8 @@ export type GitRemoteIdentity = {
   canonicalKey: string
   remoteName: string
   remoteUrl: string
+  /** Set when an SSH remote's web UI is not at `https://<host>`. */
+  webOrigin?: string
 }
 
 export type GitRemoteKeyParts = {
@@ -38,7 +40,9 @@ export function matchGitRemoteKeyParts(
   if (identity.host === target.host) {
     return true
   }
-  return isUnresolvedSshHostAlias(identity.host) ? 'unknown' : false
+  return !identity.host.startsWith('[') && isUnresolvedSshHostAlias(identity.host)
+    ? 'unknown'
+    : false
 }
 
 type GitRemoteEntry = {
@@ -59,11 +63,38 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
+/** Git also accepts `[host]` and `[host:port]`; every form gets the key of its ssh:// URL. */
+export function unwrapBracketedScpHost(host: string): string {
+  if (!host.startsWith('[')) {
+    return host
+  }
+  try {
+    return new URL(`ssh://${host}`).hostname
+  } catch {
+    return host.replace(/^\[|(?::\d+)?\]$/g, '')
+  }
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
 
-export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
+function httpScheme(url: string): string | null {
+  return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
+}
+
+/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+export function isSameCloneRemote(left: string, right: string): boolean {
+  const scheme = httpScheme(left)
+  const keepPort = scheme !== null && scheme === httpScheme(right)
+  const key = normalizeGitRemoteUrl(left, { keepPort })
+  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+}
+
+export function normalizeGitRemoteUrl(
+  remoteUrl: string,
+  { keepPort = false }: { keepPort?: boolean } = {}
+): string | null {
   const trimmed = remoteUrl.trim()
   if (!trimmed) {
     return null
@@ -72,16 +103,18 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
     return null
   }
 
-  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s]+):(.+)$/.exec(trimmed)
+  const scpMatch = trimmed.includes('://')
+    ? null
+    : /^([^@\s:]+@)?(\[[^\]\s]+\]|[^:\s]+):(.+)$/.exec(trimmed)
   if (scpMatch) {
-    const host = normalizeRemoteHost(scpMatch[2] ?? '')
+    const host = normalizeRemoteHost(unwrapBracketedScpHost(scpMatch[2] ?? ''))
     const path = normalizeRemotePath(scpMatch[3] ?? '')
     return host && path ? `${host}/${path}` : null
   }
 
   try {
     const parsed = new URL(trimmed)
-    const host = normalizeRemoteHost(parsed.hostname)
+    const host = normalizeRemoteHost(keepPort ? parsed.host : parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
   } catch {

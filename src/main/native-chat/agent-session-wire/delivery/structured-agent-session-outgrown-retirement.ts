@@ -10,10 +10,11 @@ import type {
 import {
   launchedUnderOtherAccount,
   retireOutgrownStructuredAgentSessionChild,
-  structuredAgentSessionChildOwesWork
+  structuredAgentSessionChildOwesWork,
+  type OutgrownAccountSwitchOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
   readHostStructuredAgentSessionWork
@@ -51,13 +52,14 @@ export function retainedStructuredAgentSessionWork(
   }
 }
 
-type StructuredAgentSessionOutgrownRetirement = (
+export type StructuredAgentSessionOutgrownRetirement = (
   sessionId: string,
   continuingId: string | undefined,
   next: AgentJournalSubmission | undefined,
   /** An account switch, told of a selection while `committed()` holds. */
-  committed?: () => boolean
-) => Promise<void>
+  committed?: () => boolean,
+  keepChild?: boolean
+) => Promise<OutgrownAccountSwitchOutcome>
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
@@ -71,14 +73,16 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
       return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
     },
     launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
-    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true
+    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true,
+    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) === true
   }
 }
 
 export function structuredAgentSessionChildOnOtherAccount(
   deps: AccountReadsDeps,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-  sessionId: string
+  sessionId: string,
+  keepChild?: boolean
 ): Promise<boolean> {
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
@@ -88,7 +92,8 @@ export function structuredAgentSessionChildOnOtherAccount(
     sessions.get(sessionId)?.child ?? null,
     launchAccountHome,
     launchAccountKey,
-    launchAuthRetired
+    launchAuthRetired,
+    keepChild
   )
 }
 
@@ -102,11 +107,15 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   const { deps, sessions } = input
   const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
-  return async (sessionId, continuingId, next, committed) => {
+  return async (sessionId, continuingId, next, committed, keepChild) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
-    const session = (await input.readStopping(sessionId)) ? undefined : sessions.get(sessionId)
-    await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
+    if (await input.readStopping(sessionId)) {
+      return sessions.get(sessionId)?.child ? 'deferred' : 'current'
+    }
+    const session = sessions.get(sessionId)
+    return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
+      keepChild,
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
         deps.adapter.requiresModelTransitionRestart?.({
@@ -182,26 +191,37 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
 }
 
 /** After an account switch: stop the chat's agent, under the chat's serialization, when it runs on
- *  another account than the committed selection and owes no work. A running delivery or a queued
- *  send leaves it to that send's handover, which replaces it as before. */
+ *  another account than the committed selection and owes no work. A starting or busy child defers
+ *  retirement so the next idle edge retires it without waiting for an idle sweep or another send. */
 export function retireStructuredAgentSessionChildOnOtherAccount(
   sessionId: string,
   input: {
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
     serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
     delivering: (sessionId: string) => boolean
+    startingFlight?: (sessionId: string) => boolean
     retire: StructuredAgentSessionOutgrownRetirement
     committed: () => boolean
   }
-): Promise<void> {
+): Promise<OutgrownAccountSwitchOutcome> {
+  // Defer without queueing on the chat's serialization lane while an acquire/start owns it.
+  if (!input.sessions.get(sessionId)?.child && input.startingFlight?.(sessionId) === true) {
+    return Promise.resolve(input.committed() ? 'deferred' : 'current')
+  }
   return input.serialize(sessionId, async () => {
     const session = input.sessions.get(sessionId)
-    if (!session?.child || input.delivering(sessionId)) {
-      return
+    if (!session?.child) {
+      return input.committed() && input.startingFlight?.(sessionId) === true
+        ? 'deferred'
+        : 'current'
+    }
+    if (input.delivering(sessionId)) {
+      return input.committed() ? 'deferred' : 'current'
     }
     const { submission } = await session.journal.reads.input({ kind: 'first-queued' })
-    if (!submission) {
-      await input.retire(sessionId, undefined, undefined, input.committed)
+    if (submission) {
+      return input.committed() ? 'deferred' : 'current'
     }
+    return await input.retire(sessionId, undefined, undefined, input.committed)
   })
 }
