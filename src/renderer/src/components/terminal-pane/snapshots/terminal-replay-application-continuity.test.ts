@@ -109,4 +109,39 @@ describe('real TUI shapes survive a replay', () => {
       pane.dispose()
     }
   })
+
+  // The payload's own ?1049h on an alt pane banks the app's Kitty flags for the shell (#25852).
+  it.each([
+    ['full frame', false],
+    ['skipped frame', true]
+  ])(
+    'leaves the shell without kitty flags after the app exits: %s',
+    async (_name, skipAltFrame) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 4 })
+      try {
+        const live = '$ app\r\n\x1b[?1049h\x1b[>25uframe'
+        await writeToTerminal(model.terminal, live)
+        await writeToTerminal(pane, live)
+
+        const writes = buildMainModelSnapshotReplayWrites(
+          { ...buildParityMainBufferSnapshot(model, 1), frameRestoreAnsi: '\x1b[0m\x1b[?1049h' },
+          { skipAltFrame, paneOnAlternateScreen: true }
+        )
+        for (const write of writes) {
+          await writeToTerminal(pane, write)
+        }
+        await writeToTerminal(pane, '\x1b[<u\x1b[?1049l')
+
+        const replies: string[] = []
+        pane.onData((reply) => replies.push(reply))
+        await writeToTerminal(pane, '\x1b[?u')
+        expect(replies).toEqual(['\x1b[?0u'])
+        expect(row(pane, 0)).toBe('$ app')
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
 })
