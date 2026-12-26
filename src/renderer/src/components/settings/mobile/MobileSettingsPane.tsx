@@ -21,6 +21,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
 const ORCA_IOS_APP_STORE_URL = 'https://apps.apple.com/app/orca-ide/id6766130217'
+const ORCA_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.orca.app'
 const ORCA_ANDROID_APK_URL = 'https://orca.dev/download/android'
 
 export function MobileSettingsPane({
@@ -72,7 +73,17 @@ export function MobileSettingsPane({
               {' · '}
               <button
                 type="button"
-                // Link the pinned release APK until Android distribution moves to Google Play.
+                onClick={(event) => openAppHttpLink(ORCA_GOOGLE_PLAY_URL, { event })}
+                className="cursor-pointer underline underline-offset-2 hover:text-foreground"
+              >
+                {t(
+                  'auto.components.settings.MobileSettingsPane.googlePlayLabel',
+                  'Google Play (Orca IDE)'
+                )}
+              </button>
+              {' · '}
+              <button
+                type="button"
                 onClick={(event) => openAppHttpLink(ORCA_ANDROID_APK_URL, { event })}
                 className="cursor-pointer underline underline-offset-2 hover:text-foreground"
               >

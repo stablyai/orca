@@ -20,7 +20,11 @@ export const getMobileOverviewSearchEntry = createLocalizedCatalog((): SettingsS
     ['auto.components.settings.mobile.settings.search.0b7e585cb9', 'scan'],
     ['auto.components.settings.mobile.settings.search.7e801801ac', 'remote'],
     ['auto.components.settings.mobile.settings.search.e4f4daea0e', 'relay'],
-    ['auto.components.settings.mobile.settings.search.a7eececc1d', 'android'],
+    [
+      'auto.components.settings.mobile.settings.search.a7eececc1d',
+      'android',
+      { aliases: ['google play', 'play store', 'orca ide'] }
+    ],
     ['auto.components.settings.mobile.settings.search.6bfa001752', 'apk'],
     ['auto.components.settings.mobile.settings.search.8d4ba0ef09', 'beta'],
     ['auto.components.settings.mobile.settings.search.b730ff7049', 'app']
