@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createWorkspaceChatSplitSelector,
   workspaceChatSplitFields,

@@ -11,8 +11,8 @@ import {
   useWorkspaceChatSplitStore
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { startWorkspaceChatSplit } from '@/components/native-chat/workspace-split/workspace-chat-split-actions'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type MenuItem = ComponentType<{ disabled: boolean; onSelect: () => void; children: ReactNode }>
 

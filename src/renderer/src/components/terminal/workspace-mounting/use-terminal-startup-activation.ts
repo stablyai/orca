@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef } from 'react'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'

@@ -20,11 +20,11 @@ import {
   workspaceOwnerKeys,
   type WorktreeRuntimeOwnerState
 } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import {
   shareIdOfSharedHostId,
   unscopeSharedFolderWorkspaceKey
-} from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
 import {
   getWorktreeExecutionHostId,
   toRuntimeExecutionHostId,

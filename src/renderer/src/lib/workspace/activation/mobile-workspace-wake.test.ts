@@ -3,7 +3,7 @@ import { takePendingBackgroundTerminalWorktreeMount } from '@/store/terminals/mo
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import { registerHibernatedAgentWakeOwner } from '../../agent-session/resume/hibernated-agent-wake-owners'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { wakeSleepingAgentsForWorktreeInBackground } from '../../agent-session/resume/wake-sleeping-agents-in-background'
 import { gateWorktreeAgentActivation } from './worktree-agent-activation-gate'
 

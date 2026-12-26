@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { useAppStore } from '@/store'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   createWorkspaceChatSplitSelector,
   selectedWorkspaceChat,

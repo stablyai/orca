@@ -1,11 +1,8 @@
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 import {
   createWorkspaceChatSplitSelector,
