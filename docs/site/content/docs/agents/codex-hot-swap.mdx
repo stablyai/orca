@@ -55,6 +55,7 @@ Orca exports both variables to host terminals and rewrites each pointer file ato
 
 ```bash
 # Example: resolve the currently selected Codex home inside an already-open Orca terminal
+current_codex_home=""
 if [[ -n "${ORCA_CODEX_PROFILE_POINTER:-}" && -r "$ORCA_CODEX_PROFILE_POINTER" ]]; then
   current_codex_home="$(cat "$ORCA_CODEX_PROFILE_POINTER")"
   # Empty means System default (~/.codex); non-empty is the selected managed CODEX_HOME.

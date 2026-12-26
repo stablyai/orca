@@ -296,7 +296,10 @@ export class CodexAccountSelection {
       activeCodexManagedAccountIdsByRuntime: nextSelection
     })
     this.dependencies.runtimeHome.syncSelectionPointer()
-    if (selection.host !== null && nextSelection.host === null) {
+    if (
+      selection.host !== null &&
+      normalizeCodexRuntimeSelection(this.dependencies.store.getSettings()).host === null
+    ) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
   }

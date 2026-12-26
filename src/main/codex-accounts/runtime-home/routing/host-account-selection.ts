@@ -12,6 +12,7 @@ import { resolveHostCodexManagedHomeVerdict } from '../../managed-homes/host-cod
 import type { SharedMirrorBaseline } from '../credentials/shared-mirror-baseline'
 import type { CodexSelfContainedManagedHomeResolution } from '../runtime-home-service-types'
 import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
+import { writeCodexHostSelectionPointer } from '../codex-profile-pointer'
 import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import {
   managedHomeOwnershipOptions,
@@ -23,7 +24,10 @@ import {
 export class HostAccountSelection {
   constructor(
     private readonly store: Pick<Store, 'getSettings' | 'updateSettings'>,
-    private readonly layout: Pick<SharedCodexHomeLayout, 'getManagedAccountsRoot'>,
+    private readonly layout: Pick<
+      SharedCodexHomeLayout,
+      'getManagedAccountsRoot' | 'getHostSelectionPointerPath'
+    >,
     private readonly baseline: Pick<SharedMirrorBaseline, 'releaseSelfContainedAccount'>
   ) {}
 
@@ -127,6 +131,21 @@ export class HostAccountSelection {
     this.baseline.releaseSelfContainedAccount()
   }
 
+  writeSelectionPointer(selectedHomePath: string | null): void {
+    const hasHostManagedAccounts = this.store
+      .getSettings()
+      .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
+    try {
+      writeCodexHostSelectionPointer(
+        this.layout.getHostSelectionPointerPath(),
+        hasHostManagedAccounts,
+        selectedHomePath
+      )
+    } catch (error) {
+      console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+    }
+  }
+
   deselect(settings: GlobalSettings): void {
     this.store.updateSettings({
       activeCodexManagedAccountId: null,
@@ -135,5 +154,6 @@ export class HostAccountSelection {
         host: null
       }
     })
+    this.writeSelectionPointer(null)
   }
 }
