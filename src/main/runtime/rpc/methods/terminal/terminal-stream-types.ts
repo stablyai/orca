@@ -120,6 +120,8 @@ export type TerminalMultiplexStream = {
   unsubscribeFit: () => void
   unsubscribeDriver: () => void
   unregisterBinaryHandler: () => void
+  // Lets the exit drain read the host's screen after the PTY's exit would have disposed it.
+  releaseHeldScreen: () => void
   // Abort on detach: runtime releases exit-waiters only on real PTY exit, so long-lived agents would leak them.
   exitWaiterAbort: AbortController
 }
