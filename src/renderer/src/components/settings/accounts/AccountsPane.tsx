@@ -130,7 +130,10 @@ export function AccountsPane({
     settings,
     updateSettingsOrThrow
   })
-  const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
+  const claudeSectionShown = matchesSettingsSearch(
+    searchQuery,
+    getAccountsClaudeSearchEntries(wslSupportedPlatform)
+  )
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
