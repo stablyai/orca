@@ -28,12 +28,6 @@ export type CodeBlockRunInput = {
 /** The run's PTY; `ptyId` is the host's own id, which hosts before it didn't send. */
 export type CodeBlockRunTerminal = { handle: string; ptyId: string | null }
 
-/** What a chat hands its code blocks: run `block`, reporting each new read of its output. */
-export type CodeBlockScriptRunner = (
-  block: CodeBlockScript,
-  onUpdate: (state: CodeBlockRunState) => void
-) => Promise<void>
-
 const POLL_MS = 500
 // Counted from the last output, unless the run waits for input; then only the hard cap ends it.
 const QUIET_TIMEOUT_MS = 5 * 60_000
