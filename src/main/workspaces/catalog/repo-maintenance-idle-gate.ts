@@ -12,7 +12,7 @@ import {
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { setRepoPackRepackPolicy } from '../../git/refs/maintenance/repo-pack-repack-policy'
 import { reportGitPackRepack } from '../../telemetry/git-repack-telemetry'
-import { hasWorktreeRemovalsInFlight } from '../../ipc/worktrees/worktree-ipc-context'
+import { hasWorktreeRemovalsInFlight } from '../removal/execution/worktree-removal-coordinator'
 import { hasPendingWorktreeCreatePreparations } from '../creation/preparation/worktree-create-preparation'
 import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 
