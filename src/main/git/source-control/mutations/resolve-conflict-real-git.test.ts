@@ -81,26 +81,41 @@ describe('resolveConflict on a real merge conflict', () => {
     expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
   })
 
-  it('keeps an unresolved UTF-16 script out of the index until its conflict is fixed', async () => {
-    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
-    const script = join(repoPath, 'deploy.ps1')
-    for (const branch of ['main', 'feature']) {
-      git('checkout', '--quiet', branch)
-      write('.gitattributes', '*.ps1 text working-tree-encoding=UTF-16 eol=crlf -diff\n')
-      writeFileSync(script, `\uFEFFparam()\r\n$target = "${branch}"\r\n`, 'utf16le')
-      git('add', '.gitattributes', 'deploy.ps1')
-      git('commit', '--quiet', '-m', `${branch} script`)
+  it.each(['UTF-16', 'UTF-32LE'])(
+    'keeps an unresolved %s script out of the index until its conflict is fixed',
+    async (encoding) => {
+      const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+      const script = join(repoPath, 'deploy.ps1')
+      const writeScript = (target: string) => {
+        const text = `param()\r\n$target = "${target}"\r\n`
+        if (encoding === 'UTF-16') {
+          writeFileSync(script, `\uFEFF${text}`, 'utf16le')
+        } else {
+          const bytes = Buffer.alloc(text.length * 4)
+          for (let i = 0; i < text.length; i++) {
+            bytes.writeUInt32LE(text.charCodeAt(i), i * 4)
+          }
+          writeFileSync(script, bytes)
+        }
+      }
+      for (const branch of ['main', 'feature']) {
+        git('checkout', '--quiet', branch)
+        write('.gitattributes', `*.ps1 text working-tree-encoding=${encoding} eol=crlf -diff\n`)
+        writeScript(branch)
+        git('add', '.gitattributes', 'deploy.ps1')
+        git('commit', '--quiet', '-m', `${branch} script`)
+      }
+      expect(() => git('merge', 'main')).toThrow()
+      expect(git('diff', '--ours', '--text', '--', 'deploy.ps1')).toContain('<<<<<<< HEAD')
+
+      await expect(resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')).rejects.toThrow(
+        'deploy.ps1 still has conflict markers (lines 2, 6).'
+      )
+      expect(git('ls-files', '--unmerged', '--', 'deploy.ps1')).not.toBe('')
+
+      writeScript('fixed')
+      await resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')
+      expect(git('show', ':deploy.ps1')).toBe('param()\n$target = "fixed"\n')
     }
-    expect(() => git('merge', 'main')).toThrow()
-    expect(readFileSync(script, 'utf16le')).toContain('<<<<<<< HEAD')
-
-    await expect(resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')).rejects.toThrow(
-      'deploy.ps1 still has conflict markers (lines 2, 6).'
-    )
-    expect(git('ls-files', '--unmerged', '--', 'deploy.ps1')).not.toBe('')
-
-    writeFileSync(script, '\uFEFFparam()\r\n$target = "fixed"\r\n', 'utf16le')
-    await resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')
-    expect(git('show', ':deploy.ps1')).toBe('param()\n$target = "fixed"\n')
-  })
+  )
 })
