@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { listLocalProcessesForExitProofFromRuntimeController } from '../../../ipc/pty/runtime/inventory-operations'
 import { planLegacyWorkerTerminalRecovery } from '../../../runtime/orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
@@ -391,6 +392,71 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
   }
 })
 
+function reconcileMissingWorker(provider: IPtyProvider) {
+  const exitProof = new WorkerTerminalProcessExitProof({
+    getOrchestrationDb: () => null,
+    getController: () => ({
+      listLocalProcessesForExitProof: () =>
+        listLocalProcessesForExitProofFromRuntimeController(
+          { getLocalPtyProviderStartupPromise: () => undefined },
+          () => provider
+        )
+    })
+  })
+  const unexpected = (): never => {
+    throw new Error('Unexpected adoption')
+  }
+  const recovery = new RuntimeLegacyWorkerTerminalRecoveryController({
+    preparePlan: () =>
+      planLegacyWorkerTerminalRecovery([
+        {
+          dispatch_id: 'dispatch',
+          task_id: 'task',
+          dispatch_status: 'dispatched',
+          contract_version: 1,
+          assignee_handle: 'term_worker',
+          assignee_pane_key: 'tab:11111111-1111-4111-8111-111111111111',
+          process_incarnation: 'worker-pty:incarnation',
+          worker_state: 'ready',
+          worktree_id: 'repo::/removed',
+          agent_terminal_handle: 'term_worker'
+        }
+      ]),
+    resolveWorkspace: async () => {
+      throw Object.assign(new Error('removed'), { code: 'selector_not_found' })
+    },
+    refreshInventory: async () => {
+      const ids = new Set((await provider.listProcesses()).map((row) => row.id))
+      return {
+        livePtyIds: ids,
+        allLivePtyIds: ids,
+        terminalIdentityByPtyId: new Map(),
+        queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
+      }
+    },
+    runMutation: (_worktreeId, operation) => operation(),
+    getActivation: unexpected,
+    hasExactPersistedSurface: unexpected,
+    hasExactSurface: unexpected,
+    adopt: unexpected,
+    getRendererEpoch: unexpected,
+    reveal: unexpected,
+    onPtyExit: unexpected,
+    persist: async (resolutions) =>
+      new Set(resolutions.map(({ candidate }) => candidate.dispatchId)),
+    rollback: () => {},
+    reconcileMissing: () => true,
+    notifyResolution: () => {},
+    canRecoverPersistentLocalPtys,
+    listLocalForExitProof: async () => exitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+    hasRequestedReleases: () => false,
+    reconcileRequestedReleases: async () => {},
+    reconcile: unexpected,
+    updateRetry: () => {}
+  })
+  return recovery.reconcile()
+}
+
 it('keeps a worker whose daemon still runs while only older daemons are adopted', async () => {
   const fallback = getLocalPtyProvider()
   const dir = getDaemonRuntimeDir()
@@ -412,69 +478,7 @@ it('keeps a worker whose daemon still runs while only older daemons are adopted'
     await client.request('createOrAttach', { sessionId: 'worker-pty', cols: 80, rows: 24 })
     await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted: () => {} })
     const provider = getDaemonProvider()!
-    const exitProof = new WorkerTerminalProcessExitProof({
-      getOrchestrationDb: () => null,
-      getController: () => ({
-        listLocalProcessesForExitProof: () =>
-          listLocalProcessesForExitProofFromRuntimeController(
-            { getLocalPtyProviderStartupPromise: () => undefined },
-            () => provider
-          )
-      })
-    })
-    const unexpected = (): never => {
-      throw new Error('Unexpected adoption')
-    }
-    const recovery = new RuntimeLegacyWorkerTerminalRecoveryController({
-      preparePlan: () =>
-        planLegacyWorkerTerminalRecovery([
-          {
-            dispatch_id: 'dispatch',
-            task_id: 'task',
-            dispatch_status: 'dispatched',
-            contract_version: 1,
-            assignee_handle: 'term_worker',
-            assignee_pane_key: 'tab:11111111-1111-4111-8111-111111111111',
-            process_incarnation: 'worker-pty:incarnation',
-            worker_state: 'ready',
-            worktree_id: 'repo::/removed',
-            agent_terminal_handle: 'term_worker'
-          }
-        ]),
-      resolveWorkspace: async () => {
-        throw Object.assign(new Error('removed'), { code: 'selector_not_found' })
-      },
-      refreshInventory: async () => {
-        const ids = new Set((await provider.listProcesses()).map((row) => row.id))
-        return {
-          livePtyIds: ids,
-          allLivePtyIds: ids,
-          terminalIdentityByPtyId: new Map(),
-          queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
-        }
-      },
-      runMutation: (_worktreeId, operation) => operation(),
-      getActivation: unexpected,
-      hasExactPersistedSurface: unexpected,
-      hasExactSurface: unexpected,
-      adopt: unexpected,
-      getRendererEpoch: unexpected,
-      reveal: unexpected,
-      onPtyExit: unexpected,
-      persist: async (resolutions) =>
-        new Set(resolutions.map(({ candidate }) => candidate.dispatchId)),
-      rollback: () => {},
-      reconcileMissing: () => true,
-      notifyResolution: () => {},
-      canRecoverPersistentLocalPtys,
-      listLocalForExitProof: async () => exitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
-      hasRequestedReleases: () => false,
-      reconcileRequestedReleases: async () => {},
-      reconcile: unexpected,
-      updateRetry: () => {}
-    })
-
-    await expect(recovery.reconcile()).resolves.toEqual({
+    await expect(reconcileMissingWorker(provider)).resolves.toEqual({
       adoptedDispatchIds: [],
       exitedDispatchIds: [],
       deferredDispatchIds: ['dispatch']
@@ -489,5 +493,20 @@ it('keeps a worker whose daemon still runs while only older daemons are adopted'
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('settles a missing worker while the daemon start is deferred and no daemon runs', async () => {
+  registerDeferredDaemonProviderInitializer(async () => {
+    throw new Error('Unexpected daemon start')
+  })
+  try {
+    await expect(reconcileMissingWorker(getLocalPtyProvider())).resolves.toEqual({
+      adoptedDispatchIds: [],
+      exitedDispatchIds: ['dispatch'],
+      deferredDispatchIds: []
+    })
+  } finally {
+    await shutdownDaemon()
   }
 })
