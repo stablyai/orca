@@ -6,6 +6,7 @@ import type { WindowsTerminalCapabilities } from './windows-terminal-capabilitie
 const READ_OPTIONS = { timeoutMs: 15_000 }
 
 async function readHostPlatform(target: RuntimeClientTarget): Promise<NodeJS.Platform | null> {
+  // status.get also waits for hardware and updater facts that this computer's window does not need.
   const status =
     target.kind === 'local'
       ? await window.api.runtime.getStatus()
