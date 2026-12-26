@@ -266,7 +266,6 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const outcome = await moveLimitedTerminalPane({
-    entry: args.entry,
     adapter,
     pane,
     account,

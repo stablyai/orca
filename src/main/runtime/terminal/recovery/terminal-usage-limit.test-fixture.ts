@@ -332,7 +332,6 @@ export async function observeLimitThenMove(
   const before = { paneKey: row.paneKey }
   row.paneKey = row.paneKey.replace('tab-1:', 'tab-2:')
   emit({ before, after: { paneKey: row.paneKey } })
-  trigger.reconcileHydratedPane(row.paneKey)
   await trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
   await new Promise<void>((resolve) => setImmediate(resolve))
 }

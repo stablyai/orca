@@ -29,8 +29,6 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
-  // A reattach under another tab can take over until the original terminal has been replaced.
-  waitingUnder?: string
   opening?: { turnStartedAt: number; launchToken?: string; sessionId?: string }
 }
 
@@ -81,14 +79,6 @@ export function trackTerminalWorkingTurn(
     previousStop.superseded = true
     previousStop.unhydrated = undefined
   }
-}
-
-export function terminalOutcomeForPane(
-  entry: TerminalOutcomeEntry | undefined,
-  paneKey: string,
-  isRestored: boolean
-) {
-  return isRestored && entry?.waitingUnder && entry.waitingUnder !== paneKey ? undefined : entry
 }
 
 export const isTerminalOutcomeHandled = (
@@ -176,14 +166,12 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: OutcomeRow & { paneKey?: string },
+  row: OutcomeRow,
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
-  register: boolean,
-  readHookRow?: TerminalUsageLimitDeps['readHookRow']
+  register: boolean
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
   const entry: TerminalOutcomeEntry = {
-    waitingUnder: row.paneKey,
     isClaude: row.agentType === 'claude' ? true : undefined,
     stateStartedAt: row.stateStartedAt,
     turnEndedAt: terminalRowTurnEndedAt(row),
@@ -202,9 +190,6 @@ export function trackTerminalOutcome(
         return { outcome: 'unmoved' as const }
       })
       .finally(() => {
-        if (entry.waitingUnder && readHookRow?.(entry.waitingUnder)) {
-          entry.waitingUnder = undefined
-        }
         if (register) {
           settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, entry.promise)
         }

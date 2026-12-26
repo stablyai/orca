@@ -216,7 +216,7 @@ export class AgentTransitionDetector {
     }
   }
 
-  private observe(paneKey: string, seed: boolean, moved = false): void {
+  private observe(paneKey: string, seed: boolean, paneMoved = false): void {
     const now = this.deps.now()
     const row = this.latestRow(paneKey)
     const worktreeId = row
@@ -232,7 +232,7 @@ export class AgentTransitionDetector {
       return
     }
     const news: AgentPaneChange = { kind: 'observed', paneKey, workspace, phase: observed, at: now }
-    if (!moved && observed === 'done' && workspace && row?.observation?.boundary) {
+    if (!paneMoved && observed === 'done' && workspace && row?.observation?.boundary) {
       const prior = this.phaseOf(paneKey)
       news.idleBoundary = nextAgentPhase(prior, observed) === prior ? row : undefined
     }

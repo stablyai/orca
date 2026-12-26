@@ -215,7 +215,6 @@ export function resolveTerminalOnwardAccount(
 }
 
 export async function moveLimitedTerminalPane(args: {
-  entry: TerminalOutcomeEntry
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
   account: string | null
@@ -257,7 +256,6 @@ export async function moveLimitedTerminalPane(args: {
         }
       : { outcome: 'unmoved' }
   }
-  args.entry.waitingUnder = undefined
   if (moveResult.followupAccepted && args.worker?.stopStarted) {
     await args.worker.workerBound
   }
