@@ -31140,6 +31140,16 @@
       "title": "Rechargez pour terminer le déplacement"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Rien n’a été déplacé. Vérifiez les modifications non enregistrées dans chaque fenêtre et conservez une copie de chaque version avant de choisir à nouveau Déplacer vers l’hôte.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} projet ({{names}}) est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_one": "{{count}} projet est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_many": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_other": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_one": "{{count}} projet supplémentaire est aussi resté sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_many": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_other": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
       "chatNotOpened": "Orca n’a pas pu ouvrir ce chat. Vérifiez à nouveau pour actualiser.",
       "showChat": "Afficher le chat",
       "showTerminal": "Afficher le terminal",

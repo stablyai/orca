@@ -31140,6 +31140,16 @@
       "title": "Recarga para terminar el traslado"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "No se movió nada. Revisa los cambios sin guardar en cada ventana y conserva una copia de cada versión antes de volver a elegir Mover al host.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} proyecto ({{names}}) permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} proyectos ({{names}}) permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} proyectos ({{names}}) permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_one": "{{count}} proyecto permaneció en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_many": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeBlocked_other": "{{count}} proyectos permanecieron en este equipo porque Orca aún no puede mover parte de sus datos guardados. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_one": "También permaneció {{count}} proyecto más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_many": "También permanecieron {{count}} proyectos más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
+      "autoMovedNoticeUnlisted_other": "También permanecieron {{count}} proyectos más en este equipo. Para saber por qué, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
       "chatNotOpened": "Orca no pudo abrir ese chat. Vuelve a comprobar para actualizar.",
       "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
