@@ -20,7 +20,7 @@ import {
   headSendableQueuedMessageCard,
   queuedMessageCardNeedsAttention
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queueClearIds } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queueClearIds } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { useNativeChatDockFitToken } from '../pane/dock/use-native-chat-dock-fit'

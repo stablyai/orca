@@ -19,7 +19,7 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { ORCA_SENDER } from '../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+import { ORCA_SENDER } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
 import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'

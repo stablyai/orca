@@ -36,7 +36,7 @@ import type {
 import {
   createQueueBatchCardSource,
   queueClearIds
-} from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>

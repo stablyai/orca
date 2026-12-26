@@ -491,6 +491,8 @@ it.each(['bot-created', 'card-answer', 'took-over'] as const)(
         true
       ])
       expect(queueClearIds(drawn)).toEqual([mine, run])
+      const hold = drawn === cards ? 'turn' : 'queue-paused'
+      expect(drawn.map((card) => card.hold)).toEqual([hold, hold, hold, hold])
     }
     const { body } = messages.find(({ messageId }) => messageId === orcas)!
     expect(queuedMessageWithEdit(body, { text: 'edited' })).toEqual({
