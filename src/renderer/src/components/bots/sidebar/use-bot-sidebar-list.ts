@@ -75,11 +75,10 @@ export function useBotSidebarList(
   )
   const sortKey = useAppStoreKey('botSidebarView', botSidebarSortKey)
   const sortBy = sortKey === 'recent-oldest-first' ? 'recent' : sortKey
-  const [rememberedSort, setRememberedSort] = useState({ key: sortKey })
+  const [selection, setSelection] = useState({ key: sortKey })
   // A preview belongs to one selection, not just its value: changing away and back retires it.
-  const selection = rememberedSort.key === sortKey ? rememberedSort : { key: sortKey }
-  if (selection !== rememberedSort) {
-    setRememberedSort(selection)
+  if (selection.key !== sortKey) {
+    setSelection({ key: sortKey })
   }
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
