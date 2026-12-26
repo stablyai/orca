@@ -1,11 +1,11 @@
 import { accessSync, constants as fsConstants, statSync } from 'node:fs'
 import { constants } from 'node:os'
 import { spawnProcess } from '@orca/process-host'
-import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
 import { createSecretOutputRedactor } from './secret-output-redaction'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // A background process can keep the command's pipes open after it exits; trailing output gets this long.
 const OUTPUT_DRAIN_GRACE_MS = 250

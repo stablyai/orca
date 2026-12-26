@@ -8,8 +8,8 @@ import {
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { namedOrCallerBot } from '../bots/access/caller-bot'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   SECRET_REQUEST_WAIT_DEFAULT_MS,
   SECRET_VERIFY_TRIES,
@@ -20,7 +20,7 @@ import {
   SecretRequestWaitParams,
   type SecretRequestCreateResult,
   type SecretRequestsFrame
-} from '../../../../../shared/secret-requests/secret-request-contract'
+} from '#shared/secret-requests/secret-request-contract'
 import { isAllowedProjectSecretEnvName } from '../../../../credentials/project-secrets/project-runtime-secret-env'
 import { requireEncryptedSecretStore } from '../../../../credentials/project-secrets/project-secret-sealing'
 import {
@@ -29,9 +29,9 @@ import {
   type SecretRequestTarget
 } from '../../../../secret-requests/secret-request-registry'
 import { createSecretRequestDelivery } from '../../../../secret-requests/secret-request-delivery'
-import { rememberKnownSecret } from '../../../../../shared/observability/known-secret-redaction'
+import { rememberKnownSecret } from '#shared/observability/known-secret-redaction'
 import { createSecretVerifyStore } from '../../../../secret-requests/secret-verify-store'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const SECRET_REQUEST_TTL_MS = 30 * 60_000
 

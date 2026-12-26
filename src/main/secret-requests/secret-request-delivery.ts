@@ -1,9 +1,9 @@
 // Never logs or returns the value.
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import type { Project, ProjectUpdateArgs } from '../../shared/project/project-types'
-import type { SecretRequestCard } from '../../shared/secret-requests/secret-request-contract'
-import { rememberKnownSecret } from '../../shared/observability/known-secret-redaction'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { SecretRequestCard } from '#shared/secret-requests/secret-request-contract'
+import { rememberKnownSecret } from '#shared/observability/known-secret-redaction'
 import { stageCredentialFile } from '../credentials/credential-file-io'
 import { getHostProjectSecretBindingStore } from '../credentials/project-secrets/host-project-secret-binding-store'
 import type { SecretRequestTarget } from './secret-request-registry'
@@ -14,7 +14,7 @@ import {
   secretRequestFolder,
   sweepStaged
 } from './secret-request-files'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type SecretRequestKeepers = {
   listProjects: () => Project[]

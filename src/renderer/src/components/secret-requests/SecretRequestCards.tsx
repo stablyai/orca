@@ -5,13 +5,13 @@ import { Button } from '../ui/button'
 import { Card } from '../ui/card'
 import { Input } from '../ui/input'
 import { SecuritySurface } from '../ui/security-surface'
-import { SECRET_VERIFY_TRIES } from '../../../../shared/secret-requests/secret-request-contract'
+import { SECRET_VERIFY_TRIES } from '#shared/secret-requests/secret-request-contract'
 import {
   respondToSecretRequest,
   useSecretRequests,
   type HostedSecretRequest
 } from './use-secret-requests'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function SecretRequestCard({
   request,

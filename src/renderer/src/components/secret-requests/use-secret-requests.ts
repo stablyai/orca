@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   SecretRequestsFrame,
   type SecretRequestCard
-} from '../../../../shared/secret-requests/secret-request-contract'
+} from '#shared/secret-requests/secret-request-contract'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

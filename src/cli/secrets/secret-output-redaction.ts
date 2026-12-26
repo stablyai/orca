@@ -2,7 +2,7 @@ import { StringDecoder } from 'node:string_decoder'
 import {
   overlapSafeSecretMask,
   secretPrefixTable
-} from '../../shared/observability/known-secret-redaction'
+} from '#shared/observability/known-secret-redaction'
 
 export type SecretOutputRedactor = { write: (chunk: Buffer) => string; end: () => string }
 

@@ -8,7 +8,7 @@ import {
   type SecretRequestRespondState,
   type SecretRequestScope,
   type SecretRequestWaitResult
-} from '../../shared/secret-requests/secret-request-contract'
+} from '#shared/secret-requests/secret-request-contract'
 
 /** Where a provided value goes; resolved at request time so a bad scope fails before anyone types. */
 export type SecretRequestTarget =

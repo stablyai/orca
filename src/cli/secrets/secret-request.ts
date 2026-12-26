@@ -1,13 +1,13 @@
 // Prints only the outcome: the value reaches only a private file or the command after `--`.
 import { readFile, rm } from 'node:fs/promises'
 import { constants } from 'node:os'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   SECRET_REQUEST_SCOPES,
   type SecretRequestCreateResult,
   type SecretRequestScope,
   type SecretRequestWaitResult
-} from '../../shared/secret-requests/secret-request-contract'
+} from '#shared/secret-requests/secret-request-contract'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
