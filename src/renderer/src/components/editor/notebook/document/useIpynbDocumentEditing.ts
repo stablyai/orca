@@ -62,6 +62,10 @@ function requestStructuralFrame(
   }
 }
 
+/** Null leaves the notebook as it is. */
+type StructuralChange = (latest: ParsedIpynb, changedSinceRequest: boolean) => string | null
+type CellChange = (latest: ParsedIpynb, index: number) => string
+
 type UseIpynbDocumentEditingArgs = {
   content: string
   fileId: string
@@ -92,7 +96,6 @@ export function useIpynbDocumentEditing({
   const draftGenerationRef = useRef<EditorDiscardGeneration | null>(null)
   const structuralFrameIdsRef = useRef<number[]>([])
   const deletedCellsRef = useRef<DeletedIpynbCell[]>([])
-  const focusBeforeDeleteRef = useRef<Element | null>(null)
   useLayoutEffect(() => {
     // Why: text from outside can still hold a deleted cell that has no id to recognize it by.
     if (content !== contentRef.current) {
@@ -259,9 +262,7 @@ export function useIpynbDocumentEditing({
   )
 
   const applyStructuralChange = useCallback(
-    (
-      getNextContent: (latest: ParsedIpynb, changedSinceRequest: boolean) => string | null
-    ): void => {
+    (getNextContent: StructuralChange): void => {
       const text = flushSourceDrafts()
       onDeactivateEditor()
       requestStructuralFrame(structuralFrameIdsRef, () => {
@@ -275,15 +276,11 @@ export function useIpynbDocumentEditing({
     },
     [applyContent, flushSourceDrafts, latestNotebook, onDeactivateEditor]
   )
-  const applyCellChange = (
-    index: number,
-    getNextContent: (latest: ParsedIpynb, index: number) => string
-  ): void => {
+  const applyCellChange = (index: number, getNextContent: CellChange): void => {
     const rendered = notebookRef.current
-    applyStructuralChange((latest, changedSinceRequest) => {
-      const latestIndex =
-        changedSinceRequest && rendered ? findIpynbCellIndex(rendered, index, latest) : index
-      return latestIndex === null ? null : getNextContent(latest, latestIndex)
+    applyStructuralChange((latest, changed) => {
+      const at = changed && rendered ? findIpynbCellIndex(rendered, index, latest) : index
+      return at === null ? null : getNextContent(latest, at)
     })
   }
 
@@ -301,21 +298,15 @@ export function useIpynbDocumentEditing({
       applyStructuralChange((latest) => restoreIpynbCell(latest, cell)),
     [applyStructuralChange]
   )
-  const rememberDeletedCell = useIpynbDeletedCellUndo(rootRef, deletedCellsRef, restoreCell)
+  const rememberDeletedCell = useIpynbDeletedCellUndo({
+    rootRef,
+    deletedCellsRef,
+    notebook,
+    restoreCell
+  })
   const deleteCell = (index: number): void => {
-    applyCellChange(index, (latest, at) => {
-      focusBeforeDeleteRef.current = document.activeElement
-      return deleteIpynbCell(latest, at, rememberDeletedCell)
-    })
+    applyCellChange(index, (latest, at) => deleteIpynbCell(latest, at, rememberDeletedCell))
   }
-  useLayoutEffect(() => {
-    const focused = focusBeforeDeleteRef.current
-    focusBeforeDeleteRef.current = null
-    // Keeps Ctrl/Cmd+Z in this notebook once the pressed button is gone with its cell.
-    if (focused && !focused.isConnected && document.activeElement === document.body) {
-      rootRef.current?.focus({ preventScroll: true })
-    }
-  }, [notebook])
 
   return {
     rootRef,

@@ -1,18 +1,35 @@
-import { useCallback, useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { takesTyping } from '@/lib/text-input/focus/takes-typing'
 import { keybindingMatchesInput } from '#shared/keybindings/matching'
+import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import type { DeletedIpynbCell } from './ipynb-cell-mutations'
 
 const MAX_DELETED_CELLS = 50
 const MAX_DELETED_CHARACTERS = 32 * 1024 * 1024
 
 /** Ctrl/Cmd+Z in the notebook puts back the latest deleted cell while the notebook stays open. */
-export function useIpynbDeletedCellUndo(
-  rootRef: RefObject<HTMLDivElement | null>,
-  deletedCellsRef: RefObject<DeletedIpynbCell[]>,
+export function useIpynbDeletedCellUndo({
+  rootRef,
+  deletedCellsRef,
+  notebook,
+  restoreCell
+}: {
+  rootRef: RefObject<HTMLDivElement | null>
+  deletedCellsRef: RefObject<DeletedIpynbCell[]>
+  notebook: ParsedIpynb | null
   restoreCell: (cell: DeletedIpynbCell) => void
-): (cell: DeletedIpynbCell) => void {
+}): (cell: DeletedIpynbCell) => void {
+  const focusBeforeDeleteRef = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    const focused = focusBeforeDeleteRef.current
+    focusBeforeDeleteRef.current = null
+    // Keeps Ctrl/Cmd+Z in this notebook once the pressed button is gone with its cell.
+    if (focused && !focused.isConnected && document.activeElement === document.body) {
+      rootRef.current?.focus({ preventScroll: true })
+    }
+  }, [rootRef, notebook])
+
   useEffect(() => {
     const undoLatestOnShortcut = (event: KeyboardEvent): void => {
       const { target } = event
@@ -38,6 +55,7 @@ export function useIpynbDeletedCellUndo(
 
   return useCallback(
     (cell) => {
+      focusBeforeDeleteRef.current = document.activeElement
       const cells = deletedCellsRef.current
       // Why: a slice would keep the whole notebook text it was cut from in memory.
       cells.push({ ...cell, text: structuredClone(cell.text) })
