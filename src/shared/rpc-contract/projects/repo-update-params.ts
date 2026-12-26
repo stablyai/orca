@@ -112,9 +112,15 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
   })
 }
 
-/** JSON drops undefined, so a host would read "Use global" (a cleared worktree location) as no change; send null. */
+const CLEARABLE_BY_UNDEFINED = ['worktreeBasePath', 'worktreeBaseRef'] as const
+
+/** JSON drops undefined, so a host would read "Use global" or "Use primary" as no change; send null. */
 export function repoUpdateForRuntimeRpc(updates: object): Record<string, unknown> {
-  return 'worktreeBasePath' in updates && updates.worktreeBasePath === undefined
-    ? { ...updates, worktreeBasePath: null }
-    : { ...updates }
+  const wire: Record<string, unknown> = { ...updates }
+  for (const key of CLEARABLE_BY_UNDEFINED) {
+    if (key in wire && wire[key] === undefined) {
+      wire[key] = null
+    }
+  }
+  return wire
 }
