@@ -90,7 +90,7 @@ function branchSwitchHost({
     ptys: () => records.ptysById.values(),
     paneOf: (pty) => records.paneOfPty(pty),
     terminalHandlesOf: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
-    hasSyncedTab: (tabId) => records.tabs.has(tabId),
+    hasSyncedTab: (tabId) => records.windowTabs.has(tabId),
     ...storeBackedBranchSwitchSources(() => host.store),
     probeProcess: (paneKey) =>
       host.inputs.checkHookAgentPresence?.(paneKey) ?? Promise.resolve(null),

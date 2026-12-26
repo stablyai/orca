@@ -41,7 +41,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { botChatTakingMail } from './bots-chats'
+import { botChatTakingMail } from './bots-chat-reach'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
