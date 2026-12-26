@@ -99,6 +99,7 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
+  'agent.sessionWorkers.changed': lazyZodSchema(() => z.strictObject({})),
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
   'editor.typography.changed': pluginEditorTypographySchema
@@ -106,6 +107,8 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
 
 /** One line per event for the generated reference and author typings. */
 export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
+  'agent.sessionWorkers.changed':
+    'The host reported a change to supervised session workers. Refresh agent.listSessionWorkers for the displayed conversations.',
   'workspace.created':
     'A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':

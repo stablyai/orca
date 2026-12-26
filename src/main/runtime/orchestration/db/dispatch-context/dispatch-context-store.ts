@@ -184,13 +184,39 @@ export class DispatchStore extends OrchestrationStore {
     return row
   }
 
+  // Keep the dispatch limit ahead of verification: assignments and missing launches count too.
+  private sessionDispatchWindow(session: string, limit: number, fields: 'ids' | 'workers') {
+    const projection =
+      fields === 'workers'
+        ? `d.assignee_orca_session_id AS child, w.effects AS effects
+           FROM dispatch_contexts d LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id`
+        : 'd.id FROM dispatch_contexts d'
+    return this.db
+      .prepare(
+        `SELECT ${projection} WHERE d.creator_orca_session_id = ? ORDER BY d.rowid DESC LIMIT ?`
+      )
+      .all(session, limit)
+  }
+
+  listSessionWorkerCandidates(session: string, limit: number) {
+    return this.sessionDispatchWindow(session, limit, 'workers').map((row) => ({
+      child:
+        typeof row === 'object' && row !== null && 'child' in row && typeof row.child === 'string'
+          ? row.child
+          : null,
+      effects:
+        typeof row === 'object' &&
+        row !== null &&
+        'effects' in row &&
+        typeof row.effects === 'string'
+          ? row.effects
+          : null
+    }))
+  }
+
   /** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
   listDispatchIdsCreatedBySession(orcaSessionId: string, limit: number): string[] {
-    const rows = this.db
-      .prepare(
-        'SELECT id FROM dispatch_contexts WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?'
-      )
-      .all(orcaSessionId, limit)
+    const rows = this.sessionDispatchWindow(orcaSessionId, limit, 'ids')
     return rows.flatMap((row) =>
       typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
         ? [row.id]

@@ -23,11 +23,31 @@ export class OrchestrationResetStore extends OrchestrationStore {
         // Their paired coordinator learns of it from its queue, which the reset keeps.
         this.orchestration.peerRuns.queueRemovedPeerRunDispatches('reset on the server running it')
       }
-      this.db.exec(statements)
+      // The delete trigger already sees each creator. Only a committed reset may notify them.
+      const creators =
+        removesDispatches && this.orchestration.sessionWorkersListener
+          ? new Set<string>()
+          : undefined
+      this.orchestration.resetCreators = creators
+      try {
+        this.db.exec(statements)
+      } finally {
+        this.orchestration.resetCreators = undefined
+      }
       this.db.exec('COMMIT')
       if (removesDispatches) {
         clearWorkerMailCutoffs(this.db)
         this.orchestration.workerStatusListener?.(null, 'deleted')
+      }
+      if (creators?.size) {
+        queueMicrotask(() => {
+          if (this.orchestration.isClosed) {
+            return
+          }
+          for (const id of creators) {
+            this.orchestration.sessionWorkersListener?.(id)
+          }
+        })
       }
       notifyPeerMailQueued(this.db)
       return watermark

@@ -116,6 +116,20 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       onStateWritten: (listener) => store.onStateWritten(listener)
     })
   )
+  registerRollback(
+    runtime.onClientEvent(
+      (event) => {
+        if (
+          event.type === 'orchestrationSessionWorkersChanged' &&
+          pluginService.wantsEvent('agent.sessionWorkers.changed') &&
+          runtime.chatTabPersonOf(event.sessionId) === 'owner'
+        ) {
+          pluginService.emitEvent('agent.sessionWorkers.changed', {})
+        }
+      },
+      { consumesTerminalSideEffects: false }
+    )
+  )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
 }

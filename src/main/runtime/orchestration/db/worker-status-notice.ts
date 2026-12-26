@@ -29,7 +29,8 @@ export type DispatchRowNotice = (
 export function installWorkerStatusNotice(
   db: Database.Database,
   notice: DispatchRowNotice,
-  onArmedAutoReleaseChanged?: () => void
+  onArmedAutoReleaseChanged?: () => void,
+  onCreatorRemoved?: (sessionId: string) => void
 ): void {
   const tell = (
     dispatchId: unknown,
@@ -47,12 +48,20 @@ export function installWorkerStatusNotice(
   db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) =>
     tell(dispatchId, change === 'inserted' ? change : 'written')
   )
-  db.function(DELETE_NOTICE_FUNCTION, (dispatchId: unknown, incarnation: unknown) =>
-    tell(
-      dispatchId,
-      'deleted',
-      typeof incarnation === 'string' ? sessionIdFromStructuredWorkerIncarnation(incarnation) : null
-    )
+  db.function(
+    DELETE_NOTICE_FUNCTION,
+    (dispatchId: unknown, incarnation: unknown, creator: unknown) => {
+      if (typeof creator === 'string') {
+        onCreatorRemoved?.(creator)
+      }
+      return tell(
+        dispatchId,
+        'deleted',
+        typeof incarnation === 'string'
+          ? sessionIdFromStructuredWorkerIncarnation(incarnation)
+          : null
+      )
+    }
   )
   db.function(ARMED_AUTO_RELEASE_FUNCTION, () => {
     try {
@@ -71,7 +80,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_delete_notice
     AFTER DELETE ON main.dispatch_contexts
-    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.id, OLD.process_incarnation); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.id, OLD.process_incarnation, OLD.creator_orca_session_id); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_insert_notice
     AFTER INSERT ON main.worker_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
@@ -80,7 +89,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_delete_notice
     AFTER DELETE ON main.worker_dispatches
-    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL, NULL); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_insert_notice
     AFTER INSERT ON main.worker_terminal_resources
     BEGIN
@@ -124,7 +133,7 @@ export function installWorkerStatusNotice(
         WHERE OLD.auto_release_dispatch_id = OLD.owner_dispatch_id
           AND OLD.ownership_state = 'owned'
           AND OLD.release_state = 'not_requested';
-      SELECT ${DELETE_NOTICE_FUNCTION}(OLD.owner_dispatch_id, OLD.process_incarnation);
+      SELECT ${DELETE_NOTICE_FUNCTION}(OLD.owner_dispatch_id, OLD.process_incarnation, NULL);
     END;
     -- A paired server's own Dispatch: its insert is 'written', as it creates no Dispatch here.
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_insert_notice
@@ -135,7 +144,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
-    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL, NULL); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_task_display_update_notice
     AFTER UPDATE ON main.tasks
     WHEN ${TASK_DISPLAY_CHANGED}

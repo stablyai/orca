@@ -14,6 +14,7 @@ import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-edito
 export const PLUGIN_EVENT_NAMES = [
   'workspace.created',
   'workspace.removed',
+  'agent.sessionWorkers.changed',
   'agent.status.changed',
   'workspace.changed',
   'editor.typography.changed'
@@ -25,6 +26,7 @@ export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
 /** The release each event arrived in; engines.orca must cover every one a plugin subscribes to. */
 export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
   'workspace.created': PLUGIN_MANIFEST_V2_SINCE,
+  'agent.sessionWorkers.changed': '1.4.302',
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
   'workspace.changed': PLUGIN_PANEL_BRIDGE_SINCE,
@@ -42,6 +44,7 @@ export const PLUGIN_V1_EVENT_ALIASES: ReadonlyMap<string, PluginEventName> = new
 export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKind | null> = {
   'workspace.created': 'workspace:read',
   'workspace.removed': 'workspace:read',
+  'agent.sessionWorkers.changed': 'conversation:lineage',
   'agent.status.changed': 'agent:read',
   'workspace.changed': 'workspace:read',
   'editor.typography.changed': null
@@ -67,7 +70,7 @@ export const pluginEventContributionSchema = z
   .meta({
     id: 'EventContribution',
     description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      'An event subscription. Requires `main` and the `trusted-worker` execution profile. Workspace events require `workspace:read`, `agent.status.changed` requires `agent:read`, and `agent.sessionWorkers.changed` requires `conversation:lineage`. Editor events need no capability.'
   })
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>
