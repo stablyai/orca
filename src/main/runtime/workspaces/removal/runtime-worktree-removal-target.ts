@@ -18,7 +18,6 @@ import {
   captureAcceptedCheckoutGuard,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RepoWorktreeRowDeps } from '../catalog/repo-worktree-row-resolution'
@@ -166,11 +165,7 @@ export async function resolveRuntimeWorktreeRemovalTarget(
 }
 
 function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHostId) {
-  return hostId && store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(id, hostId)
-    : hostId && store.getWorktreeMetaForHost
-      ? readWorktreeMetaForHost(store, id, hostId)
-      : store.getWorktreeMeta(id)
+  return hostId ? store.peekWorktreeMetaForHost(id, hostId) : store.getWorktreeMeta(id)
 }
 
 export function assertRuntimeWorktreeRemovalRepoUnchanged(
@@ -178,7 +173,7 @@ export function assertRuntimeWorktreeRemovalRepoUnchanged(
   target: RuntimeWorktreeRemovalTarget
 ): void {
   const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
-  if (!repo || !store.getRepoForHost) {
+  if (!repo) {
     return
   }
   const current = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo))

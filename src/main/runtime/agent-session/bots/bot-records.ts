@@ -17,7 +17,7 @@ export function createBotRecords(
     servedProfileId: () => string | null
   }
 ): BotController {
-  const listAutomations = () => host.store?.listAutomations?.() ?? []
+  const listAutomations = () => host.store?.listAutomations() ?? []
   return new BotController({
     getStore: () => host.store,
     notifyBotsWritten: parts.written,

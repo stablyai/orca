@@ -197,7 +197,7 @@ export class SavedSessionsPart implements SavedSessions {
     const { host, catalog } = this.deps
     const folder = parseWorkspaceKey(worktreeId)
     if (folder?.type === 'folder') {
-      const name = host.store?.getFolderWorkspace?.(folder.folderWorkspaceId)?.name
+      const name = host.store?.getFolderWorkspace(folder.folderWorkspaceId)?.name
       return name ? { workspace: name } : null
     }
     const worktree =
@@ -206,7 +206,7 @@ export class SavedSessionsPart implements SavedSessions {
     if (!worktree?.displayName) {
       return null
     }
-    const repo = host.store?.getRepoForHost?.(worktree.repoId, hostId)
+    const repo = host.store?.getRepoForHost(worktree.repoId, hostId)
     return { workspace: worktree.displayName, repo: repo?.displayName ?? worktree.repoId }
   }
 

@@ -38,7 +38,7 @@ export async function resolveQualifiedAgentDetectionHost(
       selectedFolder ??
       resolveQualifiedFolderWorkspace(
         {
-          folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
+          folderWorkspaces: store.getFolderWorkspaces(),
           projectGroups: groups,
           repos
         },

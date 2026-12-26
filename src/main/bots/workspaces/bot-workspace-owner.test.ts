@@ -138,6 +138,7 @@ function makeInMemoryStore(init?: {
     getWorktreeMeta: (id: string) => metas[id],
     getAllWorktreeMeta: () => metas,
     peekWorktreeMetaForHost: (id: string) => metas[id],
+    getWorktreeMetaForHost: (id: string) => metas[id],
     setWorktreeMeta: (target: string | { id: string }, patch: Partial<WorktreeMeta>) => {
       const id = typeof target === 'string' ? target : target.id
       metas[id] = { ...(metas[id] ?? makeMeta(id)), ...patch }

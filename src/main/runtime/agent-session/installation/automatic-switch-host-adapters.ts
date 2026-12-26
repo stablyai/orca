@@ -73,7 +73,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     getSettings: () => AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
-    flushPendingOrThrowAsync?: (opts: {
+    flushPendingOrThrowAsync: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
     }) => Promise<void>
@@ -243,7 +243,6 @@ export function createHostAutomaticSwitchAdapters(
       const store = deps.requireStore()
       if (
         !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
-        !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
         return input.stop?.('could-not-check')
@@ -262,7 +261,7 @@ export function createHostAutomaticSwitchAdapters(
           store.updateSettings?.(patch)
         },
         flushState: () =>
-          store.flushPendingOrThrowAsync!({
+          store.flushPendingOrThrowAsync({
             drainToStableGeneration: false,
             trackedOnly: true
           }),

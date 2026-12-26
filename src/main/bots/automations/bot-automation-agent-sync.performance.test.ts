@@ -80,6 +80,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
     getRepos: () => [],
     getSettings: () => ({}),
     listAutomations: () => ops.state.automations,
+    automationChangeSelector: () => undefined,
     updateAutomation: (
       id: Parameters<typeof updateAutomation>[1],
       updates: Parameters<typeof updateAutomation>[2],

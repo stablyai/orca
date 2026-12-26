@@ -50,14 +50,14 @@ export class PendingLayoutApplies {
 /** Resolves once every durable write already queued in `store` has committed. */
 export function afterQueuedStoreWrites(
   store: {
-    runDurableMutation?: <T>(
+    runDurableMutation: <T>(
       mutate: () => { value: T; persist: false; writtenHostIds: readonly [] }
     ) => Promise<T>
   } | null
 ): Promise<void> {
   return (
     store
-      ?.runDurableMutation?.(() => ({ value: undefined, persist: false, writtenHostIds: [] }))
+      ?.runDurableMutation(() => ({ value: undefined, persist: false, writtenHostIds: [] }))
       .catch(() => {}) ?? Promise.resolve()
   )
 }

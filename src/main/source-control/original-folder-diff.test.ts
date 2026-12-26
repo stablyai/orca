@@ -21,6 +21,7 @@ it('allows a symlinked project root but refuses a redirected member checkout', a
     badgeColor: ''
   }
   const catalog: FolderDiffCatalog = {
+    getRepoForHost: () => undefined,
     getProjectHostSetups: () => [
       {
         ...owner,

@@ -303,7 +303,7 @@ export class SidebarFacts {
       ? resolveAgentWorkspaceExecutionHostId(worktreeId, {
           getRepo: (repoId) => store.getRepo(repoId),
           getWorktreeMeta: (id) => store.getWorktreeMeta(id),
-          getFolderWorkspace: (id) => store.getFolderWorkspace?.(id),
+          getFolderWorkspace: (id) => store.getFolderWorkspace(id),
           getProjectGroups: () => store.getProjectGroups()
         })
       : null

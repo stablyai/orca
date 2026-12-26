@@ -78,7 +78,7 @@ export class RuntimeWorkspaceFileTargetLookup {
       }
       targets.set(`${target.executionHostId}\0${worktree.id}`, target)
     }
-    for (const folderWorkspace of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+    for (const folderWorkspace of this.host.getStore()?.getFolderWorkspaces() ?? []) {
       try {
         const candidateConnectionId = this.host.resolveFolderWorkspaceConnectionId(folderWorkspace)
         const worktree = this.host.folderWorkspaceToResolvedWorktree(folderWorkspace)

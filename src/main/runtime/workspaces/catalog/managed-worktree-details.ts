@@ -6,8 +6,8 @@ import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 /** A worktree row with its linked items and its parents, on this machine and on others. */
 export function managedWorktreeDetails(store: RuntimeStore | null, worktree: ResolvedWorktree) {
   const childKey = worktreeWorkspaceKey(worktree.id)
-  const crossStoreLineage = store?.getCrossStoreWorkspaceLineage?.(childKey)
-  const workspaceLineage = store?.getWorkspaceLineage?.(childKey)
+  const crossStoreLineage = store?.getCrossStoreWorkspaceLineage(childKey)
+  const workspaceLineage = store?.getWorkspaceLineage(childKey)
   const isSameStoreParent =
     workspaceLineage &&
     (!workspaceLineage.childInstanceId || workspaceLineage.childInstanceId === worktree.instanceId)

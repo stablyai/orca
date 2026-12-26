@@ -34,9 +34,7 @@ export function workspaceRecordGone(
   }
   const folderId = folderIdOfSelector(workspaceId)
   if (folderId !== undefined) {
-    return (
-      store.getFolderWorkspace !== undefined && store.getFolderWorkspace(folderId) === undefined
-    )
+    return store.getFolderWorkspace(folderId) === undefined
   }
   const repoId = splitWorktreeId(workspaceId)?.repoId
   if (repoId === undefined) {

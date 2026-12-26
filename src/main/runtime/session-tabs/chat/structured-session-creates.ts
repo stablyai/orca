@@ -14,10 +14,7 @@ import {
   structuredAgentCliSourceFromEvidence,
   type StructuredAgentCliSourceRoute
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import {
   requireRegisteredStructuredAgent,
   structuredAgentRuntimeMetadata
@@ -129,7 +126,7 @@ export class StructuredSessionCreates {
         : undefined)
     const botFolderId = folderIdOfSelector(input.worktree)
     const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.host.workspaces.requireStore(), botFolderId)
+      ? this.host.workspaces.requireStore().getFolderWorkspace(botFolderId)
       : undefined
     const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
