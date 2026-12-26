@@ -6,7 +6,11 @@ import type {
   NativeChatStructuredAttachmentSession
 } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
-export type NativeChatAttachmentFocusOptions = { focus?: boolean }
+export type NativeChatAttachmentFocusOptions = {
+  focus?: boolean
+  /** Runs for each file that really attached; read only by an intake as it is captured. */
+  onAttached?: () => void
+}
 
 export type NativeChatResolvedPathOperation = {
   apply: (

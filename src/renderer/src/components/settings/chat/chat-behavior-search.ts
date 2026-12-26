@@ -115,6 +115,21 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.scrollToLatestOnSendSearchPosition', 'position']
     ])
   },
+  activateOnFileDrop: {
+    targetSectionId: 'chat-activate-on-file-drop',
+    title: translate(
+      'components.settings.nativeChat.activateOnFileDropTitle',
+      'Switch to Orca after a file drop'
+    ),
+    description: translate(
+      'components.settings.nativeChat.activateOnFileDropCopy',
+      'When files dragged from another app attach to a chat, bring Orca to the front so you can keep typing.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.activateOnFileDropSearchFocus', 'focus'],
+      ['components.settings.nativeChat.activateOnFileDropSearchDrag', 'drag and drop']
+    ])
+  },
   markNewMessages: {
     targetSectionId: 'chat-mark-new-messages',
     title: translate('components.settings.nativeChat.markNewMessagesTitle', 'Mark new messages'),

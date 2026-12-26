@@ -83,7 +83,7 @@ function retryFocus(window: BrowserWindow, app: Pick<App, 'focus'>, setTimer: Fo
 }
 
 // Share Windows foreground reinforcement and delayed focus retry across synchronous and retry/adoption paths.
-function activateWindow(
+export function activateWindow(
   window: BrowserWindow,
   app: Pick<App, 'focus'>,
   platform: NodeJS.Platform,

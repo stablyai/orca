@@ -1,5 +1,6 @@
-import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { activateWindow } from './activation/focus-existing-window'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
@@ -53,6 +54,13 @@ export function ensureAppWindowChromeIpcInstalled(): void {
       }
     }
   )
+
+  ipcMain.on('window:activate', (event) => {
+    const entry = fullSenderWindow(event)
+    if (entry && !entry.window.isFocused()) {
+      activateWindow(entry.window, app, process.platform, setTimeout, false)
+    }
+  })
 
   ipcMain.on('window:minimize', (event) => {
     fullSenderWindow(event)?.window.minimize()

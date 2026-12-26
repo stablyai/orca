@@ -26146,6 +26146,10 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Queue follow-ups",
+        "activateOnFileDropCopy": "When files dragged from another app attach to a chat, bring Orca to the front so you can keep typing.",
+        "activateOnFileDropSearchDrag": "drag and drop",
+        "activateOnFileDropSearchFocus": "focus",
+        "activateOnFileDropTitle": "Switch to Orca after a file drop",
         "scrollToLatestOnSendTitle": "Scroll to latest when sending",
         "scrollToLatestOnSendCopy": "Follow the reply when you send a message, even if you’ve scrolled up.",
         "scrollToLatestOnSendSearchPosition": "position",
