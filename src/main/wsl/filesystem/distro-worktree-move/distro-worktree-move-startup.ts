@@ -32,18 +32,19 @@ type StartupPaths = {
   onProgress?: () => void
 }
 
-const GIT_TIMEOUT_MS = 2 * 60_000
-const PROGRESS_MS = 10_000
+// Below the backend's 30 s no-progress limit; the next startup goes on where a step was cut off.
+const GIT_TIMEOUT_MS = 25_000
 
 /** Never throws; what can't finish stays journaled for the next startup. */
 export async function runPendingDistroWorktreeMoves(paths: StartupPaths): Promise<void> {
-  // One Git step may outlast the backend's no-progress limit; its own timeout still ends it.
-  const alive = setInterval(() => paths.onProgress?.(), PROGRESS_MS)
   try {
     await finishDistroWorktreeMoves({
       ...paths,
-      git: async (args, cwd) =>
-        (await gitExecFileAsync(args, { cwd, hostGit: true, timeout: GIT_TIMEOUT_MS })).stdout,
+      git: async (args, cwd) => {
+        paths.onProgress?.()
+        return (await gitExecFileAsync(args, { cwd, hostGit: true, timeout: GIT_TIMEOUT_MS }))
+          .stdout
+      },
       stores: wslDriveUncConversionStores({
         daemonHistoryDir: getHistoryRoot(),
         shellHistoryRoots: [getHistoryRoot(), ...listWslHistoryRoots()],
@@ -53,8 +54,6 @@ export async function runPendingDistroWorktreeMoves(paths: StartupPaths): Promis
     })
   } catch (error) {
     console.warn('[distro-worktree-move] Could not finish the moves:', errorMessage(error))
-  } finally {
-    clearInterval(alive)
   }
 }
 
