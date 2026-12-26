@@ -1193,7 +1193,9 @@
         "pairedComputer": "Equipo emparejado",
         "notConnected": "No estaba conectado",
         "declined": "Rechazada",
-        "waitingOn": "Esperando aprobación en {{computer}}"
+        "waitingOn": "Esperando aprobación en {{computer}}",
+        "couldNotReach": "No se pudo conectar con {{name}}",
+        "waiting": "Esperando una respuesta"
       },
       "offer": {
         "unknownAgent": "{{bot}} ejecuta un agente que esta app no conoce. Usa «Editar» para elegir uno.",
@@ -1236,7 +1238,9 @@
         "agentOff": "Desactivado en los ajustes de agentes de {{computer}}",
         "cantRunOn": "No se puede ejecutar en {{computer}}",
         "respondOnDesktop": "Abre este chat en el escritorio para responder.",
-        "updateAndRespondOnDesktop": "Actualiza el servidor proponente y abre este chat en el escritorio."
+        "updateAndRespondOnDesktop": "Actualiza el servidor proponente y abre este chat en el escritorio.",
+        "fallbackTitle": "Propuesta de nuevo bot",
+        "createdCapsule": "Se creó {{name}}"
       },
       "toolAdded": {
         "added": "Añadida",
@@ -1486,6 +1490,15 @@
         "keysShort": "Clave y secreto",
         "notSet": "Ninguno",
         "startsRealRun": "Inicia una ejecución real"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} necesita iniciar sesión",
+        "signInAgain": "Iniciar sesión en {{tool}} nuevamente",
+        "finishInBrowser": "Termina de iniciar sesión en {{tool}}",
+        "finishing": "Finalizando el inicio de sesión en {{tool}}…",
+        "cantReach": "No se puede conectar con {{tool}}",
+        "unsupported": "{{tool}} aún no es compatible",
+        "updateNeeded": "{{tool}} necesita una versión más reciente de Orca"
       },
       "finishOnComputer": "Termínalo en Orca en tu equipo",
       "importPlan": {
@@ -3339,6 +3352,11 @@
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
       "invites": "Invitaciones",
+      "listedElsewhere": "Se muestran aparte: {{names}}",
+      "pinPlace": "Fijado, {{position}} de {{count}}",
+      "pinnedOne": "{{name}} fijado",
+      "pinsNotSaved": "No se pudieron guardar los elementos fijados",
+      "unpinnedOne": "{{name}} desanclado",
       "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
       "allBots": "Todos los bots"
     },
@@ -3556,6 +3574,7 @@
       "unchecked": "No se pudieron comprobar los cambios",
       "ignoredNamesMore": "{{names}} y más",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "El script de archivado no se ejecutará: está en el orca.yaml del checkout, pero la raíz del proyecto no tiene orca.yaml.",
       "ignoredUnchecked": "No se pudieron comprobar todos los archivos ignorados",
       "removeTitle": "Quitar espacio de trabajo",
       "removeFolderMessage": "¿Quitar \"{{name}}\" de Orca? La carpeta se conserva en el disco."
@@ -3578,7 +3597,8 @@
       "status": "Estado",
       "handOff": "Delegar",
       "handOffToAgent": "A un agente",
-      "handOffToBot": "A un bot"
+      "handOffToBot": "A un bot",
+      "workspaceKept": "Se conservó \"{{name}}\""
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fallidos",
@@ -3693,7 +3713,9 @@
       "removeHostFailed": "No se pudo eliminar el host. Inténtalo de nuevo."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Error al confiar en el script de archivado."
+      "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
+      "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
+      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo."
     }
   },
   "navigation": {

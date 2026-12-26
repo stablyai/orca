@@ -7,7 +7,7 @@ import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-qu
 import type { GitHubSourceCollections } from '@/store/github/sources/source-collections'
 import { githubCollectionScope } from '@/store/github/sources/source-preference-ownership'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import { buildTaskPageGitHubResumeContextKey } from '../cache/task-page-github-resume-cache'
+import { buildTaskPageGitHubResumeContextKey } from '@/store/github/sources/task-page-github-resume-cache'
 
 type CollectionInput = {
   collections: GitHubSourceCollections

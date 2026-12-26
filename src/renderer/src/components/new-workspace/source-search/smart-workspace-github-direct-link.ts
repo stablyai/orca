@@ -14,7 +14,7 @@ import type {
   CrossRepoPrompt,
   RepoBackedSearchTarget,
   RepoOption
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import {
   findMatchingRepoForSlug,
   getRepoSlugCached,

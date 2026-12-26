@@ -25875,6 +25875,7 @@
         "unsavedEdits": {
           "discarded_one": "將捨棄 {{count}} 個檔案中未儲存的變更：",
           "discarded_other": "將捨棄 {{count}} 個檔案中未儲存的變更：",
+          "discardedWithServer_other": "將捨棄此主機上 {{count}} 個檔案中未儲存的變更。",
           "moreFiles": "以及另外 {{value}} 個檔案",
           "blocked_one": "請先儲存或關閉 {{name}} 中的 {{count}} 個未儲存的檔案",
           "blocked_other": "請先儲存或關閉 {{name}} 中的 {{count}} 個未儲存的檔案",
@@ -30651,7 +30652,10 @@
       "restart": "重新啟動 Orca",
       "openSettings": "開啟 WSL 主機設定",
       "driveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的專案，而此專案沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
-      "folderDriveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的資料夾，而這些資料夾沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。"
+      "folderDriveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的資料夾，而這些資料夾沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。",
+      "wsl1CannotMove": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後再次開啟此選單，查看如何在其主機上使用此專案，或將其從 Orca 中移除。",
+      "cannotMoveWhy": "Orca 不再從 Windows 開啟 WSL 專案，而此專案目前無法移到 {{distro}} 主機。請查看原因和可行的做法，或將其從 Orca 中移除。你的檔案會保留在原處。",
+      "triesFailed": "最近幾次將專案移到 {{distro}} 主機的嘗試均未成功。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",

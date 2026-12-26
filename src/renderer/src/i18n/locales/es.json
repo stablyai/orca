@@ -22926,6 +22926,8 @@
         "showTerminal": "Mostrar terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Mueve la conversación a un chat nuevo.",
+        "tooltipClose": "Si el agente sigue en ejecución, esta terminal se cierra.",
         "hostUpdateRequired": "Actualiza Orca en este host para continuar en la interfaz de chat.",
         "exitUnconfirmedFromTerminal": "{{agent}} todavía está ejecutando esta conversación en esta terminal. Cierra {{agent}} aquí y luego abre esta conversación desde el historial de sesiones.",
         "notSavedYet": "{{agent}} aún no ha guardado esta conversación. Inténtalo de nuevo cuando responda.",
@@ -25019,6 +25021,9 @@
           "discarded_one": "Se descartarán las ediciones sin guardar de {{count}} archivo:",
           "discarded_other": "Se descartarán las ediciones sin guardar de {{count}} archivos:",
           "discarded_many": "Se descartarán las ediciones sin guardar de {{count}} archivos:",
+          "discardedWithServer_one": "Se descartarán las ediciones sin guardar de {{count}} archivo en este host.",
+          "discardedWithServer_other": "Se descartarán las ediciones sin guardar de {{count}} archivos en este host.",
+          "discardedWithServer_many": "Se descartarán las ediciones sin guardar de {{count}} archivos en este host.",
           "moreFiles": "y {{value}} más",
           "blocked_one": "Guarda o cierra antes {{count}} archivo sin guardar en {{name}}",
           "blocked_other": "Guarda o cierra antes {{count}} archivos sin guardar en {{name}}",
@@ -31223,7 +31228,10 @@
       "restart": "Reiniciar Orca",
       "openSettings": "Abrir la configuración de hosts de WSL",
       "driveNoPathWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y este no tiene una ruta de unidad de Windows que Orca pueda abrir. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",
-      "folderDriveNoPathWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y estas no tienen una ruta de unidad de Windows que Orca pueda abrir. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están."
+      "folderDriveNoPathWhy": "Orca ya no abre carpetas de unidades de Windows a través de WSL, y estas no tienen una ruta de unidad de Windows que Orca pueda abrir. Puedes quitar estos espacios de trabajo de carpeta de Orca. Tus archivos se quedan donde están.",
+      "wsl1CannotMove": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego vuelve a abrir este menú para ver cómo usar este proyecto en su host, o quítalo de Orca.",
+      "cannotMoveWhy": "Orca ya no abre proyectos de WSL desde Windows, y este no puede moverse al host {{distro}} tal como está. Mira por qué y qué puedes hacer, o quítalo de Orca. Tus archivos se quedan donde están.",
+      "triesFailed": "Los últimos intentos de mover proyectos al host {{distro}} no funcionaron."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
@@ -37194,5 +37202,9 @@
       "destinationNotEmptyAtPath": "El destino ya existe y no está vacío: {{path}}. Clona con otro nombre de carpeta, elimina la carpeta existente o agrega el repositorio existente en su lugar.",
       "httpsSignIn": "Esta clonación no puede pedirte que inicies sesión, por lo que Git necesita una credencial guardada para este host en la máquina que realiza la clonación (para GitHub, inicia sesión con gh auth login y luego ejecuta gh auth setup-git). Si hay varias cuentas guardadas, indica cuál usar en la URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}}: valor predeterminado restablecido",
+    "undo": "Deshacer"
   }
 }

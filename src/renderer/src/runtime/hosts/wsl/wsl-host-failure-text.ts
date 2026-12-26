@@ -7,7 +7,7 @@ import {
 import {
   WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
   type WslHostCopyValues as Values
-} from '@/components/sidebar/host-admission/wsl/wsl-host-add-refusal-translations'
+} from '@/runtime/hosts/wsl/wsl-host-add-refusal-translations'
 
 const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | null> = {
   runningListUnavailable: () =>

@@ -13,7 +13,10 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import type { RepoOption, RepoSlugTarget } from '../name-field/smart-workspace-name-field-model'
+import type {
+  RepoOption,
+  RepoSlugTarget
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function sameSlug(left: RepoSlug, right: RepoSlug): boolean {
   return githubRepoIdentityKey(left) === githubRepoIdentityKey(right)

@@ -1219,7 +1219,9 @@
         "pairedComputer": "Ordinateur appairé",
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
-        "waitingOn": "En attente d’approbation sur {{computer}}"
+        "waitingOn": "En attente d’approbation sur {{computer}}",
+        "couldNotReach": "Impossible de joindre {{name}}",
+        "waiting": "En attente de réponse"
       },
       "offer": {
         "unknownAgent": "{{bot}} utilise un agent que cette app ne connaît pas. Touchez « Modifier » pour en choisir un.",
@@ -1262,7 +1264,9 @@
         "agentOff": "Désactivé dans les paramètres des agents sur {{computer}}",
         "cantRunOn": "Ne peut pas s’exécuter sur {{computer}}",
         "respondOnDesktop": "Ouvrez ce chat sur ordinateur pour répondre.",
-        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur."
+        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur.",
+        "fallbackTitle": "Proposition de nouveau bot",
+        "createdCapsule": "{{name}} créé"
       },
       "toolAdded": {
         "added": "Ajouté",
@@ -1512,6 +1516,15 @@
         "keysShort": "Clé et secret",
         "notSet": "Aucun",
         "startsRealRun": "Lance une vraie exécution"
+      },
+      "tool": {
+        "needsSignIn": "Connexion à {{tool}} requise",
+        "signInAgain": "Se reconnecter à {{tool}}",
+        "finishInBrowser": "Terminez la connexion à {{tool}}",
+        "finishing": "Finalisation de la connexion à {{tool}}…",
+        "cantReach": "Impossible de joindre {{tool}}",
+        "unsupported": "{{tool}} n’est pas encore pris en charge",
+        "updateNeeded": "{{tool}} nécessite une version plus récente d’Orca"
       },
       "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
       "importPlan": {
@@ -3336,6 +3349,11 @@
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
       "invites": "Invitations",
+      "listedElsewhere": "Affichés séparément : {{names}}",
+      "pinPlace": "Épinglé, {{position}} sur {{count}}",
+      "pinnedOne": "{{name}} épinglé",
+      "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
+      "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
       "allBots": "Tous les bots"
     },
@@ -3553,6 +3571,7 @@
       "unchecked": "Impossible de vérifier les modifications",
       "ignoredNamesMore": "{{names}} et d'autres",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Le script d’archivage ne s’exécutera pas : il se trouve dans le fichier orca.yaml du checkout, mais la racine du projet n’a pas de fichier orca.yaml.",
       "ignoredUnchecked": "Les fichiers ignorés n'ont pas pu être entièrement vérifiés",
       "removeTitle": "Retirer l'espace de travail",
       "removeFolderMessage": "Retirer « {{name}} » d'Orca ? Le dossier sur le disque est conservé."
@@ -3575,7 +3594,8 @@
       "status": "Statut",
       "handOff": "Transférer",
       "handOffToAgent": "À un agent",
-      "handOffToBot": "À un bot"
+      "handOffToBot": "À un bot",
+      "workspaceKept": "« {{name}} » conservé"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Vérifications : en échec",
@@ -3690,7 +3710,9 @@
       "removeHostFailed": "Impossible de supprimer l'hôte. Veuillez réessayer."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage."
+      "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
+      "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
+      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail."
     }
   },
   "navigation": {

@@ -25,7 +25,7 @@ import {
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
   subscribeBackgroundTerminalWorktreeMountRequests
-} from '../../components/terminal/workspace-mounting/background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
