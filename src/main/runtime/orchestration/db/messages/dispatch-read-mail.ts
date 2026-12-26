@@ -111,7 +111,9 @@ function readCoordinatorMessages(
          FROM messages WHERE to_handle = ? AND read = 1
        UNION ALL
        SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at, to_handle
-         FROM messages WHERE taken_for_dispatch_id = ? AND to_handle = 'run:' || run_id AND read = 1
+         FROM redirected_mail_takes t JOIN messages m ON m.id = t.message_id
+        WHERE t.dispatch_id = ? AND taken_for_dispatch_id = t.dispatch_id
+          AND to_handle = 'run:' || run_id AND read = 1
        ORDER BY sequence ASC`
     )
     .all(`dispatch:${dispatchId}`, dispatchId)

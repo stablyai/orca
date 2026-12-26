@@ -54,7 +54,7 @@ function identifyTerminalTaker(
   const pane = runtime.getTerminalPaneKey(handle)
   if (
     pane &&
-    callerHoldsDispatchPane(owner, pane) &&
+    callerHoldsDispatch(owner, pane) &&
     runtime.resolveTerminalHandleByProcessIncarnation(incarnation, owner.host_scope) === handle
   ) {
     taker.remintedDispatchId = owner.id
