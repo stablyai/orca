@@ -1,4 +1,5 @@
 import type { MarkdownToken } from '@tiptap/core'
+import { createMarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-scanner'
 import {
   getMarkdownFenceRanges,
   isInsideMarkdownFenceRange,
@@ -69,7 +70,22 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
 }
 
 export function detailsBodyHtmlToMarkdown(body: string): string {
-  return body
+  const fenceRanges = getMarkdownFenceRanges(body)
+  if (fenceRanges.length === 0) {
+    return convertHtmlToMarkdown(body)
+  }
+  const segments: string[] = []
+  let cursor = 0
+  for (const [start, end] of fenceRanges) {
+    segments.push(convertHtmlToMarkdown(body.slice(cursor, start)), body.slice(start, end))
+    cursor = end
+  }
+  segments.push(convertHtmlToMarkdown(body.slice(cursor)))
+  return segments.join('')
+}
+
+function convertHtmlToMarkdown(text: string): string {
+  return text
     .replace(/<p\b[^>]*>/gi, '')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -171,8 +187,40 @@ export function normalizeDetailsOpeningTag(fragment: string): string {
   return renderDetailsOpeningTag(parseDetailsAttributes(attributes))
 }
 
+const RAW_HTML_TAG = /<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+const PLAIN_P_OR_BR = /<p\b(?!\s*>)[^>]*>|<br\b(?!\s*\/?>)[^>]*>/iu
+
+// Code spans and fenced blocks hold literal markup, so their tags do not count.
+function literalHtmlOutsideCode(text: string): string {
+  if (!text.includes('<')) {
+    return text
+  }
+  let rest = ''
+  let cursor = 0
+  for (const [start, end] of getMarkdownFenceRanges(text)) {
+    rest += `${text.slice(cursor, start)}\n`
+    cursor = end
+  }
+  rest += text.slice(cursor)
+  const scanner = createMarkdownCodeSpanScanner(rest)
+  let stripped = ''
+  let index = 0
+  while (index < rest.length) {
+    if (rest[index] === '`') {
+      const spanEnd = scanner.findSpanEnd(index)
+      if (spanEnd !== null) {
+        index = spanEnd
+        continue
+      }
+    }
+    stripped += rest[index]
+    index += 1
+  }
+  return stripped
+}
+
 function hasOnlyPlainParagraphAndBreakTags(content: string): boolean {
-  return !/<p\b(?!\s*>)[^>]*>|<br\b(?!\s*\/?>)[^>]*>/iu.test(content)
+  return !PLAIN_P_OR_BR.test(literalHtmlOutsideCode(content))
 }
 
 export function extractDetailsSummaryHtml(inner: string): DetailsSummaryHtml | null {
@@ -261,11 +309,20 @@ function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): str
       return result + bodyHtml.slice(index)
     }
 
+    // Share fence ranges so sibling toggles cannot rescan the entire body per sibling.
+    fenceRanges ??= getMarkdownFenceRanges(bodyHtml)
+    if (isInsideMarkdownFenceRange(nestedStart, fenceRanges)) {
+      // A details example inside a fence is literal; resume after the fence.
+      index =
+        fenceRanges.find(([start, end]) => nestedStart >= start && nestedStart < end)?.[1] ??
+        nestedStart + '<details'.length
+      continue
+    }
+
     if (nestingLevel >= MAX_DETAILS_NESTING_LEVELS) {
       return null
     }
 
-    fenceRanges ??= getMarkdownFenceRanges(bodyHtml)
     const nested = matchDetailsHtmlBlock(bodyHtml, nestedStart, fenceRanges)
     if (!nested || !isEditableDetailsHtmlBlock(nested, nestingLevel + 1)) {
       return null
@@ -290,7 +347,7 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(summary.content)) {
+  if (RAW_HTML_TAG.test(literalHtmlOutsideCode(summary.content))) {
     return false
   }
 
@@ -305,5 +362,5 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
 
   const allowedHtmlRemoved = bodyHtml.replace(/<\/?p\b[^>]*>/gi, '').replace(/<br\s*\/?>/gi, '')
 
-  return !/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(allowedHtmlRemoved)
+  return !RAW_HTML_TAG.test(literalHtmlOutsideCode(allowedHtmlRemoved))
 }
