@@ -176,6 +176,7 @@ export type PtyApi = PtyPaneAttachApi &
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
     onReconnected?: (listener: () => void) => () => void
+    takeDroppedReconnectInputPtyIds?: () => string[]
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number
     /** Releases sends main held until this page registered its pty:data dispatcher. */

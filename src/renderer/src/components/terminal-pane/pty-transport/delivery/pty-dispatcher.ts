@@ -52,7 +52,14 @@ const ptyExitSidecars = new Map<
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
 export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
+let hostReconnectRecoveryHandler: ((droppedInputPtyIds: readonly string[]) => void) | null = null
 let ptyDispatcherAttached = false
+
+export function setHostReconnectRecoveryHandler(
+  handler: ((droppedInputPtyIds: readonly string[]) => void) | null
+): void {
+  hostReconnectRecoveryHandler = handler
+}
 
 let pushListenerUnsubscribes: (() => void)[] = []
 
@@ -109,9 +116,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     unsubscribes.push(unsubscribeReset)
   }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
-    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
-      recover()
-    }
+    hostReconnectRecoveryHandler?.(window.api.pty.takeDroppedReconnectInputPtyIds?.() ?? [])
   })
   if (unsubscribeReconnect) {
     unsubscribes.push(unsubscribeReconnect)

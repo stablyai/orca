@@ -2,7 +2,6 @@ import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-ki
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
 import {
-  dispatchStream,
   invokeDirect,
   onPortOpen,
   onReconnected,
@@ -12,6 +11,7 @@ import {
 } from '../../usage/backend-port-client'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
+const droppedReconnectInputPtyIds = new Set<string>()
 let dispatcherReadySent = false
 if (direct) {
   onPortOpen(() => {
@@ -39,8 +39,11 @@ export function writePty(payload: {
 }): void {
   if (!direct) {
     ipcRenderer.send('pty:write', payload)
-  } else if (!sendStream({ t: 'pty', c: 'pty:write', p: payload })) {
-    dispatchStream('pty:writeUnavailable', { id: payload.id })
+  } else if (
+    !sendStream({ t: 'pty', c: 'pty:write', p: payload }) &&
+    payload.inputKind === 'driving'
+  ) {
+    droppedReconnectInputPtyIds.add(payload.id)
   }
 }
 
@@ -72,4 +75,12 @@ function onDeliveryReset(listener: () => void): () => void {
   })
 }
 
-export const ptyReconnectApi = direct ? { onReconnected, onDeliveryReset } : {}
+function takeDroppedReconnectInputPtyIds(): string[] {
+  const ids = [...droppedReconnectInputPtyIds]
+  droppedReconnectInputPtyIds.clear()
+  return ids
+}
+
+export const ptyReconnectApi = direct
+  ? { onReconnected, onDeliveryReset, takeDroppedReconnectInputPtyIds }
+  : {}

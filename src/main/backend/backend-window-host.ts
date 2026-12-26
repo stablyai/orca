@@ -242,6 +242,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
           own.syncWindowPtyHolders(key)
         }
       }
+      own.settleOwners()
       await fifo
       return null
     }

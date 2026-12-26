@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import {
@@ -14,6 +15,7 @@ import type { TerminalPaneRecoveryReason } from '../../../../../../shared/worksp
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
+import { setHostReconnectRecoveryHandler } from '../../pty-transport/delivery/pty-dispatcher'
 import {
   noteRemountPending,
   offerManualRecovery,
@@ -50,7 +52,7 @@ type RecoveryRequest = {
 /** Mounted xterms; a pane at the cap keeps its latest declined request, set before its liveness probe, for the banner's Reconnect. */
 const activeRecoveryInstances = new Map<
   number,
-  { paneKey: string; cappedRequest: RecoveryRequest | null }
+  { tabId: string; paneKey: string; cappedRequest: RecoveryRequest | null }
 >()
 const pendingRetryByTabId = new Map<
   string,
@@ -108,7 +110,7 @@ export function registerTerminalPaneRecoveryInstance(
 } {
   const id = ++nextTerminalRecoveryInstanceId
   const paneKey = makePaneKey(tabId, leafId)
-  activeRecoveryInstances.set(id, { paneKey, cappedRequest: null })
+  activeRecoveryInstances.set(id, { tabId, paneKey, cappedRequest: null })
   return {
     id,
     withdrawManualOffer: () => withdrawCappedRequest(id),
@@ -364,3 +366,44 @@ export function settleTerminalPaneRecovery(
   }
   useAppStore.getState().settleTerminalTabRecovery?.(tabId, generation, outcome)
 }
+
+/** One host-evidence recovery per mounted tab after backend reconnect, plus notice for keys dropped in the gap. */
+export function recoverMountedTerminalTabsAfterHostReconnect(
+  droppedInputPtyIds: readonly string[] = []
+): void {
+  const {
+    tabsByWorktree = {},
+    ptyIdsByTabId = {},
+    terminalLayoutsByTabId = {}
+  } = useAppStore.getState()
+  if (droppedInputPtyIds.length > 0) {
+    const dropped = new Set(droppedInputPtyIds)
+    for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
+      if (
+        (tab.ptyId && dropped.has(tab.ptyId)) ||
+        ptyIdsByTabId[tab.id]?.some((id) => dropped.has(id))
+      ) {
+        notifyTerminalInputNotSent(tab.id)
+      }
+    }
+  }
+  const seen = new Set<string>()
+  for (const [instanceId, { tabId }] of activeRecoveryInstances) {
+    if (!seen.has(tabId)) {
+      seen.add(tabId)
+      const byLeaf = terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+      const ptyId = ptyIdsByTabId[tabId]?.[0] ?? (byLeaf ? Object.values(byLeaf)[0] : null) ?? null
+      void requestTerminalPaneRecovery({
+        tabId,
+        ptyId,
+        reason: ptyId ? 'input-undeliverable' : 'spawn-left-pane-unbound',
+        trigger: 'host-evidence',
+        terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
+        terminalRecoveryInstanceId: instanceId,
+        endpointReplaced: true
+      })
+    }
+  }
+}
+
+setHostReconnectRecoveryHandler(recoverMountedTerminalTabsAfterHostReconnect)

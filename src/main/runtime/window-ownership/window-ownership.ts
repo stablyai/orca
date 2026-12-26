@@ -97,6 +97,7 @@ export class WindowOwnershipService {
   private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
+  private settleGeneration = 0
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -201,6 +202,27 @@ export class WindowOwnershipService {
   finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
     await this.readyPromise
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+  }
+
+  settleOwners = (): void => {
+    const wait = this.state.hasMembershipClaims()
+      ? this.ports.catalog.waitForInitialRows
+      : undefined
+    if (this.state.frozenForQuit) {
+      return
+    }
+    if (!wait) {
+      return this.ports.ptys.onOwnersSettled?.()
+    }
+    const gen = ++this.settleGeneration
+    void wait().then(async () => {
+      if (gen === this.settleGeneration && !this.state.frozenForQuit) {
+        await this.reconcileMembershipNow()
+        if (gen === this.settleGeneration && !this.state.frozenForQuit) {
+          this.ports.ptys.onOwnersSettled?.()
+        }
+      }
+    }, noop)
   }
 
   claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>

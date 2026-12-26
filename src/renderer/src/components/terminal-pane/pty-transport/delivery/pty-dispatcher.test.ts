@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
+import { useAppStore } from '@/store/index'
 import { ptyDataHandlers } from '../shutdown/pty-shutdown-data-suspension'
-import { ensurePtyDispatcher, ptyWriteUnavailableHandlers } from './pty-dispatcher'
+import { registerTerminalPaneRecoveryInstance } from '../../render-health/recovery/terminal-pane-recovery'
+import { ensurePtyDispatcher } from './pty-dispatcher'
 import {
   ackPtyData,
   deliverPtyDataWithDeferredAck,
@@ -21,6 +23,47 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   let reported = false
   let reconnect!: () => void
   const subscribe = (): (() => void) => () => {}
+  const remounts: { tabId: string; trigger: string; reason: string }[] = []
+  const prevState = useAppStore.getState()
+  const now = Date.now()
+  useAppStore.setState({
+    tabsByWorktree: {
+      'wt-1': [
+        {
+          id: 'tab-failed',
+          ptyId: 'first',
+          worktreeId: 'wt-1',
+          title: 'shell',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: now,
+          generation: 1,
+          recovery: {
+            attemptedAt: [now],
+            generation: 1,
+            outcome: 'failed',
+            startedAt: now,
+            reason: 'input-undeliverable',
+            tabGeneration: 1
+          }
+        }
+      ]
+    },
+    ptyIdsByTabId: { 'tab-failed': ['first'] },
+    remountTerminalTabForRecovery: (tabId, request) => {
+      remounts.push({
+        tabId,
+        trigger: request?.trigger ?? '',
+        reason: request?.reason ?? ''
+      })
+      return { remounted: true, generation: 2 }
+    }
+  })
+  const instance = registerTerminalPaneRecoveryInstance(
+    'tab-failed',
+    '11111111-1111-4111-8111-111111111111'
+  )
   vi.stubGlobal('window', {
     api: {
       pty: {
@@ -39,6 +82,8 @@ it('resets credit on every new port and recovers mounted panes only on restart',
           reconnect = listener
           return () => {}
         },
+        takeDroppedReconnectInputPtyIds: () => [],
+        hasPty: async () => true,
         onData: subscribe,
         onReplay: subscribe,
         onExit: subscribe
@@ -47,14 +92,6 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   })
   try {
     ensurePtyDispatcher()
-    const recovered: string[] = []
-    for (const id of ['first', 'second']) {
-      ptyWriteUnavailableHandlers.set(id, () => {
-        expect(getProcessedPtyCharTotals()).toEqual({})
-        expect(getTerminalDeliveryWatchdogDiagnostics().receivedCharsByPty).toEqual({})
-        recovered.push(id)
-      })
-    }
     ptyDataHandlers.set('first', () => {})
     recordPtyDataReceived('first', 100_000)
     ackPtyData('first', 100_000)
@@ -69,7 +106,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     report.resolve({ inFlightTotalChars: 100_000, msSinceLastAck: null })
     await vi.advanceTimersByTimeAsync(0)
     expect(getTerminalDeliveryWatchdogDiagnostics().stallStreakTicks).toBe(0)
-    expect(recovered).toEqual([])
+    expect(remounts).toEqual([])
     recordPtyDataReceived('first', 8_000)
     recordPtyDataReceived('first', 8_000)
     ackPtyData('first', 8_000)
@@ -78,13 +115,16 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     ackPtyData('first', 8_000)
     reset()
     reconnect()
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(acks).toEqual([100_000, 8_000])
-    expect(recovered).toEqual(['first', 'second'])
+    expect(remounts).toEqual([
+      { tabId: 'tab-failed', trigger: 'host-evidence', reason: 'input-undeliverable' }
+    ])
     expect(getProcessedPtyCharTotals()).toEqual({})
   } finally {
+    instance.unregister()
+    useAppStore.setState(prevState)
     stopTerminalDeliveryWatchdog()
-    ptyWriteUnavailableHandlers.clear()
     ptyDataHandlers.delete('first')
     vi.useRealTimers()
     vi.unstubAllGlobals()
