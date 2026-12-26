@@ -118,7 +118,22 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
         return {
           key,
           live: false,
-          run: () => selected.enqueue({ provider, switchedAt, current, assignment, usable, cutIds })
+          run: async () => {
+            let valid = true
+            const handoff = selected.enqueue({
+              provider,
+              switchedAt,
+              current: () => valid && current(),
+              assignment,
+              usable,
+              cutIds
+            })
+            if (!(await withTimeoutResult(handoff, 30_000)).ok) {
+              valid = false
+              return 'may have continued'
+            }
+            return undefined
+          }
         }
       }
       return
@@ -191,7 +206,13 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
   }
   if (rows.size) {
-    await selected.prepare(counted ? [] : [...rows.keys()])
+    const prepared = await withTimeoutResult(
+      selected.prepare(counted ? [] : [...rows.keys()]),
+      30_000
+    )
+    if (!prepared.ok) {
+      throw new Error('Cannot verify chat limits')
+    }
   }
   batch.running = (keys) =>
     host.startingSessionIds().some((id) => keys.has(id)) || [...keys.keys()].some(host.agentRunning)

@@ -1,5 +1,5 @@
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import { isHostShuttingDown, isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -275,6 +275,34 @@ export class TerminalUsageLimit {
       now,
       deadline,
       isCurrent,
+      retryAfterMoves: (drained) => {
+        void drained
+          .then((running) => {
+            if (
+              !running ||
+              isHostStoppingOrShuttingDown() ||
+              !this.deps.isSwitchingEnabled() ||
+              this.outcomeByPane.get(paneKey) !== entry ||
+              entry.superseded ||
+              !isTerminalPaneCurrent(
+                this.deps,
+                isAgentPaneIdlePhase,
+                terminal,
+                pane,
+                entry.stateStartedAt
+              )
+            ) {
+              return
+            }
+            entry.unhydrated = true
+            entry.onward = pending
+            this.observe(
+              outcomes.seededLocalPaneChange(paneKey, this.deps.phaseOf(paneKey), this.deps.now()),
+              entry
+            )
+          })
+          .catch((error) => console.warn('[runtime] terminal limit retry failed', error))
+      },
       canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
     })
   }

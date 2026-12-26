@@ -1,3 +1,4 @@
+import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -59,10 +60,10 @@ type Picked = (
 export const manualHostSelections = new WeakMap<object, Picked>()
 
 type SelectionListener = (
-  provider: OrderedAccountProvider,
+  queue: HostAccountMutationQueue,
   picked: string | null,
   repeat: boolean,
-  result?: object
+  result?: unknown
 ) => void
 export const selectionCommits = new WeakMap<object, SelectionListener>()
 export const selectionReceipts = new WeakMap<
@@ -99,6 +100,13 @@ export async function desktopSelection<T extends SelectionReply>(
   return manualSwitchId ? { ...result, manualSwitchId } : result
 }
 
+export class AccountMovesPending extends Error {
+  constructor(readonly drained: Promise<boolean>) {
+    super('Account moves in progress')
+    this.name = 'AccountMovesPending'
+  }
+}
+
 const KEY = 'accounts'
 
 /** Serializes one provider's account changes and keeps a person's apart from the automatic switch's. */
@@ -106,7 +114,7 @@ export class HostAccountMutationQueue {
   private readonly queue = new Map<string, Promise<void>>()
 
   constructor(
-    private readonly provider: OrderedAccountProvider,
+    readonly provider: OrderedAccountProvider,
     private readonly store: {
       getSettings: () => HostSelectionSettings & FloorSettings
       updateSettings: (patch: FloorSettings) => unknown
@@ -117,16 +125,45 @@ export class HostAccountMutationQueue {
 
   readonly idle = (): boolean => !this.queue.has(KEY)
 
+  private activeBatches = 0
+  private drain?: PromiseWithResolvers<boolean>
+
+  get movesFinished() {
+    return this.drain?.promise
+  }
+
+  async runMoves(run: () => Promise<void>, running = () => true) {
+    this.activeBatches++
+    const drain = (this.drain ??= Promise.withResolvers<boolean>())
+    try {
+      await run()
+    } finally {
+      if (--this.activeBatches === 0) {
+        this.drain = undefined
+        drain.resolve(running())
+      }
+    }
+  }
+
+  async waitForIdle(deadline: number) {
+    for (let tail = this.queue.get(KEY); tail; tail = this.queue.get(KEY)) {
+      if (!(await awaitWithinDeadline(tail, deadline, Date.now)).ok) {
+        return false
+      }
+    }
+    return true
+  }
+
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
    *  account, quota stops up to then no longer switch it: only a later stop may override it. */
   person<T>(change: () => Promise<T>, kind?: 'select'): Promise<T> {
     return runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
       let result: T | undefined
-      let committed = false
+      let selected = false
       try {
         result = await change()
-        committed = true
+        selected = kind === 'select'
         return result
       } finally {
         const settings = this.store.getSettings()
@@ -137,19 +174,13 @@ export class HostAccountMutationQueue {
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
           })
-          if (committed && kind === 'select') {
+          if (selected) {
             void manualHostSelections.get(this.store)?.(this.provider, picked)
           }
         }
-        if (picked !== before || (committed && kind === 'select')) {
-          selectionCommits.get(this.store)?.(
-            this.provider,
-            picked,
-            picked === before,
-            committed && kind === 'select' && result && typeof result === 'object'
-              ? result
-              : undefined
-          )
+        if (picked !== before || selected) {
+          const reply = selected ? result : undefined
+          selectionCommits.get(this.store)?.(this, picked, picked === before, reply)
         }
       }
     })
@@ -187,18 +218,27 @@ export class HostAccountMutationQueue {
   automaticSwitchIfIdle<T>(
     select: (stillIdle: () => boolean) => Promise<T>
   ): Promise<T | undefined> {
+    if (this.drain) {
+      return Promise.reject(new AccountMovesPending(this.drain.promise))
+    }
     if (!this.idle()) {
       return Promise.resolve(undefined)
     }
     const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
+      let blocked: Promise<boolean> | undefined
       try {
-        return await select(() => this.queue.get(KEY) === tail)
+        return await select(() => {
+          blocked = this.movesFinished
+          return !blocked && this.queue.get(KEY) === tail
+        })
+      } catch (error) {
+        throw blocked ? new AccountMovesPending(blocked) : error
       } finally {
         const after = hostSelectionId(this.provider, this.store.getSettings())
         if (after !== before) {
           this.trace(before, after, 'automatic')
-          selectionCommits.get(this.store)?.(this.provider, after, false)
+          selectionCommits.get(this.store)?.(this, after, false)
         }
       }
     })

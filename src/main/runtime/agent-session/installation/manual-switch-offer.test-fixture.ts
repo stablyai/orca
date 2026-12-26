@@ -44,6 +44,7 @@ export async function fixture(active = false, accountId: string | null = null) {
   const runtime = new OrcaRuntimeService(store)
   const queue = new HostAccountMutationQueue('codex', store)
   const rt = runtime.getAutomaticSwitchRuntime()
+  rt.adapters.get('codex')!.idle = queue.idle
   vi.spyOn(rt, 'canNameCodex').mockReturnValue(true)
   vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(rig.host)
   vi.spyOn(route, 'manualAccountMovesEnabled').mockReturnValue(true)
