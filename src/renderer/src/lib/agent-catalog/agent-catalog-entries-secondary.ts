@@ -155,6 +155,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'atomcode',
+      label: translate('auto.lib.agent.catalog.atomcode_label', 'AtomCode'),
+      cmd: 'atomcode',
+      homepageUrl: 'https://atomcode.atomgit.com/docs/en/'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',
