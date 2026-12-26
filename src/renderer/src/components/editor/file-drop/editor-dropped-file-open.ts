@@ -21,7 +21,7 @@ import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-dr
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { EditorFileDropDestination } from './editor-file-drop-destination'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'

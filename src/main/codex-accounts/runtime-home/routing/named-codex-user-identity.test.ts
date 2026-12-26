@@ -65,7 +65,7 @@ async function accountFixture() {
   const { CodexAccountService } = await import('../../service')
   const accounts = new CodexAccountService(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements settings reads and writes.
-    store as unknown as Store,
+    { ...store, parts: {} } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account service only refreshes usage after import.
     { refreshForCodexAccountChange: async () => {} } as unknown as RateLimitService,
     service

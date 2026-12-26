@@ -1368,8 +1368,6 @@
         "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
         "undoAction": "撤销",
         "showAll": "显示全部（{{count}} 项）",
-        "everyDayAfterLine": "每天 {{time}} 之后",
-        "everySevenDaysAfterLine": "每 7 天 {{time}} 之后",
         "everyDay": "每天",
         "everySevenDays": "每 7 天",
         "subtitle": "有新聊天时整理记忆。",
@@ -2996,7 +2994,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "手机模拟器"
+            "372d21d428": "手机模拟器",
+            "shuttingDown": "正在关闭…"
           }
         }
       },
@@ -5946,12 +5945,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "关闭固定的标签页？",
-            "0d1963f4a6": "此标签页已固定，确定要关闭它吗？",
-            "dont_ask_again": "固定标签页不再询问",
             "0b38ee2f86": "取消",
             "c337c9d75c": "关闭",
             "unsent_notes_title": "放弃未发送的注释？",
-            "unsent_notes_description": "此标签页有尚未发送的注释，关闭后这些注释将被丢弃"
+            "unsent_notes_discard": "放弃"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身份验证失败，请重新连接以继续此终端会话",
@@ -6509,7 +6506,7 @@
             "codexSignInFailedOnRuntime": "在 {{runtime}} 上登录 Codex 失败。",
             "cursorUsageMenu": "Cursor 用量",
             "hiddenUsageProviders": "另有：{{value0}}",
-            "zcodeUsageMenu": "Z代码使用",
+            "zcodeUsageMenu": "ZCode 用量",
             "rateLimitResetsUnsupportedWsl_other": "可重置速率限制 {{count}} 次 · WSL 暂不支持",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "staleCodexSessions_other": "{{count}} 个 Codex 会话仍在使用旧账户",
@@ -7543,7 +7540,7 @@
           "connectHost": "请连接 SSH 主机"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "替换为 Orca 的副本（保留备份）"
+          "replaceWithOrca": "替换为此版本 Orca 的副本（保留备份）"
         },
         "host": {
           "local": "此机器",
@@ -7774,7 +7771,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
-          "noMatches": "没有符合搜索条件的链接"
+          "noMatches": "没有符合搜索条件的链接",
+          "refreshFailed": "无法刷新链接"
         },
         "managedInstall": {
           "versionLabel": "版本",
@@ -8147,10 +8145,7 @@
           "0e0e6764af": "包含的项目",
           "55f75628c0": "不会删除磁盘上的项目文件夹",
           "removeContainedProjects_other": "移除包含的 {{count}} 个项目",
-          "deleteGroupDescription": "删除 <name>{{name}}</name>",
-          "moreProjects_other": "另有 {{count}} 个",
-          "removeContainedProjects_one": "移除包含的 {{count}} 个项目",
-          "moreProjects_one": "+另外 {{count}} 个"
+          "removeContainedProjects_one": "移除包含的 {{count}} 个项目"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "取消",
@@ -11736,9 +11731,9 @@
             "18b4c4c30b": "在标题栏中显示 Orca",
             "c1bca1885a": "文件浏览器",
             "9f2df826ac": "被忽略",
-            "08c86bf58e": "吉蒂诺尔",
+            "08c86bf58e": "gitignore",
             "bce3ac317a": "git",
-            "7164edf71a": "文件资源管理器中与 .gitignore 匹配的暗淡文件",
+            "7164edf71a": "在文件资源管理器中调暗与 .gitignore 匹配的文件",
             "2f12e1aa3a": "用户界面",
             "5095258df2": "界面",
             "fab91464dd": "IDE",
@@ -11746,7 +11741,7 @@
             "a0e09aed9c": "字体",
             "24094af355": "字体",
             "07c7c38fac": "选择 Orca 界面使用的字体",
-            "0c83659f48": "捷径",
+            "0c83659f48": "快捷键",
             "0952091186": "比例",
             "3ae5de6101": "缩放",
             "adddb91a3d": "缩放整个应用程序界面",
@@ -11767,11 +11762,11 @@
             "96b4fb0064": "终端",
             "4ddbde4999": "CPU",
             "4355f18ac6": "内存",
-            "9c4d5f0894": "经理",
+            "9c4d5f0894": "管理器",
             "c690a15849": "资源",
             "81ef5abc2f": "从状态栏查看 CPU、内存、终端和工作区磁盘用量。",
             "fe192b060e": "主机",
-            "f4997e0f8a": "联系",
+            "f4997e0f8a": "连接",
             "a278406ed5": "远程",
             "6ecad74eb3": "SSH",
             "f17d66d0d2": "在状态栏显示远程主机连接状态",
@@ -11789,7 +11784,7 @@
             "d77537b580": "opencode-go",
             "a9d56852eb": "opencode",
             "7f72de7cbe": "在状态栏中显示 OpenCode Go Token 和成本使用情况",
-            "97957e374e": "开放伊",
+            "97957e374e": "openai",
             "8dfd676c28": "codex",
             "e9e4412545": "在状态栏中显示 Codex Token 和成本使用情况",
             "dea0a9a665": "anthropic",
@@ -11852,14 +11847,14 @@
               "34f2b8c539": "Cursor 用量"
             },
             "zcodeUsageDescription": "在状态栏中显示 ZCode 编码计划配额使用情况",
-            "zcode": "零码",
-            "zai": "在",
-            "glm": "格鲁姆",
+            "zcode": "zcode",
+            "zai": "zai",
+            "glm": "glm",
             "matchTerminal": "匹配终端",
             "37e6b58b0e": "用户界面缩放",
             "931c53cd16": "Claude 使用情况",
             "1b404ee6ad": "显示 Orca Mobile 按钮",
-            "183e6b8ef9": "Z代码使用",
+            "183e6b8ef9": "ZCode 用量",
             "d408ece868": "关闭时最小化到托盘",
             "585be839e9": "Gemini 使用情况",
             "20e7d30150": "OpenCode Go 使用情况",
@@ -12797,7 +12792,7 @@
               "f58b92a48f": "项目",
               "8bf43c2dad": "全局",
               "a26ecdb77b": "片段",
-              "d07d130849": "捷径",
+              "d07d130849": "快捷键",
               "0073cf8ce9": "终端",
               "cfffa6cdb6": "命令",
               "fecb031823": "命令",
@@ -12978,7 +12973,7 @@
         },
         "shortcuts": {
           "search": {
-            "ca6a0c2df7": "捷径",
+            "ca6a0c2df7": "快捷键",
             "4811a8264a": "终端优先",
             "afda131738": "Orca 优先",
             "0ecfc47434": "冲突",
@@ -12995,7 +12990,7 @@
         "ssh": {
           "search": {
             "d41f296f64": "平",
-            "237b391f7c": "联系",
+            "237b391f7c": "连接",
             "8cb870b109": "测试",
             "7efd17e816": "SSH",
             "96ca5d9a0b": "测试与 SSH 目标的连接",
@@ -13342,15 +13337,15 @@
             "search": {
               "f6e0dfa61c": "云",
               "2d206de105": "API密钥",
-              "04c25a6fb0": "开放伊",
+              "04c25a6fb0": "openai",
               "b9dee49cd7": "下载",
-              "10d45a9fce": "时间",
-              "3d8b853963": "演讲",
+              "10d45a9fce": "stt",
+              "3d8b853963": "语音",
               "080202facb": "模型",
               "7640ed9848": "语音",
               "56defcd6c3": "选择用于听写的本地或云语音转文本模型",
               "931b1a9e53": "即按即说",
-              "064a9bd94a": "保持",
+              "064a9bd94a": "按住",
               "6fa48bcd41": "切换",
               "d86f5600da": "模式",
               "089d31a45b": "听写",
@@ -14695,8 +14690,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "停止清理？",
-          "description": "虚拟机可能保持运行并产生费用，你可以稍后重试清理",
+          "title": "停止清理 {{name}}？",
+          "description": "虚拟机可能继续运行并产生费用。你可以稍后重试。",
           "cancel": "继续清理",
           "stopping": "正在停止…",
           "confirm": "停止清理"
@@ -14973,6 +14968,7 @@
           "linkedProjectsNoAutomations": "此主机的 Orca 服务器已有 {{paths}}，因此此桌面现在使用服务器的副本，此桌面在那里的标签页未被迁移，它在那里创建的工作树会显示为外部工作树",
           "automationsLeftDisabled_one": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
           "automationsLeftDisabled_other": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
+          "unsavedEditsAfterRestart": "重新启动 Orca 后，已移动项目中未保存的更改就会显示。",
           "nodeDownloadBlocked": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请使用 Node.js 镜像，或检查两台机器的网络",
           "nodeDownloadBlockedNoMirror": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请检查两台机器的网络或代理，然后重新连接",
           "nodeDownloadBlockedMirrorTried": "这台电脑和这台主机都无法下载 Node.js，包括从 Node.js 下载镜像下载，请检查镜像设置，然后重新连接",
@@ -15004,6 +15000,7 @@
           "nothingNew": "没有可添加的新内容",
           "notReflected": "在较旧版本上已更改或移除，服务器会保留自己的副本",
           "cancel": "取消",
+          "pathConflict": "未迁移任何内容：{{path}} 已作为另一个项目存在于此主机的 Orca 服务器上。要使用服务器上的项目，请关闭此窗口，然后在主机菜单中选择“保留服务器的版本…”。",
           "confirm": "移动新项目",
           "kind": {
             "repository": "仓库 {{name}}",
@@ -15151,7 +15148,10 @@
           "title": "恢复已移除的主机？",
           "description": "在设置和所有主机选择器中恢复已移除的 ~/.ssh/config 主机。",
           "none": "没有从 ~/.ssh/config 移除的主机",
-          "confirm": "恢复"
+          "confirm": "恢复",
+          "showHosts": "显示主机",
+          "titleCount_one": "恢复 {{count}} 个已移除的主机？",
+          "titleCount_other": "恢复 {{count}} 个已移除的主机？"
         },
         "SshTargetList": {
           "addedInOrca": "在 Orca 中添加",
@@ -17042,9 +17042,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "新增 {{value0}} 行，删除 {{value1}} 行",
                       "8a9b97b666": "新增 {{value0}} 行",
                       "52c366d88d": "删除 {{value0}} 行",
+                      "additions_one": "新增 {{count}} 行",
+                      "additions_other": "新增 {{count}} 行",
+                      "deletions_one": "删除 {{count}} 行",
+                      "deletions_other": "删除 {{count}} 行",
+                      "countsJoin": "{{value0}}，{{value1}}",
                       "4c1f70ba92": "{{value0}} — 测试代码：新增 {{value1}} 行，删除 {{value2}} 行",
                       "6b2d0f14a7": "测试",
                       "9e4a3c5081": "非测试",
@@ -17817,6 +17821,7 @@
             "listLabel": "项目",
             "noProjects": "尚无项目",
             "projectDetail": "项目",
+            "hostsConfigured": "已配置 {{count}} 台主机",
             "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
@@ -20336,7 +20341,6 @@
           "2faecab10b": "立即运行",
           "13118faadf": "未知项目",
           "73f630b49d": "取消",
-          "1e2e41392f": "不要再问",
           "19a6e30eae": "刷新自动化",
           "77c2778945": "自动化",
           "e1bf9b1512": "工作区不可用",
@@ -20359,8 +20363,6 @@
           "2430fecf53": "选择运行位置并在保存前输入提示",
           "376631ef2b": "恢复",
           "b457436d6a": "暂停",
-          "8500baacb4": "外部来源",
-          "36f71740a7": "选定的工作区",
           "cd8397cc32": "每次运行新工作区",
           "paused": "已暂停",
           "missingWorkspace": "缺少工作区",
@@ -20378,8 +20380,8 @@
           "rowActions": "自动化操作",
           "tableLastRun": "最后一次运行",
           "ownerChanged": "此自动化已切换主机，请刷新后重试",
-          "deleteAutomationDescription": "删除 <name/> 及其运行历史。不会删除之前运行创建的工作区",
-          "deleteExternalAutomationDescription": "从 <host/> 上的 <provider/> 中删除 <name/>",
+          "deleteAutomationDescription": "其运行历史也会被删除。工作区会保留。",
+          "deleteExternalAutomationDescription": "来自 {{host}} 上的 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "预估 {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "设置未运行：此次运行分支中的 orca.yaml 设置命令与保存此自动化时批准的命令不同，请重新保存此自动化以审查当前命令",
           "runUsageSummaryTokens_one": "预估 {{cost}} · {{tokens}} 个 Token"
@@ -20715,7 +20717,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "保存的运行主机与此项目配置不再匹配",
-          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。"
+          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。",
+          "missingProject": "目标项目已不可用",
+          "missingWorkspace": "目标工作区已不可用",
+          "connectSshHost": "请先连接此 SSH 主机，再手动运行",
+          "sshHostConnecting": "此 SSH 主机仍在连接中",
+          "checkingRemoteServer": "手动运行前，正在检查所选远程服务器",
+          "reconnectRemoteServer": "请先重新连接此远程服务器，再手动运行",
+          "remoteServerNotReady": "所选远程服务器尚未准备好运行自动化"
         },
         "launchSettings": {
           "needsFreshSession": "智能体启动设置要求每次运行都使用新会话"
@@ -21734,48 +21743,28 @@
       },
       "NativeChatResumeToast": {
         "resuming_other": "正在恢复 {{count}} 个智能体…",
-        "stoppedOn_other": "{{machine}} 上有 {{count}} 个智能体已停止",
-        "stoppedUpdate_other": "Orca 更新时有 {{count}} 个智能体已停止",
-        "stoppedRestart_other": "Orca 关闭时有 {{count}} 个智能体已停止",
-        "promptsNotResent": "恢复不会重新发送你的提示",
         "resume": "恢复",
-        "details": "详情",
         "close": "关闭",
         "listLabel": "智能体",
         "untitled": "无标题智能体",
-        "resumedAutomatically": "已自动恢复",
-        "changeInSettings": "在设置中更改",
         "dismissAll": "全部忽略",
-        "open": "打开",
-        "dismiss": "忽略",
         "retry": "重试",
-        "stateResumed": "已恢复",
-        "stateNeedsYou": "需要你",
-        "stateResuming": "正在恢复",
         "stateStopped": "已停止",
         "resumingOne": "正在恢复 {{name}}…",
         "failedOne": "无法恢复 {{name}}",
-        "failedSome_other": "无法恢复：{{total}} 个中的 {{count}} 个",
         "resumedOne": "已恢复 {{name}}",
-        "resumedMany_other": "已恢复 {{count}} 个智能体",
         "needYou_other": "{{count}} 个需要你",
-        "resumedCount_other": "已恢复 {{count}} 个",
-        "groupNeedsYou_other": "需要你 · {{count}}",
-        "groupResuming_other": "正在恢复 · {{count}}",
-        "groupStopped_other": "已停止 · {{count}}",
         "resuming_one": "正在恢复 {{count}} 个智能体…",
-        "stoppedOn_one": "{{count}} 个智能体已在 {{machine}} 上停止。",
-        "stoppedUpdate_one": "Orca 更新时有 {{count}} 个智能体已停止。",
-        "stoppedRestart_one": "Orca 关闭时有 {{count}} 个智能体已停止。",
-        "failedSome_one": "恢复失败：{{count}}/{{total}}",
-        "resumedMany_one": "已恢复 {{count}} 个智能体",
         "needYou_one": "{{count}} 个需要你",
-        "resumedCount_one": "已恢复 {{count}} 个",
-        "groupNeedsYou_one": "需要你 · {{count}}",
-        "groupResuming_one": "正在恢复 · {{count}}",
-        "groupStopped_one": "已停止 · {{count}}",
-        "didntResumeOn_one": "{{machine}} 上有 {{count}} 个智能体未能恢复。",
-        "didntResumeOn_other": "{{machine}} 上有 {{count}} 个智能体未能恢复。"
+        "stopped_other": "{{count}} 个智能体已停止",
+        "stopped_one": "{{count}} 个智能体已停止",
+        "agentsResumed_other": "已恢复 {{count}} 个智能体",
+        "agentsResumed_one": "已恢复 {{count}} 个智能体",
+        "showAll": "显示全部 {{total}} 个",
+        "waitingApproval_other": "{{count}} 个等待批准",
+        "waitingApproval_one": "{{count}} 个等待批准",
+        "failedCount_other": "{{count}} 个智能体未能恢复",
+        "failedCount_one": "{{count}} 个智能体未能恢复"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
@@ -23092,7 +23081,8 @@
         "unverifiable": "无法检查 {{value0}}：{{value1}}",
         "unresolved": "无法在此工作区中解析 {{value0}}",
         "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
-        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}"
+        "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}",
+        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那里找不到它。"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -23157,6 +23147,10 @@
         "imageCount_other": "{{count}} 张图片",
         "queued": "已排队",
         "clearAll": "全部清除",
+        "autoResumes": "将自动继续",
+        "waitsForLimit": "等待上限重置",
+        "pausedStopped": "已停止",
+        "pausedFailed": "失败",
         "imageCount": "{{count}} 张图片",
         "queuedCount_other": "{{count}} 条排队中",
         "couldNotSend": "无法发送",
@@ -24674,6 +24668,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 个文件中未保存的编辑将被放弃：",
           "discarded_other": "{{count}} 个文件中未保存的编辑将被放弃：",
+          "discardedWithServer_other": "此主机上 {{count}} 个文件中未保存的编辑将被放弃",
           "moreFiles": "及另外 {{value}} 个",
           "blocked_one": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
           "blocked_other": "请先保存或关闭 {{name}} 中 {{count}} 个未保存的文件",
@@ -24681,6 +24676,8 @@
           "closedToast_other": "已关闭 {{workspace}} 中 {{count}} 个有未保存编辑的文件",
           "reopen": "重新打开",
           "reopenFailed": "部分文件无法重新打开。请打开工作区，然后再次尝试“重新打开”",
+          "tooLargeToKeep_one": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
+          "tooLargeToKeep_other": "{{count}} 个文件过大，关闭此消息后将无法保留。请立即重新打开。",
           "line_one": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}",
           "line_other": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}"
         },
@@ -28100,7 +28097,8 @@
     "delete": "删除",
     "close": "关闭",
     "save": "保存",
-    "undo": "撤销"
+    "undo": "撤销",
+    "deleteNamed": "删除“{{name}}”？"
   },
   "fileExplorer": {
     "root": {
@@ -30339,6 +30337,7 @@
       "hostRow": "从此发行版移动项目…",
       "projectMenu": "移到 {{distro}} 主机…",
       "hostRowOfferMove": "移动项目…",
+      "seeWhyNot": "查看无法移动的原因…",
       "hostRowOffer_other": "{{count}} 个项目正从 Windows 打开此发行版的文件。",
       "hostRowOffer_one": "有 {{count}} 个项目从 Windows 打开此发行版的文件。"
     },
@@ -30385,7 +30384,8 @@
       "changed": "之前已移动，之后又被旧版 Orca 在此处更改。不会再次移动",
       "chatsStay": "现有聊天保留在此电脑上。此项目中的新聊天将在 WSL 主机上开始",
       "browserLoginsConflict": "浏览器登录状态不会迁移，因为主机的浏览器配置文件已在使用中。移动后，请在主机的浏览器标签页中重新登录",
-      "browserLoginsNotCarried": "浏览器登录状态不会迁移到此主机。移动后，请在其浏览器标签页中重新登录"
+      "browserLoginsNotCarried": "浏览器登录状态不会迁移到此主机。移动后，请在其浏览器标签页中重新登录",
+      "relayedPhones": "通过另一台电脑连接的手机在移动后将看不到这些项目"
     },
     "cancel": "取消",
     "progress": {
@@ -30586,6 +30586,12 @@
       "autoMovedNoticeBlocked_other": "{{count}} 个项目留在此电脑上，因为 Orca 暂时无法移动其部分已保存的数据。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
       "autoMovedNoticeUnlisted_one": "另有 {{count}} 个项目也留在此电脑上。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
       "autoMovedNoticeUnlisted_other": "另有 {{count}} 个项目也留在此电脑上。可在设置中对 {{distro}} 主机打开“移动项目”查看原因。",
+      "pausedStep": {
+        "exportIncomplete": "要查看这些项目为何留在这里，请在“设置”中打开 {{distro}} 主机的菜单，然后选择“从此发行版移动项目”。",
+        "manifestTooLarge": "请关闭不需要的选项卡，或每次少移动一些项目：在“设置”中打开 {{distro}} 主机的菜单，然后选择“从此发行版移动项目”。"
+      },
+      "earlierMoveWaitsForText": "之前一次移到 {{distro}} 主机的操作正在等待未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
+      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留部分未保存的更改。请保存或撤销你未保存的更改。如果文件未打开，请重新打开你编辑它时所用的更改视图，例如“所有更改”。",
       "autoLeftBehindNotice": "部分 {{distro}} 项目留在此电脑上。",
       "autoMovedNoticeSkipped_one": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
       "autoMovedNoticeSkipped_other": "{{count}} 个项目留在此电脑上，因为其文件夹已是 WSL 主机上的项目。请移除不需要的副本。如果要保留此电脑上的副本，请先在 {{distro}} 主机上移除该项目，然后在设置中对该主机使用“移动项目”。",
@@ -30650,12 +30656,29 @@
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
-      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
+      "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。",
+      "wsl1CannotMove": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后再次打开此菜单，查看如何在其主机上使用此项目，或将其从 Orca 中移除。",
+      "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。"
     },
     "typingLock": {
       "title": "正在完成项目移动…",
       "giveBackTitle": "正在准备再次移动项目…",
       "description": "未保存的文本会保留。稍后即可继续输入。终端和聊天会继续运行"
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca 无法保存你的选择，因此此通知会保留。请重试",
+      "openFailed": "部分编辑无法打开。请打开工作区，然后重试",
+      "label": "移至 WSL 之前未保存的编辑",
+      "title_one": "发现 {{count}} 处未保存的编辑",
+      "title_other": "发现 {{count}} 处未保存的编辑",
+      "fromProjects": "来自移至 WSL 之前：{{projects}}。“打开”会将每处编辑作为新文件添加到其所属工作区（不可用时添加到当前工作区），并以原文件命名。已保存的文件不会更改",
+      "fromMove": "来自移至 WSL 之前。“打开”会将每处编辑作为新文件添加到其所属工作区（不可用时添加到当前工作区），并以原文件命名。已保存的文件不会更改",
+      "openSome": "打开 {{n}} 处",
+      "open": "打开",
+      "later": "稍后",
+      "hide": "不再显示",
+      "handedOver_other": "{{count}} 处编辑现已位于 WSL 主机上其所属的工作区中。如果在那里看不到，请重启 Orca"
     },
     "leftOut": {
       "remove": "从此电脑移除",
@@ -30670,7 +30693,26 @@
       "addFolderConfirm": "这会在 {{distro}} 主机上将同一文件夹打开为新的文件夹项目，不放入它在此处所属的分组；如果 {{distro}} 已停止，还会启动它。其聊天、历史记录和自动化会留在此电脑上，不会一并带过去。此处的副本会一直保留到你将其移除",
       "removeFailed": "无法从 Orca 中移除 {{name}}",
       "removeLeavesHistory": "{{distro}} 主机上不会有任何变化。此副本的标签页和终端历史记录会从 Orca 中移除，其聊天也不再显示在任何项目下。其自动化仍会列出，但会停止运行。这些都不会转移到主机上",
-      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开"
+      "nowInHostProject": "在 {{distro}} 主机上，其文件夹会在位于 {{path}} 的项目中打开",
+      "outsideFoldersStay": "其位于 {{distro}} 之外的文件夹也不会一并带过去。Orca 不会改动磁盘上的这些文件夹"
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}}（其“工作树位置”设置）",
+      "more": "及另外 {{count}} 项",
+      "changeSettingToo": "仅更改“工作树位置”还不够：上面列出的其他文件夹也不在 {{distro}} 中",
+      "changeSetting": "请在项目设置中将“工作树位置”改为 {{distro}} 内的文件夹，或将其清空。然后重新检查",
+      "openSettings": "打开项目设置"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "部分标签页和未保存的编辑保留在此电脑上。此文件夹可用时，它们会回来",
+      "folderMissing": "部分标签页保留在此电脑上。此文件夹可用时，它们会回来",
+      "hostOutdated": "在 {{distro}} 主机更新之前，部分标签页保留在此电脑上",
+      "notTaken": "部分标签页保留在此电脑上",
+      "textAtNextStart": "此工作区中未保存的编辑会在下次启动 Orca 时打开",
+      "outputKept": "其终端标签页会以新的 shell 打开。之前的输出保留在此电脑上",
+      "chatsKept": "其聊天位于侧边栏的“已移至 WSL 主机”下",
+      "close": "关闭",
+      "hostHasTabs": "部分标签页保留在此电脑上，因为此工作区已有自己的标签页。要将其终端和浏览器标签页带过来，请关闭此处的所有标签页，然后重启 Orca"
     }
   },
   "automations": {
@@ -33484,7 +33526,7 @@
       "resumeShort": "恢复",
       "deleting": "正在删除…",
       "deleteFailed": "无法删除 {{name}}",
-      "deleteDescription": "删除 <name/> 及其运行历史",
+      "deleteDescription": "其运行历史也会被删除。",
       "nextAt": "下次 {{time}}"
     },
     "host": {
@@ -35432,6 +35474,7 @@
     },
     "homeAgentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
+      "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
       "body": "主聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
@@ -36633,6 +36676,8 @@
       "runsOnTargetHost": "克隆在存放仓库的目标机器上以非交互模式（BatchMode=yes）运行，使用目标机器上的 SSH 密钥和代理，而非本机的密钥和代理。",
       "sshPassphrase": "受口令保护的密钥无法在目标机器上提示输入口令。请在目标机器上将密钥加载到代理中（ssh-add），然后重试。",
       "untrustedHostKey": "目标机器尚未信任此主机密钥。请从目标机器的 shell 连接一次，将密钥记录到该机器的 known_hosts 中。",
+      "destinationNotEmpty": "目标文件夹已存在，且不为空。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
+      "destinationNotEmptyAtPath": "目标文件夹已存在，且不为空：{{path}}。请克隆到其他名称的文件夹、删除现有文件夹，或改为添加现有仓库。",
       "httpsSignIn": "此克隆无法提示你登录，因此 Git 需要在执行克隆的机器上保存此主机的凭据（对于 GitHub，请先用 gh auth login 登录，再运行 gh auth setup-git）。若已保存多个账户，请在 URL 中指定要使用的账户：https://<username>@<host>/<owner>/<repo>.git"
     }
   },

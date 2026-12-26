@@ -39,7 +39,8 @@ export function stopWorkerAndHelpers(
     const db = runtime.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
     const ended =
-      stopped.state === 'stopped' || db.getWorkerDispatch(dispatchId)?.state === 'abandoned'
+      stopped.state === 'stopped' ||
+      db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'abandoned'
     if (ended && !stopped.alreadySettled) {
       await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     }
@@ -68,7 +69,7 @@ async function stopHelpers(
 ): Promise<HelperStopOutcome[]> {
   const db = runtime.getOrchestrationDb()
   const outcomes = await mapWithConcurrency(
-    db.listHelperDispatchIds(creatorDispatchId),
+    db.workerStops.listHelperDispatchIds(creatorDispatchId),
     8,
     async (dispatchId): Promise<HelperStopOutcome[]> => {
       const helper = { dispatchId, creatorDispatchId }
@@ -125,8 +126,8 @@ function listUnderKeptOpen(
   creatorDispatchId: string,
   keptOpenBy: string
 ): HelperStopOutcome[] {
-  return db.listHelperDispatchIds(creatorDispatchId).flatMap((dispatchId) => {
-    const state = db.getWorkerDispatch(dispatchId)?.state
+  return db.workerStops.listHelperDispatchIds(creatorDispatchId).flatMap((dispatchId) => {
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     const finished = state !== undefined && WORKER_SETTLED_STATES.includes(state)
     return [
       finished
@@ -155,8 +156,8 @@ export async function stopHelperAfterStart(
     return
   }
   const db = runtime.getOrchestrationDb()
-  const creator = db.getDispatchContextById(dispatchId)?.creator_dispatch_id
-  if (!creator || !db.isWorkerStopRequested(creator)) {
+  const creator = db.dispatches.getDispatchContextById(dispatchId)?.creator_dispatch_id
+  if (!creator || !db.workerStops.isWorkerStopRequested(creator)) {
     // A start still waiting on its agent hands over later, maybe after its creator's stop listed it.
     afterWorkerStartWait(dispatchId, 'helper-stop', () => {
       void stopHelperAfterStart(runtime, startReceipt, mutation)

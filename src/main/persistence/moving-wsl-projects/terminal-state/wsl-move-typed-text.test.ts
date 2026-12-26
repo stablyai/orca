@@ -131,7 +131,7 @@ beforeEach(async () => {
       }
     }
   ])
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     session(file(MOVING, 'a.md', 'old'), file(MOVING, 'b.md'), file(STAYING, 'c.md', 'old'))
   )
 })
@@ -225,7 +225,7 @@ it('never hands a file over as saved because a window saved without its text aft
 })
 
 it('keeps the text and visit of a project given back from its old host', async () => {
-  store.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
+  store.parts.sessionSnapshots.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
   seedMove('retained')
   onLock = saveChatsOnlyPage
   const release = await releaseWslMovesForNewHost(root, 'Ubuntu', {
