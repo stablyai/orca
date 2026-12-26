@@ -98,7 +98,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     autoReleaseAtSleep = []
     detachedJobs = 'none'
     mocks.host = {
-      isSessionTabVisible: () => true,
+      tabs: { isSessionTabVisible: () => true },
       deps: {
         store: {
           listConversations: () => conversations,

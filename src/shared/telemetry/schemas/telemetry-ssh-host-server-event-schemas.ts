@@ -214,21 +214,30 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
   'install_failed'
 ] as const
 
+const createRuntimeHost = () => ({
+  /** Absent for an SSH host. */
+  host: z.literal('wsl').optional()
+})
+
 /** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */
 export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
   z.discriminatedUnion('phase', [
     z
       .object({
+        ...createRuntimeHost(),
         phase: z.literal('serving'),
         runtime: z.enum(['bun', 'node']),
         start_ms: z.number().int().nonnegative().optional(),
         uptime_minutes: z.number().int().nonnegative().optional(),
         /** The server process alone; `terminals` has its daemon. */
-        memory_mb: z.number().int().nonnegative().optional()
+        memory_mb: z.number().int().nonnegative().optional(),
+        /** Without program-file pages, which the kernel drops when it needs the room. */
+        private_memory_mb: z.number().int().nonnegative().optional()
       })
       .strict(),
     z
       .object({
+        ...createRuntimeHost(),
         phase: z.literal('terminals'),
         runtime: z.enum(['bun', 'node']),
         memory_mb: z.number().int().nonnegative(),
@@ -239,13 +248,18 @@ export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
       .strict(),
     z
       .object({
+        ...createRuntimeHost(),
         phase: z.enum(['downloaded', 'installed']),
         duration_ms: z.number().int().nonnegative(),
         bytes: z.number().int().nonnegative()
       })
       .strict(),
     z
-      .object({ phase: z.literal('skipped'), reason: z.enum(SSH_HOST_SERVER_BUN_SKIP_VALUES) })
+      .object({
+        ...createRuntimeHost(),
+        phase: z.literal('skipped'),
+        reason: z.enum(SSH_HOST_SERVER_BUN_SKIP_VALUES)
+      })
       .strict()
   ])
 )

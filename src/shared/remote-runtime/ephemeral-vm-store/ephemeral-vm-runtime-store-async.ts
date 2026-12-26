@@ -12,7 +12,7 @@ import { isFileMissing } from '../../errors/errno-code'
 const readUtf8 = (p: string, max: number) =>
   readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
-const missingPrimary = new WeakSet<readonly EphemeralVmRuntimeRecord[]>()
+const noPrimary = new WeakSet<readonly EphemeralVmRuntimeRecord[]>()
 
 async function readRuntimesAsync(
   userDataPath: string
@@ -62,14 +62,18 @@ async function readRuntimesAsync(
     )
   }
   if (primaryMissing) {
-    missingPrimary.add(snapshot.runtimes)
+    noPrimary.add(snapshot.runtimes)
   }
   return snapshot
 }
 
-export async function readCachedEphemeralVmRuntimeStore(userDataPath: string) {
-  const runtimes = await listEphemeralVmRuntimesCachedAsync(userDataPath)
-  return { runtimes, primaryMissing: missingPrimary.has(runtimes) }
+export async function listRecipeHostRuntimes(userDataPath: string, id: string) {
+  const cached = cachedByPath.get(userDataPath)?.runtimes
+  if (cached && noPrimary.has(cached)) {
+    cachedByPath.delete(userDataPath)
+  }
+  const vms = await listEphemeralVmRuntimesCachedAsync(userDataPath)
+  return noPrimary.has(vms) && !vms.some((vm) => vm.runtimeEnvironmentId === id) ? undefined : vms
 }
 
 /** Uncached: another process may have changed the store. */

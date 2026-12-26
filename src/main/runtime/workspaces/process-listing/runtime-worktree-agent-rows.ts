@@ -28,8 +28,8 @@ import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activit
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { emptyChatTabs } from '../../agent-session/installation/structured-agent-session-empty-chat-rows'
-import { agentSessionStatusSleptAt } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/chat-pane-address'
+import { agentSessionStatusSleptAt } from '#shared/agent-session/view/agent-session-status-slept-at'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import {
   formatOrcaSessionAddress,

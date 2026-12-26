@@ -54,7 +54,7 @@ async function openOpenCodeChat() {
     readProcessStartTime: async () => 1,
     stopGraceMs: 1,
     connect: (input, options) => new FakeAcpChild(input, options, agent),
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const agents = new StructuredAgentRegistry([

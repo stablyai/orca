@@ -1,3 +1,19 @@
+/** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
+function trimSearchGlobPattern(pattern: string): string {
+  let end = pattern.length
+  while (end > 0 && /\s/.test(pattern[end - 1])) {
+    let backslashes = 0
+    while (pattern[end - 2 - backslashes] === '\\') {
+      backslashes += 1
+    }
+    if (pattern[end - 1] === ' ' && backslashes % 2 === 1) {
+      break
+    }
+    end -= 1
+  }
+  return pattern.slice(0, end).trimStart()
+}
+
 /** Keeps grouped and escaped commas inside globs so search engines receive complete patterns. */
 export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' = 'rg'): string[] {
   const out: string[] = []
@@ -42,7 +58,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
       braceDepth = Math.max(0, braceDepth - 1)
     }
     if (ch === ',' && braceDepth === 0 && characterClassContentStart === -1) {
-      const trimmed = current.trim()
+      const trimmed = trimSearchGlobPattern(current)
       if (trimmed) {
         out.push(trimmed)
       }
@@ -54,7 +70,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
   if (escaping) {
     current += '\\'
   }
-  const trimmed = current.trim()
+  const trimmed = trimSearchGlobPattern(current)
   if (trimmed) {
     out.push(trimmed)
   }

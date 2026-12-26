@@ -112,7 +112,7 @@ describe('a queue held across a restart', () => {
       await dispatched(firstId)
 
       select('b')
-      await rig.host.settleLateDispatch({
+      await rig.host.mutations.settleLateDispatch({
         sessionId: SESSION,
         clientMessageId: firstId,
         state: 'rejected',

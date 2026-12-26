@@ -91,7 +91,7 @@ describe('a pane whose terminal the host no longer has', () => {
     } as unknown as IPtyProvider)
   }
 
-  it('retires the dead binding when the start is aborted before any spawn takes it', async () => {
+  it('keeps the dead binding, which leads to the saved text, when the start is aborted before any spawn', async () => {
     const { store, retired } = deadBindingStore()
     const abort = new AbortController()
     hostWithoutTheTerminal(() => abort.abort())
@@ -107,7 +107,7 @@ describe('a pane whose terminal the host no longer has', () => {
       )
     ).rejects.toThrow('client_disconnected')
     expect(spawned).toBe(false)
-    expect(retired).toEqual([DEAD_PTY_ID])
+    expect(retired).toEqual([])
   })
 
   it('leaves the dead binding to the spawn that took it', async () => {

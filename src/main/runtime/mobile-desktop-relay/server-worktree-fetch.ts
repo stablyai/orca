@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId

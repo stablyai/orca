@@ -67,10 +67,22 @@ export function defaultJournalSqlWorkerPath(dirname: string): string {
   )
 }
 
+let shutdownFlag: Int32Array<SharedArrayBuffer> | undefined
+
+function journalShutdownFlag(): Int32Array<SharedArrayBuffer> {
+  return (shutdownFlag ??= new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)))
+}
+
+// SQLite's busy wait blocks messages. The same flag also covers writers reopened after idle.
+export function stopJournalLockRetries(): void {
+  Atomics.store(journalShutdownFlag(), 0, 1)
+}
+
 export function spawnJournalSqlWorker(params: JournalSqlWorkerSpawnParams): JournalSqlWorkerHandle {
   const worker = spawnWorkerThread(params.workerPath, {
     name: 'orca-journal-sql-writer',
     workerData: {
+      shuttingDown: journalShutdownFlag(),
       filename: params.filename,
       stateDirectory: params.stateDirectory,
       storedOutputWrites: params.storedOutputWrites,

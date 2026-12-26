@@ -75,6 +75,14 @@ export function withoutEmptyChatRows(rows: readonly Worktree[]) {
   return rows.some((row) => row.emptyChatAgentTypes) ? rows.map(withoutEmptyChats) : rows
 }
 
+// A relay collapses local and SSH twins. Optimistic edits retain the same icon array.
+function chatRowKey(row: Worktree) {
+  const key = typeof row.identity?.key === 'string' ? row.identity.key : ''
+  return !key && row.hostId?.startsWith('runtime:')
+    ? row.emptyChatAgentTypes
+    : `${key}|${getWorktreeRowIdentity(row)}`
+}
+
 // A new snapshot can withdraw chats one render before the list itself is applied.
 export function confirmedChatRows(
   shown: readonly Worktree[],
@@ -82,23 +90,23 @@ export function confirmedChatRows(
   stale?: ReadonlySet<string>
 ) {
   let next: Worktree[] | undefined
-  let byId: Map<string, Worktree> | undefined
+  let byId: Map<ReturnType<typeof chatRowKey>, Worktree> | undefined
   for (let i = 0; i < shown.length; i++) {
     const row = shown[i]
-    let current: Worktree | undefined = fresh[i]
+    let hit: Worktree | undefined = fresh[i]
     const held = row?.hostId && stale?.has(row.hostId)
-    if (!row?.emptyChatAgentTypes?.length || (row === current && !held)) {
+    if (!row?.emptyChatAgentTypes?.length || (row === hit && !held)) {
       continue
     }
-    if (!current || !isSameWorktreeRow(row, current)) {
+    if (!held && (!hit || chatRowKey(row) !== chatRowKey(hit))) {
       byId ??= fresh.reduce(
         (index, item) =>
-          item.emptyChatAgentTypes?.length ? index.set(getWorktreeRowIdentity(item), item) : index,
-        new Map<string, Worktree>()
+          item.emptyChatAgentTypes?.length ? index.set(chatRowKey(item), item) : index,
+        new Map<ReturnType<typeof chatRowKey>, Worktree>()
       )
-      current = byId.get(getWorktreeRowIdentity(row))
+      hit = byId.get(chatRowKey(row))
     }
-    const agents = !held && current ? emptyChatAgents(current) : undefined
+    const agents = !held && hit && isSameWorktreeRow(row, hit) ? emptyChatAgents(hit) : undefined
     if (!areStructurallyEqual(row.emptyChatAgentTypes, agents)) {
       next ??= shown.slice()
       next[i] = agents?.length ? { ...row, emptyChatAgentTypes: agents } : withoutEmptyChats(row)

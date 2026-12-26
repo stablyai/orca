@@ -1,4 +1,4 @@
-import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   hasRelayedChatIcons,
   hasWithdrawnChatIcons,
@@ -144,7 +144,7 @@ export async function finalizeRelayedWorktreesResult(
   }
 ): Promise<MobileRelayHostWorktreesResult> {
   const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
-  const recipe = isRecipeVmRuntimeEnvironment(environment)
+  const recipe = isEphemeralVmRuntimeEnvironment(environment)
   const contact = cached && deps.serverRows.reads?.contactSignal(environment.id)
   const watch = args.rowsAnnouncer?.watchFor(environment.id, 'held')
   const fence = relayHostFence(environment)

@@ -355,16 +355,27 @@ export function botRequestUnansweredText(
 }
 
 /** A bot request's mail payload: its view, and any store images claimed for the receiving chat
- *  (`send --item --file`), delivered as that chat's image blocks. */
+ *  (`send --item --file`), delivered as that chat's image blocks. The sender's own `--payload` is
+ *  nested, so neither Orca nor the receiving bot reads its fields as Orca's. */
 export function botRequestPayload(
   record: BotRequestRecord,
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  questionLinked = false
+  questionLinked = false,
+  senderPayload?: string
 ): string {
   return JSON.stringify({
     botRequest: botRequestView(record, messageId, from, questionLinked),
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(senderPayload === undefined ? {} : { senderPayload: parsedOrRaw(senderPayload) })
   })
+}
+
+function parsedOrRaw(payload: string): unknown {
+  try {
+    return JSON.parse(payload)
+  } catch {
+    return payload
+  }
 }
