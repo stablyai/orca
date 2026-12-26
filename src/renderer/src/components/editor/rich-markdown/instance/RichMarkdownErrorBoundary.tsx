@@ -1,6 +1,7 @@
 import React from 'react'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { isLazyChunkLoadError } from '@/app-shell/startup/lazy-with-retry'
+import { reloadWebPageForFailedPart } from '@/components/error-boundaries/reload-web-page-for-failed-part'
 import { reportReactErrorBoundaryCrash } from '@/diagnostics/crash-reporting/react-error-boundary-reporting'
 import { translate } from '@/i18n/i18n'
 
@@ -64,6 +65,9 @@ export class RichMarkdownErrorBoundary extends React.Component<Props, State> {
   }
 
   handleReset = (): void => {
+    if (reloadWebPageForFailedPart(this.state.error)) {
+      return
+    }
     this.setState({ error: null })
   }
 
