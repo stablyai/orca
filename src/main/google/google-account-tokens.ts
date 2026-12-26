@@ -9,7 +9,7 @@ import {
   type GoogleAccountRecord
 } from './google-credential-store'
 import { defaultGoogleHttp, GOOGLE_TOKEN_URL, type GoogleHttp } from './google-token-endpoint'
-import { hasGmailWriteScope } from '../../shared/google/google-scopes'
+import { hasGmailWriteScope } from '#shared/google/google-scopes'
 
 export type GoogleTokenDeps = { http: GoogleHttp; now: () => number }
 export const defaultGoogleTokenDeps: GoogleTokenDeps = { http: defaultGoogleHttp, now: Date.now }

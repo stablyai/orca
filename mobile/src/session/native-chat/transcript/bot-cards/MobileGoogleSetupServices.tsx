@@ -17,11 +17,13 @@ export function MobileGoogleSetupServices({
   picked,
   onChange,
   disabled,
+  readOnlyAvailable,
   fontScale
 }: {
   picked: readonly GoogleServiceChoice[]
   onChange: (update: (now: GoogleServiceChoice[]) => GoogleServiceChoice[]) => void
   disabled: boolean
+  readOnlyAvailable: boolean
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -55,7 +57,7 @@ export function MobileGoogleSetupServices({
                 }
                 fontScale={fontScale}
               />
-              {choice === 'gmail' && checked ? (
+              {choice === 'gmail' && checked && readOnlyAvailable ? (
                 <View accessibilityRole="radiogroup" style={{ paddingLeft: spacing.lg }}>
                   <ListRow
                     title={t('chat.botCards.google.gmail.readOnly', 'Read only')}

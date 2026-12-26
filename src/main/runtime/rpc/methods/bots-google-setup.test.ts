@@ -150,6 +150,32 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+describe('read-only Google setup on older phones', () => {
+  it('refuses an unreadable run before an older phone can act on it', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly', 'calendar'] })
+    const phone = { ...context, callerScope: { kind: 'mobile' as const }, clientCapabilities: [] }
+    await expect(read.handler({ botId: BOT.id }, phone)).rejects.toThrow(
+      'Update Orca on your phone to continue this Google setup.'
+    )
+    await expect(
+      write.handler(
+        { botId: BOT.id, change: { action: 'set', services: ['gmail', 'calendar'] } },
+        phone
+      )
+    ).rejects.toThrow('Update Orca on your phone to continue this Google setup.')
+    expect(runs.get(BOT.id)?.services).toEqual(['gmail-readonly', 'calendar'])
+    const updatedPhone = {
+      ...phone,
+      clientCapabilities: ['google.gmailReadOnly.v1']
+    }
+    expect((await read.handler({ botId: BOT.id }, updatedPhone)).run?.services).toEqual([
+      'gmail-readonly',
+      'calendar'
+    ])
+  })
+})
+
 describe('Stop setup', () => {
   const waitingOnPublish = (): void => {
     runs.apply(BOT.id, 'owner', { action: 'start' })

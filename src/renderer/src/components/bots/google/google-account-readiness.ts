@@ -10,7 +10,7 @@ import {
   googleAccountServiceChoices,
   googleApiEnableUrl,
   type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { withGoogleAccount } from '../../../../../shared/google/google-console-setup'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { refreshGoogle } from './google-connect-client'

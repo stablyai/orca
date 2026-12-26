@@ -65,7 +65,8 @@ export class GoogleSetupRunFile {
   private handleReadError(error: unknown): void {
     if (error instanceof SyntaxError || error instanceof z.ZodError) {
       console.warn('[bots] invalid Google setup runs file')
-    } else if (!isDefinitiveAbsence(error)) {
+    }
+    if (!isDefinitiveAbsence(error)) {
       this.readFailedAt = this.now()
       return
     }

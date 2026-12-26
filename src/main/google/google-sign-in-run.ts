@@ -3,7 +3,7 @@
 // host, to one the calling client owns (a paired desktop), or as an address pasted back.
 import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
-import { googleSignInScopes, type GoogleServiceChoice } from '../../shared/google/google-scopes'
+import { googleSignInScopes, type GoogleServiceChoice } from '#shared/google/google-scopes'
 import type { GoogleClientConfig } from '../../shared/google/google-client-config'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import {
@@ -62,6 +62,8 @@ export type GoogleSignInOptions = {
   choices: readonly GoogleServiceChoice[]
   /** Whether the caller explicitly picked a Gmail mode. */
   gmailExplicit?: boolean
+  /** This sign-in used defaults rather than an owner-selected account or services. */
+  implicitDefault?: boolean
   /** The person is at this host, so its browser opens. */
   openBrowser: boolean
   /** Signs a saved account in through this computer's app too, as a setup that just made it does. */
@@ -242,7 +244,8 @@ export async function runGoogleSignIn(
       signal: channel.signal,
       stopped: channel.stopped,
       loginHint: options.loginHint,
-      gmailExplicit: options.gmailExplicit ?? true
+      gmailExplicit: options.gmailExplicit ?? true,
+      implicitDefault: options.implicitDefault ?? false
     })
     tab.held?.answer(GOOGLE_RETURN_PAGES.signedIn)
     return record
@@ -264,6 +267,7 @@ async function finishGoogleSignIn(
     stopped: CallerOwnedSignInChannel<GoogleSignInPrompt, string>['stopped']
     loginHint?: string
     gmailExplicit: boolean
+    implicitDefault: boolean
   }
 ): Promise<GoogleAccountRecord> {
   const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal).catch(
@@ -294,7 +298,8 @@ async function finishGoogleSignIn(
     previous,
     email: account.email,
     loginHint: args.loginHint,
-    gmailExplicit: args.gmailExplicit
+    gmailExplicit: args.gmailExplicit,
+    implicitDefault: args.implicitDefault
   })
   const now = deps.now()
   const services = await checkGoogleServices({

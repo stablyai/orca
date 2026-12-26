@@ -3,10 +3,7 @@
 // already works for the setup, Orca records it from what it reads, so the run doesn't wait on a Done
 // the person may never see; the bot still can't claim it.
 import type { GoogleStatusView } from '../../shared/google/google-connect-types'
-import {
-  GOOGLE_CHOICE_SERVICES,
-  googleAccountServiceChoices
-} from '../../shared/google/google-scopes'
+import { GOOGLE_CHOICE_SERVICES, googleAccountServiceChoices } from '#shared/google/google-scopes'
 import {
   googleSetupAccount,
   googleSetupDoneRefusal,

@@ -31,8 +31,10 @@ import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../.
 import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../../../src/shared/terminal/pty/lifecycle/host-pane-respawn-capability'
 import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { GOOGLE_GMAIL_READONLY_CAPABILITY } from '../../../../src/shared/google/google-connect-types'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
+  GOOGLE_GMAIL_READONLY_CAPABILITY,
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,

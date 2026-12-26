@@ -15,7 +15,7 @@ import {
   googleChoiceServices,
   type GoogleService,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import type { GoogleHttp } from './google-token-endpoint'
 
 const PROBE_TIMEOUT_MS = 10_000

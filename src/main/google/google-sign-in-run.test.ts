@@ -13,7 +13,7 @@ vi.mock('node:os', async (actual) => ({
 
 const { readGoogleAccount, saveGoogleAccount } = await import('./google-credential-store')
 const { runGoogleSignIn } = await import('./google-sign-in-run')
-const { googleAccountView } = await import('./google-connect')
+const { googleAccountView, GoogleConnect } = await import('./google-connect')
 const { googleAccountApp } = await import('../../shared/google/google-account-app')
 
 const CURRENT = {
@@ -37,13 +37,15 @@ async function signIn(
   {
     goneApps = [],
     currentApp = false,
+    implicitDefault = false,
     choices = [],
     scope = 'openid email'
   }: {
     goneApps?: string[]
     currentApp?: boolean
+    implicitDefault?: boolean
     choices?: GoogleServiceChoice[]
-    scope?: string
+    scope?: string | null
   } = {}
 ) {
   const used: { authorize?: string; exchange?: string; url?: string } = {}
@@ -60,7 +62,7 @@ async function signIn(
         access_token: 'access',
         expires_in: 3600,
         refresh_token: 'refresh',
-        scope,
+        ...(scope === null ? {} : { scope }),
         id_token: idToken(signedInAs)
       })
     }
@@ -72,6 +74,7 @@ async function signIn(
     {
       callerLoopbackPort: 4567,
       choices,
+      implicitDefault,
       openBrowser: false,
       ...(loginHint ? { loginHint } : {}),
       ...(currentApp ? { currentApp } : {})
@@ -101,6 +104,29 @@ async function saveAccount(email: string): Promise<void> {
     expiresAt: 0,
     grantedScopes: [],
     status: 'reconnect',
+    services: [],
+    connectedAt: 500
+  })
+}
+
+async function saveGrantedAccount(
+  email: string,
+  gmail: 'gmail' | 'gmail-readonly',
+  extraScopes: string[] = [],
+  extraChoices: GoogleServiceChoice[] = []
+): Promise<void> {
+  await saveGoogleAccount({
+    email,
+    client: OWN,
+    refreshToken: 'old-refresh',
+    accessToken: 'old-access',
+    expiresAt: 5000,
+    grantedScopes: [
+      `https://www.googleapis.com/auth/${gmail === 'gmail' ? 'gmail.modify' : 'gmail.readonly'}`,
+      ...extraScopes
+    ],
+    choices: [gmail, ...extraChoices],
+    status: 'connected',
     services: [],
     connectedAt: 500
   })
@@ -141,6 +167,96 @@ describe('the Google app a sign-in goes through', () => {
 })
 
 describe('read-only Gmail authorization', () => {
+  it('uses the saved default account’s read-only Gmail scope for an unqualified sign-in', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const connect = new GoogleConnect({ client: () => ({ ...CURRENT, ...OWN }) })
+    const started = await connect.startSignIn('owner', {
+      openBrowser: false,
+      callerLoopbackPort: 4567
+    })
+    let status = started
+    while (status.phase === 'starting') {
+      status = await connect.waitSignIn('owner', status.flowId, status.revision)
+    }
+    const url = new URL(status.prompt!.authorizeUrl)
+    expect(url.searchParams.get('login_hint')).toBe('reader@gmail.com')
+    expect(
+      url.searchParams
+        .get('scope')
+        ?.split(' ')
+        .filter((scope) => scope.includes('gmail.'))
+    ).toEqual(['https://www.googleapis.com/auth/gmail.readonly'])
+    await connect.cancelSignIn('owner', status.flowId)
+
+    status = await connect.startSignIn('owner', {
+      openBrowser: false,
+      callerLoopbackPort: 4567,
+      allowDefaultRetry: false
+    })
+    while (status.phase === 'starting') {
+      status = await connect.waitSignIn('owner', status.flowId, status.revision)
+    }
+    const legacy = new URL(status.prompt!.authorizeUrl)
+    expect(legacy.searchParams.get('login_hint')).toBeNull()
+    expect(legacy.searchParams.get('scope')?.split(' ')).toContain(
+      'https://www.googleapis.com/auth/gmail.modify'
+    )
+    await connect.cancelSignIn('owner', status.flowId)
+  })
+
+  it('retains a saved read-only account if implicit default consent selected it with full Gmail', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', undefined, {
+        choices: ['gmail'],
+        implicitDefault: true,
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+      })
+    ).rejects.toMatchObject({
+      data: {
+        hostCopy: {
+          code: 'googleExistingGrantAtRisk',
+          params: { retryAccount: 'reader@gmail.com' }
+        }
+      }
+    })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('retries the selected account with its own choices without losing extra services', async () => {
+    await saveGrantedAccount(
+      'other@gmail.com',
+      'gmail',
+      ['https://www.googleapis.com/auth/calendar.events'],
+      ['calendar']
+    )
+    const before = await readGoogleAccount('other@gmail.com')
+    await expect(
+      signIn('other@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly'],
+        implicitDefault: true,
+        scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
+      })
+    ).rejects.toMatchObject({
+      data: {
+        hostCopy: {
+          code: 'googleExistingGrantAtRisk',
+          params: { retryAccount: 'other@gmail.com' }
+        }
+      }
+    })
+    expect(await readGoogleAccount('other@gmail.com')).toEqual(before)
+    await expect(
+      signIn('other@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly'],
+        implicitDefault: true,
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleReadOnlyGrantTooBroad' } } })
+    expect(await readGoogleAccount('other@gmail.com')).toEqual(before)
+  })
+
   it('requests read-only Gmail without including previously granted scopes', async () => {
     const { record, used } = await signIn('reader@gmail.com', undefined, {
       choices: ['gmail-readonly'],
@@ -168,5 +284,88 @@ describe('read-only Gmail authorization', () => {
       })
     ).rejects.toThrow('Google granted broader Gmail access than requested.')
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('does not replace an account when Google omits the granted scope', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly'],
+        scope: null
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleReadOnlyGrantUnconfirmed' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it.each([
+    'openid email https://www.googleapis.com/auth/gmail.readonly',
+    'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.freebusy'
+  ])('keeps a previous grant when Google returns incomplete scope %s', async (scope) => {
+    await saveGrantedAccount(
+      'reader@gmail.com',
+      'gmail-readonly',
+      [
+        'https://www.googleapis.com/auth/calendar.events',
+        'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+        'https://www.googleapis.com/auth/calendar.events.freebusy',
+        'https://www.googleapis.com/auth/contacts.readonly'
+      ],
+      ['calendar']
+    )
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly', 'calendar'],
+        scope
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('does not change another saved account’s Gmail mode when the chooser returns it', async () => {
+    await saveGrantedAccount('other@gmail.com', 'gmail')
+    const before = await readGoogleAccount('other@gmail.com')
+    await expect(
+      signIn('other@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('other@gmail.com')).toEqual(before)
+  })
+
+  it('does not broaden another saved account’s Gmail mode when the chooser returns it', async () => {
+    await saveGrantedAccount('other@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('other@gmail.com')
+    await expect(
+      signIn('other@gmail.com', 'manager@gmail.com', {
+        choices: ['gmail'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('other@gmail.com')).toEqual(before)
+  })
+
+  it('retains a working Gmail grant if the new read-only grant omits Gmail', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', 'reader@gmail.com', {
+        choices: ['gmail-readonly'],
+        scope: 'openid email'
+      })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('allows the owner to narrow Gmail access for the selected account', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail')
+    const { record } = await signIn('reader@gmail.com', 'reader@gmail.com', {
+      choices: ['gmail-readonly'],
+      scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
+    })
+    expect(record.choices).toEqual(['gmail-readonly'])
+    expect((await readGoogleAccount('reader@gmail.com'))?.refreshToken).toBe('refresh')
   })
 })

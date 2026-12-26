@@ -14,7 +14,7 @@ import {
   GOOGLE_SERVICE_CHOICES,
   googleChoices,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import type { GoogleSetupChange } from './google-setup-runs'
 
 const GOOGLE_SETUP_STEPS_SET: ReadonlySet<string> = new Set(GOOGLE_SETUP_STEPS)

@@ -1461,7 +1461,6 @@
         "savedSoFar": "Todo lo hecho hasta ahora está guardado.",
         "services": {
           "canUse": "¿Qué puede usar {{bot}}?",
-          "changesToo": "Puede leer y modificar lo que elijas.",
           "findsNames": "También busca nombres en tus contactos."
         },
         "stopSetup": "Detener configuración"

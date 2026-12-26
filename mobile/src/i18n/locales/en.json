@@ -5100,7 +5100,7 @@
         },
         "services": {
           "canUse": "What can {{bot}} use?",
-          "changesToo": "It can read and change what you pick.",
+          "chooseAccess": "Choose services and access levels.",
           "findsNames": "It also looks up names in your contacts."
         },
         "keepChatting": "You can keep chatting.",
@@ -10464,6 +10464,10 @@
     "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
     "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
     "googleSignInNotStarted": "The Google sign-in did not start.",
+    "googleReadOnlyGrantUnconfirmed": "Google did not report the granted permissions. Reconnect the account to confirm read-only Gmail access.",
+    "googleReadOnlyGrantTooBroad": "Google granted broader Gmail access than requested. Reconnect and allow only read-only access.",
+    "googleExistingGrantAtRisk": "This sign-in would change the account’s existing access. Reconnect that account to keep its current permissions.",
+    "googleReadOnlyPhoneUpdateRequired": "Update Orca on your phone to continue this Google setup.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
     "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",

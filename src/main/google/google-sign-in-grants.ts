@@ -1,11 +1,13 @@
 import {
-  GOOGLE_CHOICE_SERVICES,
+  GOOGLE_SERVICES,
   googleChoicesForSignIn,
   googleServiceScopes,
+  googleSignInScopes,
   grantedGoogleChoices,
   hasGmailWriteScope,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import type { GoogleAccountRecord } from './google-credential-store'
 
 export function googleSignInChoices(args: {
@@ -16,6 +18,7 @@ export function googleSignInChoices(args: {
   email: string
   loginHint: string | undefined
   gmailExplicit: boolean
+  implicitDefault?: boolean
 }): GoogleServiceChoice[] {
   const { asked, grantedScopes, previous } = args
   const previousChoices = previous?.choices ?? grantedGoogleChoices(previous?.grantedScopes ?? [])
@@ -27,32 +30,61 @@ export function googleSignInChoices(args: {
     googleChoicesForSignIn(requested, previousChoices),
     grantedGoogleChoices(grantedScopes)
   )
-  if (choices.includes('gmail-readonly') && !args.scope) {
-    throw new Error(
-      'Google did not report the granted permissions. Reconnect the account to confirm read-only Gmail access.'
-    )
-  }
-  if (choices.includes('gmail-readonly') && hasGmailWriteScope(grantedScopes)) {
-    throw new Error(
-      'Google granted broader Gmail access than requested. Reconnect and allow only read-only access.'
-    )
+  const askedGmail = asked.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
+  const savedGmail = previousChoices.length
+    ? previousChoices.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
+    : 'gmail'
+  const retry =
+    args.implicitDefault &&
+    askedGmail !== savedGmail &&
+    (askedGmail === 'gmail-readonly' || savedGmail === 'gmail-readonly')
+  if (
+    (askedGmail === 'gmail-readonly' || (!retry && choices.includes('gmail-readonly'))) &&
+    !args.scope
+  ) {
+    throw new HostCopyError('googleReadOnlyGrantUnconfirmed')
   }
   if (
-    choices.includes('gmail-readonly') &&
-    previous &&
-    args.email.toLowerCase() !== args.loginHint?.toLowerCase()
+    (askedGmail === 'gmail-readonly' || (!retry && choices.includes('gmail-readonly'))) &&
+    hasGmailWriteScope(grantedScopes)
   ) {
+    throw new HostCopyError('googleReadOnlyGrantTooBroad')
+  }
+  if (previous && (retry || choices.includes('gmail-readonly'))) {
     const oldScopes = new Set(previous.grantedScopes)
     const newScopes = new Set(grantedScopes)
-    const losesService = previousChoices
-      .filter((choice) => choice !== 'gmail' && choice !== 'gmail-readonly')
-      .flatMap((choice) => GOOGLE_CHOICE_SERVICES[choice])
+    const requestedScopes = new Set(googleSignInScopes(asked))
+    const oldGranted = grantedGoogleChoices(previous.grantedScopes)
+    const newGranted = grantedGoogleChoices(grantedScopes)
+    const losesGmail =
+      oldGranted.some((choice) => choice === 'gmail' || choice === 'gmail-readonly') &&
+      !newGranted.some((choice) => choice === 'gmail' || choice === 'gmail-readonly')
+    const losesService = GOOGLE_SERVICES.filter((service) => service !== 'gmail')
       .flatMap((service) => googleServiceScopes(service, previousChoices))
-      .some((scope) => oldScopes.has(scope) && !newScopes.has(scope))
-    if (losesService) {
-      throw new Error(
-        'This Google account is already connected with other services. Reconnect that account to keep its existing access.'
+      .some(
+        (scope) =>
+          oldScopes.has(scope) && !newScopes.has(scope) && (!retry || requestedScopes.has(scope))
       )
+    if (losesGmail || losesService) {
+      throw new HostCopyError('googleExistingGrantAtRisk')
+    }
+  }
+  if (retry) {
+    throw new HostCopyError('googleExistingGrantAtRisk', { retryAccount: args.email })
+  }
+  if (previous) {
+    const previousGmail = previousChoices.find(
+      (choice) => choice === 'gmail' || choice === 'gmail-readonly'
+    )
+    const nextGmail = choices.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
+    if (
+      args.loginHint &&
+      args.email.toLowerCase() !== args.loginHint.toLowerCase() &&
+      previousGmail &&
+      nextGmail &&
+      previousGmail !== nextGmail
+    ) {
+      throw new HostCopyError('googleExistingGrantAtRisk')
     }
   }
   return choices

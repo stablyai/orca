@@ -1440,7 +1440,6 @@
         "savedSoFar": "Şu ana kadarki işlemler kaydedildi.",
         "services": {
           "canUse": "{{bot}} neleri kullanabilir?",
-          "changesToo": "Seçtiklerinizi okuyabilir ve değiştirebilir.",
           "findsNames": "Kişilerinizde adları da arar."
         },
         "stopSetup": "Kurulumu durdur"

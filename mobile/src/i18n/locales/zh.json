@@ -1479,7 +1479,6 @@
         "savedSoFar": "目前的进度都已保存",
         "services": {
           "canUse": "{{bot}} 可以使用哪些内容？",
-          "changesToo": "它可以读取和修改你选择的内容",
           "findsNames": "它也可以在你的通讯录中按姓名查找联系人"
         },
         "stopSetup": "停止设置"

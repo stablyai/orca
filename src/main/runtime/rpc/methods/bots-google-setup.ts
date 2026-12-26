@@ -1,12 +1,7 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.*`: a bot's Google setup run. The bot moves it from its chat; the owner's setup
 // cards read it and answer it. An answer reaches the bot as a hidden card-answer turn, never a bubble.
-import {
-  GoogleSetupAnswer,
-  GoogleSetupRead,
-  GoogleSetupStart,
-  GoogleSetupWrite
-} from '../../../../shared/rpc-contract/google-setup-params'
+import * as googleSetupParams from '../../../../shared/rpc-contract/google-setup-params'
 import {
   googleSetupAwaitsKey,
   type GoogleSetupCard,
@@ -40,6 +35,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import { offerConnectorCard } from './bots-connector-offer'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { requireGoogleReadOnlyPhone } from '../google-readonly-phone'
 import {
   applied,
   checkGoogleSetupWrite,
@@ -141,6 +137,7 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
     google,
     chat
   )
+  requireGoogleReadOnlyPhone(context, run)
   const blocker = googleSetupBlocker({
     run,
     google,
@@ -223,17 +220,18 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.read',
     permission: 'workspace',
     share: 'not-shared',
-    params: GoogleSetupRead,
+    params: googleSetupParams.GoogleSetupRead,
     handler: (params, context) => withBlocker(context, whose(params, context).botId)
   }),
   defineMethod({
     name: 'bots.googleSetup.write',
     permission: 'workspace',
     share: 'not-shared',
-    params: GoogleSetupWrite,
+    params: googleSetupParams.GoogleSetupWrite,
     handler: async (params, context) => {
       const { botId, actor } = whose(params, context)
       await googleSetupRuns().load(botId)
+      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
       if (actor === 'bot' && params.change.action === 'start' && !params.change.newApp) {
         const routed = await routeBotStart(context, botId, params.callerSessionId)
         if (routed) {
@@ -264,7 +262,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.answer',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    params: GoogleSetupAnswer,
+    params: googleSetupParams.GoogleSetupAnswer,
     handler: async ({ botId, card, values, runId, copy }, context) => {
       // Card buttons run in the owner's Orca; an agent's CLI never answers for them.
       if (isAgentRpcCaller(context.caller)) {
@@ -272,6 +270,7 @@ export const GOOGLE_SETUP_METHODS = [
       }
       const { actor } = whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
+      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
       const run = await answerGoogleSetupCard(
         context.runtime,
         botId,
@@ -289,7 +288,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    params: GoogleSetupStart,
+    params: googleSetupParams.GoogleSetupStart,
     handler: async ({ botId, from, newApp }, context) => {
       // Set up Google is a button in the owner's Orca; a bot starts its own run with the CLI.
       if (isAgentRpcCaller(context.caller)) {
@@ -299,6 +298,9 @@ export const GOOGLE_SETUP_METHODS = [
       await googleSetupRuns().load(botId)
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
+      if (current?.state === 'running') {
+        requireGoogleReadOnlyPhone(context, current)
+      }
       const home = callerSetupHome(context, botId)!
       joinRunningGoogleSetup(botId, home)
       // Pressing it again goes back to the setup already running, rather than starting over.

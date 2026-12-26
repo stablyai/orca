@@ -11,11 +11,15 @@ vi.mock('node:os', async (actual) => ({
 }))
 
 const {
+  listGoogleAccounts,
+  readGoogleAccount,
   removeGoogleAccount,
   resolveGoogleDefaultAccount,
   saveGoogleAccount,
   saveGoogleDefaultAccount
 } = await import('./google-credential-store')
+const { readStoredCredentialToken, writeEncryptedCredential } =
+  await import('../credentials/integration-credential-file')
 const { resolveGoogleAccount } = await import('./google-api-client')
 
 async function connect(email: string, connectedAt: number): Promise<void> {
@@ -41,6 +45,42 @@ afterEach(() => {
 })
 
 describe('the Google account used without --account', () => {
+  it('keeps a read-only account usable after an older host rewrites its credentials', async () => {
+    const email = 'reader@gmail.com'
+    const path = join(
+      home.dir,
+      '.orca',
+      'google',
+      'accounts',
+      `${Buffer.from(email).toString('base64url')}.enc`
+    )
+    const record = {
+      email,
+      client: { clientId: 'id', clientSecret: 'secret' },
+      refreshToken: 'refresh',
+      accessToken: 'access',
+      expiresAt: 3_600_000,
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      choices: ['gmail-readonly' as const, 'calendar' as const],
+      status: 'connected' as const,
+      services: [],
+      connectedAt: 1_000
+    }
+    await saveGoogleAccount(record)
+    const stored = JSON.parse((await readStoredCredentialToken('Google', readFileSync(path)))!)
+    expect(stored.choices).toEqual(['calendar'])
+    expect(stored.gmailReadOnly).toBe(true)
+    expect(await readGoogleAccount(email)).toEqual(record)
+    expect(await listGoogleAccounts()).toEqual([{ email, record }])
+
+    delete stored.gmailReadOnly
+    await writeEncryptedCredential('Google', path, JSON.stringify(stored))
+    expect(await readGoogleAccount(email)).toEqual(record)
+
+    await saveGoogleAccount({ ...record, grantedScopes: [] })
+    expect((await readGoogleAccount(email))?.choices).toEqual(['gmail-readonly', 'calendar'])
+  })
+
   it('takes the oldest on a host upgraded with several accounts and no default saved', async () => {
     await connect('new@gmail.com', 2_000)
     await connect('old@acme.com', 1_000)

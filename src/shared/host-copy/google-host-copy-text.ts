@@ -40,6 +40,17 @@ export function googleHostCopyText(code: string, t: Translate): string | null {
       return t('hostCopy.googleSignInFailed', HOST_COPY.googleSignInFailed)
     case 'googleSignInNotStarted':
       return t('hostCopy.googleSignInNotStarted', HOST_COPY.googleSignInNotStarted)
+    case 'googleReadOnlyGrantUnconfirmed':
+      return t('hostCopy.googleReadOnlyGrantUnconfirmed', HOST_COPY.googleReadOnlyGrantUnconfirmed)
+    case 'googleReadOnlyGrantTooBroad':
+      return t('hostCopy.googleReadOnlyGrantTooBroad', HOST_COPY.googleReadOnlyGrantTooBroad)
+    case 'googleExistingGrantAtRisk':
+      return t('hostCopy.googleExistingGrantAtRisk', HOST_COPY.googleExistingGrantAtRisk)
+    case 'googleReadOnlyPhoneUpdateRequired':
+      return t(
+        'hostCopy.googleReadOnlyPhoneUpdateRequired',
+        HOST_COPY.googleReadOnlyPhoneUpdateRequired
+      )
     case 'desktopClientSteps':
       return desktopClientSteps(t)
     case 'googleClientFileTooLarge':

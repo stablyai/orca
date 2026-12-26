@@ -8,6 +8,8 @@ import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
 import { requireGoogleSetupRun } from './bots-google-setup-write-checks'
+import { googleSetupRuns } from '../../../google/google-setup-runs'
+import { requireGoogleReadOnlyPhone } from '../google-readonly-phone'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
@@ -21,6 +23,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
       }
       whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
+      requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(

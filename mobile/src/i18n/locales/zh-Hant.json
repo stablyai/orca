@@ -1427,7 +1427,6 @@
         },
         "services": {
           "canUse": "{{bot}} 可以使用哪些內容？",
-          "changesToo": "它可以讀取並變更你選擇的內容。",
           "findsNames": "它也會在你的聯絡人中查詢姓名。"
         },
         "keepChatting": "你可以繼續聊天。",

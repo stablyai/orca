@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -110,7 +110,13 @@ describe('writing the waiting card again', () => {
     const rows = Array.from({ length: 250 }, (_, index) => {
       const botId = `bot-${index}`
       const home = { accountId: `owner-${index}` }
-      return [botId, run({ botId, home, steps: { client: { status: 'needs-user', note } } })]
+      return [
+        botId,
+        {
+          ...run({ botId, home, steps: { client: { status: 'needs-user', note } } }),
+          ...(index === 249 ? { services: ['calendar'], gmailReadOnly: true } : {})
+        }
+      ]
     })
     writeFileSync(file, JSON.stringify({ runs: Object.fromEntries(rows) }))
     let target = dir
@@ -125,5 +131,50 @@ describe('writing the waiting card again', () => {
     expect(restarted.get('bot-15')).toBeNull()
     expect(restarted.get('bot-249')?.home).toEqual({ accountId: 'owner-249' })
     expect(restarted.get('bot-249')?.steps.client?.note).toBe(note)
+    expect(restarted.get('bot-249')?.services).toEqual(['gmail-readonly', 'calendar'])
+  })
+
+  it('keeps every bot’s setup readable across a rollback after choosing read-only Gmail', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    runs.apply('reader', 'owner', { action: 'start' })
+    runs.apply('reader', 'owner', {
+      action: 'answer',
+      card: 'services',
+      values: ['gmail-readonly', 'calendar']
+    })
+    runs.apply('other', 'owner', { action: 'start' })
+    await runs.settled()
+
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    expect(saved.runs.reader.services).toEqual(['calendar'])
+    expect(saved.runs.reader.gmailReadOnly).toBe(true)
+    expect(saved.runs.reader.answers.services.values).toEqual(['gmail-readonly', 'calendar'])
+    expect(saved.runs.other.botId).toBe('other')
+
+    delete saved.runs.reader.gmailReadOnly
+    writeFileSync(file, JSON.stringify(saved))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    expect(recovered.get('reader')?.services).toEqual(['gmail-readonly', 'calendar'])
+    expect(recovered.get('other')?.botId).toBe('other')
+    recovered.apply('reader', 'owner', { action: 'set', services: ['calendar'] })
+    await recovered.settled()
+    const restarted = new GoogleSetupRuns(() => file)
+    await restarted.load()
+    expect(restarted.get('reader')?.services).toEqual(['calendar'])
+  })
+
+  it('does not overwrite setup history when its saved format is incompatible', async () => {
+    const file = join(dir, 'runs.json')
+    const text = JSON.stringify({
+      runs: { other: run(), newer: { ...run(), services: ['future'] } }
+    })
+    writeFileSync(file, text)
+    const incompatible = new GoogleSetupRuns(() => file)
+    await expect(incompatible.load()).rejects.toThrow()
+    expect(() => incompatible.apply('reader', 'owner', { action: 'start' })).toThrow()
+    await incompatible.settled()
+    expect(readFileSync(file, 'utf8')).toBe(text)
   })
 })

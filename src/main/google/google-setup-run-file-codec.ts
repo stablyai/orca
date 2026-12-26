@@ -1,11 +1,40 @@
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { GoogleSetupRunSchema } from '../../shared/google/google-setup-run'
+import { GoogleSetupRunSchema, type GoogleSetupRun } from '#shared/google/google-setup-run'
+import { googleChoices } from '#shared/google/google-scopes'
 import type { GoogleSetupRunMap } from './google-setup-active-runs'
 
+const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boolean().optional() }))
+
+function parseStoredRun(value: unknown): GoogleSetupRun {
+  const run = GoogleSetupRunSchema.parse(value)
+  const { gmailReadOnly } = StoredMarkerSchema.parse(value)
+  const answered = run.answers.services?.values
+  const savedChoices = run.services
+  const answeredWithoutReadOnly = answered?.filter((choice) => choice !== 'gmail-readonly')
+  // Older hosts drop the marker when saving, but retain the owner's answer.
+  const recoverAnswer =
+    gmailReadOnly === undefined &&
+    answered?.includes('gmail-readonly') &&
+    savedChoices &&
+    !savedChoices.includes('gmail') &&
+    answeredWithoutReadOnly?.length === savedChoices.length &&
+    answeredWithoutReadOnly.every((choice) => savedChoices.some((saved) => saved === choice))
+  if (
+    (gmailReadOnly === true || recoverAnswer) &&
+    savedChoices &&
+    !savedChoices.includes('gmail')
+  ) {
+    run.services = googleChoices([...savedChoices, 'gmail-readonly'])
+  }
+  return run
+}
+
 const FileSchema = lazyZodSchema(() =>
-  z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
+  z.object({ runs: z.record(z.string(), z.unknown()).default({}) }).transform(({ runs }) => ({
+    runs: Object.fromEntries(Object.entries(runs).map(([id, run]) => [id, parseStoredRun(run)]))
+  }))
 )
 
 export function parseGoogleSetupRunsText(text: string): GoogleSetupRunMap {
@@ -23,7 +52,7 @@ export async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetu
         filter: (path) => path.length === 1 && path[0] === 'runs',
         create: () => runs,
         add: (target, id, value) => {
-          target[id] = GoogleSetupRunSchema.parse(value)
+          target[id] = parseStoredRun(value)
         }
       })
     ]
@@ -42,7 +71,18 @@ export function* encodeGoogleSetupRuns(runs: GoogleSetupRunMap): Generator<strin
   let chunk = '{"runs":{'
   let comma = ''
   for (const botId of Object.keys(runs)) {
-    chunk += `${comma}${JSON.stringify(botId)}:${JSON.stringify(runs[botId])}`
+    const run = runs[botId]
+    const readOnly = run.services?.includes('gmail-readonly') ?? false
+    const saved = readOnly
+      ? {
+          ...run,
+          services: run.services?.filter((choice) => choice !== 'gmail-readonly'),
+          gmailReadOnly: true
+        }
+      : run.answers.services?.values.includes('gmail-readonly')
+        ? { ...run, gmailReadOnly: false }
+        : run
+    chunk += `${comma}${JSON.stringify(botId)}:${JSON.stringify(saved)}`
     comma = ','
     if (chunk.length >= 64 * 1024) {
       yield chunk
