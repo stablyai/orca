@@ -68,6 +68,8 @@ export type PhoneSharedAgent = z.infer<typeof PhoneSharedAgentListing> &
 /** Read once; every change is kept in memory at once and written behind, in order. */
 export class PhoneSharedAgentStore {
   private entries: PhoneSharedAgent[] = []
+  // Removed shares, by the computer that listed them, until its list says whether they are gone.
+  private readonly dropped = new Map<string, string>()
   private loaded: Promise<void> | null = null
   private writes: Promise<void> = Promise.resolve()
 
@@ -95,6 +97,7 @@ export class PhoneSharedAgentStore {
   }
 
   put(entry: PhoneSharedAgent): void {
+    this.dropped.delete(entry.shareId)
     this.entries = [...this.entries.filter((other) => other.shareId !== entry.shareId), entry]
     this.write(() => writePairingKeychainItem(secretsKey(entry.shareId), secretsOf(entry)))
   }
@@ -103,12 +106,31 @@ export class PhoneSharedAgentStore {
     if (!this.entries.some((entry) => shareIds.has(entry.shareId))) {
       return
     }
+    for (const entry of this.entries) {
+      if (shareIds.has(entry.shareId)) {
+        this.dropped.set(entry.shareId, entry.pairedHostId)
+      }
+    }
     this.entries = this.entries.filter((entry) => !shareIds.has(entry.shareId))
     this.write(async () => {
       for (const shareId of shareIds) {
         await deletePairingKeychainItem(secretsKey(shareId))
       }
     })
+  }
+
+  /** Calls `gone` for each removed share the computer no longer lists: a relay refusal alone proves nothing. */
+  settleDropped(
+    pairedHostId: string,
+    listed: ReadonlySet<string>,
+    gone: (shareId: string) => void
+  ): void {
+    for (const [shareId, droppedFrom] of this.dropped) {
+      if (droppedFrom === pairedHostId && !listed.has(shareId)) {
+        this.dropped.delete(shareId)
+        gone(shareId)
+      }
+    }
   }
 
   /** Every write so far is on the device. */
