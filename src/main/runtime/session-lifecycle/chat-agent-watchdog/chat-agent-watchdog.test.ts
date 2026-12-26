@@ -57,6 +57,41 @@ describe('ChatAgentWatchdog after Orca and its terminals restarted', () => {
   })
 })
 
+describe('ChatAgentWatchdog while the agent is suspended', () => {
+  it('refuses a chat send while a Ctrl+Z hold leaves the shell taking the typing, without recording an exit', async () => {
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'unknown',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: 'pty-1',
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    watchdog.noteCommandFinished('pty-1', 148)
+
+    expect(await watchdog.confirmGone(pane)).toBe(true)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('running')
+  })
+})
+
 describe('ChatAgentWatchdog when the user stops retrying', () => {
   it('never dispatches an attempt whose foreground read the cancel landed during', async () => {
     const timers: (() => void)[] = []

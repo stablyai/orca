@@ -34,6 +34,7 @@ import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/ch
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { withFreshOmpLaunch } from '../../../../../shared/agent-launch/startup/omp-fresh-launch'
 import { recordedFreshAntigravityRestartStartup } from './antigravity-fresh-restart-startup'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
@@ -271,8 +272,11 @@ export function buildPaneAgentFreshStartup(
   if (!command.ok) {
     throw new Error(command.error)
   }
+  // A bare omp would reopen the folder's last session when its own auto-resume is on.
+  const freshCommand =
+    agent === 'omp' ? withFreshOmpLaunch(command.command, shell) : command.command
   return {
-    command: withPowerShellCallOperator(command.command, target.shell),
+    command: withPowerShellCallOperator(freshCommand, target.shell),
     startupCommandDelivery: 'shell-ready',
     launchAgent: agent,
     ...(env && Object.keys(env).length > 0 ? { env } : {}),

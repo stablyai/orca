@@ -2,15 +2,23 @@
  *  command the agent ran in, known by its launch, its typed name or a foreground read, may report one. */
 export function createPaneAgentExitCode(): {
   commandStarted: (agentExpected: boolean) => void
+  /** An agent launch or typed agent command: its own command start, the next one, keeps it the agent's. */
+  agentLaunched: () => void
   commandFinished: (exitCode: number | null) => void
   /** Taken once by the publish it rides on; an agent in front marks its command as the agent's. */
   forPublish: (entry: { agent?: unknown; shellForeground?: boolean }) => number | null
 } {
   let ranAgent = true
+  let launchPending = false
   let finished: number | null = null
   return {
     commandStarted: (agentExpected) => {
-      ranAgent = agentExpected
+      ranAgent = agentExpected || launchPending
+      launchPending = false
+    },
+    agentLaunched: () => {
+      ranAgent = true
+      launchPending = true
     },
     commandFinished: (exitCode) => {
       finished = ranAgent ? exitCode : null

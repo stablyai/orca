@@ -62,6 +62,8 @@ export function paneAgentHostTerminal(paneKey: string): PaneHostTerminal | null 
 // Why: an exit can drop the pane's status row, which held the session and launch recipe.
 const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
 const REMEMBERED_PANES_MAX = 256
+// Status rows are immutable; the live status handle shares rows with its predecessor, so it cannot tell what changed.
+const rememberedPaneByEntry = new WeakMap<object, string>()
 // Inside main's 15 s wait on this window, itself inside the phone's wait.
 const HOST_RESTART_TIMEOUT_MS = 12_000
 
@@ -78,14 +80,12 @@ export function registerPaneAgentRestartExecutor(
 }
 
 /** Keeps what each pane's agent was last running with, so a restart after its exit can reuse it. */
-export function rememberRunningPaneAgents(
-  state: AppState,
-  previous: AppState['agentStatusByPaneKey']
-): void {
+export function rememberRunningPaneAgents(state: AppState): void {
   for (const [paneKey, entry] of state.agentStatusByPaneKey) {
-    if (previous.get(paneKey) === entry) {
+    if (rememberedPaneByEntry.get(entry) === paneKey) {
       continue
     }
+    rememberedPaneByEntry.set(entry, paneKey)
     if (!isTuiAgent(entry.agentType)) {
       continue
     }

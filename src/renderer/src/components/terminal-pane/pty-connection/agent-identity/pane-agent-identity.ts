@@ -263,7 +263,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     visibleForegroundSampler.sample(forceRoutingConfirmation)
   }
   session.startAcceptedInferredCommand = (agent) => {
-    agentExitCode.commandStarted(true)
+    agentExitCode.agentLaunched()
     visibleForegroundSampler.noteCommandBinding()
     session.paneForegroundAgentTracker.onCommandStarted(agent)
   }
