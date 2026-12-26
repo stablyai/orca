@@ -25,12 +25,21 @@ import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-out
 export type InFlightTerminalSwitch = {
   account: string | null
   group?: string
-  excluded?: { at: number; ids: Set<string | null> }
+  startedAt: number
+  excluded?: Set<string | null>
   spentHost: boolean
   promise: Promise<AutomaticAccountSwitchResult | undefined>
 }
 
 type SwitchArgs = Parameters<typeof runTerminalSwitch>[0]
+
+function waiterExclusions(
+  standing: NonNullable<SwitchArgs['adapter']['standing']>,
+  refused: SwitchArgs['limit']['refused'],
+  startedAt: number
+) {
+  return refused?.length ? standing(refused, startedAt) : new Set<string | null>()
+}
 
 const isKnownHost = (agy: boolean, host: string | null) =>
   !agy || (!!host && host !== UNNAMED_LOGIN && !host.startsWith('auth:'))
@@ -111,9 +120,9 @@ async function joinOrRunTerminalSwitch(
         const other = value.reasons[0]?.cut.cut.refused
         const standing = adapter.standing
         if (other && standing) {
-          const at = deps.now()
-          const excluded = (inFlight.excluded ??= { at, ids: standing(other, at) })
-          if (!excluded.ids.isSubsetOf(standing(limit.refused, excluded.at))) {
+          const excluded = (inFlight.excluded ??= standing(other, inFlight.startedAt))
+          const mine = waiterExclusions(standing, limit.refused, inFlight.startedAt)
+          if (!excluded.isSubsetOf(mine)) {
             // Waiting for another message's exclusions doesn't consume our retry.
             attempt--
             continue
@@ -160,7 +169,7 @@ async function joinOrRunTerminalSwitch(
       hostLaunchHome: deps.hostLaunchHome,
       isCurrent: () => active && isCurrent()
     })
-    shared?.set(provider, { account: host, group: limit.group, spentHost, promise })
+    shared?.set(provider, { startedAt: now, account: host, group: limit.group, spentHost, promise })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
