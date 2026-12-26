@@ -32,6 +32,17 @@ function currentIssue(
       : null
 }
 
+/** Parsed slugs keep the URL's escapes and the linker encodes again, so decode exactly once. */
+function decodeGitHubSlug(slug: RepoSlug): RepoSlug | null {
+  try {
+    const owner = decodeURIComponent(slug.owner)
+    const repo = decodeURIComponent(slug.repo)
+    return owner.includes('/') || repo.includes('/') ? null : { ...slug, owner, repo }
+  } catch {
+    return null
+  }
+}
+
 function propsFromLink(
   link: { provider: string; url?: string } | null | undefined
 ): IssueReferenceProps | null {
@@ -39,7 +50,8 @@ function propsFromLink(
     return null
   }
   if (link.provider === 'github') {
-    const slug = parseGitHubIssueOrPRLink(link.url)?.slug
+    const parsed = parseGitHubIssueOrPRLink(link.url)?.slug
+    const slug = parsed && decodeGitHubSlug(parsed)
     return slug ? { githubRepo: slug } : null
   }
   if (link.provider === 'gitlab') {

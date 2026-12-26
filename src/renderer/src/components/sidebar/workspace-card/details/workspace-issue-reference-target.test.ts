@@ -44,4 +44,18 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
       resolveWorkspaceIssueReferenceProps({ ...workspace, linkedItems: [current] }, null)
     ).toEqual({ gitlabProject: { host: 'git.acme.dev', path: 'team/app' } })
   })
+
+  it.each([
+    ['%73quad', { githubRepo: { owner: 'squad', repo: 'app', host: 'github.com' } }],
+    ['%E0%A4%A', {}],
+    ['a%2Fb', {}]
+  ])('decodes a stored GitHub owner once, or leaves the note plain: %s', (owner, expected) => {
+    const linkedWorkItem = { ...githubItem, url: `https://github.com/${owner}/app/issues/12` }
+    expect(
+      resolveWorkspaceIssueReferenceProps(
+        { linkedIssue: 12, linkedGitLabIssue: null, linkedWorkItem },
+        null
+      )
+    ).toEqual(expected)
+  })
 })
