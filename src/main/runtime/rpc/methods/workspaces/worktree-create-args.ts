@@ -9,6 +9,8 @@ import {
   type RuntimeRepoSelector
 } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { resolveGitHubReferences } from '../../../../../shared/workspace-attachments/github-reference'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type ManagedWorktreeCreateArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
@@ -22,6 +24,29 @@ export function worktreeCreateRepoSelector(
   params: Pick<WorktreeCreateParams, 'repo' | 'repoHostId'>
 ): RuntimeRepoSelector {
   return hostQualifiedRepoSelector(params.repo, params.repoHostId)
+}
+
+// Resolve after both create and agent-launch replay checks. Titles can change between attempts.
+export async function resolveCliCreateReferences(
+  params: WorktreeCreateParams,
+  repo: Repo,
+  runtime: OrcaRuntimeService
+): Promise<WorktreeCreateParams> {
+  if (
+    !params.cliProvenanceRequest ||
+    !params.linkedItems?.some((item) => item.provider === 'github')
+  ) {
+    return params
+  }
+  const linkedItems = await resolveGitHubReferences(
+    repo,
+    params.linkedItems,
+    async ({ repository, type, number }) =>
+      runtime.getRepoWorkItemByOwnerRepo(`id:${repo.id}`, repository, number, type, {
+        preview: true
+      })
+  )
+  return { ...params, linkedItems }
 }
 
 export function buildManagedWorktreeCreateArgs(
