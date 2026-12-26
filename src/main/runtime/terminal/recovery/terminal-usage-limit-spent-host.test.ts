@@ -102,6 +102,7 @@ async function setup(o: {
   cannotFollow?: boolean
   onSelect?: () => Promise<void> | void
   onSwitchStart?: () => Promise<void> | void
+  onWarm?: () => Promise<boolean>
   onMoveCheck?: () => Promise<void> | void
 }) {
   const { provider } = o
@@ -318,6 +319,7 @@ async function setup(o: {
     switch: switchSpy,
     terminal: {
       agents: [provider],
+      warm: o.onWarm,
       resumes: o.resumes ?? true,
       limit: LIMIT_FN[provider],
       panes: async () => panes,
@@ -343,12 +345,25 @@ async function setup(o: {
     now
   })
   return {
+    moveTab: () => {
+      const pane = panes[0]!
+      const paneKey = pane.paneKey.replace('tab-1:', 'tab-2:')
+      const row = rows.get(pane.paneKey)!
+      rows.delete(pane.paneKey)
+      rows.set(paneKey, { ...row, paneKey })
+      panes[0] = { ...pane, paneKey }
+      return () => {
+        trigger.reconcileHydratedPane(paneKey)
+        return trigger.awaitLimitSwitch(paneKey, at(0))
+      }
+    },
     switchSpy,
     noteOffHostLimit,
     hostAccount,
     settings: getSettings,
     setSettings: updateSettings,
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
+    ptyId: () => panes[0]!.pty.ptyId,
     stop: (i = 0) => {
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
       return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i)))
@@ -368,7 +383,40 @@ const staggerTwo = async (
   return Promise.all([p1, p2])
 }
 
-describe('Claude terminal limit delivery', () => {
+describe('terminal limit delivery', () => {
+  it.each(['claude', 'codex', 'antigravity'] as const)(
+    'continues a limited %s terminal once if its tab changes during recovery',
+    async (provider) => {
+      for (const phase of ['lookup', 'switch', 'late adoption', 'preflight']) {
+        const started = Promise.withResolvers<void>()
+        const release = Promise.withResolvers<void>()
+        const hold = () => {
+          started.resolve()
+          return release.promise
+        }
+        const h = await setup({
+          provider,
+          host: 'a',
+          spent: [],
+          onWarm: phase === 'lookup' ? () => hold().then(() => true) : undefined,
+          onSwitchStart: phase === 'switch' || phase === 'late adoption' ? hold : undefined,
+          onMoveCheck: phase === 'preflight' ? hold : undefined
+        })
+        const original = h.stop()
+        await started.promise
+        const adopt = h.moveTab()
+        const pending = phase === 'late adoption' ? null : adopt()
+        release.resolve()
+        await original
+        expect(await (phase === 'late adoption' ? adopt() : pending), phase).toEqual(MOVED)
+        await adopt()
+        expect(h.ptyId(), phase).toBe('pty-0-next')
+        expect(h.hostAccount(), phase).toBe('b')
+        expect(h.paneAccount(), phase).toBe('b')
+      }
+    }
+  )
+
   it.each(['prompt first', 'limit first', 'replacement before prompt'])(
     'counts a live Claude limit once with %s',
     async (order) => {

@@ -103,7 +103,11 @@ export class TerminalUsageLimit {
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
-    const entry = this.outcomeByPane.get(identity)
+    const entry = outcomes.terminalOutcomeForPane(
+      this.outcomeByPane.get(identity),
+      change.paneKey,
+      isRestored
+    )
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
     }
@@ -185,7 +189,8 @@ export class TerminalUsageLimit {
               : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
           return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
         },
-        true
+        true,
+        this.deps.readHookRow
       )
     }
   }
