@@ -2,6 +2,8 @@ import { randomUUID } from 'expo-crypto'
 import { Directory, File, Paths } from 'expo-file-system'
 import { processDeviceStore } from '../device-store/device-store'
 import { setHostActionListener } from '../host-catalog/host-action'
+import { hostListMutationsSettled } from '../host-catalog/host-list-mutation-queue'
+import { isHostUserDisconnected } from '../host-catalog/host-user-disconnect'
 import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
 import {
   encodeRearReading,
@@ -33,8 +35,15 @@ export function rearSession(hostId: string): string | null {
 }
 
 export function followHostActions() {
-  setHostActionListener((action, hostId) => {
+  setHostActionListener(async (action, hostId) => {
     try {
+      if (action === 'connect' || action === 'replace') {
+        // The other process will read the catalog as soon as the new marker appears.
+        await hostListMutationsSettled()
+        if (isHostUserDisconnected(hostId)) {
+          return
+        }
+      }
       controls.create({ intermediates: true, idempotent: true })
       if (action === 'select-usage') {
         new File(controls, 'selection').write(randomUUID())

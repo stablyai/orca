@@ -32,6 +32,10 @@ import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { notifyHostAction } from '../../host-catalog/host-action'
 import {
+  isHostUserDisconnected,
+  setHostUserDisconnected
+} from '../../host-catalog/host-user-disconnect'
+import {
   RpcClientContext,
   useOptionalRpcClientContext,
   type RpcClientContextValue
@@ -55,8 +59,6 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const pendingAcquisitionsRef = useRef<Map<string, number>>(new Map())
   const acquisitionsRef = useRef(new HostClientAcquisitionRegistry())
   const manualDemandRef = useRef<Set<string>>(new Set())
-  // Disconnect holds until Connect or the computer's own screen; lists and retries never redial these.
-  const userDisconnectedRef = useRef<Set<string>>(new Set())
   const retrySchedulerRef = useRef<HostOpenRetryScheduler | null>(null)
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
@@ -131,7 +133,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         pendingOpensRef.current.isGenerationCurrent(hostId, generation) &&
         ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 ||
           manualDemandRef.current.has(hostId)) &&
-        !userDisconnectedRef.current.has(hostId) &&
+        !isHostUserDisconnected(hostId) &&
         !storeRef.current.has(hostId) &&
         pendingOpensRef.current.getActivePromise(hostId) === null,
       open: (hostId) => void openEntry(hostId, manualDemandRef.current.has(hostId))
@@ -157,13 +159,13 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-      if (passive && userDisconnectedRef.current.has(hostId)) {
+      if (passive && isHostUserDisconnected(hostId)) {
         return null
       }
+      setHostUserDisconnected(hostId, false)
       if (!passive) {
         notifyHostAction('connect', hostId)
       }
-      userDisconnectedRef.current.delete(hostId)
       void openEntry(hostId)
       return null
     },
@@ -178,8 +180,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const refreshHostClient = useCallback(
     (hostId: string) => {
       // Re-pairing or editing the computer is a Connect.
+      setHostUserDisconnected(hostId, false)
       notifyHostAction('replace', hostId)
-      userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
       if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
         void openEntry(hostId)
@@ -190,8 +192,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forgetHostClient = useCallback(
     (hostId: string) => {
+      setHostUserDisconnected(hostId, false)
       notifyHostAction('forget', hostId)
-      userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
     },
@@ -200,7 +202,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const disconnectHostClient = useCallback(
     (hostId: string) => {
-      userDisconnectedRef.current.add(hostId)
+      setHostUserDisconnected(hostId, true)
       notifyHostAction('disconnect', hostId)
       manualDemandRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
@@ -273,8 +275,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
+      setHostUserDisconnected(hostId, false)
       notifyHostAction('connect', hostId)
-      userDisconnectedRef.current.delete(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {
@@ -392,7 +394,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       ...selectors,
       hasPendingAcquisition: (hostId) => pendingAcquisitionsRef.current.has(hostId),
       getKnownState: (hostId) =>
-        userDisconnectedRef.current.has(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
+        isHostUserDisconnected(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
       subscribeHostState,
       getAllClients,
       subscribeAllHosts,

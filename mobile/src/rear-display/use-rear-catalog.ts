@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { readStoredHomeTabHost } from '../home/tabs/home-tab-host'
 import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-selection'
 import { invalidateHostCredentials, loadHostCatalog } from '../host-catalog/host-store'
+import { seedUserDisconnectedHosts } from '../host-catalog/host-user-disconnect'
 import {
   HOME_AUTO_CONNECT_LIMIT,
   selectHomeAutoConnectHostIds
@@ -15,9 +16,17 @@ export type RearCatalog = {
   key: string
 }
 
-async function readCatalog(): Promise<RearCatalog> {
+async function readCatalog(current: () => boolean): Promise<RearCatalog | null> {
   const [catalog, selected] = await Promise.all([loadHostCatalog(), readStoredHomeTabHost('usage')])
-  const sessions = new Map(catalog.map(({ id }) => [id, rearSession(id)]))
+  if (!current()) {
+    return null
+  }
+  // Only the front process changes this preference. A running board may have been
+  // started while the computer was disconnected and must observe a later Connect.
+  seedUserDisconnectedHosts(catalog, 'external')
+  const sessions = new Map(
+    catalog.map(({ id, userDisconnected }) => [id, userDisconnected ? null : rearSession(id)])
+  )
   const profiles = selectConnectableHostProfiles(catalog).filter(({ id }) => sessions.get(id))
   const ids = selectHomeAutoConnectHostIds(profiles)
   // A paired but offline (or deliberately disconnected) desktop must not silently show
@@ -52,7 +61,8 @@ export function useRearCatalog() {
         previousKey = undefined
         invalidateHostCredentials()
       }
-      let next = await readCatalog().catch(() => null)
+      const current = () => pass === revision
+      let next = await readCatalog(current).catch(() => null)
       if (pass !== revision) {
         return
       }
@@ -61,7 +71,7 @@ export function useRearCatalog() {
         setCatalog(null)
         previousKey = undefined
         invalidateHostCredentials()
-        next = await readCatalog().catch(() => null)
+        next = await readCatalog(current).catch(() => null)
         if (pass !== revision) {
           return
         }
