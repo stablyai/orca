@@ -1980,6 +1980,7 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
+      "tapToConnect": "Bağlan",
       "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
@@ -7305,6 +7306,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
+      "openInFeed": "Bağlanmak için Akış'ta {{host}} adlı bilgisayarı açın.",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "waitingFor": "{{host}} bekleniyor…",
       "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",

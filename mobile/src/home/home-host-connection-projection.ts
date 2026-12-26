@@ -1,3 +1,4 @@
+import { isHostPairingRefused } from '../host-descriptors/direct-pairing-installations'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
@@ -39,6 +40,27 @@ export type HomeHostConnectionInputs = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+// A desktop outside Home's auto-connect slots hasn't failed just because it has no client.
+function opensOnTap(id: string, inputs: HomeHostConnectionInputs): boolean {
+  const state = inputs.hostStates[id]
+  return (
+    (state === undefined ||
+      (state === 'disconnected' &&
+        inputs.hostLastConnected[id] != null &&
+        inputs.hostAttempts[id] === 0)) &&
+    !Object.hasOwn(inputs.hostConnections, id) &&
+    !inputs.autoConnectHostIds.includes(id) &&
+    !isHostPairingRefused(id)
+  )
+}
+
+export function homeOnDemandHostIds(
+  hosts: readonly { id: string }[],
+  inputs: HomeHostConnectionInputs
+): string[] {
+  return hosts.filter(({ id }) => opensOnTap(id, inputs)).map(({ id }) => id)
+}
+
 /** A paired desktop's connection as its Home row shows it. */
 export function classifyHomeHostConnection(
   host: { id: string; name: string; endpoint: string },
@@ -52,6 +74,12 @@ export function classifyHomeHostConnection(
     inputs.hostStates[host.id],
     inputs.autoConnectHostIds
   )
+  if (opensOnTap(host.id, inputs)) {
+    return {
+      state,
+      verdict: { kind: 'normal', label: t('components.hostCard.tapToConnect', 'Tap to connect') }
+    }
+  }
   const connection = inputs.hostConnections[host.id]
   const verdict = classifyConnection(
     {
@@ -72,7 +100,7 @@ export function classifyHomeHostConnection(
 }
 
 /** Paired desktops that answer nothing until something changes: not connected and not dialing, as
- *  their Home rows say (Disconnected, Can't connect, Can't reach, re-pair). */
+ *  their Home rows say. Includes desktops that connect only when opened. */
 export function homeUnreachableHostIds(
   hosts: readonly { id: string; name: string; endpoint: string }[],
   inputs: HomeHostConnectionInputs,

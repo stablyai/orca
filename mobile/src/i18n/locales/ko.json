@@ -2148,6 +2148,7 @@
       "pairingTemporarilyUnavailable": "페어링 일시 사용 불가",
       "unlockHint": "휴대폰 잠금을 해제한 후 탭하여 다시 시도하세요.",
       "worktreeAccessibilitySummary": "{{summary}}, 활성 {{activeCount}}개",
+      "tapToConnect": "탭하여 연결",
       "tapToPairAgain": "탭하여 다시 페어링",
       "serverTooLarge": "{{name}}: 워크스페이스가 너무 많아 표시할 수 없음"
     },
@@ -7587,6 +7588,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}}의 Orca 업데이트",
+      "openInFeed": "연결하려면 피드에서 {{host}}을(를) 여세요.",
       "cantReach": "{{host}}에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
       "waitingFor": "{{host}} 연결 대기 중…",
       "notConnected": "{{host}}이(가) 연결되어 있지 않습니다. 컴퓨터에서 확인하세요.",

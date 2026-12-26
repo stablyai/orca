@@ -2102,6 +2102,7 @@
       "pairingTemporarilyUnavailable": "配对暂时不可用",
       "unlockHint": "解锁手机后，轻点重试",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 个活跃",
+      "tapToConnect": "轻点连接",
       "tapToPairAgain": "轻点重新配对",
       "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
@@ -8223,6 +8224,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在“动态”中打开 {{host}} 即可连接。",
       "cantReach": "无法连接到 {{host}}。它恢复连接后会显示其 bots",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未连接。请在电脑上检查。",

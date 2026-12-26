@@ -2222,6 +2222,7 @@
       "pairingTemporarilyUnavailable": "Emparejamiento no disponible temporalmente",
       "unlockHint": "Desbloquea tu teléfono y toca para reintentar.",
       "worktreeAccessibilitySummary": "{{summary}}, activos: {{activeCount}}",
+      "tapToConnect": "Toca para conectar",
       "tapToPairAgain": "Toca para volver a emparejar",
       "serverTooLarge": "{{name}}: demasiados espacios de trabajo para listar"
     },
@@ -10403,6 +10404,7 @@
     },
     "list": {
       "updateOrcaOn": "Actualiza Orca en {{host}}",
+      "openInFeed": "Abre {{host}} en Feed para conectarte.",
       "cantReach": "No se puede conectar con {{host}}. Sus bots aparecerán cuando vuelva.",
       "waitingFor": "Esperando a {{host}}…",
       "notConnected": "{{host}} no está conectado. Revísalo en tu equipo.",
