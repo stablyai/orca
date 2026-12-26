@@ -56,8 +56,24 @@ export type DistroWorktreeMoveCheck = {
   | { canMove: false; blocker: DistroWorktreeMoveBlocker }
 )
 
+/**
+ * A chat saved for a worktree, open or closed. Agents find a conversation by its folder, so after a
+ * move it may not be continuable.
+ */
+export type DistroWorktreeChat = {
+  /** The worktree folder as the distro names it. */
+  path: string
+  name: string | null
+}
+
+/** `chats` is null when the saved chats couldn't be read. */
 export type DistroWorktreeMovePlan =
-  | { outcome: 'checked'; distro: string; worktrees: DistroWorktreeMoveCheck[] }
+  | {
+      outcome: 'checked'
+      distro: string
+      worktrees: DistroWorktreeMoveCheck[]
+      chats: DistroWorktreeChat[] | null
+    }
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
   | { outcome: 'windows-git-missing' }
@@ -95,7 +111,7 @@ export type DistroWorktreeMoveResult =
   | { outcome: 'move-pending' }
   | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
   /** An agent runs or sleeps there, or a chat is open: it could not go on in another folder. */
-  | { outcome: 'agents-open' }
+  | { outcome: 'agents-open'; openChats: string[] }
   /** Orca saved different data under the old and the new folder. */
   | { outcome: 'saved-data-conflict'; detail: string }
   | { outcome: 'terminals-blocked'; blockers: WslMoveBlocker[] }

@@ -2,6 +2,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { StructuredSessionLocations } from './structured-session-locations'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -52,6 +53,22 @@ export class WorkspaceChatRecords {
   /** Every chat record this computer keeps, closed chats included; none before the first chat. */
   async listSaved(): Promise<AgentSessionRecord[]> {
     return this.host.hasSavedRecords() ? (await this.host.openRecords()).listRecords() : []
+  }
+
+  /** This computer's chats an agent holds a conversation for, also ones this build can't fully read. */
+  async listContinuable(): Promise<{ workspaceId: string; name: string | null }[]> {
+    const chats = this.host.hasSavedRecords()
+      ? (await this.host.openRecords()).listConversations()
+      : []
+    return chats
+      .filter(
+        ({ location, neverStarted }) =>
+          location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted
+      )
+      .map(({ location, conversationName }) => ({
+        workspaceId: location.workspaceId,
+        name: conversationName ?? null
+      }))
   }
 
   assertWritable(): Promise<void> {

@@ -15,6 +15,7 @@ import type {
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   isForeignLink,
   readWorktreeLinks
@@ -65,17 +66,33 @@ export type DistroWorktreeChecks =
     }
 
 export async function planDistroWorktreeMoves(
-  deps: DistroWorktreeMovePlanDeps,
+  deps: DistroWorktreeMovePlanDeps & {
+    /** Every chat Orca saved on this computer, by the workspace it ran in. */
+    listChats: () => Promise<readonly { workspaceId: string; name: string | null }[]>
+  },
   request: PlanRequest
 ): Promise<DistroWorktreeMovePlan> {
   const checks = await checkDistroWorktrees(deps, request)
-  return checks.outcome === 'checked'
-    ? {
-        outcome: 'checked',
-        distro: checks.distro,
-        worktrees: checks.worktrees.map(({ check }) => check)
-      }
-    : checks
+  if (checks.outcome !== 'checked') {
+    return checks
+  }
+  const { distro } = checks
+  const worktrees = checks.worktrees.map(({ check }) => check)
+  const chats = await deps.listChats().catch((error: unknown) => {
+    console.warn('[distro-worktree-move] Could not read the saved chats:', error)
+    return null
+  })
+  return {
+    outcome: 'checked',
+    distro,
+    worktrees,
+    chats:
+      chats?.flatMap(({ workspaceId, name }) => {
+        const id = splitWorktreeId(workspaceId)
+        const path = id?.repoId === request.repoId && wslUncPathToLinux(id.worktreePath, distro)
+        return path && worktrees.some((worktree) => worktree.path === path) ? [{ path, name }] : []
+      }) ?? null
+  }
 }
 
 /** `only`: just these worktrees, each for the Windows folder it was confirmed with. */

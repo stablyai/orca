@@ -144,30 +144,44 @@ it.each<[string, () => void, string]>([
     },
     'agents-open'
   ],
-  [
-    'a chat is open in a worktree',
-    () => {
-      const chat = {
-        id: 'chat',
-        entityId: 'chat',
-        groupId: 'g',
-        worktreeId: idOf('two'),
-        contentType: 'agent-session' as const,
-        label: '',
-        customLabel: null,
-        color: null,
-        sortOrder: 0,
-        createdAt: 0
-      }
-      saved.workspaceSession.unifiedTabs = { [idOf('two')]: [chat] }
-    },
-    'agents-open'
-  ],
   ['an agent runs in a terminal', () => (deps.hasAgentTerminal = async () => true), 'agents-open']
 ])('touches no terminal and no folder when %s', async (_name, change, outcome) => {
   change()
   expect(await start()).toMatchObject({ outcome })
   expect(order).toEqual([])
+  expect(phases()).toEqual([])
+})
+
+it('names the open chats, and touches nothing', async () => {
+  const chat = {
+    id: 'chat',
+    entityId: 'chat',
+    groupId: 'g',
+    worktreeId: idOf('two'),
+    contentType: 'agent-session' as const,
+    label: 'Fix login',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+  saved.workspaceSession.unifiedTabs = {
+    [idOf('two')]: [chat, { ...chat, id: 'named', entityId: 'named', customLabel: 'Release' }]
+  }
+  expect(await start()).toEqual({ outcome: 'agents-open', openChats: ['Fix login', 'Release'] })
+  expect(order).toEqual([])
+})
+
+it('changes and restarts nothing when the last check breaks off', async () => {
+  const check = vi.mocked(plan.checkDistroWorktrees).getMockImplementation()!
+  vi.mocked(plan.checkDistroWorktrees)
+    .mockImplementationOnce(check)
+    .mockRejectedValue(new Error('drive missing'))
+  expect(await start(['one'])).toMatchObject({
+    outcome: 'not-moved',
+    worktrees: [{ outcome: 'changed', check: { blocker: { kind: 'check-failed' } } }]
+  })
+  expect(order).toEqual(['sleep'])
   expect(phases()).toEqual([])
 })
 
@@ -177,7 +191,7 @@ it('moves nothing when Sleep left an agent to resume', async () => {
     saved.workspaceSession.sleepingAgentSessionsByPaneKey = { [record.paneKey]: record }
     return { panes: [] }
   }
-  expect(await start()).toEqual({ outcome: 'agents-open' })
+  expect(await start()).toEqual({ outcome: 'agents-open', openChats: [] })
   expect(order).toEqual([])
 })
 

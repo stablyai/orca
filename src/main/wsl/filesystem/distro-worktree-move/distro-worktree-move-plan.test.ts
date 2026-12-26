@@ -20,11 +20,7 @@ import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
 import { moveBranchToTarget } from './distro-worktree-move-git'
-import {
-  checkDistroWorktrees,
-  planDistroWorktreeMoves,
-  type DistroWorktreeMovePlanDeps
-} from './distro-worktree-move-plan'
+import { checkDistroWorktrees, planDistroWorktreeMoves } from './distro-worktree-move-plan'
 import { findCheckoutProblem, parseIndexEntries } from './windows-checkout-fit'
 
 const run = promisify(execFile)
@@ -269,7 +265,7 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 
   describe('in the plan', () => {
     let taken: string[]
-    let planDeps: DistroWorktreeMovePlanDeps
+    let planDeps: Parameters<typeof planDistroWorktreeMoves>[0]
     const plan = () => planDistroWorktreeMoves(planDeps, { projectId: 'p', repoId: 'r' })
 
     beforeEach(async () => {
@@ -298,8 +294,33 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         checkDistroFolder: vi.fn((_distro, path) => checkWorktreeFolder(path)),
         readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees')),
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
-        isTaken: async (_repo, path) => taken.includes(path)
+        isTaken: async (_repo, path) => taken.includes(path),
+        listChats: async () => []
       }
+    })
+
+    it('names the chats saved for its worktrees, in any spelling of the share', async () => {
+      const share = (host: string, path: string) => `${host}${path.replaceAll('/', '\\')}`
+      planDeps.listChats = async () => [
+        { workspaceId: `r::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`, name: 'Fix login' },
+        { workspaceId: `r::${share('\\\\wsl$\\ubuntu', worktree)}`, name: null },
+        { workspaceId: `r::${share('\\\\wsl.localhost\\Debian', worktree)}`, name: 'other distro' },
+        {
+          workspaceId: `other::${share('\\\\wsl.localhost\\Ubuntu', worktree)}`,
+          name: 'other repo'
+        },
+        { workspaceId: 'r::C:\\app', name: 'main checkout' }
+      ]
+      expect(await plan()).toMatchObject({
+        chats: [
+          { path: worktree, name: 'Fix login' },
+          { path: worktree, name: null }
+        ]
+      })
+      planDeps.listChats = async () => {
+        throw new Error('locked')
+      }
+      expect(await plan()).toMatchObject({ outcome: 'checked', chats: null })
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {

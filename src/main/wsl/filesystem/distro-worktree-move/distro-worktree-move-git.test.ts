@@ -1,6 +1,6 @@
 // Real Git, stopped before and after each of its steps, as a crash would.
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -141,6 +141,23 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
       expect(await headRef(old)).toBe(BRANCH)
       await expectOldFolderIntact()
     }
+  })
+
+  it.each([
+    ['its record', ['feat1', 'gitdir'], 0o644],
+    ['the folder of records', [], 0o755]
+  ] as const)('decides nothing while %s can not be read', async (_name, parts, mode) => {
+    await moveBranchToTarget(git, move)
+    const unread = join(move.repoPath, '.git', 'worktrees', ...parts)
+    await chmod(unread, parts.length > 0 ? 0o000 : 0o311)
+    try {
+      await expect(recoverBranchMove(git, move)).rejects.toThrow('EACCES')
+    } finally {
+      await chmod(unread, mode)
+    }
+    expect(await headRef(old)).toBe('HEAD')
+    expect(await isLocked()).toBe(true)
+    expect(await recoverBranchMove(git, move)).toBe('finished')
   })
 
   it('takes back a checkout that was killed halfway', async () => {

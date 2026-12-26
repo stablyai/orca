@@ -51,22 +51,21 @@ export function rekeyDistroWorktree(
 
 /**
  * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
- * the new one.
+ * the new one. Null when there is none; otherwise the open chats by name.
  */
-export function holdsResumableAgent(
+export function findResumableAgents(
   { workspaceSession }: PersistedState,
   worktreeIds: ReadonlySet<string>
-): boolean {
-  return (
-    Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(({ worktreeId }) =>
-      worktreeIds.has(worktreeId)
-    ) ||
-    Object.entries(workspaceSession.unifiedTabs ?? {}).some(
-      ([owner, tabs]) =>
-        worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)) &&
-        tabs.some(({ contentType }) => contentType === 'agent-session')
-    )
+): { openChats: string[] } | null {
+  const sleeps = Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(
+    ({ worktreeId }) => worktreeIds.has(worktreeId)
   )
+  const openChats = Object.entries(workspaceSession.unifiedTabs ?? {})
+    .filter(([owner]) => worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)))
+    .flatMap(([, tabs]) => tabs)
+    .filter(({ contentType }) => contentType === 'agent-session')
+    .map(({ customLabel, label }) => customLabel || label)
+  return sleeps || openChats.length > 0 ? { openChats } : null
 }
 
 /**

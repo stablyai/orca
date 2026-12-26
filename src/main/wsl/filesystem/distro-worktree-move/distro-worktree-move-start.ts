@@ -16,7 +16,7 @@ import type { WslMoveTerminalScope } from '../../../persistence/moving-wsl-proje
 import { WslDriveUncKeyCollisionError } from '../wsl-drive-unc-identity-rewrite'
 import { listDistroWorktreeMoves } from './distro-worktree-move-journal'
 import { checkDistroWorktrees, type DistroWorktreeMovePlanDeps } from './distro-worktree-move-plan'
-import { holdsResumableAgent, rekeyDistroWorktree } from './distro-worktree-move-rekey'
+import { findResumableAgents, rekeyDistroWorktree } from './distro-worktree-move-rekey'
 import { runDistroWorktreeMove, type ConfirmedDistroWorktree } from './distro-worktree-move-run'
 
 export type DistroWorktreeMoveStartDeps = {
@@ -82,7 +82,7 @@ export async function startDistroWorktreeMove(
   }
   const scope = { workspaceIds: [...before.ids], workspaceKeys: before.ids }
   if (await deps.hasAgentTerminal(scope)) {
-    return { outcome: 'agents-open' }
+    return { outcome: 'agents-open', openChats: [] }
   }
   const paused = await deps.pause(scope)
   if ('outcome' in paused) {
@@ -96,9 +96,16 @@ export async function startDistroWorktreeMove(
   }
   const check = async (path: string): Promise<DistroWorktreeMoveCheck> => {
     const target = targets.get(path)
-    const again = await checkDistroWorktrees(deps.plan, request, new Map([[path, target ?? '']]))
+    const again = await checkDistroWorktrees(
+      deps.plan,
+      request,
+      new Map([[path, target ?? '']])
+    ).catch((error: unknown) => {
+      console.warn('[distro-worktree-move] Could not check a worktree again:', error)
+      return null
+    })
     return (
-      (again.outcome === 'checked' ? again.worktrees[0]?.check : undefined) ?? {
+      (again?.outcome === 'checked' ? again.worktrees[0]?.check : undefined) ?? {
         path,
         canMove: false,
         blocker: { kind: 'check-failed' }
@@ -146,5 +153,6 @@ function readScope(
     }
     throw error
   }
-  return holdsResumableAgent(saved, ids) ? { outcome: 'agents-open' } : { ids }
+  const agents = findResumableAgents(saved, ids)
+  return agents ? { outcome: 'agents-open', ...agents } : { ids }
 }

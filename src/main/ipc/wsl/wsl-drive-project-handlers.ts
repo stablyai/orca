@@ -43,7 +43,7 @@ export function registerWslDriveProjectHandlers(
     }
   }
   registerWslDriveUncConversionHandlers(store, runtime, ipc)
-  registerWindowsTargetHandlers(store, ipc)
+  registerWindowsTargetHandlers(store, runtime, ipc)
   registerDistroWorktreeMoveHandler(store, runtime, ipc, () => gatedDeps(store, 'windows-git'))
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
@@ -74,12 +74,19 @@ export function registerWslDriveProjectHandlers(
   })
 }
 
-function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+function registerWindowsTargetHandlers(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  ipc: IpcHandleRegistrar
+): void {
   // Reads only; no window calls it yet.
   ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     return planDistroWorktreeMoves(
-      distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
+      {
+        ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
+        listChats: () => runtime.workspaceChatRecords.listContinuable()
+      },
       {
         projectId: requireId('projectId' in request ? request.projectId : undefined),
         repoId: requireId('repoId' in request ? request.repoId : undefined)
