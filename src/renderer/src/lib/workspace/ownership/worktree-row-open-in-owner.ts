@@ -46,10 +46,12 @@ export function resolveRuntimeOpenInOwner(
   workspaceId: string,
   route: WorktreeOperationRoute
 ): WorktreeRowOpenInOwner {
+  if (!route.runtimeEnvironmentId) {
+    return UNRESOLVED
+  }
+  // Only a known SSH target counts: rows still loading or at odds leave the server's own files.
   const match = resolveOwnerOfRoute(state, workspaceId, route)
-  return match.kind === 'resolved' && match.owner.endpoint.kind === 'environment'
-    ? resolved(match.owner.endpoint.environmentId, match.owner.at)
-    : UNRESOLVED
+  return resolved(route.runtimeEnvironmentId, match.kind === 'resolved' ? match.owner.at : null)
 }
 
 /** Runtime that owns one clicked sidebar row, for the desktop Open in launch guards. */

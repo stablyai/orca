@@ -112,3 +112,17 @@ it('still opens the WSL host’s own workspace, and leaves another server’s ow
   ).toBe('runtime:wsl-env')
   expect(getWorktreeRowLocalPathOpenOwner(state, serverSshRow, 'box')).toBe('runtime:srv')
 })
+
+it('opens a WSL host’s workspace while its project rows disagree about an SSH target', () => {
+  const loading = {
+    ...state,
+    repos: [...state.repos, { ...state.repos[0]!, connectionId: 'box' }],
+    worktreesByRepo: {}
+  }
+  const row = { ...distroRow, runtimeOwnerEnvironmentId: 'wsl-env' }
+  expect(resolveWorktreeRowOpenInRuntimeOwner(loading, row)).toEqual({
+    runtimeEnvironmentId: 'wsl-env',
+    connectionId: null,
+    ownerUnresolved: false
+  })
+})
