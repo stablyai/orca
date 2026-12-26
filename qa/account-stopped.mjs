@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
-import { hostButton, ready } from './bridge-drop.mjs'
+import { hostButton, ready, keys, terminal } from './bridge-drop.mjs'
 import { bash, home } from './account-switch.mjs'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, tag = 'accst', w = 'accst1', LOG = '/opt/qa-agent/claude-stand-in.jsonl.turns.log'
 const ids = { A: 'qa-acct-a', B: 'qa-acct-b' }, cx = { A: 'qa-codex-a', B: 'qa-codex-b' }, cxHome = (id) => `/home/u/.local/share/orca/codex-accounts/${id}/home`, DIR = '/home/u/.local/share/orca/claude-profiles'
@@ -35,7 +35,16 @@ const stoppedCase = async (n, kind, picks) => {
   const later = await watch(60000); log(`RESULT case ${n}: ${kind} ${picks.join(', ')} chosen while stopped (45 s before it): ${on === null && later === null ? 'the distro is still stopped after 60 s' : `THE DISTRO STARTED, ${on ? `after choice ${on[0]}, ${on[1]} ms after the first one` : `${later} ms after the last choice`}`}`); await q.shot(`case-${n}-stopped`); return true
 }
 const until = async (k, ms) => { const t = Date.now(); let h; do { h = holds(); if (h === k) return { holds: h, ms: Date.now() - t }; await sleep(1500) } while (Date.now() - t < ms); return { holds: h, ms: `not in ${ms}` } }
-export async function run() {
+/** the account is removed while the distro is stopped: its folder goes, the file stops naming it, and a terminal's claude does not bring the folder back */
+async function removal(k, last, connect) {
+  const t = `removal of ${k}, ${last ? 'the last WSL account' : 'B still saved'}`, there = () => bash('u', `[ -e ${DIR}/${ids[k]} ] && { echo THERE; find ${DIR}/${ids[k]} | head -20; } || echo gone`).replaceAll('\n', ' '), listing = () => bash('u', `ls -A ${DIR}; for f in ${DIR}/selected-wsl-*; do [ -e "$f" ] && echo "file $(basename $f): $(wc -c < $f) bytes [$(cat $f)]" || echo "no selected file"; done`).replaceAll('\n', ' ; ')
+  if (!await connect()) throw new Error('SETUP: host not connected'); await pick('claudeAccounts', k); const f = await until(k, 60000); log(`${t}: before, file ${JSON.stringify(f)}, folder ${there()}`); if (f.holds !== k) { log(`RESULT ${t}: SETUP, the file does not hold ${k}`); return }
+  if (!await stay()) { log(`RESULT ${t}: SETUP, the distro does not stay stopped`); return } const t0 = Date.now(), r = await js(`return await window.api.claudeAccounts.remove({accountId:A.id}).then(r=>['ok',r?.accounts?.map(a=>a.id)],e=>['ERR',e.message])`, { id: ids[k] }).catch(String), ms = Date.now() - t0, ran = up(), now = [there(), listing()]; await sleep(10000); q.hold('qarun')
+  log(`RESULT ${t}: remove ${JSON.stringify(r)} in ${ms} ms, distro running then ${ran}; right after it: folder ${now[0]}, ${now[1]}; 10 s later: folder ${there()}, ${listing()}`); await q.shot(`removed-${k}`)
+  const ok = await connect(); await openIt(`/home/u/${w}/cw`); const n = lines().length; log('terminal ' + JSON.stringify(await terminal())); await keys('claude'); const W = await q.win(); await W.press('Enter', 13); await sleep(400); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); W.close(); await sleep(12000); await q.shot(`removed-${k}-claude`)
+  log(`RESULT ${t}, claude run in a terminal (host ready ${ok}): stand-in lines ${JSON.stringify(lines().slice(n).map((x) => x.slice(0, 300)))}, running ${bash('u', 'pgrep -xa claude | head -3').replaceAll('\n', ' ; ') || 'none'}; folder ${there()}, ${listing()}`); const X = await q.win(); await X.press('c', 67, 2); await sleep(500); await X.press('c', 67, 2); X.close(); bash('u', 'pkill -x claude'); await sleep(3000)
+}
+export async function run(only) {
   try {
     app(); q.hold('qarun'); q.buildAgent(); const out = join(q.bin, 'claude-linux')
     log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-200))
@@ -47,6 +56,7 @@ export async function run() {
     if (!await connect()) throw new Error('SETUP: host not connected'); const made = await step('open it', () => openIt(`/home/u/${w}/cw`)); if (!made?.id) throw new Error('SETUP: the project is not listed')
     let at = 0; const chat = async (t) => { at = lines().length; for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat(t), 500); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.shot(`no-card-${i}`); await q.esc(); await sleep(4000) } await sleep(8000); const l = lines().slice(at); return Object.keys(ids).filter((k) => l.some((x) => x.includes(home(ids[k])))).join('+') || `none ${l.join(' / ').slice(0, 300)}` }
     await pick('claudeAccounts', 'A'); log('file after choosing A ' + JSON.stringify(await until('A', 60000)) + ' ' + file()); const c0 = await chat('turn-1 first'); log(`RESULT setup: the chat runs on account ${c0}`); await q.shot('setup'); if (c0 !== 'A') throw new Error('SETUP: the chat does not run on account A')
+    if (only === 'removal') { for (const k of ['A', 'B']) await removal(k, k === 'B', connect); return }
     if (await stoppedCase(1, 'claudeAccounts', ['B', 'A', 'B'])) { const ok = await connect(); const f = await until('B', 90000); log(`RESULT case 1, after Start: host ready ${ok}, file ${JSON.stringify(f)} ${file()}`); await openIt(`/home/u/${w}/cw`); log(`RESULT case 1, a new chat runs on account ${await chat('turn-1 second')} (B expected)`); await q.shot('case-1-chat') }
     if (await stoppedCase(2, 'claudeAccounts', ['A'])) { q.hold('qarun'); const t = Date.now(), seen = []; let last = null; while (Date.now() - t < 240000) { const h = holds(); if (h !== last) { seen.push([h, Date.now() - t]); last = h } if (h === 'A' && Date.now() - t > 62000) break; await sleep(1500) } log(`RESULT case 2, distro started outside Orca: file over time ${JSON.stringify(seen)} (A expected), ${file()}`) }
     { const ok = await connect(); q.hold('qarun'); await sleep(8000); const n0 = errors().length; for (let i = 0; i < 10; i++) { await pick('claudeAccounts', i % 2 ? 'A' : 'B'); await sleep(3000) } await sleep(10000); log(`RESULT case 3, ten choices 3 s apart, host ready ${ok}: file ${file()} (A expected), new error lines ${JSON.stringify(errors().slice(n0))}`)
