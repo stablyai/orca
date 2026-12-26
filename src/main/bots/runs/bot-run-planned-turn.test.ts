@@ -1,5 +1,5 @@
 import { rmSync } from 'node:fs'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -14,10 +14,16 @@ import {
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const cleanups: (() => void)[] = []
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
+afterEach(() => {
+  vi.useRealTimers()
+  cleanups.splice(0).forEach((cleanup) => cleanup())
+})
 
 /** Another message is sent while the run's turn is running, so the host plans it into that turn. */
-async function deliverRunBesideMessage(wentTo: 'own turn' | "run's turn" | 'unrecorded') {
+async function deliverRunBesideMessage(
+  wentTo: 'own turn' | "run's turn" | 'unrecorded' | 'during read' | 'after read' | 'late steer'
+) {
+  vi.useFakeTimers()
   let clock = NOW
   const journal = openRunJournal('chat-example-1', 'claude', () => clock++)
   cleanups.push(() => {
@@ -45,34 +51,82 @@ async function deliverRunBesideMessage(wentTo: 'own turn' | "run's turn" | 'unre
     { turnScope: runScope }
   )
   journal.writeItem(runTurn, { ...runRow, state: 'completed', outcome: 'success' })
-  if (wentTo === 'own turn') {
-    journal.writeItem(claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'turn-2'), {
+  function openOtherTurn() {
+    const other = claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'turn-2')
+    journal.writeItem(other, {
       kind: 'turn',
       turnId: 'turn-2',
       userItemId: agentJournalSubmissionKey('other'),
       state: 'running'
     })
+    journal.writeItem(
+      { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'other-answer' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Today is Friday.' }] },
+      { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(other) } }
+    )
   }
+  if (wentTo === 'own turn') {
+    openOtherTurn()
+  }
+  let notify = (): void => {}
+  let reads = 0
   const host = {
-    subscribeTurnCompletions: () => () => {},
+    subscribeTurnCompletions: (listener: { emit: (event: unknown) => void }) => {
+      notify = () =>
+        listener.emit({ type: 'completion', completion: { sessionId: send.sessionId } })
+      return () => {}
+    },
     subscribe: async () => () => {},
-    currentWork: async () => null,
+    currentWork: async () => {
+      // The watch already read the completed turn, but is still checking for live questions.
+      reads += 1
+      if (reads === 1 && (wentTo === 'during read' || wentTo === 'late steer')) {
+        openOtherTurn()
+        notify()
+        notify()
+      } else if (reads === 1 && wentTo === 'after read') {
+        setTimeout(openOtherTurn, 0)
+      } else if (reads === 2 && wentTo === 'late steer') {
+        journal.admitPrompt(
+          'third',
+          'One more thing',
+          'u-third',
+          { turn: runTurn, via: 'steer' },
+          runScope
+        )
+        notify()
+      }
+      return null
+    },
     journalReads: async () => journal.reads
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
   const watch = watchBotTurnEnds(host as never, { waitForBackgroundWork: true })
   const { posted, deliver } = makeDeliveryDeps()
-  await deliver(await watch.next(send))
-  return posted
+  const end = watch.next(send)
+  await vi.runAllTimersAsync()
+  const result = await deliver(await end)
+  return { posted, status: result.status, snapshot: result.outputSnapshot?.content ?? null }
 }
 
-it("posts a run's answer once when a message planned into its turn opened its own", async () => {
-  expect(await deliverRunBesideMessage('own turn')).toEqual(['Weekly report: 3 fixes.'])
-})
+it.each(['own turn', 'during read', 'after read'] as const)(
+  "posts only the run's answer once when the other message opens its own turn: %s",
+  async (wentTo) => {
+    expect(await deliverRunBesideMessage(wentTo)).toEqual({
+      posted: ['Weekly report: 3 fixes.'],
+      status: 'completed',
+      snapshot: 'Weekly report: 3 fixes.'
+    })
+  }
+)
 
-it.each(["run's turn", 'unrecorded'] as const)(
+it.each(["run's turn", 'unrecorded', 'late steer'] as const)(
   'never posts a turn another message may have joined: %s',
   async (wentTo) => {
-    expect(await deliverRunBesideMessage(wentTo)).toEqual([])
+    expect(await deliverRunBesideMessage(wentTo)).toEqual({
+      posted: [],
+      status: 'completed',
+      snapshot: null
+    })
   }
 )

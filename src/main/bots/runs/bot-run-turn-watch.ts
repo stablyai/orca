@@ -11,7 +11,8 @@ import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
 } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
+import { inspectStructuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
+import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -84,28 +85,40 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
+type PlannedInputs = { itemId: string; epoch: string; others: Set<string> }
+type TurnRead =
+  | BotTurnEnd
+  | { waitingSince: AgentJournalCursor | undefined }
+  | { planned: PlannedInputs }
+  | null
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
   send: BotRunSend,
   signal: AbortSignal,
   waitForBackground: boolean,
-  capExpired: boolean
-): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
+  capExpired: boolean,
+  prior?: PlannedInputs
+): Promise<TurnRead> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
-  // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
+  // Keep unsettled sends for attribution without decoding tool payloads.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
   const { items } = observed.journal
-  const placed = structuredAgentSessionSendTurn(observed.journal, send)
+  const placed = inspectStructuredAgentSessionSendTurn(observed.journal, send, prior?.others)
+  if (prior && placed.kind !== 'turn' && placed.kind !== 'planned' && placed.kind !== 'shared') {
+    return unavailable('shared')
+  }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
       return queued ? null : unavailable('removed')
     case 'edited':
       return unavailable('edited')
+    case 'planned':
     case 'shared':
       // Its prompt is handled in that turn, so the run ends as it does; never with its answer.
       if (!placed.turn) {
@@ -128,7 +141,10 @@ async function readRunTurn(
       sent = placed
       break
   }
-  const shared = placed.kind === 'shared'
+  if (prior && (observed.journal.cursor.epoch !== prior.epoch || sent.itemId !== prior.itemId)) {
+    return unavailable('shared')
+  }
+  const shared = placed.kind !== 'turn'
   if (sent.turn.state === 'running') {
     return null
   }
@@ -141,6 +157,15 @@ async function readRunTurn(
     return null
   }
   if (shared && outcome === 'success') {
+    if (placed.kind === 'planned' && !cut) {
+      return {
+        planned: {
+          itemId: sent.itemId,
+          epoch: observed.journal.cursor.epoch,
+          others: new Set([...(prior?.others ?? []), ...placed.others])
+        }
+      }
+    }
     return unavailable('shared')
   }
   if (!outcome) {
@@ -263,10 +288,19 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
-      const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
+      const changed = () => {
         changes += 1
         wake()
-      }, JOURNAL_WAKE)
+      }
+      const journalChanged = createKeyedTrailingEdgeCoalescer(changed, JOURNAL_WAKE)
+      let rechecking = false
+      const scheduleRead = () => {
+        if (rechecking) {
+          changed()
+        } else {
+          journalChanged.schedule(send.sessionId)
+        }
+      }
       const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
@@ -286,7 +320,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
-              journalChanged.schedule(send.sessionId)
+              scheduleRead()
               return
             }
             if (event.type === 'batch') {
@@ -296,7 +330,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 lastWorkSignature = signature
               }
               if (batchChangesTurnEvidence(event, workChanged)) {
-                journalChanged.schedule(send.sessionId)
+                scheduleRead()
               }
             }
           }
@@ -309,24 +343,94 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         unsubscribe()
       }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
+      const wait = () => new Promise<void>((resolve) => (wake = resolve))
+      let prior: PlannedInputs | undefined
+      const read = async (): Promise<TurnRead> => {
+        const version = seen()
+        const end = await readRunTurn(
+          host,
+          send,
+          abort.signal,
+          waitForBackground,
+          bgWait.expired(),
+          prior
+        ).catch(() => unavailable(rechecking ? 'shared' : 'unread'))
+        if (end && 'planned' in end) {
+          prior = end.planned
+        }
+        // A steer may have landed while a re-read was checking for live questions.
+        if (
+          rechecking &&
+          prior &&
+          end &&
+          'outcome' in end &&
+          end.outcome === 'success' &&
+          seen() !== version
+        ) {
+          return { planned: prior }
+        }
+        return end
+      }
+      // One early read on evidence, then one at the normal journal flush boundary even without a hint.
+      const recheck = async (before: number): Promise<TurnRead> => {
+        rechecking = true
+        journalChanged.flush(send.sessionId)
+        let due = false
+        const timer = setTimeout(() => {
+          due = true
+          wake()
+        }, JOURNAL_WAKE.flushMs)
+        const settle = async () => {
+          while (!ended && !due && seen() === before) {
+            await wait()
+          }
+          if (!ended && !due) {
+            const next = await read()
+            if (!next || !('planned' in next)) {
+              return next
+            }
+            while (!ended && !due) {
+              await wait()
+            }
+          }
+          const version = seen()
+          const last = ended ? null : await read()
+          // Cover one write racing the final read without looping under sustained changes.
+          return !ended && last && 'planned' in last && seen() !== version ? read() : last
+        }
+        try {
+          return await sharedPromiseSettlementWaiters(settle()).wait({
+            signal: abort.signal,
+            timeoutMs: JOURNAL_WAKE.maxWaitMs
+          })
+        } catch {
+          return unavailable('shared')
+        } finally {
+          rechecking = false
+          clearTimeout(timer)
+        }
+      }
       try {
         while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
-          const end = await readRunTurn(
-            host,
-            send,
-            abort.signal,
-            waitForBackground,
-            bgWait.expired()
-          ).catch(() => unavailable('unread'))
-          if (end && 'waitingSince' in end) {
+          const firstPlan = !prior
+          let end = await read()
+          if (end && 'planned' in end && !ended && firstPlan) {
+            end = await recheck(before)
+          }
+          if (ended) {
+            throw stopped()
+          }
+          if (end && 'planned' in end) {
+            return unavailable('shared')
+          } else if (end && 'waitingSince' in end) {
             bgWait.arm(end.waitingSince)
-          } else if (end && !ended) {
+          } else if (end) {
             return end
           }
           while (!ended && seen() === before) {
-            await new Promise<void>((resolve) => (wake = resolve))
+            await wait()
           }
         }
         throw stopped()

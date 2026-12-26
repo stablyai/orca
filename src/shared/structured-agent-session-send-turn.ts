@@ -36,6 +36,22 @@ export function structuredAgentSessionSendTurn(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   send: { clientMessageId: string; fingerprint: string }
 ): StructuredAgentSessionSendTurn {
+  const placed = inspectStructuredAgentSessionSendTurn(journal, send)
+  return placed.kind === 'planned' ? { kind: 'shared', turn: placed.turn } : placed
+}
+
+/** A run may recheck other sends' plans before settling. To a receipt reader they're still shared. */
+export function inspectStructuredAgentSessionSendTurn(
+  journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  send: { clientMessageId: string; fingerprint: string },
+  priorPlans?: ReadonlySet<string>
+):
+  | StructuredAgentSessionSendTurn
+  | {
+      kind: 'planned'
+      turn: { itemId: string; turn: AgentJournalTurnLifecycle }
+      others: string[]
+    } {
   const { clientMessageId } = send
   // A prompt kept across a host restart leaves its original submission rejected and runs via a linked handoff.
   const submission =
@@ -57,9 +73,15 @@ export function structuredAgentSessionSendTurn(
   // Before the rejection: a send a Stop took back before its echo still opened its turn.
   const opened = openedTurn(journal, submission, planned?.kind !== 'turn')
   if (opened) {
-    return soleInput(journal, submission, opened.index)
-      ? { kind: 'turn', itemId: opened.itemId, turn: opened.turn }
-      : { kind: 'shared', turn: { itemId: opened.itemId, turn: opened.turn } }
+    const others = otherInputs(journal, submission, opened.index, priorPlans)
+    const turn = { itemId: opened.itemId, turn: opened.turn }
+    if (
+      !others ||
+      ((priorPlans || others.length > 0) && submission.answeredInTurn?.via === 'steer')
+    ) {
+      return { kind: 'shared', turn }
+    }
+    return others.length ? { kind: 'planned', turn, others } : { kind: 'turn', ...turn }
   }
   switch (submission.dispatchState) {
     case 'rejected':
@@ -94,31 +116,33 @@ export function structuredAgentSessionSendTurn(
   }
 }
 
-/** Whether every other send provably stayed out of this turn: refused or taken back, steered into
- *  another turn, sent after it opened with none running, settled before the turn ahead of it, or the
- *  opener of a turn of its own. A provider may fold sends unanswered at its start into one turn and
- *  name only one of them, and an earlier one echoed late takes the turn over. */
-function soleInput(
+/** Plans still to account for, or null if even resolving all plans couldn't prove sole input.
+ *  A provider may fold unanswered sends into one turn and name only one of them. */
+function otherInputs(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   submission: AgentJournalSubmission,
-  turnIndex: number
-): boolean {
+  turnIndex: number,
+  priorPlans?: ReadonlySet<string>
+): string[] | null {
   const { items } = journal
   const turnItemId = items[turnIndex]?.itemId
   const previousTurn = items.findLastIndex((item, index) => index < turnIndex && rootTurn(item))
   const rows = new Map(items.map((item, index) => [item.itemId, index]))
-  return journal.submissions.every((other) => {
+  const plans: string[] = []
+  const outstanding = priorPlans && new Set(priorPlans)
+  for (const other of journal.submissions) {
     if (
       other.clientMessageId === submission.clientMessageId ||
       isQueuedAgentJournalSubmission(other)
     ) {
-      return true
+      continue
     }
     if (other.answeredInTurn?.turnItemId === turnItemId) {
-      return false
+      return null
     }
+    const rechecking = outstanding?.delete(other.clientMessageId)
     if (other.dispatchState === 'rejected') {
-      return true
+      continue
     }
     const at = rows.get(agentJournalSubmissionKey(other.clientMessageId))
     const scope = at === undefined ? undefined : items[at]?.turnScope
@@ -126,17 +150,31 @@ function soleInput(
       other.dispatchState === 'accepted' ||
       (other.dispatchState === 'unknown' && other.recovered === true)
     if (
-      scope?.kind === 'turn'
+      !rechecking &&
+      (scope?.kind === 'turn'
         ? scope.turnItemId !== turnItemId
         : // A settled send whose row a rewind removed went before this turn.
-          (at ?? -1) > turnIndex || (settled && (at === undefined || at < previousTurn))
+          (at ?? -1) > turnIndex || (settled && (at === undefined || at < previousTurn)))
     ) {
-      return true
+      continue
     }
     // A plan to send it into this turn is no proof it went there: it may have opened its own.
-    const own = openedTurn(journal, other, scope?.kind !== 'turn')
-    return own !== null && own.itemId !== turnItemId
-  })
+    const own = openedTurn(journal, other, !rechecking && scope?.kind !== 'turn')
+    if (own && own.itemId !== turnItemId) {
+      continue
+    }
+    if (
+      own ||
+      scope?.kind !== 'turn' ||
+      other.answeredInTurn ||
+      other.dispatchState === 'unknown'
+    ) {
+      return null
+    }
+    plans.push(other.clientMessageId)
+  }
+  // A reset dropping the other send is not evidence that it opened a separate turn.
+  return outstanding?.size ? null : plans
 }
 
 /** The turn whose record names this send: by its own key, the provider's id for it when no earlier
