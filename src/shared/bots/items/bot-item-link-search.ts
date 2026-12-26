@@ -31,9 +31,9 @@ type LinkCounts = Record<BotItemLinkFilter, number>
 type LinkSearchIndex = { entries: BotItemLinkSearchEntry[]; counts: LinkCounts }
 
 function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
+  const idle = row.kind === 'worker' && row.link.state === 'working' && row.link.idle === true
   switch (row.kind) {
-    case 'worker': {
-      const idle = row.link.state === 'working' && row.link.idle === true
+    case 'worker':
       return [
         row.link.title,
         row.link.ref,
@@ -41,7 +41,6 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
         idle ? null : botItemWorkerState(row.link.state),
         row.link.report?.subject
       ]
-    }
     case 'github':
       return [row.title, `#${row.number}`, `${row.repo}#${row.number}`, row.state, row.type]
     case 'server-pr':

@@ -67,6 +67,7 @@ function followAgentsForBots({ agents, bots }: RuntimeParts): void {
       return dispatchId ? (index?.botOfDispatch(dispatchId) ?? null) : null
     },
     groupRoomOf: (sessionId) => bots.botSessions.groupRoomOf(sessionId)?.group.id ?? null,
+    botOfSession: (id) => bots.botChatTreeIndex?.botOfSession(id) ?? null,
     workerPane: (paneKey) =>
       agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined,
     readEveryBot: () => bots.botChatTreeIndex?.readEveryBot() !== false

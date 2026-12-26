@@ -5,6 +5,10 @@ import { sessionWorkerIsWorking } from '../../../shared/orchestration-session-wo
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
+import * as chat from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+
+// An item can be open before the bot's chat tree has indexed its workers.
+export const linkedWorkerCreators = new WeakMap<chat.StructuredWorkerIdentity, string | null>()
 
 /** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
@@ -53,6 +57,11 @@ export async function readWorkers(
     }
     const read = reads.get(latest.id)
     const durable = prefetched.workerDispatches.get(latest.id)
+    const handle = durable?.agent_terminal_handle ?? latest.assignee_handle
+    const identity = lineageOf && handle && chat.structuredWorkerIdentities.get(handle)
+    if (identity && read?.state === 'working') {
+      linkedWorkerCreators.set(identity, latest.creator_orca_session_id)
+    }
     const federated = prefetched.federatedDispatches.get(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
