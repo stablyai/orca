@@ -255,13 +255,17 @@ export async function syncAntigravitySwarmMembers(
 }
 
 /** A server restart ends every run, but its Swarm members stay on the team until killed. */
-export async function haltSwarmForServerRestart(ctx: DirectiveApplyContext): Promise<void> {
+export async function haltSwarmForServerRestart(
+  ctx: DirectiveApplyContext,
+  noticeEnd = Infinity
+): Promise<void> {
   ctx.killWatch?.markSweepAll()
   await stopKilledSwarmChildren(ctx)
   for (const child of ctx.roster.values()) {
     if (
       child.kind !== 'swarm' ||
-      (child.state !== 'working' && child.parkedUntilOffset === undefined)
+      (child.parkedUntilOffset === undefined &&
+        (child.state !== 'working' || (child.stopAllFenceOffset ?? -1) >= noticeEnd))
     ) {
       continue
     }

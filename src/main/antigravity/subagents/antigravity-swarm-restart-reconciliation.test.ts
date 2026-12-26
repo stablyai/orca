@@ -222,3 +222,16 @@ it('keeps a member idle while it reads a long backlog from before a server resta
   await poll()
   expect(swarm.members()).toEqual({ builder: ['working', 1] })
 })
+
+it('keeps a member working when it joined after an unread server restart notice', async () => {
+  const swarm = openSwarm()
+  const { poll } = swarm.attach()
+  await poll()
+  swarm.parentSays(notice('server restart'))
+  swarm.roster({ [BUILDER]: 'working' })
+  await poll()
+  expect(swarm.members()).toEqual({ builder: ['working', 1] })
+  swarm.parentSays(notice('server restart'))
+  await poll()
+  expect(swarm.members()).toEqual({ builder: ['idle', 1] })
+})

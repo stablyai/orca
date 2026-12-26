@@ -168,7 +168,7 @@ export async function applyAntigravityParentDirective(
   }
   const serverRestart = directive.kind === 'server-restart'
   if (serverRestart && noticeTime === undefined) {
-    await haltSwarmForServerRestart(ctx)
+    await haltSwarmForServerRestart(ctx, directive.endOffset)
   }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
