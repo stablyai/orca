@@ -23,6 +23,8 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import { showTextsOpenedOutOfView } from '@/lib/editor/unsaved-files/text-opened-out-of-view-notice'
 import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import {
   noteDraftsFromBeforeWindowChange,
@@ -51,6 +53,7 @@ export function recoverStrandedEditorDrafts(): void {
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
+    offerTextsWaitingForServers()
     let ownership = getWindowOwnershipSnapshot()
     subscribeWindowOwnershipSnapshot(() => {
       const state = useAppStore.getState()
@@ -84,6 +87,8 @@ export function recoverStrandedEditorDrafts(): void {
         ((selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
           selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
           state.repos !== prev.repos ||
+          state.startupLocalProjectsRead !== prev.startupLocalProjectsRead ||
+          state.startupWorktreeRefreshCompleted !== prev.startupWorktreeRefreshCompleted ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
           state.floatingWorkspacePath !== prev.floatingWorkspacePath ||
           state.repoCatalogByHost !== prev.repoCatalogByHost ||
@@ -233,7 +238,9 @@ async function moveStrandedDrafts(): Promise<void> {
     lastWorkspaces = draftWorkspaces(state, found)
     // Before anything is awaited: these tabs can close while the other texts open.
     const letGo = letGoOfRecovered(found.inOwnTab)
-    await letGoOfRecovered(await reopenDraftsInTheirWorkspaces(found.toReopen))
+    const openedIn = await reopenDraftsInTheirWorkspaces(found.toReopen)
+    showTextsOpenedOutOfView([...found.toReopen.values()], openedIn)
+    await letGoOfRecovered(openedIn)
     await letGo
   } finally {
     moving = false
