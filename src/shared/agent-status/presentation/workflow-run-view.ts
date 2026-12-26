@@ -262,10 +262,13 @@ export function workflowRunView(
         }
       })
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
+    // An older host counts no stops, so only the listed ones are known.
+    const stopped =
+      state === 'stopped'
+        ? (group.stopped ?? listed.filter(isWorkflowAgentStoppedWithRun).length)
+        : 0
     // The host counts every agent, so what was still running turns into failures by count.
-    const failed = ended
-      ? total - done - queued
-      : group.failed - listed.filter((agent) => stoppedWithRun(agent, state)).length
+    const failed = ended ? total - done - queued : group.failed - stopped
     const shown = agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
     return {
       index,
