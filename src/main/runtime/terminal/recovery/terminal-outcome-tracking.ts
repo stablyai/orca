@@ -31,6 +31,8 @@ export type PendingTerminalOnward = {
   sourceAccountId: string | null
   sessionId?: string
   accepted?: boolean
+  /** Other activity came first. The refusal history stands, a sign-out is not trusted. */
+  superseded?: boolean
   hop: number
   launchToken?: string
   opening?: ReturnType<typeof liveClaudeOpening>
