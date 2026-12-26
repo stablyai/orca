@@ -111,6 +111,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   botsUnreadable: notApplicableDisposition(62, 'Unreadable bot records stay with their host.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),
+  botsProtected: notApplicableDisposition(62, 'Bots protected from deletion; same as bots.'),
   botOfferDrafts: notApplicableDisposition(
     62,
     'Bot offer reservations and receipts belong to their host.'

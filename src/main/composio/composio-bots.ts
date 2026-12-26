@@ -258,6 +258,12 @@ export class ComposioBots extends ComposioKeyAccess {
     await this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
   }
 
+  /** Before a failed install is discarded: as `willDelete`, but an unreadable key doesn't keep the
+   *  bot, so it's listed without its project and any working key cleans it up. */
+  async willDiscard(botId: string): Promise<void> {
+    await this.willDelete(botId).catch(() => this.cleanup.add({ botId, project: null }))
+  }
+
   /** After a delete: the bot's waits, and its sign-ins and triggers at Composio, now or once its
    *  project's key works; a failure here never fails the delete. */
   async forget(botId: string): Promise<void> {

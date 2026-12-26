@@ -8,6 +8,7 @@ import type {
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
+import type { BotProtectionStore } from '../bots/core/bot-protection-store'
 import type { BotShareStore } from '../bots/sharing/bot-share-store'
 import type { MigrationUnsupportedPtyEntry } from '../agent-status/contracts/agent-status-ipc-payload'
 import type { FeatureInteractionTelemetryBucketState } from '../feature-education/interactions/feature-interactions'
@@ -132,6 +133,8 @@ export type PersistedState = {
   botOrder?: string[]
   /** Each agent's shares by agent id, kept off its record (`bot-share-store.ts`). */
   botShares?: BotShareStore
+  /** Bots protected from deletion, by id, kept off their records too (`bot-protection-store.ts`). */
+  botsProtected?: BotProtectionStore
   /** Legacy forced 'ask' defaults have been removed; preserve later explicit overrides. */
   botsPermissionDefaultMigrated?: true
   botOfferDrafts?: Record<string, Bot>

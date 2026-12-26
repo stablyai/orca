@@ -119,7 +119,9 @@ export const BOT_REMOTE_OFFER_METHODS = [
             {
               ...botShareCreateDeps(runtime, true),
               bots: {
-                delete: async () => ({ deleted: (await rollback()).result.state === 'abandoned' })
+                discardUnfinished: async () => ({
+                  deleted: (await rollback()).result.state === 'abandoned'
+                })
               }
             },
             { ...params, fromTemplate }

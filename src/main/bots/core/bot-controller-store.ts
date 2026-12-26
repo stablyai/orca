@@ -12,12 +12,19 @@ import {
   type BotHomeOf,
   type BotHomePointer
 } from '../../../shared/bots/chats/bot-home-of'
-import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from '../avatars/bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from '../workspaces/bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
+
+/** `bot` with `updates`, except deletion protection, which only `setProtected` changes. */
+export function editedBot(bot: Bot, updates: BotHostUpdates): Bot {
+  const { protected: _protected, ...rest } = updates
+  return { ...applyBotUpdates(bot, rest), updatedAt: Date.now() }
+}
+
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,
