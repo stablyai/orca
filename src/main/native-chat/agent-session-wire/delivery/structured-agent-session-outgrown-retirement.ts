@@ -98,7 +98,8 @@ export function liveAccountPolicy(
   if (live) {
     return {
       keepChild: live === 'healthy',
-      accountReplaced: () => trackIdleAccountReplacement(provider, live)
+      accountReplaced: (override?: 'spent') =>
+        trackIdleAccountReplacement(provider, override ?? live)
     }
   }
   return undefined
@@ -165,9 +166,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         retired = account.launchAuthRetired()
         return retired
       },
-      accountReplaced: () => {
+      accountReplaced: (override) => {
         if (!retired) {
-          policy?.accountReplaced()
+          policy?.accountReplaced(override)
         }
       },
       requiresModelTransitionRestart: (submission) =>
