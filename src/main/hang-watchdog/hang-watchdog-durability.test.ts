@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -325,115 +325,133 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
     }
   })
 
-  // Named loss: losing the only evidence of a hang when libuv file workers stall, or reporting a recovered hang as open / duplicated / reverted.
-  it('persists stall, hang, and recovery to .final when async writes stall without duplicating or reverting on late rename', async () => {
+  // Named loss: losing hang evidence when file workers stall, or leaving a recovered hang open after a failed direct save.
+  it('persists stall, hang, and retried recovery to .final when async writes stall and a direct save fails', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance']
     })
     vi.setSystemTime(2_000_000)
     const markerPath = tempMarkerPath()
-    const finalPath = finalHangMarkerPath(markerPath)
+    const finalTmpPath = `${finalHangMarkerPath(markerPath)}.tmp`
     const { port, send } = createFakePort()
-    const renameEntered = Promise.withResolvers<void>()
-    const releaseRename = Promise.withResolvers<void>()
-    const renameFinished = Promise.withResolvers<void>()
-    const machineStarted = Promise.withResolvers<ReturnType<typeof asHangObservations>>()
-    const captureStarted = Promise.withResolvers<{
-      hangAtCapture: ReturnType<typeof asHangObservations>
-      unrecoveredAtCapture: boolean
-    }>()
-    let renameCalls = 0
-    const readMerged = () =>
-      mergeFinalHangMarker(
-        asHangObservations(hangMarker.readAvailableHangDetectionMarker(markerPath)),
-        hangMarker.readAvailableHangDetectionMarker(finalPath)
-      )
+    const writes = createWriteTracker(markerPath)
+    const machineStarted = Promise.withResolvers<ReturnType<typeof writes.readObservations>>()
+    const captureStarted = Promise.withResolvers<ReturnType<typeof writes.readObservations>>()
 
     runWatchdog(
       { parentPid: 4343, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
       port,
       {
         syncFallback: true,
-        renameFile: async (from, to) => {
-          renameCalls += 1
-          renameEntered.resolve()
-          await releaseRename.promise
-          await rename(from, to)
-          renameFinished.resolve()
-        },
+        renameFile: () => new Promise<never>(() => {}),
         captures: {
-          capture: () => {
-            const hangAtCapture = readMerged()
-            captureStarted.resolve({
-              hangAtCapture,
-              unrecoveredAtCapture: Boolean(
-                hangAtCapture && findUnrecoveredStall(hangAtCapture.observations)
-              )
-            })
-          },
+          capture: () => captureStarted.resolve(writes.readObservations()),
           shutdown: () => {}
         },
         readCompletedContext: async () => null,
         collectMachineSnapshot: () => {
-          machineStarted.resolve(readMerged())
+          machineStarted.resolve(writes.readObservations())
           return new Promise<never>(() => {})
         }
       }
     )
 
     try {
-      // Stall at 10 s: async rename stalls; after 250 ms fallback persists stall before the probe starts.
-      await vi.advanceTimersByTimeAsync(10_000)
-      await renameEntered.promise
-      await vi.advanceTimersByTimeAsync(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
-      const stallAtProbe = await machineStarted.promise
-      expect(stallAtProbe?.observations).toHaveLength(1)
-      expect(stallAtProbe?.observations[0]).toMatchObject({
-        parentPid: 4343,
-        tier: 'stall',
-        selfRecovered: false
-      })
+      // Stall at 10 s: stalled async write falls back to `.final` after 250 ms before the probe starts.
+      await vi.advanceTimersByTimeAsync(10_000 + hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+      expect((await machineStarted.promise)?.observations).toMatchObject([
+        { parentPid: 4343, tier: 'stall', selfRecovered: false }
+      ])
 
       // Escalate to hang at 50 s: direct sync write persists hang before native sample capture starts.
       await vi.advanceTimersByTimeAsync(40_000)
-      const { hangAtCapture, unrecoveredAtCapture } = await captureStarted.promise
-      expect(hangAtCapture?.observations).toHaveLength(1)
-      expect(hangAtCapture?.observations[0]).toMatchObject({
-        parentPid: 4343,
-        tier: 'hang',
-        selfRecovered: false
-      })
-      expect(unrecoveredAtCapture).toBe(true)
+      const hangAtCapture = await captureStarted.promise
+      expect(hangAtCapture?.observations).toMatchObject([
+        { parentPid: 4343, tier: 'hang', selfRecovered: false }
+      ])
+      expect(findUnrecoveredStall(hangAtCapture?.observations ?? [])).not.toBeNull()
 
-      // Heartbeat resumes: recovery is persisted immediately, so no open freeze remains on disk.
+      // Recovery save hits a disk error, fails the 5 s retry, then succeeds once the 15 s backoff elapses.
+      mkdirSync(finalTmpPath)
       send({ type: 'heartbeat' })
-      const afterRecovery = readMerged()
-      expect(afterRecovery?.observations).toHaveLength(1)
-      expect(afterRecovery?.observations[0]).toMatchObject({
-        parentPid: 4343,
-        tier: 'hang',
-        selfRecovered: true
-      })
-      expect(findUnrecoveredStall(afterRecovery?.observations ?? [])).toBeNull()
-
-      // Even if the stalled initial async rename (older open stall) lands later, merge keeps one recovered hang.
-      releaseRename.resolve()
-      await renameFinished.promise
-      const afterLateRename = readMerged()
-      expect(renameCalls).toBe(1)
-      expect(afterLateRename?.observations).toHaveLength(1)
-      expect(afterLateRename?.observations[0]).toMatchObject({
-        parentPid: 4343,
-        tier: 'hang',
-        selfRecovered: true
-      })
-      expect(afterLateRename ? latestHangMarker(afterLateRename) : null).toMatchObject({
-        parentPid: 4343,
-        selfRecovered: true
-      })
-      expect(findUnrecoveredStall(afterLateRename?.observations ?? [])).toBeNull()
+      for (let step = 0; step < 2; step += 1) {
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+      }
+      rmdirSync(finalTmpPath)
+      for (let step = 0; step < 2; step += 1) {
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+      }
+      expect(writes.readObservations()?.observations).toMatchObject([
+        { parentPid: 4343, tier: 'hang', selfRecovered: false }
+      ])
+      await vi.advanceTimersByTimeAsync(5_000)
+      const afterRetry = writes.readObservations()
+      expect(afterRetry?.observations).toMatchObject([
+        { parentPid: 4343, tier: 'hang', selfRecovered: true }
+      ])
+      expect(findUnrecoveredStall(afterRetry?.observations ?? [])).toBeNull()
     } finally {
-      releaseRename.resolve()
+      rmSync(finalTmpPath, { recursive: true, force: true })
+      send({ type: 'shutdown' })
+    }
+  })
+
+  // Named loss: a slow direct save splitting one hang into two stalls, or real sleep during a save reported as a freeze.
+  it('darwin: keeps one hang when direct saves block past the sleep gap and ignores sleep during a save', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.setSystemTime(3_000_000)
+    const markerPath = tempMarkerPath()
+    const { port, send } = createFakePort()
+    const writes = createWriteTracker(markerPath)
+    const realWrite = hangMarker.writeHangDetectionMarker
+    let nextBlockMs = 0
+    vi.spyOn(hangMarker, 'writeHangDetectionMarker').mockImplementation((path, marker) => {
+      if (nextBlockMs > 0) {
+        vi.setSystemTime(Date.now() + nextBlockMs)
+        nextBlockMs = 0
+      }
+      realWrite(path, marker)
+    })
+
+    runWatchdog(
+      { parentPid: 4444, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+      port,
+      {
+        renameFile: () => new Promise<never>(() => {}),
+        captures: { capture: () => {}, shutdown: () => {} },
+        readCompletedContext: async () => null,
+        collectMachineSnapshot: () => new Promise<never>(() => {})
+      }
+    )
+
+    try {
+      // Stall at 10 s; fallback direct save blocks 18 s (> 15 s sleep gap) and must not split the freeze.
+      nextBlockMs = 18_000
+      await vi.advanceTimersByTimeAsync(10_000 + hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+      await vi.advanceTimersByTimeAsync(40_000)
+
+      // Recovery save spans a 15-minute sleep; waking up must not record a second freeze.
+      nextBlockMs = 15 * 60_000
+      send({ type: 'heartbeat' })
+      await vi.advanceTimersByTimeAsync(5_000)
+      send({ type: 'heartbeat' })
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      const stored = writes.readObservations()
+      expect(stored?.observations).toHaveLength(1)
+      expect(stored?.observations[0]).toMatchObject({
+        parentPid: 4444,
+        tier: 'hang',
+        selfRecovered: true
+      })
+      expect(stored?.observations[0]?.watchdogGap).toBeUndefined()
+      expect(findUnrecoveredStall(stored?.observations ?? [])).toBeNull()
+    } finally {
       send({ type: 'shutdown' })
     }
   })

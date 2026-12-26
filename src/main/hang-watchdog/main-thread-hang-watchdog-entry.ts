@@ -44,12 +44,13 @@ export function runWatchdog(
   if (!port) {
     return
   }
+  const syncFallback = deps?.syncFallback ?? process.platform === 'darwin'
   const store = hangMarker.createHangObservationStore(
     config.markerPath,
     hangMarker.readAvailableHangDetectionMarker,
-    hangMarker.writeHangDetectionMarker,
+    (path, marker) => loop.runBlocked(() => hangMarker.writeHangDetectionMarker(path, marker)),
     deps?.renameFile,
-    deps?.syncFallback ?? process.platform === 'darwin'
+    syncFallback
   )
   let sequence = 0
   let activeStallId: string | null = null
@@ -194,7 +195,9 @@ export function runWatchdog(
       const resolution = captureHangSnapshot()
       const tier = recoveredTier(store.find(id), resolution, unresponsiveMs, config.timeoutMs)
       update(id, { selfRecovered: true, resolution, tier })
-      void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+      if (syncFallback) {
+        void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+      }
       power.openReceiptWindow(id)
       reportRecovered(id, unresponsiveMs, endedAt)
     },
@@ -208,7 +211,9 @@ export function runWatchdog(
             watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
           })
         }
-        void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+        if (syncFallback) {
+          void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS)
+        }
       }
     },
     onStallMissed: (durationMs, startedAt) => {
