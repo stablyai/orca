@@ -25,7 +25,8 @@ import {
   maybeRerunWslRelayGuestInstall,
   type GuestInstallDeps
 } from './wsl-hook-relay-guest-install'
-import { prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
+import { AgentHookServer } from '../server/agent-hook-server'
+import { guardWslPolytokenIngest, prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
 it.skipIf(process.platform === 'win32')(
@@ -99,7 +100,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'retries cancelled setup for a joining launch and binds the saved profile, not current Settings',
+  'retries cancelled setup and binds the saved profile only for the lifetime of its launch',
   async () => {
     const home = await mkdtemp(join(tmpdir(), 'wsl-polytoken-'))
     let toHost: (data: Buffer) => void
@@ -176,22 +177,47 @@ it.skipIf(process.platform === 'win32')(
       expect(await readFile(join(current, 'hooks.json'), 'utf8')).toContain(
         'orca-managed-polytoken-stop'
       )
-      const identity = { paneKey: 'pane', launchToken: 'launch' }
-      await prepareWslPolytokenLaunch(deps, state, {
-        command: 'polytoken continue 0a78mj-stock',
-        env: {
-          POLYTOKEN_CONFIG_PATH: saved,
-          ORCA_PANE_KEY: identity.paneKey,
-          ORCA_AGENT_LAUNCH_TOKEN: identity.launchToken
-        }
-      })
-      const admit = (dir: string) =>
+      const server = new AgentHookServer()
+      const identity = {
+        paneKey: 'tab:11111111-1111-4111-8111-111111111111',
+        launchToken: 'launch'
+      }
+      const prepare = () =>
+        prepareWslPolytokenLaunch(deps, state, {
+          signal: server.beginRelayLaunch(identity.paneKey),
+          command: 'polytoken continue 0a78mj-stock',
+          env: {
+            POLYTOKEN_CONFIG_PATH: saved,
+            ORCA_PANE_KEY: identity.paneKey,
+            ORCA_AGENT_LAUNCH_TOKEN: identity.launchToken
+          }
+        })
+      const admit = (dir: string, launchToken = identity.launchToken) =>
         guest.request(WSL_POLYTOKEN_ADMISSION_METHOD, {
-          ...identity,
+          paneKey: identity.paneKey,
+          launchToken,
           profile: polytokenProfileFiles(join(dir, 'hooks.json')).id
         })
+      await prepare()
       expect(await admit(current)).toBe(false)
       expect(await admit(saved)).toBe(true)
+      server.retirePaneAuthority(identity.paneKey)
+      expect(await admit(saved)).toBe(false)
+      const delivered: unknown[] = []
+      const ingest = guardWslPolytokenIngest(deps, state, (event) => delivered.push(event))
+      ingest({ source: 'polytoken', ...identity, opensTurn: true }, 'test')
+      expect(delivered).toEqual([])
+      server.restorePaneAuthority(identity.paneKey)
+      const pending = prepare()
+      server.retirePaneAuthority(identity.paneKey)
+      await pending
+      expect(await admit(saved)).toBe(false)
+      server.restorePaneAuthority(identity.paneKey)
+      expect(await admit(saved)).toBe(false)
+      identity.launchToken = 'replacement'
+      await prepare()
+      expect(await admit(saved)).toBe(true)
+      expect(await admit(saved, 'launch')).toBe(false)
       permitted = false
       expect(await admit(saved)).toBe(false)
     } finally {

@@ -6,6 +6,7 @@ import type { GuestInstallDeps } from './wsl-hook-relay-guest-install'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
 export type WslPolytokenLaunch = {
+  signal: AbortSignal
   command?: string
   env?: Record<string, string>
   onEnrolled?: () => void
@@ -14,7 +15,7 @@ export type WslPolytokenLaunch = {
 export async function prepareWslPolytokenLaunch(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
-  { command, env, onEnrolled }: WslPolytokenLaunch
+  { command, env, signal, onEnrolled }: WslPolytokenLaunch
 ): Promise<void> {
   const { mux, guestHome, polytokenProfiles, polytokenLaunches } = state
   const pane = env?.ORCA_PANE_KEY
@@ -26,13 +27,16 @@ export async function prepareWslPolytokenLaunch(
   while (state.installation) {
     await state.installation
   }
+  if (signal.aborted || state.mux !== mux || mux.isDisposed()) {
+    return
+  }
   polytokenLaunches.delete(pane)
-  if (!token || state.mux !== mux || mux.isDisposed()) {
+  if (!token) {
     return
   }
   const getSettings = () => {
     const live = deps.managedHookSettings()
-    return live && state.mux === mux && !mux.isDisposed()
+    return live && !signal.aborted && state.mux === mux && !mux.isDisposed()
       ? {
           ...live,
           agentCmdOverrides: { polytoken: command },
@@ -57,7 +61,17 @@ export async function prepareWslPolytokenLaunch(
     polytokenProfiles,
     onPolytokenCancelled: () => polytokenLaunches.delete(pane),
     onLaunchProfile: (profile) => {
-      polytokenLaunches.set(pane, { profile, token })
+      const grant = { profile, token }
+      polytokenLaunches.set(pane, grant)
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (polytokenLaunches.get(pane) === grant) {
+            polytokenLaunches.delete(pane)
+          }
+        },
+        { once: true }
+      )
       onEnrolled?.()
     }
   })

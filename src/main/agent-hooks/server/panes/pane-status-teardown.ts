@@ -28,7 +28,7 @@ export class PaneStatusTeardown {
     private readonly parts: {
       rows: HookStatusRows
       aliases: PaneKeyAliases
-      paneFences: Pick<PaneRetirementFences, 'retire' | 'closePane'>
+      paneFences: Pick<PaneRetirementFences, 'retire' | 'closePane' | 'endRelayLaunch'>
       paneGate: Pick<PaneStatusGate, 'liftRestartFence'>
       launchAuthority: Pick<LaunchAuthority, 'revokeRestored' | 'forgetObservation'>
       observations: Pick<AgentStatusObservationSequencer, 'forget'>
@@ -146,6 +146,11 @@ export class PaneStatusTeardown {
         clearedAlias = true
       }
     }
+    if (options?.forgetAgentExit) {
+      for (const key of paneKeys) {
+        this.parts.paneFences.endRelayLaunch(key)
+      }
+    }
     const authorityChanged = this.parts.launchAuthority.revokeRestored(paneKeys)
     if (clearedAlias) {
       this.parts.aliases.notifyPersistence()
@@ -180,6 +185,9 @@ export class PaneStatusTeardown {
       const revokedPaneKeys = new Set([legacyPaneKey])
       if (shouldClearStablePaneKey) {
         revokedPaneKeys.add(entry.stablePaneKey)
+      }
+      for (const key of revokedPaneKeys) {
+        this.parts.paneFences.endRelayLaunch(key)
       }
       if (this.parts.launchAuthority.revokeRestored(revokedPaneKeys)) {
         statusChanged = true

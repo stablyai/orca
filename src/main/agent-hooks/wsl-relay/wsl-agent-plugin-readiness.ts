@@ -20,6 +20,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   launchAgent?: TuiAgent
   launchCommand?: string
   launchEnv?: Record<string, string>
+  launchSignal?: AbortSignal
   settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings
   timeoutMs?: number
   manager?: Pick<
@@ -52,17 +53,19 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   }
   const manager = args.manager ?? wslHookRelayManager
   let enrolled = false
-  const launch = polytoken
-    ? {
-        command: args.launchCommand,
-        env: args.launchEnv,
-        onEnrolled: () => {
-          enrolled = true
+  const launch =
+    polytoken && args.launchSignal
+      ? {
+          signal: args.launchSignal,
+          command: args.launchCommand,
+          env: args.launchEnv,
+          onEnrolled: () => {
+            enrolled = true
+          }
         }
-      }
-    : kind === 'pi' || kind === 'omp'
-      ? kind
-      : undefined
+      : kind === 'pi' || kind === 'omp'
+        ? kind
+        : undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
@@ -71,6 +74,9 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
           return false
         }
         if (polytoken) {
+          if (args.launchSignal?.aborted) {
+            return false
+          }
           if (!enrolled) {
             console.warn(
               '[agent-hooks] WSL relay connected but Polytoken status and resume are unavailable for this launch. Check hook setup and relaunch.'

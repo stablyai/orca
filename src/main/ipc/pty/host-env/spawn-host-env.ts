@@ -1,3 +1,4 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -50,6 +51,16 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
+  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
+  const launchSignal =
+    isWsl &&
+    args.isDaemonHostSpawn &&
+    !args.preAdopted &&
+    args.launchAgent === 'polytoken' &&
+    args.env?.ORCA_AGENT_LAUNCH_TOKEN &&
+    args.env.ORCA_PANE_KEY
+      ? agentHookServer.beginRelayLaunch(args.env.ORCA_PANE_KEY)
+      : undefined
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep
@@ -119,7 +130,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
-  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
@@ -170,6 +180,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       distro: wslDistro,
       codexHomePath: selectedCodexHomePath,
       launchEnv: baseEnv,
+      launchSignal,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       launchCommand
     })

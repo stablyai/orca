@@ -1,3 +1,4 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -55,6 +56,13 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
+    const launchSignal =
+      ctx?.isWsl &&
+      ctx.launchAgent === 'polytoken' &&
+      ctx.explicitEnv?.ORCA_AGENT_LAUNCH_TOKEN &&
+      ctx.explicitEnv.ORCA_PANE_KEY
+        ? agentHookServer.beginRelayLaunch(ctx.explicitEnv.ORCA_PANE_KEY)
+        : undefined
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,
@@ -91,6 +99,7 @@ export function configureLocalPtyProvider(args: {
       distro: ctx?.wslDistro,
       codexHomePath: selectedCodexHomePath,
       launchEnv: ctx?.explicitEnv,
+      launchSignal,
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
