@@ -1,9 +1,9 @@
 import { useRef } from 'react'
+import type { FloatingTerminalPanelBounds } from './floating-terminal-panel-bounds'
 import {
-  MIN_PANEL_HEIGHT,
-  MIN_PANEL_WIDTH,
-  type FloatingTerminalPanelBounds
-} from './floating-terminal-panel-bounds'
+  resizeFloatingTerminalBounds,
+  type FloatingTerminalResizeEdge
+} from './floating-terminal-panel-resize-bounds'
 
 const RESIZE_HANDLES = [
   ['n', 'top-0 left-2 right-2 h-2 cursor-n-resize'],
@@ -15,9 +15,7 @@ const RESIZE_HANDLES = [
   ['ne', 'right-0 top-0 size-3 cursor-ne-resize'],
   ['sw', 'left-0 bottom-0 size-3 cursor-sw-resize'],
   ['se', 'right-0 bottom-0 size-3 cursor-se-resize']
-] as const
-
-type ResizeEdge = (typeof RESIZE_HANDLES)[number][0]
+] as const satisfies readonly (readonly [FloatingTerminalResizeEdge, string])[]
 
 type FloatingTerminalResizeHandlesProps = {
   bounds: FloatingTerminalPanelBounds
@@ -32,7 +30,7 @@ export function FloatingTerminalResizeHandles({
 }: FloatingTerminalResizeHandlesProps): React.JSX.Element {
   const resizeRef = useRef<{
     pointerId: number
-    edge: ResizeEdge
+    edge: FloatingTerminalResizeEdge
     startX: number
     startY: number
     bounds: FloatingTerminalPanelBounds
@@ -40,7 +38,7 @@ export function FloatingTerminalResizeHandles({
   } | null>(null)
 
   const handleResizeStart =
-    (edge: ResizeEdge) =>
+    (edge: FloatingTerminalResizeEdge) =>
     (event: React.PointerEvent<HTMLDivElement>): void => {
       if (event.button !== 0) {
         return
@@ -68,29 +66,8 @@ export function FloatingTerminalResizeHandles({
     if (dx === 0 && dy === 0) {
       return
     }
-    const next = { ...resize.bounds }
-    if (resize.edge.includes('e')) {
-      next.width = resize.bounds.width + dx
-    }
-    if (resize.edge.includes('s')) {
-      next.height = resize.bounds.height + dy
-    }
-    if (resize.edge.includes('w')) {
-      next.left = resize.bounds.left + dx
-      next.width = resize.bounds.width - dx
-    }
-    if (resize.edge.includes('n')) {
-      next.top = resize.bounds.top + dy
-      next.height = resize.bounds.height - dy
-    }
-    if (next.width < MIN_PANEL_WIDTH && resize.edge.includes('w')) {
-      next.left = resize.bounds.left + resize.bounds.width - MIN_PANEL_WIDTH
-    }
-    if (next.height < MIN_PANEL_HEIGHT && resize.edge.includes('n')) {
-      next.top = resize.bounds.top + resize.bounds.height - MIN_PANEL_HEIGHT
-    }
     resize.moved = true
-    onPreviewBounds(next)
+    onPreviewBounds(resizeFloatingTerminalBounds(resize.bounds, resize.edge, dx, dy))
   }
 
   const handleResizeEnd = (event: React.PointerEvent<HTMLDivElement>): void => {
