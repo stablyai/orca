@@ -8459,6 +8459,7 @@
         "links": "リンク",
         "activity": "アクティビティ",
         "showEarlier": "以前のものを表示",
+        "earlierFailed": "以前のものを表示できませんでした。",
         "showLess": "表示を減らす",
         "showMore": "さらに表示",
         "placeOf": "{{total}} 件中 {{index}} 件目",

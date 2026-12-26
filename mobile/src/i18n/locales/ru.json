@@ -8574,6 +8574,7 @@
         "links": "Ссылки",
         "activity": "Активность",
         "showEarlier": "Показать более ранние",
+        "earlierFailed": "Не удалось показать более ранние.",
         "showLess": "Свернуть",
         "showMore": "Развернуть",
         "showEarlierCount": "Показать предыдущие ({{count}})"

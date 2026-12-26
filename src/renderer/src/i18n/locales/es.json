@@ -33512,7 +33512,10 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "showEarlier": "Mostrar anteriores"
+        "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
+        "readFailed": "No se pudo leer este elemento.",
+        "activityFailed": "No se pudo leer."
       },
       "activity": {
         "canceled": "· Elemento cancelado",

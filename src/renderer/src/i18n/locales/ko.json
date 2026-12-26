@@ -32921,7 +32921,10 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "showEarlier": "이전 활동 보기"
+        "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
+        "readFailed": "이 항목을 읽지 못했습니다.",
+        "activityFailed": "읽지 못했습니다."
       },
       "activity": {
         "canceled": "· 이 항목을 취소함",

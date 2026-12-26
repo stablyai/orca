@@ -32953,7 +32953,10 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "showEarlier": "以前のものを表示"
+        "showEarlier": "以前のものを表示",
+        "earlierFailed": "以前のものを表示できませんでした。",
+        "readFailed": "この項目を読み込めませんでした。",
+        "activityFailed": "読み込めませんでした。"
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
