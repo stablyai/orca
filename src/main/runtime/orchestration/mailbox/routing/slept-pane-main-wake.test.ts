@@ -208,7 +208,7 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
 function ptyControllerOf(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
 ): RuntimePtyController {
-  const controller: RuntimePtyController | null = runtime['ptyController']
+  const controller: RuntimePtyController | null = runtime.parts.ptyHost.ptyController
   if (!controller) {
     throw new Error('the harness sets a PTY controller')
   }

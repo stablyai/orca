@@ -161,7 +161,7 @@ dev load` refreshes them), and `.orca/` ignores itself in Git. Extend it:
 ```
 
 Then `npx tsc -p .` type-checks. `orca plugin create <dir> --template components` scaffolds all of
-this. [`examples/plugins/hello-tsx`](../../examples/plugins/hello-tsx) is a complete sample.
+this. [`hello-tsx`](https://github.com/stablyai/orca-plugins/tree/main/examples/hello-tsx) is a complete sample.
 
 ### Bundling instead
 
@@ -174,8 +174,7 @@ esbuild src/panel.tsx --bundle --format=esm --jsx=automatic --jsx-import-source=
 ```
 
 `/** @jsx h */` with `import { h, Fragment } from 'orca'` (classic `jsxFactory`) also works when you
-bundle. [`examples/plugins/hello-components`](../../examples/plugins/hello-components) has a build
-script.
+bundle. [`hello-components`](https://github.com/stablyai/orca-plugins/tree/main/examples/hello-components) has a build script.
 
 ## Testing
 

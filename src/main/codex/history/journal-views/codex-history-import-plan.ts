@@ -16,6 +16,7 @@ import type { CodexThreadItem } from '../../structured/items/codex-thread-item-i
 import { readCodexHistoryItems } from './codex-history-item-keys'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { terminalHistoryStatus, type HistoryAnchor } from './codex-history-source-facts'
+import { codexHistoryTurnOpener, skipsDelegatedPrompt } from './codex-history-turn-opener'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
@@ -178,10 +179,9 @@ export function createCodexHistoryImportPlan(input: {
     }
     // A helper's turns have no rows of their own: only its items are written.
     if (!helper) {
-      const prompt = [...turn.items.values()].find(({ item }) => item.type === 'userMessage')
-      if (prompt) {
-        lifecycle.userItemId =
-          prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
+      const opener = codexHistoryTurnOpener(turn, journal)
+      if (opener) {
+        lifecycle.userItemId = opener
       } else {
         delete lifecycle.userItemId
       }
@@ -213,7 +213,7 @@ export function createCodexHistoryImportPlan(input: {
     }
     for (const observation of turn.items.values()) {
       input.check()
-      if (observation.native) {
+      if (observation.native || skipsDelegatedPrompt(turn, observation)) {
         continue
       }
       const item = observation.item

@@ -9,6 +9,7 @@ import type { FrontDoorConfirm, FrontDoorVerifyAnswer } from '../front-door-dire
 import { metric } from '../metrics'
 import { userIndexOps } from '../user-index'
 import { verifiesHere, verifyCredential } from '../verify'
+import type { ControlSockets } from './control-sockets'
 import type { FrontDoorHold } from './front-door-hold'
 import type { HostDatabase } from './host-database'
 import type { HostErasure } from './host-erasure'
@@ -31,6 +32,7 @@ export type DirectorVerifyAnswer =
   | { outcome: 'none' | 'not_here' }
 
 type PlacementNeeds = {
+  sockets: Pick<ControlSockets, 'active' | 'lastSeen'>
   database: Pick<HostDatabase, 'store' | 'pushed' | 'assignmentWritten'>
   userIndex: Pick<UserIndexQueue, 'indexedOwner' | 'queue'>
   frontDoor: Pick<FrontDoorHold, 'answers' | 'release'>
@@ -51,8 +53,8 @@ export class DirectorPlacement {
   }
 
   async assign(ask: DirectorAsk): Promise<DirectorAssignAnswer> {
-    const { database, userIndex, frontDoor, alarm } = this.needs
-    const { backend, cellId } = edgeConfig(this.env)
+    const { sockets, database, userIndex, frontDoor, alarm } = this.needs
+    const { backend, cellId, silenceTimeoutMs } = edgeConfig(this.env)
     if (backend !== 'object') {
       return { outcome: 'unavailable' }
     }
@@ -61,15 +63,27 @@ export class DirectorPlacement {
     const director = directorConfig(this.env)
     const takeBack = director?.takeBack ?? false
     const updatedAt = database.store.assignmentUpdatedAt()
+    const servedUrls = [director?.edgeUrl, director?.frontDoorUrl].filter(
+      (url): url is string => typeof url === 'string'
+    )
+    // A silent control does not count: a computer that lost power and restarted must be able to take
+    // its country's URL, as the recorded one may be blocked where it is now.
+    const now = Date.now()
+    const live = sockets.active()
+    const connected =
+      live !== null &&
+      now - Math.max(sockets.lastSeen(live.ws, live.a), live.a.activeAt ?? 0) <= silenceTimeoutMs
     const plan = planDirectorAssign({
       current,
       handedUrl,
+      servedUrls,
+      connected,
       frozen: database.store.frozen(),
       cellId,
       ask,
       takeBack,
       updatedAt,
-      now: Date.now()
+      now
     })
     if (plan.outcome !== 'assign') {
       if (plan.outcome === 'elsewhere') {
@@ -122,13 +136,13 @@ export class DirectorPlacement {
       // The planner refuses a frozen host, so a row left here is an abandoned export's, lapsed.
       database.store.clearExport()
     }
-    if (handedUrl !== ask.cellUrl) {
-      await this.storage.put(DIRECTOR_URL_KEY, ask.cellUrl)
+    if (handedUrl !== plan.cellUrl) {
+      await this.storage.put(DIRECTOR_URL_KEY, plan.cellUrl)
     }
     await frontDoor.release()
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
     await alarm.reschedule()
-    return { outcome: 'assigned', cellUrl: ask.cellUrl, assignmentEpoch: plan.assignmentEpoch }
+    return { outcome: 'assigned', cellUrl: plan.cellUrl, assignmentEpoch: plan.assignmentEpoch }
   }
 
   // Read-only. An object that never held a host answers before any schema is created (pushed()
