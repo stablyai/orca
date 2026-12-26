@@ -60,6 +60,9 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  directCurrent?: () => boolean
+  /** Recheck a direct install. Only post-update verification allows binary replacement. */
+  resolveDirect?: (phase?: 'cached' | 'after' | 'stamp') => Promise<OwnAgentCli | null>
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
   /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
@@ -90,9 +93,14 @@ async function installedFile(
   return packagedCommandFile(program, programRealPath)
 }
 
+function versionInput(spec: ReturnType<typeof acpLaunchSpecFor>, env: OwnAgentCli['env']) {
+  return { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
+}
+
 export async function findOwnAgentCli(
   agent: AgentCliUpdateAgent,
-  settings: AgentCliUpdateSettings
+  settings: AgentCliUpdateSettings,
+  directProgram?: string
 ): Promise<OwnAgentCli | null> {
   const spec = acpLaunchSpecFor(agent)
   // A Command setting may name a wrapper, which has no update of its own; chats that ignore it
@@ -100,7 +108,7 @@ export async function findOwnAgentCli(
   if (!spec?.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, agent)) {
     return null
   }
-  const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+  const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, !!directProgram)
   const homePath = env.HOME ?? env.USERPROFILE
   // ACP chats also search their installers' folders after PATH.
   const command = spec?.command ?? agent
@@ -113,7 +121,8 @@ export async function findOwnAgentCli(
   const effectivePathEnv = pathEnv || null
   const program = await resolveCliCommandAsync(command, {
     pathEnv: effectivePathEnv,
-    ...(homePath ? { homePath } : {})
+    ...(homePath ? { homePath } : {}),
+    ...(directProgram ? { installDirAllowed: () => false } : {})
   })
   if (
     !isAbsolute(program) ||
@@ -125,6 +134,18 @@ export async function findOwnAgentCli(
     return null
   }
   const programRealPath = await realpath(program).catch(() => null)
+  // An unattended lookup must reject shadowing commands before any manager probe can run.
+  if (directProgram) {
+    if (
+      program !== directProgram ||
+      programRealPath !== program ||
+      isMiseShim(program, program, env) ||
+      isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), program)
+    ) {
+      return null
+    }
+    return { program, realPath: program, env, command, version: versionInput(spec, env) }
+  }
   let misePath: Promise<string> | undefined
   const findMise = () =>
     (misePath ??=
@@ -170,7 +191,7 @@ export async function findOwnAgentCli(
     ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
     command,
-    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
+    version: versionInput(spec, env),
     ...(unwritableDirectory ? { unwritableDirectory } : {}),
     ...(managedPackage ? { managedPackage } : {})
   }

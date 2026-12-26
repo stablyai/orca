@@ -1,9 +1,14 @@
+import { isDeepStrictEqual } from 'node:util'
+import {
+  captureLoginShellEnvironment,
+  loginShellEnvironmentRevision
+} from '../startup/shell-environment/login-shell-environment'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { localHint } from './agent-cli-installed-version'
+import { installedVersion, localHint } from './agent-cli-installed-version'
 import { bindLocal, localTarget, stable, type LocalAgent } from './agent-cli-local-update'
 import { basename } from 'node:path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -19,7 +24,15 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { claudeMacBundleVersion, findOwnAgentCli } from './agent-cli-own-install'
-import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { readWhenIdle } from './agent-cli-update-gate'
+import {
+  allowsDirectUpdate,
+  disablesUpdates,
+  directAutoInstall,
+  sameDirectFile,
+  isAgentCliAutoUpdateEligible
+} from './agent-cli-auto-update-admission'
 
 export function cachedTarget(channel?: 'latest' | 'stable') {
   const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
@@ -61,8 +74,12 @@ export async function agentCliAutoUpdateOffer(
 
 export async function localOffer(
   settings: ReturnType<RuntimeStore['getSettings']>,
-  agent: LocalAgent
+  agent: LocalAgent | 'omp' | 'copilot',
+  current: () => boolean
 ) {
+  if (agent === 'omp' || agent === 'copilot') {
+    return directAutoOffer(agent, settings, current)
+  }
   const { program, version } = localHint(agent)
   const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
   const wrapper = `${homedir()}/.local/lib/node_modules/@openai/codex/bin/codex.js`
@@ -97,4 +114,113 @@ export async function localOffer(
       : undefined
   }
   return { program, targetVersion, channel: 'latest' as const, discover }
+}
+
+async function readPreference(path: string) {
+  const { openLocalRegularFile, readLocalFileBounded } =
+    await import('../filesystem/local-file-io/local-regular-file-read').catch(() => {
+      throw new Error('Settings reader unavailable')
+    })
+  const { handle, stats } = await openLocalRegularFile(path)
+  try {
+    const limit = 1024 * 1024
+    if (stats.size > limit) {
+      throw new Error('Settings too large')
+    }
+    return (await readLocalFileBounded(handle, limit, stats.size)).toString()
+  } finally {
+    await handle.close()
+  }
+}
+
+async function directAutoOffer(
+  agent: 'omp' | 'copilot',
+  settings: ReturnType<RuntimeStore['getSettings']>,
+  valid: () => boolean
+) {
+  if (
+    (settings.agentCliUpdateMode !== 'auto' || settings.agentCliAutoUpdateDefault === 'on') &&
+    getActiveAgentCliPolicy() !== 'auto'
+  ) {
+    return
+  }
+  const probe = await readWhenIdle(agent, async () => {
+    const revision = loginShellEnvironmentRevision()
+    const install = await directAutoInstall(agent, settings, valid)
+    if (!install) {
+      return
+    }
+    const { cli } = install
+    const raw = await captureLoginShellEnvironment({ cachedOnly: true })
+    if (
+      raw.status !== 'captured' ||
+      disablesUpdates(raw.env) ||
+      (agent === 'copilot'
+        ? raw.env.COPILOT_HOME || /^(0|false)$/i.test(raw.env.COPILOT_AUTO_UPDATE ?? '')
+        : ['OMP_PROFILE', 'PI_PROFILE', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR'].some(
+            (k) => raw.env[k] !== undefined && raw.env[k] !== cli.env[k]
+          ))
+    ) {
+      return
+    }
+    const current = () => revision === loginShellEnvironmentRevision() && valid()
+    cli.directCurrent = current
+    cli.resolveDirect = async (phase) => {
+      if (phase !== 'stamp') {
+        if (revision !== loginShellEnvironmentRevision()) {
+          return null
+        }
+        const next =
+          phase === 'cached' ? install : await directAutoInstall(agent, settings, current)
+        if (
+          !next ||
+          !isDeepStrictEqual(cli.env, next.cli.env) ||
+          !isDeepStrictEqual(cli.version, next.cli.version)
+        ) {
+          return null
+        }
+        if (phase === 'after') {
+          install.stamp = next.stamp
+        } else if (
+          next.stamp !== install.stamp ||
+          !(await allowsDirectUpdate(agent, cli.env, readPreference))
+        ) {
+          return null
+        }
+      }
+      return (await sameDirectFile(install)) && (phase === 'stamp' || current()) ? cli : null
+    }
+    const version = await installedVersion(agent, cli)
+    return version ? { cli, version } : undefined
+  })
+  if (!probe) {
+    return
+  }
+  const { cli, version } = probe
+  const source = agentCliUpdateDefinition(agent).latest(version, cli.realPath)
+  const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+  const { fresh, value: targetVersion } = await latestAgentCliReleaseWithFreshness(source)
+  if (
+    !fresh ||
+    !targetVersion ||
+    !/^\d+\.\d+\.\d+$/.test(targetVersion) ||
+    compareAppVersions(version, targetVersion) >= 0
+  ) {
+    return
+  }
+  const admit = async (installed: string) => {
+    if (installed !== version) {
+      return false
+    }
+    const latest = await latestAgentCliReleaseWithFreshness(source)
+    return latest.fresh && latest.value === targetVersion
+  }
+  return {
+    cli,
+    program: cli.program,
+    channel: 'latest' as const,
+    targetVersion,
+    admit,
+    local: undefined
+  }
 }
