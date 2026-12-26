@@ -24,7 +24,7 @@ export function checkProfile(root: string, options: PtySpawnOptions, a: string, 
     'export PATH="$HOME:$PATH" CLAUDE_CONFIG_DIR="$HOME/mine" CLAUDE_CODE_OAUTH_TOKEN=from-profile\n'
   )
   const output = execFileSync('/bin/bash', ['--noprofile', '--rcfile', rc, '-i'], {
-    input: `${options.command}\nclaude new\nexit\n`,
+    input: `${options.command}\n${options.command}\nclaude new\nexit\n`,
     stdio: ['pipe', 'pipe', 'ignore'],
     encoding: 'utf8',
     env: {
@@ -36,6 +36,7 @@ export function checkProfile(root: string, options: PtySpawnOptions, a: string, 
   })
   expect(output.split('\n').filter((s) => s.includes('account='))).toEqual([
     a ? `account=${a} token=` : 'account=unset token=from-profile',
+    `account=${b} token=`,
     `account=${b} token=`
   ])
 }

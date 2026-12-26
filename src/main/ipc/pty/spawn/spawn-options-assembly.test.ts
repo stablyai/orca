@@ -1,3 +1,5 @@
+import { pinClaudeResume } from './claude-kept-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { prepareSavedPtyResume } from './spawn-resume'
@@ -205,7 +207,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       expect(child.ORCA_CLAUDE_PROFILE_POINTER).toBe(router.pointerPath)
       expect(spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
       if (shell === 'cmd') {
-        expect(spawnOptions.command).toMatch(/^cmd.exe .*\/c /)
+        expect(spawnOptions.command).toContain('cmd.exe /d')
       }
       if (shell === 'powershell') {
         expect(spawnOptions.command).toContain('finally')
@@ -225,6 +227,55 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
         home,
         accounts.homeB.path
       )
+    }
+    const auth = {
+      configDir: home,
+      envPatch: {},
+      provenance: 'profile:a',
+      validateResume: () => home
+    }
+    for (const arg of ['say "q" & a | b > c', 'a^b', 'a!b!', '%PATH%', 'R&D', 'a\\"b']) {
+      expect(() =>
+        pinClaudeResume(
+          { launchAgent: 'claude', cols: 80, rows: 24, command: `claude "${arg}"` },
+          auth,
+          'cmd'
+        )
+      ).toThrow('cannot_check')
+    }
+    stubPlatform('linux')
+    for (const shellOverride of ['tcsh', 'csh', 'unknown']) {
+      expect(() =>
+        pinClaudeResume(
+          { launchAgent: 'claude', cols: 80, rows: 24, command: 'claude', shellOverride },
+          auth,
+          'posix'
+        )
+      ).toThrow('cannot_check')
+    }
+    stubPlatform('win32')
+    const sequenced = { [sequence]: 'claude --resume fork' }
+    pinClaudeResume({ cols: 80, rows: 24, launchAgent: 'claude', env: sequenced }, auth, 'cmd')
+    expect(sequenced[sequence]).toContain('Remove-Item -LiteralPath')
+    stubPlatform(originalPlatform)
+    if (originalPlatform === 'linux') {
+      const child = await resume()
+      const env = { ...child.spawnOptions.env, [sequence]: 'claude --resume fork' }
+      const opts = {
+        ...child.spawnOptions,
+        env,
+        shellOverride: '/bin/fish',
+        command: 'claude --resume fork'
+      }
+      pinClaudeResume(opts, auth, 'posix')
+      checkProfile(root, { ...opts, command: env[sequence] }, home, accounts.homeB.path)
+      const fish = {
+        ...child.spawnOptions,
+        shellOverride: '/bin/fish',
+        command: 'claude --resume fork'
+      }
+      pinClaudeResume(fish, auth, 'posix')
+      expect(fish.command).toContain('set -e ORCA_CLAUDE_RESUME_HOME')
     }
     await checkRows(providerSession, home, router.systemDefaultHome())
     const original = providerSession.transcriptPath
