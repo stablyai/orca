@@ -152,7 +152,10 @@ async function performAddWorktree(
   }
 
   if (options.checkoutExistingBranch) {
-    await trackReusedBranchRemoteBase(worktreePath, branch, options)
+    // With checkout work left, a failure must not leave the user's branch with a new upstream.
+    if (!noCheckout) {
+      await trackReusedBranchRemoteBase(worktreePath, branch, options)
+    }
     return { result: {} }
   }
 

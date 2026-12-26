@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotAppsCatalog, type BotAppsStep } from '../apps/BotAppsCatalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import { GoogleAccountsStep, useGoogleSignedInFor } from '../google/GoogleAccountsChoice'
+import type { ConnectorSetupOptions } from './ConnectorSetupDialogs'
 import { type BotConnectorId, manageConnectors } from './bot-connector-descriptions'
 
 export {
@@ -32,7 +33,7 @@ export function AddConnectorDialogBody({
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
-  onAdd: (connector: BotConnectorId) => void
+  onAdd: (connector: BotConnectorId, options?: ConnectorSetupOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Google signed in on the bot's host: its Add continues here, on which accounts the bot may use.
@@ -65,8 +66,10 @@ export function AddConnectorDialogBody({
             setStep(null)
             manageConnectors(bot)
           }}
-          onAdd={(connector) =>
-            connector === 'google' && googleSignedIn ? setGoogleStep(true) : onAdd(connector)
+          onAdd={(connector, options) =>
+            connector === 'google' && googleSignedIn
+              ? setGoogleStep(true)
+              : onAdd(connector, options)
           }
           step={step}
           setStep={setStep}

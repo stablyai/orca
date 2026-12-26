@@ -65,7 +65,7 @@ function nativeChatLaunchNotice(
     return {
       key: 'launch',
       kind: 'error',
-      text: joinSentences([message, wslHostChatOfferText(t)]),
+      text: joinSentences([message, wslHostChatOfferText(wslHostOffer, t)]),
       action: wslHostChatOfferAction(wslHostOffer, t, wslHostOfferSettingUp)
     }
   }
