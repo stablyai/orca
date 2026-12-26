@@ -187,7 +187,51 @@ describe('JournalSqlOwner idle-stop', () => {
     spawnedWorkers[1]!.emit('exit', 1)
 
     await expect(pending).rejects.toThrow('journal SQL owner exited (1)')
-    expect(onFault).toHaveBeenCalledTimes(1)
+    expect(onFault).not.toHaveBeenCalled()
+    await owner.close()
+  })
+
+  it('starts a new worker after a respawned worker fails before ready', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const owner = new JournalSqlOwner('/tmp/test.sqlite', '/tmp', '/tmp/worker.js', {
+      idleStopMs: 1_000
+    })
+    const onFault = vi.fn()
+    owner.onFault = onFault
+    spawnedWorkers[0]!.emitReady(false)
+    await owner.opened()
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(owner.isWorkerActive).toBe(false)
+
+    const failed = owner.maintain({ kind: 'compaction-state' })
+    await vi.waitFor(() => {
+      expect(spawnedWorkers).toHaveLength(2)
+    })
+    spawnedWorkers[1]!.emit('error', new Error('worker entry missing'))
+    await expect(failed).rejects.toThrow('worker entry missing')
+
+    // Next request waits for the failed worker's exit so two writers never run at once.
+    const retried = owner.maintain({ kind: 'compaction-state' })
+    await Promise.resolve()
+    expect(spawnedWorkers).toHaveLength(2)
+
+    spawnedWorkers[1]!.emit('exit', 1)
+    await vi.waitFor(() => {
+      expect(spawnedWorkers).toHaveLength(3)
+    })
+    const third = spawnedWorkers[2]!
+    third.emitReady(false)
+    await vi.waitFor(() => {
+      expect(third.posted.some((m) => m.command.type === 'maintenance')).toBe(true)
+    })
+    third.emitResponse({
+      type: 'maintenance',
+      id: third.posted.at(-1)!.id,
+      result: { kind: 'compaction-state', completedAt: 789 }
+    })
+    await expect(retried).resolves.toEqual({ kind: 'compaction-state', completedAt: 789 })
+    expect(onFault).not.toHaveBeenCalled()
     await owner.close()
   })
 })
