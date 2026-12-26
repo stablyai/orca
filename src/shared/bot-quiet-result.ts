@@ -99,6 +99,17 @@ function isIndentedCodeBlock(message: string, start: number, indent: number): bo
   return true
 }
 
+function interruptsParagraph(content: string): boolean {
+  return (
+    PARAGRAPH_OR_TABLE_BREAK.test(content) ||
+    content.startsWith('>') ||
+    content.startsWith('```') ||
+    content.startsWith('~~~')
+  )
+}
+
+const opensHtmlBlock = (line: string): boolean => line.startsWith('<') && /^<[/a-z]/i.test(line)
+
 // Return the end of the last code line in a run of potential markers. A marker inside code can
 // precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
 function lastCodeEnd(message: string, first: number, limit: number): number {
@@ -114,15 +125,20 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   // The last line's blank-line/list indentation was already decided above. Only a
   // completed block can additionally start code there. Earlier markers need both checks.
   let indentOrigin: 'blank' | 'block' | null = 'blank'
-  // Quote depth of the paragraph eligible for a setext underline (zero outside quotes).
-  let setextDepth: number | null = null
+  let quoteDepth = 0
+  // Whether a setext underline would turn the open paragraph into a heading.
+  let canBeTitle = false
+  // An HTML block runs to the next blank line, so a quoted heading inside it is plain text.
+  let inHtml = false
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
+  const itemColumn = (): number => itemColumns.at(-1) ?? 0
   const endItemsRightOf = (indent: number): void => {
     while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
       itemColumns.pop()
-      setextDepth = null
+      quoteDepth = 0
+      canBeTitle = false
       fences = createMarkdownFenceTracker()
     }
   }
@@ -135,28 +151,23 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       const itemPrefix = listItemPrefix(text)
       // Only an ordered list starting at 1 interrupts ordinary prose. Later numbers can still
       // start items at a list or blockquote boundary.
-      const inContainer = itemColumns.length > 0 || (setextDepth ?? 0) > 0
+      const inContainer = itemColumns.length > 0 || quoteDepth > 0
       const continuation: boolean =
         indentOrigin === null &&
         !fences.insideFence &&
         !(itemPrefix && inContainer) &&
-        !PARAGRAPH_OR_TABLE_BREAK.test(content) &&
-        !content.startsWith('>') &&
-        !content.startsWith('```') &&
-        !content.startsWith('~~~')
+        !interruptsParagraph(content)
       if (!continuation) {
         endItemsRightOf(indent)
       }
       const item: typeof itemPrefix =
-        !continuation && !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
-          ? itemPrefix
-          : undefined
+        !continuation && !fences.insideFence && indent < itemColumn() + 4 ? itemPrefix : undefined
       if (item) {
         indent = item.indent
         itemColumns.push(item.column)
         content = text.slice(item.length)
       }
-      const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
+      const codeIndent = indent >= itemColumn() + 4
       const indented = codeIndent && (pos < last ? indentOrigin !== null : indentOrigin === 'block')
       if (pos >= first && (fences.insideFence || indented)) {
         codeEnd = pos + text.trimEnd().length
@@ -169,20 +180,31 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
         // prefix on fences so a quoted opener cannot swallow unquoted lines.
         const { depth, rest } = splitBlockquotePrefix(content)
         const underline: boolean =
-          indentOrigin === null && !item && depth === setextDepth && SETEXT_UNDERLINE.test(rest)
+          indentOrigin === null &&
+          !item &&
+          canBeTitle &&
+          depth === quoteDepth &&
+          SETEXT_UNDERLINE.test(rest)
         if (!continuation) {
-          setextDepth = depth
+          quoteDepth = depth
+          canBeTitle = !PARAGRAPH_OR_TABLE_BREAK.test(rest)
         } else if (itemPrefix) {
           // A later ordinal stays in the paragraph but prevents a setext heading.
-          setextDepth = null
+          canBeTitle = false
         }
-        indentOrigin =
-          !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
-            ? 'block'
-            : null
+        inHtml ||= !fences.insideFence && opensHtmlBlock(rest)
+        if (depth > 0 && (inHtml || !rest.trim())) {
+          indentOrigin = inHtml ? null : 'blank'
+        } else {
+          indentOrigin =
+            !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
+              ? 'block'
+              : null
+        }
       }
     } else {
       indentOrigin = 'blank'
+      inHtml = false
     }
     pos = skipMarkdownLineBreak(message, end)
   }
