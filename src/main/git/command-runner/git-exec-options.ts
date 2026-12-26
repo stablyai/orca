@@ -43,6 +43,8 @@ export type GitExecOptions = {
   observeGitRuntime?: (runsIn: string) => void
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
+  /** Keeps the repo's own core.fsmonitor on a background read; only once its daemon is known to run. */
+  useConfiguredFsmonitor?: true
   /** File materialization during worktree creation has a separate concurrency budget. */
   admissionClass?: 'checkout'
   /** Skips general admission; only for a caller that bounds its own concurrency (worktree deletes). */
@@ -88,6 +90,8 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
+  /** See `GitExecOptions.useConfiguredFsmonitor`. */
+  useConfiguredFsmonitor?: true
   /** Settle only once the child has exited, also after a cancel or an early stop. */
   terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */

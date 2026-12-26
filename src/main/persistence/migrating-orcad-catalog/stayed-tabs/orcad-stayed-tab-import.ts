@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import type {
+  OrcadStayedTabNotTaken,
   OrcadStayedTabsRequest,
   OrcadStayedTabsImportResult
 } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
@@ -16,8 +17,15 @@ import { applyPreparedOrcadMigrationWorkspaceSession } from '../destination/orca
 import { onlyTabsHeldBack, stillLeftOut, takeStayedTabs } from './orcad-stayed-tabs-intake'
 import { hasTabs, withStayedTabs } from './orcad-stayed-tabs-merge'
 
-/** Beyond this a repeat gets no list, which the sender reads as unknown. */
+/** Beyond this the sender gets no list, which it reads as unknown. */
 const MAX_KEPT_ANSWER_LENGTH = 32 * 1024
+
+/** The sender counts an open file as arrived, so only those entries may go to make the list fit. */
+function keptAnswer(leftOut: OrcadStayedTabNotTaken[]): OrcadStayedTabNotTaken[] | undefined {
+  return [leftOut, leftOut.filter(({ reason }) => reason !== 'already-open')].find(
+    (list) => JSON.stringify(list).length <= MAX_KEPT_ANSWER_LENGTH
+  )
+}
 
 /** The workspace's own metadata row is the receipt, so it goes with the workspace. */
 export class OrcadStayedTabImportPersistence {
@@ -66,11 +74,12 @@ export class OrcadStayedTabImportPersistence {
     applyPreparedOrcadMigrationWorkspaceSession({ incoming, merged }, state)
     this.scheduling.scheduleSave([WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
     const leftOut = earlier ? stillLeftOut(earlier, incoming) : [...intake.notTaken, ...notTaken]
-    const isKept = JSON.stringify(leftOut).length <= MAX_KEPT_ANSWER_LENGTH
+    const kept = keptAnswer(leftOut)
     this.metadata.setWorktreeMeta(target, {
       stayedTabsFromMigration: migrationId,
-      stayedTabsNotTaken: isKept ? leftOut : undefined
+      stayedTabsNotTaken: kept
     })
-    return { state: 'imported', notTaken: leftOut }
+    // Never more than a repeat could answer: held-back tabs named here must be able to come later.
+    return { state: 'imported', ...(kept ? { notTaken: kept } : {}) }
   }
 }

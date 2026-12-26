@@ -61,7 +61,7 @@ export async function admitStructuredSessionTabPublication(
     if (!host) {
       throw new Error('Chat tab inventory is unavailable')
     }
-    await host.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
+    await host.tabs.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
       writerFence: input.workspaceAuthority?.writerFence,
       check: () => input.workspaceAuthority?.check(),
       capture: (winner) => {
@@ -72,13 +72,13 @@ export async function admitStructuredSessionTabPublication(
     })
     committed = true
     input.workspaceAuthority?.committed()
-    if (!tabId || host.getSessionTabId(input.sessionId) !== tabId) {
+    if (!tabId || host.tabs.getSessionTabId(input.sessionId) !== tabId) {
       throw new Error('Chat tab publication was superseded')
     }
-  } else if (typeof host?.setSessionTabVisibility === 'function') {
+  } else if (typeof host?.tabs.setSessionTabVisibility === 'function') {
     // Restore-index failures (newer records/disk errors) are reported without preventing tab open.
     const openingHost = host
-    await openingHost
+    await openingHost.tabs
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
         check: () => input.workspaceAuthority?.check(),
         capture: (winner) => {
@@ -100,7 +100,7 @@ export async function admitStructuredSessionTabPublication(
         })
       })
   }
-  const current = host?.getSessionTabId(input.sessionId)
+  const current = host?.tabs.getSessionTabId(input.sessionId)
   if (isReopenedChatTabId(tabId) ? current !== tabId : current && isReopenedChatTabId(current)) {
     throw new Error('Chat tab publication was superseded')
   }
@@ -112,7 +112,7 @@ export async function admitStructuredSessionTabPublication(
     ) {
       return false
     }
-    const winner = authority?.getSessionTabId(input.sessionId)
+    const winner = authority?.tabs.getSessionTabId(input.sessionId)
     return committed
       ? winner === tabId
       : isReopenedChatTabId(tabId)
