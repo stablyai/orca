@@ -2,13 +2,13 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
+  type AgentProviderSessionMetadata,
+  type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getAiVaultAgentProviderSession } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { isAiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { pickPaneAgentRestartSession } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
 import type { PaneRestarts } from '../pane-restarts-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
