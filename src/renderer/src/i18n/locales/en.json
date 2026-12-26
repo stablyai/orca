@@ -1499,6 +1499,19 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "holdQuit": {
+        "title": "Hold ⌘Q to quit",
+        "description": "Hold ⌘Q for about a second before quitting. Menu and Dock quits stay immediate.",
+        "option": {
+          "off": "Off",
+          "whileWorking": "While agents are working",
+          "always": "Always"
+        },
+        "keyword": {
+          "quit": "quit",
+          "always": "always"
+        }
       }
     },
     "browser": {
@@ -36755,5 +36768,10 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "holdQuit": {
+    "hint": "Agents are still working. Hold ⌘Q to quit.",
+    "hintAlways": "Hold ⌘Q to quit",
+    "unavailable": "Hold-to-quit is unavailable. Use the application menu to quit."
   }
 }

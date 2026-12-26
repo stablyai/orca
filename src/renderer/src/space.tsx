@@ -21,6 +21,7 @@ import { I18nProvider } from './i18n/I18nProvider'
 import { sanitizeDesktopWorkspaceSpaceAnalysis } from './store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from './store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { HoldQuitNotice } from './components/HoldQuitNotice'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
@@ -105,6 +106,7 @@ function SpaceWindowRoot(): React.JSX.Element {
           {activeModal === 'preserved-branch-review' ? <PreservedBranchBatchReviewModal /> : null}
         </ConfirmationDialogProvider>
         <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
+        <HoldQuitNotice />
       </TooltipProvider>
     </RecoverableRenderErrorBoundary>
   )

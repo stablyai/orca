@@ -47,6 +47,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { normalizeHoldQuitMode } from '../../../shared/mac-hold-quit'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -92,6 +93,11 @@ export function updateSettings(
   }
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
+  }
+  if ('holdQuitWhileAgentsWork' in updates) {
+    sanitizedUpdates.holdQuitWhileAgentsWork = normalizeHoldQuitMode(
+      updates.holdQuitWhileAgentsWork
+    )
   }
   if ('linuxTilingWindowMode' in updates) {
     sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
