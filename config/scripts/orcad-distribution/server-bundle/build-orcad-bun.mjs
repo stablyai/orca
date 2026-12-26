@@ -61,6 +61,7 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
+import { assertMacBunUuid, compileWithBun } from '../../desktop-build/mac-bun-compiler.mjs'
 import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
@@ -219,7 +220,9 @@ const bunArgs = [
   '--outfile',
   orcadBinPath
 ]
-const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+// Its own macOS identity: the app's could change the app's network permission, and stock Bun's is shared by strangers.
+const MAC_UUID_NAME = 'Orca Server'
+const compileResult = compileWithBun(bunExecutable, bunArgs, ROOT, MAC_UUID_NAME)
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }
@@ -227,6 +230,9 @@ if (!isWindowsTarget) {
   chmodSync(orcadBinPath, 0o755)
 }
 verifyNativeBinaryFormat(orcadBinPath, targetPlatform, targetArch, formatOptions)
+if (process.platform === 'darwin' && targetPlatform === 'darwin') {
+  assertMacBunUuid(orcadBinPath, MAC_UUID_NAME)
+}
 const buildHash = createHash('sha256').update(readFileSync(orcadBinPath)).digest('hex').slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
 writeFileSync(join(outDir, '.aot'), enableAot ? '1\n' : '0\n')

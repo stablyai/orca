@@ -1,0 +1,265 @@
+name: Publish Bun Mac Server
+
+# Runs after a release is out, never as part of cutting it. Without this file SSH Mac hosts keep the Node server.
+# If notarization fails or times out, the release simply lacks the file; the next run, or a dispatch with the tag, adds it.
+# On a pull request it builds and checks the file unsigned and never publishes it.
+on:
+  workflow_run:
+    workflows: [Cut Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published desktop release to build for (e.g. v1.4.324). Empty means the newest three.
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/publish-bun-mac-server.yml'
+      - 'config/scripts/orcad-distribution/template/sign-mac-bun-server.mjs'
+
+permissions: {}
+
+concurrency:
+  group: publish-bun-mac-server-${{ github.event.pull_request.number || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    if: github.repository == 'stablyai/orca' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/plan-daemon-jit-runtime.yml
+    with:
+      platform: mac-server
+      tag: ${{ inputs.tag }}
+
+  # Runs the tag's code, so it holds no secrets and no write access.
+  build:
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (needs.plan.result == 'success' && needs.plan.outputs.builds != '[]')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"arm64"},{"tag":"pull-request","arch":"x64"}]') }}
+    # Bun compiles ahead of time only for the chip it runs on.
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: darwin-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/tags/{0}', matrix.tag) || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: ${{ github.event_name == 'pull_request' }}
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: '1'
+          # Node servers get this driver from the app; without it a host's own browser stops working.
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-template --targets "$TARGET"
+          # Without this file's 1 the build silently fell back to a JIT server.
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          tar -cf template.tar -C out orcad-template
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bun-mac-server-unsigned-${{ matrix.tag }}-${{ matrix.arch }}
+          path: template.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job with the signing secrets. It never runs the server, which tag code produced; it installs no
+  # dependencies and has no write access.
+  sign:
+    needs: [plan, build]
+    # Repeats the environment's main-only rule in case that is ever loosened.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: mac-signing
+    permissions:
+      contents: read
+    env:
+      TEAM_ID: 6CX3WHS9HZ
+    steps:
+      # The signing script comes from main, not from the tag, so an old tag cannot change what gets signed.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bun-mac-server-unsigned-${{ matrix.tag }}-${{ matrix.arch }}
+          path: .build
+      - name: Import the signing certificate
+        env:
+          CERTS: ${{ secrets.MAC_CERTS }}
+          CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf %s "$CERTS" | base64 --decode >"$RUNNER_TEMP/certs.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certs.p12" -k "$keychain" -P "$CERTS_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certs.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+      - name: Sign the server and its helpers
+        run: |
+          set -euo pipefail
+          mkdir .build/signed
+          tar -xf .build/template.tar -C .build/signed
+          identity="$(security find-identity -v -p codesigning "$RUNNER_TEMP/signing.keychain-db" | awk '/Developer ID Application/ { print $2; exit }')"
+          node config/scripts/orcad-distribution/template/sign-mac-bun-server.mjs \
+            --template .build/signed/orcad-template --identity "$identity" --team-id "$TEAM_ID"
+      # Single files cannot carry the ticket; Macs look it up by the signature.
+      - name: Notarize
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ditto -c -k .build/signed/orcad-template/targets "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait --timeout 30m \
+            --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$TEAM_ID"
+          tar -cf .build/signed/template.tar -C .build/signed orcad-template
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bun-mac-server-signed-${{ matrix.tag }}-${{ matrix.arch }}
+          path: .build/signed/template.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # First run of the signed server, on a fresh machine that never held the signing secrets.
+  pack:
+    needs: [plan, build, sign]
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' && needs.build.result == 'success' || (needs.plan.result == 'success' && needs.plan.outputs.builds != '[]')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"arm64"},{"tag":"pull-request","arch":"x64"}]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      TARGET: darwin-${{ matrix.arch }}
+      ARCHIVE: orca-server-darwin-${{ matrix.arch }}.tar.gz
+      ASSET: orca-server-bun-darwin-${{ matrix.arch }}.tar.zst
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/tags/{0}', matrix.tag) || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: ${{ github.event_name == 'pull_request' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bun-mac-server-${{ github.event_name == 'pull_request' && 'unsigned' || 'signed' }}-${{ matrix.tag }}-${{ matrix.arch }}
+          path: .build
+      - name: Pack the server
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          tar -xf .build/template.tar -C out
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+      - name: Check that Apple notarized every program
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir .build/check
+          tar -xf "out/orca-server/$ARCHIVE" -C .build/check
+          find .build/check -type f | while IFS= read -r file; do
+            case "$(file -b "$file")" in
+              *Mach-O*) codesign --verify --strict --check-notarization -R '=notarized' "$file" ;;
+            esac
+          done
+      - name: Start, pair and drive a browser
+        run: |
+          node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs \
+            --archive "out/orca-server/$ARCHIVE" --browser '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      # The same tar that was just tested, compressed about a fifth smaller.
+      - name: Pack the release asset
+        working-directory: out/orca-server
+        run: |
+          set -euo pipefail
+          gunzip -c "$ARCHIVE" > "${ASSET%.zst}"
+          zstd -19 --check -T0 -q "${ASSET%.zst}" -o "$ASSET"
+          # The app checks the first line after the download and the second after unpacking.
+          shasum -a 256 "$ASSET" "${ASSET%.zst}" > "$ASSET.sha256"
+          node -e 'const fs=require("node:fs");fs.writeFileSync("client.tar",require("node:zlib").zstdDecompressSync(fs.readFileSync(process.argv[1])))' "$ASSET"
+          cmp client.tar "${ASSET%.zst}"
+          { echo "### $ASSET"; echo '```'; ls -l "$ARCHIVE" "${ASSET%.zst}" "$ASSET"; cat "$ASSET.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bun-mac-server-${{ matrix.tag }}-${{ matrix.arch }}
+          path: out/orca-server/orca-server-bun-darwin-${{ matrix.arch }}.tar.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 1 }}
+
+  # Runs no repository code and holds no signing secrets.
+  publish:
+    needs: [plan, sign, pack]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bun-mac-server-${{ matrix.tag }}-${{ matrix.arch }}
+      - name: Add the server to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+          ASSET: orca-server-bun-darwin-${{ matrix.arch }}.tar.zst
+        run: |
+          set -euo pipefail
+          # The second checksum is for the unpacked file, which only the app sees.
+          head -n 1 "$ASSET.sha256" | sha256sum --check --strict
+          # Without --clobber an existing file makes this fail instead of being replaced.
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY"

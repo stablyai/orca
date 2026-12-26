@@ -1,6 +1,6 @@
 name: Plan Daemon JIT Runtime
 
-# Called by publish-mac-daemon-jit-runtime.yml and publish-bun-linux-server.yml.
+# Called by publish-mac-daemon-jit-runtime.yml, publish-bun-linux-server.yml and publish-bun-mac-server.yml.
 on:
   workflow_call:
     inputs:
@@ -44,6 +44,9 @@ jobs:
               prefix=orca-server-bun-linux suffix=.tar.zst arches='x64 arm64'
               # Tags whose app cannot fetch the arm64 file.
               arm64_reader=src/main/orcad/bun-linux-server/bun-linux-server-delivery.ts arm64_marker=orca-server-bun-linux-arm64 ;;
+            mac-server)
+              builder=src/main/orcad/bun-linux-server/bun-linux-server-target.ts marker=darwin-arm64
+              prefix=orca-server-bun-darwin suffix=.tar.zst arches='x64 arm64' ;;
             *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
           esac
           # A signed Mac test build: only of a commit already on main, and the caller never publishes it.
