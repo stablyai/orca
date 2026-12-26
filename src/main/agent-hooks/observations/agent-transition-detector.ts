@@ -41,6 +41,7 @@ export type AgentPaneChange =
   /** Emitted for every non-seeded hook observation, even without a phase change. */
   | {
       kind: 'observed'
+      heldFailure?: true
       paneKey: string
       workspace: AgentPaneWorkspace | null
       /** A live turn boundary arrived without changing the idle phase. */
@@ -235,6 +236,9 @@ export class AgentTransitionDetector {
     if (!paneMoved && observed === 'done' && workspace && row?.observation?.boundary) {
       const prior = this.phaseOf(paneKey)
       news.idleBoundary = nextAgentPhase(prior, observed) === prior ? row : undefined
+    }
+    if (row?.state === 'working' && row.mainAgent?.failure) {
+      news.heldFailure = true
     }
     this.emit(news)
     this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>

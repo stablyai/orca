@@ -168,6 +168,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   providerSession: AgentProviderSessionMetadata | null
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  onHold?: (reason: 'superseded') => void
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
   claimReplacement?: () => boolean
@@ -203,6 +204,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       leafId
     })
     if (args.worker?.acquire() === false) {
+      args.onHold?.('superseded')
       preStopRefusal = 'busy'
       return false
     }

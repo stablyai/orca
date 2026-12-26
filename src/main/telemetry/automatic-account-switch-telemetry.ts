@@ -3,6 +3,7 @@
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
+  TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedReason,
   AutomaticAccountSwitchContinuedResult,
@@ -195,7 +196,7 @@ export function trackTerminalSwitchContinued(
   provider: string,
   hop: number,
   continued: boolean,
-  reason: 'foreground_unknown' | 'foreground_other' | undefined,
+  reason: TerminalMoveOutcome['reason'],
   recoverMs: number
 ): void {
   trackAutomaticAccountSwitchContinued({

@@ -75,9 +75,11 @@ export class InPlacePaneRestarts {
         return { ok: false, reason: 'no_resume_command' }
       }
       if (!attempt.claimConversation()) {
+        session.onHold?.('shared_session')
         return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       if (await attempt.isLiveElsewhere()) {
+        session.onHold?.('shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
@@ -91,16 +93,21 @@ export class InPlacePaneRestarts {
       }
       const history = await this.restartHistory(ptyId, !!manual)
       if (history.busy) {
+        session.onHold?.('history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
-        .catch(() => false)
+        .catch(() => {
+          session.onHold?.('move_error')
+          return false
+        })
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {
+        session.onHold?.('shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const finishSave =
@@ -135,7 +142,7 @@ export class InPlacePaneRestarts {
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
-          return attempt.refuse('create_failed')
+          return attempt.refuse(session.onHold ? 'superseded' : 'create_failed')
         }
         attempt.assertMayCreate()
         const followup = attempt.followup(stop.keptOldAccount)
@@ -185,7 +192,10 @@ export class InPlacePaneRestarts {
       warnRestartFailed(ptyId, error)
       return {
         ok: false,
-        reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
+        reason:
+          (manual && !manual.stopBegan) || (session.onHold && !attempt.stopped)
+            ? 'preflight_failed'
+            : 'create_failed'
       }
     } finally {
       this.admission.restarting.delete(key)
