@@ -12,6 +12,7 @@ import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '../../../shared/remote-runtime/s
 import { markSshSessionStartFailure } from './ssh-session-start-failure'
 import { targetIdentityFiles } from '../system-transport/system-ssh-args'
 import { createSshHostAsleepError, isSshHostHeldAsleep } from './ssh-host-sleep-hold'
+import { sshConnectionHeldForReuse } from './ssh-connection-reuse-scope'
 
 /** A remembered sign-in only applies to the endpoint it was given for; an edited host must ask. */
 function signInEndpoint(target: SshTarget): string {
@@ -71,6 +72,11 @@ export class SshConnectionManager {
       throw createSshHostAsleepError(target.label)
     }
     const existing = this.connections.get(target.id)
+    const held = sshConnectionHeldForReuse(target.id)
+    if (held && (existing !== held || held.getState().status !== 'connected')) {
+      // Replacing it would cancel the reconnect SSH is running for this host.
+      throw new Error(`The SSH connection to ${target.label} is no longer live`)
+    }
     if (existing?.getState().status === 'connected') {
       recordSshConnectionReused(existing)
       return existing

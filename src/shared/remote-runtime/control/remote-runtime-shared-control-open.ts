@@ -1,4 +1,5 @@
 import { prepareOpenRefusal } from './remote-runtime-shared-control-hold'
+import { runWithRemoteRuntimeOneLinksWithheld } from './remote-runtime-one-link'
 import type {
   RemoteRuntimeSharedControlConnectionOptions,
   SharedControlSocketCloseCause
@@ -151,6 +152,18 @@ export function openSharedControlSocket(
   }
 }
 
+async function prepareSharedControlTransport(
+  options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'prepareTransport'>
+): Promise<RemoteRuntimeClientError | null> {
+  try {
+    // Its serving probes check the rebuilt transport, not the connection still waiting on them.
+    await runWithRemoteRuntimeOneLinksWithheld(async () => await options.prepareTransport?.())
+    return null
+  } catch (error) {
+    return remoteRuntimeUnavailableError(error instanceof Error ? error.message : String(error))
+  }
+}
+
 /** Preparation and channel installation share the generation that admitted the open. */
 export async function openPreparedSharedControlChannel(
   options: RemoteRuntimeSharedControlConnectionOptions,
@@ -168,6 +181,11 @@ export async function openPreparedSharedControlChannel(
   if (!args.current()) {
     return
   }
+  // Still opening, so a concurrent open joins this preparation instead of dialling around it.
+  const unreachable = refusal() ? null : await prepareSharedControlTransport(options)
+  if (!args.current()) {
+    return
+  }
   args.prepared()
   if (!args.hasDemand()) {
     return
@@ -175,6 +193,11 @@ export async function openPreparedSharedControlChannel(
   const error = refusal()
   if (error) {
     args.refuse(error)
+    return
+  }
+  if (unreachable) {
+    // Closes like a failed dial, so the reconnect schedule retries the preparation too.
+    args.accept({ ok: false, error: unreachable })
     return
   }
   const { onClosed } = args.events

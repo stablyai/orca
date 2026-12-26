@@ -32,6 +32,7 @@ import {
   onRuntimeEnvironmentTransportGenerationRetired
 } from './connections/runtime-environment-transport-generation'
 import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
+import { setSharedControlSshTunnelPreparation } from './connections/runtime-environment-shared-control-policy'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
@@ -214,6 +215,11 @@ export async function startSavedRuntimeEnvironments(
     },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
+  })
+  setSharedControlSshTunnelPreparation(async (environmentId) => {
+    const { reopenSshTunnelBeforeControlDial } =
+      await import('./managed-orcad/runtime-environment-control-tunnel')
+    await reopenSshTunnelBeforeControlDial(getUserDataPath(), environmentId)
   })
   const launchReady = (async () => {
     await hostInitialization
