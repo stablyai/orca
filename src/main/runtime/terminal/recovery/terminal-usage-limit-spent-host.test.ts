@@ -367,6 +367,17 @@ const staggerTwo = async (
 }
 
 describe('terminal limit when host is already on a spent account', () => {
+  it.each(['claude', 'codex', 'antigravity'] as const)(
+    'reports cooldown room only for metered %s stops',
+    async (provider) => {
+      const h = await setup({ provider, spent: ['b', 'c'] })
+      await h.stop()
+      const attempt = tracked.findLast((e) => e.event === 'automatic_account_switch_attempt')?.props
+      expect(attempt?.skip_reason).toBe('all-cooling-down')
+      expect(attempt?.cooldown_room).toBe(provider === 'antigravity' ? undefined : 'other')
+    }
+  )
+
   it('concurrent and staggered stops move all terminals to C without cancelling each other', async () => {
     const sameTick = Promise.withResolvers<void>()
     const claude = await setup({

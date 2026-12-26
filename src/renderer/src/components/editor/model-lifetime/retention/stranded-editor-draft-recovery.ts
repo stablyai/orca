@@ -12,6 +12,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { strandTextsOfWorkspacesWithoutTabs } from '@/runtime/workspace-layout/server/workspace-without-tabs-texts'
 import { subscribeAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import {
   reopenClosedUnsavedFiles,
@@ -22,6 +23,8 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import { showTextsOpenedOutOfView } from '@/lib/editor/unsaved-files/text-opened-out-of-view-notice'
 import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import {
   noteDraftsFromBeforeWindowChange,
@@ -45,9 +48,12 @@ export function recoverStrandedEditorDrafts(): void {
       getWindowOwnershipSnapshot()
     )
   }
+  // A server's first frame can come before the saved texts are read.
+  strandTextsOfWorkspacesWithoutTabs()
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
+    offerTextsWaitingForServers()
     let ownership = getWindowOwnershipSnapshot()
     subscribeWindowOwnershipSnapshot(() => {
       const state = useAppStore.getState()
@@ -64,7 +70,10 @@ export function recoverStrandedEditorDrafts(): void {
       }
     }
     subscribeSharedBotHosts(moveIfPlacesChanged)
-    subscribeAwaitedServerFrames(moveIfPlacesChanged)
+    subscribeAwaitedServerFrames(() => {
+      strandTextsOfWorkspacesWithoutTabs()
+      moveIfPlacesChanged()
+    })
     useAppStore.subscribe((state, prev) => {
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return
@@ -78,6 +87,8 @@ export function recoverStrandedEditorDrafts(): void {
         ((selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
           selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
           state.repos !== prev.repos ||
+          state.startupLocalProjectsRead !== prev.startupLocalProjectsRead ||
+          state.startupWorktreeRefreshCompleted !== prev.startupWorktreeRefreshCompleted ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
           state.floatingWorkspacePath !== prev.floatingWorkspacePath ||
           state.repoCatalogByHost !== prev.repoCatalogByHost ||
@@ -227,7 +238,9 @@ async function moveStrandedDrafts(): Promise<void> {
     lastWorkspaces = draftWorkspaces(state, found)
     // Before anything is awaited: these tabs can close while the other texts open.
     const letGo = letGoOfRecovered(found.inOwnTab)
-    await letGoOfRecovered(await reopenDraftsInTheirWorkspaces(found.toReopen))
+    const openedIn = await reopenDraftsInTheirWorkspaces(found.toReopen)
+    showTextsOpenedOutOfView([...found.toReopen.values()], openedIn)
+    await letGoOfRecovered(openedIn)
     await letGo
   } finally {
     moving = false

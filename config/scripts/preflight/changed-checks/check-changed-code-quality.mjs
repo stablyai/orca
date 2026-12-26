@@ -206,6 +206,7 @@ export function collectAddedLineRanges(
       'diff',
       '--find-renames',
       '--unified=0',
+      '--inter-hunk-context=0',
       '--no-color',
       '--src-prefix=a/',
       '--dst-prefix=b/',
