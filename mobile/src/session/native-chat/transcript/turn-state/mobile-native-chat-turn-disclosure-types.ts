@@ -1,4 +1,7 @@
-import type { AgentSessionTurnRetryActivity } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
@@ -23,6 +26,7 @@ export type MobileNativeChatTurnDisclosureInput = {
   thinking?: boolean
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   stopping?: boolean
   lineYields?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null

@@ -1,48 +1,41 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
-import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
+import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import { AcpBackgroundWaitActivity } from './acp-background-wait-activity'
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
-import { acpRowNotification } from '../acp-dialects/acp-update-normalization-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
 import { acpSteerReadRequest, translateAcpRequest } from '../requests/acp-timeline-requests'
-import { isSettledCompactionTurn } from '../turns/acp-compaction-turn'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
 import {
   acpExtensionSideEvents,
-  isAcpSubstantiveUpdate,
   translatePreparedAcpSessionUpdate,
   type AcpPreparedSessionUpdateContext
 } from './acp-session-update'
+import {
+  decodeAcpRootNotification,
+  finishAcpRootNotification,
+  resolveAcpTurnOwnership
+} from './acp-timeline-notification-decode'
 import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
 import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
-import type { AcpTextDrop } from './acp-turn-messages'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { AcpTimelineTranslatorOptions } from './acp-timeline-translator-options'
 
-export type AcpTimelineTranslatorOptions = {
-  sessionId: string
-  dialect?: AcpDialect
-  agentName?: string
-  onTextDropped?: (drop: AcpTextDrop) => void
-  /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
-   *  replay rewrites the rows it saved. */
-  numbersMessages?: boolean
-  /** Present only when the provider child shares this OS PID namespace. */
-  probeLocalPid?: AcpLocalPidProbe
-}
+export type { AcpTimelineTranslatorOptions }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
 export class AcpTimelineTranslator {
@@ -66,6 +59,7 @@ export class AcpTimelineTranslator {
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
+  private readonly backgroundWait: AcpBackgroundWaitActivity
   private readonly updateContext: AcpPreparedSessionUpdateContext
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
@@ -93,6 +87,7 @@ export class AcpTimelineTranslator {
       threadGoal: new AcpThreadGoalTimeline(),
       failures: this.failures
     }
+    this.backgroundWait = new AcpBackgroundWaitActivity(this.updateContext)
   }
 
   dispose(): void {
@@ -103,6 +98,7 @@ export class AcpTimelineTranslator {
     this.backgroundTasks.clear()
     this.subagents.dispose()
     this.idleWork.clear()
+    this.backgroundWait.reset()
   }
 
   publication = (): (() => void) | undefined => this.ownership.publication()
@@ -184,16 +180,21 @@ export class AcpTimelineTranslator {
   finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
 
   reconcileSubagent = (id: string, state: NativeChatSubagentState, at: number) =>
-    this.children.reconcile(id, state, at)
+    this.backgroundWait.withSync(this.children.reconcile(id, state, at), this.activeTurn)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
   reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
-    this.backgroundTasks.reconcile(taskId, this.options.sessionId)
+    this.backgroundWait.withSync(
+      this.backgroundTasks.reconcile(taskId, this.options.sessionId),
+      this.activeTurn
+    )
 
-  sessionEvent(event: AcpSessionEvent, at: number): ProviderTimelineEvent[] {
-    const params = event.kind === 'known' ? event.notification : event.raw
-    return this.notification('session/update', params, at)
-  }
+  syncBackgroundWait = (): ProviderTimelineEvent[] => this.backgroundWait.sync(this.activeTurn)
+  isRetryActivityActive = (): boolean => this.backgroundWait.isRetryActive()
+  setRetryActivityActive = (active: boolean): void => this.backgroundWait.setRetryActive(active)
+
+  sessionEvent = (event: AcpSessionEvent, at: number): ProviderTimelineEvent[] =>
+    this.notification('session/update', event.kind === 'known' ? event.notification : event.raw, at)
 
   notification(method: string, params: unknown, at: number): ProviderTimelineEvent[] {
     if (this.ownership.disposed) {
@@ -207,73 +208,56 @@ export class AcpTimelineTranslator {
     const { loading } = this.context
     const child = this.children.notification(method, params, extension, loading, open(), at)
     if (child) {
-      return child
+      return this.backgroundWait.withSync(child, this.activeTurn)
     }
     if (extension?.disposition === 'ignore' || (method !== 'session/update' && !extension)) {
       return []
     }
-    const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const reported =
-      method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
-    const markedReplay =
-      (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
-    if (markedReplay || (extension?.replay === undefined && loading)) {
+    const d = decodeAcpRootNotification(method, params, extension, this.updateContext, loading)
+    if (d.isHistory) {
       const thread = this.options.sessionId
-      return this.context.history(reported?.update, extension?.usage, at, { thread })
+      return this.context.history(d.historyUpdate, extension?.usage, at, { thread })
     }
-    const standard = reported && this.ownership.messages.continued(reported)
-    const update = standard?.update
-    this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
-    const opens =
-      (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
-      extension?.end !== undefined ||
-      extension?.started === true
-    const wakes = opens && extension?.opensWakeTurn !== false
-    const offeredTurn = extension?.turn ?? open() ?? this.agentTurns.mint(wakes, at, update)
-    const operation = this.ownership.operation()
-    const owner = update
-      ? this.ownership.messages.owner(offeredTurn, update, operation.settled)
-      : { turn: offeredTurn }
-    // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
-    const command = owner.turn ?? (extension?.compactionReport && this.prompts.last?.turn)
-    const settledCommand = isSettledCompactionTurn(command, this.prompts.current?.turn)
-    const compacting = this.prompts.compacting(owner.turn)
-    const turn = compacting || settledCommand ? undefined : owner.turn
-    const drop = this.ownership.messages.rejection(update, owner, this.options.sessionId, turn)
-    if (drop) {
-      this.ownership.messages.observe(owner.turn, update)
-      this.options.onTextDropped?.(drop)
+    const { standard, update, newOutput, opens, wakes } = d
+    this.beforeUpdate?.(newOutput)
+    const offered = extension?.turn ?? open() ?? this.agentTurns.mint(wakes, at, update)
+    const resolved = resolveAcpTurnOwnership(
+      this.options,
+      this.ownership,
+      this.prompts,
+      offered,
+      update,
+      extension
+    )
+    if (!resolved) {
       return []
     }
+    const { operation, owner, settledCommand, compacting, turn } = resolved
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
-    const frame = { turn, at, standard, update, extension, join }
-    const absorbed = settledCommand ? [] : this.prompts.absorb(compacting, frame)
-    if (absorbed) {
-      return [...events, ...absorbed]
+    if (extension?.backgroundTasks || extension?.subagents) {
+      events.push(...this.backgroundWait.sync(this.activeTurn))
     }
-    const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)
-    events.push(...failure.events)
-    if (failure.handled) {
-      return events
-    }
-    const end = extension?.end
-    if (end && turn) {
-      if (!this.prompts.awaitsReply(turn, end)) {
-        events.push(...this.endTurn(turn, { ...end, at }))
-      }
-      return events
-    }
-    if (standard) {
-      return [...events, ...this.emitStandardUpdate({ standard, turn, at, join })]
-    }
-    if (method === 'session/update') {
-      events.push({ type: 'provider.frame', frameKind: method, payload: params, join })
-    }
-    return events
+    return finishAcpRootNotification({
+      method,
+      params,
+      at,
+      turn,
+      compacting,
+      settledCommand,
+      standard,
+      update,
+      extension,
+      join,
+      events,
+      prompts: this.prompts,
+      failures: this.failures,
+      emitStandardUpdate: this.emitStandardUpdate,
+      endTurn: (t, ending) => this.endTurn(t, ending)
+    })
   }
 
   request(method: string, params: unknown, id: string | number) {
@@ -312,7 +296,13 @@ export class AcpTimelineTranslator {
 
   private emitStandardUpdate = (
     entry: Pick<PendingAcpFailureNotice, 'standard' | 'at' | 'join'> & { turn: string | undefined }
-  ): ProviderTimelineEvent[] => translatePreparedAcpSessionUpdate(entry, this.updateContext)
+  ): ProviderTimelineEvent[] =>
+    this.backgroundWait.withAfterUpdate(
+      translatePreparedAcpSessionUpdate(entry, this.updateContext),
+      entry.standard.update,
+      entry.turn,
+      this.activeTurn
+    )
 
   protected start(
     turn: string,
@@ -334,6 +324,7 @@ export class AcpTimelineTranslator {
     // Late frames must not reopen or retarget a prompt.
     this.started.set(turn, true)
     this.activeTurn = turn
+    this.backgroundWait.onActiveTurn(turn)
     return [...preempted, ...this.prompts.startOrOpen(turn, at)]
   }
 
@@ -343,6 +334,7 @@ export class AcpTimelineTranslator {
     this.context.clearEmitted()
     if (this.activeTurn === turn) {
       this.activeTurn = undefined
+      this.backgroundWait.reset()
     }
   }
 }

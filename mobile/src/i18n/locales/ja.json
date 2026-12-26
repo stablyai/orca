@@ -1878,7 +1878,16 @@
       "waitingOnCommands_one": "コマンド {{count}} 件の完了待ち",
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
-      "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+      "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち",
+      "waitingOnSubagents_one": "サブ Agent {{count}} 件の完了待ち",
+      "waitingOnSubagents_other": "サブ Agent {{count}} 件の完了待ち",
+      "waitingOnCombined": "{{first}}と{{second}}の完了待ち",
+      "waitingOnCommandPart_one": "コマンド {{count}} 件",
+      "waitingOnCommandPart_other": "コマンド {{count}} 件",
+      "waitingOnTaskPart_one": "バックグラウンドタスク {{count}} 件",
+      "waitingOnTaskPart_other": "バックグラウンドタスク {{count}} 件",
+      "waitingOnSubagentPart_one": "サブ Agent {{count}} 件",
+      "waitingOnSubagentPart_other": "サブ Agent {{count}} 件"
     },
     "botNotice": {
       "settings": "設定"

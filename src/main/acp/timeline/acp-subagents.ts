@@ -31,6 +31,8 @@ type KnownSubagent = {
   /** ACP names no run, and the host keys a run's saved reply by its handle, so each started run gets its own. */
   run?: string
   replyDigest?: string
+  /** Latest non-terminal state while open; only 'working' holds a turn in background wait. */
+  liveState: 'working' | 'idle'
   /** Each call's last published input, so an update that says nothing new is not published again. */
   calls?: BoundedMap<string, string>
   /** Preserve the first terminal state; only completed runs can publish replies. */
@@ -92,6 +94,17 @@ export class AcpSubagents {
 
   get openIds(): string[] {
     return [...this.known].flatMap(([id, subagent]) => (subagent.ended ? [] : [id]))
+  }
+
+  /** Count of open subagents actively working (excludes idle Swarm members waiting on mentions). */
+  get workingCount(): number {
+    let count = 0
+    for (const subagent of this.known.values()) {
+      if (subagent.ended === undefined && subagent.liveState === 'working') {
+        count += 1
+      }
+    }
+    return count
   }
 
   dispose(): void {
@@ -166,7 +179,8 @@ export class AcpSubagents {
         placement: {
           ...(join.thread === undefined ? {} : { thread: join.thread }),
           ...(turn === undefined ? {} : { turn })
-        }
+        },
+        liveState: update.state === 'idle' ? 'idle' : 'working'
       }
       if (!known) {
         this.openCount += 1
@@ -180,9 +194,13 @@ export class AcpSubagents {
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
         subagent.replyDigest = undefined
+        subagent.liveState = update.state === 'idle' ? 'idle' : 'working'
         subagent.calls = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
+      if (!ending && subagent.ended === undefined && update.state !== undefined) {
+        subagent.liveState = update.state === 'idle' ? 'idle' : 'working'
+      }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
         this.pending.push(subagentEvidence(update, subagent.run, at))

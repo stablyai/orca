@@ -4,12 +4,14 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
-import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
-import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import {
+  nativeChatLiveLine,
+  type NativeChatLiveLine
+} from '#shared/native-chat/transcript/row-content/native-chat-live-line'
+import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
@@ -44,15 +46,15 @@ export function useNativeChatTranscriptSlots(
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
     agentName?: string
-    line: {
+    line: Partial<
+      Pick<
+        NativeChatLiveLine,
+        'stopping' | 'activityText' | 'retry' | 'backgroundWait' | 'waitingFor' | 'delivering'
+      >
+    > & {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
       thinking: boolean
-      stopping?: boolean
-      activityText?: string | null
-      retry?: AgentSessionTurnRetryActivity | null
-      waitingFor?: string | null
-      delivering?: boolean
     }
   }
 ) {
@@ -160,6 +162,7 @@ export function useNativeChatTranscriptSlots(
     stopping = false,
     activityText,
     retry = null,
+    backgroundWait = null,
     waitingFor,
     delivering
   } = line
@@ -186,6 +189,7 @@ export function useNativeChatTranscriptSlots(
             stopping,
             activityText,
             retry,
+            backgroundWait,
             waitingFor,
             delivering,
             messages: liveReasoningMessages,
@@ -200,6 +204,7 @@ export function useNativeChatTranscriptSlots(
     [
       activityText,
       retry,
+      backgroundWait,
       waitingFor,
       delivering,
       draws,
@@ -290,21 +295,16 @@ export function useNativeChatTranscriptSlots(
 }
 
 function liveTurnRowsForReasoning(
-  structureRows: readonly NativeChatMessage[],
+  rows: readonly NativeChatMessage[],
   turnKeys: NativeChatTranscriptSlotsInput['turnKeys'],
   liveTurnKey: string | undefined,
   working: boolean,
-  unresolvedRowIds: ReadonlySet<string> | undefined
+  unresolved: ReadonlySet<string> | undefined
 ): readonly NativeChatMessage[] {
   return working &&
-    structureRows.some((message, index) =>
-      isNativeChatRowInLiveWorkingTurn(
-        turnKeys[index],
-        liveTurnKey,
-        working,
-        unresolvedRowIds?.has(message.id)
-      )
+    rows.some((m, i) =>
+      isNativeChatRowInLiveWorkingTurn(turnKeys[i], liveTurnKey, working, unresolved?.has(m.id))
     )
-    ? structureRows
+    ? rows
     : NO_ROWS
 }

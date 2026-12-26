@@ -37,22 +37,17 @@ export type { MobileNativeChatLiveLine }
 
 const NO_TURN_KEYS: readonly undefined[] = []
 
-export function useMobileNativeChatTurnDisclosure({
-  messages,
-  enabled,
-  isWorking,
-  workingStartedAt,
-  settledTurns,
-  turnJournal = null,
-  thinking = false,
-  activityText = null,
-  retry = null,
-  stopping = false,
-  lineYields = false,
-  receipts,
-  scopeKey,
-  showsTurnDiffs = true
-}: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
+export function useMobileNativeChatTurnDisclosure(
+  input: MobileNativeChatTurnDisclosureInput
+): MobileNativeChatTurnDisclosureResult {
+  const { messages, enabled, isWorking, workingStartedAt, settledTurns, receipts, scopeKey } = input
+  const { turnJournal = null, thinking = false, activityText = null, retry = null } = input
+  const {
+    backgroundWait = null,
+    stopping = false,
+    lineYields = false,
+    showsTurnDiffs = true
+  } = input
   const {
     ordered,
     rows: sourceRows,
@@ -127,7 +122,6 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
-  const activeRetry = enabled && isWorking ? (retry ?? null) : null
   const gate = mobileLiveLineGate(enabled, isWorking, active, rows, liveTurnKey, turnKeys)
   const line = useMemo(
     () =>
@@ -136,17 +130,21 @@ export function useMobileNativeChatTurnDisclosure({
         thinking: active?.thinking === true,
         stopping,
         activityText: activeActivityText,
-        retry: activeRetry,
+        retry: enabled && isWorking ? (retry ?? null) : null,
+        backgroundWait: enabled && isWorking ? (backgroundWait ?? null) : null,
         messages: rows,
         inLiveWorkingTurn
       }),
     [
       active,
       activeActivityText,
-      activeRetry,
+      backgroundWait,
+      enabled,
       gate.working,
       inLiveWorkingTurn,
+      isWorking,
       lineYields,
+      retry,
       rows,
       stopping
     ]

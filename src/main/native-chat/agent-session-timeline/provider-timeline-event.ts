@@ -3,7 +3,10 @@
 // Settled rows never regress; external Stop cancels text/prompts but leaves calls for provider settlement.
 // Each provider child gets a new generation; session.ended rejects all later events.
 
-import type { AgentSessionTurnRetryActivity } from '../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   AgentJournalApprovalItem,
@@ -126,8 +129,11 @@ export type ProviderTimelineEvent =
       type: 'activity'
       text: string | null
       retry?: AgentSessionTurnRetryActivity
+      backgroundWait?: AgentSessionTurnBackgroundWaitActivity
       /** Scope live activity updates/clears to one open provider turn so a late callback cannot touch a newer turn. */
       turn?: string
+      /** Passive activities (such as background-wait updates) do not reset turn-quiet timers. */
+      passive?: true
     }
   /** Unmodeled traffic uses the bounded fallback row. */
   | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)

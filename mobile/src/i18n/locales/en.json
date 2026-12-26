@@ -5453,7 +5453,16 @@
       "waitingOnCommands_one": "Waiting on {{count}} command",
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
-      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks",
+      "waitingOnSubagents_one": "Waiting on {{count}} subagent",
+      "waitingOnSubagents_other": "Waiting on {{count}} subagents",
+      "waitingOnCombined": "Waiting on {{first}} and {{second}}",
+      "waitingOnCommandPart_one": "{{count}} command",
+      "waitingOnCommandPart_other": "{{count}} commands",
+      "waitingOnTaskPart_one": "{{count}} background task",
+      "waitingOnTaskPart_other": "{{count}} background tasks",
+      "waitingOnSubagentPart_one": "{{count}} subagent",
+      "waitingOnSubagentPart_other": "{{count}} subagents"
     },
     "botNotice": {
       "settings": "Settings"

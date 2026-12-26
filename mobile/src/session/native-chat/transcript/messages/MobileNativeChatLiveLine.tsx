@@ -11,7 +11,10 @@ import {
   type LucideIcon
 } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
+import {
+  formatMobileBackgroundWaitLabel,
+  formatMobileNativeChatActiveTurnLabel
+} from './native-chat-turn-status-copy'
 import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
 import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -60,18 +63,20 @@ export function MobileNativeChatLiveLine({
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
   const waitingOnTasks = line.waitingOnTasks
-  const label = waitingOnTasks
-    ? waitingOnTasks.commands
-      ? t('chat.liveLine.waitingOnCommands', 'Waiting on {{count}} commands', {
-          count: waitingOnTasks.count,
-          defaultValue_one: 'Waiting on {{count}} command'
-        })
-      : t('chat.liveLine.waitingOnTasks', 'Waiting on {{count}} background tasks', {
-          count: waitingOnTasks.count,
-          defaultValue_one: 'Waiting on {{count}} background task'
-        })
+  const passiveWait =
+    resolved.source === 'backgroundWait'
+      ? resolved.backgroundWait
+      : waitingOnTasks
+        ? {
+            backgroundTasks: waitingOnTasks.count,
+            subagents: 0,
+            ...(waitingOnTasks.commands ? { commandsOnly: true } : {})
+          }
+        : null
+  const label = passiveWait
+    ? formatMobileBackgroundWaitLabel(passiveWait, t)
     : formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t, remainingRetrySeconds)
-  const Glyph: LucideIcon = waitingOnTasks
+  const Glyph: LucideIcon = passiveWait
     ? Clock
     : resolved.source === 'retry'
       ? RotateCw
@@ -86,11 +91,7 @@ export function MobileNativeChatLiveLine({
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   const { hidden } = line
   const labelType = chatRowType(fontScale)
-  const shimmer = useWorkingShimmer(
-    !hidden && !waitingOnTasks,
-    colors.textMuted,
-    colors.textPrimary
-  )
+  const shimmer = useWorkingShimmer(!hidden && !passiveWait, colors.textMuted, colors.textPrimary)
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
   const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
@@ -123,7 +124,7 @@ export function MobileNativeChatLiveLine({
             {/* Waiting on its background work, the agent does nothing: the line holds still. The
                 glyph breathes and a band of light crosses the words, as ChatGPT's "Thinking…". */}
             <View style={styles.lead}>
-              <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.glyph}>
+              <MobileNativeChatBreathing active={!passiveWait} style={styles.glyph}>
                 <Glyph size={glyphSize} color={colors.textMuted} strokeWidth={2} />
               </MobileNativeChatBreathing>
               <Text
