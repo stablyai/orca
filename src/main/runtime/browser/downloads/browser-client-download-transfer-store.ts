@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { releasePageClaims } from './client-download-claims'
 import { BrowserClientDownloadTransferStore } from './browser-client-download-transfers'
 import {
   captureRuntimeFileMutationExpectation,
@@ -54,6 +55,7 @@ export function releaseBrowserClientDownloadTransfersForPage(
   browserPageId: string,
   pageHostGeneration?: number
 ): Promise<void> {
+  releasePageClaims(browserPageId, pageHostGeneration)
   return stores.get(runtime)?.releasePage(browserPageId, pageHostGeneration) ?? Promise.resolve()
 }
 

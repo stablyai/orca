@@ -155,8 +155,10 @@ export class BrowserGuestDirectory {
     this.sessionProfileIdByPageId.clear()
   }
 
-  rendererForPage(browserTabId: string): Electron.WebContents | null {
-    const rendererWebContentsId = this.rendererIdByPageId.get(browserTabId)
+  rendererForPage(
+    browserTabId: string,
+    rendererWebContentsId: number | null | undefined = this.rendererIdByPageId.get(browserTabId)
+  ): Electron.WebContents | null {
     if (!rendererWebContentsId) {
       return null
     }

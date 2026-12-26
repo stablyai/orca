@@ -151,7 +151,7 @@ export class BrowserManagerParts {
     rendererIdByPageId: this.guests.rendererIdByPageId,
     forgetRenderer: (browserPageId) => this.guests.forgetRenderer(browserPageId),
     emitPageEvent: (browserPageId, event) => this.pageEvents.emit(browserPageId, event),
-    rendererForPage: (browserPageId) => this.guests.rendererForPage(browserPageId)
+    rendererForPage: (pageId, owner) => this.guests.rendererForPage(pageId, owner)
   })
   readonly downloadClaims = new BrowserDownloadClaims((guestId) => this.guests.popupOwner(guestId))
   readonly downloadIntake = new BrowserDownloadIntake(
