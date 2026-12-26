@@ -2,6 +2,7 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { hostProject, hostButton, ready } from './bridge-drop.mjs'
+import { byDialog } from './who-gets-stuck.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
@@ -32,4 +33,22 @@ export async function run(starts) {
       if (pairing(tag)) log('LOG LINES ' + appLog(tag).split('\n').filter((l) => /pairing changed|Error occurred/.test(l)).slice(0, 12).join(' / ').slice(0, 1500))
     }
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log(`RESULT all ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingAll]), 3000)}`); try { await q.killApp() } catch {} process.exit(0) }
+}
+
+/** a new profile, the host added by the dialog or by the direct call, files opened right away: does Orca say it can't tell the file's host? */
+export async function owner(...ways) {
+  app(); const all = []; let i = 0
+  for (const way of ways) {
+    const id = `${++i}${Date.now().toString(36).slice(-4)}`, tag = 'ow' + id, w = 'ow' + id, p = `/home/u/${w}/cw`, r = { way }
+    try {
+      const envs = () => js(`return (g().runtimeEnvironments??[]).map(e=>e.id)`), made = await hostProject(tag, w, way === 'dialog' ? { add: byDialog } : {}); r.hostListInWindow = await envs()
+      log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && for f in one two three four; do echo content of $f > $f.txt; done && ls`)); await sleep(3000)
+      const seen = async (n) => { const t = Date.now(); let l, bad; while (Date.now() - t < 15000) { l = await look(); bad = await js(`return (document.body.innerText.match(/Unable to load file[^]*?Retry/)||[null])[0]`); if (bad || l.text?.includes(`content of ${n}`)) break; await sleep(250) } if (bad || !l.text) await q.shot(`${way}-${i}-${n}`); return bad ? bad.replace(/\n+/g, ' | ') : l.text?.includes(`content of ${n}`) ? 'shown' : `NOT SHOWN ${short(l)}` }
+      for (const n of ['one', 'two']) { await openFile(p, `${n}.txt`); r[`${n}, opened by a call`] = await seen(n) }
+      for (const n of ['three', 'four']) { let c; for (let k = 0; k < 10; k++) { c = await q.click(q.rect(`[...document.querySelectorAll('span,div')].filter(e=>e.offsetParent&&!e.children.length&&e.textContent.trim()==='${n}.txt'&&!e.closest('[role=tab],[data-tab-id]')).at(-1)`)); if (/clicked/.test(c)) break; await sleep(1500) } await sleep(1500); r[`${n}, clicked in the file list`] = [c, await seen(n)] }
+      r.hostListAfter = await envs(); r.files = await js(`return (g().openFiles??[]).map(f=>[f.relativePath,f.runtimeEnvironmentId??null,!!f.operationProvenance])`); r.pairingLines = pairing(tag); if (JSON.stringify(r).includes('verify which host')) log('APP LOG ' + appLog(tag).slice(-3000))
+    } catch (e) { r.threw = e.stack.slice(0, 400); await q.shot(`${way}-${i}-threw`).catch(() => '') }
+    all.push(r); log(`RESULT ${way} ${i}: ${short(r, 2500)}`); try { await q.killApp() } catch {} await sleep(4000)
+  }
+  log('RESULT verify message seen: ' + short(all.map((r) => [r.way, JSON.stringify(r).includes('verify which host')]))); process.exit(0)
 }
