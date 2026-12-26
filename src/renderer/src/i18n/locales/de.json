@@ -7493,7 +7493,9 @@
             "6d0a8cd179": "Haustier anzeigen",
             "1fbc51cc77": "Haustier ausblenden",
             "petFallbackLabel": "Haustier",
-            "petHiddenLabel": "{{pet}} ausgeblendet"
+            "petHiddenLabel": "{{pet}} ausgeblendet",
+            "showOutsideWindow": "Außerhalb des Orca-Fensters anzeigen",
+            "outsideUnavailable": "Unter Wayland nicht verfügbar"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Keine externen Ports erkannt",
@@ -9588,9 +9590,12 @@
           "34f03eb0de": "Board-Einstellungen",
           "26cbc92150": "Board-Einstellungen für Arbeitsbereiche",
           "87d24a0c2f": "Board- und Issue-Status synchronisieren",
-          "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist."
+          "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist.",
+          "hostManagedStatuses": "Vom Host verwaltete Status",
+          "hostManagedStatusesReadOnly": "Hier nur lesbar. Diese Status auf ihren gekoppelten Hosts bearbeiten."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "Hier nur lesbar. Diesen Status auf dem gekoppelten Host bearbeiten.",
           "8ad104642b": "Leer",
           "3611d1ae7f": "Spaltenbreite des Arbeitsbereich-Boards ändern",
           "2df01a03ff": "Keine Treffer",
@@ -10114,6 +10119,8 @@
           "create": "Arbeitsbereich erstellen"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "Dieser Status gehört zu einem anderen Host.",
+          "statusDropPartiallyRefused": "Einige Arbeitsbereiche können keinen Status von einem anderen Host verwenden.",
           "1975a4e480": "Synchronisierung des Aufgabenstatus fehlgeschlagen",
           "e02b0d92ff": "Synchronisierung des Aufgabenstatus übersprungen",
           "c1d2e3f4a5": "Linear-Issue {{value0}} konnte nicht gelesen werden.",
@@ -30471,6 +30478,11 @@
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
       "appIconImage": "App-Symbolbild"
+    },
+    "pet": {
+      "openOrca": "Orca öffnen",
+      "moveInside": "Zurück ins Orca-Fenster verschieben",
+      "hide": "Haustier ausblenden"
     }
   },
   "runtime": {
@@ -30662,6 +30674,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",
+      "precheckExitLine": "Exit-Code {{exitCode}} · {{line}}",
       "noDispatchHost": "Zum Starten der Automatisierung war kein Orca-Fenster verfügbar.",
       "unevaluableSchedule": "Orca konnte diese Automatisierung nicht auswerten und hat diese Ausführung übersprungen.",
       "noRunnableHost": "Dieser Automatisierung fehlt ein Host zur Ausführung.",
@@ -30729,6 +30742,7 @@
       "agentCommandMissing": "Der Automatisierungs-Agent wurde nicht gestartet; dieser Host konnte seinen Befehl nicht ausführen ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} hat innerhalb von 6 Stunden kein Ergebnis gemeldet. Öffne den Chat, bevor du es erneut ausführst.",
       "agentUnconfirmedAfterRestart": "{{agent}} konnte diese Ausführung nach dem Neustart von Orca nicht bestätigen. Öffne den zugehörigen Arbeitsbereich, bevor du es erneut ausführst.",
+      "agentStoppedOnError": "{{agent}} wurde wegen eines Fehlers gestoppt, bevor diese Ausführung abgeschlossen war.",
       "agentStoppedReporting": "{{agent}} meldet das Ergebnis dieser Ausführung nicht mehr. Öffne den Chat, bevor du es erneut ausführst."
     },
     "extraAgentArgs": {

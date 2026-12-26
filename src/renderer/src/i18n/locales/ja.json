@@ -6359,7 +6359,9 @@
             "6d0a8cd179": "ペットを表示",
             "1fbc51cc77": "ペットを非表示",
             "petFallbackLabel": "ペット",
-            "petHiddenLabel": "{{pet}} は非表示"
+            "petHiddenLabel": "{{pet}} は非表示",
+            "showOutsideWindow": "Orca ウィンドウの外に表示",
+            "outsideUnavailable": "Wayland では利用できません"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "外部ポートが検出されませんでした",
@@ -8416,9 +8418,12 @@
           "34f03eb0de": "ボード設定",
           "26cbc92150": "ワークスペースボードの設定",
           "87d24a0c2f": "ボードと Issue のステータスを同期",
-          "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。"
+          "4c2eaa78cc": "リンク済みワークスペースを移動すると、一致するワークフロー状態がある場合に Linear Issue のステータスが更新されます。",
+          "hostManagedStatuses": "ホストが管理するステータス",
+          "hostManagedStatusesReadOnly": "ここでは読み取り専用です。これらのステータスは、ペアリング済みの各ホストで編集してください。"
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "ここでは読み取り専用です。このステータスは、ペアリング済みのホストで編集してください。",
           "8ad104642b": "空",
           "3611d1ae7f": "ワークスペースボードの列のサイズを変更する",
           "2df01a03ff": "一致なし",
@@ -9006,6 +9011,8 @@
           "repair": "再ペアリング…"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "このステータスは別のホストに属しています。",
+          "statusDropPartiallyRefused": "一部のワークスペースでは、別のホストのステータスを使用できません。",
           "1975a4e480": "タスクステータスの同期に失敗しました",
           "e02b0d92ff": "タスクステータスの同期をスキップしました",
           "c1d2e3f4a5": "Linear Issue {{value0}} を読み取れませんでした。",
@@ -30139,6 +30146,11 @@
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
       "appIconImage": "アプリアイコン画像"
+    },
+    "pet": {
+      "openOrca": "Orca を開く",
+      "moveInside": "Orca ウィンドウ内に戻す",
+      "hide": "ペットを非表示"
     }
   },
   "taskProviders": {
@@ -30695,6 +30707,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",
+      "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
       "noDispatchHost": "オートメーションを起動できる Orca ウィンドウがありませんでした。",
       "unevaluableSchedule": "Orca はこのオートメーションを評価できず、今回の実行をスキップしました。",
       "noRunnableHost": "このオートメーションには実行するホストがありません。",
@@ -30762,6 +30775,7 @@
       "agentCommandMissing": "オートメーション Agent が起動しませんでした。このホストではコマンド（{{missingCommandLine}}）を実行できませんでした。",
       "agentNoResultWithin6h": "{{agent}} は 6 時間以内に結果を報告しませんでした。再実行する前にチャットを開いてください。",
       "agentUnconfirmedAfterRestart": "Orca の再起動後、{{agent}} はこの実行を確認できませんでした。再実行する前にワークスペースを開いてください。",
+      "agentStoppedOnError": "{{agent}} はこの実行を完了する前にエラーで停止しました。",
       "agentStoppedReporting": "{{agent}} はこの実行の結果報告を停止しました。再実行する前にチャットを開いてください。"
     },
     "extraAgentArgs": {

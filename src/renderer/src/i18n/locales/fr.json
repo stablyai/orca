@@ -7124,7 +7124,9 @@
             "6d0a8cd179": "Afficher le compagnon",
             "1fbc51cc77": "Masquer le compagnon",
             "petFallbackLabel": "Compagnon",
-            "petHiddenLabel": "{{pet}} (non visible)"
+            "petHiddenLabel": "{{pet}} (non visible)",
+            "showOutsideWindow": "Afficher hors de la fenêtre Orca",
+            "outsideUnavailable": "Indisponible sous Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Aucun port externe détecté",
@@ -9314,9 +9316,12 @@
           "34f03eb0de": "Paramètres du tableau",
           "26cbc92150": "Paramètres du tableau des espaces de travail",
           "87d24a0c2f": "Synchroniser le tableau et le statut des issues",
-          "4c2eaa78cc": "Déplacer un espace de travail lié met à jour le statut de son issue Linear quand un état de workflow correspondant existe."
+          "4c2eaa78cc": "Déplacer un espace de travail lié met à jour le statut de son issue Linear quand un état de workflow correspondant existe.",
+          "hostManagedStatuses": "Statuts gérés par l'hôte",
+          "hostManagedStatusesReadOnly": "En lecture seule ici. Modifiez ces statuts sur leurs hôtes associés."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "En lecture seule ici. Modifiez ce statut sur l'hôte associé.",
           "8ad104642b": "Vide",
           "3611d1ae7f": "Redimensionner les colonnes du tableau des espaces de travail",
           "2df01a03ff": "Aucun résultat",
@@ -9835,6 +9840,8 @@
           "create": "Créer un espace de travail"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "Ce statut appartient à un autre hôte.",
+          "statusDropPartiallyRefused": "Certains espaces de travail ne peuvent pas utiliser un statut d'un autre hôte.",
           "1975a4e480": "Échec de la synchronisation du statut des tâches",
           "e02b0d92ff": "Synchronisation du statut des tâches ignorée",
           "c1d2e3f4a5": "L'issue Linear {{value0}} n'a pas pu être lue.",
@@ -30712,6 +30719,11 @@
       "importKittyConfig": "Importer la configuration Kitty",
       "pickAppIcon": "Choisir l'icône de l'application",
       "appIconImage": "Image de l'icône de l'application"
+    },
+    "pet": {
+      "openOrca": "Ouvrir Orca",
+      "moveInside": "Ramener dans la fenêtre Orca",
+      "hide": "Masquer le compagnon"
     }
   },
   "taskProviders": {
@@ -31282,6 +31294,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "Le tour du bot a échoué, mais cette exécution n’a pas enregistré l’erreur du fournisseur. Le Chat d’origine peut contenir plus de détails.",
       "providerDetail": "Erreur : {{detail}}",
+      "precheckExitLine": "Code de sortie {{exitCode}} · {{line}}",
       "noDispatchHost": "Aucune fenêtre Orca n’était disponible pour lancer l’automatisation.",
       "unevaluableSchedule": "Orca n’a pas pu évaluer cette automatisation et a ignoré cette occurrence.",
       "noRunnableHost": "Cette automatisation n’a pas d’hôte sur lequel s’exécuter.",
@@ -31349,6 +31362,7 @@
       "agentCommandMissing": "L'agent d'automatisation n'a pas démarré ; cet hôte n'a pas pu exécuter sa commande ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} n'a signalé aucun résultat en 6 heures. Ouvrez le chat avant de relancer.",
       "agentUnconfirmedAfterRestart": "{{agent}} n'a pas pu confirmer cette exécution après le redémarrage d'Orca. Ouvrez son espace de travail avant de relancer.",
+      "agentStoppedOnError": "{{agent}} s'est arrêté à cause d'une erreur avant de terminer cette exécution.",
       "agentStoppedReporting": "{{agent}} a cessé de signaler le résultat de cette exécution. Ouvrez le chat avant de relancer."
     },
     "extraAgentArgs": {
