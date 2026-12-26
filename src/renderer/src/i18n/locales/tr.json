@@ -24075,7 +24075,6 @@
         "prompt": "İstem",
         "result": "Sonuç",
         "close": "Kapat",
-        "needsYou": "Yanıtınız gerekiyor",
         "agentNeedsYou": "{{name}} yanıtınızı bekliyor",
         "mainNeedsYou": "Ana ajan yanıtınızı bekliyor",
         "show": "Göster",
@@ -24084,7 +24083,9 @@
         },
         "loadingSteps": "Adımları yükleniyor…",
         "earlierSteps": "Önceki adımlar gösterilmiyor",
-        "stepsUnread": "Adımları okunamadı"
+        "stepsUnread": "Adımları okunamadı",
+        "readOnly": "Salt okunur",
+        "readOnlyReason": "Bir alt ajana mesaj gönderemezsiniz"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
