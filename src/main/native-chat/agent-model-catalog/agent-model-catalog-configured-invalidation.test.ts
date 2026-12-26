@@ -13,6 +13,8 @@ import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fin
 import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
+import { resolveAgentModelCatalogScope } from './agent-model-catalog-scope'
+import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
 import {
   AGENT_MODEL_CATALOG_MAX_ENTRIES,
   AgentModelCatalogStore
@@ -682,4 +684,144 @@ it('matches command-kind account-scoped ACP input stamps across prewarm and work
     workspace
   })
   expect(chatFolder).not.toBe(prewarmFolder)
+})
+
+it('clears a stale default after restart even when an unstamped discovery saved the row without inputStamp', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-unstamped-restart'
+
+  const first = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  await first.attachPersistence(openTestPersistence(dir))
+  first.observeInputs(fp, 'config-v1')
+  first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = first.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  first.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  first.observeInputs(fp, undefined)
+  first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  expect(first.get(fp)?.inputStamp).toBeUndefined()
+  expect(first.get(fp)?.configured?.inputStamp).toBe('config-v1')
+  await first.flushPersistence()
+
+  // Restart 1: attach before observing B.
+  const second = new AgentModelCatalogStore({ now: () => 1_001_000 })
+  await second.attachPersistence(openTestPersistence(dir))
+  expect(second.get(fp)?.inputStamp).toBeUndefined()
+  second.observeInputs(fp, 'config-v2')
+  expect(second.get(fp)?.configured).toBeNull()
+  expect(second.get(fp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+
+  // Restart 2: observe B before attachPersistence hydrates the row.
+  const third = new AgentModelCatalogStore({ now: () => 1_002_000 })
+  const basePersistence = openTestPersistence(dir)
+  const save = vi.fn(basePersistence.save)
+  third.observeInputs(fp, 'config-v2')
+  await third.attachPersistence({
+    load: basePersistence.load,
+    save,
+    flush: basePersistence.flush
+  })
+  expect(third.get(fp)?.configured).toBeNull()
+  expect(third.get(fp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(false)
+  expect(save).toHaveBeenCalledTimes(1)
+
+  // Restart 3: unstamped discovery before observing a stamp must not falsely verify entry.inputStamp.
+  const fourth = new AgentModelCatalogStore({ now: () => 1_003_000 })
+  await fourth.attachPersistence(openTestPersistence(dir))
+  fourth.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  expect(fourth.get(fp)?.inputStamp).toBeUndefined()
+  expect(fourth.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  fourth.observeInputs(fp, 'config-v2')
+  expect(fourth.get(fp)?.configured).toBeNull()
+})
+
+it('ignores out-of-order stamp observations and preserves the newer configured default', async () => {
+  const dir = await createTempStateDir()
+  const fp = 'opencode-out-of-order'
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const basePersistence = openTestPersistence(dir)
+  const save = vi.fn(basePersistence.save)
+  await store.attachPersistence({
+    load: basePersistence.load,
+    save,
+    flush: basePersistence.flush
+  })
+
+  const olderGen = store.beginInputObservation()
+  const newerGen = store.beginInputObservation()
+
+  store.observeInputs(fp, 'config-v2', newerGen)
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  const savesBeforeStale = save.mock.calls.length
+
+  store.observeInputs(fp, 'config-v1', olderGen)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(store.get(fp)?.inputStamp).toBe('config-v2')
+  expect(store.get(fp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(true)
+  expect(save).toHaveBeenCalledTimes(savesBeforeStale)
+
+  // A direct observation without a generation also fences older in-flight observations.
+  const staleAfterDirect = store.beginInputObservation()
+  store.observeInputs(fp, 'config-v2')
+  store.observeInputs(fp, 'config-v1', staleAfterDirect)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(store.get(fp)?.inputStamp).toBe('config-v2')
+})
+
+it('ignores a late resolveAgentModelCatalogScope observation after a newer lookup commits', async () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-scope-race'
+  const olderGate = Promise.withResolvers<{ inputStamp: string }>()
+  let call = 0
+  const deps = {
+    store,
+    probes: {
+      opencode: {
+        resolve: () => {
+          call += 1
+          if (call === 1) {
+            return olderGate.promise
+          }
+          return Promise.resolve({ inputStamp: 'config-v2' })
+        }
+      }
+    }
+  } as unknown as AgentModelCatalogServiceDeps
+  const home = { variable: 'XDG_CONFIG_HOME', path: '/account' } as const
+  const params = {
+    agent: 'opencode',
+    workspacePath: '/project',
+    savedOnly: true,
+    relistRequested: () => false,
+    onRecover: () => {}
+  }
+
+  const olderRead = resolveAgentModelCatalogScope(deps, params, undefined, fp, home)
+  await resolveAgentModelCatalogScope(deps, params, undefined, fp, home)
+  store.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+
+  olderGate.resolve({ inputStamp: 'config-v1' })
+  await olderRead
+
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  expect(store.get(fp)?.inputStamp).toBe('config-v2')
+  expect(store.get(fp)?.models.find((m) => m.id === 'b')?.isDefault).toBe(true)
 })

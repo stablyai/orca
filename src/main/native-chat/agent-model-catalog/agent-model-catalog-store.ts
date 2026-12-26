@@ -198,8 +198,10 @@ export class AgentModelCatalogStore {
     this.failures.expireAgent(agent)
   }
 
-  observeInputs = (fingerprint: string, stamp: string | undefined): void =>
-    this.inputs.observeInputs(fingerprint, stamp)
+  beginInputObservation = (): number => this.inputs.beginObservation()
+
+  observeInputs = (fingerprint: string, stamp: string | undefined, generation?: number): void =>
+    this.inputs.observeInputs(fingerprint, stamp, generation)
 
   inputRevision = (): number => this.inputs.inputRevision()
 
@@ -256,8 +258,8 @@ export class AgentModelCatalogStore {
     now: this.now,
     persistenceTtlMs: this.persistenceTtlMs,
     inputStampFor: (fingerprint: string) => this.inputs.stampFor(fingerprint),
-    hydrateStamp: (fingerprint: string, stamp: string) =>
-      this.inputs.hydrateStamp(fingerprint, stamp),
+    hydrateStamp: (fingerprint: string, stamp: string, seedObserved?: boolean) =>
+      this.inputs.hydrateStamp(fingerprint, stamp, seedObserved),
     noteInputChange: (fingerprint: string) => this.inputs.noteInputChange(fingerprint),
     persistence: this.persistence,
     evict: () => this.evictOverCap(),

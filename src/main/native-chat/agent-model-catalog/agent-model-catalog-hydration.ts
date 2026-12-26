@@ -32,7 +32,7 @@ export function hydratePersistedAgentModelCatalogEntries(
     dueEntries: Set<string>
     failures: AgentModelCatalogFailures
     inputStampFor: (fingerprint: string) => string | null | undefined
-    hydrateStamp: (fingerprint: string, stamp: string) => void
+    hydrateStamp: (fingerprint: string, stamp: string, seedObserved?: boolean) => void
     noteInputChange?: (fingerprint: string) => void
     evict: () => boolean
     now: () => number
@@ -43,7 +43,7 @@ export function hydratePersistedAgentModelCatalogEntries(
   if (loaded.length === 0) {
     return false
   }
-  const hydratedStamps: [string, string][] = []
+  const hydratedStamps: [string, string, boolean][] = []
   const clock = state.now()
   const inProcess = new Map(state.entries)
   state.entries.clear()
@@ -53,11 +53,12 @@ export function hydratePersistedAgentModelCatalogEntries(
       continue
     }
     const observedStamp = state.inputStampFor(saved.fingerprint)
+    const savedStamp = saved.inputStamp ?? saved.configured?.inputStamp
     const stampChanged =
       observedStamp !== undefined &&
       observedStamp !== null &&
-      saved.inputStamp !== undefined &&
-      observedStamp !== saved.inputStamp
+      savedStamp !== undefined &&
+      observedStamp !== savedStamp
     let entry =
       stampChanged && saved.configured !== null
         ? withoutAgentModelCatalogConfiguredDefault(saved)
@@ -79,18 +80,21 @@ export function hydratePersistedAgentModelCatalogEntries(
     ) {
       state.dueEntries.add(entry.fingerprint)
     }
-    const stampToHydrate = observedStamp === null ? saved.inputStamp : entry.inputStamp
-    if (stampToHydrate !== undefined && (observedStamp === undefined || observedStamp === null)) {
-      hydratedStamps.push([entry.fingerprint, stampToHydrate])
+    if (observedStamp === undefined || observedStamp === null) {
+      if (saved.inputStamp !== undefined) {
+        hydratedStamps.push([entry.fingerprint, saved.inputStamp, observedStamp === undefined])
+      } else if (entry.configured?.inputStamp !== undefined) {
+        hydratedStamps.push([entry.fingerprint, entry.configured.inputStamp, false])
+      }
     }
   }
   for (const [fingerprint, entry] of inProcess) {
     state.entries.set(fingerprint, entry)
   }
   const evicted = state.evict()
-  for (const [fingerprint, stamp] of hydratedStamps) {
+  for (const [fingerprint, stamp, seedObserved] of hydratedStamps) {
     if (state.entries.has(fingerprint)) {
-      state.hydrateStamp(fingerprint, stamp)
+      state.hydrateStamp(fingerprint, stamp, seedObserved)
     }
   }
   return evicted || invalidated

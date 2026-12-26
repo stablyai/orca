@@ -199,7 +199,7 @@ function writeAgentModelCatalogSuccess(
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
   const stamp = state.inputStampFor(fingerprint) ?? undefined
   const now = state.now()
-  const entry =
+  const built =
     source === 'live'
       ? withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
       : verifiedDiscoveryEntry(observed, success, reading, {
@@ -209,6 +209,13 @@ function writeAgentModelCatalogSuccess(
           now,
           ttlMs: state.persistenceTtlMs
         })
+  const configuredStamp = stamp ?? previous?.inputStamp ?? previous?.configured?.inputStamp
+  const entry =
+    built.configured !== null &&
+    built.configured.inputStamp === undefined &&
+    configuredStamp !== undefined
+      ? { ...built, configured: { ...built.configured, inputStamp: configuredStamp } }
+      : built
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -222,7 +229,8 @@ function writeAgentModelCatalogSuccess(
     previous !== entry &&
     (factsChanged ||
       previous?.inputStamp !== entry.inputStamp ||
-      previous?.verifiedAt !== entry.verifiedAt)
+      previous?.verifiedAt !== entry.verifiedAt ||
+      previous?.configured?.inputStamp !== entry.configured?.inputStamp)
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }

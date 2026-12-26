@@ -37,7 +37,9 @@ export class AgentModelCatalogInputs {
   private readonly inputStamps = new Map<string, string | null>()
   private readonly lastConcreteStamps = new Map<string, string>()
   private readonly changedRevisions = new Map<string, number>()
+  private readonly observationGenerations = new Map<string, number>()
   private nextRevision = 0
+  private nextObservationGeneration = 0
 
   constructor(
     private readonly state: {
@@ -62,6 +64,10 @@ export class AgentModelCatalogInputs {
 
   inputRevision(): number {
     return this.nextRevision
+  }
+
+  beginObservation(): number {
+    return ++this.nextObservationGeneration
   }
 
   private setObservedStamp(fingerprint: string, stamp: string | null): void {
@@ -114,9 +120,9 @@ export class AgentModelCatalogInputs {
   }
 
   /** Hydrate a persisted stamp without triggering scope expiration or overwriting a null observation. */
-  hydrateStamp(fingerprint: string, stamp: string): void {
+  hydrateStamp(fingerprint: string, stamp: string, seedObserved = true): void {
     const existing = this.inputStamps.get(fingerprint)
-    if (existing === undefined) {
+    if (seedObserved && existing === undefined) {
       this.setObservedStamp(fingerprint, stamp)
     }
     if (!this.lastConcreteStamps.has(fingerprint)) {
@@ -124,11 +130,21 @@ export class AgentModelCatalogInputs {
     }
   }
 
-  observeInputs(fingerprint: string, stamp: string | undefined): void {
+  observeInputs(fingerprint: string, stamp: string | undefined, generation?: number): void {
+    const currentGeneration = this.observationGenerations.get(fingerprint) ?? 0
+    if (generation !== undefined && generation < currentGeneration) {
+      return
+    }
+    const appliedGeneration =
+      generation !== undefined ? generation : ++this.nextObservationGeneration
+    this.observationGenerations.delete(fingerprint)
+    this.observationGenerations.set(fingerprint, appliedGeneration)
+    this.pruneMapOutsideEntries(this.observationGenerations)
     const previousStamp = this.inputStamps.get(fingerprint)
     const observed = stamp ?? null
     const entry = this.state.entries.get(fingerprint)
-    const priorStamp = this.lastConcreteStamps.get(fingerprint) ?? entry?.inputStamp
+    const priorStamp =
+      this.lastConcreteStamps.get(fingerprint) ?? entry?.inputStamp ?? entry?.configured?.inputStamp
     const concreteChanged = observed !== null && priorStamp !== undefined && priorStamp !== observed
     const lastConcrete = observed ?? priorStamp
     this.setObservedStamp(fingerprint, observed)
@@ -137,6 +153,17 @@ export class AgentModelCatalogInputs {
     }
     if (concreteChanged) {
       this.recordConcreteChange(fingerprint)
+    } else if (
+      observed !== null &&
+      entry?.configured &&
+      entry.configured.inputStamp === undefined
+    ) {
+      const stamped = {
+        ...entry,
+        configured: { ...entry.configured, inputStamp: observed }
+      }
+      this.state.entries.set(fingerprint, stamped)
+      this.state.saveEntry(stamped)
     }
     const stampChanged =
       previousStamp !== observed &&
@@ -161,12 +188,38 @@ export class AgentModelCatalogInputs {
       return
     }
     const previous = this.state.entries.get(fingerprint)
-    const entry = previous && entryWithConfiguredDefault(previous, choice, this.state.now(), source)
-    if (!previous || !entry) {
+    if (!previous) {
       return
     }
+    const configuredInputStamp =
+      this.lastConcreteStamps.get(fingerprint) ??
+      previous.inputStamp ??
+      previous.configured?.inputStamp
+    const raw = entryWithConfiguredDefault(previous, choice, this.state.now(), source)
+    const candidate =
+      raw ??
+      (previous.configured &&
+      configuredInputStamp !== undefined &&
+      previous.configured.inputStamp !== configuredInputStamp
+        ? previous
+        : null)
+    if (!candidate) {
+      return
+    }
+    const entry =
+      candidate.configured &&
+      configuredInputStamp !== undefined &&
+      candidate.configured.inputStamp !== configuredInputStamp
+        ? {
+            ...candidate,
+            configured: { ...candidate.configured, inputStamp: configuredInputStamp }
+          }
+        : candidate
     this.state.entries.set(fingerprint, entry)
-    if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+    if (
+      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry) ||
+      previous.configured?.inputStamp !== entry.configured?.inputStamp
+    ) {
       this.state.saveEntry(entry)
     }
     this.state.listingWaiters.notify(fingerprint)

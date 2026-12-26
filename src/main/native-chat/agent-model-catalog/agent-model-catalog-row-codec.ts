@@ -172,11 +172,13 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
   const sameModelIds = Array.isArray(configured.sameModelIds)
     ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
     : []
+  const inputStamp = typeof configured.inputStamp === 'string' ? configured.inputStamp : undefined
   return {
     modelId,
     ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
     ...(effort ? { effort } : {}),
-    at: configured.at
+    at: configured.at,
+    ...(inputStamp !== undefined ? { inputStamp } : {})
   }
 }
 
