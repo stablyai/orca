@@ -160,16 +160,10 @@ async function relaunchedChat(
   }
 }
 
+type OpenChat = Pick<Relaunched, 'current' | 'journal' | 'fence'>
+
 /** Accepts automatic continue's submission `id`, then completes its turn at `at`. */
-async function completeContinue(
-  {
-    current,
-    journal,
-    fence
-  }: Pick<Awaited<ReturnType<typeof relaunchedChat>>, 'current' | 'journal' | 'fence'>,
-  id: string,
-  at: number
-) {
+async function completeContinue({ current, journal, fence }: OpenChat, id: string, at: number) {
   await current.settleAccepted(id, 'continued')
   await journal.appendItem(
     { provider: 'codex', threadId: THREAD, turnId: 'completed-continue', ordinal: 0 },
@@ -495,10 +489,24 @@ async function afterCrash(chat: Relaunched): Promise<Relaunched> {
   const { current } = chat
   await current.crashRestartHostFromDisk()
   const { host } = current
+  // The app gives every host this hook; `relaunchedChat` set it on the first one only.
+  host.deps.launchAccountHome = chat.host.deps.launchAccountHome
   const { journal } = await host.conversation(SESSION)
   const fence = () => current.store.getRecord(SESSION)!.lease.runtimeFence
   return { ...chat, host, journal, fence }
 }
+
+/** The same chat after its agent exited on its own. */
+async function afterExit(chat: Relaunched): Promise<Relaunched> {
+  const { fence, generation } = chat.host.collaboratorsForTests().sessions.get(SESSION)!.child!
+  const ended = { type: 'ended', cause: 'unexpected-exit', reason: 'fixture' } as const
+  const child = { sessionId: SESSION, fence, acquisitionGeneration: generation! }
+  await chat.host.handleAdapterEvent({ ...ended, ...child })
+  return chat
+}
+
+const leftUnknown = ({ current }: Relaunched, id: string) =>
+  eventually(async () => expect((await current.submission(id))?.dispatchState).toBe('unknown'))
 
 const goneAgent = { probeOwner: async () => ({ outcome: 'pid-absent' as const }) }
 
@@ -556,21 +564,16 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
 )
 
 it.each([
-  ['the connection drops', 'failed'],
-  ['the app restarts', 'restarted']
-] as const)('keeps the limit behind a message left unanswered when %s', async (cause, reason) => {
+  ['the agent exits', 'failed', afterExit],
+  ['the app restarts', 'restarted', afterCrash]
+] as const)('keeps the limit behind a message left unanswered when %s', async (_, reason, end) => {
   const chat = await relaunchedChat(RESET, goneAgent)
   const { current } = chat
   chat.setEnabled(false)
   const mine = await queueActions(chat).queue('mine')
-  if (cause === 'the connection drops') {
-    current.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'fixture' })
-  }
   const id = await typeUnanswered(chat)
-  const later = cause === 'the app restarts' ? await afterCrash(chat) : chat
-  await eventually(async () =>
-    expect((await current.submission(id))?.dispatchState).toBe('unknown')
-  )
+  const later = await end(chat)
+  await leftUnknown(chat, id)
   expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
 
   // Nothing continues this limit by itself, so the bar must offer the way out after the reset.
@@ -588,8 +591,9 @@ it.each([
   async (_account, at, used, answer) => {
     const chat = await relaunchedChat(RESET, goneAgent)
     chat.setEnabled(false)
-    await typeUnanswered(chat)
+    const id = await typeUnanswered(chat)
     const later = await afterCrash(chat)
+    await leftUnknown(chat, id)
     chat.at(at, reading(used, NOW + at, NOW + 200_000))
     expect(await queueActions(later).resume()).toBe(answer)
   }
