@@ -10,6 +10,7 @@ type GoalHost = Pick<
   StructuredAgentSessionHost,
   'send' | 'deps' | 'conversation' | 'changeThreadGoal' | 'observeConversationPublications'
 >
+type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const CONTINUE_TURN_WAIT_MS = 30_000
@@ -25,12 +26,23 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
   host: GoalHost,
-  now: () => number
+  now: () => number,
+  { store, resolveWorkspacePath, logger }: UsageLimitDistroReads
 ): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
   return {
     distroAsleep: async (id) => {
-      const record = host.deps.store.getRecord(id)
-      return record !== null && isChatDistroAsleep(record, host.deps.resolveWorkspacePath)
+      try {
+        const record = store.getRecord(id)
+        return record !== null && (await isChatDistroAsleep(record, resolveWorkspacePath))
+      } catch (error) {
+        // Unknown holds this chat only; the other due chats still go out.
+        logger.warn('checking the distro of a usage-limited chat failed', {
+          scope: 'usage-limit-continue',
+          sessionId: id,
+          error
+        })
+        return true
+      }
     },
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId) =>

@@ -34,12 +34,13 @@ export async function isChatDistroAsleep(
     return false
   }
   const { workspaceId, wslDistro } = record.location
-  const folder =
-    agentSessionPinnedLaunchDirectory(record) ??
+  const launchDirectory =
+    record.launchDirectory ??
     // A stopped distro can fail the lookup; the id still names the folder.
     (await resolveWorkspacePath?.(workspaceId).catch(() => undefined)) ??
-    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ??
-    ''
+    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  // Read as a pin, so a moved chat's drive letter that leads elsewhere now counts as its share.
+  const folder = agentSessionPinnedLaunchDirectory({ ...record, launchDirectory }) ?? ''
   return (await blockedWslDistroForPath(folder, wslDistro)) !== null
 }
 
