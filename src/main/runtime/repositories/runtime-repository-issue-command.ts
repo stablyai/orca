@@ -67,7 +67,7 @@ export class RuntimeRepositoryIssueCommand {
     if (isFolderRepo(repo)) {
       return { ok: true }
     }
-    // Why: an `ssh:` repo is not served here; the write is dropped, as when it was unreachable.
+    // Why: an `ssh:` repo is not served here; an issue command is dropped, as when it was unreachable.
     if (!getRepoDialableSshTargetId(repo)) {
       await writeIssueCommandUnlessWslStopped(
         repo.path,
@@ -76,6 +76,8 @@ export class RuntimeRepositoryIssueCommand {
         options,
         kind
       )
+    } else if (kind === 'review') {
+      throw new Error("Orca can't save a review command for a project this server opens over SSH.")
     }
     return { ok: true }
   }
