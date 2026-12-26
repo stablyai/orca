@@ -131,7 +131,7 @@ it('keeps edits made through an account and a file that replaced the link', () =
   vi.stubEnv('CODEX_HOME', customHome)
   syncSystemCodexResourcesIntoManagedHome(account)
   // Windows without the file symlink privilege falls back to a copy.
-  if (!lstatSync(target).isSymbolicLink()) {
+  if (process.platform === 'win32' && !lstatSync(target).isSymbolicLink()) {
     return
   }
 

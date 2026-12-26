@@ -1,4 +1,3 @@
-import { lstatSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
@@ -6,11 +5,6 @@ import {
   isLegacySharedCodexHome,
   isPerAccountManagedCodexHome
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import {
-  LINKED_MANAGED_HOME_MARKER,
-  MANAGED_HOME_MARKER
-} from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
-import { observe, observeResolvedPathEntry } from '../codex-path-observation'
 
 export const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
 
@@ -76,38 +70,16 @@ export function getOrcaUserDataPath(): string {
   return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
-function isOrcaCodexHome(homePath: string): boolean {
+export function isOrcaCodexHome(homePath: string): boolean {
   return isPerAccountManagedCodexHome(homePath) || isLegacySharedCodexHome(homePath)
 }
 
 /** The CODEX_HOME Orca inherited from the user; null when unset, the default, or injected by Orca. */
-function getUserCodexHomeOverride(): string | null {
+export function getUserCodexHomeOverride(): string | null {
   const { CODEX_HOME: inherited, ORCA_CODEX_HOME: injected } = process.env
   const systemHomePath = getSystemCodexHomePath()
   const homePath = resolve(resolveAbsoluteDirOverride(inherited, systemHomePath))
   return homePath === systemHomePath || inherited === injected || isOrcaCodexHome(homePath)
     ? null
     : homePath
-}
-
-/** Where the user keeps AGENTS.md; null when that cannot be read or told apart from an Orca home. */
-export function resolveGlobalInstructionsHome(systemHomePath: string): string | null {
-  const userHome = getUserCodexHomeOverride()
-  if (!userHome) {
-    return systemHomePath
-  }
-  const instructions = observeResolvedPathEntry(join(userHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
-  const realHome = observe(() => realpathSync.native(userHome))
-  const markers = [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER].map(
-    (name) => observe(() => lstatSync(join(userHome, name))).kind
-  )
-  if (
-    instructions.kind === 'absent' ||
-    (instructions.kind === 'present' && !instructions.value.isFile()) ||
-    (realHome.kind === 'present' && isOrcaCodexHome(realHome.value)) ||
-    markers.includes('present')
-  ) {
-    return systemHomePath
-  }
-  return [instructions.kind, realHome.kind, ...markers].includes('indeterminate') ? null : userHome
 }

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 
+/** `isLink`: a link whose source can change, recorded so sync can tell it from the user's own. */
 export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
@@ -16,31 +17,16 @@ export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string,
-  contents?: Buffer
-): void {
-  writeResourceMarker(managedHomePath, entryName, {
-    sourcePath,
-    contentHash: contents && hashContents(contents)
-  })
-}
-
-/** Records a link whose source can change, so sync can retire it without claiming the user's own. */
-export function markLinkedResource(
-  managedHomePath: string,
-  entryName: string,
-  sourcePath: string
-): void {
-  writeResourceMarker(managedHomePath, entryName, { sourcePath, isLink: true })
-}
-
-function writeResourceMarker(
-  managedHomePath: string,
-  entryName: string,
-  marker: CopiedResourceMarker
+  { contents, isLink }: { contents?: Buffer; isLink?: boolean } = {}
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
   // Atomic: a truncated marker would pass the copy off as the user's own and freeze it.
+  const marker: CopiedResourceMarker = {
+    sourcePath,
+    contentHash: contents && hashContents(contents),
+    isLink
+  }
   writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
 
