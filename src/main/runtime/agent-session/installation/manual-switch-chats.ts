@@ -33,7 +33,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const canonical = createChatOrcaSessionIdResolver()
   const ids =
     counted?.keys() ?? new Map(openUsageLimitChats(store).map((id) => [canonical(id), id])).values()
-  const owner = (id: string) => chatMoveAssignment(runtime.openedOrchestrationDb(), id)
+  const owner = (id: string) => chatMoveAssignment(runtime.parts.orchestration.openedDb, id)
   const keyFor = (id: string) => {
     const record = store.getRecord(id)
     const source = record && provenAccountId(record)
@@ -170,7 +170,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           operationId: createStructuredAgentSessionOperationId(randomUUID),
           beginChatWorkerMove: runtime.beginChatWorkerMove,
           hasActiveWorkerDispatch:
-            host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.openedOrchestrationDb()),
+            host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.parts.orchestration.openedDb),
           facts: {
             provider,
             selectedId: accountId,

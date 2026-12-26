@@ -114,7 +114,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
       await withTimeoutResult(Promise.allSettled(lane.moves), 30_000)
     }
     pick.signal.throwIfAborted()
-    if (!runtime.openedOrchestrationDb()) {
+    if (!runtime.parts.orchestration.openedDb) {
       await loadOrchestrationDbClassIfPresent({})
       runtime.getExistingOrchestrationDbForReceipts()
     }
