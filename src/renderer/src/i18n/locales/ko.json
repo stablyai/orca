@@ -1533,6 +1533,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "왼쪽 클릭",
+          "defaultEditor": "기본 편집기",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -2419,6 +2422,9 @@
       }
     },
     "openIn": {
+      "leftClick": "파일 탐색기에서 왼쪽 클릭",
+      "leftClickHelp": "한 번의 클릭으로 파일을 열 앱을 선택하세요.",
+      "builtIn": "Orca 편집기",
       "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
       "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
     },

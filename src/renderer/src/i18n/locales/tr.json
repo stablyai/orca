@@ -2206,6 +2206,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "sol tıklama",
+          "defaultEditor": "varsayılan düzenleyici",
+          "neovim": "neovim",
           "windsurf": "Windsurf",
           "devin": "Devin",
           "devinDesktop": "Devin Desktop",
@@ -3524,6 +3527,9 @@
       }
     },
     "openIn": {
+      "leftClick": "Dosya gezgininde sol tıklama",
+      "leftClickHelp": "Dosyaları tek tıklamayla açacak uygulamayı seçin.",
+      "builtIn": "Orca düzenleyicisi",
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
     }

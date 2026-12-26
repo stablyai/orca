@@ -1926,6 +1926,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "Linksklick",
+          "defaultEditor": "Standardeditor",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -3569,6 +3572,9 @@
       }
     },
     "openIn": {
+      "leftClick": "Linksklick im Datei-Explorer",
+      "leftClickHelp": "Wähle die App, die Dateien mit einem einfachen Klick öffnet.",
+      "builtIn": "Orca-Editor",
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
     }

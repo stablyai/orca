@@ -2586,6 +2586,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "левая кнопка мыши",
+          "defaultEditor": "редактор по умолчанию",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -3772,6 +3775,9 @@
       }
     },
     "openIn": {
+      "leftClick": "Щелчок левой кнопкой мыши в проводнике",
+      "leftClickHelp": "Выберите приложение, в котором файлы будут открываться одним щелчком.",
+      "builtIn": "Редактор Orca",
       "labelRequired": "Чтобы сохранить приложение, введите название пункта меню.",
       "commandRequired": "Чтобы сохранить приложение, введите команду терминала."
     },

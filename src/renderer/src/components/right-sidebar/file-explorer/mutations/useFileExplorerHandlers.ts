@@ -1,5 +1,9 @@
 import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { useCallback, useRef } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { openWorktreePath } from '@/components/sidebar/workspace-actions/open/WorktreeOpenInMenu'
+import { getFileExplorerApplication } from '../../../../../../shared/editor/launch/open-in-applications'
+import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { toast } from 'sonner'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -44,7 +48,7 @@ type UseFileExplorerHandlersParams = {
 }
 
 type UseFileExplorerHandlersReturn = {
-  handleClick: (node: TreeNode) => void
+  handleClick: (node: TreeNode, plainClickCount?: number) => void
   handleDoubleClick: (node: TreeNode) => void
 }
 
@@ -60,6 +64,7 @@ export async function activateFileExplorerNode(args: {
   markPathAsDirectory: (path: string) => void
   setSelectedPath: (path: string) => void
   preview?: boolean
+  application?: OpenInApplication
 }): Promise<void> {
   const {
     node,
@@ -119,12 +124,25 @@ export async function activateFileExplorerNode(args: {
       return
     }
   }
-  let fileRuntimeEnvironmentId: string | null
+  let route
   try {
-    const route = requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
-    fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
+    route = requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
   } catch {
     toast.error(getFileExplorerOwnerUnresolvedMessage())
+    return
+  }
+  const fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
+  if (args.application) {
+    await openWorktreePath({
+      target: 'external-editor',
+      worktreePath: node.path,
+      workspace: { workspaceId: activeWorktreeId },
+      connectionId: route.connectionId,
+      runtimeEnvironmentId: fileRuntimeEnvironmentId,
+      openInApplicationId: args.application.id,
+      command: args.application.command,
+      subject: 'path'
+    })
     return
   }
   openFile(
@@ -160,15 +178,18 @@ export function useFileExplorerHandlers({
   markPathAsDirectory,
   setSelectedPath
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
+  const preferredApp = useAppStoreKey('settings', getFileExplorerApplication)
   const lastClick = useRef<{
+    external: boolean
     worktreeId: string | null
     path: string
     fileId?: string
   } | null>(null)
   const openNode = useCallback(
-    (node: TreeNode, preview: boolean) => {
+    (node: TreeNode, preview: boolean, application?: OpenInApplication) => {
       const click: NonNullable<typeof lastClick.current> = {
         worktreeId: activeWorktreeId,
+        external: Boolean(application),
         path: node.path
       }
       if (preview) {
@@ -176,6 +197,7 @@ export function useFileExplorerHandlers({
       }
       void activateFileExplorerNode({
         node,
+        application,
         activeWorktreeId,
         runtimeEnvironmentId,
         openFile: (file, options) => {
@@ -211,13 +233,25 @@ export function useFileExplorerHandlers({
     ]
   )
 
-  const handleClick = useCallback((node: TreeNode) => openNode(node, true), [openNode])
+  const handleClick = useCallback(
+    (node: TreeNode, plainClickCount = 0) => {
+      const application = plainClickCount && !node.isDirectory ? preferredApp : undefined
+      if (application && plainClickCount > 1) {
+        return
+      }
+      openNode(node, true, application)
+    },
+    [openNode, preferredApp]
+  )
   const handleDoubleClick = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || node.isDirectory) {
         return
       }
       const click = lastClick.current
+      if (click?.worktreeId === activeWorktreeId && click.path === node.path && click.external) {
+        return
+      }
       if (click?.worktreeId === activeWorktreeId && click.path === node.path && click.fileId) {
         makePreviewFilePermanent(click.fileId)
       } else {

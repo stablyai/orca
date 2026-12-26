@@ -2922,6 +2922,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "按一下左鍵",
+          "defaultEditor": "預設編輯器",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -3583,6 +3586,9 @@
       }
     },
     "openIn": {
+      "leftClick": "在檔案總管中按一下滑鼠左鍵",
+      "leftClickHelp": "選擇按一下檔案時用來開啟檔案的應用程式。",
+      "builtIn": "Orca 編輯器",
       "labelRequired": "請輸入選單標籤以儲存此應用程式。",
       "commandRequired": "請輸入終端機命令以儲存此應用程式。"
     }

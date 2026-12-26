@@ -1587,6 +1587,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "clic izquierdo",
+          "defaultEditor": "editor predeterminado",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -2492,6 +2495,9 @@
       }
     },
     "openIn": {
+      "leftClick": "Clic izquierdo en el explorador de archivos",
+      "leftClickHelp": "Elige la aplicación que abre los archivos con un solo clic.",
+      "builtIn": "Editor de Orca",
       "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
       "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
     }

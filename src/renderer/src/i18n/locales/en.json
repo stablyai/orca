@@ -1991,6 +1991,9 @@
       "ambiguousCharactersKeywordHighlight": "highlight",
       "openInMenu": {
         "keyword": {
+          "click": "left click",
+          "defaultEditor": "default editor",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -3597,6 +3600,9 @@
       "privacySecurity": "Privacy & security"
     },
     "openIn": {
+      "leftClick": "Left-click in File Explorer",
+      "leftClickHelp": "Choose which app opens files on a single click.",
+      "builtIn": "Orca editor",
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
     }

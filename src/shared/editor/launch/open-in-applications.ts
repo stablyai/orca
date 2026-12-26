@@ -1,4 +1,4 @@
-import type { OpenInApplication } from '../../ui-chrome/ui-chrome-types'
+import type { OpenInApplication, OpenInSettings } from '../../ui-chrome/ui-chrome-types'
 
 export const OPEN_IN_APPLICATIONS_MAX = 8
 export const BUILT_IN_EDITOR_COMMANDS = {
@@ -70,4 +70,24 @@ export function normalizeOpenInApplications(
   }
 
   return normalized
+}
+
+export function getFileExplorerApplication(
+  settings: OpenInSettings | null | undefined
+): OpenInApplication | undefined {
+  return settings?.openInApplications?.find(
+    (app) => app.id === settings.fileExplorerOpenInApplicationId
+  )
+}
+
+export function normalizeOpenInSettingsUpdate(
+  current: OpenInSettings,
+  updates: OpenInSettings
+): OpenInSettings {
+  const apps =
+    'openInApplications' in updates
+      ? { openInApplications: normalizeOpenInApplications(updates.openInApplications) }
+      : {}
+  const selected = getFileExplorerApplication({ ...current, ...updates, ...apps })
+  return { ...apps, fileExplorerOpenInApplicationId: selected?.id ?? null }
 }

@@ -1126,6 +1126,9 @@
       },
       "openInMenu": {
         "keyword": {
+          "click": "左键单击",
+          "defaultEditor": "默认编辑器",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -2453,6 +2456,9 @@
       }
     },
     "openIn": {
+      "leftClick": "在文件资源管理器中单击鼠标左键",
+      "leftClickHelp": "选择单击文件时用于打开文件的应用。",
+      "builtIn": "Orca 编辑器",
       "labelRequired": "请输入菜单标签以保存此应用。",
       "commandRequired": "请输入终端命令以保存此应用。"
     }

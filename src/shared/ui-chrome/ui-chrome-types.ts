@@ -3,6 +3,11 @@ import type { LinearCustomViewModel } from '../linear/project-types'
 
 export type TaskViewPresetId = 'all' | 'issues' | 'review' | 'my-issues' | 'my-prs' | 'prs'
 
+export type OpenInSettings = {
+  openInApplications?: OpenInApplication[]
+  fileExplorerOpenInApplicationId?: string | null
+}
+
 export type OpenInApplication = {
   id: string
   label: string
