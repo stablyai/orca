@@ -125,6 +125,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://pi.dev'
     },
     {
+      id: 'ethan',
+      label: translate('auto.lib.agent.catalog.ethan_label', 'Ethan'),
+      cmd: 'ethan',
+      searchAliases: ['ethan-agent', '小艺'],
+      homepageUrl: 'https://github.com/llm011/ethan-agent'
+    },
+    {
       id: 'omp',
       label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
       cmd: 'omp',

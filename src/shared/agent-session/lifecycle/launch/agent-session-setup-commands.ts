@@ -38,6 +38,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
   { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
+  {
+    agent: 'ethan',
+    loginCommand: ['ethan', 'setup'],
+    installCommand:
+      'python3 -m venv ~/.local/share/ethan-venv && ~/.local/share/ethan-venv/bin/pip install ethan-agent && mkdir -p ~/.local/bin && ln -sf ~/.local/share/ethan-venv/bin/ethan ~/.local/bin/ethan'
+  },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },
   {
     agent: 'copilot',

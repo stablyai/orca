@@ -20,6 +20,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   'mimo-code': 'MiMo Code',
   'minimax-code': 'MiniMax Code',
   pi: 'Pi',
+  ethan: 'Ethan',
   omp: 'OMP',
   'prime-agent': 'Prime Agent',
   qoder: 'Qoder CLI',
