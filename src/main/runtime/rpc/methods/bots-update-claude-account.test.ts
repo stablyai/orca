@@ -1,19 +1,47 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '#shared/bot-types'
+import { BotController } from '../../../bots/core/bot-controller'
+import { localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
+import { createAdversarialHarness } from '../../../persistence/loading-store/profile-writing/durable-mutation-group-commit-adversarial.test-fixture'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import type { RpcContext } from '../core'
 import { updateBot } from './bots-update'
 
+const RANGER: Bot = {
+  id: 'bot-1',
+  name: 'ranger',
+  folder: 'bot-1',
+  folderWorkspaceId: 'fw-1',
+  hostId: 'local',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  github: null,
+  linear: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1
+}
+const roots: string[] = []
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 const WORK = { id: 'work', email: 'work@example.com', managedAuthRuntime: 'host' }
 
 function contextFor(extra: Partial<RpcContext>) {
-  const saved: Partial<Bot>[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only id and name for a claudeAccountId-only update.
   const bot = { id: 'bot-1', name: 'ranger' } as Bot
   const update = vi.fn(async (_id: string, edit: (current: Bot) => Partial<Bot>) => {
-    const next = { ...bot, ...edit(bot) }
-    saved.push(next)
-    return next
+    return { ...bot, ...edit(bot) }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a claudeAccountId-only update reaches only requireStore, bots.update and the caller fields.
   const context = {
@@ -23,15 +51,47 @@ function contextFor(extra: Partial<RpcContext>) {
     },
     ...extra
   } as unknown as RpcContext
-  return { context, saved, update }
+  return { context, update }
 }
 
 describe('bots.update claudeAccountId', () => {
-  it('lets the local orca CLI set and clear the pin', async () => {
-    const { context, saved } = contextFor({ caller: LOCAL_CLI_RPC_CALLER })
+  it('is on disk once the update returns, so a crash cannot put the bot back on its old account', async () => {
+    const { store, readDiskState } = await createAdversarialHarness()
+    store.updateSettings({
+      claudeManagedAccounts: [
+        {
+          id: 'work',
+          email: 'work@example.com',
+          authMethod: 'subscription-oauth',
+          managedAuthPath: '',
+          createdAt: 1,
+          updatedAt: 1,
+          lastAuthenticatedAt: 1
+        }
+      ]
+    })
+    store.saveBot(RANGER)
+    await store.flushPendingOrThrowAsync()
+    const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-pin-'))
+    roots.push(botsRoot)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an update reads only these controller dependencies.
+    const bots = new BotController({
+      filesystem: localBotHomeFilesystem,
+      botsRoot: () => botsRoot,
+      getStore: () => store,
+      notifyBotsWritten: () => {}
+    } as unknown as ConstructorParameters<typeof BotController>[0])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a claudeAccountId-only update reaches only these runtime members.
+    const context = {
+      runtime: { requireStore: () => store, bots },
+      caller: LOCAL_CLI_RPC_CALLER
+    } as unknown as RpcContext
+    const pinOnDisk = () => readDiskState().bots?.find((bot) => bot.id === 'bot-1')?.claudeAccountId
+
     await updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
+    expect(pinOnDisk()).toBe('work')
     await updateBot({ botId: 'bot-1', updates: { claudeAccountId: null } }, context)
-    expect(saved.map((bot) => bot.claudeAccountId)).toEqual(['work', null])
+    expect(pinOnDisk()).toBeUndefined()
   })
 
   it('refuses a teammate the bot is shared with, before saving, even to clear it', async () => {
