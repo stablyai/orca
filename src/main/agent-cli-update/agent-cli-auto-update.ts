@@ -160,8 +160,8 @@ export function createAgentCliAutoUpdate(
         return
       }
       const current = () => !signal.aborted && automatic(fence) && store.getSettings() === settings
-      const permitted = () => current() && !busy(agent)
-      if (!current() || (agent === 'claude' && busy(agent))) {
+      const permitted = (checkIdle = true) => current() && (!checkIdle || !busy(agent))
+      if (!permitted(agent === 'claude')) {
         return
       }
       if (!row && agent === 'claude' && !cachedTarget()) {
