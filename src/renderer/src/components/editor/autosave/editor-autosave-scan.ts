@@ -31,7 +31,8 @@ export function createEditorAutoSaveScan(
   scheduledContent: Map<string, string>,
   clearScheduled: (key: string) => void,
   capture: (file: OpenFile, draft: string, trigger: EditorSaveTrigger) => EditorSaveRequest,
-  enqueue: (request: EditorSaveRequest) => Promise<EditorSaveResult>
+  enqueue: (request: EditorSaveRequest) => Promise<EditorSaveResult>,
+  isDisposed: () => boolean
 ): () => void {
   const scanAutoSave = (): void => {
     const state = store.getState()
@@ -73,6 +74,10 @@ export function createEditorAutoSaveScan(
   let scanningAutoSave = false
   let autoSaveScanRequested = false
   const syncAutoSave = (): void => {
+    // A save refused after disposal must not start a timer that nothing clears.
+    if (isDisposed()) {
+      return
+    }
     autoSaveScanRequested = true
     if (scanningAutoSave) {
       return
