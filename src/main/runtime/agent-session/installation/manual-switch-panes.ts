@@ -4,17 +4,19 @@ import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lif
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { discoverChats, quotaCheck } from './manual-switch-chats'
 import type { Batch, Pick } from './manual-switch-selection'
+import { discoverWaitingPanes, isWaitingPane } from './manual-switch-waiting-panes'
 
 const prefix = 'pane:'
 const isPane = (id: string) => id.startsWith(prefix)
 
 export async function discoverSessions(pick: Pick, batch: Batch, counted?: Map<string, string>) {
-  const chats = counted && new Map([...counted].filter(([id]) => !isPane(id)))
+  const chats = counted && new Map([...counted].filter(([id]) => !isPane(id) && !isWaitingPane(id)))
   await discoverChats(pick, batch, chats)
   batch.counts = (keys) => ({ terminalCount: [...keys.keys()].filter(isPane).length })
   if (pick.current()) {
     const panes = counted && [...counted.keys()].filter(isPane).map((id) => id.slice(prefix.length))
     await discoverPanes(pick, batch, panes)
+    discoverWaitingPanes(pick, batch, counted && [...counted.keys()].filter(isWaitingPane))
   }
 }
 
