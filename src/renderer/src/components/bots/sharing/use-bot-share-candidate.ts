@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
-import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
+import { type BotRef, botRefKey, useStableBotRef } from '@/lib/bot-hosts'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { prepareBotShare, settleBotShare, type BotShareSelection } from './bot-share-rpc'
 
@@ -25,25 +25,40 @@ export type BotShareCandidateState = {
   ) => Promise<BotShareCandidateSummary | null>
   /** Builds again from the bot as it is now, after the owner fixed a source file. */
   rebuild: () => void
+  /** Hands the unpublished edits to this bot's next Share dialog, which a paired computer's sign-in
+   *  closes this one for. */
+  keepEdits: () => void
 }
 
 type CandidateSource = 'last' | 'defaults' | 'local'
+
+type KeptEdits = { selection: BotShareSelection; note: string; noteEdited: boolean }
+// By bot, in memory only: a note not yet published never reaches the disk.
+const keptEdits = new Map<string, KeptEdits>()
+
+const hasPicks = (selection: BotShareSelection): boolean => Object.keys(selection).length > 0
 
 export function useBotShareCandidate(
   listed: BotRef,
   startFrom: CandidateSource
 ): BotShareCandidateState {
   const bot = useStableBotRef(listed)
+  const botKey = botRefKey(bot)
+  const [kept] = useState(() => keptEdits.get(botKey))
+  useEffect(() => {
+    keptEdits.delete(botKey)
+  }, [botKey])
   const [built, setBuilt] = useState<{
     candidate: BotShareCandidateSummary
     selection: BotShareSelection
   } | null>(null)
   // Memory is off unless named; every other absent list shares all of that part.
-  const [selection, setSelection] = useState<BotShareSelection>({})
-  const [note, setNoteState] = useState('')
+  const [selection, setSelection] = useState<BotShareSelection>(kept?.selection ?? {})
+  const [note, setNoteState] = useState(kept?.note ?? '')
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
-  const noteRef = useRef('')
-  const noteEdited = useRef(false)
+  const noteRef = useRef(note)
+  const noteEdited = useRef(kept?.noteEdited ?? false)
+  const picksEdited = useRef(kept ? hasPicks(kept.selection) : false)
   const [building, setBuilding] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
@@ -100,11 +115,13 @@ export function useBotShareCandidate(
     [bot, setNote, skillsSession]
   )
 
-  const [begin, setBegin] = useState(startFrom)
+  const [begin, setBegin] = useState(
+    startFrom === 'last' && hasPicks(selection) ? 'defaults' : startFrom
+  )
   const [hasReadLink, setHasReadLink] = useState(startFrom !== 'local')
   if (!hasReadLink && startFrom !== 'local') {
     setHasReadLink(true)
-    if (startFrom === 'last' && Object.keys(selection).length === 0) {
+    if (startFrom === 'last' && !hasPicks(selection)) {
       setBegin('last')
       setBuilt(null)
       setBuilding(true)
@@ -112,11 +129,11 @@ export function useBotShareCandidate(
     }
   }
   useEffect(() => {
-    void build({}, begin)
+    void build(kept?.selection ?? {}, begin)
     return () => {
       generation.current += 1
     }
-  }, [build, begin])
+  }, [build, begin, kept])
 
   const source = startFrom === 'local' ? 'local' : 'defaults'
   const select = (
@@ -124,6 +141,7 @@ export function useBotShareCandidate(
     fresh?: { setupNote: string }
   ): Promise<BotShareCandidateSummary | null> => {
     const next = { ...selection, ...change }
+    picksEdited.current ||= !fresh
     setSelection(next)
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
@@ -144,6 +162,11 @@ export function useBotShareCandidate(
     building,
     error,
     select,
-    rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source)
+    rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source),
+    keepEdits: () => {
+      if (noteEdited.current || picksEdited.current) {
+        keptEdits.set(botKey, { selection, note, noteEdited: noteEdited.current })
+      }
+    }
   }
 }
