@@ -141,7 +141,7 @@ async function withUsageLimitedChat(
     await eventually(() =>
       expect(originalHost.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
     )
-    await originalHost.setSessionTabVisibility(SESSION, true)
+    await originalHost.tabs.setSessionTabVisibility(SESSION, true)
     const { journal } = await originalHost.conversation(SESSION)
     await appendUsageLimitedTurn(journal, {
       resetsAt: NOW + 60 * 60_000,

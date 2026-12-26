@@ -63,7 +63,7 @@ export class UsageLimitAccountHolds {
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
-  private auto?: AttributionHost['usageLimitAutoContinue']
+  private auto?: UsageLimitAccountHost['usageLimitAutoContinue']
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
