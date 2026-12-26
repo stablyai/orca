@@ -211,13 +211,6 @@ export async function resolveEffectiveGitUpstream(
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
-export async function getEffectiveGitUpstreamStatus(
-  execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
-): Promise<GitUpstreamStatus> {
-  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream)).status
-}
-
 export async function resolveGitUpstreamStatus(
   execGit: GitCommandRunner,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>

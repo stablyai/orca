@@ -204,13 +204,15 @@ describe('tracked branch deleted on another remote', () => {
 it('tells a renamed branch from others that track the same pushed branch', async () => {
   const tracked = { hasUpstream: true, upstreamName: 'origin/feat', ahead: 0, behind: 0 }
   git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
-  git(work, ['switch', '-q', '-c', 'child', '--track', 'origin/feat'])
   git(sibling, ['branch', '-m', 'renamed'])
-
   for (const read of ['resolved', 'cached']) {
     expect(await poll(sibling), read).toEqual({ ...tracked, upstreamIsFormerBranchName: true })
-    expect(await poll(work), read).toEqual(tracked)
   }
+
+  git(work, ['switch', '-q', '-c', 'child', '--track', 'origin/feat'])
+  expect(await poll(work), 'child').toEqual(tracked)
+  expect(await poll(sibling), 'second tracker, cached').toEqual(tracked)
+  git(work, ['branch', '--unset-upstream'])
 
   const formerName = { remoteName: 'origin', branchName: 'feat', isFormerBranchName: true }
   git(sibling, ['commit', '-q', '--amend', '-m', 'amended'])
@@ -229,13 +231,33 @@ it('tells a renamed branch from others that track the same pushed branch', async
   expect(await poll(work), 'copy').toEqual(tracked)
   git(work, ['branch', '-m', 'renamed-copy'])
   expect(await poll(work), 'renamed copy').toEqual(tracked)
+  git(work, ['branch', '--unset-upstream'])
 
-  git(work, ['branch', 'feat', 'origin/feat'])
+  expect(await poll(sibling)).toEqual({ ...tracked, upstreamIsFormerBranchName: true })
+  git(work, ['branch', '--no-track', 'feat', 'origin/feat'])
   expect(await poll(sibling), 'old name back, cached').toEqual(tracked)
   clearEffectiveUpstreamStatusCaches()
   expect(await poll(sibling), 'old name back, resolved').toEqual(tracked)
 
+  git(work, ['branch', '-q', '-u', 'origin/feat', 'feat'])
+  git(work, ['branch', '-m', 'feat', 'feat-v2'])
+  expect(await poll(sibling), 'backup').toEqual(tracked)
   await commitFile(sibling, 'later.txt')
-  await expect(gitPush(sibling, false, formerName)).rejects.toThrow('Refusing to push')
+  await expect(gitPush(sibling, false, formerName, { forceWithLease: true })).rejects.toThrow(
+    'Refusing to push'
+  )
   expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(pushed)
+
+  git(pusher, ['push', '-q', 'origin', 'main:refs/heads/shared'])
+  git(work, ['fetch', '-q'])
+  git(work, ['switch', '-q', 'shared'])
+  git(work, ['branch', '-m', 'mine'])
+  expect(await poll(work), 'checked out').toEqual({ ...tracked, upstreamName: 'origin/shared' })
+  await commitFile(work, 'mine.txt')
+  await expect(gitPush(work, false, { ...formerName, branchName: 'shared' })).rejects.toThrow(
+    'Refusing to push'
+  )
+  expect(git(pusher, ['ls-remote', 'origin', 'shared'])).toContain(
+    git(pusher, ['rev-parse', 'main'])
+  )
 })

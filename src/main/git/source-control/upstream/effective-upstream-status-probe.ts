@@ -22,7 +22,7 @@ import {
   resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
-import { localBranchExists, tracksFormerBranchName } from './former-branch-name'
+import { isOnlyBranchForFormerName, tracksFormerBranchName } from './former-branch-name'
 import {
   RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS,
   resolvedUpstreamNameCache
@@ -124,9 +124,9 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
         gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
       const [status, isFormerName] = await Promise.all([
         getGitUpstreamStatusForUpstreamName(runGit, cached.upstream),
-        // The old name can come back as another branch while this entry is cached.
+        // Another branch can take the old name or its upstream while this entry is cached.
         cached.upstreamIsFormerBranchName === true &&
-          localBranchExists(runGit, cached.upstream.branchName).then((exists) => !exists)
+          isOnlyBranchForFormerName(runGit, branchName, cached.upstream.branchName)
       ])
       return {
         status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,

@@ -1,14 +1,25 @@
 import { isRemoteDefaultBranch } from '#shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
 
-export async function localBranchExists(
+/** Whether no other local branch has the old name or tracks its upstream, as a backup of the branch does. */
+export async function isOnlyBranchForFormerName(
   runGit: GitCommandRunner,
-  branchName: string
+  branchName: string,
+  formerName: string
 ): Promise<boolean> {
-  const ref = `refs/heads/${branchName}`
+  const upstreamRef = `refs/remotes/origin/${formerName}`
   // for-each-ref keeps names apart that differ only in case, also on macOS and Windows.
-  const { stdout } = await runGit(['for-each-ref', '--count=1', '--format=%(refname)', '--', ref])
-  return stdout.trim() === ref
+  const { stdout } = await runGit([
+    'for-each-ref',
+    '--format=%(refname) %(upstream)',
+    'refs/heads/'
+  ])
+  const claims = stdout
+    .split(/\r?\n/)
+    .filter(
+      (line) => line.startsWith(`refs/heads/${formerName} `) || line.endsWith(` ${upstreamRef}`)
+    )
+  return claims.length === 1 && claims[0] === `refs/heads/${branchName} ${upstreamRef}`
 }
 
 /** Whether a branch tracks its own old name, which `git branch -m` leaves behind on the remote. */
@@ -18,27 +29,37 @@ export async function tracksFormerBranchName(
   upstream: { remoteName: string | null; branchName: string }
 ): Promise<boolean> {
   const { remoteName, branchName: upstreamBranch } = upstream
-  if (!remoteName || upstreamBranch === branchName) {
+  // The git status poll checks only origin, so any other remote would get two different answers.
+  if (remoteName !== 'origin' || upstreamBranch === branchName) {
     return false
   }
   // Only the reflog tells a renamed branch from one started on top of somebody else's branch.
   const rename = `Branch: renamed refs/heads/${upstreamBranch} to refs/heads/`
+  const creation = 'branch: Created from '
   try {
     // `git branch -c` copies the reflog too, so renames older than a copy belong to the source branch.
     const { stdout } = await runGit([
       'log',
       '-g',
-      '-n1',
       '--format=%gs',
       '-F',
       `--grep-reflog=${rename}`,
       '--grep-reflog=Branch: copied refs/heads/',
+      `--grep-reflog=${creation}`,
       `refs/heads/${branchName}`,
       '--'
     ])
+    const entries = stdout.trim().split(/\r?\n/)
+    const oldest = entries.at(-1) ?? ''
+    // A branch checked out from the remote may be shared, so its new name does not own the old one.
+    const startedHere =
+      oldest.startsWith(creation) &&
+      oldest.slice(creation.length).replace(/^(refs\/)?remotes\//, '') !==
+        `${remoteName}/${upstreamBranch}`
     return (
-      stdout.includes(rename) &&
-      !(await localBranchExists(runGit, upstreamBranch)) &&
+      startedHere &&
+      entries[0].startsWith(rename) &&
+      (await isOnlyBranchForFormerName(runGit, branchName, upstreamBranch)) &&
       !(await isRemoteDefaultBranch(runGit, remoteName, upstreamBranch))
     )
   } catch {
