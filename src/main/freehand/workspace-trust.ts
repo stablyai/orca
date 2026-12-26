@@ -93,7 +93,7 @@ const FREEHAND_LOCK_HELPERS: readonly { program: string; args: (lockPath: string
       program: 'perl',
       args: (lockPath) => [
         '-e',
-        'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or exit 1; flock($f, 2) or exit 1; print "ready\\n"; <STDIN>;',
+        'use Fcntl qw(:flock); $| = 1; open(my $f, ">>", $ARGV[0]) or exit 1; flock($f, 2) or exit 1; print "ready\\n"; <STDIN>;',
         lockPath
       ]
     },
@@ -212,10 +212,14 @@ export function markFreehandWorkspaceTrusted(
       const target = await freehandConfigTarget(join(home, 'config.json'))
       return queueFreehandConfigWrite(target, async () => {
         const lock = await holdFreehandConfigLock(home).catch(() => null)
+        if (!lock) {
+          // Without freehand's own lock a write could overwrite a concurrent save; let freehand ask.
+          return
+        }
         try {
           await grantFreehandTrust(target, trustRoot)
         } finally {
-          await lock?.release()
+          await lock.release()
         }
       })
     })

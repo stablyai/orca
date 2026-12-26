@@ -121,7 +121,9 @@ export async function folderContextFileHasOrcaText(
 ): Promise<boolean> {
   const target = join(await realpath(cwd).catch(() => cwd), path)
   // A non-fatal decode: the ASCII markers stay readable even when the user's text is not UTF-8.
-  // A transient read error gets a quick retry, so it is not mistaken for "no Orca text".
+  // A transient read error gets a quick retry; when every read fails, the error propagates so an
+  // unverified file never reads as "no Orca text".
+  let lastError: unknown
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       const raw = await readFile(target, 'utf-8')
@@ -131,9 +133,10 @@ export async function folderContextFileHasOrcaText(
       if (isDefinitiveAbsence(error)) {
         return false
       }
+      lastError = error
     }
   }
-  return false
+  throw lastError
 }
 
 async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {
