@@ -1,4 +1,4 @@
-import type { IpynbCell } from './ipynb-parse'
+import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 
 export function getIpynbCellKey(cell: IpynbCell, index: number): string {
   return cell.id ?? `${index}:${cell.kind}`

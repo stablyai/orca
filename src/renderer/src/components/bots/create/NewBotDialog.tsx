@@ -17,7 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import { botCreateErrorMessage } from '../bot-presentation'
+import { botCreateErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'
 import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
@@ -42,7 +42,7 @@ import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
 import { openBotTemplates } from '../templates/bot-templates-open'
-import { pictureTintFor } from '../avatars/avatar-picture-tint'
+import { pictureTintFor } from '@/lib/bots/avatars/avatar-picture-tint'
 import {
   canonicalDraft,
   draftOf,

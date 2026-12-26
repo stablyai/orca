@@ -120,6 +120,45 @@ it('reads 2.4 session_part rows exactly as 2.3 inline parts, and never shows sys
   expect(readPage(await writeSession('2.4'))).toEqual(EXPECTED_PAGE)
 })
 
+it('keeps the error message of a failed tool that saved no output text', async () => {
+  const path = await writeSession('2.4')
+  const tool = (id: string, state: Record<string, unknown>) => ({
+    type: 'tool',
+    id,
+    name: 'bash',
+    state: { input: {}, ...state }
+  })
+  const error = { type: 'tool.execution', message: 'Permission denied' }
+  const content = [
+    tool('no_content', { status: 'error', error }),
+    tool('empty_content', { status: 'error', error, content: [] }),
+    tool('partial_output', { status: 'error', error, content: [{ type: 'text', text: 'half' }] }),
+    tool('silent_success', { status: 'completed', content: [] })
+  ]
+  const db = new Database(path)
+  db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    'msg_f',
+    SESSION,
+    'assistant',
+    5,
+    5,
+    5,
+    JSON.stringify({ content })
+  )
+  db.close()
+
+  const results = readPage(path)
+    ?.at(-1)
+    ?.blocks.filter((block) => block.type === 'tool-result')
+
+  expect(results).toEqual([
+    { type: 'tool-result', callId: 'no_content', output: 'Permission denied', isError: true },
+    { type: 'tool-result', callId: 'empty_content', output: 'Permission denied', isError: true },
+    { type: 'tool-result', callId: 'partial_output', output: 'half', isError: true },
+    { type: 'tool-result', callId: 'silent_success', output: '' }
+  ])
+})
+
 it('leaves a reply whose parts pass the 2 MB row cap out of Session History', async () => {
   const path = await writeSession('2.4')
   const db = new Database(path)

@@ -18,7 +18,7 @@ import {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
   botDispatchWorkspaceChatsByHost,
   botWorkspaceChats,
@@ -283,7 +283,7 @@ export function buildBotChatTree(input: {
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
-  /** Workspaces created directly from a bot chat without a Dispatch, mapped to that chat's root id. */
+  /** Workspaces a bot chat created or took over without a Dispatch, mapped to that chat's root id. */
   workspaceOriginChats?: Readonly<Record<string, string>>
   page?: BotChatTreePage
 }): BotChatHostTree {
