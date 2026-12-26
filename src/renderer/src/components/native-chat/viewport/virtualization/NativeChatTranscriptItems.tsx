@@ -53,6 +53,10 @@ export function NativeChatTranscriptItems({
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
   const { newKeys, sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
+  // Height of everything above the window's first row, owned by a persistent spacer so a
+  // downward window slide never transiently deletes the top offset (Chromium then clamps
+  // scrollTop mid-commit, flashing blank and dropping follow).
+  const leadingGap = Math.max(0, (virtualItems[0]?.start ?? scrollMargin) - scrollMargin)
   // Reveals need a fresh array on each revision, even when the virtualizer can keep its keys.
   const keySlots = stageBesideStreamedText(slots)
   const rowKeys = useMemo(() => nativeChatSlotKeys(keySlots, newKeys), [newKeys, keySlots])
@@ -93,12 +97,14 @@ export function NativeChatTranscriptItems({
                 data-native-chat-gallery-root=""
                 className="relative w-full"
               >
+                <div aria-hidden style={{ height: leadingGap }} />
                 {virtualItems.map((item, position) => {
                   const slot = slots[item.index]
                   if (!slot) {
                     return null
                   }
-                  const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+                  // The persistent leading spacer owns everything above the first row.
+                  const previousEnd = virtualItems[position - 1]?.end ?? item.start
                   const leavesWhole = nativeChatSlotLeavesWhole(slot)
                   return (
                     <Fragment key={item.key}>

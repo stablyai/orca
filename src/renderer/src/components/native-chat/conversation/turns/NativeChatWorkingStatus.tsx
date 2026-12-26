@@ -1,4 +1,5 @@
 import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
+import { useContext } from 'react'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import type { ReactNode } from 'react'
 import { translate } from '@/i18n/i18n'
@@ -11,6 +12,7 @@ import {
 import type { AgentTurnOutcome } from '../../../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
 function turnStatusLabel(
@@ -70,6 +72,7 @@ export function NativeChatWorkingStatus({
   joinsBelow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const elapsedSeconds = useNativeChatElapsedSeconds(
     startedAt,
     workedSeconds == null && !pendingLabel
@@ -144,7 +147,13 @@ export function NativeChatWorkingStatus({
         )}
         aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
         aria-expanded={expanded}
-        onClick={onToggleExpanded}
+        onClick={() => {
+          // Opening settled details by hand stops following the end, like the sibling disclosures.
+          if (!expanded) {
+            transcriptScroll?.readerLeavesEnd()
+          }
+          onToggleExpanded()
+        }}
       >
         {content}
       </button>
