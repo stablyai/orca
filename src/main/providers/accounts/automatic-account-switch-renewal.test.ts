@@ -1,3 +1,14 @@
+import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
+import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
+import { AutomaticPaneMover } from '../../runtime/session-lifecycle/projection/automatic-pane-move'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import {
+  makePty,
+  makeRow,
+  movedToDone,
+  PANE_KEY
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
@@ -635,5 +646,135 @@ it.each([
         expect(excluded([cut, ended])).toBe(excluded([cut]))
       }
     }
+  }
+)
+
+it.each(['codex', 'claude'] as const)(
+  'continues a %s terminal after selection evicts the reading that cleared a guess',
+  async (provider) => {
+    const key = 'v1:m:b:all'
+    const guessed = { [key]: NOW + 4 * HOUR }
+    const t = await start(provider, ['a', 'b'], 'a', guessed)
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    t.updateSettings({ accountFallbackCooldowns: { [provider]: guessed } })
+    t.readInactive('b', 99, UNTIL)
+    const pane = {
+      agent: provider,
+      paneKey: PANE_KEY,
+      pty: makePty(),
+      session: { key: 'session_id' as const, id: 'session' }
+    }
+    const row = makeRow({ agentType: provider, receivedAt: NOW, stateStartedAt: NOW })
+    row.mainAgent!.stateStartedAt = NOW
+    let account = 'a'
+    t.adapter.terminal = {
+      agents: [provider],
+      resumes: true,
+      limit: () => ({}),
+      panes: async () => [pane],
+      paneForKey: () => pane,
+      paneAccount: () => account,
+      hostAccount: t.active,
+      paneStillMoves: () => true
+    }
+    const isSwitchingEnabled = () => true
+    const phaseOf = () => 'done' as const
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled,
+      phaseOf,
+      continuesAfterUsageLimit: () => true,
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (_, opts, current, beforeStop) =>
+        (await current()) && beforeStop(pane.pty)
+          ? { ok: true, ptyId: 'next', followupAccepted: Promise.resolve(!!opts.followupPrompt) }
+          : { ok: false, reason: 'busy' }
+    })
+    const stop = () => {
+      const trigger = new TerminalUsageLimit({
+        isSwitchingEnabled,
+        phaseOf,
+        now: t.now,
+        adapters: () => new Map([[provider, t.adapter]]),
+        paneMover: () => mover,
+        hostLaunchHome: async () => t.launchHome(),
+        readHookRow: () => row,
+        readCooldowns: () =>
+          fbCd.effectiveProviderCooldowns(t.settings(), provider, t.rateLimits, t.now())
+      })
+      trigger.observe(movedToDone({ at: row.stateStartedAt }))
+      return trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    t.refuse()
+    await stop()
+    expect(t.moves).toEqual(['refused'])
+    expect(t.marks()?.[key]).toBe(guessed[key])
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBe(guessed[key])
+    t.refuse(false)
+    const outcome = await stop()
+    expect(t.active()).toBe('b')
+    expect(t.rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
+    expect(outcome).toEqual({ outcome: 'moved', continued: true })
+    expect(t.marks()?.[key]).toBeUndefined()
+    expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBeUndefined()
+    expect(
+      t
+        .settings()
+        .automaticAccountSwitchHandledCuts?.[provider]?.some((id) => id.startsWith('renewed:'))
+    ).toBe(false)
+    account = 'b'
+    row.stateStartedAt = row.mainAgent!.stateStartedAt = t.now()
+    await stop()
+    expect(t.marks()?.[key]).toBe(t.now() + 5 * HOUR)
+  }
+)
+
+it.each([undefined, UNTIL])(
+  'keeps a refilled account free of an older stop (end %s)',
+  async (end) => {
+    const key = 'v1:m:a:all'
+    const t = await start('codex', ['a', 'b'], 'a', { [key]: end ?? NOW + 5 * HOUR })
+    t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    const [account] = t.settings().codexManagedAccounts
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const codex = {
+      ...makeReading('codex', 'a', { weekly: [100, UNTIL], updatedAt: NOW }),
+      rateLimitResetCredits: { availableCount: 1 }
+    }
+    const state = { codexTarget: target, codex }
+    let ledger = { version: 1, attempts: [] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the settled reset path runs, on fixture settings.
+    const coordinator = new CodexResetCreditCoordinator({
+      store: {
+        getSettings: t.settings,
+        updateSettings: t.updateSettings,
+        parts: {
+          codexResetCredits: {
+            getCodexResetCreditAttemptLedger: () => ledger,
+            replaceCodexResetCreditAttemptLedgerAndFlush: (next: typeof ledger) => (ledger = next)
+          }
+        }
+      },
+      serializeMutation: (run: () => unknown) => run(),
+      managedHomePaths: { assertHostOwnership: () => {} },
+      getSnapshot: async () => ({}),
+      toSummary: (value: unknown) => value,
+      rateLimits: {
+        getState: async () => state,
+        consumeCodexRateLimitResetCredit: async () => ({ outcome: 'reset', state })
+      }
+    } as unknown as ConstructorParameters<typeof CodexResetCreditCoordinator>[0])
+    const scope = buildCodexResetCreditExpectedScope({ target, account, limits: codex })!
+    await coordinator.consume('key', scope)
+    expect(t.marks()).toEqual({})
+    const old = {
+      id: 'old',
+      home: t.launchHome(),
+      launchedAccountId: 'a',
+      cut: { chain: 0, turnItemId: 'old', turnEndedAt: NOW, resetsAt: end }
+    }
+    const deps = { settings: t.settings, saveState: t.updateSettings }
+    await recordManagedSourceCooldowns('codex', [old], 0, t.now() + 1, [account], () => true, deps)
+    expect(t.marks()).toEqual({})
   }
 )

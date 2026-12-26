@@ -5,6 +5,7 @@ import type {
   GitLabViewer
 } from '../../../shared/gitlab/gitlab-types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { resolveAuthorizedGlabHost } from '../projects/glab-host-trust'
 import { acquire, glabApiWithHeaders, release } from './glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
@@ -161,7 +162,11 @@ export async function getRateLimit(options?: {
   force?: boolean
   host?: string | null
 }): Promise<GetGitLabRateLimitResult> {
-  const host = options?.host?.trim() || null
+  const requestedHost = options?.host?.trim() || null
+  const host = requestedHost ? await resolveAuthorizedGlabHost(requestedHost) : null
+  if (requestedHost && !host) {
+    return { ok: false, error: `GitLab host "${requestedHost}" is not configured in glab.` }
+  }
   const cacheKey = host ?? 'default'
   pruneGitLabRateLimitCache()
   const cached = gitLabRateLimitCache.get(cacheKey)

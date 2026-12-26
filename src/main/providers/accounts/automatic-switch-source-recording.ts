@@ -285,13 +285,19 @@ export function nextManagedSwitchState(
   cd: codec.CooldownUpdates,
   handledIds: readonly string[],
   at: number,
-  renewed: readonly string[] = []
+  renewed: readonly string[] = [],
+  refilled = false
 ) {
   const marks = applyManagedCooldownUpdates(before, p, cd, at, true)!
-  const ids = renewed.map((key) => {
+  const ids = renewed.flatMap((key) => {
     delete marks.accountCooldowns[p]![key]
     delete marks.accountFallbackCooldowns[p]![key]
-    return `renewed:${at}:${recoveryTrackerKey(p, key)}:${before.accountCooldowns![p]![key]}`
+    const until = before.accountCooldowns![p]![key]
+    // A cleared guess cannot invalidate a provider-dated refusal in another chat. A refill ends both.
+    if (!refilled && before.accountFallbackCooldowns?.[p]?.[key] === until) {
+      return []
+    }
+    return `renewed:${at}:${recoveryTrackerKey(p, key)}:${until}`
   })
   const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, [...handledIds, ...ids], at)
   return { automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts, ...marks }

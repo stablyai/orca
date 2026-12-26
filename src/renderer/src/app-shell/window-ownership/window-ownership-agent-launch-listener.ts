@@ -21,7 +21,7 @@ import type {
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest
 } from '../../../../shared/window-ownership/window-ownership-contracts'
-import { isWorkspaceReleasingInThisWindow } from './window-ownership-release-listener'
+import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/releasing-workspaces'
 
 export type OwnerLaunchExecutionOutcome = {
   readonly ok: boolean
