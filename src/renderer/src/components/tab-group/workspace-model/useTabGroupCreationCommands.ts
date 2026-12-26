@@ -20,6 +20,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -35,11 +36,18 @@ export function useTabGroupCreationCommands({
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
 
+  // Why: once split, a panel's own + opens in that panel; a lone pane's + still opens beside it.
+  const plusPlacement = () => ({
+    placementFixed: findLonePaneSourceGroupId(useAppStore.getState(), worktreeId, groupId) === null
+  })
+
   return {
     newBrowserTab: () => {
-      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
-        toast.error(errorMessage(error))
-      })
+      void openNewBrowserTabInActiveWorkspace(groupId, undefined, plusPlacement()).catch(
+        (error) => {
+          toast.error(errorMessage(error))
+        }
+      )
     },
     newSimulatorTab: worktreeState.mobileEmulatorEnabled
       ? (options?: { chooseDevice?: boolean }) => {
@@ -108,14 +116,15 @@ export function useTabGroupCreationCommands({
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
-      await openNewMarkdownInActiveWorkspace(groupId)
+      await openNewMarkdownInActiveWorkspace(groupId, plusPlacement())
     },
     newTerminalTab: () => {
-      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, plusPlacement())
     },
     newTerminalWithShell: (shellOverride: string) => {
       void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
-        shell: shellOverride
+        shell: shellOverride,
+        ...plusPlacement()
       })
     }
   }

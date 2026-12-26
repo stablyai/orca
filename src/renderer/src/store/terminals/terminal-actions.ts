@@ -1,7 +1,7 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
+import type { TabPlacement, TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -108,9 +108,10 @@ export type TerminalActions = {
       forceHostRuntime?: boolean
       /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
       drawLocally?: boolean
+      placementFixed?: boolean
     }
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewTerminalTabInActiveWorkspace: (groupId: string, options?: TabPlacement) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,

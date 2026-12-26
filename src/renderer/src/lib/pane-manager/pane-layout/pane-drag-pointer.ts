@@ -1,3 +1,4 @@
+import { releasePointerCaptureIfHeld } from './drag-pointer-session'
 import type { DropZone, PaneExternalDrag } from '../pane-manager-types'
 import type { DragReorderCallbacks, DragReorderState } from './pane-drag-reorder'
 import {
@@ -52,13 +53,7 @@ export function beginPaneDragFromPointerDown(
     window.removeEventListener('pointercancel', onPointerCancel, true)
     window.removeEventListener('blur', onWindowBlur)
     window.removeEventListener('keydown', onKeyDown, true)
-    try {
-      if (capture.hasPointerCapture(pointerId)) {
-        capture.releasePointerCapture(pointerId)
-      }
-    } catch {
-      // Electron can lose the pointer to a webview before a cancellation reaches us.
-    }
+    releasePointerCaptureIfHeld(capture, pointerId)
     if (!dragging) {
       return
     }

@@ -7,6 +7,7 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { findLonePaneSourceGroupId } from '@/store/slices/tabs/lone-pane-split-source'
 import {
   DEFAULT_SEARCH_ENGINE,
   type SearchEngine,
@@ -239,6 +240,10 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
   const searchUrlOptions = { kagiSessionLink: state.browserKagiSessionLink }
   const allowAbsolutePaths = getTabEntryAllowAbsolutePaths(state, args.worktreeId)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
+  // Why: once split, a panel's own + opens in that panel; a lone pane's + still opens beside it.
+  const placement = {
+    placementFixed: findLonePaneSourceGroupId(state, args.worktreeId, args.groupId) === null
+  }
   await openTabEntryWithOperations({
     ...args,
     getFileContext: () => {
@@ -266,9 +271,9 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
     searchUrlOptions,
     operations: {
       createRuntimePath,
-      openWorkspaceBrowserTab,
-      openHtmlFilePreview,
-      openFile: state.openFile,
+      openWorkspaceBrowserTab: (request) => openWorkspaceBrowserTab({ ...request, ...placement }),
+      openHtmlFilePreview: (request) => openHtmlFilePreview({ ...request, ...placement }),
+      openFile: (file, options) => state.openFile(file, { ...options, ...placement }),
       statRuntimePath,
       statUserOpenedPath,
       assertAbsolutePathAllowed: () => {

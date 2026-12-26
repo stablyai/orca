@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { SinglePaneWidthSetting } from './SinglePaneWidthSetting'
 import { getThemeEntries, getTypographyEntries } from './appearance-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
@@ -100,6 +101,8 @@ export function AppearanceInterfaceSection({
           }
         />
       </SearchableSetting>
+
+      <SinglePaneWidthSetting settings={settings} updateSettings={updateSettings} />
 
       <AppearanceInterfaceAdvancedSettings
         settings={settings}
