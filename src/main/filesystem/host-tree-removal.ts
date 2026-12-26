@@ -311,15 +311,61 @@ export async function removeUnregisteredHostCheckout(
   }
 }
 
-export async function removeHostEmptyDirectory(targetPath: string): Promise<void> {
-  const root = toHostRemovalPath(targetPath)
+const OS_METADATA_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
+const EMPTY_DIRECTORY_METADATA_ATTEMPTS = 4
+
+/** Finder and Explorer can rewrite OS metadata between unlink and rmdir. */
+async function unlinkOsMetadataLeftovers(root: string): Promise<boolean> {
+  let names: string[]
   try {
-    await rmdir(root)
+    names = await readdir(root)
   } catch (error) {
-    // Windows rmdir can report ENOENT for an existing regular-file replacement.
-    if (getErrorCode(error) === 'ENOENT' && (await orNullIfMissing(lstat(root))) === null) {
-      return
+    const code = getErrorCode(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
     }
     throw error
   }
+  for (const name of names) {
+    if (!OS_METADATA_FILE_NAMES.has(name)) {
+      return false
+    }
+    const entry = await orNullIfMissing(lstat(join(root, name)))
+    if (!entry || !entry.isFile() || entry.isSymbolicLink()) {
+      return false
+    }
+  }
+  for (const name of names) {
+    await unlink(join(root, name)).catch((error: unknown) => {
+      if (getErrorCode(error) !== 'ENOENT') {
+        throw error
+      }
+    })
+  }
+  return true
+}
+
+export async function removeHostEmptyDirectory(targetPath: string): Promise<void> {
+  const root = toHostRemovalPath(targetPath)
+  let lastError: unknown
+  for (let attempt = 0; attempt < EMPTY_DIRECTORY_METADATA_ATTEMPTS; attempt += 1) {
+    try {
+      await rmdir(root)
+      return
+    } catch (error) {
+      // Windows rmdir can report ENOENT for an existing regular-file replacement.
+      if (getErrorCode(error) === 'ENOENT' && (await orNullIfMissing(lstat(root))) === null) {
+        return
+      }
+      lastError = error
+      const code = getErrorCode(error)
+      if (code !== 'ENOTEMPTY' && code !== 'EEXIST') {
+        throw error
+      }
+      if (!(await unlinkOsMetadataLeftovers(root))) {
+        throw error
+      }
+    }
+  }
+  throw lastError
 }
