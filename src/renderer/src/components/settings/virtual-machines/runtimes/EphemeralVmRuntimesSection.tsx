@@ -211,7 +211,8 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         failureMessage: t(
           'auto.components.settings.EphemeralVmRuntimesSection.copyCleanupFailed',
           'Couldn’t copy cleanup command.'
-        )
+        ),
+        isMounted: () => mountedRef.current
       })
       if (copied && mountedRef.current) {
         onCopied(
