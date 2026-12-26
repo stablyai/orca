@@ -116,24 +116,22 @@ export function filterManagedSwitchCuts(
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
-  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean,
+  late?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
-    if (
-      !isEligibleSwitchChain(c.cut.chain) ||
-      c.cut.turnEndedAt <= after ||
-      c.cut.turnEndedAt > now ||
-      !isCurrent(c)
-    ) {
+    const { chain, turnEndedAt: end } = c.cut
+    if (!isEligibleSwitchChain(chain) || end <= after || end > now || !isCurrent(c)) {
       return false
     }
     const cutId = cutIdOf(c)
     return c.onward
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
       : cutResetAt(c.cut, now) > now &&
-          switchCutMatchesSelection(c, id) &&
           !hasRoom?.(c) &&
-          !readHandledSwitchRoot(handled, cutId).present
+          (switchCutMatchesSelection(c, id)
+            ? !readHandledSwitchRoot(handled, cutId).present
+            : late?.(c))
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }

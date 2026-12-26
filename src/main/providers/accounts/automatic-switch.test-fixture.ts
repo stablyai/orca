@@ -1,3 +1,4 @@
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -36,3 +37,22 @@ export const makeReading = (
     ...(at.signedOutAt && { signedOutAt: at.signedOutAt })
   }
 })
+
+export const makeLimitFailure = (
+  provider: 'claude' | 'codex',
+  resetsAt: number,
+  weekly: boolean | '5h' | 'fableWeekly'
+) => {
+  if (typeof weekly === 'string') {
+    return agentSessionFailureFact('usageLimitReached', {
+      usageLimit: { resetsAt, blockers: [{ provider: 'claude', scope: weekly, resetsAt }] }
+    })
+  }
+  const blocker =
+    provider === 'claude'
+      ? { provider, scope: '7d' as const, resetsAt }
+      : { provider, scope: 'window' as const, minutes: 10080, resetsAt }
+  return agentSessionFailureFact('usageLimitReached', {
+    usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
+  })
+}

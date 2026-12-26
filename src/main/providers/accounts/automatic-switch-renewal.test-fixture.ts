@@ -1,8 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect } from 'vitest'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { expect, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -26,20 +25,10 @@ import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/in
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
-import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
+import { makeCodexAccounts, makeLimitFailure, makeReading } from './automatic-switch.test-fixture'
 
 export const NOW = 1_800_000_000_000
 export const HOUR = 60 * 60_000
-
-const makeLimitFailure = (provider: 'claude' | 'codex', resetsAt: number, weekly: boolean) => {
-  const blocker =
-    provider === 'claude'
-      ? { provider, scope: '7d' as const, resetsAt }
-      : { provider, scope: 'window' as const, minutes: 10080, resetsAt }
-  return agentSessionFailureFact('usageLimitReached', {
-    usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
-  })
-}
 
 /** Real selection, usage and sweep code over fixture accounts, with one chat attached on A. */
 export async function createRenewalRig(
@@ -145,6 +134,7 @@ export async function createRenewalRig(
   let clock = NOW + 1000
   let enabled = false
   let refusing = false
+  const lookup = vi.fn(async () => launchHome())
   const now = () => clock
   const moves: string[] = []
   const select = async (id: string, commit: (stillIdle: () => boolean) => void) => {
@@ -176,7 +166,7 @@ export async function createRenewalRig(
           rateLimits,
           now,
           launchEnv: () => ({}),
-          launchHome: async () => launchHome(),
+          launchHome: lookup,
           hostLaunchHome: async () => launchHome(),
           transcript: async () => transcriptPath,
           canPrepare: () => true,
@@ -187,6 +177,8 @@ export async function createRenewalRig(
   const rig = await createQueuedMessageTestRig({
     agent: provider === 'claude' ? 'claude' : undefined,
     restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
+    hostDeps: { launchAccountHome: async () => launchHome() },
     attach: { accountHome: launchHome() },
     acquiredAccountHome: launchHome,
     accountKey: launchId,
@@ -209,13 +201,12 @@ export async function createRenewalRig(
       automaticSwitchAdapters: new Map([[provider, adapter]])
     }
   })
-  const { host, dispatch } = rig
-  host.deps.launchAccountHome = async () => launchHome()
+  const { dispatch } = rig
   const ready = async (id: string) => {
     await eventually(() =>
-      expect(host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
+      expect(rig.host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
     )
-    await host.tabs.setSessionTabVisibility(id, true)
+    await rig.host.tabs.setSessionTabVisibility(id, true)
     attachingOn = undefined
   }
   await ready(SESSION)
@@ -223,9 +214,16 @@ export async function createRenewalRig(
   const thread = (id = SESSION) => record(id).providerHandleChain.at(-1)!.handle.nativeId
   const sent = (id: string) => dispatch.mock.calls.filter(([input]) => input.sessionId === id)
   return {
-    host,
+    get host() {
+      return rig.host
+    },
+    restart: async () => {
+      rig.host.usageLimitContinue.dispose()
+      await rig.restartHostProcess()
+    },
     rateLimits,
     targetHold,
+    lookup,
     moves,
     select,
     transcriptPath,
@@ -253,10 +251,11 @@ export async function createRenewalRig(
         provider,
         makeReading(provider, active(), { weekly: [usedPercent, resetsAt], updatedAt: clock })
       ),
-    attachOn: async (sessionId: string, account: string) => {
+    attachOn: async (sessionId: string, account: string, model?: string) => {
       attachingOn = account
       const params = hostTestAttachParams(null, {
         accountHome: launchHome(),
+        ...(model && { options: { model } }),
         ...(provider === 'claude'
           ? {
               provider,
@@ -266,33 +265,33 @@ export async function createRenewalRig(
           : { providerHandle: { kind: 'codex' as const, threadId: crypto.randomUUID() } }),
         envelope: { ...hostTestAttachParams(null).envelope, sessionId }
       })
-      expect(await host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
+      expect(await rig.host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
       await ready(sessionId)
     },
     /** One full sweep, with the passes it asks for. */
     sweep: async () => {
-      await host.usageLimitContinue.tick()
-      await eventually(() => expect(host.usageLimitContinue['schedule']['running']).toBe(false))
+      await rig.host.usageLimitContinue.tick()
+      await eventually(() => expect(rig.host.usageLimitContinue['schedule']['running']).toBe(false))
     },
     /** The provider took the chat's last continuation, so its turn can end. */
     acceptLast: async (sessionId: string) => {
       const { clientMessageId } = sent(sessionId).at(-1)![0]
       const [threadId, turnId] = [thread(sessionId), `turn-${clientMessageId}`]
       const providerIdentity = { provider: 'codex' as const, threadId, turnId, ordinal: 0 }
-      await host.mutations.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
+      await rig.host.mutations.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
     },
     setOpenWork: (openWork: (id: string) => boolean) =>
-      Object.assign(host.usageLimitContinue['holds'], {
+      Object.assign(rig.host.usageLimitContinue['holds'], {
         agentHasOpenWork: async (id: string) => openWork(id)
       }),
     stop: async (
       id: string,
       resetsAt: number,
       at: number,
-      weekly = false,
+      weekly: boolean | '5h' | 'fableWeekly' = false,
       name = 'usage-limited'
     ) => {
-      const { journal } = await host.conversation(id)
+      const { journal } = await rig.host.conversation(id)
       const turn = { fence: record(id).lease.runtimeFence, at, name }
       await appendFailedTurn(journal, turn, makeLimitFailure(provider, resetsAt, weekly))
     },
