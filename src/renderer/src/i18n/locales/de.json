@@ -3418,7 +3418,7 @@
         "targetHost": "Bindungen auf Host",
         "checkShort": "Prüfen",
         "emptyState": "Noch keine Secrets",
-        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Geheimnisse zu verwalten."
+        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten."
       },
       "hub": {
         "general": "Allgemein",
@@ -26635,7 +26635,7 @@
           "offDetail": "Aktiviere eine Regel, um Arbeitsbereiche nach Zeitplan zu entfernen.",
           "running": "Was deine Regeln erfassen, wird entfernt…",
           "title": "Automatische Bereinigung",
-          "on": "An",
+          "on": "Ein",
           "off": "Aus",
           "runningButton": "Läuft…",
           "runNow": "Regeln jetzt ausführen"
@@ -26985,7 +26985,7 @@
         "bannerFinishedShort": "Schließt in {{countdown}}",
         "bannerFinishedStatus": "Worker abgeschlossen · schließt bald",
         "boundRunning": "Schließt mit {{worker}}",
-        "boundFinished": "{{worker}} abgeschlossen · Schließt in {{countdown}}",
+        "boundFinished": "{{worker}} abgeschlossen · schließt in {{countdown}}",
         "boundFinishedShort": "{{worker}} · schließt in {{countdown}}",
         "boundFallbackName": "Worker"
       }
@@ -27592,7 +27592,7 @@
       "pending": "Wird gepullt…"
     },
     "summaryOnly": {
-      "viewOnProvider": "Detaillierte Prüfungen und Kommentare findest du auf {{provider}}."
+      "viewOnProvider": "Detaillierte Checks und Kommentare findest du auf {{provider}}."
     }
   },
   "sourceControl": {
@@ -28334,7 +28334,7 @@
     },
     "sleep": {
       "title": "Terminal im Ruhezustand",
-      "resumeThis": "Dieses Terminal aufwecken"
+      "resumeThis": "Dieses Terminal fortsetzen"
     },
     "quick": {
       "runHere": "Sofort im aktuellen Terminal ausführen.",
