@@ -39,8 +39,7 @@ private val TONE_FILLS =
   mapOf(
     UsageTone.GREEN to R.drawable.orca_usage_widget_fill_green,
     UsageTone.AMBER to R.drawable.orca_usage_widget_fill_amber,
-    UsageTone.RED to R.drawable.orca_usage_widget_fill_red,
-    UsageTone.MUTED to R.drawable.orca_usage_widget_fill_muted
+    UsageTone.RED to R.drawable.orca_usage_widget_fill_red
   )
 
 // What the layouts spend on padding and gaps, in dp, for sizing text to the room a size surely has.

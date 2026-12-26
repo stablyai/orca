@@ -25,21 +25,23 @@ class UsageWidgetModelTest {
   private fun agent(id: String, vararg limits: String) =
     """{"id":"$id","title":"${id.replaceFirstChar(Char::uppercase)}","updatedAt":$now,"windows":[${limits.joinToString(",")}]}"""
 
-  // Claude's Fable limit is its most used; Grok has no 5h limit; Antigravity has only pools.
-  private val fleet =
+  private fun desktop(vararg agents: String) =
     parseUsagePayload(
-      """{"version":1,"display":"used","hosts":[{"id":"studio","name":"Studio","online":true,"snapshotAt":$now,"providers":[${
-        listOf(
-          agent("claude", limit("session", "5h", 63, hour + 13 * minute), limit("weekly", "7d", 33, 6 * day), limit("fableWeekly", "Fable", 89, 2 * day)),
-          agent("codex", limit("session", "5h", 0, 4 * hour + 56 * minute), limit("weekly", "7d", 92, day + 8 * hour)),
-          agent("grok", limit("weekly", "7d", 64, 4 * day)),
-          agent("antigravity", limit("bucket", "Gemini Pro · 7d", 45, 2 * day, 10_080), limit("bucket", "Gemini Flash · 5h", 8, hour, 300))
-        ).joinToString(",")
-      }]}],"labels":{}}"""
+      """{"version":1,"display":"used","hosts":[{"id":"studio","name":"Studio","online":true,"snapshotAt":$now,
+        "providers":[${agents.joinToString(",")}]}],"labels":{}}"""
     )!!
 
-  private fun model(settings: WidgetSettings = WidgetSettings(), width: WidgetWidth = WidgetWidth.WIDE, rows: Int = 4) =
-    buildWidgetModel(fleet, settings, WidgetSize(width, rows), now)!!
+  // Claude's Fable limit is its most used; Grok has no 5h limit; Antigravity has only pools.
+  private val fleet =
+    desktop(
+      agent("claude", limit("session", "5h", 63, hour + 13 * minute), limit("weekly", "7d", 33, 6 * day), limit("fableWeekly", "Fable", 89, 2 * day)),
+      agent("codex", limit("session", "5h", 0, 4 * hour + 56 * minute), limit("weekly", "7d", 92, day + 8 * hour)),
+      agent("grok", limit("weekly", "7d", 64, 4 * day)),
+      agent("antigravity", limit("bucket", "Gemini Pro · 7d", 45, 2 * day, 10_080), limit("bucket", "Gemini Flash · 5h", 8, hour, 300))
+    )
+
+  private fun model(settings: WidgetSettings = WidgetSettings(), width: WidgetWidth = WidgetWidth.WIDE, rows: Int = 4, payload: UsagePayload = fleet) =
+    buildWidgetModel(payload, settings, WidgetSize(width, rows), now)!!
 
   @Test
   fun `skips malformed entries instead of dropping the widget, and rejects what it cannot read`() {
@@ -69,9 +71,7 @@ class UsageWidgetModelTest {
     assertEquals(listOf(session, fable), orderWindows(listOf(session, weekly, fable), now).take(2))
     val nearCap = window("monthly", 61.0)
     assertEquals(listOf(session, nearCap), orderWindows(listOf(session, window("weekly", 70.0), nearCap), now).take(2))
-    // A reset window is not close to anything, and pinning 7d leads with it.
-    val reset = window("fableWeekly", 95.0, resetsAt = now)
-    assertEquals(listOf(session, weekly), orderWindows(listOf(session, weekly, reset), now).take(2))
+    // Pinning 7d leads with it.
     assertEquals(listOf(weekly), pickWindows(listOf(session, weekly, fable), WindowChoice.WEEKLY, 1, now))
     // Pool-only agents: pinning 5h leads with the 5-hour pool even when a weekly pool is more used.
     val fiveHourPool = UsageWindow("bucket", "Flash · 5h", 8.0, null, windowMinutes = 300)
@@ -107,9 +107,36 @@ class UsageWidgetModelTest {
   }
 
   @Test
-  fun `a window past its reset drops its old number`() {
-    val model = buildWidgetModel(payload("used", """{"kind":"weekly","label":"7d","usedPercent":97,"resetsAt":$now}"""), WidgetSettings(), WidgetSize(WidgetWidth.SMALL, 2), now)!!
-    assertEquals(MeterModel("7d", "—", 0, UsageTone.MUTED), model.rows.single().meter)
+  fun `a limit reads zero from its reset on, as in the app, and the next refresh lands on that moment`() {
+    val reset = now + 5 * minute
+    val windows = """{"kind":"weekly","label":"7d","usedPercent":97,"resetsAt":$reset}"""
+    val used = payload("used", windows)
+    fun drawn(payload: UsagePayload, at: Long) = buildWidgetModel(payload, WidgetSettings(), WidgetSize(WidgetWidth.WIDE, 1), at)!!
+    assertEquals(MeterModel("7d", "97%", 9700, UsageTone.RED, "Resets in 1m", "1m"), drawn(used, reset - 1).rows.single().meter)
+    assertEquals(reset, nextRefreshAt(used, now))
+    assertEquals(MeterModel("7d", "0%", 0, UsageTone.GREEN), drawn(used, reset).rows.single().meter)
+    assertEquals(MeterModel("7d", "100% left", 10_000, UsageTone.GREEN), drawn(payload("remaining", windows), reset).rows.single().meter)
+    // The reading itself still ages: assumed numbers dim like any other.
+    val nextDay = drawn(used, reset + day)
+    assertEquals(true to "0%", nextDay.stale to nextDay.rows.single().meter.value)
+  }
+
+  @Test
+  fun `a limit past its reset ranks as unused, behind a running limit nobody has used`() {
+    val session = window("session", 100.0, resetsAt = now)
+    val fable = window("fableWeekly", 95.0, resetsAt = now)
+    val weekly = window("weekly", 0.0, resetsAt = now + day)
+    val limits = listOf(session, fable, weekly)
+    assertEquals(listOf(session, fable), pickWindows(limits, WindowChoice.HIGHEST, 2, now - 1))
+    assertEquals(listOf(weekly, session), pickWindows(limits, WindowChoice.HIGHEST, 2, now))
+    // Fable no longer takes the weekly slot, and 5h keeps its column.
+    assertEquals(listOf(session, weekly, fable), orderWindows(limits, now))
+    assertEquals(listOf(session, weekly), pickWindows(limits, WindowChoice.BOTH, 2, now))
+
+    // Automatic: Claude's spent limit no longer puts it first, and it ties with Codex's 0% in the Usage tab's order.
+    val agents = desktop(agent("claude", limit("weekly", "7d", 100, 0)), agent("codex", limit("weekly", "7d", 0, day)), agent("grok", limit("weekly", "7d", 20, day)))
+    assertEquals(listOf("grok"), model(rows = 1, payload = agents).rows.map { it.id })
+    assertEquals(listOf("claude", "grok"), model(rows = 2, payload = agents).rows.map { it.id })
   }
 
   @Test

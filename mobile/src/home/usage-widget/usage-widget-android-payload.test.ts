@@ -47,3 +47,64 @@ it('fills each time template to the wording the app formats itself, in every UI 
     expect(labels.windowBoth, locale).toContain(labels.weekly)
   }
 })
+
+// UsageWidgetModel.kt reads these fields and shows 0% once resetsAt passes; without the time it would
+// keep the old number.
+it('hands the widget a limit as read with its reset time, also after that time', () => {
+  const { hosts } = buildAndroidUsageWidgetPayload({
+    summary: {
+      version: 2,
+      hosts: [
+        {
+          id: 'studio',
+          name: 'Studio',
+          online: false,
+          snapshotAt: 1000,
+          providers: [
+            {
+              provider: 'claude',
+              updatedAt: 1000,
+              windows: [
+                {
+                  key: 'weekly:0',
+                  kind: 'weekly',
+                  label: '7d',
+                  usedPercent: 97,
+                  windowMinutes: 10_080,
+                  resetsAt: 2000
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    display: 'used',
+    paired: true,
+    t: translate
+  })
+  expect(hosts).toEqual([
+    {
+      id: 'studio',
+      name: 'Studio',
+      online: false,
+      snapshotAt: 1000,
+      providers: [
+        {
+          id: 'claude',
+          title: 'Claude',
+          updatedAt: 1000,
+          windows: [
+            {
+              kind: 'weekly',
+              label: '7d',
+              usedPercent: 97,
+              windowMinutes: 10_080,
+              resetsAt: 2000
+            }
+          ]
+        }
+      ]
+    }
+  ])
+})

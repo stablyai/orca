@@ -71,6 +71,7 @@ export type UsageWidgetProvider = UsageWidgetHost['providers'][number]
 export type UsageWidgetWindow = UsageWidgetProvider['windows'][number]
 
 // Every window the Usage tab draws, so Fable, monthly, plan and pool limits reach the widget too.
+// As read, without usageAfterReset(): the widget shows 0% itself when a reset passes, app closed or not.
 function widgetProvider(limits: ProviderRateLimits | null, t: Translate): UsageWidgetProvider[] {
   if (!limits || limits.updatedAt <= 0) {
     return []

@@ -19,7 +19,7 @@ private const val WEEKLY_MINUTES = 10_080
 private const val PROMOTE_PERCENT = 60.0
 private const val PAYLOAD_VERSION = 1
 
-internal enum class UsageTone { GREEN, AMBER, RED, MUTED }
+internal enum class UsageTone { GREEN, AMBER, RED }
 
 /** Which limits each agent shows; stored per widget. */
 internal enum class WindowChoice(val stored: String, private val legacy: String? = null) {
@@ -248,7 +248,7 @@ internal data class MeterModel(
   /** ClipDrawable level, 0 to 10000, of the shown percent (used or left). */
   val level: Int,
   val tone: UsageTone,
-  /** "Resets in 1h 13m"; null when the widget hides reset times or the limit has none. */
+  /** "Resets in 1h 13m"; null when the widget hides reset times or the limit has none ahead. */
   val resets: String? = null,
   /** "1h 13m", for a column too narrow for [resets]. */
   val resetsBrief: String? = null
@@ -331,25 +331,28 @@ internal fun parseUsagePayload(json: String?): UsagePayload? {
   )
 }
 
-// A window past its reset no longer holds the saved number.
-private fun isCurrent(window: UsageWindow, now: Long): Boolean = window.resetsAt == null || window.resetsAt > now
+private fun hasReset(window: UsageWindow, now: Long): Boolean = window.resetsAt != null && window.resetsAt <= now
 
-private fun activeUsed(window: UsageWindow, now: Long): Double = if (isCurrent(window, now)) window.usedPercent else -1.0
+// As the app's usageAfterReset(): 0% from a limit's reset until its next reading.
+private fun usedNow(window: UsageWindow, now: Long): Double = if (hasReset(window, now)) 0.0 else window.usedPercent
 
-private fun peak(provider: UsageProvider, now: Long): Double = provider.windows.maxOf { activeUsed(it, now) }
+// As desktop's getTightestUsageSection(): a running limit beats an equal one whose reset passed.
+private fun byUse(now: Long): Comparator<UsageWindow> = compareBy({ usedNow(it, now) }, { !hasReset(it, now) })
+
+private fun peak(provider: UsageProvider, now: Long): Double = provider.windows.maxOf { usedNow(it, now) }
 
 /** 5h first, then weekly unless a model or pool limit (Fable, monthly, a pool) is the one closer to running out. */
 internal fun orderWindows(windows: List<UsageWindow>, now: Long): List<UsageWindow> {
   val session = windows.firstOrNull { it.kind == SESSION }
   val weekly = windows.firstOrNull { it.kind == WEEKLY }
-  val weeklyUsed = weekly?.let { activeUsed(it, now) } ?: -1.0
+  val byUse = byUse(now)
   val promoted =
     windows
-      .filter { it.kind != SESSION && it.kind != WEEKLY && isCurrent(it, now) }
-      .maxByOrNull { it.usedPercent }
-      ?.takeIf { it.usedPercent >= weeklyUsed || it.usedPercent >= PROMOTE_PERCENT }
+      .filter { it.kind != SESSION && it.kind != WEEKLY }
+      .maxWithOrNull(byUse)
+      ?.takeIf { weekly == null || byUse.compare(it, weekly) >= 0 || usedNow(it, now) >= PROMOTE_PERCENT }
   val lead = listOfNotNull(session, promoted ?: weekly)
-  return lead + windows.filter { window -> lead.none { it === window } }.sortedByDescending { activeUsed(it, now) }
+  return lead + windows.filter { window -> lead.none { it === window } }.sortedWith(byUse.reversed())
 }
 
 /** The limits one agent shows, the first on the bar. */
@@ -360,12 +363,12 @@ internal fun pickWindows(windows: List<UsageWindow>, choice: WindowChoice, count
       WindowChoice.BOTH -> {
         // 5h then 7d keep their columns, as on iOS; an agent missing one fills up with its most used limits.
         val lead = listOfNotNull(windows.firstOrNull { it.kind == SESSION }, windows.firstOrNull { it.kind == WEEKLY })
-        return (lead + windows.filter { window -> lead.none { it === window } }.sortedByDescending { activeUsed(it, now) }).take(count)
+        return (lead + windows.filter { window -> lead.none { it === window } }.sortedWith(byUse(now).reversed())).take(count)
       }
       // The limit closest to running out leads at every size, since the first one gets the bar; the rest follow in
       // the usual order, so 5h stays in sight.
       WindowChoice.HIGHEST -> {
-        val lead = windows.maxByOrNull { activeUsed(it, now) } ?: return emptyList()
+        val lead = windows.maxWithOrNull(byUse(now)) ?: return emptyList()
         return (listOf(lead) + orderWindows(windows, now).filter { it !== lead }).take(count)
       }
       WindowChoice.SESSION -> SESSION to SESSION_MINUTES
@@ -418,14 +421,11 @@ internal fun formatUpdated(updatedAt: Long, now: Long, labels: UsageLabels): Str
 }
 
 internal fun meterFor(window: UsageWindow, payload: UsagePayload, resets: Boolean, now: Long): MeterModel {
-  if (!isCurrent(window, now)) {
-    return MeterModel(window.label, "—", 0, UsageTone.MUTED)
-  }
-  val used = window.usedPercent.roundToInt().coerceIn(0, 100)
+  val used = usedNow(window, now).roundToInt().coerceIn(0, 100)
   val shown = if (payload.showRemaining) 100 - used else used
   val labels = payload.labels
   // Under a minute still reads "1m", not "0m".
-  val duration = window.resetsAt?.takeIf { resets }?.let { formatDuration(max(it - now, MINUTE_MS), labels) }
+  val duration = window.resetsAt?.takeIf { resets && it > now }?.let { formatDuration(max(it - now, MINUTE_MS), labels) }
   return MeterModel(
     label = window.label,
     value = if (payload.showRemaining) labels.percentLeft.fill(shown.toString()) else "$shown%",
