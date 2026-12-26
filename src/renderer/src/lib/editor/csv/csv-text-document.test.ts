@@ -161,3 +161,18 @@ describe('CSV text mutations', () => {
     expect(mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [0, 1, 2] })).toBe('')
   })
 })
+
+it('quotes an edited decimal comma so Auto keeps the existing semicolon delimiter', () => {
+  const document = parseCsvTextDocument('Price, EUR;Item\n1,50;Tea\n2;Coffee\n', ';')
+  const result = mutateCsvTextDocument(document, {
+    kind: 'cells',
+    edits: [{ row: 2, column: 0, value: '2,75' }]
+  })
+
+  expect(result).toBe('Price, EUR;Item\n1,50;Tea\n"2,75";Coffee\n')
+  expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows).toEqual([
+    ['Price, EUR', 'Item'],
+    ['1,50', 'Tea'],
+    ['2,75', 'Coffee']
+  ])
+})
