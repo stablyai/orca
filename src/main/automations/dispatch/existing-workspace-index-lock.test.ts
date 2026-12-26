@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as statusIndexLockWait from '../../git/source-control/status/status-index-lock-wait'
+import { scheduledStartRetryDue } from '../../../shared/automations/scheduling/automation-start-retry'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../automation-service'
 
@@ -71,6 +72,34 @@ function initGitRepoWithWorktree(): void {
   execFileSync('git', ['worktree', 'add', '--quiet', '-b', 'wt-branch', linkedWorktreePath], {
     cwd: repoPath
   })
+}
+
+async function mainRepoAutomation(schedule = SCHEDULE) {
+  const store = await createStore()
+  store.addRepo({
+    id: 'r1',
+    path: repoPath,
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1
+  })
+  const auto = store.createAutomation({
+    name: 'Main repo',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'r1',
+    workspaceMode: 'existing',
+    workspaceId: `r1::${repoPath}`,
+    ...schedule
+  })
+  const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
+    workspaceId: req.automation.workspaceId ?? `r1::${repoPath}`,
+    terminalSessionId: 'tab-1'
+  }))
+  const service = new AutomationService(store, {
+    terminalLauncher: { launch, available: () => true }
+  })
+  return { store, auto, launch, service }
 }
 
 beforeEach(() => {
@@ -171,30 +200,7 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
   })
 
   it('cancels instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {
-    const store = await createStore()
-    store.addRepo({
-      id: 'r1',
-      path: repoPath,
-      displayName: 'repo',
-      badgeColor: '#fff',
-      addedAt: 1
-    })
-    const auto = store.createAutomation({
-      name: 'Main repo',
-      prompt: 'Check',
-      agentId: 'claude',
-      projectId: 'r1',
-      workspaceMode: 'existing',
-      workspaceId: `r1::${repoPath}`,
-      ...SCHEDULE
-    })
-    const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
-      workspaceId: req.automation.workspaceId ?? `r1::${repoPath}`,
-      terminalSessionId: 'tab-1'
-    }))
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true }
-    })
+    const { store, auto, launch, service } = await mainRepoAutomation()
 
     const mainLock = join(repoPath, '.git', 'index.lock')
     writeFileSync(mainLock, '')
@@ -213,6 +219,42 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
       expect(launch).not.toHaveBeenCalled()
     } finally {
       waitHook.current = undefined
+    }
+  })
+
+  it('starts a scheduled run on its retry after a commit held the lock', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval'] })
+    vi.setSystemTime(new Date('2026-12-09T00:00:00Z'))
+    const { store, auto, launch, service } = await mainRepoAutomation({
+      ...SCHEDULE,
+      rrule: '0 9 * * *'
+    })
+    const slot = auto.nextRunAt
+    vi.setSystemTime(slot + store.parts.automations.getAutomationScheduleSpreadMs(auto, slot))
+    const mainLock = join(repoPath, '.git', 'index.lock')
+    writeFileSync(mainLock, '')
+    waitHook.current = () => Promise.resolve()
+    try {
+      service.start()
+      await vi.waitFor(() => expect(store.listAutomationRuns(auto.id)).toHaveLength(1), {
+        timeout: 15_000
+      })
+      const refused = await waitForSettledRun(store, store.listAutomationRuns(auto.id)[0]!)
+      expect(refused?.status).toBe('skipped_unavailable')
+      expect(refused?.errorCode).toBe('gitIndexLocked')
+      const retryAt = refused!.createdAt + 2 * 60_000
+      expect(scheduledStartRetryDue([refused!], retryAt - 1)).toBeNull()
+      expect(scheduledStartRetryDue([refused!], retryAt)).toBe(slot)
+
+      rmSync(mainLock)
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+      await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1), { timeout: 15_000 })
+      const retried = await waitForSettledRun(store, store.listAutomationRuns(auto.id)[0]!)
+      expect(retried).toMatchObject({ status: 'dispatched', scheduledFor: slot })
+    } finally {
+      waitHook.current = undefined
+      service.stop()
+      vi.useRealTimers()
     }
   })
 })

@@ -222,16 +222,17 @@ export async function requestAutomationDispatch(
           }
           return latest
         }
-        if ('repo' in launchTarget) {
+        // An event has no later retry, so a refusal would lose it for good.
+        if ('repo' in launchTarget && run.trigger !== 'event') {
           const lock = await describeExistingWorkspaceIndexLockRefusal(
             ctx.store,
             automation,
             resolveCurrentTarget(),
-            { signal: request.gate.signal }
+            request.gate.signal
           )
           assertTarget(request.gate.signal.aborted)
           if (lock) {
-            throw new AutomationDispatchRefusedError(lock)
+            throw new AutomationDispatchRefusedError(lock, true)
           }
         }
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.

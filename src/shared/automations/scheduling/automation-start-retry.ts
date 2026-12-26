@@ -9,7 +9,10 @@ export const MAX_START_ATTEMPTS = START_RETRY_DELAYS_MS.length + 1
 export function isRetryableStartFailure(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
-  return run.status === 'dispatch_failed' && run.retryableStartFailure === true
+  return (
+    (run.status === 'dispatch_failed' || run.status === 'skipped_unavailable') &&
+    run.retryableStartFailure === true
+  )
 }
 
 /** A refused, missed, or transiently failed-before-start run never started the agent, so its occurrence is still unrun. */

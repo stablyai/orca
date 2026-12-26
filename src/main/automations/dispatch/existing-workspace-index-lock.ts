@@ -1,10 +1,10 @@
-import { access } from 'node:fs/promises'
 import * as path from 'node:path'
 import type { Automation } from '#shared/automations/automation-definition'
 import {
   automationRunFailure,
   type AutomationRunFailure
 } from '#shared/automations/history/automation-run-failure-copy'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
@@ -12,56 +12,17 @@ import {
   parseWorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
 import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
-import { waitForIndexLockRelease } from '../../git/source-control/status/status-index-lock-wait'
+import {
+  pathExists,
+  waitForIndexLockRelease
+} from '../../git/source-control/status/status-index-lock-wait'
 import type { Store } from '../../persistence/loading-store/store'
 import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 
-const INDEX_LOCK_PROBE_TIMEOUT_MS = 2_000
-const INDEX_LOCK_WAIT_BUDGET_MS = 2_000
-
-type RaceResult<T> = { ok: true; value: T } | { ok: false; aborted: boolean }
-
-async function raceAbortAndTimeout<T>(
-  work: Promise<T>,
-  timeoutMs: number,
-  signal?: AbortSignal
-): Promise<RaceResult<T>> {
-  if (signal?.aborted) {
-    void work.catch(() => {})
-    return { ok: false, aborted: true }
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let onAbort: (() => void) | undefined
-  try {
-    return await new Promise<RaceResult<T>>((resolve) => {
-      let settled = false
-      const finish = (result: RaceResult<T>): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        resolve(result)
-      }
-      onAbort = () => finish({ ok: false, aborted: true })
-      signal?.addEventListener('abort', onAbort, { once: true })
-      timer = setTimeout(() => finish({ ok: false, aborted: Boolean(signal?.aborted) }), timeoutMs)
-      timer.unref?.()
-      work.then(
-        (value) => finish({ ok: true, value }),
-        () => finish({ ok: false, aborted: Boolean(signal?.aborted) })
-      )
-    })
-  } finally {
-    if (timer) {
-      clearTimeout(timer)
-    }
-    if (onAbort) {
-      signal?.removeEventListener('abort', onAbort)
-    }
-  }
-}
+// Covers the shared lock wait (up to 1 s) and a slow disk; past it the run launches unchecked.
+const INDEX_LOCK_CHECK_LIMIT_MS = 3_000
 
 function resolveExistingWorkspacePath(
   store: Pick<Store, 'getFolderWorkspaces'>,
@@ -78,23 +39,25 @@ function resolveExistingWorkspacePath(
   return splitWorktreeIdForFilesystem(bare)?.worktreePath ?? null
 }
 
-async function lockExists(lockPath: string): Promise<boolean> {
-  try {
-    await access(lockPath)
-    return true
-  } catch {
+async function indexLockPersists(
+  worktreePath: string,
+  options: { wslDistro?: string; signal: AbortSignal }
+): Promise<boolean> {
+  const lockPath = path.join(await resolveGitDir(worktreePath, options), 'index.lock')
+  if (!(await pathExists(lockPath))) {
     return false
   }
+  await waitForIndexLockRelease(worktreePath, options)
+  return pathExists(lockPath)
 }
 
 export async function describeExistingWorkspaceIndexLockRefusal(
   store: Store,
   automation: Automation,
   target: AutomationRunTargetResult,
-  options: { signal?: AbortSignal } = {}
+  signal: AbortSignal
 ): Promise<AutomationRunFailure | null> {
   if (
-    options.signal?.aborted ||
     automation.workspaceMode !== 'existing' ||
     !automation.workspaceId ||
     !target.ok ||
@@ -120,53 +83,10 @@ export async function describeExistingWorkspaceIndexLockRefusal(
   } catch {
     // Same fallback as describeStoppedWslDistroRefusal when runtime lookup needs repair.
   }
-  const gitDir = await raceAbortAndTimeout(
-    resolveGitDir(worktreePath, { wslDistro }),
-    INDEX_LOCK_PROBE_TIMEOUT_MS,
-    options.signal
+  const locked = await withTimeout(
+    indexLockPersists(worktreePath, { wslDistro, signal }),
+    INDEX_LOCK_CHECK_LIMIT_MS,
+    false
   )
-  if (!gitDir.ok) {
-    return null
-  }
-  const lockPath = path.join(gitDir.value, 'index.lock')
-  const initialCheck = await raceAbortAndTimeout(
-    lockExists(lockPath),
-    INDEX_LOCK_PROBE_TIMEOUT_MS,
-    options.signal
-  )
-  if (!initialCheck.ok || !initialCheck.value) {
-    return null
-  }
-  const waitController = new AbortController()
-  const abortWait = (): void => {
-    if (!waitController.signal.aborted) {
-      waitController.abort()
-    }
-  }
-  const onAbort = (): void => abortWait()
-  options.signal?.addEventListener('abort', onAbort, { once: true })
-  let waitTimer: ReturnType<typeof setTimeout> | undefined
-  try {
-    waitTimer = setTimeout(abortWait, INDEX_LOCK_WAIT_BUDGET_MS)
-    waitTimer.unref?.()
-    const waited = await raceAbortAndTimeout(
-      waitForIndexLockRelease(worktreePath, { wslDistro, signal: waitController.signal }),
-      INDEX_LOCK_WAIT_BUDGET_MS,
-      options.signal
-    )
-    if (!waited.ok) {
-      return null
-    }
-  } finally {
-    if (waitTimer) {
-      clearTimeout(waitTimer)
-    }
-    options.signal?.removeEventListener('abort', onAbort)
-  }
-  const finalCheck = await raceAbortAndTimeout(
-    lockExists(lockPath),
-    INDEX_LOCK_PROBE_TIMEOUT_MS,
-    options.signal
-  )
-  return finalCheck.ok && finalCheck.value ? automationRunFailure('gitIndexLocked') : null
+  return locked ? automationRunFailure('gitIndexLocked') : null
 }
