@@ -1,17 +1,9 @@
 import type {
-  SearchFileResult,
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
-import {
-  buildDeclarationPattern,
-  buildRipgrepExcludePattern,
-  createTimedLruCache,
-  mapWithBoundedConcurrency,
-  MAX_DECLARATION_RESULTS,
-  selectRankedCrossFileCandidates
-} from './definition-candidate-ranking'
+import { resolveCrossFileDefinitions } from './cross-file-definition-resolver'
+import { createTimedLruCache } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
@@ -20,7 +12,6 @@ import {
   resolveImportTargetPath
 } from './import-path-resolver'
 import {
-  getFamilyIncludePattern,
   resolveGrammarForFile,
   type LanguageFamilyId,
   type TreeSitterGrammarId
@@ -28,7 +19,7 @@ import {
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
-import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import type { SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
   filePath: string
@@ -49,6 +40,7 @@ export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   pathsExist: (filePaths: string[]) => Promise<boolean[]>
+  probePathsExist?: (filePaths: string[]) => Promise<(boolean | null)[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
@@ -80,12 +72,10 @@ export type ResolveDefinitionRequest = {
   passive?: boolean
   /** When true (hover), return empty immediately if cursor is already on the symbol's own declaration. */
   stopIfCursorOnOwnDefinition?: boolean
+  onIncomplete?: () => void
   signal?: AbortSignal
 }
 
-const MAX_RIPGREP_RESULTS = 200
-const MAX_CANDIDATE_FILES = 24
-const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
@@ -130,6 +120,17 @@ export async function resolveSymbolDefinitions(
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
+  let incomplete = false
+  const markIncomplete = () => {
+    incomplete = true
+    request.onIncomplete?.()
+  }
+  const cacheResult = (targets: SymbolDefinitionTarget[]): SymbolDefinitionTarget[] => {
+    if (!incomplete) {
+      resolutionCache.set(cacheKey, targets)
+    }
+    return targets
+  }
 
   // 1. Direct click on a relative or tsconfig-alias import/include specifier string.
   const importAtCursor = hasWorktree
@@ -145,17 +146,20 @@ export async function resolveSymbolDefinitions(
       grammar.family,
       host.pathsExist,
       host.readFile,
-      request.signal,
-      cacheScopeKey,
-      importAtCursor.packageMode
+      {
+        signal: request.signal,
+        cacheScopeKey,
+        packageMode: importAtCursor.packageMode,
+        passive: request.passive,
+        probePathsExist: host.probePathsExist,
+        onIncomplete: markIncomplete
+      }
     )
     if (request.signal?.aborted) {
       return []
     }
     if (resolvedImport) {
-      const results = [toModuleStartTarget(resolvedImport)]
-      resolutionCache.set(cacheKey, results)
-      return results
+      return cacheResult([toModuleStartTarget(resolvedImport)])
     }
   }
 
@@ -201,8 +205,7 @@ export async function resolveSymbolDefinitions(
   }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
-    resolutionCache.set(cacheKey, sameFileResult)
-    return sameFileResult
+    return cacheResult(sameFileResult)
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
@@ -218,6 +221,7 @@ export async function resolveSymbolDefinitions(
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
+      onIncomplete: markIncomplete,
       host,
       findDefs
     })
@@ -225,8 +229,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (directHits.length > 0) {
-      resolutionCache.set(cacheKey, directHits)
-      return directHits
+      return cacheResult(directHits)
     }
   }
 
@@ -237,105 +240,28 @@ export async function resolveSymbolDefinitions(
     }
     const importLineResult = pickSameFileResult(sameFile)
     if (importLineResult) {
-      resolutionCache.set(cacheKey, importLineResult)
-      return importLineResult
+      return cacheResult(importLineResult)
     }
   }
 
   // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
   if (sameFile.outOfScopeTargets.length > 0) {
-    resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
-    return sameFile.outOfScopeTargets
+    return cacheResult(sameFile.outOfScopeTargets)
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
-    resolutionCache.set(cacheKey, [])
-    return []
+    return cacheResult([])
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const textSearch: SearchOptions = {
-    query: request.symbolName,
-    rootPath: request.worktreePath,
-    caseSensitive: true,
-    wholeWord: true,
-    includePattern: getFamilyIncludePattern(grammar.family) || undefined,
-    excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
-    maxResults: MAX_RIPGREP_RESULTS,
-    searchLane: 'navigation'
-  }
-  let hadReadFailure = false
-  const readCandidates = new Set<string>()
-  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
-    const candidates = selectRankedCrossFileCandidates(
-      files.filter((file) => !readCandidates.has(file.filePath)),
-      request.filePath,
-      request.relativePath,
-      request.worktreePath,
-      grammar.family,
-      request.symbolName,
-      MAX_CANDIDATE_FILES
-    )
-    const perCandidateResults = await mapWithBoundedConcurrency(
-      candidates,
-      READ_CONCURRENCY,
-      async (candidate): Promise<SymbolDefinitionTarget[]> => {
-        if (request.signal?.aborted) {
-          return []
-        }
-        readCandidates.add(candidate.filePath)
-        const fileData = await host.readFile(candidate.filePath).catch(() => {
-          hadReadFailure = true
-          return null
-        })
-        if (
-          !fileData ||
-          fileData.isBinary ||
-          fileData.content.length > MAX_PARSE_BYTES ||
-          request.signal?.aborted
-        ) {
-          return []
-        }
-        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-        return sites.map((site) => ({
-          filePath: candidate.filePath,
-          relativePath: candidate.relativePath,
-          ...site
-        }))
-      }
-    )
-    return perCandidateResults.flat()
-  }
-
-  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
-  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+  const crossFile = await resolveCrossFileDefinitions(request, grammar.family, host, findDefs)
+  if (!crossFile || request.signal?.aborted) {
     return []
   }
-  let results = await findInFiles(mentions.files)
-  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
-  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarationSearch: SearchOptions = {
-      ...textSearch,
-      query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-      useRegex: true,
-      wholeWord: false,
-      maxResults: MAX_DECLARATION_RESULTS
-    }
-    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
-    if (!declarations) {
-      return []
-    }
-    results = await findInFiles(declarations.files)
+  if (!incomplete && (crossFile.targets.length > 0 || !crossFile.hadReadFailure)) {
+    resolutionCache.set(cacheKey, crossFile.targets)
   }
-
-  if (request.signal?.aborted) {
-    return []
-  }
-  if (results.length > 0 || !hadReadFailure) {
-    resolutionCache.set(cacheKey, results)
-  }
-  return results
+  return crossFile.targets
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

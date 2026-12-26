@@ -41,3 +41,154 @@ export function resolveTsconfigRuleTarget(
     expanded === null ? joinBaseAndTarget(ruleBase, fill(target)) : fill(expanded)
   )
 }
+
+export function dirnameRel(relPath: string): string {
+  return relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : ''
+}
+
+export function resolveRelativeConfigPath(
+  baseDir: string,
+  rawPath: string,
+  suffix: string
+): string | null {
+  const clean = rawPath.trim().replace(/\\/g, '/')
+  if (!clean || clean.includes('\0') || clean.startsWith('/') || /^[a-zA-Z]:/.test(clean)) {
+    return null
+  }
+  const withExt = clean.endsWith('.json') ? clean : `${clean.replace(/\/+$/, '')}${suffix}`
+  return normalizePosixUnderRoot(joinBaseAndTarget(baseDir, withExt))
+}
+
+export function ancestorDirsBelowRoot(
+  importerRelativePath: string,
+  maxDepth = 16
+): { dirs: string[]; truncated: boolean } {
+  const normalized = normalizePosixUnderRoot(importerRelativePath)
+  if (!normalized) {
+    return { dirs: [], truncated: false }
+  }
+  const dirs: string[] = []
+  let dir = dirnameRel(normalized)
+  while (dir && dirs.length < maxDepth) {
+    dirs.push(dir)
+    dir = dirnameRel(dir)
+  }
+  return { dirs, truncated: Boolean(dir) }
+}
+
+export type LoadBudget = {
+  readsRemaining: number
+  hadReadError: boolean
+  signal?: AbortSignal
+  activeReads: number
+  readQueue: (() => void)[]
+  readQueueHead: number
+}
+
+export function createLoadBudget(maxReads: number, signal?: AbortSignal): LoadBudget {
+  return {
+    readsRemaining: maxReads,
+    hadReadError: false,
+    signal,
+    activeReads: 0,
+    readQueue: [],
+    readQueueHead: 0
+  }
+}
+
+export async function runWithReadSlot<T>(
+  budget: LoadBudget,
+  maxConcurrency: number,
+  read: () => Promise<T>
+): Promise<{ ok: true; value: T } | { ok: false }> {
+  if (budget.signal?.aborted || budget.readsRemaining <= 0) {
+    budget.hadReadError = true
+    return { ok: false }
+  }
+  if (budget.activeReads >= maxConcurrency) {
+    await new Promise<void>((resolve) => {
+      budget.readQueue.push(() => {
+        budget.activeReads += 1
+        resolve()
+      })
+    })
+  } else {
+    budget.activeReads += 1
+  }
+  try {
+    if (budget.signal?.aborted || budget.readsRemaining <= 0) {
+      budget.hadReadError = true
+      return { ok: false }
+    }
+    budget.readsRemaining -= 1
+    return { ok: true, value: await read() }
+  } catch {
+    budget.hadReadError = true
+    return { ok: false }
+  } finally {
+    budget.activeReads -= 1
+    const next = budget.readQueue[budget.readQueueHead]
+    if (next) {
+      budget.readQueueHead += 1
+      if (budget.readQueueHead >= budget.readQueue.length) {
+        budget.readQueue.length = 0
+        budget.readQueueHead = 0
+      }
+      next()
+    }
+  }
+}
+
+export async function mapBudgetedBatches<T, R>(
+  items: readonly T[],
+  batchSize: number,
+  budget: LoadBudget,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = []
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    if (budget.signal?.aborted || budget.readsRemaining <= 0) {
+      budget.hadReadError = true
+      break
+    }
+    const batch = items.slice(offset, offset + batchSize)
+    results.push(...(await Promise.all(batch.map(worker))))
+  }
+  return results
+}
+
+export function setBoundedGeneration(
+  map: Map<string, number>,
+  key: string,
+  generation: number,
+  maxEntries: number
+): void {
+  map.delete(key)
+  if (map.size >= maxEntries) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) {
+      map.delete(oldest)
+    }
+  }
+  map.set(key, generation)
+}
+
+export function mergeUniqueByPath<
+  T extends { configPath: string; scope?: { incompleteInheritance?: boolean } }
+>(first: readonly T[] | undefined, second: readonly T[] | undefined): T[] {
+  const indexByPath = new Map<string, number>()
+  const merged: T[] = []
+  for (const item of [...(first ?? []), ...(second ?? [])]) {
+    const existingIdx = indexByPath.get(item.configPath)
+    if (existingIdx === undefined) {
+      indexByPath.set(item.configPath, merged.length)
+      merged.push(item)
+    } else if (
+      merged[existingIdx].scope?.incompleteInheritance &&
+      !item.scope?.incompleteInheritance
+    ) {
+      merged[existingIdx] = item
+    }
+  }
+  return merged
+}

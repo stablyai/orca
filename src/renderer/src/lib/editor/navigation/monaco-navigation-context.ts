@@ -139,6 +139,21 @@ function resolveWorktreeRoot(
   return null
 }
 
+/** True only for confirmed filesystem absence, never generic "not found", permission, or transport errors. */
+export function isConfirmedMissingFileError(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = error.code
+    if (typeof code === 'string' && code.length > 0) {
+      return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR'
+    }
+  }
+  const raw = error instanceof Error ? error.message : String(error)
+  const message = raw
+    .trim()
+    .replace(/^(?:Error invoking remote method '[^']+':\s*)?(?:Error:\s*)?/, '')
+  return message === 'Not a regular file' || /^(?:ENOENT|ENOTDIR|EISDIR)(?::|\s|$)/.test(message)
+}
+
 export function resolveModelNavContext(
   model: Monaco.editor.ITextModel
 ): ResolvedEditorNavContext | null {
@@ -163,7 +178,15 @@ export function resolveModelNavContext(
   const host: DefinitionSearchHost = {
     searchFiles: (options, signal) => searchRuntimeFiles(fileContext, options, signal),
     readFile: async (targetPath) => {
-      const result = await readWorktreeFileContent(fileContext, targetPath)
+      let result: Awaited<ReturnType<typeof readWorktreeFileContent>>
+      try {
+        result = await readWorktreeFileContent(fileContext, targetPath)
+      } catch (error) {
+        if (isConfirmedMissingFileError(error)) {
+          return null
+        }
+        throw error
+      }
       if (!result.isBinary && result.content.length <= MAX_PARSE_BYTES) {
         if (readCache.size >= MAX_READ_CACHE_ENTRIES) {
           const oldest = readCache.keys().next().value
@@ -178,6 +201,16 @@ export function resolveModelNavContext(
     pathsExist: async (paths) => {
       const rows = await runtimePathsExist(fileContext, paths)
       return rows.map((row) => 'exists' in row && row.exists === true)
+    },
+    probePathsExist: async (paths) => {
+      const rows = await runtimePathsExist(fileContext, paths, undefined, {
+        codedAbsenceOnly: true
+      })
+      if (rows.length > 0 && rows.every((row) => 'error' in row && row.error === 'unverifiable')) {
+        const fallbackRows = await runtimePathsExist(fileContext, paths)
+        return fallbackRows.map((row) => ('exists' in row && row.exists === true ? true : null))
+      }
+      return rows.map((row) => ('exists' in row ? row.exists === true : null))
     },
     listDir: async (dirPath) => {
       const entries = await readRuntimeDirectory(fileContext, dirPath)

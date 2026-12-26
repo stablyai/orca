@@ -179,10 +179,7 @@ export function findLocalSymbolImport(
     for (const match of code.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
       const clause = match[1]?.trim()
       const specifier = match[2]
-      if (!clause || !specifier) {
-        continue
-      }
-      if (!options.allowNonRelative && !isRelativeSpecifier(specifier)) {
+      if (!clause || !specifier || (!options.allowNonRelative && !isRelativeSpecifier(specifier))) {
         continue
       }
       const resolved = matchEsImportClause(clause, symbolName)
@@ -199,19 +196,11 @@ export function findLocalSymbolImport(
       if (!specifier || !rawNames) {
         continue
       }
-      const cleaned = rawNames.replace(/#[^\n]*/g, '')
-      for (const part of cleaned.split(',')) {
+      for (const part of rawNames.replace(/#[^\n]*/g, '').split(',')) {
         const trimmed = part.trim()
-        if (!trimmed) {
-          continue
-        }
         const aliasMatch = /^(\w+)\s+as\s+(\w+)$/.exec(trimmed)
-        if (aliasMatch) {
-          if (aliasMatch[2] === symbolName) {
-            return { specifier, importedName: aliasMatch[1] }
-          }
-        } else if (trimmed === symbolName) {
-          return { specifier, importedName: symbolName }
+        if (aliasMatch ? aliasMatch[2] === symbolName : trimmed === symbolName) {
+          return { specifier, importedName: aliasMatch ? aliasMatch[1] : symbolName }
         }
       }
     }
@@ -232,19 +221,11 @@ function matchEsImportClause(
   const braceStart = bindings.indexOf('{')
   const braceEnd = bindings.lastIndexOf('}')
   if (braceStart !== -1 && braceEnd > braceStart) {
-    const inside = bindings.slice(braceStart + 1, braceEnd)
-    for (const rawItem of inside.split(',')) {
+    for (const rawItem of bindings.slice(braceStart + 1, braceEnd).split(',')) {
       const item = rawItem.replace(/^\s*type\s+/, '').trim()
-      if (!item) {
-        continue
-      }
       const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
-      if (aliasMatch) {
-        if (aliasMatch[2] === symbolName) {
-          return { importedName: aliasMatch[1] }
-        }
-      } else if (item === symbolName) {
-        return { importedName: symbolName }
+      if (aliasMatch ? aliasMatch[2] === symbolName : item === symbolName) {
+        return { importedName: aliasMatch ? aliasMatch[1] : symbolName }
       }
     }
   }
@@ -252,6 +233,15 @@ function matchEsImportClause(
     .replace(/,\s*$/, '')
     .trim()
   return beforeBrace === symbolName ? { importedName: symbolName, isDefault: true } : null
+}
+
+export type ResolveImportTargetOptions = {
+  signal?: AbortSignal
+  cacheScopeKey?: string
+  packageMode?: PackageSubpathMode
+  passive?: boolean
+  probePathsExist?: (filePaths: string[]) => Promise<(boolean | null)[]>
+  onIncomplete?: () => void
 }
 
 /** Resolves a relative or tsconfig-aliased import specifier to an existing file in the worktree. */
@@ -262,11 +252,9 @@ export async function resolveImportTargetPath(
   family: LanguageFamilyId,
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
-  signal?: AbortSignal,
-  cacheScopeKey = 'local',
-  packageMode: PackageSubpathMode = 'import',
-  passive = false
+  options: ResolveImportTargetOptions = {}
 ): Promise<{ filePath: string; relativePath: string } | null> {
+  const { signal, cacheScopeKey = 'local', packageMode = 'import', passive = false } = options
   const findExisting = (relCandidates: string[]) => {
     // Plain hover skips extensionless candidates, whose directory check costs an extra read.
     const candidates = passive
@@ -277,8 +265,19 @@ export async function resolveImportTargetPath(
     return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
   const findTsconfigAliasTarget = async (targetPath: string) => {
-    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-    return signal?.aborted ? null : findExisting(buildTsconfigAliasCandidates(targetPath, config))
+    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey, {
+      importerRelativePath: currentRelativePath,
+      pathsExist,
+      probePathsExist: options.probePathsExist,
+      signal,
+      passive
+    })
+    if (config.incomplete) {
+      options.onIncomplete?.()
+    }
+    return signal?.aborted
+      ? null
+      : findExisting(buildTsconfigAliasCandidates(targetPath, config, currentRelativePath))
   }
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
@@ -305,7 +304,7 @@ export async function resolveImportTargetPath(
         if (signal?.aborted) {
           return null
         }
-        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        const pkgMatch = pkgConfig ? resolvePackageSubpathCandidates(targetPath, pkgConfig) : null
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {
