@@ -1,4 +1,4 @@
-import { readdir, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
@@ -211,12 +211,9 @@ function* ancestors(path: string): Generator<string> {
   }
 }
 
-/** Copying a linked worktree would leave two checkouts claiming one registration. */
-export async function withoutLinkedWorktrees(
-  repoPath: string,
-  sortedPaths: readonly string[],
-  limit: number
-): Promise<string[]> {
+async function readLinkedCheckouts(
+  repoPath: string
+): Promise<{ root: string; linked: Set<string>; containers: Set<string> }> {
   const root = await realpath(repoPath)
   const worktrees = await Promise.all(
     (await listLinkedWorktreePaths(repoPath)).map((path) => realpath(path).catch(() => path))
@@ -228,7 +225,39 @@ export async function withoutLinkedWorktrees(
       containers.add(ancestor)
     }
   }
+  return { root, linked, containers }
+}
 
+/** Lists a literal folder by its contents when it holds linked worktrees, leaving those checkouts out. */
+export async function expandAroundLinkedWorktrees(
+  repoPath: string,
+  literalPaths: readonly string[]
+): Promise<string[]> {
+  const { root, linked, containers } = await readLinkedCheckouts(repoPath)
+  const expand = async (entry: string): Promise<string[]> => {
+    const path = join(root, entry)
+    const target = await realpath(path).catch(() => path)
+    if (!containers.has(pathKey(target))) {
+      return [entry]
+    }
+    // The copier follows a top-level link, so a link to a checkout or its parent is left out too.
+    if (linked.has(pathKey(target)) || (await lstat(path)).isSymbolicLink()) {
+      console.warn(`[worktree-include] Skipping "${entry}": it contains another worktree`)
+      return []
+    }
+    const names = await readdir(path)
+    return (await Promise.all(names.map((name) => expand(`${entry}/${name}`)))).flat()
+  }
+  return (await Promise.all(literalPaths.map(expand))).flat().sort()
+}
+
+/** Copying a linked worktree would leave two checkouts claiming one registration. */
+export async function withoutLinkedWorktrees(
+  repoPath: string,
+  sortedPaths: readonly string[],
+  limit: number
+): Promise<string[]> {
+  const { root, linked, containers } = await readLinkedCheckouts(repoPath)
   const allowed: string[] = []
   for (let start = 0; start < sortedPaths.length; start += PATH_CONCURRENCY) {
     const batch = sortedPaths.slice(start, start + PATH_CONCURRENCY)
