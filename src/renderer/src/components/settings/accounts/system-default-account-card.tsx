@@ -1,5 +1,8 @@
 import type { ComponentProps } from 'react'
-import { SYSTEM_DEFAULT_NAME_ID } from '#shared/agent-accounts/managed-account-display-names'
+import {
+  SYSTEM_DEFAULT_NAME_ID,
+  type ManagedAccountNameProvider
+} from '#shared/agent-accounts/managed-account-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { AccountCard } from './account-card'
 import { renamingAccountKey } from './account-rename-runner'
@@ -8,16 +11,29 @@ import { AccountRowMoreMenu } from './account-row-more-menu'
 import { renameTargetFor, type AccountsPaneSectionModel } from './accounts-pane-types'
 import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
+type SystemDefaultAccountCardProps = Pick<
+  ComponentProps<typeof AccountCard>,
+  | 'title'
+  | 'active'
+  | 'selecting'
+  | 'onSelect'
+  | 'selectDisabled'
+  | 'info'
+  | 'usage'
+  | 'detail'
+  | 'attention'
+> & {
+  model: AccountsPaneSectionModel
+  provider: ManagedAccountNameProvider
+  email?: string | null
+}
+
 export function SystemDefaultAccountCard({
   model,
   provider,
   email,
   ...card
-}: ComponentProps<typeof AccountCard> & {
-  model: AccountsPaneSectionModel
-  provider: 'claude' | 'codex'
-  email?: string | null
-}) {
+}: SystemDefaultAccountCardProps) {
   const t = useTranslate()
   const { accountRuntime, renameTarget, setRenameTarget, renameAccount, renamingAccountKeys } =
     model

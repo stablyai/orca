@@ -242,6 +242,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   },
+  'account rename': {
+    agent: '--agent <id>           Account provider: claude or codex',
+    account: '--account <id|system>  Saved account id or `system` for the host login',
+    name: '--name <name>          Display name (pass "" to reset)'
+  },
   'agent models': {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'

@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import {
   getManagedAccountDisplayName,
   getSystemDefaultDisplayName
-} from '../../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'

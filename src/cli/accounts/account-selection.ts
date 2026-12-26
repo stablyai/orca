@@ -9,7 +9,7 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { getWslAccountTarget } from './account-wsl-location'
-import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
+import { getManagedAccountLookupNames } from '#shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'

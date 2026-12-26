@@ -3,7 +3,7 @@ import {
   getSystemDefaultDisplayName,
   getOptionalEmailAccountInlineLabel,
   getManagedAccountPrimaryLabel
-} from '../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'

@@ -24,7 +24,7 @@ import {
   SYSTEM_DEFAULT_NAME_ID,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
-} from '../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import {
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,

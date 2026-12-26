@@ -2,7 +2,7 @@ import {
   getManagedAccountDisplayName,
   getSystemDefaultDisplayName,
   getManagedAccountInlineLabel
-} from '../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveClaudeRuntimeSelection } from '../../../../../shared/claude-runtime-selection'
 import {

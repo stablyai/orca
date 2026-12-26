@@ -8,7 +8,7 @@ import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
   getOptionalEmailAccountInlineLabel
-} from '../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 
 type AccountsBlock = {
   systemDefaultDisplayName?: string

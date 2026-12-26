@@ -9,7 +9,7 @@ import {
   SYSTEM_DEFAULT_NAME_ID,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
-} from '../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
 import type { DefaultLogin, SelectionRouter } from './claude-listing-logins'

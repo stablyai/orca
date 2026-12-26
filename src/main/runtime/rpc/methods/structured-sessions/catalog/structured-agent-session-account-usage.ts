@@ -11,7 +11,7 @@ import { buildCodexResetCreditExpectedScope } from '../../../../../../shared/age
 import {
   getManagedAccountDisplayName,
   getSystemDefaultDisplayName
-} from '../../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import { getSystemCodexHomePath } from '../../../../../codex/configuration/homes/codex-home-paths'
 import { getSelectedCodexAccountIdForTarget } from '../../../../../codex-accounts/account-management/runtime-selection'
 import {
