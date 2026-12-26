@@ -314,7 +314,8 @@ export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage):
 }
 
 /** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
- *  after it (another reply, a thought, a notice) means it ended or may have, so it draws. */
+ *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
+ *  unless the reply already is the whole marker. */
 function heldReply(
   rows: readonly NativeChatMessage[],
   working: (index: number) => boolean
@@ -323,9 +324,16 @@ function heldReply(
     (row) =>
       row.role === 'assistant' ||
       isAgentSessionReplyBoundary(row) ||
-      (row.role !== 'user' && !isNativeChatOrcaCard(row) && nativeChatRowRendersContent(row.blocks))
+      (row.role !== 'user' &&
+        row.role !== 'reasoning' &&
+        !isNativeChatOrcaCard(row) &&
+        nativeChatRowRendersContent(row.blocks))
   )
-  return newest !== -1 && working(newest) && nativeChatReplyMayEndQuiet(rows[newest]!) ? newest : -1
+  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!)) {
+    return -1
+  }
+  const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
+  return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
 }
 
 /** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one

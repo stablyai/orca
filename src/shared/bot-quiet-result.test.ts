@@ -112,11 +112,14 @@ it.each([
 })
 
 it('holds back only the reply still being written, while it may be exactly the marker', () => {
-  const leftOut = (texts: string[], working = true): number[] => {
+  const leftOut = (texts: string[], working = true, thought = false): number[] => {
     const rows = texts.map((text, at): NativeChatMessage => {
       const blocks = ['', text].map((each) => ({ type: 'text' as const, text: each }))
       return { id: `${at}`, role: 'assistant', blocks, timestamp: at, source: 'hook' }
     })
+    if (thought) {
+      rows.push({ ...rows.at(-1)!, id: 'thought', role: 'reasoning' })
+    }
     const none = new Set<string>()
     const turns = { automationTurns: none, actingTurns: none, botAnswers: false }
     const keys = rows.map(() => 't')
@@ -126,6 +129,9 @@ it('holds back only the reply still being written, while it may be exactly the m
   expect(leftOut(['NO', 'N'])).toEqual([1])
   // The marker never shows on its way in; a settled turn hides it on its own.
   expect([leftOut(['**NO_']), leftOut(['NO_REPLY\n**NO_REPLY**'])]).toEqual([[0], [0]])
+  expect(leftOut(['NO_REPLY\n  NO_'])).toEqual([0])
+  // A thought after it ends the reply: the whole marker stays out, a real reply shows.
+  expect([leftOut(['NO_REPLY'], true, true), leftOut(['NO'], true, true)]).toEqual([[0], []])
   // A real reply shows once its words or its turn's end rule the marker out.
   expect([leftOut(['NO, one is open.']), leftOut(['NO'], false)]).toEqual([[], []])
 })

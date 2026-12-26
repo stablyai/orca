@@ -194,7 +194,7 @@ function isGrowingMarker(words: string): boolean {
 
 /** Whether a whole reply still arriving may yet end as only the marker. */
 export function mayEndAsQuietMarker(message: string): boolean {
-  const lastLine = message.trim().replace(LEADING_MARKER_LINES, '')
+  const lastLine = message.trim().replace(LEADING_MARKER_LINES, '').trimStart()
   return !lastLine.replace(MARKER_DRESSING, '') || isGrowingMarker(lastLine)
 }
 
