@@ -16,7 +16,6 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -37,7 +36,8 @@ export type WslMoveDispatchRow = {
   dispatchId: string
   worktreeId: string | null
   state: string
-  agentHandle: string | null
+  /** Whether a chat worker's agent runs in this app run; null for a terminal worker. */
+  chatAgent: 'running' | 'stopped' | null
 }
 
 export type WslMoveGateFactSources = {
@@ -146,12 +146,18 @@ export async function collectWslMoveGateInputs(
       .dispatches()
       .filter(
         (row) =>
-          LIVE_WORKER_STATES.has(row.state) &&
-          inScope(row.worktreeId) &&
-          !(UNDECIDED_WORKER_STATES.has(row.state) && isStructuredWorkerHandle(row.agentHandle))
+          LIVE_WORKER_STATES.has(row.state) && inScope(row.worktreeId) && !isLostChatWorker(row)
       )
       .map((row) => row.dispatchId)
   }
+}
+
+/** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */
+function isLostChatWorker({ state, chatAgent }: WslMoveDispatchRow): boolean {
+  return (
+    chatAgent !== null &&
+    (UNDECIDED_WORKER_STATES.has(state) || (state === 'ready' && chatAgent === 'stopped'))
+  )
 }
 
 async function readGuestForegrounds(

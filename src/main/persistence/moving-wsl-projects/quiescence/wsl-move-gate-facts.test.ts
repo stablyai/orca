@@ -1,13 +1,12 @@
 import { expect, it } from 'vitest'
-import { collectWslMoveGateInputs } from './wsl-move-gate-facts'
+import { collectWslMoveGateInputs, type WslMoveDispatchRow } from './wsl-move-gate-facts'
 import { assessWslMoveTerminals, type WslMoveChatFacts } from './wsl-move-terminal-gate'
 
-const CHAT = 'structworker_1'
-const TERMINAL = 'term_1'
+type ChatAgent = WslMoveDispatchRow['chatAgent']
 
 async function blockers(
   state: string,
-  agentHandle: string | null,
+  chatAgent: ChatAgent,
   chats: readonly WslMoveChatFacts[] = []
 ): Promise<string[]> {
   const gate = assessWslMoveTerminals(
@@ -21,7 +20,7 @@ async function blockers(
         scrollbackBytes: async () => 0,
         chats: async () => chats,
         automationRuns: () => [],
-        dispatches: () => [{ dispatchId: 'd1', worktreeId: 'wt-moving', state, agentHandle }]
+        dispatches: () => [{ dispatchId: 'd1', worktreeId: 'wt-moving', state, chatAgent }]
       },
       { workspaceIds: ['wt-moving'], workspaceKeys: new Set(['wt-moving']) }
     )
@@ -29,18 +28,19 @@ async function blockers(
   return gate.verdict === 'blocked' ? gate.blockers.map(({ kind }) => kind) : []
 }
 
-it.each([
-  ['starting', CHAT, ['dispatch-running']],
-  ['ready', CHAT, ['dispatch-running']],
-  ['start_unknown', CHAT, []],
-  ['stopping', CHAT, []],
-  ['stop_unknown', CHAT, []],
-  ['start_unknown', TERMINAL, ['dispatch-running']],
-  ['stopping', TERMINAL, ['dispatch-running']],
-  ['stop_unknown', TERMINAL, ['dispatch-running']],
+it.each<[string, ChatAgent, string[]]>([
+  ['starting', 'stopped', ['dispatch-running']],
+  ['ready', 'running', ['dispatch-running']],
+  ['ready', 'stopped', []],
+  ['start_unknown', 'running', []],
+  ['stopping', 'running', []],
+  ['stop_unknown', 'running', []],
+  ['ready', null, ['dispatch-running']],
+  ['start_unknown', null, ['dispatch-running']],
+  ['stopping', null, ['dispatch-running']],
   ['stop_unknown', null, ['dispatch-running']]
-])('a %s worker on %s blocks the move with %j', async (state, agentHandle, expected) => {
-  await expect(blockers(state, agentHandle)).resolves.toEqual(expected)
+])('a %s worker with chat agent %s blocks the move with %j', async (state, agent, expected) => {
+  await expect(blockers(state, agent)).resolves.toEqual(expected)
 })
 
 it.each([
@@ -48,5 +48,5 @@ it.each([
   ['unverifiable', 'unverifiable']
 ] as const)('a lost worker whose chat is %s still blocks', async (state, kind) => {
   const chat = { sessionId: 's1', workspaceId: 'wt-moving', title: null, state }
-  await expect(blockers('start_unknown', CHAT, [chat])).resolves.toEqual([kind])
+  await expect(blockers('ready', 'stopped', [chat])).resolves.toEqual([kind])
 })
