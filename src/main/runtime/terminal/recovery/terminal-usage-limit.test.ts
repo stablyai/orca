@@ -11,7 +11,7 @@ import type {
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
-import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
@@ -236,7 +236,7 @@ describe('TerminalUsageLimit', () => {
           awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
           classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
           readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
-          setTimer: unrefTimer,
+          setTimer: startUnrefTimeout,
           takeOpenApproval: async () => null,
           markApprovalReported: () => {},
           isWaitingForMail: () => false,

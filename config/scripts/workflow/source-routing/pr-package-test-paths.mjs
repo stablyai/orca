@@ -191,14 +191,6 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'src/main/windows/'
 ]
 
-// Cloud-only code must run lint and check-test-file-runners: cloud is not format-checked, and any source can register tests.
-const CLOUD_STATIC_ANALYSIS_INPUT =
-  /^cloud\/(?:.+\.[cm]?[jt]sx?|(?:.+\/)?package\.json|\.oxlintrc\.json)$/
-
-export function isCloudStaticAnalysisInput(file) {
-  return CLOUD_STATIC_ANALYSIS_INPUT.test(file)
-}
-
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
@@ -229,6 +221,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
+  'src/cli/runtime/launch-cmd-shim.win32.test.ts',
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts',
@@ -267,6 +260,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery',
+  'src/cli/runtime/launch',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
   'src/main/cli/command-paths/cli-install-path-format',
   'src/main/cli/launchers/cli-dev-launcher',

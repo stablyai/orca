@@ -24,7 +24,7 @@ import { normalizeTerminalTextInput } from './terminal-text-input-normalization'
 import { useTerminalLivePendingInputFlush } from './use-terminal-live-pending-input-flush'
 import type { TerminalLiveInputFailure } from './terminal-live-pending-flush-state'
 import {
-  readLiveInputSelection,
+  isLiveInputCaretAtFieldEnd,
   useTerminalLiveAccessoryInputCommit,
   type TerminalLiveAccessoryInputCommitResult
 } from './use-terminal-live-accessory-input-commit'
@@ -35,6 +35,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeSessionTabType: TTabType | null | undefined
   readonly activeSessionTabTypeRef: RefObject<TTabType | null>
   readonly framesLivePaste?: (handle: string) => boolean
+  readonly appOwnsCaretKeys?: (handle: string) => boolean
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
   readonly fieldHiddenRef?: RefObject<boolean>
@@ -63,6 +64,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   activeSessionTabType,
   activeSessionTabTypeRef,
   framesLivePaste,
+  appOwnsCaretKeys,
   onSendFailure,
   connected,
   fieldHiddenRef,
@@ -242,22 +244,21 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       if (pendingLiveInputHandleRef.current && !ownsPendingState) {
         clearPendingLiveInputCommit()
       }
-      const fieldText = liveInputTextRef.current
       // Key events precede the caret move, so this is where the key starts from.
-      const selection = readLiveInputSelection(liveInputRef.current, fieldText)
+      const caretAtFieldEnd = isLiveInputCaretAtFieldEnd(liveInputRef, liveInputTextRef)
       const decision = getTerminalLiveSpecialKeyDecision({
         key: event.nativeEvent.key,
         heldText: ownsPendingState ? heldLiveInputTextRef.current : '',
         sentText: ownsPendingState ? sentLiveInputTextRef.current : '',
-        caretAtFieldEnd:
-          !selection ||
-          (selection.start === fieldText.length && selection.end === fieldText.length),
-        // Limit hidden-field cursor forwarding to non-composing Android so iOS stays unchanged.
-        fieldHidden:
-          fieldHiddenRef?.current === true &&
-          isAndroidUserAgent() &&
+        caretAtFieldEnd,
+        // A caret placed inside the field stays local: the terminal cursor is at the end of the text.
+        forwardCaretKeys:
           !event.nativeEvent.isComposing &&
-          liveInputComposingRef.current !== true
+          liveInputComposingRef.current !== true &&
+          ((fieldHiddenRef?.current === true && isAndroidUserAgent()) ||
+            (caretAtFieldEnd &&
+              !event.nativeEvent.metaKey &&
+              appOwnsCaretKeys?.(activeHandle) === true))
       })
       switch (decision.kind) {
         case 'ignore':
@@ -279,6 +280,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       clearPendingLiveInputCommit,
       endFieldSessionThenSend,
       fieldHiddenRef,
+      appOwnsCaretKeys,
       liveInputComposingRef,
       liveInputRef,
       queueLiveInputControl
@@ -287,6 +289,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   const handleLiveInputAccessoryBytes = useTerminalLiveAccessoryInputCommit({
     activeHandle,
+    appOwnsCaretKeys,
     applyLiveInputMirror,
     clearPendingLiveInputCommit,
     endLiveInputSessionThenSend: endFieldSessionThenSend,

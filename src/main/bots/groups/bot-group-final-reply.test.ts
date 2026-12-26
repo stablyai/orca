@@ -6,9 +6,9 @@ import type { AgentJournalItemBody } from '../../../shared/agent-session/journal
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
-import { noteBotGroupMemberReply, resumeBotGroupReplies } from '../bot-group-latest'
+import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { groupTurnSnapshot as snapshot } from '../bot-journal-submission.test-fixture'
+import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
