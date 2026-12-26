@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { DialogDisclosure } from '../../../ui/dialog-parts'
+import { DialogDisclosure } from '@/components/ui/dialog-parts'
 
 type RemovedAliases =
   | { status: 'loading' }
