@@ -27,14 +27,17 @@ no_sign_in() {
   for part in $1; do
     at="$at/$part"
     present "$at" || return 0
-    [ -d "$at" ] && [ -x "$at" ] || exit 1
+    [ -d "$at" ] && [ -r "$at" ] && [ -x "$at" ] || exit 1
   done
-  ! present "$at/auth.json" || left
+  for sign_in in "$at/auth.json" "$at"/auth.json.orca-drain-source-*; do
+    ! present "$sign_in" || left
+  done
 }
 no_sign_in "$1"
 no_sign_in "$2"
-for leftover in source live-source destination destination-path session-links session-commit session-stage; do
-  ! present "$HOME/$3.orca-drain-$leftover" || left
+for leftover in "$HOME/$3".orca-drain-*; do
+  case "$leftover" in *.orca-drain-session-watermark*) continue ;; esac
+  ! present "$leftover" || left
 done
 no_sign_in "$1"
 no_sign_in "$2"

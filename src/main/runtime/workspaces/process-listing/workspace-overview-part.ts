@@ -1,0 +1,177 @@
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
+import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
+import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
+import type { WorkspaceOverview, WorkspaceOverviewDeps } from './workspace-overview-contract'
+import { worktreePsChatStatus } from './worktree-ps-chat-status'
+import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
+
+type PsHelpers = Awaited<ReturnType<typeof loadWorktreePsHelpers>>
+
+/** One listing while it is being filled in. */
+type OverviewDraft = {
+  ps: PsHelpers
+  summaries: ReturnType<PsHelpers['buildRuntimeWorktreePsSummaries']>
+  getSummary: RuntimeWorktreePsSummaryLookup
+  /** The terminals this viewer may see. */
+  ptysById: ReturnType<WorkspaceOverviewDeps['records']['ptysVisibleTo']>
+}
+
+export class WorkspaceOverviewPart implements WorkspaceOverview {
+  constructor(private readonly deps: WorkspaceOverviewDeps) {}
+
+  async getWorktreePs(
+    limit = 200,
+    sourceDefaultsSupported = true,
+    includeAgentWait = false,
+    worktreeId?: string,
+    {
+      viewer = 'owner',
+      agentInventory = false,
+      hostReadMarks = false
+    }: {
+      /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
+      viewer?: TabPerson
+      /** Agents run in worktrees the sidebar hides and in the floating workspace, so an agent list keeps both. */
+      agentInventory?: boolean
+      /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
+      hostReadMarks?: boolean
+    } = {}
+  ): Promise<RuntimeWorktreePsResult> {
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new Error('invalid_limit')
+    }
+    const { host, records, catalog, events, input, bots, mail } = this.deps
+    const { worktrees: resolvedWorktrees, platformByRepoId } =
+      catalog.visibleResolvedWorktreeSnapshot(
+        await catalog.listResolvedWorktreeSnapshot(),
+        sourceDefaultsSupported,
+        agentInventory
+      )
+    const freshPtyLiveness = await this.deps
+      .registry()
+      .refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
+    const ps = await loadWorktreePsHelpers()
+    const summaries = ps.buildRuntimeWorktreePsSummaries({
+      store: host.store,
+      resolvedWorktrees,
+      platformByRepoId,
+      worktreeId,
+      includeFloating: agentInventory
+    })
+    const draft: OverviewDraft = {
+      ps,
+      summaries,
+      ptysById: records.ptysVisibleTo(viewer),
+      getSummary: worktreePsView(viewer, summaries, platformByRepoId)
+    }
+    const terminalTitleEvidenceByRow = this.countTerminals(draft, freshPtyLiveness)
+    const rowSources = this.collectAgentSources(draft)
+    ps.attachRuntimeWorktreeAgentRows({
+      summaries,
+      terminalTitleEvidenceByRow,
+      rowSources,
+      orchestrationByPaneKey: bots.agentOrchestrationByPaneKey(),
+      getSummary: draft.getSummary,
+      conversationName: mail.orchestrationSenderNames.agentRowNamer(),
+      agentList: events.agentList.read(),
+      agentListFallbacks: events.agentList.readFallbacks(),
+      hostMarks: hostReadMarks ? events.readWindowlessMarks() : null
+    })
+
+    // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
+    const page = buildWorktreeListingPage(
+      [...summaries.values()].sort(ps.compareWorktreePs),
+      limit,
+      withoutHiddenHosts(records.terminalHostScope.knownHostIds(), runtimeHiddenHostIds(host.store))
+    )
+    return includeAgentWait
+      ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, { input, records })
+      : page
+  }
+
+  /** Counts each terminal in its workspace's row, and returns what the titles say about agents. */
+  private countTerminals(
+    { ps, ptysById, getSummary }: OverviewDraft,
+    freshPtyLiveness: Parameters<
+      PsHelpers['applyRuntimeWorktreePsTerminalActivity']
+    >[0]['freshPtyLiveness']
+  ): ReturnType<PsHelpers['applyRuntimeWorktreePsTerminalActivity']> {
+    const { host, records, ptyHost } = this.deps
+    const countedPtyIds = new Set<string>()
+    const titleEvidence = ps.applyRuntimeWorktreePsTerminalActivity({
+      freshPtyLiveness,
+      countedPtyIds,
+      leaves: records.leaves.values(),
+      ptysById,
+      tabs: records.windowTabs,
+      session: host.store?.getWorkspaceSession(),
+      getPaneKey: (leaf) => records.makeRuntimePaneKey(leaf),
+      paneOf: (pty) => records.paneOfPty(pty),
+      getTitleDisplayClear: (ptyId) => records.terminalTitles.displayClear(ptyId),
+      getSummary
+    })
+    ps.applyRuntimeWorktreePsUnverifiableTerminals({
+      countedPtyIds,
+      leaves: records.leaves.values(),
+      ptysById,
+      getLivenessVerdict: (ptyId) => ptyHost.getPtyLivenessVerdict(ptyId),
+      getSummary
+    })
+    return titleEvidence
+  }
+
+  private collectAgentSources({
+    ps,
+    summaries,
+    ptysById,
+    getSummary
+  }: OverviewDraft): ReturnType<PsHelpers['collectRuntimeWorktreeAgentSources']> {
+    const { host, records, agents } = this.deps
+    const chatHost = getStructuredAgentSessionHost()
+    const { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords } =
+      ps.applyRuntimeWorktreePsSessionActivity({
+        store: host.store,
+        summaries,
+        repoById: new Map((host.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
+        ptysById,
+        tabs: records.windowTabs,
+        paneOf: (pty) => records.paneOfPty(pty),
+        getTerminalHandlesForPty: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
+        readChatStatus: worktreePsChatStatus(chatHost),
+        getSummary
+      })
+    this.markSecondaryWindowWorkspaces(getSummary)
+    const savedSleepPaneKeys = new Set<string>()
+    return ps.collectRuntimeWorktreeAgentSources({
+      mirroredWorktreeIdByTabId,
+      connectedPtyEvidence,
+      hookSnapshots: agents.paneAgentStatuses.list(
+        undefined,
+        savedAgentRecords,
+        savedSleepPaneKeys
+      ),
+      savedSleepPaneKeys,
+      readStructuredSummary: chatHost?.readStatusSummary,
+      screenMayHoldDialog: (ptyId) => agents.restoredAgentDialogs.mayStand(ptyId)
+    })
+  }
+
+  /** The saved session names only the main window's active workspace. */
+  private markSecondaryWindowWorkspaces(getSummary: RuntimeWorktreePsSummaryLookup): void {
+    for (const { windowKey, live, view } of this.deps.window.windowOwnership.listWindows()
+      .windows) {
+      const active = view.activeWorkspace
+      if (windowKey === MAIN_WINDOW_KEY || !live || !active) {
+        continue
+      }
+      const summary = getSummary(active.workspaceKey, active.hostId)
+      if (summary) {
+        summary.isActive = true
+      }
+    }
+  }
+}

@@ -24,5 +24,15 @@ export function recordTerminalUntypedInput(
 ): void {
   const typedAt = readTerminalTypedAt(tabId, leafId, transport)
   recordTerminalUserInputForLeaf(tabId, leafId)
+  markLastTerminalInputUntyped(tabId, leafId, transport, typedAt)
+}
+
+/** For input already recorded as typing; `typedAt` is when the user last typed before it. */
+export function markLastTerminalInputUntyped(
+  tabId: string,
+  leafId: string,
+  transport: PtyTransport,
+  typedAt: number | undefined
+): void {
   lastUntypedInput.set(transport, { at: readTerminalUserInputAtForLeaf(tabId, leafId), typedAt })
 }

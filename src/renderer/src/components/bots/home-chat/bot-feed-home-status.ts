@@ -10,7 +10,7 @@ import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { botGroupRoomMembers, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { botGroupRoomMembers, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupStatus } from '../../../../../shared/bots/groups/bot-group-status'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -27,17 +27,11 @@ import {
   sameHomeFeedActivity,
   type HomeFeedActivity
 } from './bot-feed-home-status-projection'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-export {
-  agentStatusEntryFromSessionSummary,
-  botHomeFeedAgentStatusEntries,
-  EMPTY_FEED_AGENT_STATUS_ENTRIES,
-  rankBotFeedHomeStatus
-}
+export { agentStatusEntryFromSessionSummary, rankBotFeedHomeStatus }
 
 const EMPTY_HOME_FLAGS_MAP: ReadonlyMap<string, HomeFeedActivity> = new Map()
-const NO_SUBSCRIBE = (): (() => void) => () => {}
-
 /** Subscribes to the bot host's status feed for `homeWorkspaceId` only while `enabled` is true. */
 export function useBotHomeFeedAgentStatusEntries(
   bot: BotRef,
@@ -65,7 +59,7 @@ export function useBotHomeFeedAgentStatusEntries(
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!feed) {
-        return NO_SUBSCRIBE()
+        return subscribeToNothing()
       }
       return feed.subscribe((change) => {
         if (change !== null) {
@@ -158,7 +152,9 @@ export function useMovedGroupStatus(
   )
   const subscribe = useCallback(
     (listener: () => void) =>
-      feed ? subscribeRoomFeed(feed, botGroupRoomMembers(group).flat(), listener) : NO_SUBSCRIBE(),
+      feed
+        ? subscribeRoomFeed(feed, botGroupRoomMembers(group).flat(), listener)
+        : subscribeToNothing(),
     [feed, group]
   )
   const read = useCallback(
@@ -185,7 +181,7 @@ export function useBotSessionFeedState(
   useEffect(() => (feed ? feed.activate() : undefined), [feed])
   const subscribe = useCallback(
     (listener: () => void) =>
-      feed && sessionId ? feed.subscribeSession(sessionId, listener) : NO_SUBSCRIBE(),
+      feed && sessionId ? feed.subscribeSession(sessionId, listener) : subscribeToNothing(),
     [feed, sessionId]
   )
   const getSnapshot = useCallback((): AgentStatusState | null => {
@@ -251,7 +247,7 @@ export function useUnownedBotHomeFeedActivityFlags(
   const subscribe = useCallback(
     (listener: () => void) => {
       if (feedsByHost.size === 0) {
-        return NO_SUBSCRIBE()
+        return subscribeToNothing()
       }
       const unsubs = [...feedsByHost.values()].map(({ feed, homeKeys }) =>
         feed.subscribe((change) => {

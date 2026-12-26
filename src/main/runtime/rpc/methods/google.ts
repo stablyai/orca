@@ -28,7 +28,7 @@ import {
   GoogleStatusParams
 } from '../../../../shared/rpc-contract/google-params'
 import type { Bot } from '../../../../shared/bot-types'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'
@@ -110,6 +110,7 @@ export const GOOGLE_METHODS = [
     name: 'google.status',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: GoogleStatusParams,
     handler: async (params, context): Promise<GoogleStatusView> => {
       const connect = await google()
@@ -135,6 +136,7 @@ export const GOOGLE_METHODS = [
     name: 'google.client.import',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: GoogleClientImportParams,
     handler: async ({ botToken, file, setup }, ctx) => {
       refuseFromBot(botToken, ctx)
@@ -156,6 +158,7 @@ export const GOOGLE_METHODS = [
     name: 'google.client.export',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: GoogleClientExportParams,
     handler: async ({ botToken }, ctx) => {
       refuseFromBot(botToken, ctx)
@@ -166,6 +169,8 @@ export const GOOGLE_METHODS = [
     name: 'google.signIn.start',
     permission: 'workspace',
     share: 'not-shared',
+    // Its page opens in Orca's browser on the host, whose own loopback takes the return.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSignInStartParams,
     handler: async ({ botToken, callerLoopbackPort, account, services, currentApp }, ctx) => {
       refuseFromBot(botToken, ctx)
@@ -184,6 +189,7 @@ export const GOOGLE_METHODS = [
     name: 'google.signIn.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
       (await google()).waitSignIn(flowOwner(ctx), flowId, afterRevision, ctx.signal)
@@ -192,6 +198,8 @@ export const GOOGLE_METHODS = [
     name: 'google.finishSignIn',
     permission: 'workspace',
     share: 'not-shared',
+    // Pasted back only when nothing could show its page in Orca's browser (CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY).
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleFinishSignInParams,
     handler: async ({ flowId, address }, ctx) =>
       (await google()).finishSignIn(flowOwner(ctx), flowId, address)
@@ -200,6 +208,7 @@ export const GOOGLE_METHODS = [
     name: 'google.signIn.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSignInFlowParams,
     handler: async ({ flowId }, ctx) => (await google()).cancelSignIn(flowOwner(ctx), flowId)
   }),
@@ -207,6 +216,7 @@ export const GOOGLE_METHODS = [
     name: 'google.disconnect',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: GoogleDisconnectParams,
     handler: async ({ botToken, account, revoke }, ctx) => {
       refuseFromBot(botToken, ctx)
@@ -218,6 +228,7 @@ export const GOOGLE_METHODS = [
     name: 'google.default.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: GoogleDefaultSetParams,
     // A bot with Google on may switch the default when its owner asks; it only picks among connected accounts.
     handler: async ({ botToken, account }, ctx) => {
@@ -234,6 +245,7 @@ export const GOOGLE_METHODS = [
     name: 'google.bot.set',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleBotAccessSetParams,
     handler: async (
       { botToken, botId, on, accounts, allAccounts, basedOn, confirmedAskers },
@@ -275,6 +287,7 @@ export const GOOGLE_METHODS = [
     name: 'google.bot.connected',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleBotConnectedParams,
     handler: async ({ botToken, botId, account, sessionId }, ctx) => {
       refuseFromBot(botToken, ctx)

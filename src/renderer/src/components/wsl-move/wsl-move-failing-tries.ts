@@ -21,6 +21,9 @@ export function isWslMoveFailingRepeatedly({
   return (
     state.kind === 'backoff' &&
     state.waits === undefined &&
+    state.reason !== 'wsl_move_finished_earlier_move' &&
+    // Nothing was tried, and Orca's own wait needs no one.
+    state.reason !== 'wsl_move_distro_unverified' &&
     (attempts >= 2 || (state.retries ?? 0) >= 3)
   )
 }
@@ -43,7 +46,7 @@ export function wslMoveFailureReason(
       return unsavedTextReason(detail, distro, t)
     case 'wsl_move_host_update_required':
     case 'wsl_move_pause_failed':
-    case 'wsl_move_finished_earlier_move':
+    case 'wsl_move_distro_unverified':
       return wslMoveRefusalMessage({ outcome: 'refused', code: reason }, distro, 'result', t)
     case 'wsl_move_host_not_wsl_launched':
       return wslMoveResetReason(ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST, distro, t)

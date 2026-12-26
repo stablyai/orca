@@ -55,8 +55,7 @@ export class AgentResumeRecords {
     hostId = this.host.getWorkspaceSessionHostIdForWorktree(worktreeId)
   ): Promise<SleepingAgentSessionRecord | undefined> {
     return this.inOrder(
-      async () =>
-        this.store?.getWorkspaceSession?.(hostId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      async () => this.store?.getWorkspaceSession(hostId).sleepingAgentSessionsByPaneKey?.[paneKey]
     )
   }
 
@@ -70,15 +69,15 @@ export class AgentResumeRecords {
     }
     const hostId = this.host.getWorkspaceSessionHostIdForWorktree(worktreeId)
     this.inOrder(async () => {
-      this.store?.parts?.sessionSnapshots?.retireSleepingAgentSession?.(
+      this.store?.parts.sessionSnapshots.editSleepingAgentSession(
         paneKey,
-        (saved) => saved.updatedAt <= exitedAt,
+        (saved) => (saved.updatedAt <= exitedAt ? null : undefined),
         hostId
       )
     }).catch((error) =>
       console.warn('[runtime] could not retire an exited agent resume record', error)
     )
-    return this.store?.getWorkspaceSession?.(hostId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+    return this.store?.getWorkspaceSession(hostId).sleepingAgentSessionsByPaneKey?.[paneKey]
   }
 
   /** Forgets a pane's saved resume the host refused because a chat is its conversation's home,
@@ -175,7 +174,7 @@ export class AgentResumeRecords {
     const tabId = parsePaneKey(status.paneKey)?.tabId
     const worktreeId =
       status.worktreeId ?? this.host.getTerminalWorktreeIdForPaneKey(status.paneKey)
-    if (!tabId || !worktreeId || !this.store?.getWorkspaceSession) {
+    if (!tabId || !worktreeId || !this.store) {
       return
     }
     const hostIdsFor = (workspace: string): WorkspaceSessionPartitionId[] =>

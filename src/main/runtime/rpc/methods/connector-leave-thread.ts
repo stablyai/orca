@@ -7,7 +7,7 @@ import { ConnectorLeaveThread } from '../../../../shared/rpc-contract/connectors
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { sameSession } from '../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import { requireStructuredHost } from '../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../bots/chats/bot-chat-session'
 import { leaveThreadRefusal } from '../../../bots/connectors/bot-leave-thread-authority'
 import { REPLY_ONLY_REFUSAL, LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { isBotSlackChannelThread } from '../../../connector-cloud/connector-thread-mute'
@@ -44,6 +44,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
   name: 'connector.leaveThread',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorLeaveThread,
   handler: async ({ sessionId }, context) => {
     const { runtime } = context
@@ -127,7 +128,7 @@ async function alreadyLeft(
     throw new ConnectorActError('thread_mute_not_saved', NOT_SAVED)
   }
   try {
-    await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   } catch (error) {
     console.warn('[connectors] could not save that a bot left its thread', error)
     throw new ConnectorActError('leave_unconfirmed', LEAVE_THREAD_UNCONFIRMED)

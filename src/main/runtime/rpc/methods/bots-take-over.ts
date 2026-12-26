@@ -13,7 +13,7 @@ import {
   requireStructuredHost,
   runtimeBotChats,
   startBotSession
-} from '../../../bots/bot-chat-session'
+} from '../../../bots/chats/bot-chat-session'
 import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -24,6 +24,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   name: 'bots.takeOver',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotTakeOverParams,
   handler: async ({ botId, chat, takeOver }, context) => {
     const { runtime } = context
@@ -64,7 +65,7 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         // Named for the hand-over, not from Orca's turn, which is the bot's context.
         await (
           await requireStructuredHost(runtime)
-        )
+        ).mutations
           .setUserConversationName(sessionId, tookOverLabel(takeOver.workspace.name), 'rename')
           .catch((error: unknown) => console.warn('[bots] could not name a hand-over chat', error))
         chatThatTookIt(
@@ -79,7 +80,12 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         throw refused(error)
       }
     }
-    await stampHandedOverWorkspace(runtime, bot, takeOver.workspace)
+    await stampHandedOverWorkspace(
+      runtime,
+      bot,
+      takeOver.workspace,
+      chat === 'home' ? undefined : sessionId
+    )
     await rememberPairedWorkspace(runtime, bot, takeOver.workspace)
     return { sessionId }
   }
@@ -95,13 +101,19 @@ async function stampHandedOverWorkspace(
     | 'callOrchestrationWorkerServer'
   >,
   bot: Bot,
-  workspace: BotTakeOver['workspace']
+  workspace: BotTakeOver['workspace'],
+  originChatSessionId: string | undefined
 ): Promise<void> {
   const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
-  const botOwner: WorkspaceBotOwner = { installationId, botId: bot.id, how: 'handed-over' }
+  const botOwner: WorkspaceBotOwner = {
+    installationId,
+    botId: bot.id,
+    how: 'handed-over',
+    ...(originChatSessionId ? { originChatSessionId } : {})
+  }
   const selector = `id:${workspace.id}`
   const isPaired =
     Boolean(workspace.environment) &&

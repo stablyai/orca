@@ -137,7 +137,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(await rt1.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+  expect(await rt1.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
     ok: false,
     reason: 'stop_failed'
   })
@@ -153,7 +153,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(await rt2.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+  expect(await rt2.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
     ok: false,
     reason: 'create_failed'
   })
@@ -167,8 +167,9 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
     const succeeds = outcome !== 'failed'
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
     if (outcome === 'sleep' || outcome === 'slept') {
-      const create = runtime['createRuntimeOwnedMobileSessionTerminal'].bind(runtime)
-      runtime['createRuntimeOwnedMobileSessionTerminal'] = async (...args) => {
+      const { mobileTerminals } = runtime.parts
+      const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
+      mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
         const result = await create(...args)
         runtime.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
@@ -178,8 +179,8 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       }
     }
     const spawns: (string | undefined)[] = []
-    const opens: ReturnType<typeof runtime.ensureRestoredPaneStarted>[] = []
-    const views: ReturnType<typeof runtime.settledPaneForAttach>[] = []
+    const opens: ReturnType<typeof runtime.parts.restoredPanes.ensureRestoredPaneStarted>[] = []
+    const views: ReturnType<typeof runtime.parts.mobileTerminals.settledPaneForAttach>[] = []
     runtime.setPtyController({
       write: () => true,
       kill: () => true,
@@ -191,13 +192,16 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
           hostExitConfirmed: true
         })
         opens.push(
-          runtime.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
-          runtime.ensureRestoredPaneStarted(pane)
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
         )
         for (const open of opens) {
           void open.catch(() => {})
         }
-        views.push(runtime.settledPaneForAttach(pane), runtime.settledPaneForAttach(pane))
+        views.push(
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane),
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane)
+        )
         return true
       },
       spawn: committingSpawn(runtime, async (args) => {
@@ -208,7 +212,7 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
         return { id: 'replacement' }
       })
     })
-    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+    const result = await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
       agent: 'claude',
       providerSession
     })
@@ -225,7 +229,9 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
       expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
       expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
-      expect(await runtime.ensureRestoredPaneStarted(pane)).toEqual({ id: 'replacement' })
+      expect(await runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)).toEqual({
+        id: 'replacement'
+      })
       expect(spawns).toHaveLength(1)
     } else {
       expect(result).toEqual({ ok: false, reason: 'create_failed' })
@@ -240,8 +246,8 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
 
 it('does not stop a new process registered on the same terminal during checks', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  const record = runtime['ptysById'].get(RUNNING)!
-  const result = await runtime.restartAgentPaneInPlace(
+  const record = runtime.parts.records.ptysById.get(RUNNING)!
+  const result = await runtime.parts.restarts.restartAgentPaneInPlace(
     RUNNING,
     { agent: 'claude', providerSession },
     () => {

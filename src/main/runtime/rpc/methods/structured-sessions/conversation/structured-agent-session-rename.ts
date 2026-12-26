@@ -21,6 +21,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     name: 'agentSession.adoptCodexThreadNames',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AdoptCodexThreadNamesParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx)
@@ -32,6 +33,8 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     name: 'agentSession.rename',
     permission: 'workspace',
     share: 'not-shared',
+    // Rename in the session menu; phones gate on agent-session.rename.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RenameParams,
     handler: async (params, ctx) => {
       const named = await requireRenameStructuredHost(ctx, params.sessionId)
@@ -50,7 +53,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
                 : {})
             }
           : undefined
-      const result = await host.setUserConversationName(
+      const result = await host.mutations.setUserConversationName(
         sessionId,
         params.name,
         params.legacyAlias ? 'legacy-alias' : 'rename',

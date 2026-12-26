@@ -1,3 +1,4 @@
+import { withoutTextsOfRemovedWorkspaces } from '../../lib/workspace/persistence/stranded-editor-drafts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -25,6 +26,7 @@ import { twinSelectionPatch } from './repo-removal-host-twin-attribution'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import {
   flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
@@ -46,6 +48,7 @@ export function createRemoveProjectBody(
   const actions: Pick<RepoSlice, 'removeProject'> = {
     removeProject: async (projectId, options) => {
       let hostUnreachable = false
+      const releaseDiscards = holdConfirmedDiscards(options.confirmedDiscards)
       try {
         // Why: exact host match only; the unique-candidate/focused fallbacks could pick another host's row (#13071).
         const ownerRepo = get().repos.find((repo) =>
@@ -262,6 +265,10 @@ export function createRemoveProjectBody(
             worktreesByRepo: nextWorktrees,
             detectedWorktreesByRepo: nextDetectedWorktrees,
             lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId,
+            strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(
+              s.strandedEditorDrafts,
+              (key) => repoIdFullyRemoved && getRepoIdFromWorktreeId(key) === projectId
+            ),
             folderWorkspacePathStatuses: {},
             sortEpoch: s.sortEpoch + 1,
             // Why: removing the last repo must reset activeView + clear activeWorktreeId so App renders Landing, not an empty settings/terminal pane.
@@ -289,6 +296,8 @@ export function createRemoveProjectBody(
               void get().removeProject(projectId, { ...options, localOnly: true })
           })
         }
+      } finally {
+        releaseDiscards()
       }
     }
   }

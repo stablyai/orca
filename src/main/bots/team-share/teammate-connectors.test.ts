@@ -12,11 +12,12 @@ import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry
 import { composioBotsOf } from '../../runtime/rpc/methods/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
-import type * as BotToolsHost from '../bot-tools-host'
+import type * as BotToolsHost from '../tools/bot-tools-host'
 import type * as BotToolsFile from '../tools/bot-tools-file'
 import type * as setupHomes from '../../composio/composio-setup-homes'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -33,7 +34,7 @@ vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
     }
   }
 })
-vi.mock('../bot-tools-host', async (importOriginal) => ({
+vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
   listBotTools: vi.fn(async (): Promise<BotTools> => ({
     agent: 'claude',
@@ -92,7 +93,9 @@ function fake<T>(value: unknown): T {
 }
 
 beforeEach(() => {
-  runtime = new OrcaRuntimeService(fake({ getBots: () => [AGENT], getSettings: () => ({}) }))
+  runtime = new OrcaRuntimeService(
+    fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
+  )
   vi.spyOn(runtime.bots, 'list').mockReturnValue([AGENT])
   const composio = composioBotsOf(runtime)
   vi.spyOn(composio, 'connections').mockResolvedValue({

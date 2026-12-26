@@ -1,7 +1,7 @@
 // Every host's group list as a hook, apart from bot-group-catalog so tab bars can read it without the store.
 import type { RpcResultByMethod } from '../../../shared/rpc-contract/rpc-result-by-method'
 import { useSyncExternalStore } from 'react'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
@@ -14,6 +14,7 @@ import {
   readBotGroupsOnHost,
   subscribeToBotGroupChanges
 } from './bot-group-catalog-snapshot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 let watchers = 0
 const requests = new Map<ExecutionHostId, Promise<void>>()
@@ -191,8 +192,6 @@ function refresh(hostId: ExecutionHostId): void {
 }
 const NO_GROUPS: readonly BotGroup[] = []
 const readNoGroups = (): readonly BotGroup[] => NO_GROUPS
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Every listed host's groups; while `enabled` is false, none, and nothing is read. */
 export function useBotGroups(enabled = true): readonly BotGroup[] {
   const read = enabled ? readBotGroups : readNoGroups

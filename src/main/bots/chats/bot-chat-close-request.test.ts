@@ -79,7 +79,7 @@ describe('orca bot chats close', () => {
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
     )
-    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     const other: Bot = {
       ...makeBot(OTHER_HOME),
       id: 'bot-other',
@@ -92,7 +92,7 @@ describe('orca bot chats close', () => {
       [OTHER_HOME, botLoc(folderWorkspaceKey('fw-other'))]
     ] as const) {
       expect(await attachChat(r.host, id, `thread-${id}`, location)).toMatchObject({ ok: true })
-      await r.host.setSessionTabVisibility(id, true)
+      await r.host.tabs.setSessionTabVisibility(id, true)
     }
     const automations: Automation[] = []
     const linked = new Set<string>()
@@ -223,7 +223,7 @@ describe('orca bot chats close', () => {
     const { r, d, bots, close, place } = await setup()
     d.botConversationActsFor.recordBotConversationActsFor(MATE_CHAT, { actsFor: [MATE] })
     expect(await attachChat(r.host, MATE_CHAT, 'thread-mate')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(MATE_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(MATE_CHAT, true)
     bots[0] = {
       ...bots[0]!,
       shares: [

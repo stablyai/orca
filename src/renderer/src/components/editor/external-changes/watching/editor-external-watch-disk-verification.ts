@@ -4,16 +4,16 @@ import { joinPath } from '@/lib/path'
 import {
   getOpenFilesForExternalFileChange,
   notifyEditorExternalFileChange
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { markFileChangedOnDisk } from '@/components/editor/external-changes/editor-changed-on-disk-mark'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   clearSelfWrite,
   getRecentSelfWrite,
   type RecentSelfWrite
-} from '@/components/editor/external-changes/editor-self-write-registry'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export type EditorExternalWatchNotification = {
@@ -54,7 +54,7 @@ export function scheduleDebouncedEditorExternalReload(
   }, EXTERNAL_RELOAD_DEBOUNCE_MS)
 }
 
-type EchoVerificationRead = ReturnType<typeof readRuntimeFileContent>
+type EchoVerificationRead = ReturnType<typeof readEditorRuntimeFileContent>
 type EchoVerificationSlot = {
   current: EchoVerificationRead
   /** Payloads in the task that issued `current` were emitted before the read reached disk. */
@@ -106,7 +106,7 @@ export function readFileForEchoVerification(
     args.filePath
   ].join('::')
   const read = (): EchoVerificationRead =>
-    readRuntimeFileContent({
+    readEditorRuntimeFileContent({
       ...args,
       target: runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId ?? null),
       // Why: echo checks compare an open notebook tab's disk text; they never show it raw.
