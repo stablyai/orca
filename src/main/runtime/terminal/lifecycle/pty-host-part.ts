@@ -242,6 +242,10 @@ export class PtyHostPart implements PtyHost {
   // Stops asked for and not yet carried out.
   markPtyStopRequested(ptyId: string, source?: 'operator'): void {
     this.deps.records.intentionalPtyStops.noteStopRequest(ptyId, source)
+    const pty = this.deps.records.ptysById.get(ptyId)
+    if (pty && !pty.connected) {
+      pty.endedOutput = null // Closing an ended terminal releases what it printed.
+    }
     this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
     this.refreshSidebarPty(ptyId)
   }
