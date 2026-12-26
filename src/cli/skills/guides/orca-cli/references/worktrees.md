@@ -47,6 +47,7 @@ The first makes a child here of a parent on a server, the second a child on a se
 ORCA repo add --path <absolute path> --json
 ORCA repo add --path <absolute path> --kind folder --json
 ORCA repo hide --repo id:<repoId> --json
+ORCA repo rm --repo id:<repoId> --json
 ORCA repo set --repo id:<repoId> --external-worktree-visibility show --json
 ORCA repo set --repo id:<repoId> --browser-profile <id> --json
 ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
@@ -54,6 +55,7 @@ ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 
 - `--kind folder` is for a folder that is not a Git repository, or that holds several.
 - `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.
+- `rm` unregisters a project on that host without deleting its folder, Git worktrees or branches on disk (best-effort stops its terminals and closes its agent chats, and drops Orca workspace metadata). It refuses from a terminal or agent session in that project; report first and run it from outside.
 - `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
 - `set-base-ref` changes the default start of the project's later worktrees.
 

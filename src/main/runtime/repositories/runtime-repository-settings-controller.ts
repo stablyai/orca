@@ -193,14 +193,17 @@ export class RuntimeRepositorySettingsController {
 
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(
-    target: string | Repo,
+    target: RuntimeRepoSelector | Repo,
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store?.removeProjectForHost) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
+    const repo =
+      typeof target === 'string' || 'selector' in target
+        ? await this.deps.resolveRepo(target)
+        : target
     const assertRemovable = () => {
       if (confirmation && !confirmation.isCurrent()) {
         throw new Error('repo_not_found')
