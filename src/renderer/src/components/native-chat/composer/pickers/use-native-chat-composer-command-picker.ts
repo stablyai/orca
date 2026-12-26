@@ -14,6 +14,7 @@ import type { NativeChatStructuredComposerTransport } from '../submit/native-cha
 import { useNativeChatSideChatCommand } from './use-native-chat-side-chat-command'
 import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room'
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isNativeChatSideChatCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 
@@ -41,7 +42,7 @@ export function useNativeChatComposerCommandPicker(
       room: NativeChatComposerRoom | undefined
     }
 ): {
-  picker: NativeChatPickerState
+  picker: NativeChatPickerState & { menuAgent: AgentType }
   orcaCommands: NativeChatResumeCommand
   /** Send opens a `/btw` or `/side` draft as a side chat, so the editor shows it as one. */
   sideChat: boolean
@@ -117,7 +118,7 @@ export function useNativeChatComposerCommandPicker(
     },
     [complete, textareaRef]
   )
-  const picker = { ...listed, completeItem }
+  const picker = { ...listed, completeItem, menuAgent }
   const resume = useNativeChatResumeCommand({
     structuredTransport,
     agent,

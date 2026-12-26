@@ -29,6 +29,7 @@ import type { NativeChatComposerSendIntent } from '../../composer/submit/native-
 import type { NativeChatComposerProps } from '../../composer/native-chat-composer-types'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
+import { shouldDispatchStructuredPickerCommand } from '#shared/agent-session/view/structured-picker-command-dispatch'
 
 export function useNativeChatComposerEditSession({
   editSession,
@@ -37,6 +38,7 @@ export function useNativeChatComposerEditSession({
   ref,
   draftScopeKey,
   agent,
+  menuAgent,
   structuredTransport,
   sendStructured,
   ptyCommandRouting,
@@ -54,6 +56,7 @@ export function useNativeChatComposerEditSession({
   ref: ForwardedRef<NativeChatComposerHandle>
   draftScopeKey: string
   agent: AgentType
+  menuAgent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
   ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
@@ -201,13 +204,40 @@ export function useNativeChatComposerEditSession({
       // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
       if (textAfterPickedCommand(textareaRef.current, command).trim()) {
         completeItem(command)
-      } else if (structuredTransport) {
+        return
+      }
+      if (!structuredTransport) {
+        dispatchPtyPickerCommand(command)
+        return
+      }
+      if (
+        shouldDispatchStructuredPickerCommand({
+          commandName: command.name,
+          argumentHint: command.argumentHint,
+          hostSetsGoals,
+          agent,
+          menuAgent,
+          snapshot: structuredTransport.optionSnapshot,
+          opensMcpPanel,
+          ownership: structuredTransport
+        })
+      ) {
         sendStructured(`/${command.name}`)
       } else {
-        dispatchPtyPickerCommand(command)
+        completeItem(command)
       }
     },
-    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    [
+      textareaRef,
+      completeItem,
+      structuredTransport,
+      dispatchPtyPickerCommand,
+      hostSetsGoals,
+      agent,
+      menuAgent,
+      opensMcpPanel,
+      sendStructured
+    ]
   )
   const fieldOverrides = editSession
     ? {
