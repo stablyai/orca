@@ -202,7 +202,7 @@ export async function requireCustomAcpAgentOnForNewChat(
     return
   }
   await ensureStructuredHostInstalled(ctx, agent)
-  if (getStructuredAgentSessionHost()?.sessionAgent(sessionId)) {
+  if (getStructuredAgentSessionHost()?.reads.sessionAgent(sessionId)) {
     return
   }
   throw agentSessionRefusalError(
