@@ -208,6 +208,7 @@ export function AccountUsageGauge({
       {resetCaption ? (
         <span
           data-usage-reset-caption
+          title={resetCaption}
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {resetCaption}
