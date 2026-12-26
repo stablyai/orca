@@ -1,14 +1,61 @@
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
+import {
+  resolveWslHostAgentLaunchInputsAsync,
+  WslHostWindowsOnlyAgentError
+} from '../../terminal/launch/wsl-host-agent-terminal-launch'
+import { readInstalledManagedAgents } from '../../../preflight/managed-agent-detection'
+import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 
 /** Only the agent check before workspace creation may raise this effect-free refusal. */
 export class WorktreeCreateAgentRefusedError extends OrchestrationError {}
 
 /** Coded, so the CLI prints the reason instead of an unconfirmed launch. */
-export function rethrowWorktreeCreateAgentRefusal(error: unknown): never {
+function rethrowWorktreeCreateAgentRefusal(error: unknown): never {
   throw error instanceof WslHostWindowsOnlyAgentError
     ? new WorktreeCreateAgentRefusedError('agent_unconfigured', error.message, {
         effectsApplied: false
       })
     : error
+}
+
+/** `planned`, refusing before the create when the workspace's agent is installed only on Windows. */
+export async function refuseWindowsOnlyCreateAgent<T extends { effectiveStartup?: unknown }>(
+  planned: Promise<T>,
+  args: RuntimeManagedWorktreeCreateArgs,
+  repo: Repo,
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+): Promise<T> {
+  const startup = await planned.catch(rethrowWorktreeCreateAgentRefusal)
+  if (!startup.effectiveStartup) {
+    await refuseAgentStartedLater(args, repo, settings.agentCmdOverrides)
+  }
+  return startup
+}
+
+/** The New Workspace window names its agent but starts it after the create, once Chat or CLI is settled. */
+async function refuseAgentStartedLater(
+  { createdWithAgent: agent, promisedAgentChat }: RuntimeManagedWorktreeCreateArgs,
+  repo: Repo,
+  cmdOverrides: Partial<Record<TuiAgent, string>> = {}
+): Promise<void> {
+  if (!agent || promisedAgentChat) {
+    return
+  }
+  try {
+    await resolveWslHostAgentLaunchInputsAsync({
+      agent,
+      cmdOverrides,
+      platform: process.platform,
+      isRemote: repoIsRemote(repo)
+    })
+  } catch (error) {
+    // A chat can still run Orca's own copy.
+    if (!(await readInstalledManagedAgents()).some((installed) => installed === agent)) {
+      rethrowWorktreeCreateAgentRefusal(error)
+    }
+  }
 }

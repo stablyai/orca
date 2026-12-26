@@ -25,7 +25,7 @@ export function completeWebHostAgentLaunch(args: {
     if (args.legacyPreparationCancelled) {
       return { delivered: false, failureNotified: true, outcome: { status: 'failed', message: '' } }
     }
-    toast.error(args.failureMessage)
+    toast.error(args.failureMessage, { description: outcome.message || undefined })
     return { delivered: false, failureNotified: true, outcome }
   }
   if (args.activate !== false) {
