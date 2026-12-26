@@ -1,113 +1,47 @@
-import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
-import { routeNativeChatHref } from '../native-chat/file-access/native-chat-href-routing'
+const OPEN_PAREN = 40
+const CLOSE_PAREN = 41
+const BACKSLASH = 92
+const CLOSE_BRACKET = 93
+// `"`, `<`, `>` and a backtick: titles, HTML and code, never a bare path.
+const NEVER_IN_PATH = new Set([34, 60, 62, 96])
 
-export const MAX_SPACED_FILE_DESTINATION_LENGTH = 4096
-export const MAX_SPACED_FILE_DESTINATION_PAREN_DEPTH = 32
+// No other scheme and no `//host`, `\\host` or `file://host`: a spaced path is on the chat's own disk.
+const LOCAL_ROOT =
+  /^(?:file:(?:\/\/(?:localhost)?)?\/|sandbox:\/|[A-Za-z]:[\\/]|~\/|\.{1,2}[\\/]|\/[^/]+\/)(?!\/)/i
+const NAMED_FILE = /^(?!#|[\\/]{2}|[a-z][\w+.-]*:).*[\\/][^\\/]*\.\w{1,16}(?:[:#][\w-]+)*$/i
+const QUOTED_TITLE = / '[^']*'$/
 
-// Valid CommonMark `(dest "title")` / `(dest 'title')` / `(dest (title))` must keep standard parsing.
-const COMMONMARK_DEST_WITH_TITLE_PATTERN =
-  /^[^\s()<>]+\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))$/
-const FILE_OR_SANDBOX_SCHEME_PATTERN = /^(?:file:|sandbox:\/)/i
-const RELATIVE_DOT_PREFIX_PATTERN = /^\.\.?\//
-const FILE_EXTENSION_SUFFIX_PATTERN =
-  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]{0,15}(?:(?::\d+(?::\d+)?)|(?:#L\d+(?:C\d+)?))?$/u
-
-function hasDisallowedDestinationChars(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (code < 32 || code === 60 || code === 62 || code === 127) {
-      return true
+/**
+ * Reads the destination after `](` one character at a time: `more` while it can go on, `end` at its `)`.
+ * It stops at the next `](`, so a line of unfinished links is still read once.
+ */
+export function spacedDestinationReader(): (code: number) => 'more' | 'end' | 'none' {
+  let depth = 0
+  let previous = 0
+  return (code) => {
+    const isEscaped = previous === BACKSLASH
+    const isNextLink = previous === CLOSE_BRACKET && code === OPEN_PAREN
+    previous = isEscaped && code === BACKSLASH ? 0 : code
+    if (code < 32 || code === 127 || NEVER_IN_PATH.has(code) || isNextLink) {
+      return 'none'
     }
+    if (isEscaped) {
+      return 'more'
+    }
+    if (code === CLOSE_PAREN && depth === 0) {
+      return 'end'
+    }
+    depth += code === OPEN_PAREN ? 1 : code === CLOSE_PAREN ? -1 : 0
+    return 'more'
   }
-  return false
 }
 
-function hasLocalFilePathShape(destination: string): boolean {
-  if (FILE_OR_SANDBOX_SCHEME_PATTERN.test(destination) || isWindowsAbsolutePathLike(destination)) {
-    return true
-  }
-  if (destination.startsWith('/')) {
-    return (
-      !destination.startsWith('//') &&
-      (destination.includes('/', 1) || FILE_EXTENSION_SUFFIX_PATTERN.test(destination))
-    )
-  }
-  if (RELATIVE_DOT_PREFIX_PATTERN.test(destination)) {
-    return true
-  }
-  return /[\\/]/.test(destination) && FILE_EXTENSION_SUFFIX_PATTERN.test(destination)
-}
-
-/** True when a bare Markdown destination contains spaces and names a local file rather than a CommonMark title or prose. */
-export function isSpacedLocalFileDestination(destination: string): boolean {
-  if (
-    destination.length === 0 ||
-    destination.length > MAX_SPACED_FILE_DESTINATION_LENGTH ||
-    !destination.includes(' ') ||
-    destination.startsWith(' ') ||
-    destination.endsWith(' ') ||
-    hasDisallowedDestinationChars(destination) ||
-    COMMONMARK_DEST_WITH_TITLE_PATTERN.test(destination)
-  ) {
-    return false
-  }
-  return hasLocalFilePathShape(destination) && routeNativeChatHref(destination).kind === 'file'
-}
-
-/** Scans a bare `(dest)` local file path with unescaped spaces up to its balanced closing `)`. */
-export function scanSpacedFileDestination(
-  source: string,
-  start: number,
-  max: number
-): { end: number; destination: string } | null {
-  if (start >= max) {
-    return null
-  }
-  const firstCode = source.charCodeAt(start)
-  if (firstCode <= 32 || firstCode === 41 || firstCode === 60 || firstCode === 62) {
-    return null
-  }
-  const limit = Math.min(max, start + MAX_SPACED_FILE_DESTINATION_LENGTH)
-  let balance = 0
-  let sawSpace = false
-  let destination = ''
-
-  for (let index = start; index < limit; index += 1) {
-    const code = source.charCodeAt(index)
-    if (code < 32 || code === 60 || code === 62 || code === 127) {
-      return null
-    }
-    if (code === 92 && index + 1 < limit) {
-      const next = source.charCodeAt(index + 1)
-      if (next === 40 || next === 41) {
-        destination += String.fromCharCode(next)
-        index += 1
-        continue
-      }
-    }
-    if (code === 40) {
-      balance += 1
-      if (balance > MAX_SPACED_FILE_DESTINATION_PAREN_DEPTH) {
-        return null
-      }
-      destination += '('
-      continue
-    }
-    if (code === 41) {
-      if (balance === 0) {
-        return sawSpace && isSpacedLocalFileDestination(destination)
-          ? { end: index, destination }
-          : null
-      }
-      balance -= 1
-      destination += ')'
-      continue
-    }
-    if (code === 32) {
-      sawSpace = true
-    }
-    destination += source[index]
-  }
-
-  return null
+/** Whether `[label](destination)`, which Markdown reads as text for its spaces, names a local file. */
+export function isSpacedFileDestination(destination: string): boolean {
+  return (
+    destination.includes(' ') &&
+    destination === destination.trim() &&
+    !QUOTED_TITLE.test(destination) &&
+    (LOCAL_ROOT.test(destination) || NAMED_FILE.test(destination))
+  )
 }

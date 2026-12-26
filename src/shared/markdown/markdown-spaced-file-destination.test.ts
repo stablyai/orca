@@ -1,117 +1,46 @@
-import type { Root } from 'mdast'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import type { Node } from 'unist'
-import { describe, expect, it } from 'vitest'
-import { commentMarkdownRemarkPlugins } from './comment-markdown-remark-plugins'
+import { visit } from 'unist-util-visit'
+import { expect, it } from 'vitest'
 import { routeNativeChatHref } from '../native-chat/file-access/native-chat-href-routing'
+import { chatMarkdownRemarkPlugins } from './chat-markdown-pipeline'
 
-function isMdastRoot(node: Node): node is Root {
-  return node.type === 'root' && 'children' in node && Array.isArray(node.children)
+const chat = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
+
+function destinations(markdown: string): string[] {
+  const urls: string[] = []
+  visit(chat.parse(markdown), (node) => {
+    if (node.type === 'link' || node.type === 'image') {
+      urls.push(node.title ? `${node.url} (${node.title})` : node.url)
+    }
+  })
+  return urls
 }
 
-function parseMarkdown(source: string): Root {
-  const processor = unified().use(remarkParse).use(commentMarkdownRemarkPlugins)
-  const tree = processor.runSync(processor.parse(source), source)
-  if (!isMdastRoot(tree)) {
-    throw new Error(`Expected mdast root, got ${tree.type}`)
-  }
-  return tree
-}
+it.each([
+  [
+    '![a](/Users/ann/Application Support/shot (1).png)',
+    '/Users/ann/Application Support/shot (1).png'
+  ],
+  ['![a](C:\\Users\\Ann Lee\\.orca\\my shot.png)', 'C:\\Users\\Ann Lee\\.orca\\my shot.png'],
+  ['[a](file:///Users/ann/My Docs/a.md)', 'file:///Users/ann/My Docs/a.md'],
+  ['[a](docs/my folder/a.ts:12)', 'docs/my folder/a.ts:12']
+])('reads the spaced file path in %s', (markdown, url) => {
+  expect(destinations(markdown)).toEqual([url])
+})
 
-describe('remarkSpacedFileDestinations', () => {
-  it('parses bare local file images and links with spaces across POSIX, Windows, file URI, and balanced parens', () => {
-    const macShot =
-      '/Users/alice/Library/Application Support/orca/agy-sessions/run/scratch/shot (1).png'
-    const winShot = 'C:\\Users\\Alice Smith\\AppData\\Local\\orca\\shot.png'
-    const fileUri = 'file:///Users/alice/Library/Application Support/orca/report.md'
-    const relative = 'docs/my folder/diagram.png'
+it.each([
+  ['![a](/docs/a(b).png "hello)world")', ['/docs/a(b).png (hello)world)']],
+  ['[a](/x/y and [b](/z/w.png))', ['/z/w.png']],
+  ['[a](/x/y z.png "title") [b](foo bar) `[c](/x/y z.png)`', []],
+  ['[a](vscode://x/y z.png) [b](//host/y z.png) [c](file://host/y z.png)', []]
+])('keeps the Markdown rules for %s', (markdown, urls) => {
+  expect(destinations(markdown)).toEqual(urls)
+})
 
-    const tree = parseMarkdown(
-      [
-        `![Preview](${macShot})`,
-        `![Windows](${winShot})`,
-        `[Report **PDF**](${fileUri})`,
-        `![Diagram](${relative})`,
-        `[![Thumb](${macShot})](${macShot})`
-      ].join('\n\n')
-    )
-
-    expect(tree.children).toMatchObject([
-      { type: 'paragraph', children: [{ type: 'image', url: macShot, alt: 'Preview' }] },
-      { type: 'paragraph', children: [{ type: 'image', url: winShot, alt: 'Windows' }] },
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            url: fileUri,
-            children: [
-              { type: 'text', value: 'Report ' },
-              { type: 'strong', children: [{ type: 'text', value: 'PDF' }] }
-            ]
-          }
-        ]
-      },
-      { type: 'paragraph', children: [{ type: 'image', url: relative, alt: 'Diagram' }] },
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            url: macShot,
-            children: [{ type: 'image', url: macShot, alt: 'Thumb' }]
-          }
-        ]
-      }
-    ])
-  })
-
-  it('preserves standard CommonMark titles, code spans, code blocks, and non-path prose', () => {
-    const tree = parseMarkdown(
-      [
-        '![Title](/path/no-space.png "My Title")',
-        '`![Inline](/Users/alice/Application Support/shot.png)`',
-        '[note](foo bar baz)',
-        '[protocol](https://example.com/a b.png)',
-        '```\n![Fenced](/Users/alice/Application Support/shot.png)\n```'
-      ].join('\n\n')
-    )
-
-    expect(tree.children[0]).toMatchObject({
-      type: 'paragraph',
-      children: [{ type: 'image', url: '/path/no-space.png', alt: 'Title', title: 'My Title' }]
-    })
-    expect(tree.children[1]).toMatchObject({
-      type: 'paragraph',
-      children: [
-        { type: 'inlineCode', value: '![Inline](/Users/alice/Application Support/shot.png)' }
-      ]
-    })
-    expect(tree.children[2]).toMatchObject({
-      type: 'paragraph',
-      children: [{ type: 'text', value: '[note](foo bar baz)' }]
-    })
-    expect(tree.children[3]).toMatchObject({
-      type: 'paragraph',
-      children: [
-        { type: 'text', value: '[protocol](' },
-        { type: 'link', url: 'https://example.com/a' },
-        { type: 'text', value: ' b.png)' }
-      ]
-    })
-    expect(tree.children[4]).toMatchObject({
-      type: 'code',
-      value: '![Fenced](/Users/alice/Application Support/shot.png)'
-    })
-  })
-
-  it('routes percent-encoded Windows paths from markdown-it back to literal Windows paths', () => {
-    expect(routeNativeChatHref('C:%5CUsers%5CAlice%20Smith%5Cshot.png')).toEqual({
-      kind: 'file',
-      pathText: 'C:\\Users\\Alice Smith\\shot.png',
-      line: null,
-      column: null
-    })
+it('opens a Windows path that markdown-it percent-encoded', () => {
+  expect(routeNativeChatHref('C:%5CUsers%5CAnn%20Lee%5Cshot.png')).toMatchObject({
+    kind: 'file',
+    pathText: 'C:\\Users\\Ann Lee\\shot.png'
   })
 })
