@@ -94,7 +94,7 @@ export function createAcpModelCatalogProbe(
     })
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
-    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
+    const { inputStamp, configInput } = await acpModelCatalogStampWithConfig(spec, {
       command,
       prefixArgs,
       env,
@@ -166,14 +166,17 @@ export function createAcpModelCatalogProbe(
             )
             current()
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
-              listing.parse(withoutLeadingTerminalEscapes(stdout)),
+              listing.parse(
+                withoutLeadingTerminalEscapes(stdout),
+                listing.usesConfigFiles ? configInput : undefined
+              ),
               spec.modelConfigEfforts,
-              configEffortsInput
+              configInput
             )
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,
-              configEffortsInput
+              configInput
             )
             current()
             // Remove disposable session storage after the process closes.

@@ -147,6 +147,15 @@ export function attributePortsToWorkspaces(
   })
 }
 
+// macOS lsof always says `node`; ps reports the title a service set. Clients refuse to stop a process named Electron.
+function displayProcessName({ processName, commandLine }: RawListeningPort): string | undefined {
+  return processName === 'node' &&
+    commandLine !== 'Electron' &&
+    /^[a-z\d][\w.-]{0,63}$/i.test(commandLine ?? '')
+    ? commandLine
+    : processName
+}
+
 export function enrichPort(
   { port, owner, probe }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
@@ -158,7 +167,7 @@ export function enrichPort(
     connectHost: connectHostForBindHost(port.host),
     port: port.port,
     pid: port.pid,
-    processName: port.processName,
+    processName: displayProcessName(port),
     protocol: inferProtocol(port.port)
   }
 

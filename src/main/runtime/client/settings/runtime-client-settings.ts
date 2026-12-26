@@ -175,7 +175,7 @@ export class RuntimeClientSettingsController {
 
   async mutateAgentLaunch(mutation: AgentLaunchSettingsMutation): Promise<AgentLaunchSettings> {
     const store = this.store
-    if (!store?.getSettings || !store.updateSettings || !store.runDurableMutation) {
+    if (!store?.getSettings || !store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
     const applySettings = store.updateSettings.bind(store)

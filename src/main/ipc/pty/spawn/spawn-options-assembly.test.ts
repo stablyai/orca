@@ -413,9 +413,9 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
                   mainAgent ? null : { status: 'failed', reason: resumeAccountErrors.removed }
               }
             }
-          }
-        },
-        ensureRestoredPaneStarted: started
+          },
+          restoredPanes: { ensureRestoredPaneStarted: started }
+        }
       }) as unknown as OrcaRuntimeService
     pick('automatic')
     await expect(

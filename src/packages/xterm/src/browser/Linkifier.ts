@@ -250,7 +250,7 @@ export class Linkifier extends Disposable implements ILinkifier2 {
     }
 
     // If we have a start and end row, check that the link is within it
-    if (!startRow || !endRow || (this._currentLink.link.range.start.y >= startRow && this._currentLink.link.range.end.y <= endRow)) {
+    if (!startRow || !endRow || this._isLinkInRows(this._currentLink, startRow, endRow)) {
       this._linkLeave(this._element, this._currentLink.link, this._lastMouseEvent);
       this._currentLink = undefined;
       dispose(this._linkCacheDisposables);
@@ -277,7 +277,8 @@ export class Linkifier extends Disposable implements ILinkifier2 {
           underline: linkWithState.link.decorations === undefined ? true : linkWithState.link.decorations.underline,
           pointerCursor: linkWithState.link.decorations === undefined ? true : linkWithState.link.decorations.pointerCursor
         },
-        isHovered: true
+        isHovered: true,
+        siblingRanges: linkWithState.link.getSiblingRanges?.()
       };
       this._linkHover(this._element, linkWithState.link, this._lastMouseEvent);
 
@@ -320,7 +321,7 @@ export class Linkifier extends Disposable implements ILinkifier2 {
         const start = e.start === 0 ? 0 : e.start + 1 + this._bufferService.buffer.ydisp;
         const end = this._bufferService.buffer.ydisp + 1 + e.end;
         // Only clear the link if the viewport change happened on this line
-        if (this._currentLink.link.range.start.y >= start && this._currentLink.link.range.end.y <= end) {
+        if (this._isLinkInRows(this._currentLink, start, end)) {
           this._clearCurrentLink(start, end);
           if (this._lastMouseEvent) {
             // re-eval previously active link after changes
@@ -354,6 +355,9 @@ export class Linkifier extends Disposable implements ILinkifier2 {
     const range = link.range;
     const scrollOffset = this._bufferService.buffer.ydisp;
     const event = this._createLinkUnderlineEvent(range.start.x - 1, range.start.y - scrollOffset - 1, range.end.x, range.end.y - scrollOffset - 1, undefined);
+    event.siblings = this._currentLink?.state?.siblingRanges
+      ?.map(({ start, end }) => ({ y: start.y - scrollOffset - 1, x1: start.x - 1, x2: end.x }))
+      .filter(({ y }) => y >= 0 && y < this._bufferService.rows);
     const emitter = showEvent ? this._onShowLinkUnderline : this._onHideLinkUnderline;
     emitter.fire(event);
   }
@@ -372,6 +376,10 @@ export class Linkifier extends Disposable implements ILinkifier2 {
     if (link.leave) {
       link.leave(event, link.text);
     }
+  }
+
+  private _isLinkInRows({ link, state }: ILinkWithState, startRow: number, endRow: number): boolean {
+    return [link.range, ...(state?.siblingRanges ?? [])].some(e => e.start.y >= startRow && e.end.y <= endRow);
   }
 
   /**

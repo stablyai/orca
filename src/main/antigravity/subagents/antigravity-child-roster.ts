@@ -132,6 +132,7 @@ export class AntigravityChildRoster {
       return { kind: 'ignored' }
     }
     const prevState = this.children.get(member.id)?.state
+    const reattached = ignoreNewStopped && this.retiredCursors.has(member.id)
     const child = this.ensure(member.id, 'swarm', member.label, member.state)
     if (!child) {
       return { kind: 'blocked' }
@@ -141,9 +142,16 @@ export class AntigravityChildRoster {
       (prevState !== undefined &&
         !isTerminalChildState(prevState) &&
         isTerminalChildState(member.state))
+    // A first live sight is a new run too: the run a previous attachment saw has already been settled.
     const restarted =
-      !!prevState && isTerminalChildState(prevState) && !isTerminalChildState(member.state)
-    child.state = member.state
+      (prevState === undefined || isTerminalChildState(prevState)) &&
+      !isTerminalChildState(member.state)
+    if (member.state !== 'working') {
+      child.parkedUntilOffset = undefined
+    } else if (reattached) {
+      child.parkedUntilOffset = child.tail.offset
+    }
+    child.state = child.parkedUntilOffset === undefined ? member.state : 'idle'
     if (becameTerminal) {
       child.needsFinalDrain = true
       child.finalDrainFailures = 0
@@ -230,13 +238,15 @@ export class AntigravityChildRoster {
   stopWorkingSubagents(
     onlyIds?: ReadonlySet<string>,
     stopAllOffset?: number,
-    noticeTime?: number
+    noticeTime?: number,
+    keepSwarm = false
   ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
         (!onlyIds || onlyIds.has(child.id)) &&
         (child.kind === 'swarm'
-          ? noticeTime === undefined &&
+          ? !keepSwarm &&
+            noticeTime === undefined &&
             !isTerminalChildState(child.state) &&
             (onlyIds !== undefined ||
               child.stopAllFenceOffset === undefined ||
@@ -262,6 +272,7 @@ export class AntigravityChildRoster {
 
   private markStopped(child: TrackedAntigravityChild): void {
     child.state = 'stopped'
+    child.parkedUntilOffset = undefined
     child.needsFinalDrain = true
     child.finalDrainFailures = 0
   }

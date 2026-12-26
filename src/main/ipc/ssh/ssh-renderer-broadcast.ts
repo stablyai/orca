@@ -42,7 +42,7 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
   const enrichedState = withSshRemotePlatform(targetId, state)
   sshDesktopHost().publish('ssh:state-changed', { targetId, state: enrichedState })
   // Paired clients lack local SSH IPC; publish runtime events to clear stale reconnect overlays.
-  currentRuntime?.notifySshStateChanged?.(targetId, enrichedState)
+  currentRuntime?.parts.recovery.notifySshStateChanged(targetId, enrichedState)
 }
 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
