@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 export type ClipboardTextCopyStatus = 'idle' | 'copied' | 'failed'
@@ -34,12 +34,10 @@ export function useClipboardTextCopyFeedback(
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const writes = useRef({ latest: 0 })
   const canCopy = text.trim().length > 0
-  if (feedback && feedback.text !== text) {
-    setFeedback(null)
-  }
-  const status = feedback?.status ?? 'idle'
+  const currentFeedback = feedback?.text === text ? feedback : null
+  const status = currentFeedback?.status ?? 'idle'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scope = writes.current
     return () => {
       scope.latest++
@@ -75,5 +73,5 @@ export function useClipboardTextCopyFeedback(
     return copied
   }, [canCopy, onCopyError, text, writeText])
 
-  return { canCopy, copyText, status, feedbackId: feedback?.id }
+  return { canCopy, copyText, status, feedbackId: currentFeedback?.id }
 }
