@@ -63,6 +63,7 @@ it.each([
   ['question', 'needs-you', 'needs-you', 'moved', 'started', null],
   ['finished', 'working', 'done', 'moved', 'none', null],
   ['idle', 'done', 'rest', 'moved', 'none', null],
+  ['idle refused resume', 'done', 'rest', 'moved', 'none', 'agent_exited'],
   ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
   ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
   ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
@@ -181,17 +182,24 @@ it.each([
       }
     })
     Object.assign(startupPrompts, {
-      waitForFreshWorkerComposer: async () => ({
-        satisfied: scenario !== 'dialog',
-        status: scenario === 'dialog' ? 'blocked' : 'ready'
-      })
+      waitForFreshWorkerComposer: async () => {
+        if (scenario === 'idle refused resume') {
+          const refusal = '\x1b]133;C\x07cannot resume\r\n\x1b]133;D;1\x07$ '
+          runtime.onPtyData('new', refusal, Date.now())
+          return new Promise(() => {})
+        }
+        return {
+          satisfied: scenario !== 'dialog',
+          status: scenario === 'dialog' ? 'blocked' : 'ready'
+        }
+      }
     })
     Object.assign(agents, {
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
           runtime.terminalRunFacts.recordInput('new', 'driving', 'my draft')
         }
-        return 'agent'
+        return scenario === 'idle refused resume' ? 'shell' : 'agent'
       },
       launchedAgentHostProvesAgent: () => true
     })
