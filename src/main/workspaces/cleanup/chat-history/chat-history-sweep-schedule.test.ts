@@ -90,3 +90,20 @@ it('forwards and clears the idle continuation cursor across budgeted sweeps', as
   ).toEqual(cursor)
   expect(schedule.hourlyDueAt()).toBeGreaterThan(20_000)
 })
+
+it('resets the idle continuation cursor when the retention window changes', async () => {
+  const { schedule, settings } = fixture()
+  Object.assign(settings, { deleteIdleOrcaChatsAfterDays: 30 })
+  const cursor = { createdAt: 1_000, sessionId: 'chat-retained' }
+  vi.mocked(deleteChatHistoryOfDeletedWorkspaces)
+    .mockResolvedValueOnce({ ...swept, idleResumeAfter: cursor })
+    .mockResolvedValueOnce(swept)
+
+  await schedule.sweepIfDue('startup', 10_000)
+  Object.assign(settings, { deleteIdleOrcaChatsAfterDays: 7 })
+  await schedule.sweepIfDue('settings', 20_000)
+
+  expect(
+    vi.mocked(deleteChatHistoryOfDeletedWorkspaces).mock.calls[1]?.[3]?.idleResumeAfter
+  ).toBeUndefined()
+})

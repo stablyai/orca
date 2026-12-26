@@ -40,7 +40,7 @@ type SubscribeCopied = (listener: (sessionId: string) => void) => (() => void) |
 export class ChatHistorySweepSchedule {
   private lastSweptAt = 0
   private resumeAfter: string | null = null
-  private idleResumeAfter: IdleNativeChatCursor | null = null
+  private idleResumeState: { cursor: IdleNativeChatCursor; retentionDays: number } | null = null
   // Chats the last sweep left uncopied, and those conversion has copied since.
   private skipped = new Set<string>()
   private copied = new Set<string>()
@@ -72,7 +72,7 @@ export class ChatHistorySweepSchedule {
   }
 
   private hasPendingBacklog(): boolean {
-    return this.resumeAfter !== null || this.idleResumeAfter !== null
+    return this.resumeAfter !== null || this.idleResumeState !== null
   }
 
   isDue(trigger: WorkspaceCleanupRunTrigger, now: number): boolean {
@@ -137,18 +137,25 @@ export class ChatHistorySweepSchedule {
     this.generation += 1
     this.sweeping = true
     const settings = this.store.getSettings()
+    const idleRetentionDays = settings.deleteIdleOrcaChatsAfterDays ?? 0
+    const idleResumeAfter =
+      this.idleResumeState?.retentionDays === idleRetentionDays
+        ? this.idleResumeState.cursor
+        : undefined
     const started = performance.now()
     // Listening from the start: a chat skipped early may be copied before the sweep ends.
     try {
       this.listenForCopies()
       const swept = await this.runSweep(undefined, {
         resumeAfter: this.resumeAfter ?? undefined,
-        idleResumeAfter: this.idleResumeAfter ?? undefined,
+        idleResumeAfter,
         budgetEndsAt: started + CHAT_HISTORY_SWEEP_BUDGET_MS
       })
       const { transcripts, orcaChats, telemetry } = swept
       this.resumeAfter = swept.resumeAfter ?? null
-      this.idleResumeAfter = swept.idleResumeAfter ?? null
+      this.idleResumeState = swept.idleResumeAfter
+        ? { cursor: swept.idleResumeAfter, retentionDays: idleRetentionDays }
+        : null
       if (!this.hasPendingBacklog()) {
         this.lastSweptAt = now
       }

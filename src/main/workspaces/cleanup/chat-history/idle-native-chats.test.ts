@@ -203,7 +203,7 @@ it('skips every chat when retention is disabled or tab backfill has not proven e
   expect(host.deps.store.forgetIdleChat).not.toHaveBeenCalled()
 })
 
-it('forgets newest /clear continuation first, stops on budget, and marks pending work for resume', async () => {
+it('forgets newest idle chats first, stops on budget, and marks pending work for resume', async () => {
   const older = makeRecord('chat-1', { createdAt: NOW - 15 * DAY_MS })
   const newer = makeRecord('chat-2', { createdAt: NOW - 10 * DAY_MS })
   const store = makeStore({ deleteIdleOrcaChatsAfterDays: 7 })
@@ -340,4 +340,53 @@ it('rejects a candidate reopened after listing both in callback re-read and at c
     )
   ).toBe(false)
   expect(state.records.has(reopened.sessionId)).toBe(true)
+})
+
+it('protects a committed /clear predecessor at commit time while its successor still survives', () => {
+  const successor = makeRecord('clear-successor', { createdAt: NOW - 2 * DAY_MS })
+  const predecessor = makeRecord('clear-predecessor', {
+    createdAt: NOW - 15 * DAY_MS,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields read by clearSuccessor.
+    conversationCommand: {
+      command: 'clear',
+      phase: 'committed',
+      replacementSessionId: successor.sessionId
+    } as AgentSessionRecord['conversationCommand']
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow store state for direct commit-time writer check.
+  const state = {
+    records: new Map([
+      [predecessor.sessionId, predecessor],
+      [successor.sessionId, successor]
+    ]),
+    unreadableRecords: new Set<string>(),
+    sessionTabs: null
+  } as unknown as AgentSessionStoreState
+
+  expect(
+    forgetIdleAgentSessionRecord(
+      state,
+      {
+        sessionId: predecessor.sessionId,
+        location: predecessor.location,
+        idleBefore: NOW - 7 * DAY_MS
+      },
+      []
+    )
+  ).toBe(false)
+  expect(state.records.has(predecessor.sessionId)).toBe(true)
+
+  state.records.delete(successor.sessionId)
+  expect(
+    forgetIdleAgentSessionRecord(
+      state,
+      {
+        sessionId: predecessor.sessionId,
+        location: predecessor.location,
+        idleBefore: NOW - 7 * DAY_MS
+      },
+      []
+    )
+  ).toBe(true)
+  expect(state.records.has(predecessor.sessionId)).toBe(false)
 })
