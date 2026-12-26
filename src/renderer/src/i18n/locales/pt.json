@@ -5341,7 +5341,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Emulador Mobile"
+            "372d21d428": "Emulador Mobile",
+            "shuttingDown": "Encerrando…"
           }
         }
       },
@@ -7555,6 +7556,7 @@
           "apiKeySelectedEndpoint": "Cole a chave de API do seu console do MiniMax → API keys. Armazenada localmente e enviada ao endpoint do MiniMax selecionado para atualizações de uso. A chave de API tem prioridade sobre o cookie.",
           "apiKeyInstructions": "Copie a chave de MiniMax → Chaves de API. Ela substitui o cookie até você selecionar Esquecer chave.",
           "62ab430f94": "Cole o cabeçalho Cookie completo de DevTools → Network → qualquer solicitação a opencode.ai no seu navegador, incluindo __Host-console_session (por exemplo,",
+          "d5267cce63": "). O cookie de autenticação antigo sozinho não é suficiente. A autenticação do OpenCode Go é baseada na web e compartilhada entre os terminais do Windows e do WSL.",
           "0335bd31d5": "Cole o cabeçalho Cookie completo de opencode.ai, incluindo __Host-console_session, para consultar os limites de uso.",
           "opencodeGo": {
             "apiKey": {
@@ -14538,6 +14540,8 @@
             "allScope": "Todos",
             "viewOptionsAriaLabel": "Opções de exibição do Histórico de Sessões",
             "viewOptions": "Opções de exibição",
+            "viewOptionsChangedAriaLabel": "Opções de exibição do Histórico de Sessões (alteradas em relação ao padrão: {{count}})",
+            "viewOptionsChanged": "Opções de exibição (alteradas: {{count}})",
             "agents": "Agentes",
             "selectAllAgents": "Selecionar todos",
             "clearAgents": "Limpar",
@@ -16957,6 +16961,8 @@
           "94756f08ba": "Mudar para diff inline",
           "c98ce191da": "Este diff não tem um arquivo do lado modificado para abrir",
           "9b80bbe1de": "Abrir aba do arquivo",
+          "executableAdded": "Bit de execução adicionado",
+          "executableRemoved": "Bit de execução removido",
           "f0fd4174b5": "Abra a aba do arquivo para usar a edição rica de markdown",
           "a10d9b8337": "Abrir arquivo",
           "2076ecfc9c": "Alteração anterior",
@@ -21989,6 +21995,7 @@
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
             "projectDetail": "Projeto",
+            "hostsConfigured": "{{count}} hosts configurados",
             "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {

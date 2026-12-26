@@ -4112,7 +4112,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobilgeräte-Emulator"
+            "372d21d428": "Mobilgeräte-Emulator",
+            "shuttingDown": "Wird heruntergefahren…"
           }
         }
       },
@@ -10653,6 +10654,7 @@
           "a122332371": "wrk_… (für automatische Suche leer lassen)",
           "dbdb0b0bd8": "Arbeitsbereich-ID überschreiben",
           "d70a5287a4": "Optionale Angabe einer Arbeitsbereichs-ID, falls die automatische Ermittlung fehlschlägt.",
+          "d5267cce63": "). Das ältere Authentifizierungs-Cookie allein reicht nicht aus. Die Authentifizierung für OpenCode Go ist webbasiert und wird von Windows- und WSL-Terminals gemeinsam genutzt.",
           "62ab430f94": "Den vollständigen Cookie-Header aus den DevTools des Browsers → Network → beliebige opencode.ai-Anfrage einfügen, einschließlich __Host-console_session (z. B.",
           "67e3c33670": "Sitzungs-Cookie für OpenCode Go",
           "0335bd31d5": "Den vollständigen Cookie-Header von opencode.ai einschließlich __Host-console_session einfügen, um Ratenlimits abzurufen.",
@@ -18344,7 +18346,9 @@
             "currentProjectLower": "aktuelles Projekt",
             "project": "Projekt",
             "hostScopeAriaLabel": "Host des Sitzungsverlaufs: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Ansichtsoptionen für den Sitzungsverlauf (gegenüber dem Standard geändert: {{count}})",
+            "viewOptionsChanged": "Ansichtsoptionen (geändert: {{count}})"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Letzte Gesprächsbeiträge",
@@ -18950,6 +18954,7 @@
             "listLabel": "Projekte",
             "noProjects": "Noch keine Projekte vorhanden.",
             "projectDetail": "Projekt",
+            "hostsConfigured": "{{count}} Hosts konfiguriert",
             "manageProjects": "Projekte verwalten"
           },
           "RunTargetCombobox": {
@@ -19946,6 +19951,8 @@
           "94756f08ba": "Zum einspaltigen Diff wechseln",
           "c98ce191da": "Für die geänderte Seite dieses Diffs ist keine Datei zum Öffnen vorhanden",
           "9b80bbe1de": "Datei-Tab öffnen",
+          "executableAdded": "Ausführungsbit gesetzt",
+          "executableRemoved": "Ausführungsbit entfernt",
           "f0fd4174b5": "Datei-Tab öffnen, um Markdown formatiert zu bearbeiten",
           "a10d9b8337": "Datei öffnen",
           "2076ecfc9c": "Vorherige Änderung",
