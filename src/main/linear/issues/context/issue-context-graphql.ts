@@ -25,6 +25,7 @@ export type RawIssue = {
   state?: RawNamedEntity | null
   team?: (RawNamedEntity & { key?: string | null }) | null
   project?: RawNamedEntity | null
+  parent?: { id: string } | null
   cycle?: RawNamedEntity | null
   assignee?: RawUser | null
   creator?: RawUser | null
@@ -151,6 +152,7 @@ export const ISSUE_QUERY = `
       ${ISSUE_CORE_FIELDS}
       ... @skip(if: $includeDrawerFields) {
         creator { id displayName avatarUrl }
+        parent { id }
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
@@ -196,9 +198,10 @@ export function childrenPageSize(depth: number): number {
 }
 
 export function CHILDREN_QUERY(depth: number): string {
-  let fields = ISSUE_FIELDS
+  const childFields = `${ISSUE_FIELDS} parent { id }`
+  let fields = childFields
   for (let level = 1; level < depth; level += 1) {
-    fields = `${ISSUE_FIELDS}
+    fields = `${childFields}
       children(first: 1) {
         nodes { ${fields} }
         pageInfo { hasNextPage endCursor }
@@ -268,6 +271,7 @@ export function mapIssue(issue: RawIssue): LinearIssueSummary {
     state: issue.state ?? null,
     team: issue.team ?? null,
     project: issue.project ?? null,
+    parentId: issue.parent === null ? null : issue.parent?.id,
     cycle: issue.cycle ?? null,
     assignee: issue.assignee ?? null,
     creator: issue.creator,
