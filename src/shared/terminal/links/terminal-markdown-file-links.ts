@@ -80,11 +80,12 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
   return null
 }
 
-// Why: Windows destinations use backslash as a separator (`C:\me\.config`, `.\.config`), not an escape.
+// Why: Windows destinations use backslash as a separator (`C:\me\.config`, `src\.config`), not an escape.
 function unescapeMarkdownDestination(destination: string): string {
   if (
     isWindowsAbsolutePathLike(destination) ||
-    WINDOWS_RELATIVE_ROOT.test(destination) ||
+    (!destination.includes('/') &&
+      (!/\\[)\]#]/.test(destination) || WINDOWS_RELATIVE_ROOT.test(destination))) ||
     NON_ESCAPE_BACKSLASH.test(destination)
   ) {
     return destination
