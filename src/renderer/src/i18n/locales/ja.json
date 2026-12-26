@@ -36623,6 +36623,9 @@
     "turnOff": "オフにする",
     "gotIt": "了解"
   },
+  "links": {
+    "openRequestFailed": "Orca で開けませんでした。もう一度お試しください。"
+  },
   "repoClone": {
     "guidance": {
       "runsOnTargetHost": "クローンはリポジトリの保存先マシンで非対話モード（BatchMode=yes）で実行されます。このコンピューターではなく、保存先マシンの SSH キーとエージェントを使用します。",
