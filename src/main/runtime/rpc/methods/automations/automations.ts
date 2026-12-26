@@ -32,6 +32,7 @@ import {
   assertWslMoveAutomationRunsHere,
   withoutWslMoveHostHeldAutomations
 } from '../../../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
+import { AUTOMATION_PROMPT_CACHE_STATS_METHOD } from './automation-prompt-cache-stats'
 
 const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -68,6 +69,7 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
 }
 
 export const AUTOMATION_METHODS = [
+  AUTOMATION_PROMPT_CACHE_STATS_METHOD,
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',

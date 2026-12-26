@@ -412,6 +412,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'automation.create': { phone: 'execution-host', teammate: 'refused' },
   'automation.delete': { phone: 'execution-host', teammate: 'refused' },
   'automation.list': { phone: 'execution-host', teammate: 'refused' },
+  'automation.promptCacheStats': { phone: 'refused', teammate: 'refused' },
   'automation.rerun': { phone: 'refused', teammate: 'refused' },
   'automation.runNow': { phone: 'execution-host', teammate: 'refused' },
   'automation.runs': { phone: 'execution-host', teammate: 'refused' },
