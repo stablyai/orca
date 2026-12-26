@@ -191,8 +191,8 @@ export class WslHostService {
     if (!options.background && !options.noBoot) {
       this.requestedReconnects.reset(environmentId)
     }
-    const { deps, removing, parked } = this
-    const port = { deps, connector: this.wsl, removing, parked }
+    const { deps, removing, parked, board } = this
+    const port = { deps, connector: this.wsl, removing, parked, board }
     await this.requestedReconnects.holdDuring(environmentId, () =>
       connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
     )
@@ -239,7 +239,7 @@ export class WslHostService {
    * is navigation, never a start: it re-checks a park and connects only to a running distro; a
    * stopped one is published stopped, so its panes show Start. Start and a new terminal boot it.
    */
-  async focusHost(environmentId: string | null): Promise<void> {
+  async focusHost(environmentId: string | null, automatic = false): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
     const gate = { deps: this.deps, ready: this.readyGenerations }
     if (!record || !this.mayWake(record) || wslHostFocusRefused(gate, record)) {
@@ -247,9 +247,9 @@ export class WslHostService {
     }
     this.parked.delete(record.environmentId)
     // The focused workspace's work is visible even before the window re-reports it.
-    // Switching to it is the user's intent, so it wakes a host Orca stopped idle (#46567).
+    // Switching to it wakes a host Orca stopped idle (#46567); a workspace Orca opened itself never does.
     // Refused (stopped, settling, unconfirmed): the published status tells the panes.
-    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {})
+    this.ensureForRuntimeCall(record.environmentId, () => true, !automatic).catch(() => {})
   }
 
   /** An enabled automation came due with the host off; boots the distro once, lifting a park. */
