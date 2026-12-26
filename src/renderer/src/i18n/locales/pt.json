@@ -51,7 +51,9 @@
       "projectHint": "Visualização somente leitura. Crie um espaço de trabalho para trabalhar em branches separadas.",
       "createWorkspace": "Criar espaço de trabalho",
       "missingMember": "{{name}} está indisponível",
+      "checkAll": "Verificar todos os repositórios",
       "loadingOverview": "Verificando repositórios…",
+      "hideClean": "Ocultar repositórios sem alterações",
       "selectRepo": "Selecionar repositório",
       "repoNotLoaded": "O checkout deste repositório ainda não foi carregado no Orca."
     },

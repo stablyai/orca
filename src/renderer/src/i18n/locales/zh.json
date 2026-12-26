@@ -27644,7 +27644,9 @@
       "projectHint": "只读视图。请创建工作区以在独立分支上工作。",
       "createWorkspace": "创建工作区",
       "missingMember": "{{name}} 不可用",
+      "checkAll": "检查所有仓库",
       "loadingOverview": "正在检查仓库…",
+      "hideClean": "隐藏无更改的仓库",
       "selectRepo": "选择仓库",
       "repoNotLoaded": "此仓库的检出尚未在 Orca 中加载。"
     },

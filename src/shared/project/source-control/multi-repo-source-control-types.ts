@@ -28,6 +28,8 @@ export type MultiRepoRepositoryStatus = {
   headOid?: string
   branch: string | null
   upstream: string | null
+  /** A configured upstream may be gone, leaving no branch.ab counts. */
+  upstreamCompared?: boolean
   ahead: number
   behind: number
   changes: MultiRepoFileChange[]

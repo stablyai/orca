@@ -28005,7 +28005,9 @@
       "projectHint": "Read-only view. Create a workspace to work on separate branches.",
       "createWorkspace": "Create workspace",
       "missingMember": "{{name}} is unavailable",
+      "checkAll": "Check all repositories",
       "loadingOverview": "Checking repositories…",
+      "hideClean": "Hide clean repositories",
       "selectRepo": "Select repository",
       "repoNotLoaded": "This repository’s checkout isn’t loaded in Orca yet."
     },

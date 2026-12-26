@@ -27575,7 +27575,9 @@
       "projectHint": "読み取り専用ビューです。別のブランチで作業するにはワークスペースを作成してください。",
       "createWorkspace": "ワークスペースを作成",
       "missingMember": "{{name}} は利用できません",
+      "checkAll": "すべてのリポジトリを確認",
       "loadingOverview": "リポジトリを確認中…",
+      "hideClean": "変更のないリポジトリを非表示",
       "selectRepo": "リポジトリを選択",
       "repoNotLoaded": "このリポジトリのチェックアウトはまだ Orca に読み込まれていません。"
     },

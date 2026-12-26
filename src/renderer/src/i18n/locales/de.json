@@ -27605,7 +27605,9 @@
       "projectHint": "Schreibgeschützte Ansicht. Erstelle einen Arbeitsbereich, um auf separaten Branches zu arbeiten.",
       "createWorkspace": "Arbeitsbereich erstellen",
       "missingMember": "{{name}} ist nicht verfügbar",
+      "checkAll": "Alle Repositorys prüfen",
       "loadingOverview": "Repositorys werden geprüft…",
+      "hideClean": "Saubere Repositories ausblenden",
       "selectRepo": "Repository auswählen",
       "repoNotLoaded": "Der Checkout dieses Repositorys ist in Orca noch nicht geladen."
     },

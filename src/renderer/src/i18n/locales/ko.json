@@ -27594,7 +27594,9 @@
       "projectHint": "읽기 전용 보기입니다. 별도 브랜치에서 작업하려면 워크스페이스를 만드세요.",
       "createWorkspace": "워크스페이스 만들기",
       "missingMember": "{{name}}을(를) 사용할 수 없음",
+      "checkAll": "모든 저장소 확인",
       "loadingOverview": "저장소 확인 중…",
+      "hideClean": "변경 사항이 없는 저장소 숨기기",
       "selectRepo": "저장소 선택",
       "repoNotLoaded": "이 저장소의 체크아웃이 아직 Orca에 로드되지 않았습니다."
     },

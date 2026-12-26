@@ -28945,7 +28945,9 @@
       "projectHint": "Vista de solo lectura. Crea un espacio de trabajo para trabajar en ramas separadas.",
       "createWorkspace": "Crear espacio de trabajo",
       "missingMember": "{{name}} no está disponible",
+      "checkAll": "Comprobar todos los repositorios",
       "loadingOverview": "Comprobando repositorios…",
+      "hideClean": "Ocultar repositorios sin cambios",
       "selectRepo": "Seleccionar repositorio",
       "repoNotLoaded": "El checkout de este repositorio aún no está cargado en Orca."
     },

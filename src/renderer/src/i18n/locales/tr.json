@@ -27456,7 +27456,9 @@
       "projectHint": "Salt okunur görünüm. Ayrı branch’lerde çalışmak için bir çalışma alanı oluşturun.",
       "createWorkspace": "Çalışma alanı oluştur",
       "missingMember": "{{name}} kullanılamıyor",
+      "checkAll": "Tüm repository’leri kontrol et",
       "loadingOverview": "Repository'ler kontrol ediliyor…",
+      "hideClean": "Değişiklik olmayan depoları gizle",
       "selectRepo": "Depo seç",
       "repoNotLoaded": "Bu deponun çalışma kopyası henüz Orca’ya yüklenmedi."
     },

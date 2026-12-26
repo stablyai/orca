@@ -51,6 +51,67 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     expect(second).not.toBe(first)
   })
 
+  it('distinguishes a missing upstream from a confirmed zero ahead count', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-upstream-'))
+    tempDirs.push(root)
+    await initGitRepo(root, 'main', 'file.txt')
+    await execFileAsync('git', ['config', 'branch.main.remote', '.'], { cwd: root })
+    await execFileAsync('git', ['config', 'branch.main.merge', 'refs/heads/base'], { cwd: root })
+    const read = async () =>
+      (await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })).repositories[0]
+
+    expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: false })
+    await execFileAsync('git', ['branch', 'base'], { cwd: root })
+    expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: true })
+  })
+
+  it('checks separate Git storage against the anchor grant or recorded companion identity', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-storage-'))
+    tempDirs.push(root)
+    const workspaceRoot = path.join(root, 'workspace')
+    const sourcePath = path.join(workspaceRoot, 'source')
+    const checkoutPath = path.join(workspaceRoot, 'task')
+    const storage = path.join(root, 'storage')
+    await initGitRepo(sourcePath, 'main', 'file.txt')
+    await execFileAsync('git', ['init', '--separate-git-dir', storage], { cwd: sourcePath })
+    await execFileAsync('git', ['worktree', 'add', '-b', 'topic', checkoutPath], {
+      cwd: sourcePath
+    })
+    const read = async (authorizedRoots: string[], gitdirPath?: string) =>
+      (
+        await collectMultiRepoWorkspaceStatus({
+          workspaceRoot,
+          explicitMembers: [
+            {
+              memberId: 'anchor',
+              kind: 'git',
+              displayName: 'Source',
+              relativePath: 'task',
+              gitdirPath,
+              sourcePath,
+              checkoutPath
+            }
+          ],
+          discoveryOptions: { authorizedRoots },
+          discoverNested: false,
+          includeStatusTokens: false
+        })
+      ).repositories[0]
+    const workspace = await fs.realpath(workspaceRoot)
+    expect((await read([workspace]))?.error).toMatch(/outside authorized workspace roots/)
+    expect(await read([workspace, await fs.realpath(storage)])).toMatchObject({ branch: 'topic' })
+
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: checkoutPath
+    })
+    const gitdirPath = stdout.trim()
+    expect(await read([workspace], gitdirPath)).toMatchObject({ branch: 'topic' })
+    const other = path.join(root, 'other')
+    await initGitRepo(other, 'main', 'other.txt')
+    await fs.writeFile(path.join(gitdirPath, 'commondir'), `${path.join(other, '.git')}\n`)
+    expect((await read([workspace], gitdirPath))?.error).toMatch(/checkout has been replaced/)
+  })
+
   it('retains both rename paths without consuming the following porcelain record', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-rename-'))
     tempDirs.push(root)

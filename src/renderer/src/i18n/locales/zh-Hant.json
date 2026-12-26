@@ -27650,7 +27650,9 @@
       "projectHint": "唯讀檢視。請建立工作區以在獨立分支上工作。",
       "createWorkspace": "建立工作區",
       "missingMember": "{{name}} 無法使用",
+      "checkAll": "檢查所有存放庫",
       "loadingOverview": "正在檢查存放庫…",
+      "hideClean": "隱藏沒有變更的儲存庫",
       "selectRepo": "選取存放庫",
       "repoNotLoaded": "此存放庫的檢出尚未在 Orca 中載入。"
     },
