@@ -129,45 +129,22 @@ export function NativeChatComposerField({
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const eligible =
-    autocomplete.mode === 'none' &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    !disabled
-      ? promptSuggestion
-      : null
+  const allowsHint =
+    !disabled && !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null
+  const eligible = allowsHint && autocomplete.mode === 'none' ? promptSuggestion : null
   const placeholderSuggestion = draft === '' ? eligible?.text : undefined
-  const [preview, setPreview] = useState<PromptSuggestionPreview | null>(null)
-  const previewText = currentPromptSuggestionPreview(preview, draftScopeKey, draft, eligible)
-  if (preview && !previewText) {
-    setPreview(null)
-  }
+  const preview = usePromptSuggestionPreview(
+    draftScopeKey,
+    draft,
+    eligible,
+    imeEnterGesture.isComposing
+  )
   // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    placeholderSuggestion == null
+  const showsIdleHint = allowsHint && idleHint != null && placeholderSuggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
     if (
-      eligible &&
-      draft &&
-      promptSuggestionPreviewKey(event.nativeEvent, !!previewText, imeEnterGesture.isComposing)
-    ) {
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) {
-        setPreview(previewText ? null : { scope: draftScopeKey, id: eligible.id, draft })
-      }
-      return
-    }
-    if (
+      !preview.handleKey(event) &&
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
         event,
@@ -187,7 +164,7 @@ export function NativeChatComposerField({
     )
   })
   const editorBlur = useLatestHandler(() => {
-    setPreview(null)
+    preview.dismiss()
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.reset()
     if (compositionWasActive) {
@@ -196,7 +173,7 @@ export function NativeChatComposerField({
     notifyNativeChatComposerState()
   })
   const editorCompositionStart = useLatestHandler(() => {
-    setPreview(null)
+    preview.dismiss()
     if (imeEnterGesture.isComposing()) {
       imeEnterGesture.setComposing(false)
       // Settle the interrupted composition before the new one takes browser ownership.
@@ -305,13 +282,13 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
-            {previewText && (
+            {preview.text && (
               <p
                 role="status"
                 dir="auto"
-                className="max-h-[4lh] overflow-y-auto break-words px-2 py-1 text-sm text-chat-foreground-faint"
+                className="max-h-[4lh] overflow-y-auto scrollbar-sleek break-words px-2 py-1 text-sm text-chat-foreground-faint"
               >
-                {previewText}
+                {preview.text}
               </p>
             )}
             {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
@@ -457,4 +434,40 @@ export function NativeChatComposerField({
       </div>
     </div>
   )
+}
+
+function usePromptSuggestionPreview(
+  scope: string,
+  draft: string,
+  suggestion: NativeChatComposerFieldProps['promptSuggestion'],
+  isComposing: () => boolean
+): {
+  text: string | undefined
+  dismiss: () => void
+  handleKey: (event: React.KeyboardEvent<HTMLElement>) => boolean
+} {
+  const [preview, setPreview] = useState<PromptSuggestionPreview | null>(null)
+  const text = currentPromptSuggestionPreview(preview, scope, draft, suggestion)
+  if (preview && !text) {
+    setPreview(null)
+  }
+  return {
+    text,
+    dismiss: () => setPreview(null),
+    handleKey(event) {
+      if (
+        !suggestion ||
+        !draft ||
+        !promptSuggestionPreviewKey(event.nativeEvent, !!text, isComposing)
+      ) {
+        return false
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        setPreview(text ? null : { scope, id: suggestion.id, draft })
+      }
+      return true
+    }
+  }
 }
