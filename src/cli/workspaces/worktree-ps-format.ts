@@ -6,6 +6,7 @@ import type {
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BotRosterEntry } from '../../shared/bot-roster'
+import { isAgentStatusFresh } from '../../shared/agent-status/contracts/agent-status-freshness'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
@@ -96,12 +97,17 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   return `${finished ? 'earlier work: ' : ''}${parts.join(' · ')}`
 }
 
-function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
+function agentLines(agent: RuntimeWorktreeAgentRow, now: number): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
-  const state =
+  const rawState =
     !agent.address && agent.hasLivePty
       ? 'open, no handle yet'
       : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+  // Stale waits may describe a question that is no longer answerable; match the sidebar's freshness gate.
+  const state =
+    rawState === 'waiting for an answer' && !isAgentStatusFresh(agent, now)
+      ? `last reported ${rawState}, current state unverified`
+      : rawState
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
