@@ -10144,12 +10144,12 @@
           "7f1a2b3c4d": "{{value0}} is reachable",
           "4f2c8a9b10": "Host actions for {{value0}}",
           "6b7c8d9e10": "Host actions",
-          "8d1e2f3a4b": "Rename…",
           "59b553e2aa": "Disconnect",
           "2d3e4f5a6b": "Check connection",
           "3c4d5e6f7a": "Manage host…",
           "6e7f8a9b0c": "Remove host…",
-          "repair": "Re-pair…"
+          "repair": "Re-pair…",
+          "appearance": "Appearance…"
         },
         "LinearAgentSkillSetupPrompt": {
           "modalTitle": "Enable Linear ticket access",
@@ -10614,6 +10614,29 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "HostAppearanceDialog": {
+          "title": "Host appearance",
+          "description": "This identity is stored on this computer for this host. Connection settings stay unchanged.",
+          "displayName": "Display name",
+          "icon": "Icon",
+          "display": "Display",
+          "iconOnlyHint": "The host name remains available to screen readers and on hover.",
+          "reset": "Reset to default",
+          "cancel": "Cancel",
+          "save": "Save",
+          "icons": {
+            "server": "Server",
+            "laptop": "Laptop",
+            "monitor": "Monitor",
+            "cloud": "Cloud"
+          },
+          "mode": {
+            "default": "Default",
+            "both": "Icon and name",
+            "name-only": "Name only",
+            "icon-only": "Icon only"
+          }
         }
       },
       "shared": {

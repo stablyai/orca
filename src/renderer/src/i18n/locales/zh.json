@@ -9033,12 +9033,12 @@
           "7f1a2b3c4d": "{{value0}} 可访问",
           "4f2c8a9b10": "{{value0}} 的主机操作",
           "6b7c8d9e10": "主机操作",
-          "8d1e2f3a4b": "重命名…",
           "59b553e2aa": "断开连接",
           "2d3e4f5a6b": "检查连接",
           "3c4d5e6f7a": "管理主机…",
           "6e7f8a9b0c": "删除主机...",
-          "repair": "重新配对…"
+          "repair": "重新配对…",
+          "appearance": "外观…"
         },
         "WorkspaceKanbanDrawer": {
           "statusDropRefused": "此状态属于另一台主机",
@@ -9456,7 +9456,30 @@
           "showMore_other": "再显示 {{count}} 行",
           "showMore_one": "再显示 {{count}} 行"
         },
-        "projectOrderSaveFailed": "无法保存完整的项目顺序"
+        "projectOrderSaveFailed": "无法保存完整的项目顺序",
+        "HostAppearanceDialog": {
+          "title": "主机外观",
+          "description": "此标识保存在本机，仅用于这台主机。连接设置保持不变。",
+          "displayName": "显示名称",
+          "icon": "图标",
+          "display": "显示方式",
+          "iconOnlyHint": "悬停时和使用屏幕阅读器时仍可查看主机名。",
+          "reset": "恢复默认值",
+          "cancel": "取消",
+          "save": "保存",
+          "icons": {
+            "server": "服务器",
+            "laptop": "笔记本电脑",
+            "monitor": "显示器",
+            "cloud": "云端"
+          },
+          "mode": {
+            "default": "默认",
+            "both": "图标和名称",
+            "name-only": "仅名称",
+            "icon-only": "仅图标"
+          }
+        }
       },
       "shared": {
         "useDaemonActions": {

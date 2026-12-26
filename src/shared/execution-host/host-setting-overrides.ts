@@ -8,6 +8,10 @@ import { parsePredictiveEchoMode } from '../terminal/predictive-echo/settings'
 export type HostSettingOverrides = {
   displayLabel?: string
   terminalRemotePredictiveEcho?: PredictiveEchoMode
+  /** Optional SVG glyph used by the sidebar host presentation. */
+  sidebarIcon?: string
+  /** `default` keeps the existing server glyph and label. */
+  sidebarDisplayMode?: string
 }
 
 // Share host override ?? client default across UI/registry/tests.

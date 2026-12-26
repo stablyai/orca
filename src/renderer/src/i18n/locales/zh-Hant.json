@@ -10130,12 +10130,12 @@
           "7f1a2b3c4d": "{{value0}} 可存取",
           "4f2c8a9b10": "{{value0}} 的主機操作",
           "6b7c8d9e10": "主機操作",
-          "8d1e2f3a4b": "重新命名…",
           "59b553e2aa": "中斷連線",
           "2d3e4f5a6b": "檢查連線",
           "3c4d5e6f7a": "管理主機…",
           "6e7f8a9b0c": "移除主機…",
-          "repair": "重新配對…"
+          "repair": "重新配對…",
+          "appearance": "外觀…"
         },
         "LinearAgentSkillSetupPrompt": {
           "modalTitle": "啟用 Linear 議題存取",
@@ -10600,6 +10600,29 @@
           "environment": "無法啟動命名代理程式",
           "emptyName": "代理程式未傳回可用的名稱",
           "unknown": "命名代理程式發生錯誤"
+        },
+        "HostAppearanceDialog": {
+          "title": "主機外觀",
+          "description": "此識別資訊儲存在本機，僅用於這台主機。連線設定保持不變。",
+          "displayName": "顯示名稱",
+          "icon": "圖示",
+          "display": "顯示方式",
+          "iconOnlyHint": "游標停留時和使用螢幕閱讀器時仍可查看主機名稱。",
+          "reset": "恢復預設值",
+          "cancel": "取消",
+          "save": "儲存",
+          "icons": {
+            "server": "伺服器",
+            "laptop": "筆記型電腦",
+            "monitor": "顯示器",
+            "cloud": "雲端"
+          },
+          "mode": {
+            "default": "預設",
+            "both": "圖示和名稱",
+            "name-only": "僅名稱",
+            "icon-only": "僅圖示"
+          }
         }
       },
       "shared": {
