@@ -16,7 +16,10 @@ import {
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
-import { shouldRepairOrphanedWindowsHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  shouldRepairOrphanedWindowsHookCommand,
+  wrapWindowsGuardedBatchHookCommand
+} from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT } from './windows-hook-json-post'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
@@ -28,6 +31,7 @@ import {
 import {
   ANTIGRAVITY_EVENTS,
   ANTIGRAVITY_REPAIRED_EVENTS,
+  getAntigravityNoOpStdout,
   type AntigravityEvent
 } from './hook-events'
 import {
@@ -141,7 +145,10 @@ export class AntigravityHookService {
           process.platform === 'win32' &&
           shouldRepairOrphanedWindowsHookCommand(existingCommand)
         ) {
-          return getAntigravityManagedCommand(getAntigravityManagedScriptPath(), event)
+          return wrapWindowsGuardedBatchHookCommand(getAntigravityWindowsWrapperScriptPath(event), {
+            fallbackStdout: getAntigravityNoOpStdout(event.eventName),
+            stdinMayStayOpen: true
+          })
         }
         return undefined
       },
