@@ -196,6 +196,27 @@ async function idleClaudeChat(
   }
 }
 
+function trackedSwitch() {
+  const events: string[] = []
+  vi.spyOn(telemetry, 'track').mockImplementation((event, props) => {
+    if (event === 'automatic_account_switch_attempt' && props && 'idle_replaced' in props) {
+      events.push(String(props.idle_replaced))
+    }
+    return true
+  })
+  const settings = getDefaultSettings('/homes')
+  settings.automaticAccountSwitching = true
+  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  }))
+  return { settings, events }
+}
 const accountChanges = [
   'removed',
   'signed out',
@@ -207,32 +228,17 @@ const accountChanges = [
   'queue Fable',
   'pick Opus',
   'unknown',
+  'retry',
+  'limited',
   'reauth'
 ]
 it.each(accountChanges)(
   'rechecks the kept login before the next send after an automatic switch: %s',
   async (change) => {
-    const events: string[] = []
-    vi.spyOn(telemetry, 'track').mockImplementation((event, props) => {
-      if (event === 'automatic_account_switch_attempt' && props && 'idle_replaced' in props) {
-        events.push(String(props.idle_replaced))
-      }
-      return true
-    })
-    const settings = getDefaultSettings('/homes')
-    settings.automaticAccountSwitching = true
-    settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
-      id,
-      email: `${id}@example.test`,
-      authMethod: 'subscription-oauth',
-      managedAuthPath: '',
-      createdAt: NOW,
-      lastAuthenticatedAt: NOW,
-      updatedAt: NOW
-    }))
+    const { settings, events } = trackedSwitch()
     const chat = await idleClaudeChat(undefined, undefined, {
       settings,
-      unknown: change === 'unknown',
+      unknown: change === 'unknown' || change === 'retry',
       model: change === 'Fable' || change === 'pick Opus' ? 'claude-fable-5' : 'claude-opus-4-8'
     })
     const original = chat.child()
@@ -246,6 +252,16 @@ it.each(accountChanges)(
     if (change === 'reauth') {
       chat.rig.host.deps.adapter.launchAuthRetired = () => chat.child() === original
     }
+    if (change === 'retry') {
+      chat.rig.closeSession.mockResolvedValueOnce(false)
+      await chat.moveChats()
+      expect(events).toEqual([])
+      expect(chat.child()?.close?.cause).toBe('evict')
+      await chat.moveChats()
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(['unknown'])
+      return
+    }
     await chat.moveChats()
     if (change === 'unknown' || change === 'reauth') {
       expect(chat.child()).toBeNull()
@@ -253,6 +269,13 @@ it.each(accountChanges)(
       return
     }
     expect(chat.child() === original).toBe(true)
+    if (change === 'limited') {
+      settings.accountCooldowns = { claude: { a: NOW + 60_000 } }
+      await chat.hitUsageLimit()
+      await chat.sendOnCurrentFence()
+      expect(events).toEqual(['spent'])
+      return
+    }
     if (change === 'removed') {
       settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(1)
     } else if (change === 'signed out') {
@@ -460,7 +483,8 @@ it('keeps the agent when a background task settles after its check, before it is
 })
 
 it('re-checks the selected account at final admission right before enqueue when a switch lands after capture', async () => {
-  const chat = await idleClaudeChat()
+  const { settings, events } = trackedSwitch()
+  const chat = await idleClaudeChat(undefined, undefined, { settings, model: 'claude-opus-4-8' })
   const oldChild = chat.child()!
   const starts = chat.rig.starts.mock.calls.length
   const dispatchesBefore = chat.rig.dispatch.mock.calls.length
@@ -470,6 +494,12 @@ it('re-checks the selected account at final admission right before enqueue when 
   chat.rig.dispatch.mockImplementation(async (input) => {
     if (!switchedBeforeAdmission) {
       switchedBeforeAdmission = true
+      settings.accountCooldowns = { claude: { a: NOW + 60_000 } }
+      settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'b',
+        wsl: {},
+        hostPick: { id: 'b', by: 'automatic' }
+      }
       chat.select('/homes/b')
       await chat.moveChats()
     }
@@ -500,5 +530,6 @@ it('re-checks the selected account at final admission right before enqueue when 
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(admittedFences[0]).toBe(chat.child()!.fence)
   expect(admittedFences[0]).not.toBe(oldChild.fence)
+  expect(events).toEqual(['spent'])
   expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(2)
 })

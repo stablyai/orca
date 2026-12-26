@@ -33,7 +33,7 @@ import {
 } from '../provider/local-startup-promises'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 

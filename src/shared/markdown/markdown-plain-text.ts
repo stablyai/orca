@@ -241,7 +241,7 @@ function canBeTableContentRow(line: BlockLine): boolean {
   )
 }
 
-function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
+export function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
   const raw: string[] = []
   let s = 0
   for (const pipe of pipes) {

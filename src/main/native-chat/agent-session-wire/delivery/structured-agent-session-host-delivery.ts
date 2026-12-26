@@ -35,6 +35,7 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork,
+  liveAccountPolicy,
   structuredAgentSessionChildOnOtherAccount as otherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { createPendingOffAccountRetirements } from './structured-agent-session-pending-off-account'
@@ -73,6 +74,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   /** Stops a chat's child as its lifetime does, for one the chat outgrew (a new login, account or
    *  permission mode) or one a permission change replaces. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
+  reattachKept: ConstructorParameters<typeof StructuredAgentSessionKeptOpens>[0]['reattachKept']
   clientDelivery: Pick<
     StructuredAgentSessionClientDelivery,
     | 'publishRestored'
@@ -107,8 +109,14 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    stopOutgrownAgent: (id, onlyIf) =>
-      input.stopAgent(id, { cause: 'evict', evictedBy: 'outgrown-agent', resting: true, onlyIf })
+    stopOutgrownAgent: (id, onlyIf, onEvicted) =>
+      input.stopAgent(id, {
+        cause: 'evict',
+        evictedBy: 'outgrown-agent',
+        resting: true,
+        onlyIf,
+        onEvicted
+      })
   })
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
@@ -137,8 +145,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (id, evictedBy) =>
-      input.stopAgent(id, { cause: 'evict', evictedBy }),
+    stopPermissionTransitionChild: (id, evictedBy, next) => {
+      const onEvicted =
+        evictedBy === 'input-account' && !deps.adapter.launchAuthRetired?.(id)
+          ? liveAccountPolicy(deps, id, sessions.get(id)?.child ?? null, next)?.accountReplaced
+          : undefined
+      return input.stopAgent(id, { cause: 'evict', evictedBy, onEvicted })
+    },
     retireOutgrownChild,
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
@@ -214,9 +227,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({
-    sessions,
-    serialize: input.serialize,
-    trackStart: input.trackStart,
+    ...input,
     record: (id) => deps.store.getConversation(id) ?? null,
     fence: (id) => deps.store.getConversation(id)?.currentFence,
     settle: async (id, open, fence, openedSince) => {
@@ -295,6 +306,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       offAccount.retryIfPending(sessionId)
     },
     adoptOpened,
+    keptOpens,
     offAccount: offAccount.attempt,
     hasPendingOffAccount: offAccount.hasPending,
     retryOffAccount: offAccount.retryIfPending,

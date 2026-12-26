@@ -60,7 +60,10 @@ type DetectOptions = {
   guestWindowsDriveMounts?: readonly string[]
 }
 
-type CommandOverrideSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined
+export type CommandOverrideSettings =
+  | Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+  | null
+  | undefined
 
 const DEFAULT_WINDOWS_EXTENSIONS = ['.COM', '.EXE', '.BAT', '.CMD']
 const CANDIDATE_PROBE_CONCURRENCY = 8
