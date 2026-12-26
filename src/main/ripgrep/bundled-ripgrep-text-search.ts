@@ -82,7 +82,10 @@ export async function runBundledRipgrepTextSearch({
   throwIfSignalAborted(signal)
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
     const rgArgs = searchesFolder
-      ? buildRgArgs(options.query, folder.join('/'), { ...options, includePattern: undefined })
+      ? buildRgArgs(options.query, `./${folder.join('/')}`, {
+          ...options,
+          includePattern: undefined
+        })
       : buildRgArgs(options.query, '.', options)
 
     const acc = createAccumulator()

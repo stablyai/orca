@@ -101,6 +101,10 @@ it('searches one folder without its git-ignored files or a link out of the root'
   const files = async (includePattern: string) =>
     (await search('1;$', includePattern)).files.map((file) => file.relativePath)
   expect(await files('pkgs/\\[app\\]/**')).toEqual(['pkgs/[app]/own.txt'])
+  // rg reads a bare `-` target as stdin.
+  mkdirSync(join(root, '-'))
+  writeFileSync(join(root, '-', 'dash.txt'), 'a = 1;\n')
+  expect(await files('-/**')).toEqual(['-/dash.txt'])
   expect(await files('link/**')).toEqual([])
   expect(await files('missing/**')).toEqual([])
   writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
