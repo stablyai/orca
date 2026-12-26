@@ -19,7 +19,7 @@ import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mai
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
 import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
 import { isOwnerWorkPane } from '../../bots/team-share/work-person'
-import { botIdsForAgentListPanes } from '../../bots/bot-change-notices'
+import { botIdsForAgentListPanes } from '../../bots/core/bot-change-notices'
 import { readAgentSessionRecordStore } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'

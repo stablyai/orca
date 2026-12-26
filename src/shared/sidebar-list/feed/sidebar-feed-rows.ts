@@ -26,8 +26,6 @@ import {
 export {
   planSidebarFeedRows,
   type SidebarFeedCatalog,
-  type SidebarFeedPlan,
-  type SidebarFeedRows,
   type SidebarFeedView
 } from './plan-sidebar-feed-rows'
 

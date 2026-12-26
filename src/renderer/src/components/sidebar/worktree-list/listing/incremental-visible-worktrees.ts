@@ -9,7 +9,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   computeVisibleWorktreesMarkingHidden,
   type VisibleWorktreeOptions
-} from './compute-visible-worktrees'
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { haveSameVisibleOptions } from './visible-worktree-options-equality'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 

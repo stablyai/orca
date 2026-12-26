@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -19,7 +19,7 @@ import {
   prepareAiVaultSessionForTerminalResume,
   dropDeletedRemoteResumeCwd
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
-import { resolveAiVaultSessionLaunchTargetOrNotify } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
+import { resolveAiVaultSessionLaunchTargetOrNotify } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { findThreadSession } from './find-thread-session'
 import type { SavedThread } from './thread-history'
 

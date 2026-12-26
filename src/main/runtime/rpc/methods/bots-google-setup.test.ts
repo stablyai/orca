@@ -91,7 +91,7 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
     }
   }
 })
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   runtimeBotChats: () => ({
     sendToChat: async (_botId: string, of: unknown, line: string) => {
       state.lines.push(line)
