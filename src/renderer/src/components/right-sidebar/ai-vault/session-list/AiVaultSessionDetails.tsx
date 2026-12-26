@@ -306,10 +306,7 @@ export function SessionInlineDetails({
 function ConversationTurnCard({
   role,
   text
-}: {
-  role: AiVaultSession['previewMessages'][number]['role']
-  text: string
-}): React.JSX.Element {
+}: Pick<AiVaultSession['previewMessages'][number], 'role' | 'text'>): React.JSX.Element {
   const t = useTranslate()
   const isUserTurn = role === 'user'
 
@@ -325,7 +322,10 @@ function ConversationTurnCard({
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         {conversationRoleLabel(role, t)}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+      <p
+        dir="auto"
+        className="line-clamp-4 select-text text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]"
+      >
         {text}
       </p>
     </div>
