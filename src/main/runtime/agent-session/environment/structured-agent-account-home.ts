@@ -1,5 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'

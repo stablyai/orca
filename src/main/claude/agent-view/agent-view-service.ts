@@ -1,4 +1,4 @@
-import { defaultAgentHomeDir } from '../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'

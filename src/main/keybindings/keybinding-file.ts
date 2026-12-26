@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { orcaHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { orcaHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {

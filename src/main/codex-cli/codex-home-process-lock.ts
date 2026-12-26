@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { defaultAgentHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 
 // Serialize Orca-owned spawns per home to prevent refresh-token rotation races; terminals are exempt.

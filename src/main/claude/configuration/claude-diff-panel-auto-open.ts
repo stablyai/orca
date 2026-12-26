@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { defaultAgentHomeDir } from '../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

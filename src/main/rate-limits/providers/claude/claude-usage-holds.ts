@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type {
   ProviderRateLimits,

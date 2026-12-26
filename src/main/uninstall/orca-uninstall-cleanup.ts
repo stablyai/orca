@@ -1,4 +1,4 @@
-import { orcaHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { orcaHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { access, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {

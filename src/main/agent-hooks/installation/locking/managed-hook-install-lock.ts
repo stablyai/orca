@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import { orcaHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { orcaHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { removeManagedHookLock } from './managed-hook-lock-claims'

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { isAbsolute, join } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import * as z from 'zod'

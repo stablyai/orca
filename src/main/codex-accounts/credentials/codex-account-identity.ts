@@ -1,7 +1,7 @@
 import { hasChatGptCredential } from './codex-credential-fields'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
-import { defaultAgentHomeDir } from '../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'

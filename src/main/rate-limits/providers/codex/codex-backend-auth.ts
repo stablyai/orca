@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'

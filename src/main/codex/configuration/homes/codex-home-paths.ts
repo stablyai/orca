@@ -12,7 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { agentHomeDirIn } from '../../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { basename, dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,

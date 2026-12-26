@@ -1,5 +1,5 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { defaultAgentHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import { access, constants, readdir, realpath } from 'node:fs/promises'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'

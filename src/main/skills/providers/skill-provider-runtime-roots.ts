@@ -13,7 +13,7 @@ import {
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
-import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'

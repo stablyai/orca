@@ -1,4 +1,4 @@
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {

@@ -1,4 +1,4 @@
-import { defaultAgentHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { agentRequiredValueOptions } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { join } from 'node:path'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'

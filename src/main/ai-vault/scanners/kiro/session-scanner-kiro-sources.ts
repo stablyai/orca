@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { resolveKiroHomeDir } from '../../../../shared/agent-launch/environment/kiro-home'
-import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import {
   kiroTranscriptPathForMetadata,
   kiroV3TranscriptPathForManifest

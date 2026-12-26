@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'

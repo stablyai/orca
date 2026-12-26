@@ -6,7 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
-import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import {
   openCodeLaunchConfigLocations,
   openCodeDiscoveryConfigLocations

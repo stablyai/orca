@@ -1,6 +1,6 @@
 import { readTrustDirectoryId } from './workspace-trust-directory'
 import { realpath } from 'node:fs/promises'
-import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'

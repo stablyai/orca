@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { orcaHomeDir } from '../../../shared/app-profiles/app-profile-homes'
+import { orcaHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'

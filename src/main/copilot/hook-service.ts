@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { defaultAgentHomeDir } from '../../shared/app-profiles/app-profile-homes'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
