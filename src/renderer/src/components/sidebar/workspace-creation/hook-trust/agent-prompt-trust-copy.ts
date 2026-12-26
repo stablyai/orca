@@ -1,11 +1,11 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { OrcaHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaPromptTrustKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { TrustDialogCopy } from './orca-yaml-trust-copy'
 
 /** Copy for repository text that becomes the agent's prompt instead of a command Orca runs. */
 export function getPromptCopy(
-  kind: OrcaHookTrustKind,
+  kind: OrcaPromptTrustKind,
   repoName: string,
   previouslyApproved: boolean,
   t: Translate = translate

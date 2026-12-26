@@ -102,6 +102,8 @@ export type PersistedTrustedOrcaHookRepo = {
   commands?: PersistedTrustedOrcaHookEntry
   archive?: PersistedTrustedOrcaHookEntry
   issueCommand?: PersistedTrustedOrcaHookEntry
+  /** `issueCommand` text approved only as the agent's prompt, never to run in a shell. */
+  issuePrompt?: PersistedTrustedOrcaHookEntry
   reviewCommand?: PersistedTrustedOrcaHookEntry
   vmRecipe?: PersistedTrustedOrcaHookEntry
 }

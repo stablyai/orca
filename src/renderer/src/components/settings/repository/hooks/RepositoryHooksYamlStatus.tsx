@@ -9,18 +9,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   renderYamlScriptPreview,
   GROUP_SETUP_HOOKS_TEMPLATE,
+  ORCA_YAML_EXAMPLE_TEMPLATE,
   type HookYamlPresentation
 } from './repository-hook-settings-draft'
-
-const EXAMPLE_TEMPLATE = `scripts:
-  setup: |
-    pnpm worktree:setup
-  archive: |
-    echo "Cleaning up before archive"
-issueCommand: |
-  Complete {{artifact_url}}
-reviewCommand: |
-  Review {{artifact_url}}`
 
 const YAML_WARNING_CARD_STYLES = {
   card: 'border-amber-500/20 bg-amber-500/5',
@@ -236,7 +227,7 @@ export function RepositoryHooksYamlStatus({
 }): React.JSX.Element {
   const t = useTranslate()
   const presentation = yamlPresentation ?? {
-    template: setupOnly ? GROUP_SETUP_HOOKS_TEMPLATE : EXAMPLE_TEMPLATE,
+    template: setupOnly ? GROUP_SETUP_HOOKS_TEMPLATE : ORCA_YAML_EXAMPLE_TEMPLATE,
     archive: !setupOnly,
     issueCommand: !setupOnly
   }

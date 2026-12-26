@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import type { OrcaHookTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaScriptTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import {
   checkRuntimeGroupHooks,
@@ -18,7 +18,7 @@ import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 export async function readHookScriptContentForApproval(args: {
   state: AppState
   repoId: string
-  scriptKind: OrcaHookTrustKind
+  scriptKind: OrcaScriptTrustKind
   inspectedHostId: ExecutionHostId
   groupId?: string
   createSource?: SetupHooksCreateSource
@@ -26,10 +26,9 @@ export async function readHookScriptContentForApproval(args: {
   pairing?: { isCurrent: () => boolean }
 }): Promise<{ ok: true; scriptContent: string } | { ok: false; approval: HookTrustApproval }> {
   try {
-    if (args.scriptKind === 'issueCommand' || args.scriptKind === 'reviewCommand') {
+    if (args.scriptKind === 'issueCommand') {
       const result = await readRuntimeIssueCommand(args.inspectedHostId, args.repoId, {
-        wakeWslDistro: true,
-        kind: args.scriptKind === 'reviewCommand' ? 'review' : 'issue'
+        wakeWslDistro: true
       })
       if (args.pairing && !args.pairing.isCurrent()) {
         return { ok: false, approval: skipHookApproval('inspection-failed') }

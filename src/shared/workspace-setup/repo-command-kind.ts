@@ -1,6 +1,5 @@
 export type RepoCommandKind = 'issue' | 'review'
 
-// Doubles as the persisted trust key, so each value must be an OrcaHookTrustKind.
 export const REPO_COMMAND_YAML_KEY = {
   issue: 'issueCommand',
   review: 'reviewCommand'

@@ -53,6 +53,7 @@ const trustedOrcaHookRepoSchema = z.looseObject({
   setup: salvagedOptional('setup', trustedOrcaHookApprovalSchema),
   archive: salvagedOptional('archive', trustedOrcaHookApprovalSchema),
   issueCommand: salvagedOptional('issueCommand', trustedOrcaHookApprovalSchema),
+  issuePrompt: salvagedOptional('issuePrompt', trustedOrcaHookApprovalSchema),
   reviewCommand: salvagedOptional('reviewCommand', trustedOrcaHookApprovalSchema),
   vmRecipe: salvagedOptional('vmRecipe', trustedOrcaHookApprovalSchema)
 })

@@ -14,7 +14,7 @@ import {
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
-import { hashOrcaHookScript, type OrcaHookTrustUsage } from './orca-hook-trust'
+import { hashOrcaHookScript } from './orca-hook-trust'
 import {
   findHookRepo,
   hookExecutionHostLabel,
@@ -148,8 +148,7 @@ export async function confirmScriptContent(
   context: HookTrustContext = 'workspace',
   inspectedHostId: ExecutionHostId | undefined = hostId,
   effectiveTrustedOrcaHooks?: PersistedTrustedOrcaHooks,
-  preCapturedPairing?: PairedHookTrustPairing | null,
-  usage: OrcaHookTrustUsage = 'shell'
+  preCapturedPairing?: PairedHookTrustPairing | null
 ): Promise<HookTrustApproval> {
   if (isCancelled() || signal?.aborted) {
     return skipHookApproval('cancelled')
@@ -259,7 +258,6 @@ export async function confirmScriptContent(
       repoId,
       repoName,
       scriptKind,
-      usage,
       scriptContent,
       contentHash,
       previouslyApproved,

@@ -39,7 +39,7 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
         taskSourceContext: getTaskPageRepoSourceContext(getWorkItemRepo(repos, item), 'github'),
         prefilledName: getGitHubWorkItemWorkspaceSeed(item),
         initialRepoId: item.repoId,
-        enableIssueAutomation: true,
+        enableIssueAutomation: item.type === 'issue',
         telemetrySource: 'sidebar'
       })
     },

@@ -1,10 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
-const ORCA_YAML_TEMPLATE = `scripts:
-  setup: |
-    pnpm worktree:setup
-  archive: |
-    echo "Cleaning up before archive"`
+import { ORCA_YAML_EXAMPLE_TEMPLATE } from './hooks/repository-hook-settings-draft'
 
 export function useCopiedOrcaYamlTemplate(): {
   copiedTemplate: boolean
@@ -33,7 +29,7 @@ export function useCopiedOrcaYamlTemplate(): {
   )
 
   const handleCopyTemplate = useCallback(async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(ORCA_YAML_TEMPLATE)
+    await window.api.ui.writeClipboardText(ORCA_YAML_EXAMPLE_TEMPLATE)
     if (!isMountedRef.current) {
       return
     }

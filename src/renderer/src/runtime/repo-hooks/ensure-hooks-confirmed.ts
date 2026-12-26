@@ -7,7 +7,7 @@ import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/o
 import { hashOrcaHookScript } from './orca-hook-trust'
 import {
   canUseRepoWideTrust,
-  type OrcaHookTrustKind
+  type OrcaScriptTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { readHookScriptContentForApproval } from './ensure-hooks-inspection'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
@@ -16,7 +16,7 @@ import {
   confirmIssueCommandReadResult,
   readRuntimeIssueCommandForTrust,
   type ConfirmedRuntimeIssueCommand,
-  type RepoCommandTrustOptions
+  type RepoCommandTrustKind
 } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
@@ -49,9 +49,14 @@ export async function readAndConfirmRuntimeIssueCommand(
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   context: HookTrustContext = 'workspace',
-  options: RepoCommandTrustOptions = {}
+  trustKind?: RepoCommandTrustKind
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId, options.kind)
+  const result = await readRuntimeIssueCommandForTrust(
+    state,
+    repoId,
+    hostId,
+    trustKind === 'reviewCommand' ? 'review' : 'issue'
+  )
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
@@ -62,7 +67,7 @@ export async function readAndConfirmRuntimeIssueCommand(
       result,
       isCancelled,
       context,
-      options
+      trustKind
     )
   }))
 }
@@ -207,7 +212,7 @@ export async function ensureHooksApproved(
   // Read current trust when dequeued so earlier prompts’ decisions apply.
   stateOrGetter: AppState | (() => AppState),
   repoId: string,
-  scriptKind: OrcaHookTrustKind,
+  scriptKind: OrcaScriptTrustKind,
   hostId?: ExecutionHostId,
   runtimeOwnerEnvironmentId?: string | null,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
@@ -224,7 +229,7 @@ export async function ensureHooksApproved(
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
     const group =
-      scriptKind === 'issueCommand' || scriptKind === 'reviewCommand'
+      scriptKind === 'issueCommand'
         ? undefined
         : state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
     let inspectedHostId: ExecutionHostId

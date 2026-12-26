@@ -5,16 +5,19 @@ import type {
 
 export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all'>
 
-const ORCA_HOOK_TRUST_KINDS = [
+/** Approvals of text that only becomes an agent's prompt; they never allow running anything. */
+export type OrcaPromptTrustKind = 'issuePrompt' | 'reviewCommand'
+export type OrcaScriptTrustKind = Exclude<OrcaHookTrustKind, OrcaPromptTrustKind>
+
+const ORCA_SCRIPT_TRUST_KINDS = [
   'setup',
   'initialize',
   'refresh',
   'commands',
   'archive',
   'issueCommand',
-  'reviewCommand',
   'vmRecipe'
-] as const satisfies readonly OrcaHookTrustKind[]
+] as const satisfies readonly OrcaScriptTrustKind[]
 
 export function isOrcaHookRepoIdOnSeveralHosts(
   repos: readonly { id: string }[],
@@ -33,7 +36,7 @@ export function canUseRepoWideTrust(
 }
 
 /**
- * Repo-wide trust; on a single host, an approval of any hook kind also trusts the repo.
+ * Repo-wide trust; on a single host, an approval of any script kind also trusts the repo.
  * A folder's archive runs in the folder every workspace shares, so only Always trust covers it.
  */
 export function isOrcaHookRepoTrusted(
@@ -48,7 +51,7 @@ export function isOrcaHookRepoTrusted(
   return (
     !sharedFolderArchive &&
     !isOrcaHookRepoIdOnSeveralHosts(repos, repoId) &&
-    ORCA_HOOK_TRUST_KINDS.some(
+    ORCA_SCRIPT_TRUST_KINDS.some(
       (kind) => approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
     )
   )

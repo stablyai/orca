@@ -51,8 +51,8 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
       ? 'archive'
       : modalData.scriptKind === 'issueCommand'
         ? 'issueCommand'
-        : modalData.scriptKind === 'reviewCommand'
-          ? 'reviewCommand'
+        : modalData.scriptKind === 'reviewCommand' || modalData.scriptKind === 'issuePrompt'
+          ? modalData.scriptKind
           : modalData.scriptKind === 'vmRecipe'
             ? 'vmRecipe'
             : 'setup'
@@ -79,7 +79,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         : modalData.skippedSetupReview === 'deleted-archive'
           ? getDeletedArchiveApproveCopy(repoName, t)
           : null
-  const isPrompt = scriptKind === 'reviewCommand' || modalData.usage === 'prompt'
+  const isPrompt = scriptKind === 'reviewCommand' || scriptKind === 'issuePrompt'
   const copy =
     reviewCopy ??
     (isPrompt

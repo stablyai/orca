@@ -135,7 +135,8 @@ export function useQuickSubmitPreparation(
         : null
       const hookPreparation = planRepoCommandPreparation({
         executionHostId: selectedRepoExecutionHostId,
-        enabled: selectedRepoIsGit && enableIssueAutomation && Boolean(selectedRepoHookContextKey),
+        enabled: selectedRepoIsGit && Boolean(selectedRepoHookContextKey),
+        issueAutomation: enableIssueAutomation,
         provider: submitLinkedWorkItemProvider,
         linkedWorkItem: submitLinkedWorkItem,
         issueNumber: submitLinkedIssueNumber,

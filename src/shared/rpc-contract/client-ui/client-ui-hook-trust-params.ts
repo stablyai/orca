@@ -17,6 +17,7 @@ const HookTrustKind = lazyZodSchema(() =>
     'commands',
     'archive',
     'issueCommand',
+    'issuePrompt',
     'reviewCommand',
     'vmRecipe'
   ])

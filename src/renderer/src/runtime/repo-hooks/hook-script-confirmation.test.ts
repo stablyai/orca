@@ -32,6 +32,35 @@ describe('isDesktopHookRepoTrusted', () => {
   })
 })
 
+it('asks before running issue text that was only approved as a prompt', async () => {
+  const hash = 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
+  const approval = { contentHash: hash, approvedAt: 1 }
+  const asked: unknown[] = []
+  const state = stateWith('git', { r1: { issuePrompt: approval, reviewCommand: approval } })
+  state.openModal = (_modal, data) => {
+    asked.push(data?.scriptKind)
+    if (typeof data?.onResolve === 'function') {
+      data.onResolve('skip')
+    }
+  }
+  const confirm = (kind: 'issueCommand' | 'issuePrompt', context: 'workspace' | 'vm') =>
+    confirmScriptContent(
+      state,
+      'r1',
+      kind,
+      'echo fixture',
+      'local',
+      undefined,
+      undefined,
+      undefined,
+      context
+    )
+  expect((await confirm('issuePrompt', 'vm')).decision).toBe('run')
+  expect((await confirm('issueCommand', 'vm')).decision).toBe('skip')
+  expect((await confirm('issueCommand', 'workspace')).decision).toBe('skip')
+  expect(asked).toEqual(['issueCommand', 'issueCommand'])
+})
+
 describe('desktop setup trust', () => {
   it('requires inspection even when another hook has been approved', () => {
     const state = stateWith('folder', { r1: { archive: setupApproved.r1.setup } })

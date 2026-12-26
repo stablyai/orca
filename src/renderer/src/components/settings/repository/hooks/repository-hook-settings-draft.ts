@@ -141,6 +141,17 @@ export function renderYamlScriptPreview(
   return `scripts:${formatScript('setup', hooks?.scripts.setup)}${support.archive ? formatScript('archive', hooks?.scripts.archive) : ''}${formatCommand('issueCommand')}${formatCommand('reviewCommand')}`
 }
 
+/** Shown as the working example and copied to the clipboard. */
+export const ORCA_YAML_EXAMPLE_TEMPLATE = `scripts:
+  setup: |
+    pnpm worktree:setup
+  archive: |
+    echo "Cleaning up before archive"
+issueCommand: |
+  Complete {{artifact_url}}
+reviewCommand: |
+  Review {{artifact_url}}`
+
 export const GROUP_SETUP_HOOKS_TEMPLATE = 'scripts:\n  setup: |\n    echo "Setting up workspace"'
 
 export function groupHookYamlPresentation(archive: boolean): HookYamlPresentation {

@@ -4,11 +4,8 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { readRuntimeIssueCommand } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { hookRepoOwnerHostId } from './hook-owner-resolution'
 import { confirmScriptContent, type HookTrustContext } from './hook-script-confirmation'
-import type { OrcaHookTrustUsage } from './orca-hook-trust'
-import {
-  REPO_COMMAND_YAML_KEY,
-  type RepoCommandKind
-} from '../../../../shared/workspace-setup/repo-command-kind'
+import type { OrcaPromptTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { RepoCommandKind } from '../../../../shared/workspace-setup/repo-command-kind'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
@@ -19,7 +16,8 @@ export type ConfirmedRuntimeIssueCommand = {
   trustDecision: 'run' | 'skip'
 }
 
-export type RepoCommandTrustOptions = { kind?: RepoCommandKind; usage?: OrcaHookTrustUsage }
+/** What the user approves: `issueCommand` runs in a shell, the others only prompt the agent. */
+export type RepoCommandTrustKind = 'issueCommand' | OrcaPromptTrustKind
 
 export async function confirmIssueCommandReadResult(
   state: AppState,
@@ -28,7 +26,7 @@ export async function confirmIssueCommandReadResult(
   result: IssueCommandReadResult,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   context: HookTrustContext = 'workspace',
-  { kind = 'issue', usage }: RepoCommandTrustOptions = {}
+  trustKind: RepoCommandTrustKind = 'issueCommand'
 ): Promise<'run' | 'skip'> {
   if (isCancelled()) {
     return 'skip'
@@ -42,17 +40,13 @@ export async function confirmIssueCommandReadResult(
   const approval = await confirmScriptContent(
     state,
     repoId,
-    REPO_COMMAND_YAML_KEY[kind],
+    trustKind,
     getIssueCommandTrustContent(result),
     hostId,
     isCancelled,
     undefined,
     undefined,
-    context,
-    undefined,
-    undefined,
-    undefined,
-    usage
+    context
   )
   return approval.decision
 }

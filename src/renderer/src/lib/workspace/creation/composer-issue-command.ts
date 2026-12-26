@@ -65,25 +65,33 @@ export function buildLinkedItemDraftPrompt(input: {
 export function planRepoCommandPreparation(input: {
   executionHostId: ExecutionHostId | null | undefined
   enabled: boolean
+  /** Only for issues: a review template never runs as a command, so every opener may use it. */
+  issueAutomation: boolean
   provider: FolderWorkspaceLinkedTask['provider'] | null
   linkedWorkItem: Pick<FolderWorkspaceLinkedTask, 'type' | 'number' | 'url'> | null
   issueNumber: number | null
   becomesDraft: boolean
 }): WorktreeCreationHookPreparation {
   const { provider, linkedWorkItem, issueNumber } = input
+  const kind = linkedWorkItem ? getRepoCommandKindForLinkedItemType(linkedWorkItem.type) : 'issue'
   const executionHostId = input.executionHostId ?? undefined
-  if (!input.enabled || !executionHostId || !canUseIssueCommandForLinkedItemProvider(provider)) {
+  if (
+    !input.enabled ||
+    !executionHostId ||
+    !canUseIssueCommandForLinkedItemProvider(provider) ||
+    (kind === 'issue' && !input.issueAutomation)
+  ) {
     return { executionHostId }
   }
   // As the agent's prompt, the template is not also run as a shell command.
   if (input.becomesDraft && linkedWorkItem?.url) {
-    const { type, number, url } = linkedWorkItem
+    const { number, url } = linkedWorkItem
     return {
       executionHostId,
-      draftTemplate: { kind: getRepoCommandKindForLinkedItemType(type), number, artifactUrl: url }
+      draftTemplate: { kind, number, artifactUrl: url }
     }
   }
-  return issueNumber === null
+  return issueNumber === null || !input.issueAutomation
     ? { executionHostId }
     : {
         executionHostId,

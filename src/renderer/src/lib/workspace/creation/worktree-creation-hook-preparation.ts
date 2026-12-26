@@ -129,7 +129,8 @@ export async function prepareWorktreeCreationHooks(
       preparation.executionHostId,
       isCancelled,
       trustContext,
-      { kind, usage: 'prompt' }
+      // A prompt approval must not also let the same text run in a shell.
+      kind === 'review' ? 'reviewCommand' : 'issuePrompt'
     )
     if (isCancelled()) {
       return null

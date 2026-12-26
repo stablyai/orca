@@ -40,8 +40,10 @@ For each kind, Orca resolves the template from the first layer that has content:
 A blank local override is not an empty template: clearing the field deletes the
 file, so the `orca.yaml` value applies again.
 
-On an SSH-hosted repository both the `.orca/` file and `orca.yaml` are read and
-written on the execution host, never locally.
+For a repository on a remote Orca server, both the `.orca/` file and `orca.yaml`
+are read, and the `.orca/` file written, on that server. A repository added over
+plain SSH has no such route: the read reports an error, so Settings shows the
+field read-only and the agent gets the built-in default.
 
 ## Tokens
 
@@ -73,9 +75,10 @@ states what will actually happen: run on your machine, or become the prompt
 Orca sends the agent. Declining drops the template and leaves the plain
 linked-URL draft.
 
-Both kinds use the same approvals as setup and archive scripts
-(`src/renderer/src/runtime/repo-hooks/hook-script-confirmation.ts`), so trusting
-the repository covers all of them.
+Always trust, or an approved script, covers both kinds, as for setup and archive
+scripts (`src/renderer/src/runtime/repo-hooks/hook-script-confirmation.ts`). The
+reverse does not hold: approving text as a prompt never approves running it, so
+issue text used as a prompt is recorded as `issuePrompt`, not `issueCommand`.
 
 ## Remote hosts running an older Orca
 
