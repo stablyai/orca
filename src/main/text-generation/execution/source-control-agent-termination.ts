@@ -15,6 +15,16 @@ export async function killSourceControlAgentProcess(
     await stopSupervisedChildProcess(child, { site: SOURCE_CONTROL_KILL_SITE })
     return
   }
+  if (child.terminateProcessTree) {
+    try {
+      child.kill('SIGKILL')
+    } catch {
+      // The process may exit between the PID check and kill.
+    }
+    if (child.terminateProcessTree()) {
+      return
+    }
+  }
   const pid = child.pid
   if (!pid) {
     return
