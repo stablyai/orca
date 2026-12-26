@@ -12378,7 +12378,7 @@
           "openIntegrations": "Integrationen",
           "connectInIntegrations": "Integrationen öffnen",
           "connectJiraTitle": "Jira verbinden",
-          "connectJiraDescription": "Eine Jira Cloud-Site oder eine selbst gehostete Instanz mit einem API-Token oder PAT hinzufügen.",
+          "connectJiraDescription": "Eine Website für Jira Cloud oder eine selbst gehostete Instanz mit einem API-Token oder PAT hinzufügen.",
           "manageJira": "Schlüssel verwalten",
           "addJira": "Jira-Zugang hinzufügen",
           "githubDescription": "GitHub-Issues durchsuchen und daraus Arbeitsbereiche erstellen.",
@@ -14670,7 +14670,7 @@
                 "3e7c10d286": "Wird getestet…",
                 "a2c0015fb8": "Überprüft",
                 "e2ff968276": "Jira verbinden",
-                "60996beda6": "Jira-Site hinzufügen",
+                "60996beda6": "Jira-Website hinzufügen",
                 "7ca5ffffdb": "Issues aus Jira Cloud durchsuchen, erstellen und als Ausgangspunkt für die Arbeit verwenden.",
                 "a1093a06c7": "Der Jira-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
                 "1a12e33fe5": "Linear-Zugriff hinzufügen",
@@ -14681,8 +14681,8 @@
                 "statusConnected": "Verbunden",
                 "statusNotConnected": "Nicht verbunden",
                 "linearTokenName": "Linear-API-Token",
-                "connectedSiteSingular": "{{count}} Site verbunden",
-                "connectedSitePlural": "{{count}} Sites verbunden",
+                "connectedSiteSingular": "{{count}} Website verbunden",
+                "connectedSitePlural": "{{count}} Websites verbunden",
                 "connectedWorkspaceSingular": "{{count}} Arbeitsbereich verbunden",
                 "connectedWorkspacePlural": "{{count}} Arbeitsbereiche verbunden"
               }
