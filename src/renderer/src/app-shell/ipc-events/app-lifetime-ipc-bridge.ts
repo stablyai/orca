@@ -19,6 +19,7 @@ import {
   installWindowOwnershipAgentLaunchListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -130,6 +131,9 @@ export function installAppLifetimeIpcEvents(): () => void {
     ),
     window.api.runtime.onPeerMailReturned?.(() =>
       emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+    ),
+    window.api.runtime.onOwnerMessagesChanged?.(() =>
+      emitOwnerMessagesChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     ),
     window.api.runtime.onMcpServersChanged?.(() =>
       emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)

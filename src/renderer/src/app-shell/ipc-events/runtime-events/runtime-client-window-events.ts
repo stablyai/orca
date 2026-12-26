@@ -1,6 +1,7 @@
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -27,6 +28,10 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'peerMailReturned') {
     emitPeerMailReturnedWindowEvent(toRuntimeExecutionHostId(environmentId))
+    return true
+  }
+  if (event.type === 'ownerMessagesChanged') {
+    emitOwnerMessagesChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
     return true
   }
   if (event.type === 'mcpServersChanged') {

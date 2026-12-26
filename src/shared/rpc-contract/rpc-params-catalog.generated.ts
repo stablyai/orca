@@ -881,6 +881,12 @@ import {
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
+  OwnerMessagesAdd,
+  OwnerMessagesList,
+  OwnerMessagesOwnerClear,
+  OwnerMessagesRemove
+} from './owner-messages/owner-messages-params'
+import {
   PairedServerAskDecideParams,
   PairedServerAskListParams,
   PairedServerServersParams,
@@ -2391,6 +2397,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
+  'ownerMessages.add': OwnerMessagesAdd,
+  'ownerMessages.list': OwnerMessagesList,
+  'ownerMessages.owner.clear': OwnerMessagesOwnerClear,
+  'ownerMessages.owner.list': null,
+  'ownerMessages.remove': OwnerMessagesRemove,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
   'pairedServerAsks.list': PairedServerAskListParams,
   'pairedServerAsks.servers': PairedServerServersParams,

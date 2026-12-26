@@ -96,6 +96,12 @@ export class AgentMailPart implements AgentMail {
     this.deps.events.emitClientEvent({ type: 'peerMailReturned' })
   }
 
+  /** An agent's question or note for its owner came or went: Activity reads them again. */
+  notifyOwnerMessagesChanged(): void {
+    this.deps.window.notifier?.ownerMessagesChanged?.()
+    this.deps.events.emitClientEvent({ type: 'ownerMessagesChanged' })
+  }
+
   private recheckDispatch(handle: string): void {
     // A waiting ask rechecks its question, which a settled Dispatch has closed.
     this.deps.input.messageWaiters.notifyPrefix(

@@ -1,4 +1,6 @@
 // Sample rows for activity-inbox-v1.fixture.tsx: agents waiting, blocked and finished, and two bots.
+import type { OwnerMessage } from '../../../../../shared/owner-messages/owner-message'
+import { buildMessageEntries } from '../inbox/activity-inbox-message-entries'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -208,8 +210,32 @@ const accessRequest = {
   expiresAt: now + 3 * 60 * MIN
 } as unknown as HostAccessRequest
 
+const MESSAGES: OwnerMessage[] = [
+  {
+    id: 'question_1',
+    kind: 'question',
+    worktreeId: 'wt',
+    paneKey: THREADS[0].paneKey,
+    orcaSessionId: null,
+    title: 'Merge the relay fix without a Windows check?',
+    body: 'The fix passes on macOS and Linux. The Windows machine is down until Monday.\n\n- **Merge now:** users get the fix today; a Windows problem would show up only after release.\n- **Wait:** the release moves to Tuesday.\n\nI suggest waiting.',
+    createdAt: now - 2 * MIN
+  },
+  {
+    id: 'note_1',
+    kind: 'note',
+    worktreeId: null,
+    paneKey: null,
+    orcaSessionId: null,
+    title: 'The nightly export works again',
+    body: 'The access token had expired. I renewed it and re-ran the three missed exports, so no data is missing.',
+    createdAt: now - 18 * MIN
+  }
+]
+
 /** The inbox as ActivityInbox builds it: one list, newest first. The Triage bot's finished chat turn is left out. */
 const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
+  ...buildMessageEntries(MESSAGES, THREADS),
   ...THREADS.flatMap((entry): ActivityInboxEntry[] => {
     const kind = activityInboxKind(entry)
     if (!kind) {

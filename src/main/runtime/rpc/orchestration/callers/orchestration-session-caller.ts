@@ -1,6 +1,7 @@
 /** Resolve session identity before params, compatibility, receipts and dispatch branching; ids identify same-user callers, not credentials.
  * Refuse paired/SSH/WSL claims, provider ids that rotate on /clear, and non-live leases; a released (sleeping) one may act except as NEEDS_RUNNING_AGENT lists. Session identity overrides declarations and maps workers to minted handles/panes.
  * Without session evidence, a declared orca_session_id: may resolve a worker handle; a chat address alone identifies no caller. */
+import { OWNER_MESSAGE_AGENT_METHOD_NAMES } from '../../../../../shared/owner-messages/owner-message'
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseIsReleased
@@ -71,7 +72,8 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...BOT_ITEM_READ_METHOD_NAMES,
-  ...CONNECTOR_POST_METHOD_NAMES
+  ...CONNECTOR_POST_METHOD_NAMES,
+  ...OWNER_MESSAGE_AGENT_METHOD_NAMES
 ])
 
 /** Detect session evidence or a declared session caller synchronously so terminal calls avoid another async hop. */

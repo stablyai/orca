@@ -1,6 +1,7 @@
 import type { UISlice } from './ui-slice-contract'
 import {
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+  DEFAULT_ACTIVITY_INBOX_VIEW,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -80,6 +81,11 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })
       window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
+    },
+    activityInboxView: DEFAULT_ACTIVITY_INBOX_VIEW,
+    setActivityInboxView: (v) => {
+      set({ activityInboxView: v })
+      window.api.ui.set({ activityInboxView: v }).catch(console.error)
     }
   }
 }

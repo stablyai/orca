@@ -7,6 +7,7 @@ import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import { planClearCompletedActivity } from '../thread-list/activity-clear-completed'
+import { clearOwnerMessages } from './owner-messages'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { isActivityInboxEntryClearable } from './activity-inbox-entry-state'
 import {
@@ -83,9 +84,15 @@ export function clearActivityInboxEntries(
   // Entries were already judged clearable: a quiet ask is clearable here though "Clear completed" skips it.
   const plan = planClearCompletedActivity(threads, state, Date.now(), () => true)
   const items = clearable.filter((entry): entry is ItemEntry => entry.kind === 'item')
-  const count = plan.clearedThreadCount + items.length
+  const messageIds = clearable.flatMap((entry) =>
+    entry.kind === 'message' ? [entry.message.id] : []
+  )
+  const count = plan.clearedThreadCount + items.length + messageIds.length
   if (count === 0) {
     return 0
+  }
+  if (messageIds.length > 0) {
+    clearOwnerMessages(messageIds)
   }
   const covered = clearBotItemsThrough(items, itemsByBot, state.botItemActivityMarks)
   const itemPatch: Record<string, BotItemActivityMark> = {}

@@ -19,6 +19,9 @@ import {
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
+import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
+import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
+import type { ActivityInboxView } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
 import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
@@ -110,8 +113,10 @@ const NO_PICKS: readonly string[] = []
 
 function InboxPreview({
   picked = NO_PICKS,
-  unreadsOnly = false
+  unreadsOnly = false,
+  view = 'all'
 }: {
+  view?: ActivityInboxView
   picked?: readonly string[]
   unreadsOnly?: boolean
 }) {
@@ -120,12 +125,15 @@ function InboxPreview({
     selection.set(picked)
     return { selection, toggleRead: noop, clear: noop }
   })
-  const ordered = orderActivityInboxEntries(INBOX_ENTRIES)
+  const ordered = orderActivityInboxEntries(INBOX_ENTRIES).filter((entry) =>
+    matchesActivityInboxView(entry, view)
+  )
   const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
   const pickable = shown.filter(isActivityInboxEntryNews)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
     <>
+      <ActivityInboxViewSwitch view={view} onChange={noop} />
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
@@ -136,7 +144,7 @@ function InboxPreview({
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
         statusFilter="all"
-        onStatusFilterChange={noop}
+        onStatusFilterChange={view === 'messages' ? undefined : noop}
         searchQuery=""
         onSearchQueryChange={noop}
         onPickAll={noop}
@@ -257,6 +265,18 @@ export const inbox = defineFixture({
     <RailFrame height={860}>
       <ActivityHeader />
       <InboxPreview />
+    </RailFrame>
+  )
+})
+
+/** Only what agents wrote for you, in full. */
+export const inboxMessages = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" />
     </RailFrame>
   )
 })

@@ -28,6 +28,7 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import type { OwnerMessage } from '../../../../../shared/owner-messages/owner-message'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -38,6 +39,7 @@ import {
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
+import { ActivityInboxMessageRow } from './ActivityInboxMessageRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
@@ -45,6 +47,19 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
+  | {
+      kind: 'message'
+      key: string
+      at: number
+      message: OwnerMessage
+      /** The agent's row, while its pane is open. */
+      thread: AgentPaneThread | null
+      /** Listed until the owner clears it, opened or not. */
+      read: false
+      todo: true
+      gone?: true
+      openedOnly?: true
+    }
   | {
       kind: 'agent'
       key: string
@@ -120,6 +135,8 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
     return false
   }
   switch (a.kind) {
+    case 'message':
+      return b.kind === 'message' && a.message.id === b.message.id && a.thread === b.thread
     case 'agent':
       return (
         b.kind === 'agent' &&
@@ -161,6 +178,16 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   onOpenThread
 }: EntryRowProps): React.JSX.Element {
   switch (entry.kind) {
+    case 'message':
+      return (
+        <ActivityInboxMessageRow
+          entry={entry}
+          isFirst={isFirst}
+          selected={selected}
+          onOpened={onOpened}
+          onOpenThread={onOpenThread}
+        />
+      )
     case 'agent':
       return (
         <AgentEntryRow

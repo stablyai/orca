@@ -5,6 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
+import { OWNER_MESSAGE_AGENT_METHOD_NAMES } from '../../../shared/owner-messages/owner-message'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -45,6 +46,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 
+const OWNER_MESSAGE_CALLS: ReadonlySet<string> = new Set(OWNER_MESSAGE_AGENT_METHOD_NAMES)
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
@@ -98,6 +100,12 @@ export class OrchestrationRequestEvidence {
     }
     // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
     if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
+      }
+    }
+    // A terminal agent proves its pane, a chat its session; the host takes whichever it can verify.
+    if (OWNER_MESSAGE_CALLS.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }

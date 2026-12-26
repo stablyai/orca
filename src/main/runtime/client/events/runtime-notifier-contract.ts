@@ -82,6 +82,7 @@ export type RuntimeNotifier = {
   botsChanged?(scope: BotChangeScope): void
   orchestrationSessionWorkersChanged?(sessionId: string): void
   peerMailReturned?(): void
+  ownerMessagesChanged?(): void
   mcpServersChanged?(): void
   workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
   codexHistorySizeChanged?(): void

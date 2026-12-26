@@ -33,6 +33,7 @@ import type {
 import type {
   ActivityGroupBy,
   ActivityInboxStatusFilter,
+  ActivityInboxView,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
@@ -147,6 +148,8 @@ export type PersistedUIState = {
   agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
+  /** Which rows Activity shows. Absent means 'all'. */
+  activityInboxView?: ActivityInboxView
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

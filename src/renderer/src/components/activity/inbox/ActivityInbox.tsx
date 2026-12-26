@@ -40,7 +40,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { filterActivityInboxEntries, matchesActivityInboxView } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -56,6 +56,9 @@ import {
   useActivityInboxPickedKeys
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
+import { buildMessageEntries } from './activity-inbox-message-entries'
+import { useOwnerMessages } from './owner-messages'
+import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
@@ -111,6 +114,11 @@ export default function ActivityInbox({
       : null
   )
   const [itemsByBot, onItems] = useBotItemsByBot()
+  const ownerMessages = useOwnerMessages()
+  const messageEntries = useMemo(
+    () => buildMessageEntries(ownerMessages, allThreads),
+    [ownerMessages, allThreads]
+  )
   // The rail's mark pruner stands down while this one prunes.
   useEffect(holdActivityInboxOpen, [])
 
@@ -140,6 +148,7 @@ export default function ActivityInbox({
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
           ...agentEntries,
+          ...messageEntries,
           ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
         ]
         // A request is a to-do: listed until it is decided or expires, opened or not.
@@ -157,6 +166,7 @@ export default function ActivityInbox({
       }),
     [
       agentEntries,
+      messageEntries,
       itemsByBot,
       countedBotsByKey,
       itemMarks,
@@ -190,6 +200,8 @@ export default function ActivityInbox({
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
+  const view = useAppStoreKey('activityInboxView')
+  const messagesOnly = view === 'messages'
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -207,10 +219,11 @@ export default function ActivityInbox({
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
         openedKey,
+        view,
         statusFilter,
         searchQuery
       }),
-    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, view, statusFilter, searchQuery]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
@@ -299,7 +312,7 @@ export default function ActivityInbox({
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
-  const hasRows = entries.length > 0
+  const hasRows = entries.some((entry) => matchesActivityInboxView(entry, view))
   const headerActions = actionsTarget
     ? createPortal(
         <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
@@ -366,7 +379,8 @@ export default function ActivityInbox({
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
+  const statusApplied = !messagesOnly && statusFilter !== 'all'
+  const filtersApplied = statusApplied || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -374,12 +388,13 @@ export default function ActivityInbox({
         rows={shownEntries}
         unreadsOnly={unreadsOnly}
         target={countTarget}
-        pending={itemsPending}
+        pending={itemsPending && !messagesOnly}
       />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows || statusFilter !== 'all' ? (
+      <ActivityInboxViewSwitch view={view} onChange={appStoreActions.setActivityInboxView} />
+      {hasRows || statusApplied ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -390,7 +405,7 @@ export default function ActivityInbox({
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
+          onStatusFilterChange={messagesOnly ? undefined : setStatusFilter}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -430,8 +445,9 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : itemsPending ? null : (
+        ) : itemsPending && !messagesOnly ? null : (
           <ActivityInboxEmpty
+            messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />

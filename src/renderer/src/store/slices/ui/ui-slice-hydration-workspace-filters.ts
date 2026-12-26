@@ -11,6 +11,7 @@ import { parsePersistedAutomationHostFilter } from '../../../../../shared/automa
 import {
   normalizeActivityGroupBy,
   normalizeActivityInboxStatusFilter,
+  normalizeActivityInboxView,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
@@ -83,6 +84,7 @@ export function hydrateWorkspaceFilters(
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
-    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter),
+    activityInboxView: normalizeActivityInboxView(ui.activityInboxView)
   }
 }

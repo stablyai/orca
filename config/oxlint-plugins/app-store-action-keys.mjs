@@ -174,7 +174,7 @@ const ACTION_KEY_LIST = [
   'setActiveModelId setActivePendingWorktreeCreation setActiveRepo',
   'setActiveRuntimeEnvironmentPreference setActiveTab setActiveTabForWorktree setActiveTabType',
   'setActiveView setActiveWorktree setActivityBarBotOrder setActivityBarHidden',
-  'setActivityBarOrder setActivityBarPosition setActivityInboxStatusFilter',
+  'setActivityBarOrder setActivityBarPosition setActivityInboxStatusFilter setActivityInboxView',
   'setAgentActivityDisplayMode setAgentDashboardDrawerOpen setAgentProgramStatus',
   'setAgentSenderPublication setAgentStatus setAgentStatuses setAgentsCompactMode',
   'setAgentsFilterRepoIds setAgentsGroupBy setAgentsHideAutomationGeneratedWorkspaces',

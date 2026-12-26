@@ -92,6 +92,8 @@ export type RuntimeClientEvent =
   | { type: 'activityMarksChanged'; accountId?: string }
   /** A paired computer handed back replies to this host's agents' asks; their cards re-read. Old clients drop it. */
   | { type: 'peerMailReturned' }
+  /** An agent's question or note for its owner came or went; Activity re-reads. Old clients drop it. */
+  | { type: 'ownerMessagesChanged' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
   | { type: 'mcpServersChanged' }
   /** This host freed Codex history outside a cleanup run; a client showing its size re-reads. Old clients drop it. */

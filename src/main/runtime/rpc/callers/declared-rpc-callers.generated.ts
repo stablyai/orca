@@ -2284,6 +2284,11 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'orchestration.workerTranscript': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.add': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.list': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.owner.clear': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.owner.list': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.remove': { phone: 'refused', teammate: 'refused' },
   'pairedServerAsks.decide': { phone: 'execution-host', teammate: 'refused' },
   'pairedServerAsks.list': { phone: 'execution-host', teammate: 'refused' },
   'pairedServerAsks.servers': { phone: 'execution-host', teammate: 'refused' },

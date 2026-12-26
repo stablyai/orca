@@ -18,6 +18,9 @@ export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean 
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */
 export function isActivityInboxEntryClearable(entry: ActivityInboxEntry): boolean {
+  if (entry.kind === 'message') {
+    return true
+  }
   if (!isActivityInboxEntryNews(entry)) {
     return false
   }

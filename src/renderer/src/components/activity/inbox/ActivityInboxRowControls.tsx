@@ -42,6 +42,14 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   if (entry.gone) {
     return { readState: 'read', readLabel: t('activityInbox.rowRead', 'Read') }
   }
+  const clear = handlers ? (
+    <RowAction label={t('activityInbox.clear', 'Clear')} onClick={() => handlers.clear(entry)}>
+      <X className="size-3.5" />
+    </RowAction>
+  ) : null
+  if (handlers && entry.kind === 'message') {
+    return { actions: clear }
+  }
   if (!handlers || !news) {
     return {}
   }
@@ -66,14 +74,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
         >
           {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
         </RowAction>
-        {isActivityInboxEntryClearable(entry) ? (
-          <RowAction
-            label={t('activityInbox.clear', 'Clear')}
-            onClick={() => handlers.clear(entry)}
-          >
-            <X className="size-3.5" />
-          </RowAction>
-        ) : null}
+        {isActivityInboxEntryClearable(entry) ? clear : null}
       </>
     )
   }

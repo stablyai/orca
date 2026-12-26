@@ -132,6 +132,8 @@ export type RuntimeStore = {
   saveBotOfferDraft?: Store['saveBotOfferDraft']
   getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
+    experimentalAppRail?: GlobalSettings['experimentalAppRail']
+    experimentalActivityCenter?: GlobalSettings['experimentalActivityCenter']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']

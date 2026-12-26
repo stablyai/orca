@@ -55,6 +55,7 @@ export function ensureProcessRuntimeNotifier(
     orchestrationSessionWorkersChanged: (sessionId) =>
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
+    ownerMessagesChanged: () => targets.sendToAllFull('runtime:ownerMessagesChanged'),
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),

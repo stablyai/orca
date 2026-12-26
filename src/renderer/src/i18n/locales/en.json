@@ -36281,7 +36281,16 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items"
+    "rowCount_other": "{{count}} items",
+    "noMessages": "No messages from agents",
+    "noMessagesDetail": "Notes and questions agents send you appear here.",
+    "messageQuestion": "Question",
+    "messageNote": "Note",
+    "messageFromAgent": "Agent",
+    "viewAll": "All",
+    "viewMessages": "Messages",
+    "viewChats": "Chats",
+    "view": "Show"
   },
   "orchestration": {
     "progressNote": {
