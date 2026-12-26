@@ -60,7 +60,11 @@ export class TerminalViewsPart implements TerminalViews {
   }
 
   readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown' {
-    return readRunTerminalClientUse(this.deps.host.service, ptyId)
+    return readRunTerminalClientUse(
+      this.deps.records.terminalRunFacts,
+      (id) => this.hasRawTerminalViewSubscriber(id),
+      ptyId
+    )
   }
 
   getLayout(ptyId: string): PtyLayoutState | null {
