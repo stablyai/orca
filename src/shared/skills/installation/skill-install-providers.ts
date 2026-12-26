@@ -283,6 +283,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
+  },
+  {
+    id: 'sakana-code',
+    displayName: 'Sakana Code',
+    globalSegments: null,
+    workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
 
