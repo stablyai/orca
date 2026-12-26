@@ -60,10 +60,10 @@ export function matchFileNameInitials(
   if (name === lower || token.length > name.length || name.length !== lower.length) {
     return false
   }
-  if (lower[0] !== token[0] && !name.includes(token[0].toUpperCase())) {
+  if (!lower.includes(token[0]) || !lower.includes(token.slice(-1))) {
     return false
   }
-  const boundaries = asciiIdentifierBoundaries(name)
+  const boundaries = asciiIdentifierBoundaries(name, 'filename')
   if (!boundaries) {
     return false
   }
