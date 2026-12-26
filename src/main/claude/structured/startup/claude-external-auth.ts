@@ -23,6 +23,7 @@ export type ClaudeExternalAuthFlag =
   | 'mantleEnv'
   | 'anthropicAwsEnv'
   | 'anthropicGoogleCloudEnv'
+  | 'gatewayEnv'
 
 export type ClaudeLaunchExternalAuth = Partial<Record<ClaudeExternalAuthFlag, boolean>>
 export type ClaudeExternalAuthSettingsSnapshot = ClaudeLaunchExternalAuth
@@ -63,7 +64,8 @@ const EXTERNAL_AUTH_ENV_RULES: ReadonlyMap<
   ['CLAUDE_CODE_USE_FOUNDRY', ['foundryEnv', isTruthyEnvFlag]],
   ['CLAUDE_CODE_USE_MANTLE', ['mantleEnv', isTruthyEnvFlag]],
   ['CLAUDE_CODE_USE_ANTHROPIC_AWS', ['anthropicAwsEnv', isTruthyEnvFlag]],
-  ['CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', ['anthropicGoogleCloudEnv', isTruthyEnvFlag]]
+  ['CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', ['anthropicGoogleCloudEnv', isTruthyEnvFlag]],
+  ['CLAUDE_CODE_USE_GATEWAY', ['gatewayEnv', isTruthyEnvFlag]]
 ])
 
 /** Snapshot non-secret external-auth facts from launch env in a single pass so no secrets are kept. */
@@ -139,7 +141,8 @@ export function claudeRoutesElsewhere(input: ClaudeExternalAuthFacts): boolean {
         flag('foundryEnv') ||
         flag('mantleEnv') ||
         flag('anthropicAwsEnv') ||
-        flag('anthropicGoogleCloudEnv')) || flag('customBaseUrl')
+        flag('anthropicGoogleCloudEnv') ||
+        flag('gatewayEnv')) || flag('customBaseUrl')
   )
 }
 
