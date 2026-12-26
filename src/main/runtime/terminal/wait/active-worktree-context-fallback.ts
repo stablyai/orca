@@ -22,6 +22,9 @@ export type ActiveWorkspaceContext = {
   displayName: string
 }
 
+/** A focused workspace and the host it runs on; a window's view of one has the same shape. */
+export type ActiveWorkspaceFocus = { hostId?: ExecutionHostId; workspaceKey: string }
+
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
 export function activeSessionWorkspaceId(
   session:
@@ -33,6 +36,23 @@ export function activeSessionWorkspaceId(
     session?.activeWorkspaceKey ?? null,
     session?.activeWorktreeId ?? null
   )
+}
+
+/** The workspace the stored session focuses, with the host it runs on. */
+export function activeSessionFocus(
+  session:
+    | (NonNullable<Parameters<typeof activeSessionWorkspaceId>[0]> & {
+        activeWorkspaceExecutionHostId?: ExecutionHostId | null
+      })
+    | null
+    | undefined
+): ActiveWorkspaceFocus | null {
+  const workspaceKey = activeSessionWorkspaceId(session)
+  if (!workspaceKey) {
+    return null
+  }
+  const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
+  return hostId ? { hostId, workspaceKey } : { workspaceKey }
 }
 
 /** A call naming no workspace searches the focused one, then every workspace (null). */

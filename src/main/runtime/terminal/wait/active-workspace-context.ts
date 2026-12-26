@@ -1,10 +1,11 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import {
-  activeSessionWorkspaceId,
+  activeSessionFocus,
   activeWorkspaceSelectorScopes,
   resolveRemoteWorkspaceContext,
   type ActiveWorkspaceContext,
+  type ActiveWorkspaceFocus,
   type PairedWorkspaceContextSource
 } from './active-worktree-context-fallback'
 
@@ -26,14 +27,19 @@ export class ActiveWorkspaceContextResolver {
     this.pairedContexts = source
   }
 
-  /** The workspace the stored session focuses; null on the start screen, never another tab's. */
-  async resolve(): Promise<ActiveWorkspaceContext | null> {
-    const session = this.host.getStore()?.getWorkspaceSession()
-    const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
-    const worktreeId = activeSessionWorkspaceId(session)
-    if (!worktreeId) {
+  /**
+   * The workspace the stored session focuses; null on the start screen, never another tab's.
+   * `workspace` names one instead (a secondary window's own), null when that window shows none.
+   */
+  async resolve(workspace?: ActiveWorkspaceFocus | null): Promise<ActiveWorkspaceContext | null> {
+    const focus =
+      workspace === undefined
+        ? activeSessionFocus(this.host.getStore()?.getWorkspaceSession())
+        : workspace
+    if (!focus) {
       return null
     }
+    const { hostId, workspaceKey: worktreeId } = focus
     for (const scope of activeWorkspaceSelectorScopes(hostId)) {
       try {
         const resolved = await this.host.resolveWorkspaceSelector(`id:${worktreeId}`, scope)

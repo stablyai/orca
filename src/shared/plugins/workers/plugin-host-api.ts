@@ -121,7 +121,7 @@ export function isPluginExternalUrl(url: string): boolean {
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
     summary:
-      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused.',
+      "Id, branch, name and terminal ids of the focused workspace, or null when none is focused. A panel or editor in a workspace's own window gets that workspace; a worker, and a panel or editor in the main window, get the main window's stored session, even while the main window shows a bot.",
     since: 0,
     scope: 'active-workspace',
     capability: 'workspace:read',

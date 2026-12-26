@@ -83,8 +83,10 @@ export class AgentWorkersPart implements AgentWorkers {
     this.controls.launchers.assertEnabled(...args)
   }
 
-  resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
-    return this.activeWorkspaceContext.resolve()
+  resolveActiveWorktreeContext(
+    ...args: Parameters<ActiveWorkspaceContextResolver['resolve']>
+  ): Promise<ActiveWorkspaceContext | null> {
+    return this.activeWorkspaceContext.resolve(...args)
   }
 
   // Setup terminals

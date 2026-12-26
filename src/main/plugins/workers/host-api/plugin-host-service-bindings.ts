@@ -21,13 +21,17 @@ import type { PluginAppearanceService } from '../../appearance/plugin-appearance
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
-  resolveActiveWorktreeContext(): Promise<{
+  /** The workspace the main session focuses; with `windowKey`, the one that secondary window shows. */
+  resolveActiveWorktreeContext(windowKey?: string): Promise<{
     worktreeId: string
     identityKey?: string
     path: string
     branch: string
     displayName: string
   } | null>
+  /** The secondary window this WebContents draws; null for main and any other, which keep the
+   *  main session's focus. Absent where Orca draws no windows. */
+  frameWindowOf?(webContentsId: number): string | null
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -79,8 +83,10 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
-    resolveActiveWorktreeContext: async () => {
-      const context = await delegate.resolveActiveWorktreeContext()
+    resolveActiveWorktreeContext: async (callerWebContentsId) => {
+      const windowKey =
+        callerWebContentsId === undefined ? null : delegate.frameWindowOf?.(callerWebContentsId)
+      const context = await delegate.resolveActiveWorktreeContext(windowKey ?? undefined)
       if (!context) {
         return null
       }

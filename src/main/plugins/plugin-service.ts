@@ -298,10 +298,12 @@ export class PluginService {
     )
   }
 
-  emitEvent(event: PluginEventName, payload: unknown): void {
+  /** `window` scopes a per-window event (`workspace.changed`): null is the main window's, which
+   *  workers hear too; a window key reaches only the panels that window draws. */
+  emitEvent(event: PluginEventName, payload: unknown, window?: string | null): void {
     if (this.options.isPluginSystemEnabled() && !this.disposed) {
-      deliverPluginEvent({ event, payload, ...this.eventDelivery })
-      this.panelBridge.publishEvent(event, payload)
+      deliverPluginEvent({ event, payload, window, ...this.eventDelivery })
+      this.panelBridge.publishEvent(event, payload, window === undefined ? undefined : { window })
     }
   }
 
