@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Project } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '@/store/types'
 import { worktreeMoveWslDistroFrom } from './ai-vault-move-destination-distro'
 

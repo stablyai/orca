@@ -13,12 +13,12 @@ import { useAppStore } from '@/store'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   AGENT_SESSION_MOVE_RUNTIME_CAPABILITY,
   orcaChatMoveRefusalText,
   type OrcaChatMoveResult
-} from '../../../../../shared/agent-session/chat-move/orca-chat-move'
+} from '#shared/agent-session/chat-move/orca-chat-move'
 
 export type OrcaChatMoveTarget = {
   /** The host that owns the chat's store. */

@@ -3,14 +3,14 @@ import type { LocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/lo
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../../../shared/execution-host/project-runtime-legacy-migration'
-import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '#shared/execution-host/project-runtime-legacy-migration'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 /** The distro the host gives a chat moved into this worktree. Read as the host's Git options read
  *  it: the project's saved runtime, else the global default, never the worktree's path. A repo in a

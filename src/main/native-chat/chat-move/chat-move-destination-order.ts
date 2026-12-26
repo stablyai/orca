@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { WORKSPACE_DELETED_ERROR } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-command'
 import {
   runWorkspaceLifecycleCommand,

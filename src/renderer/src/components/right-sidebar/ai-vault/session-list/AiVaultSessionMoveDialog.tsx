@@ -15,12 +15,12 @@ import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
 import { worktreeMoveWslDistro } from './ai-vault-move-destination-distro'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat-move'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 
 type MoveOption = { workspaceId: string; label: string; path: string; folder: boolean }
 

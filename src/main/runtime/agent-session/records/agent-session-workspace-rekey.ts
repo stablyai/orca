@@ -7,7 +7,7 @@ import {
   type AgentSessionRecord,
   type AgentSessionWorkspaceKind
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { acquiredAgentSessionAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   type AgentSessionConversationKeyIndexes,
   workspaceConversationKeys

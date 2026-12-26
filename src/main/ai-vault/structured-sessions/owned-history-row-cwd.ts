@@ -1,7 +1,7 @@
 // A moved chat's transcript still names the folder it ran in. The chat's record (its pinned folder,
 // else its workspace root) decides where Session History files it, as the row's workspace label does.
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getAiVaultSessionSources } from '../discovery/ai-vault-session-sources-registry'
 import { resolveOrcaJournalRecordCwd } from '../scanners/orca-journal/orca-journal-sqlite-protocol'
