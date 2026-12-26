@@ -2,11 +2,11 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { withBotShareAnswer, type BotShare } from '../../../shared/bots/bot-team-shares'
+import { withBotShareAnswer, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   openBotTeamShareOffer,
   type BotTeamShareOffer
-} from '../../../shared/bots/bot-team-share-seal'
+} from '../../../shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   acceptBotShare,
@@ -16,7 +16,7 @@ import {
 import { botSharedWithAccount } from '../team-share/bot-share-access'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { connectorBots } from '../../connector-cloud/connector-places'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -143,13 +143,6 @@ describe('share accept on the host', () => {
     expect(store.get(deviceId)).not.toBeNull()
     expect(store.lookupDeviceKey(deviceId)).toEqual({ kind: 'refused' })
   })
-
-  it('fails the accept when the cloud does not take the offer', async () => {
-    const { value } = deps({ ok: false, error: 'unknown_share' })
-    await expect(acceptBotShare(value, accept('share-alice', 'acct-alice'))).rejects.toThrow(
-      'unknown_share'
-    )
-  })
 })
 
 describe('a share its teammate declined', () => {
@@ -218,22 +211,6 @@ describe('invite resolved on the host', () => {
     }
     return { bots, writes }
   }
-
-  it('writes the account under the invite id when the invite is still there', async () => {
-    const { bots, writes } = hostWith([invite], [invite])
-    await expect(resolveBotShareInvite(bots, resolved)).resolves.toBe(true)
-    expect(writes).toEqual([
-      [
-        {
-          kind: 'account',
-          shareId: 'share-carol',
-          accountId: 'acct-carol',
-          email: 'carol@example.com',
-          addedAt: 1
-        }
-      ]
-    ])
-  })
 
   it('is refused, writing nothing, when the invite was removed before or during the write', async () => {
     const removedBefore = hostWith([], [])

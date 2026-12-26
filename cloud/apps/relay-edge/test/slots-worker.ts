@@ -5,7 +5,10 @@ import type { Env } from '../src/env'
 
 const printed = (env: Env): Env => ({
   ...env,
-  METRICS: { writeDataPoint: (point) => console.log(`METRIC ${JSON.stringify([point?.blobs, point?.doubles])}`) }
+  METRICS: {
+    writeDataPoint: (point) =>
+      console.log(`METRIC ${JSON.stringify([point?.blobs, point?.doubles])}`)
+  }
 })
 
 export { UserHosts }

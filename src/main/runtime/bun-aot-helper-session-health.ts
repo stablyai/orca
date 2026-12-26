@@ -24,10 +24,11 @@ export type BunAotHelper = {
   child_role: BunAotRuntimeHealthPayload['child_role']
   daemon_kind?: BunAotRuntimeHealthPayload['daemon_kind']
   daemon_build?: BunAotRuntimeHealthPayload['daemon_build']
+  xterm_fast_path?: BunAotRuntimeHealthPayload['xterm_fast_path']
   enrollment?: BunAotRolloutEnrollment
 }
 
-/** `jit_daemon` has its own switch and failures; only the Mac one has a JIT, the others run on `orca-runtime`. */
+/** `jit_daemon` has its own switch and failures; the name is historical, nothing in it has a JIT. */
 export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
 
 export function telemetryRole(
@@ -65,6 +66,7 @@ const memoryDueAt = new Map<string, number>()
 const awaitingMemory = new Map<string, RunningHelper>()
 const memorySettled = new Set<string>()
 const exitCounts = new Map<string, number>()
+const busyReplySettled = new Set<string>()
 let stopMemoryTick: (() => void) | null = null
 
 export function setHelperSessionHealthSink(next: BunAotRuntimeHealthSink | null): void {
@@ -204,6 +206,25 @@ export function trackAdoptedDaemon(
   }
 }
 
+/** Median and slowest answer of one daemon during heavy output, once per runtime and session. */
+export function trackDaemonBusyReply(helper: BunAotHelper, medianMs: number, maxMs: number): void {
+  const key = bunAotHelperKey(helper)
+  if (busyReplySettled.has(key) || !sink?.isEnabled()) {
+    return
+  }
+  busyReplySettled.add(key)
+  const sampled = sampling(helper)
+  if (sampled) {
+    sink.track({
+      ...helper,
+      ...sampled,
+      phase: 'busy',
+      busy_reply_ms: Math.round(medianMs),
+      busy_reply_max_ms: Math.round(maxMs)
+    })
+  }
+}
+
 const probes = new WeakMap<object, BunAotHelperHealthProbe>()
 
 export type BunAotHelperHealthProbe = {
@@ -240,6 +261,7 @@ export function resetHelperSessionHealthForTests(): void {
   awaitingMemory.clear()
   memorySettled.clear()
   exitCounts.clear()
+  busyReplySettled.clear()
   stopMemoryTick?.()
   stopMemoryTick = null
 }

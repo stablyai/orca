@@ -1,4 +1,4 @@
-import type { FolderReview } from '../bot-folder-attention'
+import type { FolderReview } from '../folders/bot-folder-attention'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStateView, type AppStateView } from '@/store/retained-views/app-state-view'

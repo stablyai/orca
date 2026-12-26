@@ -30,6 +30,7 @@ import {
 import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
+import { rememberManagedServerNotes, takeMoveNotes } from './managed-server-notes-over-setup'
 import { restoreManagedHostLegacyMigrationState } from './managed-orcad-migration-recovery'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
@@ -201,7 +202,8 @@ async function prepareNetworkServerForCall(
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       return targetId ? (getSshTargetRegistryStore()?.getTarget(targetId) ?? null) : null
     },
-    publish: publishRestoreUpdate
+    publish: (target, environmentId, phase, note) =>
+      publishRestoreUpdate(target, environmentId, phase, note, serving.state !== 'unverifiable')
   })
   const stoppedElsewhere =
     serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
@@ -245,34 +247,39 @@ async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void>
   forgetLaunchSessionVerdict(targetId)
 }
 
-function publishRestoreUpdate(
+export function publishRestoreUpdate(
   target: SshTarget,
   environmentId: string,
   phase: 'updating' | 'settled',
-  note?: SshManagedServerUpdateNote
+  note: SshManagedServerUpdateNote | undefined,
+  /** Whether the server answered just before this check. */
+  answered: boolean
 ): void {
+  if (phase === 'updating') {
+    rememberManagedServerNotes(target.id)
+    publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'updating' })
+    return
+  }
   const current = getSshHostServerStatus(target.id)
-  const left =
-    current?.kind === 'managed' && current.environmentId === environmentId
-      ? current.automationsLeftDisabled
-      : undefined
-  publishHostServerStatus(
-    target.id,
-    phase === 'updating'
-      ? { kind: 'setting-up', phase: 'updating' }
-      : {
-          kind: 'managed',
-          environmentId,
-          ...(note ? { update: note } : {}),
-          ...(left ? { automationsLeftDisabled: left } : {})
-        }
-  )
+  // Neither note outlives an update, which leaves the status "setting up".
+  const { serving, launchSessionEnded } =
+    current?.kind === 'managed' && current.environmentId === environmentId ? current : {}
+  publishHostServerStatus(target.id, {
+    kind: 'managed',
+    environmentId,
+    ...takeMoveNotes(target.id, environmentId),
+    ...(note ? { update: note } : {}),
+    ...(serving && !answered ? { serving } : {}),
+    ...(launchSessionEnded ? { launchSessionEnded } : {})
+  })
 }
 
 export function installManagedOrcadStartStatus(): void {
   setManagedOrcadStartListener({
-    starting: (target) =>
-      publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' }),
+    starting: (target) => {
+      rememberManagedServerNotes(target.id)
+      publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' })
+    },
     settled: (target, environmentId, serving) => {
       if (serving.state === 'started') {
         void forgetLaunchSessionVerdictLazily(target.id).catch(() => {})
@@ -280,6 +287,7 @@ export function installManagedOrcadStartStatus(): void {
       publishHostServerStatus(target.id, {
         kind: 'managed',
         environmentId,
+        ...takeMoveNotes(target.id, environmentId),
         ...(serving.state === 'unverifiable' ? { serving } : {})
       })
     }
@@ -289,12 +297,12 @@ export function installManagedOrcadStartStatus(): void {
 export function publishResolvedChangedHostStatus(
   target: SshTarget,
   environmentId: string,
-  automationsLeftDisabled = 0
+  automationsLeftDisabled: string[] = []
 ): void {
   setSshHostServerStatus(target.id, {
     kind: 'managed',
     environmentId,
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   })
   // Moves release the relay session; publish even when its stale status line is disconnected.
   broadcastSshState(
@@ -323,16 +331,9 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   if (current?.kind !== 'managed' || current.environmentId !== environmentId) {
     return
   }
-  if (current.update || current.serving) {
-    // Updates can preserve the daemon; clearing its warning requires a verified restart.
-    publishHostServerStatus(targetId, {
-      kind: 'managed',
-      environmentId,
-      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {}),
-      ...(current.automationsLeftDisabled
-        ? { automationsLeftDisabled: current.automationsLeftDisabled }
-        : {})
-    })
+  const { update, serving, ...others } = current
+  if (update || serving) {
+    publishHostServerStatus(targetId, others)
   }
 }
 

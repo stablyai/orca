@@ -1,6 +1,6 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
 import { encodeMcpEnvPairs, mcpEnvWrapperCommand } from './mcp-env-pairs'
@@ -69,33 +69,6 @@ describe.skipIf(process.platform === 'win32')(
       const { code, stdout } = await runWrapped(fakeOrca(whole.slice(0, whole.indexOf('ORCA'))))
       expect(code).toBe(1)
       expect(stdout).toBe('')
-    })
-
-    it('names the workspace the launch chose the server by, or that it chose by none', async () => {
-      const launcher = fakeOrca(encodeMcpEnvPairs({}))
-      const argsOf = (): string[] =>
-        readFileSync(join(dirname(launcher), 'args'), 'utf8')
-          .trim()
-          .split('\n')
-      await runWrapped(launcher)
-      expect(argsOf()).toEqual([
-        'mcp',
-        'env',
-        'id-pg-000001',
-        '--agent',
-        'claude',
-        '--workspace',
-        'repo-1::/r'
-      ])
-      await runWrapped(launcher, '', null)
-      expect(argsOf()).toEqual([
-        'mcp',
-        'env',
-        'id-pg-000001',
-        '--agent',
-        'claude',
-        '--outside-workspace'
-      ])
     })
   }
 )

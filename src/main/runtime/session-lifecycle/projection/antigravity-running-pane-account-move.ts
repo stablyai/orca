@@ -8,7 +8,7 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
   AgyTerminalNote,
@@ -17,7 +17,7 @@ import type {
 } from './antigravity-running-pane-move-types'
 import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
 import { continueAgyTerminalNote } from './antigravity-terminal-note'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type {

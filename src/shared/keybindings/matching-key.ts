@@ -6,6 +6,7 @@ import {
 } from './definitions-support'
 import { hasModifier, parseKeybinding } from './parser'
 import {
+  accentedLetterFromInput,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
@@ -166,6 +167,10 @@ export function keyMatches(
   }
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
     return digitKeyMatches(input, parsedKey, platform)
+  }
+  // A–Z and 0–9 are handled above, so a one-character token is an accented letter.
+  if (parsedKey.length === 1) {
+    return accentedLetterFromInput(input, platform) === parsedKey
   }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {
