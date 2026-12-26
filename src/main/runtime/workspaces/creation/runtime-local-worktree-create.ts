@@ -1,8 +1,11 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
+import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   hasGitCompanion,
-  resolveProjectPrimaryMembersForWorktree
+  resolveProjectPrimaryMembersForWorktree,
+  type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
@@ -84,6 +87,28 @@ export function createRuntimeLocalManagedWorktree<T>(args: RuntimeLocalWorktreeC
   return worktreeCreateGit
     .run(() => performRuntimeLocalWorktreeCreate(args, pathClaim))
     .finally(pathClaim.release)
+}
+
+/** Rollback keeps a branch it cannot prove unused, such as one a hook committed to. */
+async function createdBranchMayRemain(args: {
+  repoPath: string
+  branchName: string
+  checkoutExistingBranch: boolean
+  gitOptions: LocalGitExecOptions
+  companions: ProjectMultiMemberWorktreePlan['companions'] | undefined
+}): Promise<boolean> {
+  const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
+    localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
+  if (!args.checkoutExistingBranch && (await mayExist(args.repoPath, args.gitOptions))) {
+    return true
+  }
+  for (const { kind, sourcePath } of args.companions ?? []) {
+    const wslDistro = parseWslUncPath(sourcePath)?.distro
+    if (kind === 'git' && (await mayExist(sourcePath, wslDistro ? { wslDistro } : {}))) {
+      return true
+    }
+  }
+  return false
 }
 
 async function performRuntimeLocalWorktreeCreate<T>(
@@ -298,6 +323,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
         (await runtimePathExists(candidate.worktreePath).catch(() => true)))
     ) {
       request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
+    } else if (
+      !registered &&
+      request.onUnregisteredBranchLeft &&
+      (await createdBranchMayRemain({
+        repoPath: repo.path,
+        branchName: candidate.branchName,
+        checkoutExistingBranch: candidate.checkoutExistingBranch,
+        gitOptions: worktreeGitOptions,
+        companions: checkoutAdded ? multiMemberPlan?.companions : undefined
+      }))
+    ) {
+      request.onUnregisteredBranchLeft()
     }
     throw error
   } finally {

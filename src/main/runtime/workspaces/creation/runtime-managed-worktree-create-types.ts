@@ -85,6 +85,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   onWorkspaceCreated?: (worktreeId: string) => void
   /** Main-internal: a local create failed before registration but left files or a branch behind. */
   onUnregisteredCheckoutLeft?: (worktreeId: string) => void
+  /** Main-internal: a local create failed before registration with no files left, but a branch of its name exists. */
+  onUnregisteredBranchLeft?: () => void
   startupAgent?: TuiAgent
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>

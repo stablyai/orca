@@ -13,7 +13,10 @@ import {
   agentLaunchReplayAnswer
 } from './agent-launch-execution-outcome'
 import type { RpcFailure } from '../../core'
-import { launchFailureWithoutEffectsCode } from './agent-launch-failure-code'
+import {
+  agentLaunchFailureMessage,
+  launchFailureWithoutEffectsCode
+} from './agent-launch-failure-code'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from './agent-launch-worktree-creation'
 
@@ -46,12 +49,21 @@ it('answers a launch into a workspace refused for a Windows-only agent with its 
 const badBase = { code: 'runtime_error', message: 'fatal: invalid reference: orign/main' }
 
 it.each<
-  [string, ('onUnregisteredCheckoutLeft' | 'onWorkspaceCreated')[], Partial<RpcFailure['error']>]
+  [
+    string,
+    ('onUnregisteredCheckoutLeft' | 'onUnregisteredBranchLeft' | 'onWorkspaceCreated')[],
+    Partial<RpcFailure['error']>
+  ]
 >([
   ['nothing exists', [], { ...badBase, data: { effectsApplied: false } }],
   [
     'a checkout was left behind',
     ['onUnregisteredCheckoutLeft'],
+    { message: 'agent_session_operation_unknown' }
+  ],
+  [
+    'only a branch was left behind',
+    ['onUnregisteredBranchLeft'],
     { message: 'agent_session_operation_unknown' }
   ],
   [
@@ -86,4 +98,24 @@ it.each<
   expect(mapDispatcherError(request, { runtimeId: 'host' }, answer)).toMatchObject({
     error: expected
   })
+})
+
+it('records a hook failure bounded and without terminal controls', () => {
+  const error = new Error(
+    `\u001b[31mhook failed\u001b[0m\u0007\r\nrun \u001b]0;title\u0007lint\u202e${'x'.repeat(9000)}`
+  )
+  const refusal = trackWorktreeCreateRefusal()
+  expect(() => refusal.rethrow(error)).toThrow(error)
+
+  const code = launchFailureWithoutEffectsCode(
+    error,
+    'create-worktree',
+    trackTerminalSpawnDispatch(),
+    refusal
+  )
+  expect(code).toMatch(/^hook failed\nrun lintx+$/)
+  expect(code?.length).toBeLessThanOrEqual(128)
+  const message = agentLaunchFailureMessage(error, 'create-worktree')
+  expect(message).toMatch(/^hook failed\nrun lintx+$/)
+  expect(message?.length).toBeLessThanOrEqual(4224)
 })

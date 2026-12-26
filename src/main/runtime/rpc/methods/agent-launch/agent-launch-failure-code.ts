@@ -1,4 +1,6 @@
 import { formatTerminalStartFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayBlock } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   RuntimeLineageError,
@@ -32,14 +34,17 @@ const LAUNCH_FAILURE_CODE_MAX_LENGTH = 128
 /** Refusal text that may name a path as long as Linux's PATH_MAX, after its code. */
 const REFUSAL_TEXT_MAX_LENGTH = 4096 + LAUNCH_FAILURE_CODE_MAX_LENGTH
 
+/** The text can be a hook's output; sliced first so stripping stays cheap. */
+function recordedErrorText(text: string, maxLength: number): string {
+  return toSafeDisplayBlock(stripAnsiEscapeSequences(sliceAtCodeUnitLimit(text, maxLength)))
+}
+
 /** Bound error text on ingestion because the ledger is serialized whole per operation.
  * Do not impose the bound in row validation: rejecting a row this build wrote loses the entire store. */
 export function agentLaunchFailureCode(error: unknown): string {
   const code =
     error instanceof OrchestrationError ? error.code : error instanceof Error ? error.message : ''
-  return code.length > 0
-    ? sliceAtCodeUnitLimit(code, LAUNCH_FAILURE_CODE_MAX_LENGTH)
-    : 'agent_launch_failed'
+  return recordedErrorText(code, LAUNCH_FAILURE_CODE_MAX_LENGTH) || 'agent_launch_failed'
 }
 
 /** A coded refusal's own words, kept beside its code so a replay says the same; bounded likewise. */
@@ -51,7 +56,7 @@ export function agentLaunchFailureMessage(
     formatTerminalStartFailure(error) ??
     (error instanceof OrchestrationError ||
     (error instanceof Error && targetKind === 'create-worktree')
-      ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
+      ? recordedErrorText(error.message, REFUSAL_TEXT_MAX_LENGTH)
       : undefined)
   )
 }

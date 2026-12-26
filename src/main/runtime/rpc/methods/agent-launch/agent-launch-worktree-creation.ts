@@ -132,10 +132,11 @@ export function agentLaunchWorkspaceFactory(
           createdWithAgent: agent,
           ...(promisedAgentChat ? { promisedAgentChat } : {}),
           onWorkspaceCreated: (worktreeId) => {
-            refusal.onCheckoutLeft()
+            refusal.onEffectLeft()
             onWorkspaceCreated?.(worktreeId)
           },
-          onUnregisteredCheckoutLeft: refusal.onCheckoutLeft,
+          onUnregisteredCheckoutLeft: refusal.onEffectLeft,
+          onUnregisteredBranchLeft: refusal.onEffectLeft,
           // Chats have no startup command to sequence after setup; provision setup synchronously and return its completion token.
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true
