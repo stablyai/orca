@@ -10,6 +10,7 @@ export const REPO_CLONE_CANCEL_METHODS = [
   defineMethod({
     name: 'repo.cloneCancellable',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCloneCancellable,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {
@@ -35,6 +36,7 @@ export const REPO_CLONE_CANCEL_METHODS = [
   defineMethod({
     name: 'repo.cloneCancel',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCloneCancel,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {

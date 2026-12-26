@@ -25,6 +25,8 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.status',
     permission: 'workspace',
     share: 'not-shared',
+    // Only this desktop can update its SSH-managed servers, so it answers even a call naming one.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ManagedServerStatus,
     handler: ({ selector, skipTerminalCensus }) =>
       actions().status(selector, { terminalCensus: skipTerminalCensus !== true })
@@ -33,6 +35,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.update',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ManagedServerUpdate,
     handler: ({ selector, force, endInProcessTerminals, pastLiveTerminals }, { callerScope }) => {
       // A phone updates only through Update anyway (pastLiveTerminals, which keeps the version and
@@ -52,6 +55,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.rollback',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().rollback(selector)
   }),
@@ -59,6 +63,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.recover',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerRecover,
     handler: ({ selector, acceptChangedState }) =>
       actions().recover(selector, acceptChangedState === true)
@@ -67,6 +72,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.stop',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().stop(selector)
   }),
@@ -74,6 +80,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.cancelStop',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().cancelStop(selector)
   }),
@@ -82,6 +89,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.forget',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().forget(selector)
   })
