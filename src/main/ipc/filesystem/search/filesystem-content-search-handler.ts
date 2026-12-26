@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
 import {
@@ -19,10 +18,11 @@ const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])
 
 export function registerFilesystemContentSearchHandler(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, activeTextSearches } = context
   const searches = createSenderScopedRequestCancellations()
+  const newestSearches = new Map<string, symbol>()
   ipc.handle('fs:cancelSearch', (event, args: { requestToken: string }) => {
     searches.cancel(event, args.requestToken)
   })
@@ -71,6 +71,8 @@ export function registerFilesystemContentSearchHandler(
         if (previousChild) {
           stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
         }
+        const search = Symbol(searchKey)
+        newestSearches.set(searchKey, search)
         return await runBundledRipgrepTextSearch({
           options,
           rootPath,
@@ -79,12 +81,21 @@ export function registerFilesystemContentSearchHandler(
           wslDistroForOutput,
           signal,
           onSpawn: (child) => {
+            // A newer search may have started while this one was checking its folder.
+            if (newestSearches.get(searchKey) !== search) {
+              stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+              return () => undefined
+            }
             activeTextSearches.set(searchKey, child)
             return () => {
               if (activeTextSearches.get(searchKey) === child) {
                 activeTextSearches.delete(searchKey)
               }
             }
+          }
+        }).finally(() => {
+          if (newestSearches.get(searchKey) === search) {
+            newestSearches.delete(searchKey)
           }
         })
       } finally {

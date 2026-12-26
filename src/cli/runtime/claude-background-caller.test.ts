@@ -62,7 +62,7 @@ it.each([
 ])('drops the whole inherited identity when %s', async (_case, reply) => {
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
   expect((await identityAfter(JOB, reply)).identity).toEqual({})
-  await expect(resolveCaller()).rejects.toThrow(/Claude background session/)
+  await expect(resolveCaller()).rejects.toMatchObject({ code: 'no_active_sender_terminal' })
 })
 
 it('reports the outage, not a missing identity, when Orca never answered', async () => {

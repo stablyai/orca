@@ -8,9 +8,10 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
-import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
+import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -22,9 +23,15 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 export function createMarkdownLinkAction(
   _set: AppStoreSet,
   get: AppStoreGet
-): Pick<EditorSlice, 'activateMarkdownLink'> {
+): {
+  /** `clickOrder` is taken at the click, so one that waited for this chunk never beats a newer open. */
+  activateMarkdownLink: (
+    clickOrder: number,
+    ...args: Parameters<EditorSlice['activateMarkdownLink']>
+  ) => ReturnType<EditorSlice['activateMarkdownLink']>
+} {
   return {
-    activateMarkdownLink: async (rawHref, ctx) => {
+    activateMarkdownLink: async (clickOrder, rawHref, ctx) => {
       const initialState = get()
       let inferredRuntimeEnvironmentId: string | null | undefined
       if (!ctx.sourceOwner && ctx.runtimeEnvironmentId === undefined) {
@@ -63,7 +70,7 @@ export function createMarkdownLinkAction(
             : resolvedConnectionId === null
               ? { kind: 'local' }
               : { kind: 'ssh', connectionId: resolvedConnectionId })
-      if (sourceOwner.kind === 'unknown') {
+      if (!rawHref || sourceOwner.kind === 'unknown') {
         return
       }
       const sourceConnectionId = sourceOwner.kind === 'ssh' ? sourceOwner.connectionId : undefined
@@ -73,7 +80,8 @@ export function createMarkdownLinkAction(
         worktreePath: ctx.worktreeRoot,
         connectionId: sourceConnectionId
       }
-      const target = resolveMarkdownLinkTarget(rawHref, ctx.sourceFilePath, ctx.worktreeRoot)
+      const href = await preferRepositoryRootHref(rawHref, { ...ctx, sourceOwner }, get)
+      const target = resolveMarkdownLinkTarget(href, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target || target.kind === 'anchor') {
         return
       }
@@ -86,7 +94,10 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest()
+      const isCurrent = beginLinkOpenRequest(clickOrder)
+      if (!isCurrent()) {
+        return
+      }
       const openEditTarget = (
         file: {
           filePath: string
@@ -188,7 +199,7 @@ export function createMarkdownLinkAction(
             { resolveRemoteMarkdownFileLink, showRemoteMarkdownFileResolutionError },
             { activateAndRevealWorkspace }
           ] = await Promise.all([
-            import('@/components/editor/markdown/link-routing/markdown-remote-file-link'),
+            import('@/lib/editor/markdown/link-routing/markdown-remote-file-link'),
             import('@/lib/workspace/activation/worktree-activation')
           ])
           if (!isCurrent()) {

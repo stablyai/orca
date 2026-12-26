@@ -3,7 +3,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import {
   botMentionsAt,
   type BotMention
-} from '../../../../../../src/shared/bots/bot-mention-context'
+} from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { sentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 

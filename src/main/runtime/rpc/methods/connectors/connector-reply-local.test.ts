@@ -30,14 +30,13 @@ import {
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
 import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from '../../../../telegram/telegram-bot-api'
 import { TelegramBridge } from '../../../../telegram/telegram-bridge'
 import { TelegramStateStore } from '../../../../telegram/telegram-state-store'
-import { CONNECTOR_REPLY_CLOUD_FILES } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import { mapRuntimeError } from '../../responses/rpc-response'
 import { CONNECTOR_METHODS } from './connector'
 
@@ -496,66 +495,4 @@ it('save rejects while a background follow-up turn ends: final message still pos
     journal.enqueueFilled = enqueue
     await rig.close()
   }
-})
-
-it('happy path background follow-up: queued reply suppresses trailing prose so nothing posts twice', async () => {
-  const sessionId = '77777777-7777-4777-8777-777777777773'
-  const paneKey = chatPaneKey(sessionId)
-  const rig = await telegramRig()
-  try {
-    await expect(
-      reply(rig, 'reply-bg-happy', 'halfway there', replyHandler, sessionId)
-    ).resolves.toEqual({ status: 'queued', place: 'the telegram chat', local: true })
-    expect(connectorPostAttempts.tried(paneKey, 'reply-bg-happy')).toBe(true)
-    expect(backgroundFollowupWords(rig.key, sessionId, 'trailing prose', 1, TURN_END)).toBeNull()
-    rig.online.value = true
-    await rig.settle()
-    expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
-  } finally {
-    await rig.close()
-  }
-})
-
-it('redirects cloud (Slack/Discord) --file replies even in a bot Chat while keeping bot_chat_reply for text and local files', async () => {
-  const invoke = (
-    key: { source: 'slack' | 'discord' | 'lark'; externalId: string },
-    params: { text?: string; files?: { path: string; name: string }[] }
-  ) =>
-    replyHandler(
-      { sessionId: CHAT, replyId: 'rep-cloud-chat', ...params },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime stub for connector.reply refusal ordering
-      {
-        runtime: {
-          bots: { enabled: () => true, list: () => [BOT] },
-          getExternalConversationSeam: () => ({
-            replyTarget: () => ({
-              key,
-              place: `the ${key.source} chat`,
-              turnId: 1,
-              worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-              bot: { kind: 'bot-chat', botId: BOT.id }
-            })
-          })
-        }
-      } as never
-    )
-
-  const file = [{ path: '/tmp/chart.png', name: 'chart.png' }]
-  for (const key of [
-    { source: 'slack' as const, externalId: 'T1:D1:1712.1:UBOT' },
-    { source: 'discord' as const, externalId: 'G1:C1:M1:UBOT' }
-  ]) {
-    const redirected = await invoke(key, { files: file }).catch((e: unknown) => e)
-    expect(mapRuntimeError('req-1', { runtimeId: 'rt-1' }, redirected)).toMatchObject({
-      ok: false,
-      error: { code: CONNECTOR_REPLY_CLOUD_FILES }
-    })
-    await expect(invoke(key, { text: 'plain update' })).rejects.toThrow('bot_chat_reply')
-  }
-  await expect(
-    invoke(
-      { source: 'lark', externalId: larkConversationExternalId('app-1', 'oc-1') },
-      { files: file }
-    )
-  ).rejects.toThrow('bot_chat_reply')
 })

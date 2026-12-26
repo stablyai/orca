@@ -15,7 +15,7 @@ const PANE_IDENTITY_ENV = [
 let borrowedPaneIdentityDropped = false
 let unansweredPaneCheck: { error: unknown } | null = null
 
-/** True once this run dropped another pane's identity, so errors can say why the caller is unknown. */
+/** True once this run dropped another pane's identity, so no command guesses another terminal for it. */
 export function wasBorrowedPaneIdentityDropped(): boolean {
   return borrowedPaneIdentityDropped
 }
@@ -33,6 +33,7 @@ export async function dropBorrowedPaneIdentity(
   env: NodeJS.ProcessEnv,
   loadLocalClient: () => Promise<Pick<RuntimeClient, 'call'>>
 ): Promise<void> {
+  borrowedPaneIdentityDropped = false
   unansweredPaneCheck = null
   if (!env.CLAUDE_JOB_DIR || readInjectedAgentSessionId(env)) {
     return
@@ -58,7 +59,7 @@ async function isCallersOwnPane(
   }
   try {
     const client = await loadLocalClient()
-    const { result } = await client.call<{ conversationCameFromPane?: boolean }>(
+    const { result } = await client.call(
       'terminal.resolvePane',
       { paneKey, conversationId },
       { timeoutMs: 10_000 }

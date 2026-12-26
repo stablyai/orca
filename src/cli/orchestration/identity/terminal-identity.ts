@@ -200,17 +200,6 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
         "your own terminal's handle on that Orca."
     )
   }
-  if (wasBorrowedPaneIdentityDropped()) {
-    throw new RuntimeClientError(
-      'no_active_sender_terminal',
-      'This command runs in a Claude background session. Claude Code gives those the Orca variables ' +
-        'of the terminal that started its background service, and Orca could not confirm that this ' +
-        'session came from that terminal, so it ignored them. Orca can confirm this only when ' +
-        `agent status hooks are on. Pass --${flagName} with your own ` +
-        "terminal's handle — another pane's handle would act on its mailbox — or run the command " +
-        'from a Claude session in an Orca terminal that was not sent to the background.'
-    )
-  }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
   if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE) {
     throw structuredSessionRefusal(flagName)

@@ -25,7 +25,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
@@ -40,14 +41,13 @@ import {
 } from './droid-hook-config-files'
 import { droidFactoryDir } from './droid-factory-dir'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
 }
 
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
+const getManagedScriptPath = (): string => getSharedManagedScriptPath(getManagedScriptFileName())
 
 function getManagedCommand(scriptPath: string): string {
   // Factory runs hooks through cmd.exe, where unquoted profile spaces split the path.
@@ -61,8 +61,9 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookPostCommand('droid'),
       'exit /b 0',
       ''
@@ -320,7 +321,7 @@ export class DroidHookService {
         return buildStatus(next, command, 'droid-hook.sh')
       }
     } catch (err) {
-      return droidHookError(remoteSettingsPath, err instanceof Error ? err.message : String(err))
+      return droidHookError(remoteSettingsPath, errorMessage(err))
     }
   }
 

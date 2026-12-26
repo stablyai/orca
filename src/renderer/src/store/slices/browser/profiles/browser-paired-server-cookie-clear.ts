@@ -1,4 +1,3 @@
-import type { BrowserProfileClearDefaultCookiesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppStoreGet } from '../../../types'
@@ -28,7 +27,7 @@ export async function clearPairedServerProfileCookies(
   const clearServer = async (): Promise<boolean> => {
     if (!anyProfile) {
       return (
-        await callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
+        await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'browser.profileClearDefaultCookies',
           undefined,
@@ -46,7 +45,7 @@ export async function clearPairedServerProfileCookies(
       return false
     }
     return (
-      await callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
+      await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'browser.profileClearCookies',
         { profileId, executorRuntimeId: listing.executorRuntimeId },

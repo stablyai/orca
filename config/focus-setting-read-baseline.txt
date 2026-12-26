@@ -17,15 +17,15 @@
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
-1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
 1 src/renderer/src/components/bots/create/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
 1 src/renderer/src/components/bots/create/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
+1 src/renderer/src/components/bots/sidebar/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
 2 src/renderer/src/components/editor/EditorContent.tsx
 1 src/renderer/src/components/editor/csv/csv-link-routing.ts
-2 src/renderer/src/components/editor/external-changes/watching/editor-external-watch-targets.ts
+2 src/renderer/src/lib/editor/external-changes/watching/editor-external-watch-targets.ts
 1 src/renderer/src/components/editor/file-ownership/restored-editor-workspace-runtime-owner.ts
 2 src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
 1 src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
@@ -82,7 +82,7 @@
 2 src/renderer/src/components/setup-guide/use-setup-guide-progress.ts
 1 src/renderer/src/components/sidebar/chrome/SidebarSettingsHelpMenu.tsx
 1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx
-1 src/renderer/src/components/sidebar/project-admission/drop/sidebar-project-drop.ts
+1 src/renderer/src/lib/files/drop/sidebar-project-drop.ts
 2 src/renderer/src/components/sidebar/project-admission/drop/useSidebarProjectDrop.ts
 2 src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-selection.ts
 1 src/renderer/src/components/sidebar/setup-script-prompts/SetupScriptPromptCard.tsx
@@ -106,8 +106,8 @@
 2 src/renderer/src/components/sidebar/worktree-list/listing/rendered-sidebar-worktree-order.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-filters.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts
-1 src/renderer/src/components/sidebar/worktree-list/listing/visible-worktree-options-from-state.ts
-1 src/renderer/src/components/sidebar/worktree-list/listing/worktree-filter-visibility.ts
+1 src/renderer/src/lib/workspace/sidebar-visibility/visible-worktree-options-from-state.ts
+1 src/renderer/src/lib/workspace/sidebar-visibility/worktree-filter-visibility.ts
 1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectGroupDialogs.tsx
 1 src/renderer/src/components/skills/SkillsPage.tsx
 3 src/renderer/src/components/skills/setup/LinearAgentSkillSetupPrompt.tsx
@@ -152,13 +152,12 @@
 2 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
 15 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-edit-controller.tsx
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-edit-section.tsx
-4 src/renderer/src/components/task-page/linear/use-task-page-linear-context-state.ts
-5 src/renderer/src/components/task-page/linear/use-task-page-linear-view-state.ts
+3 src/renderer/src/components/task-page/linear/use-task-page-linear-context-state.ts
+4 src/renderer/src/components/task-page/linear/use-task-page-linear-view-state.ts
 3 src/renderer/src/components/task-page/use-task-page-detail-routing.ts
 2 src/renderer/src/components/task-page/use-task-page-provider-metadata.ts
-2 src/renderer/src/components/task-page/use-task-page-source-availability.ts
+1 src/renderer/src/components/task-page/use-task-page-source-availability.ts
 2 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
-1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-controller.ts
 1 src/renderer/src/components/terminal-pane/layout/close/retire-unbound-runtime-terminal-pane.ts
 2 src/renderer/src/components/terminal-pane/layout/close/terminal-pane-close-admission.ts
 2 src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
@@ -168,7 +167,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/pane-connection-context.ts
 1 src/renderer/src/components/terminal-pane/viewport/terminal-fit-restore.ts
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
-2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-create.ts
 5 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-create-actions.ts
 2 src/renderer/src/components/worktree-jump/results/use-worktree-jump-palette-filter.ts
 2 src/renderer/src/components/worktree-jump/state/WorktreeJumpPaletteSettings.tsx
@@ -177,18 +175,16 @@
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-create-action.ts
 3 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
 1 src/renderer/src/components/worktree-jump/workspaces/worktree-jump-palette-create-worktree.ts
-1 src/renderer/src/hooks/app-commands/settings-sidebar-ipc-bridge.ts
-1 src/renderer/src/hooks/composer-state/card-projection/composer-navigation-actions.ts
-1 src/renderer/src/hooks/composer-state/composer-source-state.ts
+1 src/renderer/src/app-shell/app-commands/settings-sidebar-ipc-bridge.ts
 1 src/renderer/src/hooks/composer-state/workspace-target/runtime-target-selection.ts
-2 src/renderer/src/hooks/ipc-events/app-lifetime-ipc-bridge.ts
-1 src/renderer/src/hooks/ipc-events/runtime-events/runtime-environment-subscription-selection.ts
-1 src/renderer/src/hooks/ipc-events/terminal/terminal-request-ipc-bridge.ts
+2 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts
+1 src/renderer/src/app-shell/ipc-events/runtime-events/runtime-environment-subscription-selection.ts
+1 src/renderer/src/app-shell/ipc-events/terminal/terminal-request-ipc-bridge.ts
 1 src/renderer/src/hooks/skills/discovery/use-active-skill-discovery-runtime-target.ts
 1 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 1 src/renderer/src/hooks/skills/runtime/useActiveProjectSkillRuntime.ts
 2 src/renderer/src/hooks/useEditorExternalWatch.ts # the lazy EditorExternalWatch host moved here from ActiveWorkspaceSyncGate (3 -> 1)
-1 src/renderer/src/hooks/useIpcEvents.ts
+1 src/renderer/src/app-shell/ipc-events/useIpcEvents.ts
 1 src/renderer/src/lib/agent-session/resume/history/launch-ai-vault-session.ts
 6 src/renderer/src/lib/browser/navigation/http-link-destinations.ts
 1 src/renderer/src/lib/browser/navigation/http-link-localhost-route.ts # extracted from http-link-routing.ts
@@ -210,6 +206,7 @@
 1 src/renderer/src/lib/workspace/ownership/terminal-close-route.ts
 3 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 1 src/renderer/src/lib/workspace/ownership/worktree-runtime-owner.ts # a setup terminal with no row spawns on the focused runtime
+2 src/renderer/src/lib/workspace/tabs/terminal-tab-create.ts
 2 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake.ts
@@ -218,9 +215,9 @@
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host
-17 src/renderer/src/runtime/jira/runtime-jira-client.ts
+11 src/renderer/src/runtime/jira/runtime-jira-client.ts
 2 src/renderer/src/runtime/jira/runtime-jira-summary-client.ts
-5 src/renderer/src/runtime/jira/runtime-jira-user-fields-client.ts
+4 src/renderer/src/runtime/jira/runtime-jira-user-fields-client.ts
 8 src/renderer/src/runtime/linear/runtime-linear-client.ts
 6 src/renderer/src/runtime/linear/runtime-linear-issue-client.ts
 12 src/renderer/src/runtime/linear/runtime-linear-project-client.ts
@@ -260,11 +257,11 @@
 1 src/renderer/src/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets.ts
 3 src/renderer/src/store/slices/jira/jira-async-actions.ts
 5 src/renderer/src/store/slices/jira/jira-collection-read-actions.ts
-32 src/renderer/src/store/slices/jira/jira-connection-actions.ts
+26 src/renderer/src/store/slices/jira/jira-connection-actions.ts
 8 src/renderer/src/store/slices/jira/jira-issue-read-actions.ts
 6 src/renderer/src/store/slices/jira/jira-read-coordination.ts
-1 src/renderer/src/store/slices/jira/jira.ts
-3 src/renderer/src/store/slices/linear/linear-async-actions.ts
+2 src/renderer/src/store/slices/jira/jira.ts # connect, test, select and disconnect read the default host at the click, moved here from jira-connection-actions.ts
+4 src/renderer/src/store/slices/linear/linear-async-actions.ts # no new read: the scan now sees that createLinearConnectionActions compares the default host
 2 src/renderer/src/store/slices/linear/linear-cache.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-issue-actions.ts
@@ -278,12 +275,12 @@
 3 src/renderer/src/store/slices/linear/linear-project-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-project-issue-actions.ts
 4 src/renderer/src/store/slices/linear/linear-project-list-actions.ts
-8 src/renderer/src/store/slices/linear/linear-slice-connection-actions.ts
+7 src/renderer/src/store/slices/linear/linear-slice-connection-actions.ts
 1 src/renderer/src/store/slices/linear/linear-slice-request-state.ts
 6 src/renderer/src/store/slices/linear/linear-slice-scope.ts
 11 src/renderer/src/store/slices/linear/linear-slice-status-actions.ts
 4 src/renderer/src/store/slices/linear/linear-team-actions.ts
-8 src/renderer/src/store/slices/linear/linear.ts
+9 src/renderer/src/store/slices/linear/linear.ts # connect, test, select and disconnect read the default host at the click, moved here from linear-slice-connection-actions.ts
 2 src/renderer/src/store/slices/preflight/preflight.ts
 1 src/renderer/src/store/slices/runtime-status/create-runtime-status-slice.ts
 5 src/renderer/src/store/slices/settings/create-settings-slice.ts

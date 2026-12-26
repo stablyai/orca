@@ -2,17 +2,17 @@ import { useMemo } from 'react'
 import { Users } from 'lucide-react-native'
 import { BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { Bot } from '../../../src/shared/bot-types'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   botGroupDraftAudience,
   formatBotGroupAudience
-} from '../../../src/shared/bots/bot-group-mentions'
+} from '../../../src/shared/bots/groups/bot-group-mentions'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useBotDraftImages } from './use-bot-draft-images'
+import { useBotDraftImages } from './core/use-bot-draft-images'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 /** The group composer's `@` members, the room's faces, who the draft reaches, the one bot that would answer, and its photos. */

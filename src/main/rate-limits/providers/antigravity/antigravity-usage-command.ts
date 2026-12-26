@@ -4,7 +4,7 @@ import {
   parseCliVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
+import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 
 // agy 1.5.22+ `usage` uses silent auth only; print mode can fall back to browser OAuth (#65208).
 const MIN_USAGE_SUBCOMMAND_VERSION = '1.5.22'

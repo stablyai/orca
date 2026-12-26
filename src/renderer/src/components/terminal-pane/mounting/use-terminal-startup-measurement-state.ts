@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useAppStore } from '../../../store/index'
-import type { TerminalPaneChatController } from '../chat/use-terminal-pane-chat-state'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalStartupMeasurementState({
-  isVisible,
-  measureWhileHidden,
-  tabId
-}: Pick<TerminalPaneChatController, 'isVisible' | 'measureWhileHidden' | 'tabId'>) {
+  tabSurface
+}: Pick<TerminalPaneGroups, 'tabSurface'>) {
+  const { isVisible, measureWhileHidden, tabId } = tabSurface
   const [startup] = useState(() => useAppStore.getState().pendingStartupByTabId[tabId])
   const [shouldMeasureHiddenStartupState, setShouldMeasureHiddenStartup] = useState(
     () => startup !== undefined && !isVisible

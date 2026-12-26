@@ -10,7 +10,7 @@ import {
   PANE,
   postHookEvent
 } from '../../../../agent-hooks/server/testing/server.test-fixtures'
-import { readHostAgentProcess } from '../../../../agent-hooks/server/windows-hook-agent-process'
+import { readHostAgentProcess } from '../../../../agent-hooks/server/exits/windows-hook-agent-process'
 import { TERMINAL_QUERY_METHODS } from './terminal-query-methods'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
