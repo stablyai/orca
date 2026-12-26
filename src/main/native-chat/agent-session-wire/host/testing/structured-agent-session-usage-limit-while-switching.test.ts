@@ -18,7 +18,6 @@ import {
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
-  completeContinue,
   LIMITED,
   queueActions,
   reading,
@@ -29,6 +28,7 @@ import {
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const limitedOnly = { send: LIMITED, resume: LIMITED }
+const letThrough = { send: 'done', resume: 'done' }
 
 /** What Send on the limited provider's card, then Resume, answer. */
 const tryLimited = async (actions: ReturnType<typeof queueActions>, card: string) => ({
@@ -72,41 +72,46 @@ async function afterExit(chat: Relaunched): Promise<Relaunched> {
   return chat
 }
 
-const leftUnknown = ({ current }: Relaunched, id: string) =>
-  eventually(async () => expect((await current.submission(id))?.dispatchState).toBe('unknown'))
+const left = ({ current }: Relaunched, id: string, state: 'pending' | 'unknown') =>
+  eventually(async () => expect((await current.submission(id))?.dispatchState).toBe(state))
 
 const goneAgent = { probeOwner: async () => ({ outcome: 'pid-absent' as const }) }
 
-it("refuses queued sends behind a pending message until the limit's own reset", async () => {
-  const chat = await relaunchedChat()
-  const actions = queueActions(chat)
+/** A chat at its limit whose switch to the other provider waits for that provider's account. */
+async function slowSwitchChat() {
+  const claudeHome = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/private-fixture/claude' }
+  let lookup: PromiseWithResolvers<typeof claudeHome> | undefined
+  const chat = await relaunchedChat(RESET, {
+    ...goneAgent,
+    hostDeps: {
+      resolveSwitchAccountHome: () => {
+        lookup = Promise.withResolvers<typeof claudeHome>()
+        return lookup.promise
+      }
+    }
+  })
   chat.setEnabled(false)
-  const mine = await actions.queue('mine')
-  await typeUnanswered(chat)
-  chat.at(59_999, null)
-  expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
-  chat.at(60_000, null)
-  expect(await actions.resume()).toBe('done')
-})
+  return {
+    chat,
+    actions: queueActions(chat),
+    mine: await queueActions(chat).queue('mine'),
+    looksUp: () => eventually(() => expect(lookup).toBeDefined()),
+    find: () => lookup!.resolve(claudeHome),
+    fail: () => lookup!.reject(new Error('fixture lookup failed'))
+  }
+}
+
+/** Room on the account the chat runs on now, long enough for the limit to count as over. */
+async function giveRoom({ pass }: Relaunched) {
+  await pass(20_000, reading(0, NOW + 20_000))
+  return pass(35_000, reading(0, NOW + 35_000))
+}
 
 it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
   "keeps the limit while another provider's account lookup %s",
   async (outcome) => {
-    const claudeHome = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/private-fixture/claude' }
-    let lookup: PromiseWithResolvers<typeof claudeHome> | undefined
-    const chat = await relaunchedChat(RESET, {
-      ...goneAgent,
-      hostDeps: {
-        resolveSwitchAccountHome: () => {
-          lookup = Promise.withResolvers<typeof claudeHome>()
-          return lookup.promise
-        }
-      }
-    })
+    const { chat, actions, mine, looksUp, find, fail } = await slowSwitchChat()
     const { current, journal } = chat
-    const actions = queueActions(chat)
-    chat.setEnabled(false)
-    const mine = await actions.queue('mine')
     await actions.queue('mine too')
     const before = current.dispatch.mock.calls.length
     const sent = current.send('for the other provider', undefined, {
@@ -114,7 +119,7 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
       targetSelection: { agent: 'claude' }
     })
     expect(await sent.result).toMatchObject({ ok: true })
-    await eventually(() => expect(lookup).toBeDefined())
+    await looksUp()
     expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
     expect(await actions.sendAll()).toBe(LIMITED)
     expect(await current.queuePause()).toBeNull()
@@ -122,7 +127,7 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
     expect(await journal.queuedMessages.pauses()).toMatchObject([{ reason: 'failed' }])
 
     if (outcome === 'succeeds') {
-      lookup!.resolve(claudeHome)
+      find()
       await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
       expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
       expect(current.dispatch.mock.calls[before]![0].clientMessageId).toBe(sent.id)
@@ -131,76 +136,94 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
     }
     let later = chat
     if (outcome === 'fails') {
-      lookup!.reject(new Error('fixture lookup failed'))
+      fail()
     } else {
       later = await afterCrash(chat)
     }
+    // The message is back in the queue, so it holds nothing once the account has room.
     await eventually(async () => expect(await current.drafts()).toHaveLength(3))
     expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls).toHaveLength(before)
+    await giveRoom(later)
+    expect(await queueActions(later).resume()).toBe('done')
   }
 )
 
+it("lets Resume through at the limit's own reset while the chat still waits to switch", async () => {
+  const { chat, actions, looksUp } = await slowSwitchChat()
+  const sent = chat.current.send('for the other provider', undefined, {
+    fence: chat.fence(),
+    targetSelection: { agent: 'claude' }
+  })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await looksUp()
+  chat.at(59_999, null)
+  expect(await actions.resume()).toBe(LIMITED)
+  chat.at(60_000, null)
+  expect(await actions.resume()).toBe('done')
+})
+
+it('drops the limit once a message meant for another provider is handed to this one, even if lost', async () => {
+  const { chat, actions, mine, looksUp, find } = await slowSwitchChat()
+  const { current, host } = chat
+  const stage = { kind: 'staged-target-selection' as const, now: NOW }
+  host.deps.resolveDefaultTargetSelection = () => undefined
+  await current.store.updateRecord(SESSION, {
+    ...stage,
+    targetSelection: { agent: 'claude', changedBy: { at: NOW, via: 'settings' } }
+  })
+  const sent = current.send('typed', undefined, { fence: chat.fence() })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await looksUp()
+  expect((await current.submission(sent.id))?.targetSelection?.agent).toBe('claude')
+  expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+
+  // Settings goes back to the provider the chat is on, so this message never switches it.
+  await current.store.updateRecord(SESSION, { ...stage, targetSelection: null })
+  find()
+  await eventually(async () =>
+    expect((await current.submission(sent.id))?.handedOverAt).toBeDefined()
+  )
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  expect(await actions.resume()).toBe('done')
+
+  const later = await afterCrash(chat)
+  await left(chat, sent.id, 'unknown')
+  expect(await tryLimited(queueActions(later), mine)).toEqual(letThrough)
+})
+
 it.each([
-  ['the agent exits', 'failed', afterExit],
-  ['the app restarts', 'restarted', afterCrash]
-] as const)('keeps the limit behind a message left unanswered when %s', async (_, reason, end) => {
+  ['is still on its way', 'pending', async (chat: Relaunched) => chat],
+  ['is lost when the agent exits', 'unknown', afterExit],
+  ['is lost when the app restarts', 'unknown', afterCrash]
+] as const)('refuses nothing behind a message to this provider that %s', async (_, state, end) => {
   const chat = await relaunchedChat(RESET, goneAgent)
-  const { current } = chat
   chat.setEnabled(false)
   const mine = await queueActions(chat).queue('mine')
   const id = await typeUnanswered(chat)
   const later = await end(chat)
-  await leftUnknown(chat, id)
-  expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
-
-  // Nothing continues this limit by itself, so the bar must offer the way out after the reset.
-  chat.at(60_000, null)
-  expect(await current.queuePause()).toEqual({ reason })
-  expect(await queueActions(later).resume()).toBe('done')
-  await eventually(async () => expect(await current.queuePause()).toBeNull())
+  await left(chat, id, state)
+  expect(await tryLimited(queueActions(later), mine)).toEqual(letThrough)
 })
 
-it.each([
-  ['the agent exits', afterExit],
-  ['the app restarts', afterCrash]
-] as const)(
-  'behind a message lost when %s, room on a switched account frees the queue only once a new message is answered',
-  async (_, end) => {
-    const chat = await relaunchedChat(RESET, goneAgent)
-    const { current } = chat
-    chat.setEnabled(false)
-    const mine = await queueActions(chat).queue('mine')
-    const lost = await typeUnanswered(chat)
-    const later = await end(chat)
-    await leftUnknown(chat, lost)
-    await later.pass(20_000, reading(0, NOW + 20_000))
-    await later.pass(35_000, reading(0, NOW + 35_000))
-    expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
-
-    const typed = await typeUnanswered(later, 'typed again')
-    expect(await current.handoff(mine)).toBeUndefined()
-    await completeContinue(later, typed, NOW + 35_000)
-    await eventually(async () => expect((await current.handoff(mine))?.handedOverAt).toBeDefined())
+it.each(["a person's own message", 'an automatic continue'] as const)(
+  'refuses nothing behind %s still unanswered on a switched account',
+  async (kind) => {
+    const chat = await relaunchedChat()
+    const actions = queueActions(chat)
+    chat.setEnabled(kind === 'an automatic continue')
+    const mine = await actions.queue('mine')
+    const continues = await giveRoom(chat)
+    if (kind === 'an automatic continue') {
+      expect(continues).toHaveLength(1)
+    } else {
+      expect(continues).toEqual([])
+      await typeUnanswered(chat)
+    }
+    expect(await tryLimited(actions, mine)).toEqual(letThrough)
   }
 )
-
-it('lets Resume through with no known reset while an ordinary message is pending', async () => {
-  const chat = await relaunchedChat(null)
-  chat.setEnabled(false)
-  await chat.pass(5_000, null)
-  await typeUnanswered(chat)
-  expect(await queueActions(chat).resume()).toBe('done')
-})
-
-it('lets Resume through a pending message once a later answer ended the limit', async () => {
-  const chat = await relaunchedChat()
-  chat.setEnabled(false)
-  await completeContinue(chat, await typeUnanswered(chat, 'answered'), NOW)
-  await typeUnanswered(chat, 'pending')
-  expect(await queueActions(chat).resume()).toBe('done')
-})
 
 /** Ends a /compact at the same limit an earlier request already hit. */
 async function limitCompact({ fence, journal }: Relaunched) {
@@ -217,30 +240,14 @@ async function limitCompact({ fence, journal }: Relaunched) {
   })
 }
 
-it('refuses the limited provider after a limited /compact while a message is pending', async () => {
+it('refuses nothing after a limited /compact while a message to the same provider is pending', async () => {
   const chat = await relaunchedChat()
   const actions = queueActions(chat)
   chat.setEnabled(false)
   await limitCompact(chat)
   const mine = await actions.queue('mine')
-  await actions.queue('mine too')
   await typeUnanswered(chat)
-  expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
-  expect(await actions.sendAll()).toBe(LIMITED)
-})
-
-it('holds agent mail behind a limited /compact only until a message is pending', async () => {
-  const chat = await relaunchedChat()
-  const { current, journal } = chat
-  chat.setEnabled(false)
-  await limitCompact(chat)
-  const mail = await queueActions(chat).queue('agent mail', { mail: true })
-  expect(await journal.queuedMessages.failureHolds()).toBe(true)
-  expect(await current.handoff(mail)).toBeUndefined()
-  const typed = await typeUnanswered(chat)
-  expect(await journal.queuedMessages.failureHolds()).toBe(false)
-  await completeContinue(chat, typed, NOW)
-  await eventually(async () => expect((await current.handoff(mail))?.handedOverAt).toBeDefined())
+  expect(await tryLimited(actions, mine)).toEqual(letThrough)
 })
 
 it('tells both apps that a refused Send, Send all or Resume met the usage limit', async () => {

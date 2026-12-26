@@ -55,7 +55,7 @@ export function structuredQueueHold(
 /** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
  *  the reset, later while the account still shows spent, or when a switched account frees the chat.
  *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left.
- *  Behind an unanswered message the status names no time, so the limit's own reset decides. */
+ *  While a message waits to switch agents the status names no time, so the limit's own reset decides. */
 export async function usageLimitRefusal(
   context: Pick<StructuredAgentSessionMutationContext, 'now'> & {
     readStatusSummary: (
@@ -65,7 +65,8 @@ export async function usageLimitRefusal(
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
   record: AgentSessionRecord | null
 ) {
-  const limited = activeUsageLimitCut(record, await ctx.journal.reads.standingUsageLimitCut())
+  const cut = await ctx.journal.reads.usageLimitCut({ switchingFrom: record?.provider })
+  const limited = activeUsageLimitCut(record, cut)
   const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
   const resetsAt = usageLimitContinueResetForCut(published, limited)
   if (!limited || resetsAt === undefined) {

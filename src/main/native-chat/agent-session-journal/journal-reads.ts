@@ -132,9 +132,11 @@ export type AgentSessionJournalReads = {
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
   terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
-  usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
-  /** The same limit, looked for past messages nobody has answered yet. */
-  standingUsageLimitCut(): Promise<HostUsageLimitCut | null>
+  /** `switchingFrom`, the chat's agent, also looks past messages still waiting to switch to another. */
+  usageLimitCut(options?: {
+    signal?: AbortSignal
+    switchingFrom?: string
+  }): Promise<HostUsageLimitCut | null>
   usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
     maxRows: number,
