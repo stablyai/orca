@@ -10,7 +10,7 @@ import {
 import { pinWorkerListSnapshot } from './fleet/worker-list-snapshot-store'
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
-import { WORKER_TERMINAL_LIST_STATES } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
+import { WORKER_TERMINAL_LIST_STATES } from '#shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 
 type WorkerListPageArgs = {
   runtime: OrcaRuntimeService

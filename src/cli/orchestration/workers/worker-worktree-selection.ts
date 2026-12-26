@@ -1,4 +1,4 @@
-import type { RuntimeWorktreeRecord } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { getPresentStringFlag } from '../../arguments/flags'
 import { RuntimeClient } from '../../runtime/client'
 import type { RuntimeClient as RuntimeClientType } from '../../runtime/client'
