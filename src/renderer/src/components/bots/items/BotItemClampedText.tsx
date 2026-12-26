@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../shared/list-overflow'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import './bot-item-clamped-text.css'
 
 const CLAMP_LINES = 3
 // Fallback when computed line-height is "normal" or unavailable (matches BotItemMarkdown's leading-[19px]).
@@ -16,6 +17,66 @@ function measuredLineHeight(node: HTMLElement): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_LINE_HEIGHT_PX
 }
 
+const TABLE_MARK = 'data-bot-item-clamped-table'
+
+function collapses(node: HTMLElement): boolean {
+  const lineHeight = measuredLineHeight(node)
+  return textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight)
+}
+
+// Tables escape line-clamp, so collapsed ones read as rows; when the rows fit, the grid shows whole.
+// Returns whether the body collapses, or null when it has no tables.
+function flattenTablesIfCollapsing(root: HTMLElement): boolean | null {
+  const wrappers: HTMLElement[] = []
+  for (const table of root.querySelectorAll('table')) {
+    if (table.parentElement) {
+      wrappers.push(table.parentElement)
+    }
+  }
+  if (wrappers.length === 0) {
+    return null
+  }
+  for (const wrapper of wrappers) {
+    wrapper.setAttribute(TABLE_MARK, '')
+  }
+  if (collapses(root)) {
+    return true
+  }
+  for (const wrapper of wrappers) {
+    wrapper.removeAttribute(TABLE_MARK)
+  }
+  return false
+}
+
+const STATE_MARK = 'data-bot-item-clamped'
+
+// The cut shortens scrollHeight, so a collapsed body is measured as it lays out uncut. The cut is
+// restored in the same task, so nothing paints in between and Show more never drops out.
+function collapsesUncut(node: HTMLElement): boolean {
+  const cut = node.className
+  const state = node.getAttribute(STATE_MARK)
+  node.removeAttribute('class')
+  node.setAttribute(STATE_MARK, 'idle')
+  try {
+    return flattenTablesIfCollapsing(node) ?? collapses(node)
+  } finally {
+    if (cut) {
+      node.className = cut
+    }
+    if (state === null) {
+      node.removeAttribute(STATE_MARK)
+    } else {
+      node.setAttribute(STATE_MARK, state)
+    }
+  }
+}
+
+function unflattenTables(root: HTMLElement): void {
+  for (const wrapper of root.querySelectorAll(`[${TABLE_MARK}]`)) {
+    wrapper.removeAttribute(TABLE_MARK)
+  }
+}
+
 export function BotItemClampedText({
   text,
   clampClassName,
@@ -23,7 +84,7 @@ export function BotItemClampedText({
   variant = 'default'
 }: {
   text: string
-  /** The cut's max height. */
+  /** Clamping utility (e.g. line-clamp-3). */
   clampClassName: string
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
@@ -42,14 +103,30 @@ export function BotItemClampedText({
     if (!node || open) {
       return
     }
-    const measure = (): void => {
-      const lineHeight = measuredLineHeight(node)
-      setClamped(textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight))
+    let collapsed = false
+    let width = -1
+    const layout = (): void => {
+      width = node.clientWidth
+      collapsed = collapsesUncut(node)
+      setClamped(collapsed)
     }
-    measure()
+    layout()
+    // The cut fixes a collapsed body's height, so it is remeasured only when its width changes.
     const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
-    return observeElementsResize(targets, measure)
-  }, [text, open])
+    const stopObserving = observeElementsResize(targets, () => {
+      if (!collapsed || node.clientWidth !== width) {
+        layout()
+      }
+    })
+    // Markdown renderers can remount a table wrapper without changing the text.
+    const remounts = new MutationObserver(layout)
+    remounts.observe(node, { childList: true, subtree: true })
+    return () => {
+      stopObserving()
+      remounts.disconnect()
+      unflattenTables(node)
+    }
+  }, [text, open, clampClassName])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
     : t('bots.items.view.showMore', 'Show more')
@@ -62,6 +139,7 @@ export function BotItemClampedText({
       <div
         ref={body}
         id={id}
+        data-bot-item-clamped={open ? undefined : clamped ? 'overflow' : 'idle'}
         onFocus={
           variant === 'underlined' && clamped && !open
             ? (event) => {
