@@ -83,8 +83,9 @@ export async function reopenClosedUnsavedFiles(
         if (runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) !== environmentId) {
           throw new Error("Another host's copy of the workspace is selected")
         }
-        // The first layout of a replaced stream does not know this tab and would drop it.
+        // The first layout of a replaced stream drops this tab; a draft's text is not in the file yet.
         if (
+          asDirtyDrafts &&
           environmentId &&
           awaitsServerFrames(useAppStore.getState(), environmentId, worktreeId)
         ) {
