@@ -49,6 +49,9 @@ export function botShareFlagWhere(spot: BotShareFlagSpot): string {
 
 /** The page that shows a flag's text; null when nothing shows it. */
 export function botShareFlagPage(spot: BotShareFlagSpot): BotSharePage | null {
+  if (spot.flag.where === 'bot.json#setupNote') {
+    return { kind: 'list', list: 'note' }
+  }
   if (!spot.part) {
     return null
   }
