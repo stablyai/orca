@@ -124,15 +124,14 @@ export function useKeptChatAccount(input: {
   const { target, sessionId } = input
   const { cards, shown } = input.queue
   const keeps = useKeepsAccounts(target, input.agent)
-  const waiting = useMemo(() => {
-    const ids = keeps
-      ? cards.flatMap((card) =>
-          card.state === 'returned' && waitsForChatAccount(card.returnedRejection)
-            ? [card.messageId]
-            : []
-        )
-      : []
-    return ids.length > 0 ? new Set(ids) : NONE
+  const { waiting, own } = useMemo(() => {
+    const held = (why: 'kept' | 'account') =>
+      cards
+        .filter((card) => keeps && card.state === 'returned')
+        .filter((card) => waitsForChatAccount(card.returnedRejection) === why)
+        .map((card) => card.messageId)
+    const own = new Set(held('kept'))
+    return { own, waiting: new Set([...own, ...held('account')]) }
   }, [keeps, cards])
   const [first] = waiting
   const [attempt, setAttempt] = useState(0)
@@ -161,8 +160,8 @@ export function useKeptChatAccount(input: {
       }
     ).catch((error: unknown) => toast.error(errorMessage(error)))
   }
-  // Undefined where the host could not say: those messages keep their own error and Retry.
-  const covered = answer !== null && answer.account === undefined ? NONE : waiting
+  // Without the line a message keeps its error, unless it only waited for the chat's own account.
+  const covered = account ? waiting : answer && answer.account === undefined ? NONE : own
   const sendable = answer?.account === null && !sending
   return {
     account,
@@ -183,22 +182,21 @@ export function useSessionWithoutKeptFailures(
   { account, covered, sendable }: KeptChat
 ): NativeChatLiveSession {
   const rows = rowsBesideStreamedText(journalItems)
-  const replaced = useMemo(
-    () =>
-      // Without an answer from the host the rows say it.
-      account || sendable
-        ? rows.flatMap(({ body, itemId, sequence }) => {
-            // The row a failed start leaves follows the send it was for, which names its card.
-            const sent =
-              body.kind === 'status' &&
-              waitsForChatAccount(body.failure) &&
-              submissions.findLast(({ submittedSequence: at }) => at !== undefined && at < sequence)
-            const card = sent && (sent.keptAsQueuedMessageId ?? sent.queuedMessageId)
-            return card && covered.has(card) ? [itemId] : []
-          })
-        : [],
-    [covered, rows, submissions, account, sendable]
-  )
+  const replaced = useMemo(() => {
+    let next = 0
+    return account || sendable
+      ? rows.flatMap(({ body, itemId, sequence }) => {
+          // Both are in journal order; the row a failed start leaves follows the send it was for.
+          while ((submissions[next]?.submittedSequence ?? sequence) < sequence) {
+            next += 1
+          }
+          const sent = submissions[next - 1]
+          const card = sent?.keptAsQueuedMessageId ?? sent?.queuedMessageId
+          const failed = body.kind === 'status' && waitsForChatAccount(body.failure)
+          return failed && card && covered.has(card) ? [itemId] : []
+        })
+      : []
+  }, [covered, rows, submissions, account, sendable])
   // Their messages leave the box once sent; what was already told there does not come back here.
   const [told, setTold] = useState(NONE)
   if (replaced.some((id) => !told.has(id))) {
