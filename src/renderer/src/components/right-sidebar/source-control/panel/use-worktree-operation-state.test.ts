@@ -10,6 +10,7 @@ import type {
 } from '../../../../../../shared/git/status/git-status-types'
 import { useSourceControlCommitAction } from '../commit/use-commit-action'
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
+import { recordFailedRemoteAction } from '../sync/settle-worktree-notices'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
 
 const STAGED: GitStatusEntry = {
@@ -89,14 +90,18 @@ async function landStatus(
   head: string,
   entries: GitStatusEntry[],
   ahead: number,
-  branch = 'main'
+  branch = 'main',
+  whileReading?: () => Promise<void>
 ): Promise<void> {
-  gitStatus.mockResolvedValueOnce({
-    head,
-    branch: `refs/heads/${branch}`,
-    entries,
-    conflictOperation: 'unknown',
-    upstreamStatus: { hasUpstream: true, ahead, behind: 0 }
+  gitStatus.mockImplementationOnce(async () => {
+    await whileReading?.()
+    return {
+      head,
+      branch: `refs/heads/${branch}`,
+      entries,
+      conflictOperation: 'unknown',
+      upstreamStatus: { hasUpstream: true, ahead, behind: 0 }
+    }
   })
   await act(() =>
     refreshGitStatusForWorktree({
@@ -110,18 +115,19 @@ async function landStatus(
   )
 }
 
-async function failCommitAndPush(panel: Panel, message = 'Add a'): Promise<void> {
+async function failCommitAndPush(
+  worktreeId: string,
+  panel: Panel,
+  message = 'Add a'
+): Promise<void> {
   await act(async () => {
     panel.current.updateCommitDraft(message)
     expect(await panel.current.handleCommit()).toBe(false)
-    panel.current.operationStore.setState({
-      remoteActionError: {
-        kind: 'push',
-        message: 'Push failed',
-        rawError: 'hook',
-        branchName: 'main'
-      },
-      observedUpstream: null
+    recordFailedRemoteAction(panel.current.operationStore, worktreeId, {
+      kind: 'push',
+      message: 'Push failed',
+      rawError: 'hook',
+      branchName: 'main'
     })
   })
 }
@@ -131,11 +137,11 @@ const notices = ({ current }: Panel) => [current.commitError, current.remoteActi
 it('keeps a failed commit or push notice while it is true and drops it once status shows it done', async () => {
   selectHost('wt', 'local')
   const { result } = mountPanel('wt')
-  const land = (...status: [string, GitStatusEntry[], number, string?]) =>
+  const land = (...status: [string, GitStatusEntry[], number, string?, (() => Promise<void>)?]) =>
     landStatus('wt', 'local', ...status)
 
   await land('c1', [STAGED], 0)
-  await failCommitAndPush(result)
+  await failCommitAndPush('wt', result)
   // The upstream counts here still predate the unpushed commit.
   expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 
@@ -166,7 +172,11 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
 
   // A push that moved the branch before it failed did not finish.
   await land('c3', [], 1)
-  await failCommitAndPush(result)
+  await failCommitAndPush('wt', result)
+  await land('c3', [], 0)
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
+  // The same, with a poll that read the old counts landing after the failure.
+  await land('c3', [], 1, 'main', () => failCommitAndPush('wt', result))
   await land('c3', [], 0)
   expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 })
@@ -175,7 +185,7 @@ it('keeps an unsent message that is only a part of the landed one', async () => 
   selectHost('part', 'local')
   const { result } = mountPanel('part')
   await landStatus('part', 'local', 'c1', [STAGED], 0)
-  await failCommitAndPush(result, 'Add')
+  await failCommitAndPush('part', result, 'Add')
 
   await landStatus('part', 'local', 'c3', [], 1)
   expect(notices(result)).toEqual([null, 'Push failed'])
@@ -190,7 +200,7 @@ it.each([
   selectHost(worktreeId, 'local')
   let panel = mountPanel(worktreeId)
   await landStatus(worktreeId, 'local', 'c1', [STAGED], 2)
-  await failCommitAndPush(panel.result)
+  await failCommitAndPush(worktreeId, panel.result)
 
   if (remount) {
     panel.unmount()
@@ -207,7 +217,7 @@ it.each([
   panel = remount ? mountPanel(worktreeId) : panel
   expect(notices(panel.result)).toEqual(['lint failed', 'Push failed'])
   // The shared slots still hold the server's clean status, so a commit sent now must not record it.
-  await failCommitAndPush(panel.result)
+  await failCommitAndPush(worktreeId, panel.result)
   await landStatus(worktreeId, 'local', 'c1', [UNSTAGED], 2)
   expect(notices(panel.result)).toEqual(['lint failed', 'Push failed'])
 

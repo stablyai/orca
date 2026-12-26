@@ -6,11 +6,14 @@ import type {
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
+import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
 import { historyHoldsSentCommit, sentCommitIsDone } from '../commit/sent-commit'
 import {
   findWorktreeOperationStore,
-  writeWorktreeCommitDraft
+  writeWorktreeCommitDraft,
+  type WorktreeOperationStore
 } from '../panel/worktree-operation-store'
+import type { SourceControlActionError } from './action-error'
 import { remoteActionErrorSettledByUpstream } from './remote-refresh'
 
 // The store's status slots are shared by same-id copies, so notices settle from the answer itself.
@@ -51,6 +54,16 @@ export function settleCommitNotice(
     },
     () => {}
   )
+}
+
+/** The failed command may have moved the counts, so nothing read before now can be the baseline. */
+export function recordFailedRemoteAction(
+  store: WorktreeOperationStore,
+  worktreeId: string,
+  remoteActionError: SourceControlActionError
+): void {
+  beginRemoteMutationUpstreamRefresh(worktreeId)
+  store.setState({ remoteActionError, observedUpstream: null })
 }
 
 /** Drop this copy's failed push or pull notice once its own counts show the work was done. */
