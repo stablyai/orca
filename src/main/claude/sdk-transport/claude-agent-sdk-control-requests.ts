@@ -10,6 +10,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { errorMessage } from '../../../shared/errors/error-message'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
+import * as uiControls from './claude-ui-control-request'
 
 export class ClaudeControlRequestError extends Error {
   constructor(
@@ -189,11 +190,7 @@ function claudeQueryMcpCallbackSubmitter(
 const missingClaudeControl = (subtype: string): Promise<never> =>
   Promise.reject(new ClaudeControlRequestError(subtype, `this SDK exposes no ${subtype} request`))
 
-type RunControl = <T>(
-  subtype: string,
-  invoke: (query: ClaudeControlQuery) => Promise<T>,
-  timeoutMs?: number | null
-) => Promise<T>
+type RunControl = appControls.RunControl
 
 function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   return {
@@ -228,7 +225,7 @@ function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   }
 }
 
-export type ClaudeControlSurface = {
+export type ClaudeControlSurface = uiControls.ClaudeUiControls & {
   interrupt: (
     options?: ClaudeControlOptions & { cancelQueued?: boolean }
   ) => Promise<SDKControlInterruptResponse | undefined>
@@ -271,6 +268,8 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
   }
   return {
     mcp: createClaudeMcpControls(run),
+    uiRequest: uiControls.claudeUiRequest(run, missingClaudeControl),
+    answerUiAsks: uiControls.claudeUiAnswering(query),
     interrupt: (options) =>
       run(
         'interrupt',

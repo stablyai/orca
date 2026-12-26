@@ -149,6 +149,11 @@ export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
   'agent-session.thread-goal.phone.v1' as const
 // The host answers agentSession.mcp, from desktops and phones alike.
 export const AGENT_SESSION_MCP_RUNTIME_CAPABILITY = 'agent-session.mcp.v1' as const
+// The host answers agentSession.subscribeModPanes and agentSession.modPane (Claude Code mod panes).
+export const AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY = 'agent-session.mod-panes.v1' as const
+// Why: hosts before this advertise mod-panes.v1 but refuse both methods from a phone.
+export const AGENT_SESSION_PHONE_MOD_PANES_RUNTIME_CAPABILITY =
+  'agent-session.mod-panes.phone.v1' as const
 // Why: hosts before this report accountUsage in options but refuse agentSession.accountUsage from a phone.
 export const AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY =
   'agent-session.account-usage.phone.v1' as const
@@ -261,6 +266,8 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
+    AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_MOD_PANES_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,

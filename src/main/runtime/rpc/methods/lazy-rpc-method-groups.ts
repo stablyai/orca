@@ -226,7 +226,8 @@ const SESSION_GROUPS = [
       streamingNames: [
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
-        'agentSession.subscribeTurnCompletions'
+        'agentSession.subscribeTurnCompletions',
+        'agentSession.subscribeModPanes'
       ]
     }
   ),

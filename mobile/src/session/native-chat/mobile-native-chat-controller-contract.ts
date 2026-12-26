@@ -66,6 +66,8 @@ export type MobileNativeChatController = {
   nativeChatStructured: boolean
   nativeChatVisualSource: MobileNativeChatVisualSource | null
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  /** Where Claude Code mods draw; absent where the host offers a phone none. */
+  nativeChatModSource?: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
   /** The paired desktop's choice to link bare `#123`; true until it answers. */

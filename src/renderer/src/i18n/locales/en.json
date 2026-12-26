@@ -25150,6 +25150,19 @@
       },
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
+      "modPanes": {
+        "label": "Plugin panes",
+        "show": "Show plugin panes",
+        "hide": "Hide plugin panes",
+        "close": "Close {{title}}",
+        "submit": "Submit",
+        "drawFailed": "This pane could not be drawn.",
+        "unsupported": "Orca can't show this part yet",
+        "clientFailed": "This mini-app could not run",
+        "soundCues": "Play the theme’s sounds",
+        "soundOff": "Turn the theme’s sound off",
+        "soundAmbience": "Add the theme’s background sound"
+      },
       "splitDown": "Split Down",
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",

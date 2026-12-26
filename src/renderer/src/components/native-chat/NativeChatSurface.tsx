@@ -14,6 +14,9 @@ import {
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
+import { NativeChatModPaneLayout } from './mod-panes/NativeChatModPanePanel'
+import { NativeChatModThemeContext } from './mod-panes/theme/NativeChatAppLook'
+import { NativeChatModBackdrop } from './mod-panes/theme/NativeChatModBackdrop'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
@@ -41,7 +44,9 @@ export function NativeChatSurface({
     find,
     menu,
     linkActionRequest,
-    closeLinkActions
+    closeLinkActions,
+    modPanes,
+    modTheme
   } = surface
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
@@ -62,16 +67,29 @@ export function NativeChatSurface({
         // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
         // Size containment lets descendants size against the chat pane (`cqh`) rather than the window.
         'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
-        className
+        className,
+        modTheme && 'relative isolate'
       )}
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
+      data-native-chat-mod-theme={modTheme?.scope}
+      data-native-chat-mod-ground={modTheme?.ground || modTheme?.hasScene ? '' : undefined}
     >
+      {modTheme?.sheet ? <style>{modTheme.sheet}</style> : null}
+      {modTheme && modPanes ? (
+        <NativeChatModBackdrop look={modTheme} store={modPanes.sites} />
+      ) : null}
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {children}
+              {modPanes ? (
+                <NativeChatModThemeContext value={modTheme}>
+                  <NativeChatModPaneLayout panes={modPanes}>{children}</NativeChatModPaneLayout>
+                </NativeChatModThemeContext>
+              ) : (
+                children
+              )}
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

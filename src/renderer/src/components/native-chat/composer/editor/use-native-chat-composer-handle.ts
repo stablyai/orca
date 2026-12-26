@@ -8,7 +8,11 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
-import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import { stripHiddenPromptCharactersAt } from '../../../../../../shared/text/prompt-hidden-characters'
+import {
+  reportNativeChatHiddenCharacters,
+  stripNativeChatAddedText
+} from '../controls/native-chat-hidden-characters'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -28,6 +32,8 @@ export function useNativeChatComposerHandle(
   const { textareaRef, isComposing, setDraft, setActiveSuggestion, ...pasteArgs } = args
   const {
     insertTypedText,
+    readDraft,
+    writeDraft,
     appendText: appendPlainText,
     acceptsText,
     insertPastedText,
@@ -103,6 +109,12 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
+      readDraft,
+      writeDraft: (text, cursor) => {
+        const draft = stripHiddenPromptCharactersAt(text, cursor)
+        reportNativeChatHiddenCharacters(attachmentScopeKey, draft.removed)
+        return writeDraft(draft.text, draft.cursor)
+      },
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
@@ -117,6 +129,9 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       insertPastedTextOrFile,
       acceptsText,
+      attachmentScopeKey,
+      readDraft,
+      writeDraft,
       appendText,
       handlePasteEvent,
       pasteFromClipboard,

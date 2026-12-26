@@ -260,6 +260,10 @@
     {
       "file": "src/platform/accessibility/accessibility-announcer.web.ts",
       "reason": "React Native Web's announceForAccessibility is a no-op and VoiceOver in the shell's WebView doesn't read the page's live regions, so the page asks the shell to announce through native.a11y.announce; without it, the caller keeps its live region."
+    },
+    {
+      "file": "src/session/native-chat/mods/MobileModSvg.web.tsx",
+      "reason": "A Claude Code mod's SVG is untrusted markup. The page draws it as an image document, which runs no scripts and fetches nothing it links; React Native's Image cannot draw SVG, so the native file parses it with react-native-svg and drops remote pictures."
     }
   ]
 }

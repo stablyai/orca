@@ -29,6 +29,7 @@ import {
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
+import { NativeChatModToolResultSite } from '../../mod-panes/NativeChatModToolSite'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 
 const TARGET_CLASS =
@@ -69,7 +70,11 @@ function ToolLineDetail({
           )}
         </pre>
       ) : null}
-      {body ? <NativeChatToolOutput body={body} /> : null}
+      {body ? (
+        <NativeChatModToolResultSite block={block} result={body}>
+          {(shown) => <NativeChatToolOutput body={shown} />}
+        </NativeChatModToolResultSite>
+      ) : null}
     </div>
   )
 }
@@ -125,7 +130,7 @@ export function NativeChatToolLine({
     label?.command === true && (label.verb !== null || label.described) && label.target.length > 0
 
   return (
-    <div>
+    <div data-native-chat-look="tool">
       <button
         type="button"
         onClick={() => hasDetail && setExpanded(!expanded)}

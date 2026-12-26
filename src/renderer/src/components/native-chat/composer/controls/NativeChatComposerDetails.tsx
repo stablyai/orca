@@ -1,5 +1,6 @@
 import { memo, useMemo, type ComponentProps } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { NativeChatModFooter } from '../../mod-panes/NativeChatModFooter'
 import { NativeChatComposerWorkspace } from './NativeChatComposerWorkspace'
 
 type WorkspaceProps = ComponentProps<typeof NativeChatComposerWorkspace>
@@ -26,10 +27,14 @@ export function useWorkspaceProps(
 
 export const NativeChatComposerDetails = memo(function NativeChatComposerDetails(
   props: WorkspaceProps
-): React.JSX.Element | null {
+): React.JSX.Element {
   const shown = useAppStoreKey(
     'settings',
     (settings) => settings?.nativeChatComposerDetails === true
   )
-  return shown ? <NativeChatComposerWorkspace {...props} /> : null
+  return (
+    <NativeChatModFooter isWorking={props.isWorking}>
+      {shown ? <NativeChatComposerWorkspace {...props} /> : null}
+    </NativeChatModFooter>
+  )
 })
