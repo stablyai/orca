@@ -1,4 +1,4 @@
-import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
+import type { JournalSubmissionSelector } from '../../agent-session-journal/submissions/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -7,7 +7,7 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { JournalQueueReopenCause } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'

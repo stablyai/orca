@@ -18,6 +18,8 @@ export type CodexAppServerExit = {
   code?: number | null
   signal?: NodeJS.Signals | null
   ownerLost?: true
+  inputAtExit?: ProviderInputAtExit
+  inputFailed?: true
   relayStop?: ProviderRelayStopReason
 }
 
@@ -25,6 +27,8 @@ export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
+  /** Called from `notify('initialized')` on a live connection, before any kept-server return. */
+  onInitialized?: () => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
@@ -43,6 +47,8 @@ export type CodexAppServerConnection = {
   readonly pid: number | undefined
   /** The launcher's watcher process, when the launch reported one. */
   readonly watcherPid?: number
+  /** Shared leases receive skill invalidations even while notification delivery is paused. */
+  readonly skillGeneration?: number
   readonly closed: boolean
   request: (
     method: string,
@@ -60,8 +66,13 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
-  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
-  markOutdated?: () => void
+  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
+   *  `stuckThreadId`: a thread whose file that server holds until it exits. */
+  markOutdated?: (stuckThreadId?: string) => void
+  /** Drains a shared server whose in-memory auth is stale and marks siblings for auth retirement. */
+  markAuthRetired?: () => void
+  /** True once this connection's shared server had its auth retired. */
+  readonly authRetired?: boolean
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
@@ -93,11 +104,14 @@ export type CodexAppServerConnection = {
     claimHelper?: (threadId: string) => boolean
     /** Whether another chat on the shared server owns this thread. */
     heldByOther?: (threadId: string) => boolean
+    heldThreads?: () => ReadonlySet<string>
     /** What each thread read here was spawned by (null: not a spawned agent), shared by every chat
      *  on the server; it never changes once Codex starts the thread. */
     spawnSources?: CodexThreadSpawnSources
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
+    /** True while dispatching a notification replayed from pre-attach daemon output on a shared server. */
+    replaying?: () => boolean
     /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
     handedOff?: () => boolean
     /** Relay connection dropped before proving the remote process exited. */
@@ -111,6 +125,7 @@ export type CodexAppServerConnection = {
     settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
+import type { ProviderInputAtExit } from '../../provider-process/provider-child'
 import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 

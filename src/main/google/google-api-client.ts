@@ -87,6 +87,8 @@ function parseBody(text: string): unknown {
 export type GoogleWrite = {
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   url: string
+  /** Refuse a change if the resource no longer has the version that was read. */
+  ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
@@ -96,7 +98,12 @@ export type GoogleWrite = {
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
-  get: <T>(service: GoogleService, url: string, read: (body: unknown) => T | null) => Promise<T>
+  get: <T>(
+    service: GoogleService,
+    url: string,
+    read: (body: unknown) => T | null,
+    headers?: Record<string, string>
+  ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
     service: GoogleService,
@@ -121,6 +128,7 @@ export type GoogleApi = {
 type Request = {
   method: string
   url: string
+  ifMatch?: string
   body?: Uint8Array<ArrayBuffer> | string
   contentType?: string
   headers?: Record<string, string>
@@ -161,6 +169,7 @@ export async function googleApi(
         headers: {
           ...request.headers,
           authorization: `Bearer ${bearer}`,
+          ...(request.ifMatch !== undefined ? { 'if-match': request.ifMatch } : {}),
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
         ...(request.body !== undefined ? { body: request.body } : {}),
@@ -211,8 +220,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read) => {
-      const value = await json(service, { method: 'GET', url }, read, false)
+    get: async (service, url, read, headers) => {
+      const value = await json(service, { method: 'GET', url, headers }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }
@@ -231,6 +240,7 @@ export async function googleApi(
           method: write.method,
           url: write.url,
           lookup: write.lookup,
+          ...(write.ifMatch !== undefined ? { ifMatch: write.ifMatch } : {}),
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },

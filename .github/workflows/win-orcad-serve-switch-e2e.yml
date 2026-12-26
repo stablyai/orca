@@ -11,7 +11,6 @@ on:
       - '!src/main/daemon/emulation/testing/serialize-grid-roundtrip.ts'
       - '!src/main/daemon/pty-subprocess/testing/mock-descendant-sweep.ts'
       - '!src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test-fixture.ts'
-      - '!src/main/daemon/endpoint/publication/testing/daemon-endpoint-reachability-test-harness.ts'
       # D7 packages production entries; the unit jobs own these test roots.
       - 'src/main/orcad/**'
       - '!src/main/orcad/**/*.test.ts'
@@ -36,6 +35,16 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     env:
+      ORCA_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/
       NODE_OPTIONS: --max-old-space-size=4096
       ORCA_BACKGROUND_LAUNCH: '1'
 
@@ -50,6 +59,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       - uses: ./.github/actions/prepare-windows-package-rust
         id: windows-rust
@@ -65,7 +82,7 @@ jobs:
           bun-version-file: config/.bun-version
           no-cache: true
 
-      - wait: windows-rust
+      - wait: [full-source, windows-rust]
 
       # The root install already built the shared packages.
       - name: Build desktop inputs

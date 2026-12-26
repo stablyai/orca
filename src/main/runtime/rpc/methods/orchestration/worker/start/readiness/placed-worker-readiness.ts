@@ -1,4 +1,5 @@
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
@@ -169,7 +170,9 @@ export async function wakeReusedSleptAgent(
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgentProcessIncarnation(placed.terminalHandle)
+  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    : null
   await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   return incarnation
 }
@@ -188,14 +191,15 @@ async function settleReadinessWait(
   if (setupStage.setup.state === 'failed' || unobserved) {
     args.onSetupFailed()
   }
-  throw new Error(
+  throw terminalExitError(
     wait.blockedReason
       ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession
           ? `Setup did not finish before the structured worker started (${wait.status}).`
-          : `Agent did not become ready (${wait.status}).`
+          : `Agent did not become ready (${wait.status}).`,
+    'exitCause' in wait ? wait.exitCause : undefined
   )
 }
 

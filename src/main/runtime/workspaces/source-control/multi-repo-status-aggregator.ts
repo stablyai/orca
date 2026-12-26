@@ -4,6 +4,7 @@ import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
+import { readBranchNamedDetached } from '../../../git/source-control/resolve-git-dir'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
@@ -11,6 +12,9 @@ import type {
   MultiRepoWorkspaceStatusSnapshot
 } from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
 
 export type CollectMultiRepoStatusOptions = {
@@ -19,18 +23,24 @@ export type CollectMultiRepoStatusOptions = {
   discoveryOptions?: NestedGitDiscoveryOptions
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
   discoverNested?: boolean
+  /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched. */
+  refusedMembers?: ReadonlyMap<string, Error>
 }
+
+type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error }
 
 const MAX_STATUS_CONCURRENCY = 4
 
 function parsePorcelainV2Status(stdout: string): {
   branch: string | null
+  headOid?: string
   upstream: string | null
   ahead: number
   behind: number
   changes: MultiRepoFileChange[]
 } {
   let branch: string | null = null
+  let headOid: string | undefined
   let upstream: string | null = null
   let ahead = 0
   let behind = 0
@@ -40,6 +50,13 @@ function parsePorcelainV2Status(stdout: string): {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) {
+      continue
+    }
+    if (token.startsWith('# branch.oid ')) {
+      const oid = token.slice('# branch.oid '.length)
+      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) {
+        headOid = oid
+      }
       continue
     }
     if (token.startsWith('# branch.head ')) {
@@ -97,7 +114,7 @@ function parsePorcelainV2Status(stdout: string): {
     }
   }
 
-  return { branch, upstream, ahead, behind, changes }
+  return { branch, headOid, upstream, ahead, behind, changes }
 }
 
 async function statusToken(
@@ -154,11 +171,28 @@ async function statusToken(
   return hash.digest('hex')
 }
 
+function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRepoRepositoryStatus {
+  return {
+    rootPath: root.rootPath,
+    relativePath: root.relativePath,
+    displayName: root.displayName,
+    ...(root.memberId ? { memberId: root.memberId } : {}),
+    branch: null,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    changes: [],
+    error: errorMessage(error)
+  }
+}
+
 async function queryRepoStatus(
   root: DiscoveredGitRepoRoot,
   ceilingDir?: string
 ): Promise<MultiRepoRepositoryStatus> {
   try {
+    // A status poll is no user act: a member in a stopped WSL distro reports it, untouched.
+    await assertWslUncPathRunning(root.rootPath)
     if (root.memberId) {
       const [dir, marker] = await Promise.all([
         fs.lstat(root.rootPath),
@@ -185,18 +219,10 @@ async function queryRepoStatus(
       )
     })
     if (result.code !== 0) {
-      return {
-        rootPath: root.rootPath,
-        relativePath: root.relativePath,
-        displayName: root.displayName,
-        ...(root.memberId ? { memberId: root.memberId } : {}),
-        branch: null,
-        upstream: null,
-        ahead: 0,
-        behind: 0,
-        changes: [],
-        error: result.stderr.trim() || `git status exited with code ${result.code}`
-      }
+      return failedRepoStatus(
+        root,
+        result.stderr.trim() || `git status exited with code ${result.code}`
+      )
     }
     if (result.stdoutTruncated) {
       throw new Error(
@@ -204,6 +230,7 @@ async function queryRepoStatus(
       )
     }
     const parsed = parsePorcelainV2Status(result.stdout)
+    parsed.branch ??= await readBranchNamedDetached(root.rootPath)
     return {
       rootPath: root.rootPath,
       relativePath: root.relativePath,
@@ -213,22 +240,15 @@ async function queryRepoStatus(
       ...parsed
     }
   } catch (error) {
-    return {
-      rootPath: root.rootPath,
-      relativePath: root.relativePath,
-      displayName: root.displayName,
-      ...(root.memberId ? { memberId: root.memberId } : {}),
-      branch: null,
-      upstream: null,
-      ahead: 0,
-      behind: 0,
-      changes: [],
-      error: error instanceof Error ? error.message : String(error)
-    }
+    return failedRepoStatus(root, error)
   }
 }
 
 async function safeRealpath(targetPath: string): Promise<string> {
+  // Resolving a path in a stopped WSL distro over 9P would start it.
+  if (await blockedWslDistroForPath(targetPath)) {
+    return targetPath
+  }
   try {
     return await fs.realpath(targetPath)
   } catch {
@@ -240,14 +260,16 @@ async function safeRealpath(targetPath: string): Promise<string> {
 export async function collectMultiRepoWorkspaceStatus(
   options: CollectMultiRepoStatusOptions
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  const candidates: DiscoveredGitRepoRoot[] = []
+  const candidates: StatusCandidate[] = []
   const seenRealPaths = new Set<string>()
 
   for (const member of options.explicitMembers ?? []) {
     if (member.kind !== 'git') {
       continue
     }
-    const real = await safeRealpath(member.checkoutPath)
+    // The caller's verdict holds even if the distro starts mid-poll: a poll never asks twice.
+    const refusal = options.refusedMembers?.get(member.memberId)
+    const real = refusal ? member.checkoutPath : await safeRealpath(member.checkoutPath)
     if (seenRealPaths.has(real)) {
       continue
     }
@@ -257,7 +279,8 @@ export async function collectMultiRepoWorkspaceStatus(
       relativePath: member.relativePath,
       displayName: member.displayName,
       isWorktreeOrSubmodule: true,
-      memberId: member.memberId
+      memberId: member.memberId,
+      ...(refusal ? { refusal } : {})
     })
   }
 
@@ -281,6 +304,9 @@ export async function collectMultiRepoWorkspaceStatus(
     const batch = candidates.slice(i, i + MAX_STATUS_CONCURRENCY)
     const batchResults = await Promise.all(
       batch.map(async (candidate) => {
+        if (candidate.refusal) {
+          return failedRepoStatus(candidate, candidate.refusal)
+        }
         const ceilingDir = candidate.memberId
           ? path.dirname(await safeRealpath(candidate.rootPath))
           : discoveredCeilingDir

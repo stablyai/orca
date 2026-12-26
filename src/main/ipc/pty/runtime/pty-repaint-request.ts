@@ -1,4 +1,4 @@
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 
 /** The host owning the PTY redraws its program; a host that cannot leaves queued input held.

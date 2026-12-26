@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
@@ -28,7 +29,7 @@ import {
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
-import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
+import type { JournalMailAttempt } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
   quitKeepsStartingStructuredAgent,
@@ -45,11 +46,15 @@ type ReadContext = {
   seal: (id: string) => void
   clientDelivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork' | 'childWorkOpen'
   >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'currentEventSink'>
+  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
+  runtimeState: Pick<
+    StructuredAgentSessionHostRuntimeState,
+    'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
+  >
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -240,6 +245,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
     },
+    /** The send its attached agent was started for; undefined when no send started it. */
+    agentStartedFor: (id: string): string | undefined =>
+      context().sessions.get(id)?.child?.startedFor,
     hasRunningAgent: (agent: string): boolean => {
       const { runtimeState, sessions, deps } = context()
       const matches = (id: string) => {
@@ -257,6 +265,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     agentRunning: (id: string): boolean => {
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
+    },
+    /** Its Codex is writing an answer, which a steer would cut off. */
+    writingAnswer: (id: string): boolean => {
+      const { deps, sessions } = context()
+      const child = sessions.get(id)?.child
+      const live =
+        child &&
+        deps.adapter.captureMessageSteeringInputs?.({
+          sessionId: id,
+          fence: child.fence,
+          acquisitionGeneration: child.generation
+        })
+      return live?.kind === 'codex' && live.writingAnswer === true
     },
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {

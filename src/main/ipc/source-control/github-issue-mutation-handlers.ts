@@ -1,6 +1,7 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { GitHubIssueMutationChannel } from '../../../shared/github/github-ipc-channels'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -12,14 +13,17 @@ import {
   assertRegisteredGitHubRepo,
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId,
+  readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandleRegistrar): void {
-  ipc.handle(
-    'gh:updateIssue',
-    async (
+export function registerGitHubIssueMutationHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar<GitHubIssueMutationChannel>
+): void {
+  registerIpcHandlers(ipc, {
+    'gh:updateIssue': async (
       event,
       args: GitHubRepoScopedArgs & {
         number: number
@@ -50,12 +54,8 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:addIssueComment',
-    async (
+    },
+    'gh:addIssueComment': async (
       event,
       args: {
         repoPath: string
@@ -96,73 +96,79 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:listLabels',
-    (
+    },
+    'gh:listLabels': (
       _event,
       args: GitHubRepoScopedArgs & {
         ownerRepo?: GitHubOwnerRepo
         expectedGhAccount?: GhAccountBinding | null
         includeColors?: boolean
+        /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      return listLabels(
-        repo.path,
-        repo.issueSourcePreference,
-        connectionId,
-        localGitOptions[0],
-        args.ownerRepo,
-        expectedGhAccount,
-        args.includeColors === true
+      return readGitHubRepoUnlessWslStopped(
+        store,
+        repo,
+        () =>
+          listLabels(
+            repo.path,
+            repo.issueSourcePreference,
+            connectionId,
+            localGitOptions[0],
+            args.ownerRepo,
+            expectedGhAccount,
+            args.includeColors === true
+          ),
+        { wake: args.wakeWslDistro === true }
       )
-    }
-  )
-
-  ipc.handle(
-    'gh:listAssignableUsers',
-    (
+    },
+    'gh:listAssignableUsers': (
       _event,
       args: GitHubRepoScopedArgs & {
         ownerRepo?: GitHubOwnerRepo
         expectedGhAccount?: GhAccountBinding | null
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      if (expectedGhAccount !== undefined) {
+      const read = (): ReturnType<typeof listAssignableUsers> => {
+        if (expectedGhAccount !== undefined) {
+          return listAssignableUsers(
+            repo.path,
+            repo.issueSourcePreference,
+            connectionId,
+            localGitOptions[0],
+            args.ownerRepo,
+            expectedGhAccount
+          )
+        }
+        if (args.ownerRepo) {
+          return listAssignableUsers(
+            repo.path,
+            repo.issueSourcePreference,
+            connectionId,
+            localGitOptions[0],
+            args.ownerRepo
+          )
+        }
         return listAssignableUsers(
           repo.path,
           repo.issueSourcePreference,
           connectionId,
-          localGitOptions[0],
-          args.ownerRepo,
-          expectedGhAccount
+          ...localGitOptions
         )
       }
-      if (args.ownerRepo) {
-        return listAssignableUsers(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo
-        )
-      }
-      return listAssignableUsers(
-        repo.path,
-        repo.issueSourcePreference,
-        connectionId,
-        ...localGitOptions
-      )
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
+      })
     }
-  )
+  })
 }

@@ -8,6 +8,7 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { quickCommandHostPlatform } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -95,7 +96,9 @@ export function runQuickCommandInNewTab({
   const store = useAppStore.getState()
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: {
+      command: flattenTerminalQuickCommand(command, quickCommandHostPlatform(worktreeId)).command
+    }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.

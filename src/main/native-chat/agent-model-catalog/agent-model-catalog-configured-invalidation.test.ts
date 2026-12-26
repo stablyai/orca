@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { acpModelCatalogInputStamp } from '../../acp/discovery/acp-model-catalog-input-stamp'
+import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import {
   agentModelCatalogResultFromEntry,
@@ -585,4 +587,99 @@ it('drops a folder-kept live default report when observeInputs changes during se
   await vi.waitFor(() =>
     expect(store.get(folderFp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
   )
+})
+
+it('keeps last concrete stamp for live-only entries across stamp-cache eviction', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-live-evicted-stamp'
+
+  store.observeInputs(fp, 'config-v1')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+  expect(store.get(fp)?.inputStamp).toBeUndefined()
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+  for (let i = 0; i <= AGENT_MODEL_CATALOG_MAX_ENTRIES; i += 1) {
+    store.observeInputs(`evict-stamp-${i}`, 'other')
+  }
+
+  store.observeInputs(fp, 'config-v2')
+  expect(store.get(fp)?.configured).toBeNull()
+})
+
+it('does not reject an unchanged fingerprint after unrelated concrete changes evict changedRevisions', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+  const fp = 'opencode-unchanged'
+
+  store.observeInputs(fp, 'config-v1')
+  const live = store.recordSuccess(
+    fp,
+    'opencode',
+    { origin: 'live-session', models: models(['a', 'b']) },
+    'live'
+  )
+  const capturedRev = store.inputRevision()
+
+  for (let i = 0; i <= AGENT_MODEL_CATALOG_MAX_ENTRIES + 1; i += 1) {
+    const other = `other-changed-${i}`
+    store.observeInputs(other, 'v1')
+    store.observeInputs(other, 'v2')
+  }
+
+  store.recordConfiguredDefault(fp, { modelId: 'a', effort: 'low' }, live?.live, capturedRev)
+  expect(store.get(fp)?.configured).toMatchObject({ modelId: 'a', effort: 'low' })
+})
+
+it('matches command-kind account-scoped ACP input stamps across prewarm and workspace reads', async () => {
+  const home = await createTempStateDir()
+  const workspace = await createTempStateDir()
+  const configFiles = vi.fn(({ directory }: { directory: string }) => [join(directory, 'cfg.json')])
+  const baseSpec = {
+    modelConfigFiles: configFiles
+  } as unknown as AcpLaunchSpec
+  const accountScopedSpec = {
+    ...baseSpec,
+    modelDiscovery: {
+      kind: 'command',
+      args: ['models'],
+      parse: () => [],
+      listingNamesConfiguredModel: false
+    }
+  } as unknown as AcpLaunchSpec
+  const folderScopedSpec = {
+    ...baseSpec,
+    modelDiscovery: {
+      kind: 'command',
+      args: ['models'],
+      parse: () => [],
+      listingNamesConfiguredModel: false,
+      otherReleasesListInSession: true
+    }
+  } as unknown as AcpLaunchSpec
+
+  const baseInput = { command: 'fake-cli', prefixArgs: [] as const, env: {}, homePath: home }
+  const prewarmAccount = await acpModelCatalogInputStamp(accountScopedSpec, {
+    ...baseInput,
+    workspace: ''
+  })
+  const chatAccount = await acpModelCatalogInputStamp(accountScopedSpec, {
+    ...baseInput,
+    workspace
+  })
+  expect(chatAccount).toBe(prewarmAccount)
+
+  const prewarmFolder = await acpModelCatalogInputStamp(folderScopedSpec, {
+    ...baseInput,
+    workspace: ''
+  })
+  const chatFolder = await acpModelCatalogInputStamp(folderScopedSpec, {
+    ...baseInput,
+    workspace
+  })
+  expect(chatFolder).not.toBe(prewarmFolder)
 })

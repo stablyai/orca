@@ -1,11 +1,13 @@
 import {
   agentModelCatalogEntry,
-  agentModelCatalogListingKey,
   entryWithConfiguredDefault,
-  serializedAgentModelCatalogListing,
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry
 } from './agent-model-catalog-entry'
+import {
+  agentModelCatalogListingKey,
+  serializedAgentModelCatalogListing
+} from './agent-model-catalog-listing-key'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import { retireAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
@@ -31,16 +33,11 @@ export function withoutAgentModelCatalogConfiguredDefault(
   return withSeenRows(rebuilt, entry.seen) ?? entry
 }
 
-type ObservedInputStamp = {
-  current: string | null
-  lastConcrete?: string
-}
-
 export class AgentModelCatalogInputs {
-  private readonly inputStamps = new Map<string, ObservedInputStamp>()
+  private readonly inputStamps = new Map<string, string | null>()
+  private readonly lastConcreteStamps = new Map<string, string>()
   private readonly changedRevisions = new Map<string, number>()
   private nextRevision = 0
-  private evictedChangeRevision = 0
 
   constructor(
     private readonly state: {
@@ -60,14 +57,14 @@ export class AgentModelCatalogInputs {
   ) {}
 
   stampFor(fingerprint: string): string | null | undefined {
-    return this.inputStamps.get(fingerprint)?.current
+    return this.inputStamps.get(fingerprint)
   }
 
   inputRevision(): number {
     return this.nextRevision
   }
 
-  private setObservedStamp(fingerprint: string, stamp: ObservedInputStamp): void {
+  private setObservedStamp(fingerprint: string, stamp: string | null): void {
     this.inputStamps.delete(fingerprint)
     this.inputStamps.set(fingerprint, stamp)
     if (this.inputStamps.size > this.state.cap) {
@@ -75,17 +72,41 @@ export class AgentModelCatalogInputs {
     }
   }
 
+  private pruneMapOutsideEntries(map: Map<string, unknown>): void {
+    if (map.size <= this.state.cap) {
+      return
+    }
+    let nonEntryCount = 0
+    for (const key of map.keys()) {
+      if (!this.state.entries.has(key)) {
+        nonEntryCount += 1
+      }
+    }
+    if (nonEntryCount <= this.state.cap) {
+      return
+    }
+    for (const key of map.keys()) {
+      if (nonEntryCount <= this.state.cap) {
+        break
+      }
+      if (!this.state.entries.has(key)) {
+        map.delete(key)
+        nonEntryCount -= 1
+      }
+    }
+  }
+
+  private setLastConcreteStamp(fingerprint: string, stamp: string): void {
+    this.lastConcreteStamps.delete(fingerprint)
+    this.lastConcreteStamps.set(fingerprint, stamp)
+    this.pruneMapOutsideEntries(this.lastConcreteStamps)
+  }
+
   private recordConcreteChange(fingerprint: string): void {
     const revision = ++this.nextRevision
     this.changedRevisions.delete(fingerprint)
     this.changedRevisions.set(fingerprint, revision)
-    if (this.changedRevisions.size > this.state.cap) {
-      const oldest = this.changedRevisions.entries().next().value
-      if (oldest) {
-        this.changedRevisions.delete(oldest[0])
-        this.evictedChangeRevision = Math.max(this.evictedChangeRevision, oldest[1])
-      }
-    }
+    this.pruneMapOutsideEntries(this.changedRevisions)
   }
 
   noteInputChange(fingerprint: string): void {
@@ -96,24 +117,24 @@ export class AgentModelCatalogInputs {
   hydrateStamp(fingerprint: string, stamp: string): void {
     const existing = this.inputStamps.get(fingerprint)
     if (existing === undefined) {
-      this.setObservedStamp(fingerprint, { current: stamp, lastConcrete: stamp })
-    } else if (existing.current === null && existing.lastConcrete === undefined) {
-      this.setObservedStamp(fingerprint, { current: null, lastConcrete: stamp })
+      this.setObservedStamp(fingerprint, stamp)
+    }
+    if (!this.lastConcreteStamps.has(fingerprint)) {
+      this.setLastConcreteStamp(fingerprint, stamp)
     }
   }
 
   observeInputs(fingerprint: string, stamp: string | undefined): void {
-    const previous = this.inputStamps.get(fingerprint)
-    const previousStamp = previous?.current
+    const previousStamp = this.inputStamps.get(fingerprint)
     const observed = stamp ?? null
     const entry = this.state.entries.get(fingerprint)
-    const priorStamp = previous?.lastConcrete ?? entry?.inputStamp
+    const priorStamp = this.lastConcreteStamps.get(fingerprint) ?? entry?.inputStamp
     const concreteChanged = observed !== null && priorStamp !== undefined && priorStamp !== observed
     const lastConcrete = observed ?? priorStamp
-    this.setObservedStamp(fingerprint, {
-      current: observed,
-      ...(lastConcrete !== undefined ? { lastConcrete } : {})
-    })
+    this.setObservedStamp(fingerprint, observed)
+    if (lastConcrete !== undefined) {
+      this.setLastConcreteStamp(fingerprint, lastConcrete)
+    }
     if (concreteChanged) {
       this.recordConcreteChange(fingerprint)
     }
@@ -135,7 +156,7 @@ export class AgentModelCatalogInputs {
     source?: AgentModelCatalogEntry['live'],
     expectedInputRevision?: number
   ): void {
-    const changedAt = this.changedRevisions.get(fingerprint) ?? this.evictedChangeRevision
+    const changedAt = this.changedRevisions.get(fingerprint) ?? 0
     if (expectedInputRevision !== undefined && changedAt > expectedInputRevision) {
       return
     }
