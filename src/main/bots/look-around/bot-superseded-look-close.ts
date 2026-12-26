@@ -50,7 +50,7 @@ export async function closeSupersededLook(
       if (await hasWaitingInput(host, sessionId)) {
         return
       }
-      await host.setSessionTabVisibility(sessionId, false, undefined, {
+      await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
         check: () => {
           if (!isClosableSupersededLook(host, sessionId)) {
             throw new SupersededLookNoLongerClosable()

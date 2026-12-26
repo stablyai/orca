@@ -46,8 +46,8 @@ import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
 } from './workspace-cleanup-run-history'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace

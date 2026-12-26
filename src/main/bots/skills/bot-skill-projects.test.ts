@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { syncSkillLinks } from './bot-skill-links'
 import { scanSkillProject } from './bot-skill-projects'
 
 let root: string
@@ -78,4 +79,25 @@ describe('a linked project skill scan', () => {
     await writeSkill('.agents/skills/synced/x', 'x')
     expect(await scannedNames()).toEqual(['x'])
   })
+})
+
+it('links the other skills when one fails, and drops an unlinked one without touching any files', async () => {
+  const skills = join(root, 'skills')
+  await mkdir(join(skills, 'taken'), { recursive: true })
+  await writeFile(join(skills, 'taken', 'mine.txt'), 'kept')
+  await writeSkill('.', 'linked')
+  await symlink(project, join(skills, 'unlinked'), dirLink)
+  const target = await realpath(project)
+  const failures = await syncSkillLinks(
+    skills,
+    new Map([
+      ['taken', target],
+      ['later', target]
+    ])
+  )
+  expect(failures).toHaveLength(1)
+  expect((await readdir(skills)).sort()).toEqual(['later', 'taken'])
+  expect(await realpath(join(skills, 'later'))).toBe(target)
+  expect(await readdir(join(skills, 'taken'))).toEqual(['mine.txt'])
+  expect(await readdir(target)).toEqual(['SKILL.md'])
 })

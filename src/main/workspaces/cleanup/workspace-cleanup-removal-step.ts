@@ -30,7 +30,7 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-holds'
+} from './scan/workspace-cleanup-bot-holds'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(

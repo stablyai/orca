@@ -10,13 +10,13 @@ import {
 } from '@stablyai/playwright-test'
 import { runProcess } from '@orca/process-host'
 import { forwardElectronProcessLogs } from './orca-app'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getElectronIsolatedKeychainArgs } from './electron-launch-args'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getElectronIsolatedKeychainArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
-} from './electron-home-isolation'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
 import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
 import type { OrcaCliResult } from './compiled-orca-cli'
 import {

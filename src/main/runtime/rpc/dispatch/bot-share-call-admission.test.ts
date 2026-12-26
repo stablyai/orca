@@ -48,8 +48,8 @@ import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
-import { BOT_ITEMS_METHODS } from '../methods/bots-items'
-import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
+import { BOT_ITEMS_METHODS } from '../methods/bots/items/bots-items'
+import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots/items/owner-methods'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -225,6 +225,7 @@ beforeEach(() => {
         name: 'agentSession.history',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: HistoryParams,
         handler: ran
       }),
@@ -232,6 +233,7 @@ beforeEach(() => {
         name: 'agentSession.respondToApproval',
         permission: 'workspace',
         share: SHARE_BY_ENVELOPE_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: RespondParams,
         handler: ran
       }),
@@ -239,6 +241,7 @@ beforeEach(() => {
         name: 'bots.chats',
         permission: 'workspace',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotChats,
         handler: ran
       }),
@@ -246,6 +249,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.uploadStart',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentUploadStartParams,
         handler: ran
       }),
@@ -253,6 +257,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.read',
         permission: 'workspace',
         share: SHARE_BY_ATTACHMENT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentReadParams,
         handler: ran
       }),
@@ -260,6 +265,7 @@ beforeEach(() => {
         name: 'files.readDir',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileDirRead,
         // Answers with the params it ran with, as the read would use them.
         handler: (params) => params
@@ -268,6 +274,7 @@ beforeEach(() => {
         name: 'files.stat',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileTreePath,
         // A part of the path swapped for a symlink out while the read runs.
         handler: confinedFolderRead(async () => {
@@ -280,6 +287,7 @@ beforeEach(() => {
         name: 'files.read',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileOpen,
         handler: ran
       }),
@@ -287,6 +295,7 @@ beforeEach(() => {
         name: 'bots.slack.state',
         permission: 'accounts-admin',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackBot,
         handler: ran
       }),
@@ -294,6 +303,7 @@ beforeEach(() => {
         name: 'bots.slack.setUpApp',
         permission: 'accounts-admin',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackSetUp,
         handler: ran
       }),
@@ -301,6 +311,7 @@ beforeEach(() => {
         name: 'bots.chats.seen',
         permission: 'workspace',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: null,
         handler: ran
       }),

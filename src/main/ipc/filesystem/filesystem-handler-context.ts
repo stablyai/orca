@@ -2,18 +2,27 @@ import type { ChildProcess } from 'node:child_process'
 import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
+import type { DownloadDestinationVersion } from './downloads/filesystem-download-promotion'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 
 export type DownloadSession = {
   destinationPath: string
   tempPath: string
-  destinationExisted: boolean
+  destinationVersion: DownloadDestinationVersion | null
   handle: FileHandle
   cleanupTimer: ReturnType<typeof setTimeout>
   disposeRendererLifetime: () => void
 }
 
-export type FilesystemHandlerContext = {
+export type DownloadSessionContext = {
+  downloadSessions: Map<string, DownloadSession>
+  closeDownloadSession: (
+    transferId: string,
+    cleanupTemp: boolean
+  ) => Promise<DownloadSession | null>
+}
+
+export type FilesystemHandlerContext = DownloadSessionContext & {
   store: Store
   /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
   beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
@@ -21,22 +30,11 @@ export type FilesystemHandlerContext = {
   trashItem?: (path: string) => Promise<void>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   activeTextSearches: Map<string, ChildProcess>
-  downloadSessions: Map<string, DownloadSession>
   listFilesCancellations: SenderScopedRequestCancellations
   gitStatusCancellations: SenderScopedRequestCancellations
-  closeDownloadSession: (
-    transferId: string,
-    cleanupTemp: boolean
-  ) => Promise<DownloadSession | null>
 }
 
-export function createFilesystemHandlerContext(
-  store: Store,
-  commitMessageAgentEnv: CommitMessageAgentEnvironmentResolvers | undefined,
-  listFilesCancellations: SenderScopedRequestCancellations,
-  gitStatusCancellations: SenderScopedRequestCancellations
-): FilesystemHandlerContext {
-  const activeTextSearches = new Map<string, ChildProcess>()
+export function createDownloadSessionContext(): DownloadSessionContext {
   const downloadSessions = new Map<string, DownloadSession>()
 
   const closeDownloadSession = async (
@@ -68,13 +66,22 @@ export function createFilesystemHandlerContext(
     return session
   }
 
+  return { downloadSessions, closeDownloadSession }
+}
+
+export function createFilesystemHandlerContext(
+  store: Store,
+  commitMessageAgentEnv: CommitMessageAgentEnvironmentResolvers | undefined,
+  listFilesCancellations: SenderScopedRequestCancellations,
+  gitStatusCancellations: SenderScopedRequestCancellations
+): FilesystemHandlerContext {
+  const activeTextSearches = new Map<string, ChildProcess>()
   return {
     store,
     commitMessageAgentEnv,
     activeTextSearches,
-    downloadSessions,
+    ...createDownloadSessionContext(),
     listFilesCancellations,
-    gitStatusCancellations,
-    closeDownloadSession
+    gitStatusCancellations
   }
 }

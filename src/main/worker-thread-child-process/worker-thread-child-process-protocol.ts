@@ -123,7 +123,7 @@ export function discoveryQueue(port: WorkerThreadChildPort) {
       }
       if (query.kind === 'shell') {
         const { selectWindowsShell } =
-          await import('../startup/shell-environment/windows-shell-path-hydration.js')
+          await import('../shell-environment/windows-shell-path-hydration.js')
         return active() ? selectWindowsShell(query) : undefined
       }
       const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')

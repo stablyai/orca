@@ -10,7 +10,7 @@ import type {
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import { assertAgentComposerEmpty } from './occupied-agent-composer'
+import { agentComposerProvablyOccupied, composerOccupiedRefusal } from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
   RuntimeHeadlessTerminal
@@ -30,6 +30,8 @@ export type AgentPromptPermissionGuardsHost = {
   getOutputSequence(ptyId: string): number
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
   getRecipientAgent(ptyId: string): TerminalAgent | null
+  /** Whether Pi's input box holds text, as Orca's Pi extension last reported it. */
+  readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined
   /** A mail notice is being typed into this pane now. */
   hasMailFlight(ptyId: string): boolean
 }
@@ -87,13 +89,8 @@ export class AgentPromptPermissionGuards {
         this.throwIfReturned(baseline, current)
       }
       assertAgentPromptPermissionSafe(baseline, current)
-      if (options.refuseComposerDraft && !this.holdsOwnMailNotice(ptyId)) {
-        assertAgentComposerEmpty(
-          handle,
-          this.screens.wholeModel(ptyId),
-          this.host.getOutputSequence(ptyId),
-          this.host.getRecipientAgent(ptyId)
-        )
+      if (options.refuseComposerDraft && this.holdsUnsentDraft(ptyId)) {
+        throw composerOccupiedRefusal(handle)
       }
     }
     assertSafe(baseline)
@@ -114,6 +111,24 @@ export class AgentPromptPermissionGuards {
         assertAgentPromptPermissionSafe(baseline, current)
       }
     }
+  }
+
+  /** Whether a prompt written now would be refused with `agent_prompt_blocked`. */
+  refusesOnPermission(handle: string, ptyId: string): boolean {
+    return this.host.getActivity(handle, ptyId).status === 'permission'
+  }
+
+  holdsUnsentDraft(ptyId: string): boolean {
+    const agent = this.host.getRecipientAgent(ptyId)
+    return (
+      !this.holdsOwnMailNotice(ptyId) &&
+      agentComposerProvablyOccupied(
+        this.screens.wholeModel(ptyId),
+        this.host.getOutputSequence(ptyId),
+        agent,
+        this.host.readReportedDraft(ptyId, agent)
+      )
+    )
   }
 
   /** Under `wait`, a pre-paste refusal is the hold's to resume rather than the caller's to see. */

@@ -240,6 +240,7 @@ export async function installOrcadBundle(
       conn,
       host: options.host,
       localOrcadDir: options.localOrcadDir,
+      packed: options.packed,
       remoteDir,
       target: options.target,
       installModel,

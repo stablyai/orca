@@ -96,6 +96,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     // Dispatch already admitted the environment's session; do not resolve another caller from params.
     handler: (
@@ -122,6 +123,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'reads', targets: { sessionId: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
@@ -134,6 +136,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { sessionId: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionAddressParams,
     handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
       const db = runtime.getOrchestrationDb()
@@ -153,6 +156,8 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
     share: 'not-shared',
+    // Sender cards resolve on the host that owns the orchestration records.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PartyLocationParams,
     // Resolve the chat sender's live /clear successor on its owning host.
     handler: (params, ctx): Promise<OrchestrationPartyLocationResult> => locateParty(params, ctx)
@@ -162,6 +167,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PartyLocationParams,
     // The lookup, except that a terminal worker Orca closed resumes its conversation in a new terminal.
     handler: async (params, ctx): Promise<OrchestrationPartyLocationResult> => {

@@ -3,7 +3,7 @@ import {
   findSymlinkBelowRoot,
   resolveSymlinkedFilesBelowRoot
 } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
-import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
+import { resolveDesktopAuthorizedPath } from '../../../filesystem/access/local-file-access-resolution'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 

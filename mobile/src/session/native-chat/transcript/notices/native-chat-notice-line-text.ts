@@ -93,23 +93,24 @@ export function noticeLineText(
   const context = { agentName: names.agentName }
   const surface =
     failure &&
-    [
-      'antigravityAuthUnreachable',
-      'savedConversationMissing',
-      'autoPermissionUnavailable',
-      'claudeBackgroundSessionOwned',
-      'pluginInputRequired',
-      'modelUnavailable',
-      'providerUnavailable',
-      'providerSafetyStopped',
-      'providerResponseFailed',
-      'permissionCheckUnavailable',
-      'hostDiskFull',
-      'compactionFailed',
-      'compactionUnconfirmed',
-      'sessionRestoredWithHistory',
-      'sessionReplacedForMcpServers'
-    ].includes(failure.kind)
+    (failure.wslOffline !== undefined ||
+      [
+        'antigravityAuthUnreachable',
+        'savedConversationMissing',
+        'autoPermissionUnavailable',
+        'claudeBackgroundSessionOwned',
+        'pluginInputRequired',
+        'modelUnavailable',
+        'providerUnavailable',
+        'providerSafetyStopped',
+        'providerResponseFailed',
+        'permissionCheckUnavailable',
+        'hostDiskFull',
+        'compactionFailed',
+        'compactionUnconfirmed',
+        'sessionRestoredWithHistory',
+        'sessionReplacedForMcpServers'
+      ].includes(failure.kind))
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
         )

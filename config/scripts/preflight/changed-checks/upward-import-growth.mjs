@@ -22,10 +22,18 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|daemon|deepseek|emulator|ephemeral-vm|git|github|host|managed-server|media|memory|minimax|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|ripgrep|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces|wsl|zcode)(?:\/|$)/,
+      /^src\/main\/(?:ai-vault|avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|managed-server|media|native-chat|notifications|opencode|orcad|persistence|plugins|ports|providers|runtime|skills|ssh|star-nag|telemetry|uninstall|updater|window|workspaces\/removal\/execution|wsl)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
+  },
+  {
+    // Folders that no longer import up; add one once it is finished.
+    lower:
+      /^src\/main\/(?:bun-runtime|claude-accounts|command-path|computer|credentials|daemon|diagnostics|git|gitea|i18n|lib|linear|network|observability|repository-icons|shell-environment|sqlite|system|text-generation|usage|worker-thread-child-process|worker-threads)\//,
+    upper: /^src\/main\/(?:backend|backend-desktop|core-desktop|runtime|startup|window)\//,
+    advice:
+      'The runtime, start-up and windows are built on this folder. Move the shared type or helper down into the folder that owns it, or into src/shared if other processes use it.'
   }
 ]
 
@@ -68,7 +76,7 @@ export function scanUpwardImportGrowth(changes) {
     const targetsNow = new Set(now.map(({ target }) => target))
     const targetsBefore = new Set(before.map(({ target }) => target))
     const grew = targetsNow.size > targetsBefore.size
-    const isFinished = (file) => layer.unfinished?.test(file) === false
+    const isFinished = (file) => !layer.unfinished?.test(file)
     return now
       .filter(({ file, target }) => isFinished(file) || (grew && !targetsBefore.has(target)))
       .map(({ file, specifier, line }) => ({

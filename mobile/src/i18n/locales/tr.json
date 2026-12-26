@@ -2963,7 +2963,11 @@
     },
     "filePreviewShare": {
       "preparing": "Dosya paylaşıma hazırlanıyor…",
-      "retry": "Paylaşmayı yeniden dene"
+      "retry": "Paylaşmayı yeniden dene",
+      "savingVideo": "Video kaydediliyor…",
+      "saveVideoFailed": "Video kaydedilemedi",
+      "videoTooLarge": "256 MB’tan büyük videolar telefona kaydedilemez",
+      "videoHostOutdated": "Video kaydetmek için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} düzenleyicisi"
@@ -3047,7 +3051,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Oturumda Aç",
-      "saveFirst": "Önce değişikliklerinizi kaydedin"
+      "saveFirst": "Önce değişikliklerinizi kaydedin",
+      "saveVideo": "Videoyu kaydet",
+      "videoSaved": "Video kaydedildi"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} açılamadı",
@@ -4194,6 +4200,7 @@
       "interactiveAgentNotSignedIn": "Bu sohbetin çalıştığı bilgisayarda `{{loginCommand}}` komutunu çalıştırıp `{{slashCommand}}` komutunu kullanarak {{agent}} oturumu açın.",
       "launchFolderMissing": "Bu sohbetin çalıştığı klasör artık yok. Sohbete devam etmek için klasörü geri yükleyin.",
       "launchPreparationFailed": "Orca, bu sohbetin çalıştığı bilgisayarda {{agent}} için başlatma hazırlıklarını tamamlayamadı.",
+      "wslDriveWorkspaceOffline": "Bu çalışma alanı {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. Bilgisayarınızda onu Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
       "managedAccountEnvOverride": "Bu Claude başlatma işlemi kendi Anthropic oturum değişkenlerini tanımlıyor. Yönetilen bir Claude hesabını kullanmak için bunları kaldırın.",
       "managedAccountUnsupported": "WSL'de bir Claude hesabı eklenmiş olsa da Claude sohbetleri Windows'ta bir Claude hesabı gerektirir.",
       "modelUnavailable": "{{agent}}, {{detail}} modelini kullanamadı. Başka bir model seçip yeniden gönderin.",
@@ -4300,6 +4307,7 @@
     },
     "header": {
       "backToWorktrees": "Worktree'lere dön",
+      "backToChat": "Sohbete dön",
       "moreActions": "Diğer oturum işlemleri",
       "reconnectToDesktop": "Masaüstüne yeniden bağlan",
       "showSidebar": "Kenar çubuğunu göster",
@@ -6719,6 +6727,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bilgisayarınızda bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu bilgisayarınızda dönüştürün: {{command}}",
+      "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bilgisayarınızda bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "allAutomations": "Tüm otomasyonlar",
       "schedule": "Zamanlama",
       "agent": "Ajan",
@@ -6913,8 +6923,6 @@
         "unsupported": "Seçili otomasyon sunucusu bu projeyi desteklemiyor."
       },
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
-      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
-      "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "botsOff": "Botlar Ayarlar’da kapalı olduğu için Orca bu çalıştırmayı atladı.",
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
@@ -8699,6 +8707,7 @@
         "links": "Bağlantılar",
         "activity": "Etkinlik",
         "showEarlier": "Öncekileri göster",
+        "earlierFailed": "Öncekiler gösterilemedi.",
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster",
         "showEarlierCount": "Önceki {{count}} öğeyi göster"

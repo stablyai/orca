@@ -24,7 +24,7 @@ import {
   ClientIpRateLimiter,
   readClientIp
 } from './http/client-ip-rate-limit.js'
-import { DurablePushStore } from './delivery/durable-push-store.js'
+import { HostPacedPushStore } from './delivery/host-paced-push-store.js'
 import { DurablePushWorker } from './delivery/durable-push-worker.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './devices/device-registry-store.js'
@@ -75,7 +75,7 @@ export function createPushServer(
   const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
   const devices = new PushDeviceRegistryStore(database, now)
-  const deliveryStore = new DurablePushStore(
+  const deliveryStore = new HostPacedPushStore(
     database,
     now,
     reserveRequestConnection(database, config.databasePoolMax)

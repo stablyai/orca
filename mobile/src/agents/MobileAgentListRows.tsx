@@ -215,6 +215,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 }
                 visibilityKey={props.visibilityKey}
                 inStep={props.feedLead !== undefined}
+                largeQuestion
               />
             </View>
             {props.simple ? (

@@ -12,7 +12,7 @@ export async function wouldPreparationWorkStartDistro(
     (await blockedWslDistroForPath(repoPath, wslDistro)) !== null ||
     (workspaceRoot !== undefined &&
       (await blockedWslDistroForPath(workspaceRoot, wslDistro)) !== null) ||
-    (await mayWorktreeWorkStartDistro(repoPath, wslDistro))
+    (await mayWorktreeWorkStartDistro(repoPath, wslDistro)) !== false
   )
 }
 

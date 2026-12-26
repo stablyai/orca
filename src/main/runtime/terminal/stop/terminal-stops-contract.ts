@@ -17,6 +17,7 @@ import type { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-re
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { WorktreeTerminalStops } from './worktree-terminal-stop'
 
@@ -33,6 +34,7 @@ export type TerminalStops = {
 }
 
 export type TerminalStopsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration

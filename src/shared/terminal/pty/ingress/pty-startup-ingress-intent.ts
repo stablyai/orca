@@ -15,6 +15,8 @@ export type PtyStartupIngressIntent = {
   launcherColors?: TerminalOscColorQueryReplyColors
   /** That client's palette and cursor for OSC 4/12; absent from older clients, which leaves those queries silent. */
   launcherAttributes?: TerminalViewAttributes
+  /** That client's device id: replies follow its current theme, and the host's once it leaves. Older owners drop it. */
+  launcherKey?: string
   kittyKeyboardProtocol?: boolean
   suppressColorQueryReplies?: boolean
   deadlineMs: number
@@ -51,6 +53,11 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
         'launcherAttributes' in value ? value.launcherAttributes : undefined
       )
     : null
+  const launcherKey =
+    !suppressColorQueryReplies &&
+    'launcherKey' in value &&
+    typeof value.launcherKey === 'string' &&
+    value.launcherKey
   const deadlineMs = 'deadlineMs' in value ? value.deadlineMs : undefined
   if (
     (!kittyKeyboardProtocol &&
@@ -67,6 +74,7 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
     colors: normalizedColors,
     ...(launcherColors ? { launcherColors } : {}),
     ...(launcherAttributes ? { launcherAttributes } : {}),
+    ...(launcherKey ? { launcherKey } : {}),
     ...(kittyKeyboardProtocol ? { kittyKeyboardProtocol: true } : {}),
     ...(suppressColorQueryReplies ? { suppressColorQueryReplies: true } : {}),
     deadlineMs

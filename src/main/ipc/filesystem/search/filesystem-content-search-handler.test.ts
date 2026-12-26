@@ -16,7 +16,7 @@ vi.mock('../../../ripgrep/bundled-ripgrep-stop', () => ({ stopBundledRipgrep: st
 vi.mock('../../../ripgrep/bundled-ripgrep-wsl-distro-gate', () => ({
   assertBundledRipgrepRootDistroRunning: async () => undefined
 }))
-vi.mock('../access/local-file-access-resolution', () => ({
+vi.mock('../../../filesystem/access/local-file-access-resolution', () => ({
   resolveDesktopAuthorizedPath: async (path: string) => path
 }))
 vi.mock('../../worktrees/local-worktree-runtime-options', () => ({

@@ -7,28 +7,28 @@ import {
   type WslMoveRequest,
   type WslMoveResult,
   type WslMoveUnfinished
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
-} from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 import {
   WSL_MOVE_STAYED_WORKSPACES_CHANNEL,
   type WslMoveStayedWorkspace
-} from '../../../shared/wsl-move/wsl-move-stayed-workspace'
-import type { WslMoveKeptEdit } from '../../../shared/wsl-move/wsl-move-kept-edit'
-import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
+} from '#shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
+import type { WslBridgeDistroRegistration } from '#shared/wsl-move/wsl-bridge-distro-registration'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import {
   WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL,
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** A WSL move and the renderer half of its desktop rewrite; main gates every call. */
 export type WslMoveApi = {

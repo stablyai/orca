@@ -32,7 +32,7 @@ export function createChatTabControls(
   deps: ChatTabsDeps,
   destinations: ChatTabDestinations
 ): ChatTabControls {
-  const { host, sessions, tabs, chatHost, recovery } = deps
+  const { mainSurfaces, host, sessions, tabs, chatHost, recovery } = deps
   const windowlessTabs = new WindowlessChatTabs(deps)
   const localChatTabs = new LocalChatTabs({
     snapshots: tabs.mobileSessionTabsByWorktree,
@@ -50,7 +50,7 @@ export function createChatTabControls(
   const workspaceChatRecords = createWorkspaceChatRecords(deps, structuredSessionStartup)
   const surfaces = chatTabSurfaces(deps, destinations)
   const savedOrderOf = (worktreeId: string): MainSessionTabRows | undefined =>
-    tabs.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+    mainSurfaces.publisher().savedSessionTabsOf(worktreeId) ?? undefined
   const visibleChatTabs = createVisibleChatTabs(deps, surfaces, savedOrderOf)
   const chatTabPublisher = new ChatTabPublisher({
     surfaces,
@@ -114,7 +114,7 @@ function createVisibleChatTabs(
     surfaces,
     listeners: tabs.mobileSessionTabListeners,
     getPublication: () => tabs.sessionTabsPublication,
-    getLocalSession: () => host.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
+    getLocalSession: () => host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
     savedOrderOf,
     reopenForAllClients: (ids) => tabs.clientSessionTabSelections.reopenManyForAllClients(ids),
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
@@ -139,7 +139,7 @@ function createPersonChatTabs(
     snapshots: () => tabs.mobileSessionTabsByWorktree,
     storeSnapshot: (list, snapshot) => tabs.storeMobileSessionSnapshot(list, snapshot),
     emit: (snapshot) => tabs.emitMobileSessionTabsSnapshot(snapshot),
-    savedLists: () => host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION),
+    savedLists: () => host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
     saveChanges: (list, changes) => windowlessTabs.change(list, changes),
     hydrateList: (list) => tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
     project: (input) => chatTabPublisher.project(input),

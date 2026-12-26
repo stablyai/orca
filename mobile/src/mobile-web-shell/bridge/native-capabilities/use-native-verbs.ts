@@ -32,6 +32,7 @@ import {
   type BridgePdfOpenParams
 } from './bridge-native-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
+import { videoSaveResultSchema } from './bridge-video-save-verb'
 import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
@@ -75,6 +76,9 @@ export type NativeVerbs = {
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
+  canSaveVideos: boolean
+  saveVideo: (params: BridgeFileShareParams) => Promise<void>
+  cancelVideoSave: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -224,6 +228,13 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelFileShare: async () => {
         await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
+      },
+      canSaveVideos: has('native.video.save'),
+      saveVideo: async (params) => {
+        await call('native.video.save', { action: 'open', ...params }, videoSaveResultSchema)
+      },
+      cancelVideoSave: async () => {
+        await call('native.video.save', { action: 'cancel' }, videoSaveResultSchema)
       },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {

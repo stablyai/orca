@@ -112,7 +112,15 @@ export function Footer({
   const needsSignIn = read.kind === 'signIn'
   // This window's Sign in never signs in a paired host.
   const pairedHostSignIn =
-    bot.hostId === LOCAL_EXECUTION_HOST_ID ? null : <PairedHostSignIn bot={bot} onClose={onClose} />
+    bot.hostId === LOCAL_EXECUTION_HOST_ID ? null : (
+      <PairedHostSignIn
+        bot={bot}
+        onClose={() => {
+          state.keepEdits()
+          onClose()
+        }}
+      />
+    )
   const foot = cn(FOOT, needsSignIn && 'flex-wrap')
   const signInNotice = needsSignIn && !pairedHostSignIn && (
     <OrcaSignInWaitNotice

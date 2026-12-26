@@ -19,11 +19,16 @@ import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
-import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
+import {
+  readBotItemViewRows,
+  readOwnerShowRows,
+  type BotItemOwnerShowQuery,
+  type BotItemOwnerShowRows,
+  type BotItemViewRows
+} from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
-  type BotItemsCleanupHoldsQuery,
-  type BotItemsCleanupHoldsResult
+  type BotItemsCleanupHoldsQuery
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
@@ -34,13 +39,14 @@ import { peopleScope, readPlainUrlsOfPr, type BotItemListQuery } from './bot-ite
 export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
+export type { BotItemOwnerShowQuery, BotItemOwnerShowRows }
 
 export class BotItemsReads {
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
     private readonly canMutateSchema: boolean,
-    private readonly tables: Pick<BotItemsTables, 'columns' | 'events' | 'get'>,
+    private readonly tables: BotItemsTables,
     private readonly transactions: Pick<BotItemTransactions, 'waitingAsk'>
   ) {}
 
@@ -58,14 +64,12 @@ export class BotItemsReads {
   }
 
   /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
-  activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
-    return readActiveBotItemCleanupHolds(this.db, query)
-  }
+  activeCleanupHolds = (query: BotItemsCleanupHoldsQuery) =>
+    readActiveBotItemCleanupHolds(this.db, query)
 
   /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
-  nextWaitingCheckBackAt(activeBotIds: readonly string[], skipUids: readonly string[] = []) {
-    return readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
-  }
+  nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>
+    readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
@@ -80,10 +84,12 @@ export class BotItemsReads {
     return rows.map((row) => String(row.item_uid))
   }
 
-  private madeField(uid: string, path: '$.startedIn' | '$.actsFor'): unknown {
-    const sql = `SELECT json_extract(data, '${path}') AS v FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1`
-    return this.db.prepare(sql).get(uid)?.v
-  }
+  private madeField = (uid: string, path: '$.startedIn' | '$.actsFor'): unknown =>
+    this.db
+      .prepare(
+        `SELECT json_extract(data, '${path}') AS v FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1`
+      )
+      .get(uid)?.v
 
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
    *  finished worker's report names. */
@@ -108,12 +114,11 @@ export class BotItemsReads {
   }
 
   /** Every Dispatch any item links. */
-  linkedDispatchRefs(): string[] {
-    return this.db
+  linkedDispatchRefs = (): string[] =>
+    this.db
       .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'dispatch'`)
       .all()
       .map((row) => String(row.ref))
-  }
 
   /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */
   workingDispatchItemUids(): string[] {
@@ -223,18 +228,12 @@ export class BotItemsReads {
   }
 
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
-  chatsHoldingItems(botId: string, chatIds: readonly string[]) {
-    return readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
-  }
+  chatsHoldingItems = (botId: string, chatIds: readonly string[]) =>
+    readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
-  openInChats(
-    botId: string,
-    chatIds: readonly string[],
-    limit: number
-  ): { items: BotItemRecord[]; total: number } {
-    return readOpenChatBotItems(this.db, this.canMutateSchema, botId, chatIds, limit)
-  }
+  openInChats = (botId: string, chatIds: readonly string[], limit: number) =>
+    readOpenChatBotItems(this.db, this.canMutateSchema, botId, chatIds, limit)
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
    *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
@@ -298,12 +297,14 @@ export class BotItemsReads {
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
-    includeLinks = true
+    includeLinks = true,
+    waitingAsk: (item: BotItemRecord) => number | null = (item) =>
+      this.transactions.waitingAsk(item)
   ): BotItemViewRows {
     return readBotItemViewRows(
       this.db,
       uids,
-      (item) => this.transactions.waitingAsk(item),
+      waitingAsk,
       withWaitingAsks,
       viewer,
       this.canMutateSchema,
@@ -312,12 +313,12 @@ export class BotItemsReads {
   }
 
   /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */
-  latestEventId(botId: string): number {
-    const row = this.db
-      .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
-      .get(botId)
-    return Number(row?.id ?? 0)
-  }
+  latestEventId = (botId: string): number =>
+    Number(
+      this.db
+        .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
+        .get(botId)?.id ?? 0
+    )
 
   showRows(
     uid: string,
@@ -337,4 +338,13 @@ export class BotItemsReads {
       }
     }
   }
+
+  ownerShowRows = (query: BotItemOwnerShowQuery): BotItemOwnerShowRows =>
+    readOwnerShowRows(
+      this.db,
+      this.readOnly,
+      this.tables,
+      (...args) => this.viewRows(...args),
+      query
+    )
 }

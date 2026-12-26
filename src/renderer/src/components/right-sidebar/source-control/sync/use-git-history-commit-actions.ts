@@ -28,6 +28,7 @@ import {
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -208,22 +209,19 @@ export function useGitHistoryCommitActions({
   )
 
   const copyCommitText = useCallback(async (text: string, label: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(text)
-      toast.success(
-        translate('auto.components.right.sidebar.SourceControl.bf5082de46', '{{value0}} copied', {
-          value0: label
-        })
+    await copyClipboardText({
+      text,
+      successMessage: translate(
+        'auto.components.right.sidebar.SourceControl.bf5082de46',
+        '{{value0}} copied',
+        { value0: label }
+      ),
+      failureMessage: translate(
+        'auto.components.right.sidebar.SourceControl.c06193ef57',
+        'Failed to copy {{value0}}',
+        { value0: label.toLowerCase() }
       )
-    } catch {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: label.toLowerCase() }
-        )
-      )
-    }
+    })
   }, [])
 
   const handleCommitAction = useCallback(

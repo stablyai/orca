@@ -58,12 +58,12 @@ it.each([
   async ({ saved, sent }) => {
     const { runtime, list, tabId, recordOf } = await setupPublishedTab()
     await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
-    const session = runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)
+    const session = runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
     const tombstone = session?.closedTerminalTabTombstonesByTabId?.[tabId]
     if (!session || !tombstone) {
       throw new Error('the close saved no tombstone')
     }
-    runtime.setWorkspaceSessionForWorktree(WORKTREE_ID, {
+    runtime.parts.sessions.setWorkspaceSessionForWorktree(WORKTREE_ID, {
       ...session,
       closedTerminalTabTombstonesByTabId: { [tabId]: { ...tombstone, reason: saved } }
     })
@@ -150,8 +150,8 @@ it('keeps a user close when the exit is recorded after it', async () => {
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('user'))
   expect(
-    runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)?.closedTerminalTabTombstonesByTabId?.[tabId]
-      ?.reason
+    runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
+      ?.closedTerminalTabTombstonesByTabId?.[tabId]?.reason
   ).toBe('user')
 })
 

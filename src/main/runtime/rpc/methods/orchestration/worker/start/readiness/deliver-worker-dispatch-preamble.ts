@@ -24,6 +24,7 @@ import {
   createWorkerBriefWriteGuard,
   sendGuardedWorkerBrief
 } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -56,6 +57,12 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** The process a caller's terminal must still run to be sent the brief. */
+  reusedProcess?: AgentPromptExpectedBinding
+  /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
+  bindReusedTerminal?: () => void
+  /** The slept agent this worker start resumed in the caller's terminal. */
+  wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -121,10 +128,10 @@ export async function deliverWorkerDispatchPreamble(args: {
       structuredTurnStart:
         delivery === 'accepted'
           ? { verdict: 'observed' }
-          : delivery === 'starting'
+          : delivery !== 'pending'
             ? {
                 verdict: 'unobserved',
-                agentStarting: true,
+                agentStarting: delivery,
                 reason:
                   "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
                   `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
@@ -140,7 +147,8 @@ export async function deliverWorkerDispatchPreamble(args: {
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-  const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
+  const startedAgent = args.launchedAgent ?? args.wokenAgent
+  const briefGuard = createWorkerBriefWriteGuard(runtime, startedAgent, !!startedAgent)
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
@@ -177,6 +185,8 @@ export async function deliverWorkerDispatchPreamble(args: {
         // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
         withholdSubmitOnDialog: true,
         refuseComposerDraft: !args.launchedAgent,
+        expectedBinding: args.reusedProcess,
+        assertContinuation: args.bindReusedTerminal,
         turn
       })
   )

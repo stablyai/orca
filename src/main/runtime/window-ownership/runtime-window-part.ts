@@ -23,9 +23,9 @@ import { setRuntimeDesktopSurfaceGate } from '../construction/runtime-desktop-su
 import { WindowGraphAuthority } from '../session-graph/window-graph-authority'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
-import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import type { RuntimeWindow, RuntimeWindowDeps } from './runtime-window-contract'
 import { WindowOwnershipService } from './window-ownership'
+import { notifyWindowOwnershipResumed } from './window-ownership-resume'
 import type { WindowTarget } from './window-target'
 
 type WindowGrids = Pick<
@@ -145,10 +145,10 @@ export class RuntimeWindowPart implements RuntimeWindow {
   }
 
   private resumeAfterQuitAborted(): void {
-    resumeQuitAbortedRuntimeProjection(
-      this.deps.service,
-      this.deps.layout().workspaceLayoutStream,
-      () => this.deps.graph().graphLifecycle.headlessFallback.restoreIfDetached()
-    )
+    const { key, mainSurfaces, layout, graph } = this.deps
+    notifyWindowOwnershipResumed(key)
+    layout().workspaceLayoutStream.resumeAfterQuitAborted()
+    mainSurfaces.resumeAfterQuitAborted()
+    graph().graphLifecycle.headlessFallback.restoreIfDetached()
   }
 }

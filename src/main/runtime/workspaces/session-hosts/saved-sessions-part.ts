@@ -24,7 +24,6 @@ import { crewWorkspaceNames } from '../../orchestration/crew/crew-workspace-name
 import { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { commitRuntimeSessionEdit } from '../../terminal/stop/worktree-terminal-stop'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type {
   ExactPersistedTerminalSurface,
   ExactTerminalSurface
@@ -48,8 +47,7 @@ export class SavedSessionsPart implements SavedSessions {
     hasTopologyRevision: (repoId) => this.deps.records.topologyRevisionByRepo.has(repoId),
     hasPersistedSurface: (worktreeId, tabId, leafId) =>
       this.deps.records.terminalSurfaceIdentity.isPersisted(worktreeId, tabId, leafId),
-    getMainOwnedWorkspaces: () =>
-      startedMainTerminalSurfaces(this.deps.host.service)?.ownedWorkspaces(),
+    getMainOwnedWorkspaces: () => this.deps.mainSurfaces.started?.ownedWorkspaces(),
     getPty: (ptyId) => this.deps.records.ptysById.get(ptyId),
     paneOf: (pty) => this.deps.records.paneOfPty(pty)
   })
@@ -65,7 +63,7 @@ export class SavedSessionsPart implements SavedSessions {
       paneOf: (pty) => records.paneOfPty(pty),
       findPtyForTab: (worktreeId, tab) => tabs().findPtyForMobileTerminalTab(worktreeId, tab),
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-      isRendererTab: (tabId) => records.tabs.has(tabId),
+      isRendererTab: (tabId) => records.windowTabs.has(tabId),
       setPairedRendererSessionOwnership: (ptyId, owned) =>
         tabs().pairedRendererTerminals.setOwned(ptyId, owned)
     })
@@ -80,7 +78,7 @@ export class SavedSessionsPart implements SavedSessions {
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
-    return this.deps.host.store?.getWorkspaceSession?.(hostId) ?? null
+    return this.deps.host.store?.getWorkspaceSession(hostId) ?? null
   }
 
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void {

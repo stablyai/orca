@@ -153,8 +153,8 @@ export class AgentResumePart implements AgentResume {
     return this.sleptWorkspaces.resumePane(pane, automatic)
   }
 
-  retireStrandedSleepRecord(worktreeId: string, paneKey: string): Promise<void> {
-    return this.sleptWorkspaces.retireStrandedRecord(worktreeId, paneKey)
+  retireStrandedSleepRecords(worktreeId: string, paneKeys: readonly string[]): Promise<void> {
+    return this.sleptWorkspaces.retireStrandedRecords(worktreeId, paneKeys)
   }
 
   wakeSleptAgentHandle(

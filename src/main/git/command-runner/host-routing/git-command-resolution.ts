@@ -33,7 +33,9 @@ function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
     options.timeout !== undefined || options.signal !== undefined
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
-  return withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
+  return options.useConfiguredFsmonitor
+    ? withMaintenance
+    : withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.

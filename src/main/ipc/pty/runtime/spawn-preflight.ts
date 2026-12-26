@@ -46,7 +46,7 @@ export async function prepareRuntimePtySpawn(
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   // SSH execution is rejected here; remaining preparation belongs to this machine.

@@ -16,6 +16,8 @@ import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
@@ -110,7 +112,11 @@ export function FileExplorerFilesTreePane({
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
   const shownReadError = useFileExplorerShownReadError()
-  const treeError = shownReadError(displayRootPath ? (rootCache?.error ?? null) : rootError)
+  const readError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const treeError = shownReadError(readError)
+  // Retry cannot succeed while the project is offline; its workspace's strip has the way out.
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  const projectOffline = bridgeOffline && wslBridgeOfflineRefusal(readError) !== null
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
@@ -155,16 +161,19 @@ export function FileExplorerFilesTreePane({
         !isLoading &&
         displayRootPath &&
         !wslHostsTurnedOff &&
-        !wslHostStopped && (
+        !wslHostStopped &&
+        (showTree || !projectOffline) && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
             {showTree && <p className="wrap-anywhere">{treeError}</p>}
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void tree.refreshDir(displayRootPath, { wakeWslDistro: true })}
-            >
-              {t('fileExplorer.root.retry', 'Retry')}
-            </Button>
+            {projectOffline ? null : (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => void tree.refreshDir(displayRootPath, { wakeWslDistro: true })}
+              >
+                {t('fileExplorer.root.retry', 'Retry')}
+              </Button>
+            )}
           </div>
         )}
       {showTree && startingWslDistro && (

@@ -94,6 +94,8 @@ export type FilesystemApi = {
     }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
+    /** The next read of this preview's file gets a new URL, even when the file looks unchanged. */
+    forgetPreviewRevision: (args: { url: string }) => Promise<void>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string
       isBinary: true
@@ -295,17 +297,23 @@ export type FilesystemApi = {
       runWorkspaceInterpreters: boolean
     }) => Promise<PythonEnvironments>
     describePython: (args: { path: string }) => Promise<PythonEnvironment | null>
-    startKernel: (args: { filePath: string; python: string }) => Promise<KernelStartResult>
+    startKernel: (args: {
+      kernelId: string
+      filePath: string
+      python: string
+    }) => Promise<KernelStartResult>
     installIpykernel: (args: { python: string }) => Promise<{ ok: boolean; detail: string }>
     createVenv: (args: {
       filePath: string
       rootPath: string | null
       python: string
     }) => Promise<CreateVenvResult>
-    execute: (args: { filePath: string; code: string }) => Promise<void>
-    interrupt: (args: { filePath: string }) => Promise<void>
-    shutdownKernel: (args: { filePath: string }) => Promise<void>
+    execute: (args: { kernelId: string; code: string }) => Promise<void>
+    interrupt: (args: { kernelId: string }) => Promise<void>
+    shutdownKernel: (args: { kernelId: string }) => Promise<void>
     onKernelFrame: (callback: (event: KernelFrameEvent) => void) => () => void
+    /** Fires in desktop backend mode when the backend disconnects and running kernels are lost. */
+    onBackendDisconnected?: (callback: () => void) => () => void
   }
   export: ExportApi
 }

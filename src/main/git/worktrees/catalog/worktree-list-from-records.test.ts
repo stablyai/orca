@@ -15,16 +15,18 @@ import { git } from './core-worktree-repo.test-fixture'
 import {
   WorktreeRecordsUnreadableError,
   listWorktreesFromRecordsWhileDistroStopped,
+  mayWorktreeWorkStartDistro,
   rememberListedPrunableWorktrees
 } from './worktree-list-from-records'
 import { readWorktreeList } from './worktree-list-reader'
 
 const inStoppedDistro = (path: string): boolean => path.includes('/stopped/')
+const wslAnswer = vi.hoisted((): { state: 'stopped' | 'unverifiable' } => ({ state: 'stopped' }))
 
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof WslGate>()),
   blockedWslDistroForPath: async (path: string) =>
-    inStoppedDistro(path) ? { distro: 'Ubuntu', state: 'stopped' } : null,
+    inStoppedDistro(path) ? { distro: 'Ubuntu', state: wslAnswer.state } : null,
   wslDistroForPath: (path: string) => (inStoppedDistro(path) ? 'Ubuntu' : null),
   wslGitDistroForPath: () => null
 }))
@@ -52,6 +54,7 @@ function commit(cwd: string, text: string): void {
 
 beforeEach(() => {
   wslHere.installed = true
+  wslAnswer.state = 'stopped'
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-worktree-records-')))
   repo = join(root, 'repo')
   mkdirSync(repo)
@@ -61,6 +64,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -134,6 +138,9 @@ it.skipIf(process.platform === 'win32')(
     renameSync(record, `${record}.kept`)
     symlinkSync('gitdir', record)
     await expect(recorded()).rejects.toThrow(WorktreeRecordsUnreadableError)
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    expect(await mayWorktreeWorkStartDistro(repo)).toBe('unconfirmed')
+    vi.unstubAllGlobals()
     wslHere.installed = false
     expect(await recorded()).toBeNull()
     renameSync(`${record}.kept`, record)
@@ -155,4 +162,14 @@ it('reads the sparse state from the records', async () => {
   git(sparse, ['sparse-checkout', 'set', 'docs'])
   rmSync(join(root, 'stopped'), { recursive: true })
   expect((await recorded())?.[1]?.isSparse).toBe(true)
+})
+
+it('says a distro is stopped only when WSL says so', async () => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+  git(repo, ['worktree', 'add', '--quiet', '-b', 'here', join(root, 'here')])
+  expect(await mayWorktreeWorkStartDistro(repo)).toBe(false)
+  git(repo, ['worktree', 'add', '--quiet', '-b', 'topic', join(root, 'stopped/topic')])
+  expect(await mayWorktreeWorkStartDistro(repo)).toBe('stopped')
+  wslAnswer.state = 'unverifiable'
+  expect(await mayWorktreeWorkStartDistro(repo)).toBe('unconfirmed')
 })

@@ -7,6 +7,7 @@ import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-se
 type UsageLimitAccountUsage = {
   /** Attributed home and account identity; state kept for another account never applies. */
   key: string
+  redeemedAt?: number
   /** The reading now, or null once it no longer describes this account. */
   read: () => ProviderRateLimits | null
   /** A non-forced fetch that keeps the poller's Retry-After and failure backoff; with

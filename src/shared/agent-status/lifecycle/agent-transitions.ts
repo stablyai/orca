@@ -1,5 +1,6 @@
 import type { AgentStatusState } from '../contracts/agent-status-types'
 import type { ProgramStatusFacet } from '../../program-status/facet'
+import { parseNativeChatApprovalEnvelope } from '../../native-chat/input/approvals/native-chat-approval-envelope'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark,
@@ -15,13 +16,21 @@ export const AGENT_DONE_QUIET_MS = 1_500
 /** Wait out brief OSC 7501 blocked:auth spikes while agents such as agy refresh an expired token. */
 export const AGENT_AUTH_BLOCK_QUIET_MS = 3_000
 
-type AuthBlockStatusSource = {
+/** Wait out Claude permission requests that the user's own PermissionRequest hook answers. */
+export const CLAUDE_PERMISSION_QUIET_MS = 1_000
+
+type QuietAttentionStatusSource = {
   state: AgentStatusState
   stateStartedAt?: number
+  agentType?: string
+  interactivePrompt?: string
   programStatus?: ProgramStatusFacet | null
+  permissionSettled?: true
 }
 
-export function isTransientAuthBlockStatus(row: AuthBlockStatusSource | null | undefined): boolean {
+export function isTransientAuthBlockStatus(
+  row: QuietAttentionStatusSource | null | undefined
+): boolean {
   return (
     row?.state === 'blocked' &&
     row.programStatus?.state === 'blocked' &&
@@ -29,10 +38,49 @@ export function isTransientAuthBlockStatus(row: AuthBlockStatusSource | null | u
   )
 }
 
+/** How long a needs-input alert for `row` waits for the need to clear by itself; 0 alerts at once. */
+export function attentionQuietMs(
+  row: QuietAttentionStatusSource,
+  holdsPermission: boolean
+): number {
+  if (isTransientAuthBlockStatus(row)) {
+    return AGENT_AUTH_BLOCK_QUIET_MS
+  }
+  return holdsPermission && isClaudePermissionWait(row) ? CLAUDE_PERMISSION_QUIET_MS : 0
+}
+
+function isClaudePermissionWait(row: QuietAttentionStatusSource): boolean {
+  return (
+    row.agentType === 'claude' &&
+    row.state === 'waiting' &&
+    parseNativeChatApprovalEnvelope(row.interactivePrompt) !== null
+  )
+}
+
+/** A second request joined the held one, so the pane may now queue dialogs no single answer clears. */
+function joinsHeldPermission(
+  latest: QuietAttentionStatusSource,
+  pending: QuietAttentionStatusSource
+): boolean {
+  return (
+    pending.state === 'waiting' &&
+    latest.stateStartedAt === pending.stateStartedAt &&
+    latest.interactivePrompt !== pending.interactivePrompt
+  )
+}
+
+/** A pane that left a permission wait answered it only if its host says so: another agent's hook can move the row, and an older host or a lost row says nothing. */
+export function claudePermissionStillAsks(
+  waiting: QuietAttentionStatusSource,
+  current: QuietAttentionStatusSource | null | undefined
+): boolean {
+  return isClaudePermissionWait(waiting) && current?.state !== 'done' && !current?.permissionSettled
+}
+
 // Excludes facet-first republishes (same stateStartedAt, cleared/non-blocked facet) before idle/working/clear commits.
 function isNonAuthEscalation(
-  latest: AuthBlockStatusSource,
-  pending: AuthBlockStatusSource
+  latest: QuietAttentionStatusSource,
+  pending: QuietAttentionStatusSource
 ): boolean {
   return (
     latest.state === 'waiting' ||
@@ -45,7 +93,7 @@ function isNonAuthEscalation(
   )
 }
 
-export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
+export function createAttentionQuietGate<Row extends QuietAttentionStatusSource>({
   readCurrent,
   subscribe,
   setTimer = (run, ms) => {
@@ -53,24 +101,29 @@ export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
     return { cancel: () => clearTimeout(id) }
   },
   deliver,
-  onClear
+  onClear,
+  onHostStop
 }: {
   readCurrent?: () => Row | null | undefined
   subscribe?: (onChange: () => void) => () => void
   setTimer?: (run: () => void, ms: number) => { cancel: () => void }
   deliver: (row: Row) => void
   onClear?: () => void
+  /** Opts into holding permission requests: a stopping host cannot run the timer, so a held one alerts then. */
+  onHostStop?: (deliverNow: () => void) => () => void
 }) {
   let timer: { cancel: () => void } | null = null
   let pending: Row | null = null
   let unsub: (() => void) | null = null
+  let unsubHostStop: (() => void) | null = null
   let timerSeq = 0
 
   const reset = (): void => {
     timerSeq += 1
     timer?.cancel()
     unsub?.()
-    timer = unsub = pending = null
+    unsubHostStop?.()
+    timer = unsub = unsubHostStop = pending = null
   }
 
   const clear = (): void => {
@@ -86,15 +139,29 @@ export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
       return
     }
     const current = readCurrent()
-    if (!current || (current.state !== 'blocked' && current.state !== 'waiting')) {
-      clear()
-    } else {
+    if (current?.state === 'blocked' || current?.state === 'waiting') {
       submit(current)
+      return
+    }
+    const held = pending
+    clear()
+    if (claudePermissionStillAsks(held, current)) {
+      deliver(held)
+    }
+  }
+
+  /** The pane moved on: an auth block is over, a held permission request only if it settled. */
+  const leave = (): void => {
+    if (pending?.state === 'waiting') {
+      sync()
+    } else {
+      clear()
     }
   }
 
   const submit = (row: Row): void => {
-    if (!isTransientAuthBlockStatus(row)) {
+    const quietMs = attentionQuietMs(row, onHostStop !== undefined)
+    if (quietMs === 0 || (pending && joinsHeldPermission(row, pending))) {
       if (pending) {
         if (!isNonAuthEscalation(row, pending)) {
           return
@@ -112,7 +179,7 @@ export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
       return
     }
     const seq = ++timerSeq
-    const handle = setTimer(() => {
+    const settle = (): void => {
       if (seq !== timerSeq) {
         return
       }
@@ -127,10 +194,16 @@ export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
             (!current.programStatus || current.programStatus.state === 'blocked')))
       ) {
         deliver(current ?? latestPending)
+      } else if (latestPending && claudePermissionStillAsks(latestPending, current)) {
+        deliver(latestPending)
       }
-    }, AGENT_AUTH_BLOCK_QUIET_MS)
+    }
+    const handle = setTimer(settle, quietMs)
     if (seq === timerSeq) {
       timer = handle
+      if (row.state === 'waiting') {
+        unsubHostStop = onHostStop?.(settle) ?? null
+      }
       if (subscribe) {
         unsub = subscribe(sync)
         sync()
@@ -138,7 +211,7 @@ export function createAuthBlockQuietGate<Row extends AuthBlockStatusSource>({
     }
   }
 
-  return { submit, sync, clear }
+  return { submit, sync, leave, clear }
 }
 
 /** One agent pane's phase. A pane at rest has no agent turn to report. */

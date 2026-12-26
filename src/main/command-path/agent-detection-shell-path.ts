@@ -1,7 +1,4 @@
-import {
-  hydrateShellPath,
-  mergePathSegments
-} from '../startup/shell-environment/hydrate-shell-path'
+import { hydrateShellPath, mergePathSegments } from '../shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../pty/environment/windows-environment-path'
 import {
   getPreflightWslTarget,

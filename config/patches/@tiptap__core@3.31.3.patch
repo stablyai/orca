@@ -1,0 +1,28 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 811ad6006be7..694639d78c15 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -4545,7 +4545,8 @@ function parseIndentedBlocks(src, config, lexer) {
+ 		let nestedTokens;
+ 		const nestedContent = itemContent.slice(1);
+ 		if (nestedContent.length > 0) {
+-			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(indentLevel + baseIndentSize)).join("\n");
++			// Orca patch: a line indented less than the item text gives up only its whitespace, not its first letters.
++			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(Math.min(indentLevel + baseIndentSize, nestedLine.search(/\S|$/)))).join("\n");
+ 			if (dedentedNested.trim()) {
+ 				if (config.customNestedParser) nestedTokens = config.customNestedParser(dedentedNested);
+ 				else nestedTokens = lexer.blockTokens(dedentedNested);
+diff --git a/dist/index.js b/dist/index.js
+index 883243a77051..19a8c1cc7a54 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4533,7 +4533,8 @@ function parseIndentedBlocks(src, config, lexer) {
+ 		let nestedTokens;
+ 		const nestedContent = itemContent.slice(1);
+ 		if (nestedContent.length > 0) {
+-			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(indentLevel + baseIndentSize)).join("\n");
++			// Orca patch: a line indented less than the item text gives up only its whitespace, not its first letters.
++			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(Math.min(indentLevel + baseIndentSize, nestedLine.search(/\S|$/)))).join("\n");
+ 			if (dedentedNested.trim()) {
+ 				if (config.customNestedParser) nestedTokens = config.customNestedParser(dedentedNested);
+ 				else nestedTokens = lexer.blockTokens(dedentedNested);

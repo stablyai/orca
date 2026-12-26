@@ -3,6 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import {
+  movedUnderOldGuid,
+  NEW_GUID
+} from '../orchestration/wsl-move-orchestrator-new-host.test-support'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { prepareWslMove } from './wsl-move-driver-plan'
 
@@ -22,6 +27,62 @@ const repo = (id: string): Repo => ({
   displayName: id,
   badgeColor: '#000',
   addedAt: 0
+})
+
+it('leaves a project here whose folder a copied distro lacks, and moves the others', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-plan-copy-'))
+  onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+  seedWslMoveCutover(userDataPath, movedUnderOldGuid('m0', ['moved']))
+  const holding = { folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
+  const deps = {
+    userDataPath,
+    checkDistro: async () => 'present',
+    connectHost: async () => ({
+      environmentId: 'wsl:Ubuntu',
+      name: 'Ubuntu',
+      distroGuid: NEW_GUID,
+      capabilities: [],
+      readHolding: async () => ({ ...holding, repoIds: ['moved'] })
+    }),
+    readCatalog: () => ({
+      repos: [repo('moved'), repo('old'), repo('newer')],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: {}
+    }),
+    foldersPresent: async (_environmentId: string, _distro: string, paths: readonly string[]) =>
+      new Set(paths.filter((path) => path === '/home/dev/old')),
+    exportManifest: () => ({
+      manifest: {},
+      blockers: [],
+      inFlightAutomationRunIds: [],
+      workspaceIds: [],
+      workspaceKeys: [],
+      worktrees: [],
+      automationsToReenable: [],
+      mappedDriveLetters: []
+    }),
+    refreshTerminals: async () => true,
+    gateInputs: async () => ({
+      panes: [],
+      chats: [],
+      runningAutomationRunIds: [],
+      activeDispatchIds: []
+    })
+  }
+  const prepared = await prepareWslMove(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the plan reads only these.
+    deps as unknown as WslMoveDriverDeps,
+    { distro: 'Ubuntu' },
+    'move-1',
+    new Date(0)
+  )
+  expect(prepared).toMatchObject({
+    plan: {
+      repoIds: ['old'],
+      refused: [{ kind: 'repo', id: 'newer', reason: 'folder-not-in-distro' }]
+    }
+  })
 })
 
 it('still moves the Windows-drive workspaces of the other projects when it leaves one out', async () => {

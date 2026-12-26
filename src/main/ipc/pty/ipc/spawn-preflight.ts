@@ -39,7 +39,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   ctx.spawnTiming.mark('stable_adoption_setup')
@@ -54,7 +54,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   const freshSpawnRecovery = ctx.preAdoptedStablePane

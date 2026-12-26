@@ -44,7 +44,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { host, records, catalog, events, bots, mail } = this.deps
+    const { host, records, catalog, events, input, bots, mail } = this.deps
     const { worktrees: resolvedWorktrees, platformByRepoId } =
       catalog.visibleResolvedWorktreeSnapshot(
         await catalog.listResolvedWorktreeSnapshot(),
@@ -89,7 +89,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       withoutHiddenHosts(records.terminalHostScope.knownHostIds(), runtimeHiddenHostIds(host.store))
     )
     return includeAgentWait
-      ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, host.service)
+      ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, { input, records })
       : page
   }
 
@@ -107,8 +107,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       countedPtyIds,
       leaves: records.leaves.values(),
       ptysById,
-      tabs: records.tabs,
-      session: host.store?.getWorkspaceSession?.(),
+      tabs: records.windowTabs,
+      session: host.store?.getWorkspaceSession(),
       getPaneKey: (leaf) => records.makeRuntimePaneKey(leaf),
       paneOf: (pty) => records.paneOfPty(pty),
       getTitleDisplayClear: (ptyId) => records.terminalTitles.displayClear(ptyId),
@@ -138,7 +138,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         summaries,
         repoById: new Map((host.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
         ptysById,
-        tabs: records.tabs,
+        tabs: records.windowTabs,
         paneOf: (pty) => records.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
         readChatStatus: worktreePsChatStatus(chatHost),

@@ -31,6 +31,7 @@ import {
   readWslMoveDriveWorkspaces,
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
+import { readWslMoveMissingFolders } from '../manifest-scope/wsl-move-missing-folders'
 import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
@@ -173,7 +174,7 @@ export async function connectWslMoveHost(
   return host
 }
 
-/** Every move passes here twice: before its host connects, and right before it pauses anything. */
+/** Every move passes here before its host connects, before it waits for starting terminals and right before it pauses anything. */
 export async function refuseOtherDistro(
   deps: Pick<WslMoveDriverDeps, 'checkDistro'>,
   distro: string
@@ -241,7 +242,8 @@ export async function prepareWslMove(
     await host.readHolding(),
     selection,
     drives,
-    driveWorkspaces
+    driveWorkspaces,
+    await readWslMoveMissingFolders(deps, catalog, request.distro, host, drives)
   )
   if (planned.outcome === 'refused') {
     // A picked project whose drive moved since the preview is a changed scope, not "nothing new".

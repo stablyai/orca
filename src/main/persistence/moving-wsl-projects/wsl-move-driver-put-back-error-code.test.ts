@@ -41,7 +41,10 @@ vi.mock('./execution/wsl-move-driver-finish', () => ({ finishWslMove: async () =
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
 describe('a run put back after it reached the host', () => {
-  const run = async (distro: 'present' | 'replaced' = 'present'): Promise<WslMoveResult> => {
+  const run = async (
+    distro: 'present' | 'replaced' = 'present',
+    extra: Partial<WslMoveDriverDeps> = {}
+  ): Promise<WslMoveResult> => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
     const deps = {
       newMigrationId: () => 'move-1',
@@ -59,7 +62,8 @@ describe('a run put back after it reached the host', () => {
         throw Object.assign(new Error('export failed'), { code: 'EBUSY' })
       },
       quiesce: {},
-      gateInputs: () => ({})
+      gateInputs: () => ({}),
+      ...extra
     } as unknown as WslMoveDriverDeps
     return moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
   }
@@ -77,9 +81,38 @@ describe('a run put back after it reached the host', () => {
     expect(await run()).toMatchObject({ outcome: 'waiting-for-host', errorCode: 'EBUSY' })
   })
 
+  it('pauses nothing while a terminal of its projects is still starting', async () => {
+    const steps: string[] = []
+    const result = await run('present', {
+      settleTerminalStarts: async () => ['repo-1::/r'],
+      progress: ({ step }) => steps.push(step)
+    })
+    expect(result).toMatchObject({ outcome: 'refused', code: 'wsl_move_terminals_blocked' })
+    expect(steps).not.toContain('pausing-terminals')
+  })
+
   it('pauses nothing when the distro was replaced while the host connected', async () => {
     pauseWslMoveScope.mockClear()
-    expect(await run('replaced')).toEqual({ outcome: 'refused', code: 'wsl_move_distro_replaced' })
+    const settleTerminalStarts = vi.fn(async () => [])
+    expect(await run('replaced', { settleTerminalStarts })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_distro_replaced'
+    })
+    expect(settleTerminalStarts).not.toHaveBeenCalled()
+    expect(pauseWslMoveScope).not.toHaveBeenCalled()
+  })
+
+  it('pauses nothing when the distro was replaced during the wait for starting terminals', async () => {
+    pauseWslMoveScope.mockClear()
+    let verdict: 'present' | 'replaced' = 'present'
+    const result = await run('present', {
+      checkDistro: async () => verdict,
+      settleTerminalStarts: async () => {
+        verdict = 'replaced'
+        return []
+      }
+    })
+    expect(result).toEqual({ outcome: 'refused', code: 'wsl_move_distro_replaced' })
     expect(pauseWslMoveScope).not.toHaveBeenCalled()
   })
 })

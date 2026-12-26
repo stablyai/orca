@@ -27,6 +27,8 @@ type OtherPane = {
   startedAt?: number
   /** The other pane cold-restored in this run, under the decision made for it then. */
   coldRestored?: true
+  /** The other pane was asked to restore this session, which had moved into the one compared. */
+  movedFrom?: string
 }
 
 async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookServer) {
@@ -73,6 +75,16 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     expect(decision?.verdict).toBe('admitted')
     runtime.rememberSavedTerminalLaunchResult('pty-other', savedResumeResult(decision))
   }
+  if (other.movedFrom) {
+    runtime.rememberSavedTerminalLaunchResult('pty-other', {
+      savedResumeDecision: {
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: other.movedFrom },
+        verdict: 'admitted'
+      },
+      resumeProviderSession: providerSession
+    })
+  }
   const fresh = await admitResumeSpawn(
     runtime,
     { launchAgent: 'claude', resumeOrigin: 'saved', resumeProviderSession: providerSession },
@@ -103,7 +115,11 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
 it.each<[string, OtherPane]>([
   ['is live', { live: true }],
   ['cannot be checked', { live: null }],
-  ['was itself restored into it', { live: true, startedAt: 2_000, coldRestored: true }]
+  ['was itself restored into it', { live: true, startedAt: 2_000, coldRestored: true }],
+  [
+    'was restored into the session it moved to',
+    { live: true, startedAt: 2_000, movedFrom: '10000000-0000-4000-8000-000000000001' }
+  ]
 ])('never resumes a conversation whose other terminal %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['unverifiable', 'unverifiable'])
 })

@@ -106,6 +106,8 @@ export type JournalContinuationBoundary = {
   excludeStatus?: true
   /** Hard upper bound on rows scanned from `journal_items_visible_position` when filtering excluded rows. */
   maxScanRows?: number
+  /** With `excludeStatus`: when the scan stopped early, spend spare reply bytes on prompts and replies before it. */
+  fillEarlierMessages?: true
 }
 
 export type JournalContinuationExcerpt = Pick<
@@ -159,6 +161,11 @@ export type AgentSessionJournalReads = {
     itemIds: readonly string[],
     options?: JournalHistoryReadOptions
   ): Promise<readonly JournalHistoryItem[]>
+  hasClaudeHistoryItems(
+    itemIds: readonly string[],
+    blockPrefixes: readonly string[],
+    signal?: AbortSignal
+  ): Promise<boolean>
   claudeHistoryPrompts(
     sessionId: string,
     uuids: readonly string[],

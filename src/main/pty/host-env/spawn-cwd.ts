@@ -28,6 +28,7 @@ import {
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { endOfWslMoveHolding } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { isDaemonSessionProvenLive } from '../../runtime/terminal/stop/terminal-update-admission'
 import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
@@ -42,11 +43,44 @@ import {
   type WslBridgeOfflineSubject
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
+/** `live-session`: a move holds the workspace, but this start only attaches to a running session. */
+export type PtyStartAdmission = 'live-session' | void
+
+/** A move took the workspace after this start's first check, which must be asked again. */
+export class PtyStartMetMoveError extends Error {
+  constructor() {
+    super('wsl_move_in_progress')
+    this.name = 'PtyStartMetMoveError'
+  }
+}
+
+/** Synchronous, so nothing can come between it and the shell's start. */
+export function assertNoMoveMetPtyStart(
+  store: Store | undefined,
+  args: Parameters<typeof isPtyStartHeldByMove>[1],
+  admission: PtyStartAdmission
+): void {
+  if (!args.connectionId && admission !== 'live-session' && isPtyStartHeldByMove(store, args)) {
+    throw new PtyStartMetMoveError()
+  }
+}
+
+function isPtyStartHeldByMove(
+  store: Store | undefined,
+  args: { worktreeId?: string; cwd?: string; connectionId?: string | null }
+): boolean {
+  return (
+    (!args.connectionId && !!args.cwd && isWslMoveCwdFenced(args.cwd)) ||
+    isWslMoveWorkspaceBlocked(store, args.worktreeId && physicalWorkspaceOf(args.worktreeId))
+  )
+}
+
 /**
  * A new PTY needs a workspace no WSL move is taking, and a folder that still exists. Reattaching to
  * a session the daemon still runs is not a new PTY: a reload mid-move must not orphan a live pane.
  * The requested folder counts too: a terminal from anywhere that starts inside a moving project
  * would outlive the move there (a floating terminal, a Windows project's WSL tab, `--cwd`).
+ * While this app runs the move, a start waits for its end: undone, it opens here after all.
  */
 export function assertWorkspaceAcceptsNewPty(
   store: Store | undefined,
@@ -55,9 +89,30 @@ export function assertWorkspaceAcceptsNewPty(
   cwd?: string,
   passiveWslRestore?: boolean,
   connectionId?: string | null
-): Promise<void> | void {
+): Promise<PtyStartAdmission> | void {
   // A teammate's own workspace runs in its Home's folder.
   worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
+  const moveEnd = connectionId ? null : endOfWslMoveHolding(store, worktreeId, cwd)
+  if (moveEnd) {
+    const committed = !!worktreeId && isWslMoveWorkspaceHostOwned(worktreeId)
+    return (committed ? Promise.resolve(false) : isDaemonSessionProvenLive(sessionId)).then(
+      async (live): Promise<PtyStartAdmission> => {
+        if (!live) {
+          await moveEnd
+          return assertWorkspaceAcceptsNewPty(
+            store,
+            worktreeId,
+            sessionId,
+            cwd,
+            passiveWslRestore,
+            connectionId
+          )
+        }
+        await assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+        return 'live-session'
+      }
+    )
+  }
   // A moved project's terminals run on its host now. A session that outlived its move here (one
   // restored after the move's gate looked) must not come back through the bridge on the old copy.
   if (!connectionId && worktreeId && isWslMoveWorkspaceHostOwned(worktreeId)) {
@@ -68,26 +123,29 @@ export function assertWorkspaceAcceptsNewPty(
   // An offline bridge project starts no terminal or agent here; only a live session reattaches.
   const offline = connectionId ? null : wslBridgeOfflineSubjectOfPty(store, worktreeId, cwd)
   if (offline) {
-    return isDaemonSessionProvenLive(sessionId).then((live) => {
+    return isDaemonSessionProvenLive(sessionId).then((live): PtyStartAdmission => {
       if (!live) {
         throw new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
       }
+      return 'live-session'
     })
   }
-  const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
-  if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
-    return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
-      assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+  if (isPtyStartHeldByMove(store, { worktreeId, cwd, connectionId })) {
+    return assertReattachesLiveSession(sessionId, worktreeId).then(
+      async (): Promise<PtyStartAdmission> => {
+        await assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+        return 'live-session'
+      }
     )
   }
   return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
 }
 
 /** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
-function wslBridgeOfflineSubjectOfPty(
-  store: Store | undefined,
+export function wslBridgeOfflineSubjectOfPty(
+  store: SpawnFolderStore | undefined,
   worktreeId: string | undefined,
-  cwd: string | undefined
+  cwd?: string
 ): WslBridgeOfflineSubject | null {
   const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
   const selected =
@@ -219,10 +277,13 @@ export function resolvePtySpawnStartupCwd(
   })
 }
 
-function resolveSpawnFolder(store: Store, id: string, connectionId?: string | null) {
+type SpawnFolderStore = Pick<Store, 'getProjectGroups' | 'getRepos'> &
+  Partial<Pick<Store, 'getFolderWorkspaces'>>
+
+function resolveSpawnFolder(store: SpawnFolderStore, id: string, connectionId?: string | null) {
   return resolveQualifiedFolderWorkspaceResult(
     {
-      folderWorkspaces: store.getFolderWorkspaces(),
+      folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
       projectGroups: store.getProjectGroups(),
       repos: store.getRepos()
     },

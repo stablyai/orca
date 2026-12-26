@@ -44,7 +44,7 @@ import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/rep
 import {
   notifyWatchedWorktreeHeadsPatched,
   setWorktreeCatalogRemoteClientNotifier
-} from '../../../ipc/worktrees/listing/watched-worktree-catalog-notification'
+} from '../../../workspaces/catalog/watched-worktree-catalog-notification'
 
 // Perf contract for #52168: one raw `git worktree list` per repo across scan kinds and signals,
 // HEAD-only moves patch cached catalog rows instead of rescanning, and desktop reuses runtime scans.

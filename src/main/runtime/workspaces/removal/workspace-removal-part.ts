@@ -71,6 +71,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         purge: (...args) => this.purgeRemovedWorktree(...args),
         ptyStopFor: (...args) => deps.stops.removalPtys.stopFor(...args),
         registrations: deps.host.service,
+        records: this,
         fileWatchers: {
           acquireRemoval: (...args) => deps.commands.acquireFileWatcherRemoval(...args),
           closeForRemoval: (path) => deps.commands.closeFileWatchersForRemoval(path)

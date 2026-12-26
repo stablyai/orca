@@ -19,7 +19,7 @@ import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 export class BotWorkspaces {
   /** The bots by their home workspace. */
   readonly homes = createBotLookupIndex(() => this.wiredBots())
-  readonly groupHomeIds = () => loadedBotGroupHomeFolderIds(this.deps.host.service)
+  readonly groupHomeIds = () => loadedBotGroupHomeFolderIds(this.deps.host.key)
 
   constructor(
     private readonly deps: RuntimeBotsDeps,
@@ -107,6 +107,6 @@ export class BotWorkspaces {
       return reportedIn
     }
     const tabId = parsePaneKey(paneKey)?.tabId
-    return tabId ? (records.tabs.get(tabId)?.worktreeId ?? null) : null
+    return tabId ? (records.windowTabs.get(tabId)?.worktreeId ?? null) : null
   }
 }

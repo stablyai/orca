@@ -334,7 +334,7 @@ function saveInWindow(rows: PersistedOpenFile[]): void {
     },
     HOST
   )
-  partitions.overlay.noteSavedSession(ENV, 'main')
+  partitions.overlay.noteSavedSession(ENV, 'main', true)
 }
 
 const { dirtyDraftContent: _text, ...cleanRow } = file('')
@@ -363,7 +363,7 @@ it.each([
       await readInWindow(options)
     }
     // A save that leaves the file's row as the move wrote it goes first.
-    partitions.overlay.noteSavedSession(ENV, 'main')
+    partitions.overlay.noteSavedSession(ENV, 'main', true)
     saveInWindow(rows)
     partitions.setHandoverSettled(
       ENV,

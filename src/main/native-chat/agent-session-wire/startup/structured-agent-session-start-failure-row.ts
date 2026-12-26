@@ -1,3 +1,4 @@
+import { staleUsageLimitRejection } from '../recovery/structured-agent-session-usage-limit-target'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   structuredAgentSessionStartFailure,
@@ -96,12 +97,13 @@ export async function recordStructuredAgentSessionStartFailure(
   if (startKey === null) {
     return
   }
+  const words = staleUsageLimitRejection(owner?.restartSelection, clientMessageId) ?? failure
   await session.journal.settleStartFailure({
     startKey,
     clientMessageId,
     fence: session.fence,
-    reason: failure.reason,
-    rejection: failure.rejection
+    reason: words.reason,
+    rejection: words.rejection
   })
   if (clientMessageId) {
     settleRestartSelection(owner, clientMessageId)

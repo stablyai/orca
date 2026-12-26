@@ -65,6 +65,34 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   }
 })
 
+it('matches across line breaks and places each match on its own line', async () => {
+  // rg reports adjacent matching lines as one record, with offsets from the first of them.
+  writeFileSync(join(root, 'unix.txt'), 'a = 1;\nb = 2;\na = 1;\nb = 2;\n')
+  expect(await matchesByFile('1;$\\n[^\\n]')).toEqual([
+    [
+      'unix.txt',
+      [
+        [1, 5, 2],
+        [3, 5, 2]
+      ]
+    ],
+    ['win.txt', [[1, 5, 2]]]
+  ])
+  for (const lineBreak of ['\\x0A', '\\x{a}', '\\u000a', '\\cJ', '\\012', '\\N{U+000A}', '\\R']) {
+    expect(await matchesByFile(`a = 1;${lineBreak}b`, 'win.txt')).toEqual([
+      ['win.txt', [[1, 1, 6]]]
+    ])
+  }
+  expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
+  writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
+  expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
+  expect(await matchesByFile('\\Q\\n$\\E', 'text.txt')).toEqual([['text.txt', [[2, 1, 3]]]])
+  // A negated class names no line break, and \\\\n is a backslash and an n.
+  expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
+  expect(await matchesByFile('\\\\n', 'win.txt')).toEqual([])
+})
+
 it('keeps an include filter for a folder whose name starts with #', async () => {
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
@@ -106,6 +134,11 @@ it('searches one folder without its git-ignored files or a link out of the root'
   writeFileSync(join(root, '-', 'dash.txt'), 'a = 1;\n')
   expect(await files('-/**')).toEqual(['-/dash.txt'])
   expect(await files('link/**')).toEqual([])
+  // A typed path keeps to .gitignore too, unless only ignored files match.
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\nown.txt\n')
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/dist/built.txt', 'pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\n')
   expect(await files('missing/**')).toEqual([])
   writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
   expect(await files('.git/**')).toEqual([])

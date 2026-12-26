@@ -246,10 +246,9 @@ export async function recoverSkillDeleteTransaction(
     // Keep journal on receipt-cleanup failure so startup retries after idempotent staged removals.
     await removeDeletedSkillState(stateDirectory, journal, filesystem)
   } else {
-    // Restore canonical before aliases by reversing staging; indexed iteration supports the Node 18 relay.
+    // Restore canonical before aliases by reversing staging.
     let restoredEvery = true
-    for (let index = staged.length - 1; index >= 0; index -= 1) {
-      const move = staged[index]
+    for (const move of staged.toReversed()) {
       try {
         await filesystem.rename(move.stagedPath, move.sourcePath)
       } catch {

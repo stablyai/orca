@@ -36,15 +36,14 @@ import { stageSentSessionRequest } from './sent-session-request-recovery'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
-type SendParamsInput = z.infer<typeof SendParams>
-
 export function sendPointToPointMessage(args: {
-  params: SendParamsInput
+  params: z.infer<typeof SendParams>
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
   to: string
   dispatchId: string | undefined
+  redirectedDispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
   legacyCoordinatorRunId: string | undefined
@@ -64,14 +63,13 @@ export function sendPointToPointMessage(args: {
   const {
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
-    revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
     sentSessionRequest,
     mutationReceiptKey,
     withSendWarnings
   } = args
-  revalidateLegacyCoordinator?.()
+  args.revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
@@ -117,6 +115,7 @@ export function sendPointToPointMessage(args: {
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
       addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
+      redirectedDispatchId: args.redirectedDispatchId,
       subject: params.subject,
       body: params.body,
       type: messageType,
