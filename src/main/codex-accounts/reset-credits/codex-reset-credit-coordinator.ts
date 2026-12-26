@@ -229,7 +229,7 @@ export class CodexResetCreditCoordinator {
           if (keys?.length) {
             const empty = codec.emptyCooldownUpdates()
             store.updateSettings(
-              nextManagedSwitchState(settings, 'codex', empty, [], Date.now(), keys)
+              nextManagedSwitchState(settings, 'codex', empty, [], Date.now(), keys, true)
             )
           }
         }

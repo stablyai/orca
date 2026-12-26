@@ -1,3 +1,6 @@
+import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
+import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { AutomaticPaneMover } from '../../runtime/session-lifecycle/projection/automatic-pane-move'
 import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import {
@@ -690,5 +693,56 @@ it.each(['codex', 'claude'] as const)(
     row.stateStartedAt = row.mainAgent!.stateStartedAt = t.now()
     await stop()
     expect(t.marks()?.[key]).toBe(t.now() + 5 * HOUR)
+  }
+)
+
+it.each([undefined, UNTIL])(
+  'keeps a refilled account free of an older stop (end %s)',
+  async (end) => {
+    const key = 'v1:m:a:all'
+    const t = await start('codex', ['a', 'b'], 'a', { [key]: end ?? NOW + 5 * HOUR })
+    t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    const [account] = t.settings().codexManagedAccounts
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const codex = {
+      ...makeReading('codex', 'a', { weekly: [100, UNTIL], updatedAt: NOW }),
+      rateLimitResetCredits: { availableCount: 1 }
+    }
+    const state = { codexTarget: target, codex }
+    let ledger = { version: 1, attempts: [] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the settled reset path runs, on fixture settings.
+    const coordinator = new CodexResetCreditCoordinator({
+      store: {
+        getSettings: t.settings,
+        updateSettings: t.updateSettings,
+        parts: {
+          codexResetCredits: {
+            getCodexResetCreditAttemptLedger: () => ledger,
+            replaceCodexResetCreditAttemptLedgerAndFlush: (next: typeof ledger) => (ledger = next)
+          }
+        }
+      },
+      serializeMutation: (run: () => unknown) => run(),
+      managedHomePaths: { assertHostOwnership: () => {} },
+      getSnapshot: async () => ({}),
+      toSummary: (value: unknown) => value,
+      rateLimits: {
+        getState: async () => state,
+        consumeCodexRateLimitResetCredit: async () => ({ outcome: 'reset', state })
+      }
+    } as unknown as ConstructorParameters<typeof CodexResetCreditCoordinator>[0])
+    const scope = buildCodexResetCreditExpectedScope({ target, account, limits: codex })!
+    await coordinator.consume('key', scope)
+    expect(t.marks()).toEqual({})
+    const old = {
+      id: 'old',
+      home: t.launchHome(),
+      launchedAccountId: 'a',
+      cut: { chain: 0, turnItemId: 'old', turnEndedAt: NOW, resetsAt: end }
+    }
+    const deps = { settings: t.settings, saveState: t.updateSettings }
+    await recordManagedSourceCooldowns('codex', [old], 0, t.now() + 1, [account], () => true, deps)
+    expect(t.marks()).toEqual({})
   }
 )
