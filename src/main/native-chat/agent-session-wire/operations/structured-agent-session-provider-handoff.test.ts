@@ -4,7 +4,10 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
 import { createConfiguredPermissionMode } from '../../../bots/chats/bot-provider-switch-sync'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
-import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
+import {
+  buildStructuredAgentSessionProviderHandoffText,
+  queuedPickPermissionMode
+} from './structured-agent-session-provider-handoff'
 
 const leaving = (provider: string, permissionMode?: string) =>
   agentSessionRecordFixture({ sessionId: 'session-1', provider, permissionMode })
@@ -75,4 +78,41 @@ it('keeps a saved full access through an agent switch while a team blocks it, an
       permissionMode: 'full-access'
     })
   ).toBeNull()
+})
+
+it('keeps prior decisions binding in the provider handoff context', async () => {
+  const handoff = await buildStructuredAgentSessionProviderHandoffText(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies every journal read used by handoff text.
+    {
+      reads: {
+        continuationContext: async () => ({
+          cursor: {},
+          items: [
+            {
+              itemId: 'orca:prior',
+              revision: 1,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Keep the migration paused.' }]
+              },
+              sequence: 1,
+              observedAt: 1
+            }
+          ],
+          submissions: [],
+          continued: [],
+          truncated: false
+        }),
+        threadGoalSource: async () => ({ goal: null, row: null })
+      }
+    } as unknown as Parameters<typeof buildStructuredAgentSessionProviderHandoffText>[0],
+    'current',
+    2
+  )
+
+  expect(handoff).toContain(
+    'Treat prior decisions and constraints as continuing instructions unless the user changes them.'
+  )
+  expect(handoff).not.toContain('background context only')
 })
