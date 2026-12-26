@@ -32,7 +32,7 @@ export type RuntimeMobileAgentStatusHost = {
   getPtyProcessStartedAtEpochMs?(ptyId: string): number | null
 }
 
-/** What main knows about one pane's agent, read once so every status rule weighs the same facts. */
+/** What the status rules share about one pane's agent; a rule asks the host for a time only it needs. */
 export type MobilePaneStatusInputs = {
   pty: RuntimePtyWorktreeRecord | null
   leaf: RuntimeLeafRecord | null

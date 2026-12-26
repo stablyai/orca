@@ -181,7 +181,7 @@ function projectTerminalTab(
   }
 }
 
-/** What the tab was saved with, passed on as is; absent fields stay absent on the wire. */
+/** What the tab was saved with; unset fields, an empty draft or folder, and `isPinned: false` stay off the wire. */
 function savedTerminalTabFields(tab: RuntimeMobileSessionTerminalTab) {
   return {
     ...(tab.parentLayout ? { parentLayout: tab.parentLayout } : {}),

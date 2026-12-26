@@ -56,7 +56,7 @@ export class RunBindingStore extends OrchestrationStore {
         this.db.exec('ROLLBACK')
         return undefined
       }
-      const facts = this.readBindingFacts(run, coordinator, params)
+      const facts = this.readBindingFactsOrRefuse(run, coordinator, params)
       const refusal = legacyTakeoverRefusal(
         facts,
         () => findCallerWorkerDispatches(this.orchestration, coordinator).length > 0
@@ -74,8 +74,8 @@ export class RunBindingStore extends OrchestrationStore {
     return this.orchestration.runs.getRun(params.runId)
   }
 
-  /** Reads what the binding turns on, refusing a caller who may never coordinate this Run. */
-  private readBindingFacts(
+  /** Refuses a caller who may never coordinate this Run; `legacyTakeoverRefusal` judges the rest. */
+  private readBindingFactsOrRefuse(
     run: RunRow,
     coordinator: OrchestrationCoordinatorKey,
     params: RunBindingRequest
