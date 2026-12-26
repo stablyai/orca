@@ -73,13 +73,17 @@ export function useCliRegistrationActions({
         toast.error(failedTitle(next.commandName), { description: failure.reason })
         return
       }
-      announce(
-        translate(
-          'auto.components.settings.CliSection.9cbcd31338',
-          'Registered `{{value0}}` in PATH.',
-          { value0: next.commandName }
-        )
+      const registered = translate(
+        'auto.components.settings.CliSection.9cbcd31338',
+        'Registered `{{value0}}` in PATH.',
+        { value0: next.commandName }
       )
+      // Says which other Orca app lost the command; too long for the inline confirmation.
+      if (next.detail?.startsWith('Replaced ')) {
+        toast.success(registered, { description: formatCliUserFacingDetail(next.detail) })
+      } else {
+        announce(registered)
+      }
     } catch (error) {
       if (!mountedRef.current) {
         return
