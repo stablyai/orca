@@ -30652,7 +30652,8 @@
       "openSome": "打开 {{n}} 处",
       "open": "打开",
       "later": "稍后",
-      "hide": "不再显示"
+      "hide": "不再显示",
+      "handedOver_other": "{{count}} 处编辑现已位于 WSL 主机上其所属的工作区中。如果在那里看不到，请重启 Orca"
     },
     "leftOut": {
       "remove": "从此电脑移除",
