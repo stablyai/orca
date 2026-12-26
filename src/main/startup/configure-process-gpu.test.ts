@@ -41,6 +41,9 @@ const ENV_KEYS = [
   'ORCA_SERVE_GPU',
   'ORCA_E2E_USER_DATA_DIR',
   'ORCA_USER_DATA_PATH',
+  'ORCA_RUNTIME_SOURCE_ID',
+  'ORCA_RUNTIME_SOURCE_INCARNATION',
+  'ORCA_RUNTIME_SOURCE_PROFILE_PATH',
   'WAYLAND_DISPLAY',
   'XDG_SESSION_TYPE'
 ] as const
@@ -183,15 +186,52 @@ describe('enableMainProcessGpuFeatures Linux policy', () => {
     expect(switchWasAppended('disable-gpu')).toBe(false)
   })
 
-  it('preserves ORCA_SERVE_GPU through startup environment stamping', () => {
+  it('preserves ORCA_SERVE_GPU=1 through configureOrcaUserDataPathEnv into enableMainProcessGpuFeatures', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+    process.env.ORCA_SERVE_GPU = '1'
+    process.env.ORCA_USER_DATA_PATH = '/tmp/stale-profile'
+    process.env.ORCA_RUNTIME_SOURCE_ID = 'source-id'
+    process.env.ORCA_RUNTIME_SOURCE_INCARNATION = 'incarnation'
+    process.env.ORCA_RUNTIME_SOURCE_PROFILE_PATH = '/tmp/parent-profile'
+
+    configureOrcaUserDataPathEnv()
+
+    expect(process.env.ORCA_USER_DATA_PATH).toBe('/tmp/orca-profile')
+    expect(process.env.ORCA_RUNTIME_SOURCE_ID).toBeUndefined()
+    expect(process.env.ORCA_RUNTIME_SOURCE_INCARNATION).toBeUndefined()
+    expect(process.env.ORCA_RUNTIME_SOURCE_PROFILE_PATH).toBeUndefined()
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+
+    enableMainProcessGpuFeatures()
+
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switchWasAppended('disable-gpu')).toBe(false)
+    expect(switchWasAppended('disable-gpu-sandbox')).toBe(false)
+    expect(switchWasAppended('max-active-webgl-contexts')).toBe(true)
+  })
+
+  it('preserves ORCA_DISABLE_GPU=1 through configureOrcaUserDataPathEnv so enableMainProcessGpuFeatures disables GPU', () => {
     setPlatform('linux')
     process.argv = ['orca-ide', '--serve']
     process.env.ORCA_SERVE_GPU = '1'
     process.env.ORCA_DISABLE_GPU = '1'
+    process.env.ORCA_RUNTIME_SOURCE_ID = 'source-id'
+    process.env.ORCA_RUNTIME_SOURCE_INCARNATION = 'incarnation'
 
     configureOrcaUserDataPathEnv()
 
+    expect(process.env.ORCA_RUNTIME_SOURCE_ID).toBeUndefined()
+    expect(process.env.ORCA_RUNTIME_SOURCE_INCARNATION).toBeUndefined()
     expect(process.env.ORCA_SERVE_GPU).toBe('1')
     expect(process.env.ORCA_DISABLE_GPU).toBe('1')
+
+    enableMainProcessGpuFeatures()
+
+    expect(appMock.disableHardwareAcceleration).toHaveBeenCalledOnce()
+    expect(switchWasAppended('disable-gpu')).toBe(true)
   })
 })
