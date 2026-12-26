@@ -40,6 +40,16 @@ export type AgentChildWorkWorkflowAgent = {
   error?: string
 }
 
+/** Claude fails what was running when its run is stopped, and says so only in the error. */
+export function isWorkflowAgentStoppedWithRun(
+  agent: Pick<AgentChildWorkWorkflowAgent, 'state' | 'error'>
+): boolean {
+  return (
+    agent.state === 'failed' &&
+    agent.error?.startsWith('Stopped because the workflow was stopped') === true
+  )
+}
+
 /** Counts cover every dispatched agent, including those the capped agent list leaves out. */
 export type AgentChildWorkWorkflowCounts = {
   total: number

@@ -5,6 +5,7 @@ import {
   AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
   AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
   AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
+  isWorkflowAgentStoppedWithRun,
   type AgentChildWorkWorkflow,
   type AgentChildWorkWorkflowAgent,
   type AgentChildWorkWorkflowAgentState,
@@ -126,7 +127,12 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
       .map((phase) => [phase.index, phase])
   )
-  // Count before truncating agents, so a capped list never understates a phase.
+  const keptAgents = [...agents.values()]
+    .sort((a, b) => KEEP_ORDER.indexOf(a.state) - KEEP_ORDER.indexOf(b.state))
+    .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
+    .sort((a, b) => a.index - b.index)
+  const kept = new Set(keptAgents)
+  // Count every agent, so a capped list never understates a phase.
   const unphased = emptyCounts()
   for (const agent of agents.values()) {
     if (agent.phaseIndex !== undefined && !keptPhases.has(agent.phaseIndex)) {
@@ -137,15 +143,14 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       (agent.phaseIndex !== undefined ? keptPhases.get(agent.phaseIndex) : undefined) ?? unphased
     counts.total += 1
     counts.done += agent.state === 'done' ? 1 : 0
-    counts.failed += agent.state === 'failed' ? 1 : 0
+    // Readers take a listed stop back out of `failed`; they cannot for one the cap drops.
+    const droppedStop = !kept.has(agent) && isWorkflowAgentStoppedWithRun(agent)
+    counts.failed += agent.state === 'failed' && !droppedStop ? 1 : 0
     counts.queued += agent.state === 'queued' ? 1 : 0
   }
   return {
     phases: [...keptPhases.values()],
-    agents: [...agents.values()]
-      .sort((a, b) => KEEP_ORDER.indexOf(a.state) - KEEP_ORDER.indexOf(b.state))
-      .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
-      .sort((a, b) => a.index - b.index),
+    agents: keptAgents,
     ...(unphased.total > 0 ? { unphased } : {})
   }
 }
