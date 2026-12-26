@@ -307,6 +307,22 @@ export class TelegramBotApiClient {
     )
   }
 
+  getMyDescription = (signal?: AbortSignal): Promise<{ description: string }> =>
+    this.transport.callJson('getMyDescription', {}, signal)
+
+  setMyDescription = (description: string, signal?: AbortSignal): Promise<boolean> =>
+    this.transport.callJson('setMyDescription', { description }, signal)
+
+  getMyShortDescription = (signal?: AbortSignal): Promise<{ short_description: string }> =>
+    this.transport.callJson('getMyShortDescription', {}, signal)
+
+  setMyShortDescription = (shortDescription: string, signal?: AbortSignal): Promise<boolean> =>
+    this.transport.callJson(
+      'setMyShortDescription',
+      { short_description: shortDescription },
+      signal
+    )
+
   setMyProfilePhoto(params: {
     photo: Uint8Array
     filename?: string

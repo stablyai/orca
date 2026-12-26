@@ -328,6 +328,72 @@ describe('Telegram connector offline E2E', () => {
     }
   })
 
+  it('fills only empty profile text, and only on a newly created bot', async () => {
+    const cloud = makeFakeCloud(fake.baseUrl)
+    const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
+    const pair = async (ownText: { description?: string; short_description?: string }) => {
+      const started = await startTelegramPairing(
+        pairingClient,
+        { id: 'bot-scout', name: 'Scout' },
+        undefined,
+        FIXED_NOW_MS
+      )
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const { pairingId, suggestedUsername: username } = started.value
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username
+      })
+      Object.assign(fake.profileText(SCOUT_TOKEN), ownText)
+      fake.completePairing(pairingId, {
+        token: SCOUT_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001'
+      })
+      const calls: string[] = []
+      const res = await pollTelegramPairing({
+        pairingClient,
+        host,
+        updateBot,
+        pairingId,
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: (input, init) => {
+          calls.push(String(input))
+          return fetch(input, init)
+        },
+        now: FIXED_NOW_MS
+      })
+      expect(res.status).toBe('connected')
+      return calls
+    }
+
+    await pair({ description: 'Ask Maya’s Scout.' })
+    await vi.waitFor(() =>
+      expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+        description: 'Ask Maya’s Scout.',
+        short_description: 'An Orca bot'
+      })
+    )
+
+    // The same Telegram bot again: its owner may have cleared the text on purpose.
+    const again = await pair({})
+    expect(again.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(again.filter((url) => url.includes('Description'))).toEqual([])
+
+    await host.detachBot('800101')
+    await pair({ short_description: 'Maya’s helper' })
+    await vi.waitFor(() =>
+      expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+        description: 'An Orca bot. It works on its owner’s computer and answers here.',
+        short_description: 'Maya’s helper'
+      })
+    )
+  })
+
   it('retries an update whose handling failed instead of ignoring it as already seen', async () => {
     await attachScoutAndPip()
     failStartsLeft = 1
