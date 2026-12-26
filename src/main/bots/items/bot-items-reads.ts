@@ -135,6 +135,9 @@ export class BotItemsReads {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
+    const dispatch = query.dispatchRefs
+      ? " AND uid IN (SELECT item_uid FROM item_links WHERE kind = 'dispatch' AND ref IN (SELECT value FROM json_each(?)))"
+      : ''
     const chat = !query.chatIds
       ? ''
       : query.viaHandoff
@@ -145,10 +148,11 @@ export class BotItemsReads {
       ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${legacy ? " OR (kind = 'url' AND ref = ?)" : ''})`
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const scope = `owner_bot_id = ?${dispatch}${chat}${person.sql}${link}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
+      ...(query.dispatchRefs ? [JSON.stringify(query.dispatchRefs)] : []),
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),

@@ -30,6 +30,7 @@ export type BotItemListView = {
   botName: string
   items: BotItem[]
   counts: Partial<Record<BotItemStatus, number>>
+  dispatchLinkExactOnly?: boolean
   nextCursor?: string
 }
 
@@ -147,9 +148,21 @@ export function formatBotItemRow(item: BotItem, now: number): string {
 export function formatBotItemList(view: BotItemListView, now: number): string {
   const rows =
     view.items.length === 0
-      ? [`${view.botName} has no items here.`]
+      ? [
+          view.dispatchLinkExactOnly
+            ? 'No direct dispatch matches.'
+            : `${view.botName} has no items here.`
+        ]
       : view.items.map((item) => formatBotItemRow(item, now))
-  return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
+  return [
+    ...(view.dispatchLinkExactOnly
+      ? [
+          'Only direct dispatch links were checked. Retry to include follow-ups and previous owners.'
+        ]
+      : []),
+    ...rows,
+    ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])
+  ].join('\n')
 }
 
 function linkLine(link: BotItemLinkView): string {

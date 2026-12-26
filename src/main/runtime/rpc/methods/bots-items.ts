@@ -32,17 +32,11 @@ import { readAgentSessionRecordStore } from '../../orchestration/addressing/sess
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
+import { itemListFilter } from './bots-items-list-filter'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
-import {
-  botNamed,
-  pageSize,
-  parseCursor,
-  parseItemLink,
-  resolveItem,
-  writerOf
-} from './bots-items-write-support'
+import { botNamed, pageSize, resolveItem, writerOf } from './bots-items-write-support'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import {
   botItemCountsForClient,
@@ -70,16 +64,15 @@ const LIST = defineMethod({
       ? itemsWriter(params.callerSessionId, context).actor.chatId
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
-    const cursor = parseCursor(params.cursor)
-    const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const scope = botItemListScope(itemsAccess(context), params.everyone === true)
+    const filter = await itemListFilter(runtime, params.link, params.cursor)
     const page = await runtime.botItems.store().list({
       botId: bot.id,
       statuses,
-      ...botItemListScope(itemsAccess(context), params.everyone === true),
+      ...scope,
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
-      ...(link ? { link } : {}),
-      limit: limit + 1,
-      ...(cursor ? { cursor } : {})
+      ...filter.query,
+      limit: limit + 1
     })
     const rows = page.items.slice(0, limit)
     const last = rows.at(-1)
@@ -89,7 +82,8 @@ const LIST = defineMethod({
       botName: bot.name,
       items: botItemsForClient(await runtime.botItems.views(rows), context),
       counts: botItemCountsForClient(page.counts, context),
-      ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
+      ...(filter.dispatchLinkExactOnly ? { dispatchLinkExactOnly: true } : {}),
+      ...(more ? { nextCursor: `${filter.cursorPrefix}${last.lastActivityAt}:${last.number}` } : {})
     }
   }
 })

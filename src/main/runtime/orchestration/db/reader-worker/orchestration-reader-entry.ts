@@ -26,6 +26,7 @@ import {
   readPrints
 } from '../../../../bots/items/bot-items-linked-worker-print-reads'
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
+import { dispatchItemLinkRefs } from '../dispatch-context/dispatch-item-link-refs'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
@@ -108,6 +109,8 @@ function runRead(
         structuredHandlesToFetch: request.args.structuredHandles,
         compactTasks: true
       })
+    case 'dispatchItemLinkRefs':
+      return dispatchItemLinkRefs(connection, request.args.dispatchId)
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
     case 'serverOwnedWorkerRows':

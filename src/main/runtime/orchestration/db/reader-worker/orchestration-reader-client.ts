@@ -80,6 +80,10 @@ const IN_PLACE: {
       structuredHandlesToFetch: args.structuredHandles,
       compactTasks: true
     }),
+  dispatchItemLinkRefs: () => {
+    // Keep the recursive query worker-only. Fileless stores use the direct-link fallback.
+    throw new Error('Dispatch link resolution requires a file-backed orchestration database')
+  },
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
   serverOwnedWorkerRows: (connection, args) =>
     readServerOwnedWorkerRows(connection, args.dispatchIds),

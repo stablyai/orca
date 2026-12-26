@@ -5,6 +5,8 @@ import type { BotItemLinkInput } from './bot-items-input'
 export type BotItemListQuery = {
   botId: string
   statuses: readonly BotItemStatus[]
+  /** Dispatch IDs resolved from a follow-up or a transferred worker. */
+  dispatchRefs?: readonly string[]
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
   /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */

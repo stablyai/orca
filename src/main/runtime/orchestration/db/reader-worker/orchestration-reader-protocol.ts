@@ -73,6 +73,10 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
     value: BatchedDispatchWorkerRows
   }
+  dispatchItemLinkRefs: {
+    args: { dispatchId: string }
+    value: string[]
+  }
   workerLineageRows: {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
