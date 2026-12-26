@@ -67,6 +67,7 @@ export type TerminalMultiplexStream = {
   ackOutput: boolean
   ackInFlightBytes: number
   ackWindowBytes: number
+  exitDrainTimer?: ReturnType<typeof setTimeout>
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
   supportsOutputPauseDropNotice: boolean
@@ -89,6 +90,8 @@ export type TerminalMultiplexStream = {
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Exit can replay only a continuous run of output since the snapshot request. */
+  canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean

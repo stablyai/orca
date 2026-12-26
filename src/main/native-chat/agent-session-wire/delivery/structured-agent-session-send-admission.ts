@@ -240,6 +240,7 @@ export async function admitStructuredAgentSessionSend(
         ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
+        ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
           : params.failedTurnContinuationOfTurnItemId !== undefined
