@@ -4,8 +4,14 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { subscribeToBotChanges } from '@/lib/bot-catalog'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { buildNotchHudState } from './notch-hud-snapshot'
+import { revealDashboardAgent } from '@/components/dashboard/navigation/reveal-dashboard-agent'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { buildNotchHudState, nextNotchHudUpdateAt } from './notch-hud-snapshot'
+
+function scheduleBoundary(callback: () => void, delay: number): ReturnType<typeof setTimeout> {
+  return setTimeout(callback, delay)
+}
 
 /**
  * Publishes the sidebar's live agent and usage state to the native notch helper, and turns its
@@ -20,14 +26,32 @@ export function NotchHudBridge(): null {
     }
     let timer: ReturnType<typeof setTimeout> | null = null
     let lastJson = ''
+    let boundaryTimer: ReturnType<typeof setTimeout> | null = null
 
     const publish = (): void => {
-      timer = null
       const state = useAppStore.getState()
       if (state.settings?.showNotchHud === false) {
         // Clear memoized payload so re-enabling the setting always republishes immediately.
         lastJson = ''
+        if (boundaryTimer != null) {
+          clearTimeout(boundaryTimer)
+          boundaryTimer = null
+        }
         return
+      }
+      if (boundaryTimer != null) {
+        clearTimeout(boundaryTimer)
+      }
+      const now = Date.now()
+      const next = nextNotchHudUpdateAt(state, now)
+      if (next !== undefined) {
+        boundaryTimer = scheduleBoundary(
+          () => {
+            boundaryTimer = null
+            publish()
+          },
+          Math.min(next - now, 2_147_483_647)
+        )
       }
       const snapshot = buildNotchHudState(state)
       const json = JSON.stringify(snapshot)
@@ -39,7 +63,10 @@ export function NotchHudBridge(): null {
     }
     const schedule = (): void => {
       if (timer == null) {
-        timer = setTimeout(publish, 120)
+        timer = setTimeout(() => {
+          timer = null
+          publish()
+        }, 120)
       }
     }
     const stopStore = subscribeAppStoreKeys(
@@ -71,6 +98,9 @@ export function NotchHudBridge(): null {
       stopBots()
       if (timer != null) {
         clearTimeout(timer)
+      }
+      if (boundaryTimer != null) {
+        clearTimeout(boundaryTimer)
       }
     }
   }, [languageRevision])
@@ -106,11 +136,23 @@ export function NotchHudBridge(): null {
         return
       }
       const worktree = findKnownWorktreeById(state, worktreeId)
-      revealTerminalPane({
+      const sessionId = chatPaneKeySessionId(action.id)
+      const tab =
+        sessionId === null
+          ? undefined
+          : state.unifiedTabsByWorktree[worktreeId]?.find(
+              (candidate) =>
+                candidate.contentType === 'agent-session' && candidate.entityId === sessionId
+            )
+      if (sessionId !== null && !tab) {
+        return
+      }
+      revealDashboardAgent({
+        repoId: worktree?.repoId ?? getRepoIdFromWorktreeId(worktreeId),
         worktreeId,
-        tabId: action.id.slice(0, separator),
-        leafId: action.id.slice(separator + 1) || null,
-        executionHostId: worktree?.hostId ?? null
+        tabId: tab?.id ?? action.id.slice(0, separator),
+        leafId: sessionId === null ? action.id.slice(separator + 1) || null : null,
+        executionHostId: worktree?.hostId ?? undefined
       })
     })
   }, [])

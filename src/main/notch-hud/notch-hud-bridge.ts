@@ -6,6 +6,7 @@ import { spawnProcess } from '@orca/process-host'
 import type { NotchHudAction, NotchHudState } from '#shared/notch-hud/notch-hud-types'
 import type { Store } from '../persistence/loading-store/store'
 import { mainWindow } from '../window/app-window-registry'
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 
 const ACTION_LINE_LIMIT = 8 * 1024
 const STATE_LINE_LIMIT = 1024 * 1024
@@ -237,7 +238,7 @@ export async function installNotchHudBridge(
   store: NotchHudStore,
   showMainWindow: () => void
 ): Promise<void> {
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' || isBackgroundLaunch()) {
     return
   }
   const executable = notchHudExecutable()
@@ -303,5 +304,5 @@ export async function installNotchHudBridge(
     }
   })
 
-  app.once('before-quit', () => hud.stop())
+  app.once('will-quit', () => hud.stop())
 }

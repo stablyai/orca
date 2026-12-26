@@ -1,4 +1,8 @@
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  agentRowStateDecaysAfter,
+  resolveAgentRowState
+} from '#shared/agent-status/presentation/agent-row-decay-state'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '#shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -71,7 +75,11 @@ function sessionState(entry: AgentStatusEntry): NotchHudSessionState {
 
 /** The final answer a finished row would carry, or the last line for a row still working. */
 function lastAssistantText(entry: AgentStatusEntry): string {
-  return markdownPlainText(entry.lastAssistantMessage ?? entry.lastCompletedAssistantMessage ?? '')
+  return markdownPlainText(
+    entry.lastAssistantMessage ??
+      (entry.sessionBoundary ? entry.lastCompletedAssistantMessage : undefined) ??
+      ''
+  )
 }
 
 function sessionSnapshot(
@@ -345,7 +353,12 @@ function buildNotchHudStrings(
 /** The compact state the native notch helper draws. */
 export function buildNotchHudState(state: AppState): NotchHudState {
   const sessions: NotchHudSession[] = []
+  const now = Date.now()
   for (const [paneKey, entry] of state.agentStatusByPaneKey) {
+    const projected = resolveAgentRowState(entry, now, true)
+    if (projected === 'idle' || projected === 'unverifiable') {
+      continue
+    }
     sessions.push(sessionSnapshot(state, paneKey, entry))
   }
   const display = normalizeUsagePercentageDisplay(state.usagePercentageDisplay)
@@ -357,4 +370,30 @@ export function buildNotchHudState(state: AppState): NotchHudState {
     sessions,
     usage
   }
+}
+
+/** Next time-dependent status or quota boundary, including while the main window is hidden. */
+export function nextNotchHudUpdateAt(state: AppState, now: number): number | undefined {
+  let next = Infinity
+  for (const entry of state.agentStatusByPaneKey.values()) {
+    const expiry = agentRowStateDecaysAfter(entry)
+    if (expiry !== undefined && expiry >= now) {
+      next = Math.min(next, expiry + 1)
+    }
+  }
+  for (const provider of selectRosterProviders(state, now)) {
+    for (const window of [
+      provider.session,
+      provider.weekly,
+      provider.fableWeekly,
+      provider.monthly,
+      ...(provider.buckets ?? [])
+    ]) {
+      const reset = validResetAt(window?.resetsAt)
+      if (reset !== null && reset >= now) {
+        next = Math.min(next, reset + 1)
+      }
+    }
+  }
+  return Number.isFinite(next) ? next : undefined
 }

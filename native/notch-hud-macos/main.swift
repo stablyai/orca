@@ -93,9 +93,9 @@ final class HUDModel: ObservableObject {
   @Published var now = Date()
   @Published var shapeSize: CGSize = .zero
 
-  let notchWidth: CGFloat
-  let notchHeight: CGFloat
-  let hasNotch: Bool
+  @Published var notchWidth: CGFloat
+  @Published var notchHeight: CGFloat
+  @Published var hasNotch: Bool
 
   init(notchWidth: CGFloat, notchHeight: CGFloat, hasNotch: Bool) {
     self.notchWidth = notchWidth
@@ -1240,6 +1240,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if seconds % 3 == 0 && !self.model.expanded { self.model.spotlightTick += 1 }
     }
 
+    NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.refreshScreenGeometry()
+    }
     startStdin()
     NotificationCenter.default.addObserver(forName: .hudToggle, object: nil, queue: .main) { [weak self] _ in
       guard let self, Date().timeIntervalSince(self.lastToggleAt) > 0.18 else { return }
@@ -1306,6 +1309,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     emit(["type": "ready"])
   }
 
+  private func refreshScreenGeometry() {
+    guard let selected = NSScreen.screens.first(where: { notchMetrics($0).hasNotch }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
+    screen = selected
+    let metrics = notchMetrics(selected)
+    model.notchWidth = metrics.width
+    model.notchHeight = metrics.height
+    model.hasNotch = metrics.hasNotch
+    let size = panel.frame.size
+    panel.setFrame(CGRect(x: selected.frame.midX - size.width / 2, y: selected.frame.maxY - size.height, width: size.width, height: size.height), display: true)
+  }
+
   private func notchMetrics(_ s: NSScreen) -> (width: CGFloat, height: CGFloat, hasNotch: Bool) {
     if #available(macOS 12.0, *), s.safeAreaInsets.top > 0,
        let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
@@ -1368,6 +1382,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
       model.sessions = sessions
+      if finished == nil, let current = model.completion, let updated = sessions.first(where: { $0.id == current.id && $0.state == "done" }) {
+        model.completion = updated
+      }
       if let usage { model.usage = usage }
     }
     if let finished {

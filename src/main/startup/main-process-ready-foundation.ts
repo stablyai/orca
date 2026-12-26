@@ -289,7 +289,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     profileId: profile.profile.id,
     hangWatchdog
   })
-  if (!state.isServeMode) {
+  if (!state.isServeMode && !activation.isBackgroundLaunch()) {
     await installNotchHudBridge(store, showMainWindowFromTray)
   }
   store.onSettingsChanged((updates, settings) => {
