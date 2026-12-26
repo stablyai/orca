@@ -30140,6 +30140,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "carpeta",
     "table": {
       "lastActive": "Última actividad",
       "actions": "Acciones"
@@ -30185,7 +30186,8 @@
       "moreErrors": "{{value0}} más errores de escaneo"
     },
     "status": {
-      "notManaged": "No gestionado"
+      "notManaged": "No gestionado",
+      "keepFolder": "Mantener: carpeta"
     },
     "chart": {
       "folderSizes": "Tamaños de carpeta",
@@ -30198,6 +30200,7 @@
     },
     "delete": {
       "main": "El árbol de trabajo principal está protegido.",
+      "folder": "Los proyectos de carpeta están protegidos.",
       "unmanaged": "Este espacio de trabajo ya no lo administra Orca.",
       "unavailable": "Este espacio de trabajo está protegido o no está disponible.",
       "pending": "La eliminación está en curso."

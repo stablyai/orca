@@ -29293,6 +29293,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "klasör",
     "table": {
       "lastActive": "Son etkinlik",
       "actions": "İşlemler"
@@ -29324,7 +29325,8 @@
       "moreErrors": "{{value0}} tarama hatası daha"
     },
     "status": {
-      "notManaged": "Yönetilmiyor"
+      "notManaged": "Yönetilmiyor",
+      "keepFolder": "Koru: klasör"
     },
     "chart": {
       "folderSizes": "Klasör boyutları",
@@ -29351,6 +29353,7 @@
     "delete": {
       "pending": "Silme işlemi devam ediyor.",
       "main": "Ana worktree korunuyor.",
+      "folder": "Klasör projeleri korunuyor.",
       "unmanaged": "Bu çalışma alanı artık Orca tarafından yönetilmiyor.",
       "unavailable": "Bu çalışma alanı korunuyor veya kullanılamıyor."
     },

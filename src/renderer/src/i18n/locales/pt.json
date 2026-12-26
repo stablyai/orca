@@ -29854,6 +29854,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "pasta",
     "table": {
       "lastActive": "Última atividade",
       "actions": "Ações"
@@ -29886,7 +29887,8 @@
       "moreErrors": "Mais {{value0}} erros de verificação"
     },
     "status": {
-      "notManaged": "Não gerenciado"
+      "notManaged": "Não gerenciado",
+      "keepFolder": "Manter: pasta"
     },
     "chart": {
       "folderSizes": "Tamanhos das pastas",
@@ -29913,6 +29915,7 @@
     "delete": {
       "pending": "A exclusão está em andamento.",
       "main": "A worktree principal está protegida.",
+      "folder": "Os projetos de pasta estão protegidos.",
       "unmanaged": "Este espaço de trabalho não é mais gerenciado pelo Orca.",
       "unavailable": "Este espaço de trabalho está protegido ou indisponível."
     },

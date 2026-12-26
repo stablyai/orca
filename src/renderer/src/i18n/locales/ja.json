@@ -29569,6 +29569,7 @@
     "unknownValue": "不明"
   },
   "workspaceSpace": {
+    "folder": "フォルダー",
     "table": {
       "lastActive": "最終アクティブ",
       "actions": "操作"
@@ -29611,7 +29612,8 @@
       "errorDescription": "Space を閉じて開き直し、再試行してください。"
     },
     "status": {
-      "notManaged": "管理されていない"
+      "notManaged": "管理されていない",
+      "keepFolder": "保持: フォルダー"
     },
     "metric": {
       "linkedWorktrees": "リンクされたワークツリー"
@@ -29628,6 +29630,7 @@
       "unavailable": "このワークスペースは保護されているか、使用できません。",
       "unmanaged": "このワークスペースは Orca によって管理されなくなりました。",
       "main": "メインのワークツリーは保護されています。",
+      "folder": "フォルダープロジェクトは保護されています。",
       "pending": "削除が進行中です。"
     },
     "rowActions": "{{name}} の操作"
