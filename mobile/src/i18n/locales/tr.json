@@ -1018,6 +1018,7 @@
       "imageCountLimit": "Mesaj başına en fazla {{max}} görsel eklenebilir. Diğer görselleri kaldırın veya ekran görüntüsünü bölün.",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
+      "cameraPermissionDenied": "Kamera izni reddedildi",
       "permissionDenied": "Fotoğraf erişim izni reddedildi"
     },
     "textAttachmentPreview": {
@@ -4335,6 +4336,7 @@
       "commands": "Komutlar",
       "files": "Dosyalar",
       "photos": "Fotoğraflar",
+      "camera": "Kamera",
       "skills": "Beceriler",
       "workspaceFile": "Çalışma alanı dosyası",
       "plan": "Önce planla",

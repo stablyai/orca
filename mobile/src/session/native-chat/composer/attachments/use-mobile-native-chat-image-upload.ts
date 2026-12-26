@@ -16,6 +16,7 @@ import { waitForRpcClientReconnected } from '../../../../transport/rpc/rpc-clien
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
+  CameraPermissionError,
   ImageLibraryPermissionError,
   type MobileImageSource
 } from '../../../../platform/media-picking/media-picker-contract'
@@ -208,16 +209,18 @@ export function useMobileNativeChatImageUpload(args: {
       if (uploadError !== null && destination.active) {
         const message = errorMessage(uploadError)
         onError?.()
-        if (connStateRef.current !== 'connected') {
+        if (uploadError instanceof ImageLibraryPermissionError) {
           showToast(
-            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
+            uploadError instanceof CameraPermissionError
+              ? translate('chat.useImageUpload.cameraPermissionDenied', 'Camera permission denied')
+              : translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
             1500
           )
           return
         }
-        if (uploadError instanceof ImageLibraryPermissionError) {
+        if (connStateRef.current !== 'connected') {
           showToast(
-            translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
+            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
           return

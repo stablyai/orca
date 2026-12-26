@@ -160,6 +160,9 @@ export function useMobileSessionAttachments(
     compactInstructions:
       nativeChatController.nativeChatSessionOptions?.controller.compactInstructions,
     files: nativeChatFiles,
+    attachImage: nativeChatController.nativeChatAcceptsImages
+      ? nativeChatImages.attachImage
+      : undefined,
     threadGoal: nativeChatController.nativeChatThreadGoal,
     mcpPanel: nativeChatController.nativeChatMcpPanel,
     accountUsage: nativeChatController.nativeChatAccountUsage,

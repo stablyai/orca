@@ -21,6 +21,7 @@ import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../sr
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useClientState } from '../../../../query/host-mutation'
+import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
 
 export function MobileQueuedMessageComposer({
@@ -43,6 +44,7 @@ export function MobileQueuedMessageComposer({
   const connState = useClientState(client)
   const { sessionId } = editor
   const canUpload = connState === 'connected' && Boolean(client)
+  const canTakePhoto = useMediaPicker().canTakePhoto
   const files = useMobileNativeChatFileAttachments({
     client,
     sessionId,
@@ -143,6 +145,10 @@ export function MobileQueuedMessageComposer({
                 onAttachPastedText: context.structured.onAttachPastedText
                   ? (files.attachPastedText ?? undefined)
                   : undefined,
+                onTakePhoto:
+                  canTakePhoto && editor.imagesCapable && canUpload
+                    ? () => void images.attachImage('camera')
+                    : undefined,
                 onRemoveFile: (id) => files.removeFiles([id])
               }
             : null

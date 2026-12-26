@@ -18,7 +18,8 @@ import {
   mediaNameParamsSchema,
   mediaNameResultSchema,
   mediaSkippedParamsSchema,
-  mediaSkippedResultSchema
+  mediaSkippedResultSchema,
+  mediaCaptureParamsSchema
 } from './bridge-media-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import {
@@ -58,6 +59,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.media.release',
   'native.media.name',
   'native.media.skipped',
+  'native.media.capture',
   'native.audio.start',
   'native.audio.read',
   'native.audio.stop',
@@ -226,6 +228,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: mediaSkippedParamsSchema,
     result: mediaSkippedResultSchema
   },
+  'native.media.capture': { params: mediaCaptureParamsSchema, result: mediaPickResultSchema },
   'native.audio.start': {
     params: audioStartParamsSchema,
     result: audioStartResultSchema

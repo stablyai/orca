@@ -1118,6 +1118,7 @@
       "imageCountLimit": "Puedes adjuntar hasta {{max}} imágenes por mensaje. Quita otras imágenes o divide la captura de pantalla.",
       "disconnected": "No se pudo adjuntar (sin conexión)",
       "imageTooLarge": "Imagen demasiado grande para adjuntarla",
+      "cameraPermissionDenied": "Permiso de cámara denegado",
       "permissionDenied": "Permiso de acceso a las fotos denegado"
     },
     "textAttachmentPreview": {
@@ -4654,6 +4655,7 @@
       "goal": "Establecer un objetivo",
       "files": "Archivos",
       "photos": "Fotos",
+      "camera": "Cámara",
       "skills": "Habilidades",
       "workspaceFile": "Archivo del espacio de trabajo"
     },

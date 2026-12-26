@@ -1135,6 +1135,7 @@
       "imageCountLimit": "Vous pouvez joindre jusqu’à {{max}} images par message. Retirez d’autres images ou scindez la capture d’écran.",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
+      "cameraPermissionDenied": "Accès à l'appareil photo refusé",
       "permissionDenied": "Accès aux photos refusé"
     },
     "textAttachmentPreview": {
@@ -4654,6 +4655,7 @@
       "goal": "Définir un objectif",
       "files": "Fichiers",
       "photos": "Photos",
+      "camera": "Appareil photo",
       "skills": "Skills",
       "workspaceFile": "Fichier d'espace de travail"
     },

@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Orca erlauben, die Kamera zum Scannen von QR-Codes zu verwenden.",
+    "NSCameraUsageDescription": "Orca erlauben, die Kamera zum Scannen von Kopplungs-QR-Codes und zum Aufnehmen von Fotos für Chats auf deinem gekoppelten Desktop zu verwenden.",
     "NSLocalNetworkUsageDescription": "Orca verbindet sich über das LAN mit der Desktop-App.",
     "NSMicrophoneUsageDescription": "Erlaube Orca, dein Mikrofon für Sprachdiktat zu verwenden. Es wird auf diesem Telefon oder auf deinem gekoppelten Computer transkribiert.",
     "NSPhotoLibraryAddUsageDescription": "Orca erlauben, Bilder aus deinen Sitzungen in Fotos zu sichern.",
