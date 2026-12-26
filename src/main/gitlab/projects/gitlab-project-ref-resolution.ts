@@ -146,6 +146,19 @@ async function resolveProjectRefForRemote(
       return publishProject(result)
     }
     const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
+    // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.
+    if (
+      remoteCandidate &&
+      (await isGlabConfiguredForRemoteHost(
+        repoPath,
+        remoteCandidate,
+        connectionId,
+        localGitOptions
+      ))
+    ) {
+      rememberGlabKnownHosts([remoteCandidate.host], connectionId, localGitOptions)
+      return publishProject(remoteCandidate)
+    }
     const mappedHosts =
       remoteCandidate && !/^(?:https?|git):\/\//i.test(stdout.trim())
         ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
@@ -163,18 +176,6 @@ async function resolveProjectRefForRemote(
       if (project || !settled) {
         return { project, settled }
       }
-    }
-    if (
-      remoteCandidate &&
-      (await isGlabConfiguredForRemoteHost(
-        repoPath,
-        remoteCandidate,
-        connectionId,
-        localGitOptions
-      ))
-    ) {
-      rememberGlabKnownHosts([remoteCandidate.host], connectionId, localGitOptions)
-      return publishProject(remoteCandidate)
     }
     const partial = parseGitLabProjectRef(
       stdout,

@@ -34,6 +34,8 @@ type GlabFixture = {
   sshHosts: Record<string, string>
   /** Configured hosts whose login expired, which makes a plain `auth status` exit 1. */
   expiredHosts?: string[]
+  /** glab's default host when it is not gitlab.com; a plain `auth status` then prints only this one. */
+  defaultHost?: string
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
   unreachableHosts?: string[]
@@ -72,7 +74,8 @@ function mockGlab(fixture: GlabFixture): void {
       if (args[3] && !hosts.includes(args[3])) {
         throw new Error(`${args[3]} has not been authenticated with glab`)
       }
-      const shown = args[3] ? [args[3]] : hosts
+      const shownHost = args[3] ?? fixture.defaultHost
+      const shown = shownHost ? [shownHost] : hosts
       const isExpired = (host: string) => fixture.expiredHosts?.includes(host) ?? false
       const output = shown
         .flatMap((host) => [
@@ -262,22 +265,29 @@ it('confirms a WSL project once, although its repo has no git config signature',
   expect(calls).toEqual([`project @${apiHost}`])
 })
 
-it('uses a remote on a configured host directly, although another host has it as ssh_host', async () => {
-  addRemote('origin', `git@${apiHost}:demo/sample.git`)
-  mockGlab({
-    sshHosts: { [apiHost]: apiHost, [otherApiHost]: apiHost },
-    expiredHosts: [otherApiHost],
-    projects: { [apiHost]: ['demo/sample'] },
-    unreachableHosts: [apiHost]
-  })
-  const resolve = async () => getProjectRef(repoPath, await getGlabKnownHosts())
+it.each([
+  ['every host', undefined],
+  ['only the default host', otherApiHost]
+])(
+  'uses a remote on a configured host directly, although another host has it as ssh_host (auth status prints %s)',
+  async (_, defaultHost) => {
+    addRemote('origin', `git@${apiHost}:demo/sample.git`)
+    mockGlab({
+      sshHosts: { [apiHost]: apiHost, [otherApiHost]: apiHost },
+      expiredHosts: [otherApiHost],
+      defaultHost,
+      projects: { [apiHost]: ['demo/sample'] },
+      unreachableHosts: [apiHost, otherApiHost]
+    })
+    const resolve = async () => getProjectRef(repoPath, await getGlabKnownHosts())
 
-  const refs = [await resolve(), await resolve(), await resolve()]
+    const refs = [await resolve(), await resolve(), await resolve()]
 
-  const projectRef = { host: apiHost, path: 'demo/sample' }
-  expect(refs).toEqual([projectRef, projectRef, projectRef])
-  expect(calls).toEqual([])
-})
+    const projectRef = { host: apiHost, path: 'demo/sample' }
+    expect(refs).toEqual([projectRef, projectRef, projectRef])
+    expect(calls).toEqual([])
+  }
+)
 
 it('keeps the single verified host while another mapped host is unreachable, and checks again after 15 seconds', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
