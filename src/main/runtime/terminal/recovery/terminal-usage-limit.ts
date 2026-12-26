@@ -1,6 +1,6 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { matchesClaudeOpening } from './claude-terminal-onward-gate'
-import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey, paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -117,33 +117,7 @@ export class TerminalUsageLimit {
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     if (held) {
-      const session =
-        eligibleRow?.providerSession?.id ??
-        eligibleRow?.launchToken ??
-        paneIdentityKey(change.paneKey)
-      if (
-        switchingEnabled &&
-        change.workspace &&
-        !change.workspace.sshHostId &&
-        eligibleRow?.agentType === 'claude' &&
-        eligibleRow.state === 'working' &&
-        eligibleRow.mainAgent?.state === 'done' &&
-        !eligibleRow.claudeTaskWakeupPending &&
-        eligibleRow.mainAgent.stateStartedAt >= this.startedAt &&
-        this.childStops.get(session) !== eligibleRow.mainAgent.stateStartedAt &&
-        detectClaudeTerminalUsageLimit(eligibleRow, change.at)
-      ) {
-        this.childStops.set(session, eligibleRow.mainAgent.stateStartedAt)
-        trackAutomaticAccountSwitchAttempt({
-          provider: 'claude',
-          surface: 'terminal',
-          runtime: 'local',
-          outcome: 'skipped',
-          skip_reason: 'child_work_active',
-          hop: 0,
-          onward: false
-        })
-      }
+      this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
       return
     }
     const entry = this.outcomeByPane.get(change.paneKey)
@@ -177,7 +151,7 @@ export class TerminalUsageLimit {
     const adapter = eligibleRow ? this.adapterForAgent(eligibleRow.agentType!) : undefined
     const limit =
       eligibleRow && adapter?.terminal ? (adapter.terminal.limit?.(eligibleRow, now) ?? null) : null
-    if (isRestored && limit?.cause === 'prediction-denied') {
+    if (isRestored && (limit?.cause === 'prediction-denied' || this.alreadySettled(eligibleRow))) {
       return
     }
     const onward = retry
@@ -231,6 +205,53 @@ export class TerminalUsageLimit {
         true
       )
     }
+  }
+
+  private noteChildWorkActive(
+    change: AgentPaneChange,
+    row: AgentStatusIpcPayload | null,
+    switchingEnabled: boolean
+  ): void {
+    const session = row?.providerSession?.id ?? row?.launchToken ?? paneIdentityKey(change.paneKey)
+    if (
+      switchingEnabled &&
+      change.workspace &&
+      !change.workspace.sshHostId &&
+      row?.agentType === 'claude' &&
+      row.state === 'working' &&
+      row.mainAgent?.state === 'done' &&
+      !row.claudeTaskWakeupPending &&
+      row.mainAgent.stateStartedAt >= this.startedAt &&
+      this.childStops.get(session) !== row.mainAgent.stateStartedAt &&
+      detectClaudeTerminalUsageLimit(row, change.at)
+    ) {
+      this.childStops.set(session, row.mainAgent.stateStartedAt)
+      trackAutomaticAccountSwitchAttempt({
+        provider: 'claude',
+        surface: 'terminal',
+        runtime: 'local',
+        outcome: 'skipped',
+        skip_reason: 'child_work_active',
+        hop: 0,
+        onward: false
+      })
+    }
+  }
+
+  // Reattaching the same leaf under a new tab can replay an already settled limit.
+  private alreadySettled(row: AgentStatusIpcPayload | null): boolean {
+    if (row?.agentType !== 'claude' || !row.mainAgent?.failure) {
+      return false
+    }
+    const end = outcomes.terminalRowTurnEndedAt(row)
+    for (const key of this.settledOutcomeKeys) {
+      const prior = this.outcomeByPane.get(key)
+      const sameStop = prior?.isClaude && prior.resolvedAccount && prior.turnEndedAt === end
+      if (sameStop && key !== row.paneKey && isEquivalentPaneKey(key, row.paneKey)) {
+        return true
+      }
+    }
+    return false
   }
 
   private isPendingTurnEnd(paneKey: string): boolean {
