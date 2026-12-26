@@ -79,7 +79,7 @@ const SIMPLE_KEY_TOKENS = new Map<string, string>(
   })
 )
 
-function isFunctionKeyToken(key: string): boolean {
+export function isFunctionKeyToken(key: string): boolean {
   return /^F([1-9]|1[0-9]|2[0-4])$/.test(key)
 }
 

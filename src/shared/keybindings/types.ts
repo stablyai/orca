@@ -96,6 +96,13 @@ export type KeybindingActionId =
   | 'browser.grabElement'
   | 'browser.annotateElement'
   | 'editor.find'
+  | 'editor.findNext'
+  | 'editor.findPrevious'
+  | 'editor.goToDefinition'
+  | 'editor.goToReferences'
+  | 'editor.renameSymbol'
+  | 'editor.formatDocument'
+  | 'editor.toggleLineComment'
   | 'editor.replace'
   | 'editor.save'
   | 'editor.markdownPreview'
@@ -185,6 +192,8 @@ export type KeybindingDefinition = {
   defaultBindings: PlatformBindings
   // 'non-default-chords': under Terminal first, only chords the user chose run.
   allowInTerminal?: boolean | 'non-default-chords'
+  // Only built-in file editors receive these commands. A terminal never claims their keys.
+  fileEditorCommand?: string
   // Leaving it out means a focused text field keeps every key.
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
@@ -231,7 +240,7 @@ export type ParsedKeybinding = {
 }
 
 export type NormalizeKeybindingOptions = {
-  allowBareKeybindings?: boolean
+  allowBareKeybindings?: boolean | 'function-keys'
   allowShiftOnlyKeybindings?: boolean
 }
 

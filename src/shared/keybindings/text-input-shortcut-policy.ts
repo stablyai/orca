@@ -1,5 +1,5 @@
 import { hasModifier } from './parser'
-import { isLatinShortcutKey } from './input'
+import { isLatinShortcutKey } from './input-key-identities'
 import { keybindingRunsInChatPrompt, keybindingRunsInTextField } from './matching'
 import type { KeybindingActionId, KeybindingInput } from './types'
 
@@ -9,7 +9,7 @@ export type TextShortcutInput = KeybindingInput & {
   getModifierState?: (key: string) => boolean
 }
 
-export function textInputOwnsComposition(input: TextShortcutInput): boolean {
+export function textInputOwnsComposition(input: KeybindingInput): boolean {
   return Boolean(
     input.isComposing ||
     input.key === 'Process' ||
@@ -20,7 +20,7 @@ export function textInputOwnsComposition(input: TextShortcutInput): boolean {
 }
 
 /** An Option (Mac) or Alt chord that types a character in a text field. */
-export function shortcutProducesText(input: TextShortcutInput, platform: NodeJS.Platform): boolean {
+export function shortcutProducesText(input: KeybindingInput, platform: NodeJS.Platform): boolean {
   const alt = hasModifier(input, 'alt')
   const meta = hasModifier(input, 'meta')
   const control = hasModifier(input, 'control')

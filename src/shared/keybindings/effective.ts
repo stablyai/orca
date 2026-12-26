@@ -242,7 +242,7 @@ export function isKeybindingAllowedInTerminal(definition: KeybindingDefinition):
 }
 
 export function isKeybindingPotentialTerminalConflict(definition: KeybindingDefinition): boolean {
-  return !isKeybindingAllowedInTerminal(definition)
+  return !definition.fileEditorCommand && !isKeybindingAllowedInTerminal(definition)
 }
 
 // Dictation passes through when voice is off; tests pin the other main and guest routing priorities.
@@ -285,6 +285,9 @@ export function keybindingIsActiveInContext(
   definition: KeybindingDefinition,
   options: KeybindingMatchOptions = {}
 ): boolean {
+  if (definition.fileEditorCommand) {
+    return !options.context || options.context === 'app'
+  }
   if (options.context !== 'terminal') {
     return true
   }

@@ -1,6 +1,25 @@
 // Monaco internals Orca imports by path. Keep this file a script so the declarations stay ambient.
 declare module 'monaco-editor/esm/nls.messages.*.js'
 
+declare module 'monaco-editor/esm/vs/editor/standalone/browser/standaloneServices.js' {
+  export const StandaloneServices: {
+    get<T>(serviceId: { readonly type: T }): T
+    get(serviceId: unknown): unknown
+  }
+}
+
+declare module 'monaco-editor/esm/vs/platform/keybinding/common/keybinding.js' {
+  import type { IKeyboardEvent } from 'monaco-editor'
+
+  type KeybindingResolver = {
+    readonly inChordMode: boolean
+    softDispatch(event: IKeyboardEvent, target: HTMLElement): { commandId?: string | null }
+  }
+
+  // Monaco's ServiceIdentifier<T> carries the service type for get() at compile time.
+  export const IKeybindingService: { readonly type: KeybindingResolver }
+}
+
 declare module 'monaco-editor/esm/vs/basic-languages/python/python.js' {
   import type { languages } from 'monaco-editor'
   export const conf: languages.LanguageConfiguration

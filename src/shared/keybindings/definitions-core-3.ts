@@ -1,6 +1,27 @@
 import type { KeybindingDefinition } from './types'
 import { platformBindings } from './definitions-support'
 
+function editorCommand(
+  id: KeybindingDefinition['id'],
+  title: string,
+  fileEditorCommand: string,
+  keywords: string[],
+  defaultBindings: KeybindingDefinition['defaultBindings']
+): KeybindingDefinition {
+  return {
+    id,
+    title,
+    group: 'Editors',
+    scope: 'editor',
+    // The window and tab routers can claim a chord before it reaches the editor.
+    conflictGroups: ['editor', 'global', 'tabs'],
+    searchKeywords: ['shortcut', 'editor', ...keywords],
+    defaultBindings,
+    fileEditorCommand,
+    allowBareKeybindings: true
+  }
+}
+
 export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
   {
     id: 'browser.reload',
@@ -55,6 +76,55 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'find', 'search'],
     defaultBindings: platformBindings(['Mod+F'])
   },
+  editorCommand(
+    'editor.findNext',
+    'Find next',
+    'editor.action.nextMatchFindAction',
+    ['find', 'next', 'match'],
+    { darwin: ['Mod+G', 'F3'], linux: ['F3'], win32: ['F3'] }
+  ),
+  editorCommand(
+    'editor.findPrevious',
+    'Find previous',
+    'editor.action.previousMatchFindAction',
+    ['find', 'previous', 'match'],
+    { darwin: ['Mod+Shift+G', 'Shift+F3'], linux: ['Shift+F3'], win32: ['Shift+F3'] }
+  ),
+  editorCommand(
+    'editor.goToDefinition',
+    'Go to definition',
+    'editor.action.revealDefinition',
+    ['go to', 'definition', 'symbol'],
+    platformBindings(['F12'])
+  ),
+  editorCommand(
+    'editor.goToReferences',
+    'Go to references',
+    'editor.action.goToReferences',
+    ['go to', 'references', 'symbol'],
+    platformBindings(['Shift+F12'])
+  ),
+  editorCommand(
+    'editor.renameSymbol',
+    'Rename symbol',
+    'editor.action.rename',
+    ['rename', 'symbol'],
+    platformBindings(['F2'])
+  ),
+  editorCommand(
+    'editor.formatDocument',
+    'Format document',
+    'editor.action.formatDocument',
+    ['format', 'document'],
+    { darwin: ['Alt+Shift+F'], linux: ['Mod+Shift+I'], win32: ['Alt+Shift+F'] }
+  ),
+  editorCommand(
+    'editor.toggleLineComment',
+    'Toggle line comment',
+    'editor.action.commentLine',
+    ['toggle', 'line', 'comment'],
+    platformBindings(['Mod+Slash'])
+  ),
   {
     id: 'editor.replace',
     title: 'Replace in editor',

@@ -3933,6 +3933,7 @@
         "mixedModifiers": "Use either Mod or a platform-specific modifier, not both.",
         "modifierOnly": "Press a key, not only a modifier.",
         "modifierRequired": "Include at least one modifier key.",
+        "reservedEditorShortcut": "This shortcut is reserved for typing or a system menu.",
         "stringArrayRequired": "Use a string array."
       }
     },

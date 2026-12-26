@@ -8,6 +8,7 @@ import {
 } from './definitions'
 import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effective'
 import { keybindingFileDiagnostic } from './keybinding-diagnostic-copy'
+import { fileEditorBindingError } from './normalization'
 import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 import type {
   KeybindingActionId,
@@ -16,13 +17,44 @@ import type {
   KeybindingOverrides
 } from './types'
 
+// Filter the active view only. A shared Option chord can still work on other platforms.
+function omitReservedEditorBindings(
+  platform: NodeJS.Platform,
+  overrides: KeybindingOverrides,
+  diagnostics?: KeybindingFileDiagnostic[]
+): KeybindingOverrides {
+  if (platform !== 'darwin') {
+    return overrides
+  }
+  const ignored: KeybindingActionId[] = []
+  for (const [actionId, bindings] of Object.entries(overrides)) {
+    if (!isKeybindingActionId(actionId) || !bindings) {
+      continue
+    }
+    const failure = fileEditorBindingError(actionId, bindings, platform)
+    if (failure) {
+      ignored.push(actionId)
+      diagnostics?.push(
+        keybindingFileDiagnostic(
+          { severity: 'error', actionId },
+          'shortcutIgnored',
+          { actionId, reason: failure.error },
+          failure.errorCode
+        )
+      )
+    }
+  }
+  return omitKeybindingActionOverrides(overrides, ignored)
+}
+
 /** Rival saved choices are ignored, so drop them before any default yields its chord to them. */
 export function omitRivalKeybindingOverrides(
   platform: NodeJS.Platform,
-  savedOverrides: KeybindingOverrides,
+  rawOverrides: KeybindingOverrides,
   diagnostics: KeybindingFileDiagnostic[],
   ignoredActionIds: readonly KeybindingActionId[]
 ): KeybindingOverrides {
+  const savedOverrides = omitReservedEditorBindings(platform, rawOverrides, diagnostics)
   const rivals = new Set<KeybindingActionId>()
   for (const { actionIds } of findKeybindingConflicts(platform, savedOverrides, {
     ignoredActionIds
@@ -53,7 +85,11 @@ export function resolveKeybindingOverrides(
   defaultOverrides: KeybindingOverrides,
   ignoredActionIds: readonly KeybindingActionId[] = []
 ): KeybindingOverrides {
-  const explicitOverrides = omitKeybindingActionOverrides(rawExplicitOverrides, ignoredActionIds)
+  // Settings previews pending edits before the file reader filters saved rivals.
+  const explicitOverrides = omitKeybindingActionOverrides(
+    omitReservedEditorBindings(platform, rawExplicitOverrides),
+    ignoredActionIds
+  )
   const inherited = omitKeybindingActionOverrides({ ...defaultOverrides }, ignoredActionIds)
   for (const actionId of Object.keys(explicitOverrides)) {
     if (isKeybindingActionId(actionId)) {
