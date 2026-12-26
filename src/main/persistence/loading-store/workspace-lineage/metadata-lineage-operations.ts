@@ -1,3 +1,5 @@
+import * as records from './workspace-lineage-records'
+import { assertPersistedLineageAcyclic } from '../../../../shared/workspace-lineage-policy'
 import {
   hasWorktreeConversationLinks,
   getWorktreePushTargetAliases,
@@ -7,7 +9,6 @@ import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-a
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
 import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/worktree/lineage-types'
-import { toWorkspaceLineageRow } from '../../../../shared/worktree/lineage/worktree-lineage-workspace-row'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -18,8 +19,7 @@ import {
 import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import {
   type WorkspaceKey,
-  folderWorkspaceKey,
-  worktreeWorkspaceKey
+  folderWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -205,11 +205,17 @@ export class MetadataLineageOperations {
   }
 
   getWorktreeLineage(worktreeId: string): WorktreeLineage | undefined {
-    return this.runtime.state.worktreeLineageById[worktreeId]
+    const { state } = this.runtime
+    return records.projectWorktreeLineage(state, worktreeId)
   }
 
   getAllWorktreeLineage(): Record<string, WorktreeLineage> {
-    return this.runtime.state.worktreeLineageById
+    return records.projectAllWorktreeLineage(this.runtime.state)
+  }
+
+  validatePersistedLineageParent(lineage: WorkspaceLineage, hostId: ExecutionHostId): void {
+    const state = this.runtime.state
+    assertPersistedLineageAcyclic(state, lineage, hostId)
   }
 
   /** Undefined when another host owns this raw-ID lineage bucket. */
@@ -218,14 +224,9 @@ export class MetadataLineageOperations {
     lineage: WorktreeLineage
   ): WorktreeLineage | undefined {
     const state = this.runtime.state
-    if (!ownsRawIdBucket(state, target)) {
+    if (!ownsRawIdBucket(state, target) || !records.writeWorktreeParent(state, target, lineage)) {
       return undefined
     }
-    state.worktreeLineageById[target.id] = lineage
-    // A child has at most one parent record; the workspace row mirrors this link.
-    state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)] =
-      toWorkspaceLineageRow(lineage)
-    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(target.id)]
     this.saveDomains(saved.WORKSPACE_LINEAGE_DOMAINS)
     return lineage
   }
@@ -235,9 +236,7 @@ export class MetadataLineageOperations {
     if (!ownsRawIdBucket(state, target)) {
       return
     }
-    delete state.worktreeLineageById[target.id]
-    delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)]
-    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(target.id)]
+    records.clearWorktreeParent(state, target.id)
     this.saveDomains(saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
@@ -262,19 +261,20 @@ export class MetadataLineageOperations {
 
   getWorkspaceLineage(childWorkspaceKey: WorkspaceKey): WorkspaceLineage | undefined {
     const { state } = this.runtime
-    return state.workspaceLineageByChildKey[childWorkspaceKey]
+    return records.projectWorkspaceLineage(state, childWorkspaceKey)
   }
 
   getAllWorkspaceLineage(): Record<WorkspaceKey, WorkspaceLineage> {
-    return this.runtime.state.workspaceLineageByChildKey
+    return records.projectAllWorkspaceLineage(this.runtime.state)
   }
 
   /** For a worktree parent whose worktree link couldn't be recorded; folder parents use
    * setFolderParentLineage, which keeps the child to one parent. */
-  setWorkspaceLineage(lineage: WorkspaceLineage): WorkspaceLineage {
+  setWorkspaceLineage(lineage: WorkspaceLineage): WorkspaceLineage | undefined {
     const state = this.runtime.state
-    state.workspaceLineageByChildKey[lineage.childWorkspaceKey] = lineage
-    delete state.crossStoreLineageByChildKey?.[lineage.childWorkspaceKey]
+    if (!records.writeWorkspaceParent(state, lineage)) {
+      return undefined
+    }
     this.saveDomains(['workspaceLineageByChildKey', 'crossStoreLineageByChildKey'])
     return lineage
   }

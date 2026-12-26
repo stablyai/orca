@@ -121,6 +121,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
     .object({
       ...HOST_OWNED_SETTING_UPDATE_SHAPE,
       machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
+      workspaceLineagePolicy: z.enum(['any-project', 'same-project']).optional(),
       worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
       defaultTuiAgent: z
         .unknown()

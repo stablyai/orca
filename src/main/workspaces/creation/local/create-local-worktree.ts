@@ -1,3 +1,4 @@
+import { appendLineageDiagnosticComment } from '#shared/workspace-lineage-policy'
 import { resolveTaskFolderForCheckout } from '../../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
@@ -94,18 +95,36 @@ async function performLocalWorktreeCreate(
   request: LocalWorktreeCreateRequest,
   { pathClaim, rearm, onWorkspaceCreated }: LocalCreateRun
 ): Promise<CreateWorktreeResult> {
-  const { args, repo, store, runtime, timing } = request
+  const { repo, store, runtime, timing } = request
+  let { args } = request
+  const restricted = store.getSettings().workspaceLineagePolicy === 'same-project'
+  const policyLineage = restricted
+    ? await runtime.resolveLineageForWorktreeCreate(
+        {
+          parentWorkspace: args.parentWorkspace,
+          parentWorkspaceOrigin: 'manual',
+          crossStoreParent: args.crossStoreParent,
+          comment: args.comment
+        },
+        repo
+      )
+    : undefined
+  if (policyLineage) {
+    args = { ...args, comment: appendLineageDiagnosticComment(args.comment, policyLineage) }
+  }
+  request = { ...request, args }
   // Why: no await without a ref, so the common create keeps its synchronous probe start.
   if (args.crossStoreParent !== undefined) {
     await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
   }
   // A task id in the note names the parent here, as it does for every other create path.
   const noteLineage =
-    args.comment && !args.parentWorkspace && !args.crossStoreParent
+    policyLineage ??
+    (args.comment && !args.parentWorkspace && !args.crossStoreParent
       ? await runtime
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
-      : undefined
+      : undefined)
   const create = openLocalWorktreeCreate(request)
 
   const { username, branchSettings, chosenBase, taskFolderWorkspaceRoot } =

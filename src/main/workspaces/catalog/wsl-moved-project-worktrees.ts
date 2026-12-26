@@ -3,7 +3,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import { isWslMoveRepoHostOwned } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { listStoredWorktreeRowsForRepo } from '../../runtime/workspaces/catalog/repo-worktree-row-resolution'
+import { listStoredWorktreeRowsForRepo } from '../../runtime/workspaces/catalog/stored-worktree-rows'
 
 type SavedWorktreeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>>

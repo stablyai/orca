@@ -1,3 +1,4 @@
+import { admitPersistedLineageWrite } from '../../../../shared/workspace-lineage-policy'
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../../profile-save-domains'
 import {
@@ -25,6 +26,9 @@ export class FolderParentLineagePersistence {
   ): WorkspaceLineage | undefined {
     const { state } = this.runtime
     if (!ownsRawIdBucket(state, target)) {
+      return undefined
+    }
+    if (!admitPersistedLineageWrite(state, lineage, target.hostId)) {
       return undefined
     }
     delete state.worktreeLineageById[target.id]

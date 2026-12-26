@@ -1,5 +1,4 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type {
@@ -67,6 +66,7 @@ To choose a parent, start a fresh request without --retry-launch; retrying the o
 }
 
 type LineageResolutionDependencies = {
+  restrictProjects?: boolean
   resolveParent(selector: string): Promise<ResolvedWorkspaceParent>
   resolveWorktreeParent(selector: string): Promise<ResolvedWorkspaceParent>
   resolveTaskCandidate(taskId: string): Promise<WorktreeLineageCandidate | null>
@@ -107,11 +107,29 @@ export async function resolveRuntimeWorktreeCreateLineage(
         capture: manuallySelected
           ? {
               source: parent.type === 'worktree' ? 'manual-action' : 'active-workspace',
-              confidence: 'explicit'
+              confidence:
+                deps.restrictProjects && parent.type === 'folder' ? 'inferred' : 'explicit'
             }
           : { source: 'explicit-cli-flag', confidence: 'explicit' }
       })
     } catch (error) {
+      if (
+        deps.restrictProjects &&
+        input.parentWorkspaceOrigin === 'manual' &&
+        input.parentWorkspace.startsWith('folder:')
+      ) {
+        return {
+          kind: 'none',
+          warnings: [
+            {
+              code: 'LINEAGE_PARENT_CONTEXT_MISSING',
+              message:
+                'Workspace created as a root because the active folder could not be uniquely identified.',
+              details: { parentWorkspaceKey: input.parentWorkspace }
+            }
+          ]
+        }
+      }
       throw explicitParentError(error)
     }
   }
@@ -271,34 +289,4 @@ export function withLineageProvenance<
   const botOwner = args.botOwner ?? res?.botOwner
   const orchestrationProvenance = args.orchestrationProvenance ?? res?.orchestrationProvenance
   return botOwner || orchestrationProvenance ? { ...args, botOwner, orchestrationProvenance } : args
-}
-
-/** Match update/hydrate/projection host boundaries (#12757): reject explicit cross-host parents before create, warn/drop inferred ones; unknown hosts stay permissive. */
-export function enforceCreateLineageHostBoundary(
-  resolution: WorktreeLineageResolution,
-  childHostId: ExecutionHostId | undefined
-): WorktreeLineageResolution {
-  if (resolution.kind !== 'lineage' || resolution.parent.type !== 'worktree') {
-    return resolution
-  }
-  const parentHostId = resolution.parent.worktree.hostId
-  if (!childHostId || !parentHostId || parentHostId === childHostId) {
-    return resolution
-  }
-  const message = 'Parent worktree must be on the same execution host as the new worktree.'
-  if (resolution.capture.confidence === 'explicit') {
-    throw new RuntimeLineageError('LINEAGE_PARENT_CONTEXT_CONFLICT', message, {
-      nextSteps: ['Pass a parent on the same execution host, or retry with --no-parent.']
-    })
-  }
-  return {
-    kind: 'none',
-    warnings: [
-      {
-        code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
-        message: `Worktree created without lineage. ${message}`,
-        details: { parentWorktreeId: resolution.parent.worktree.id, parentHostId, childHostId }
-      }
-    ]
-  }
 }

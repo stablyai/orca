@@ -48,7 +48,7 @@ import {
   MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT
 } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
-import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
+import { listStoredWorktreeRowsForRepo } from './stored-worktree-rows'
 
 const WATCHED_LARGE_REPO_TTL_MS = 60_000
 

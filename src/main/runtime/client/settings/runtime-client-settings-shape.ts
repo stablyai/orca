@@ -73,6 +73,7 @@ export type RuntimeClientSettings = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
+  | 'workspaceLineagePolicy'
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
@@ -238,6 +239,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
+  | 'workspaceLineagePolicy'
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
@@ -264,6 +266,7 @@ export function runtimeClientSettingsUpdateMovesWorktreeRoots(
   updates: RuntimeClientSettingsUpdate
 ): boolean {
   return (
+    updates.workspaceLineagePolicy !== undefined ||
     updates.worktreeVisibilityDefaults !== undefined ||
     updates.nestWorkspaces !== undefined ||
     updates.workspaceDir !== undefined

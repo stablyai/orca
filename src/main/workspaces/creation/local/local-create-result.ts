@@ -11,7 +11,7 @@ export function buildLocalCreateResult(
   { args, timing }: LocalWorktreeCreate,
   created: {
     worktree: Worktree
-    lineage: Pick<CreateWorktreeResult, 'lineage' | 'crossStoreLineage'> & {
+    lineage: Pick<CreateWorktreeResult, 'lineage' | 'crossStoreLineage' | 'warnings'> & {
       workspaceLineage: CreateWorktreeResult['workspaceLineage']
     }
     addResult: LocalWorktreeCheckout['addResult']
@@ -45,6 +45,7 @@ export function buildLocalCreateResult(
     },
     ...(lineage ? { lineage } : {}),
     ...(workspaceLineage ? { workspaceLineage } : {}),
+    ...(created.lineage.warnings?.length ? { warnings: created.lineage.warnings } : {}),
     ...(crossStoreLineage ? { crossStoreLineage } : {}),
     // Automation terminals are host-provisioned, so return none for renderer launch.
     ...(args.automationProvenance

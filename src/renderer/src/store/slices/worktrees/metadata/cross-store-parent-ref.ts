@@ -52,6 +52,11 @@ export async function buildCrossStoreParentRef(
   parent: Worktree
 ): Promise<CrossStoreParentRef> {
   const childStatus = await callRuntimeRpc<RuntimeStatus>(childTarget, 'status.get')
+  if (childStatus.workspaceLineagePolicy === 'same-project') {
+    throw new Error(
+      'The workspace host requires a parent with a confirmed project in the same store.'
+    )
+  }
   assertCrossStoreLineageSupported(
     childStatus.capabilities,
     childTarget.kind === 'environment'

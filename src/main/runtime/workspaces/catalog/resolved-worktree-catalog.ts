@@ -107,7 +107,10 @@ export class ResolvedWorktreeCatalog {
     return complete ? worktrees : this.listForRepo(repo)
   }
 
-  async compute(scopedRepos?: readonly Repo[]): Promise<ResolvedWorktreeSnapshot> {
+  async compute(
+    scopedRepos?: readonly Repo[],
+    readOnlyAdmission = false
+  ): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
       return { worktrees: [], platformByRepoId: new Map() }
     }
@@ -121,6 +124,11 @@ export class ResolvedWorktreeCatalog {
     )
     const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
     const deps = this.rowDeps()
+    if (readOnlyAdmission) {
+      deps.readOnlyAdmission = true
+      deps.listFolderWorkspaces = (repo, count) =>
+        projectRuntimeFolderWorkspaces(this.host.requireStore(), repo, count)
+    }
     const perRepoWorktrees = await Promise.all(
       repos.map(
         async (repo) =>

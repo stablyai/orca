@@ -1,3 +1,8 @@
+import {
+  getWorkspaceLineagePolicy,
+  PROJECT_LINEAGE_CONFLICT_MESSAGE,
+  WorkspaceLineagePolicyError
+} from '../../../../shared/workspace-lineage-policy'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../../profile-save-domains'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -25,6 +30,9 @@ export class CrossStoreLineagePersistence {
   getCrossStoreWorkspaceLineage(
     childWorkspaceKey: WorkspaceKey
   ): CrossStoreWorkspaceLineage | undefined {
+    if (getWorkspaceLineagePolicy(this.runtime.state.settings) === 'same-project') {
+      return undefined
+    }
     const saved = this.runtime.state.crossStoreLineageByChildKey
     const entry =
       saved && Object.hasOwn(saved, childWorkspaceKey) ? saved[childWorkspaceKey] : undefined
@@ -34,6 +42,9 @@ export class CrossStoreLineagePersistence {
   }
 
   getAllCrossStoreWorkspaceLineage(): Record<WorkspaceKey, CrossStoreWorkspaceLineage> {
+    if (getWorkspaceLineagePolicy(this.runtime.state.settings) === 'same-project') {
+      return {}
+    }
     return validCrossStoreLineage(this.runtime.state.crossStoreLineageByChildKey)
   }
 
@@ -43,6 +54,15 @@ export class CrossStoreLineagePersistence {
     childHostId: ExecutionHostId
   ): CrossStoreWorkspaceLineage | undefined {
     const { state } = this.runtime
+    if (getWorkspaceLineagePolicy(state.settings) === 'same-project') {
+      if (lineage.capture.confidence === 'inferred') {
+        return undefined
+      }
+      throw new WorkspaceLineagePolicyError(
+        'LINEAGE_PARENT_CONTEXT_CONFLICT',
+        PROJECT_LINEAGE_CONFLICT_MESSAGE
+      )
+    }
     if (!ownsChildBucket(state, lineage.childWorkspaceKey, childHostId)) {
       return undefined
     }
@@ -62,7 +82,7 @@ export class CrossStoreLineagePersistence {
     matches: (lineage: CrossStoreWorkspaceLineage) => boolean
   ): WorkspaceKey[] {
     const saved = this.runtime.state.crossStoreLineageByChildKey
-    const all = Object.values(this.getAllCrossStoreWorkspaceLineage())
+    const all = Object.values(validCrossStoreLineage(saved))
     return releaseMatchingLineage(saved, all, matches, () =>
       this.scheduling.scheduleSave(WORKSPACE_LINEAGE_DOMAINS)
     )
