@@ -1857,7 +1857,7 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe",
+      "reasoningEffort": "Denkaufwand",
       "search": {
         "duration": "Dauer"
       }
@@ -15083,7 +15083,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Pair Desktop“ scannen.",
+          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Computer koppeln“ scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -19053,7 +19053,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Desktop koppeln</strong> tippen und den Code scannen."
+          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Computer koppeln</strong> tippen und den Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",
@@ -19100,7 +19100,7 @@
             "005afbad3d": "jetzt",
             "04a94cadee": "40 Worktrees · 5 aktiv",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Desktop koppeln",
+            "aefd110ea5": "Computer koppeln",
             "d08ee9c466": "Neuer Arbeitsbereich",
             "aa44b4a6b2": "Deine Issues und Reviews durchsuchen",
             "eda5c8d01b": "Automatisierungen",
@@ -35595,8 +35595,8 @@
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
     "sameAsTextDefault": "Wie Standard · {{value0}}",
     "effortDefault": "Standard",
-    "chatChoicesNote": "Modell- oder Effort-Auswahlen für {{agent}} ohne CLI-Flag gelten für Chats.",
-    "composedChoicesNote": "Effort- und Geschwindigkeitsauswahlen für {{agent}} sind im Modellargument enthalten.",
+    "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
+    "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
     "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",

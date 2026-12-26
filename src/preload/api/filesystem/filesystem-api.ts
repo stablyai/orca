@@ -94,6 +94,8 @@ export type FilesystemApi = {
     }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
+    /** The next read of this preview's file gets a new URL, even when the file looks unchanged. */
+    forgetPreviewRevision: (args: { url: string }) => Promise<void>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string
       isBinary: true
