@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { AutomationRunSessionCloseSetting } from './AutomationRunSessionCloseSetting'
 import { appStoreActions } from '@/store/actions'
 
