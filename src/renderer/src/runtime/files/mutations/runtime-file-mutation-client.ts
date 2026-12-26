@@ -265,7 +265,7 @@ export async function deleteRuntimeRelativePath(
     'files.delete',
     withSshMutationExpectation(context, {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      relativePath: normalizeRelativePath(relativePath),
+      relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
     15_000

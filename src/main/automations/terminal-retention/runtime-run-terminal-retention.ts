@@ -104,7 +104,7 @@ export function createRuntimeRunTerminalRetention(
     }
     try {
       const worktree = `id:${run.workspaceId}`
-      const sleep = await runtime.sleepTerminalsForWorktree(worktree, {
+      const sleep = await runtime.parts.stops.sleepTerminalsForWorktree(worktree, {
         soleLivePtyId: ptyId,
         stillWanted
       })
@@ -120,7 +120,7 @@ export function createRuntimeRunTerminalRetention(
       return (
         sleep.stoppedPtyIds.length === 0 &&
         sleep.livePtyIds.includes(ptyId) &&
-        (await runtime.sleepTerminalBesideOthers(
+        (await runtime.parts.stops.sleepTerminalBesideOthers(
           worktree,
           ptyId,
           stillWanted ?? (() => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run))

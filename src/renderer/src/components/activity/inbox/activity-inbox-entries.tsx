@@ -8,15 +8,15 @@ import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-re
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
-import { beginItemChatFollow } from '@/components/bots/items/bot-item-beside-chat-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
   isBotItemsReadLanded
-} from '@/components/bots/items/use-bot-items'
+} from '@/components/bots/items/list/use-bot-items'
 import {
   botNeedsYouItemsLastRead,
   readBotChatItems,

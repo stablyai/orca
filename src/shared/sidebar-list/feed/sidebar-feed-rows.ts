@@ -1,11 +1,14 @@
 import { parseExecutionHostId } from '../../execution-host/execution-host'
+import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import { mayDrawHostSections } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
-import { addHostSectionRows } from '../hosts/host-section-rows'
+import { addHostSectionRows, type HostSectionRow } from '../hosts/host-section-rows'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow
 } from '../project-window-scope'
+import type { Row } from '../row-types'
+import type { Worktree } from '../../worktree/types'
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
@@ -17,17 +20,19 @@ import {
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import {
   planSidebarFeedRows,
-  type SidebarFeedCatalog,
   type SidebarFeedPlan,
-  type SidebarFeedRows,
   type SidebarFeedView
 } from './plan-sidebar-feed-rows'
 
-export {
-  planSidebarFeedRows,
-  type SidebarFeedCatalog,
-  type SidebarFeedView
-} from './plan-sidebar-feed-rows'
+export { planSidebarFeedRows, type SidebarFeedView } from './plan-sidebar-feed-rows'
+
+export type SidebarFeedRows = {
+  visibleWorktrees: Worktree[]
+  rows: Row[]
+  sectionRows: HostSectionRow[]
+  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
+  activeRowKeys: ReadonlySet<string>
+}
 
 /** The planned rows under `collapsedGroups`, wrapped in host sections. */
 export function renderSidebarFeedRows(
@@ -66,7 +71,8 @@ export function renderSidebarFeedRows(
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
     preferProjectGrouping: true,
-    getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
+    getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
+    getProjectIconRepo: planned.plan.getProjectIconRepo
   })
   const sectionRows = planned.hostScoped
     ? scopeHostSectionCollapse({

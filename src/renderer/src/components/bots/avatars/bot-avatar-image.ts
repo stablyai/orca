@@ -8,7 +8,7 @@ import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { BotGroupFacePicture, BotGroupFacePictures } from '../items/bot-group-face-pictures'
+import type { BotGroupFacePicture, BotGroupFacePictures } from '../groups/bot-group-face-pictures'
 import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bot-mascot-look'
 import {
   botUploadRead,
