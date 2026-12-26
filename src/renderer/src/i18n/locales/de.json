@@ -116,11 +116,11 @@
       "keepClassic": "Klassisch behalten",
       "keepPrFocused": "PR-fokussiert behalten",
       "gotIt": "Verstanden",
-      "minimalLaterToast": "Karten lassen sich jederzeit unter Arbeitsbereichsoptionen › Kartenanzeige anpassen",
+      "minimalLaterToast": "Karten lassen sich jederzeit unter Arbeitsbereichsoptionen › Kartendarstellung anpassen",
       "keptTitleMinimal": "Minimal-Karten sind aktiv",
       "keptTitleDisplay": "Karten jederzeit anpassen",
-      "keptBodyWithStyle": "Ändere hier jederzeit den Kartenstil oder die Kartenanzeige.",
-      "keptBodyDisplayOnly": "Wähle hier aus, was unter „Kartenanzeige“ erscheint."
+      "keptBodyWithStyle": "Ändere hier jederzeit den Kartenstil oder die Kartendarstellung.",
+      "keptBodyDisplayOnly": "Wähle hier aus, was unter „Kartendarstellung“ erscheint."
     },
     "revealFiltered": {
       "title": "Ausgeblendeten Arbeitsbereich anzeigen?",
@@ -1163,7 +1163,7 @@
     "retrying": "Wird erneut versucht…",
     "logsNotYetAvailable": "Die Protokollausgabe ist noch nicht verfügbar.",
     "logsLoadErrorDetails": "Die Protokolle konnten nicht geladen werden. Zum erneuten Versuch „Aktualisieren“ verwenden.",
-    "logsLoadErrorSidebar": "Die Protokolle konnten nicht geladen werden. „Vollständige Details anzeigen“ öffnen und dann zum erneuten Versuch „Aktualisieren“ verwenden.",
+    "logsLoadErrorSidebar": "Die Protokolle konnten nicht geladen werden. „Alle Details anzeigen“ öffnen und dann zum erneuten Versuch „Aktualisieren“ verwenden.",
     "logsEmpty": "Es wurde keine Protokollausgabe zurückgegeben.",
     "logsNotRequested": "Es wurde kein Protokollauszug angefordert. Pro Check werden höchstens fünf Auszüge fehlgeschlagener Jobs geladen.",
     "noLogExcerpt": "Es ist kein Protokollauszug verfügbar.",
@@ -17010,11 +17010,11 @@
         "settingLabels": {
           "claudeCodeThemeSync": "Claude Code an Terminal-Design anpassen",
           "editorFontFamily": "Editor-Schriftart",
-          "primarySelectionMiddleClickPaste": "Auswahl per Mittelklick einfügen",
-          "terminalBackgroundOpacity": "Hintergrund-Deckkraft",
+          "primarySelectionMiddleClickPaste": "Auswahl mit Mittelklick einfügen",
+          "terminalBackgroundOpacity": "Hintergrunddeckkraft",
           "terminalBoldBrightColors": "Fettschrift in hellen Farben",
-          "terminalColorOverrides": "Farbüberschreibungen",
-          "terminalColorOverridesLight": "Farbüberschreibungen (Hell)",
+          "terminalColorOverrides": "Farbanpassungen",
+          "terminalColorOverridesLight": "Farbanpassungen (Hell)",
           "terminalCursorBlink": "Blinkender Cursor",
           "terminalCursorOpacity": "Cursor-Deckkraft",
           "terminalCursorStyle": "Cursor-Stil",
@@ -27430,7 +27430,7 @@
       "demoHit6Age": "1 Mon.",
       "readyToast": "Sitzungssuche ist bereit",
       "readyToastOpen": "Öffnen",
-      "changeInSettings": "Jederzeit unter <link>Einstellungen → Suche in Agentensitzungen</link> ändern oder deaktivieren.",
+      "changeInSettings": "Jederzeit unter <link>Einstellungen → Datenschutz und Sicherheit → Suche in Agentensitzungen</link> ändern oder deaktivieren.",
       "title": "Alle Agentensitzungen durchsuchen",
       "description": "Frühere Unterhaltungen anhand ihres Inhalts finden und dort weitermachen, wo der Agent aufgehört hat.",
       "cta": "Sitzungssuche aktivieren"
