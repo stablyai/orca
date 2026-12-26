@@ -19,3 +19,17 @@ export function rejectWhenPageNavigates<T>(
     capture.then(stopWatching, stopWatching)
   })
 }
+
+/** Also runs when the page can no longer finish: its tab closed or its debugger detached. */
+export function runOnceLoadingStops(webContents: WebContents, run: () => void): void {
+  const { debugger: guestDebugger } = webContents
+  const onStopped = (): void => {
+    webContents.off('did-stop-loading', onStopped)
+    webContents.off('destroyed', onStopped)
+    guestDebugger.off('detach', onStopped)
+    run()
+  }
+  webContents.on('did-stop-loading', onStopped)
+  webContents.on('destroyed', onStopped)
+  guestDebugger.on('detach', onStopped)
+}

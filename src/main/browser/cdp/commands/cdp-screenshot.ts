@@ -12,7 +12,11 @@ import {
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
-import { CaptureLostToNavigationError, rejectWhenPageNavigates } from './capture-lost-to-navigation'
+import {
+  CaptureLostToNavigationError,
+  rejectWhenPageNavigates,
+  runOnceLoadingStops
+} from './capture-lost-to-navigation'
 import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
 import { encodeNativeImageScreenshot, normalizeQuality } from './cdp-screenshot-fallback-image'
@@ -110,7 +114,7 @@ export function captureUntilDrawn(
         return
       }
       if (webContents.isLoadingMainFrame()) {
-        webContents.once('did-stop-loading', continueOnNewPage)
+        runOnceLoadingStops(webContents, continueOnNewPage)
       } else if (clipped) {
         // The clip was measured on the page that is gone.
         finish(() => resolve(null))
@@ -239,6 +243,8 @@ export async function captureScreenshot(
     }
   }
 
+  const deadline = Date.now() + SCREENSHOT_TIMEOUT_MS
+  let measuredClip = false
   const release = holdPaint()
   try {
     if (!screenshotParams.clip && !screenshotParams.captureBeyondViewport) {
@@ -269,9 +275,24 @@ export async function captureScreenshot(
       if (viewport?.emulatedDensity) {
         // Chromium copies an emulated ratio's full pixel count from the smaller drawn surface and tiles it.
         screenshotParams.clip = { ...viewport.viewport, scale: viewport.scale }
+        measuredClip = true
       }
     }
-    const frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint)
+    let frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint)
+    // No frame before the deadline means the page navigated, so measure the new one.
+    while (!frame && measuredClip && Date.now() < deadline) {
+      const viewport = await measureCaptureViewport(
+        webContents,
+        Math.min(deadline - Date.now(), OPTIONAL_MEASURE_TIMEOUT_MS)
+      ).catch(() => null)
+      if (viewport?.emulatedDensity) {
+        screenshotParams.clip = { ...viewport.viewport, scale: viewport.scale }
+      } else {
+        delete screenshotParams.clip
+      }
+      const timeLeft = Math.max(deadline - Date.now(), 1)
+      frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint, timeLeft)
+    }
     if (frame) {
       return frame
     }
