@@ -40,6 +40,8 @@ export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolea
 /** OSC 133;C follows the prompt/echo; only visible bytes after it prove the running command painted. */
 export class TerminalCommandPaint {
   private awaitingPaint = false
+  /** Whether this process ever printed visible text, or lost output that may have held some. */
+  private everPainted = false
   /** A fresh explicit-command launch whose command start has not painted yet. */
   private launchPaintArmed = false
   private repaintRequestable = false
@@ -93,6 +95,7 @@ export class TerminalCommandPaint {
     at: number,
     reports: TerminalReportHolder
   ): CommandPaintMarks {
+    this.everPainted ||= hasVisibleText(normalizedText)
     if (this.startFollowsFinishInRead) {
       this.startFollowsFinishInRead = false
       this.startedAt = at
@@ -247,13 +250,19 @@ export class TerminalCommandPaint {
     }
   }
 
-  /** This run saw the process start: drop a fence a racing inventory armed before any command start. */
+  /** This run saw the process start: drop a fence a racing inventory armed before any command start.
+   *  Until its first paint, the pane's text is an earlier process's. */
   vouchSpawn(): void {
     if (this.reattach === 'armed' && !this.startSeen) {
       this.startedAt = null
       this.awaitingPaint = this.repaintRequestable = false
     }
+    this.awaitingPaint ||= !this.everPainted
     this.reattach = 'vouched'
+  }
+
+  sawSpawn(): boolean {
+    return this.reattach === 'vouched'
   }
 
   /** Output was lost: paint and boundaries since are unknown. A reattached process's retained frame
@@ -261,6 +270,7 @@ export class TerminalCommandPaint {
    *  otherwise every report and any paint count, as with no markers, except the reports a seen
    *  boundary already retired. */
   noteGap(): void {
+    this.everPainted = true
     this.scanner.reset()
     this.heldFinish = null
     this.gapSinceReattach ||= this.reattach !== 'vouched'

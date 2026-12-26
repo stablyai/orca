@@ -2,7 +2,7 @@ import { getProviderChecksOutcome } from '../../../../../../shared/source-contro
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { checksLabel } from './workspace-review-check-label'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 
 // Last-known review data; the marker lets offscreen rows drop it so reveal re-anchors its shared clock.
 export const STALE_REVIEW_SHIMMER =

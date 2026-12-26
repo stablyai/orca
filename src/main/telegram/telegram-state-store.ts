@@ -1,7 +1,7 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -18,13 +18,7 @@ import {
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export {
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  type TelegramPendingStatusMessage,
-  type TelegramSeenPerson,
-  type TelegramSentAnswerProgress,
-  type TelegramTrackedThread
-} from './telegram-state-codec'
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS } from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200

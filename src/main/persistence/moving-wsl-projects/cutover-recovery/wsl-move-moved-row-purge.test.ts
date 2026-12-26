@@ -110,3 +110,9 @@ it('keeps every row while the moved-chat record is unreadable', async () => {
 
   expect(planWslMovedRowPurge(plan)).toEqual([])
 })
+
+it('keeps a row while a workspace of its move stayed here', async () => {
+  const stayed = { unmovedWorktreePaths: ['Z:\\trees\\wt'] }
+  const cutovers = [wslMoveCutoverFixture('move-1', 'retained', stayed)]
+  expect(planWslMovedRowPurge(await input({ cutovers }))).toEqual([])
+})

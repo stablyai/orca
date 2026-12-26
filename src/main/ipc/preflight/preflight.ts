@@ -1,5 +1,4 @@
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
 import { detectRemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
@@ -34,8 +33,8 @@ function runPreflightAct<T>(
 }
 
 export function registerPreflightHandlers(
-  store?: Pick<Store, 'getSettings'>,
-  ipc: IpcHandleRegistrar = ipcMain
+  store: Pick<Store, 'getSettings'> | undefined,
+  ipc: IpcHandleRegistrar
 ): void {
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
