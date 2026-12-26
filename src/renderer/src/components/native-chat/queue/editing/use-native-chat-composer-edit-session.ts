@@ -1,4 +1,6 @@
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { SKILL_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import type { JSONContent } from '@tiptap/react'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
@@ -30,6 +32,29 @@ import type { NativeChatComposerProps } from '../../composer/native-chat-compose
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 
+function hasLeadingSkillPill(text: string, document: JSONContent | undefined): boolean {
+  if (document?.type !== 'doc') {
+    return false
+  }
+  const leadingToken = /^\s*(\/\S+)/.exec(text)?.[1]?.toLowerCase()
+  if (!leadingToken) {
+    return false
+  }
+  for (const node of document.content?.[0]?.content ?? []) {
+    if (node.type === 'text') {
+      if ((node.text ?? '').trim() === '') {
+        continue
+      }
+      return false
+    }
+    const token = node.attrs?.token
+    return (
+      node.type === SKILL_NODE && typeof token === 'string' && token.toLowerCase() === leadingToken
+    )
+  }
+  return false
+}
+
 export function useNativeChatComposerEditSession({
   editSession,
   root,
@@ -45,6 +70,7 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
+  isPickedSkill,
   completeItem
 }: {
   editSession: NativeChatComposerProps['editSession']
@@ -70,6 +96,7 @@ export function useNativeChatComposerEditSession({
     goalActive?: boolean
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
+  isPickedSkill?: (draft: string) => boolean
   completeItem: (item: NativeChatPickerItem) => void
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
@@ -77,6 +104,7 @@ export function useNativeChatComposerEditSession({
   const hostSetsInteractionMode =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
   const opensMcpPanel = structuredTransport?.mcpPanel !== undefined
+  const startsNewHomeChat = structuredTransport?.newChat !== undefined
   const acceptsText = useMemo(
     () =>
       prepareQueuedMessageEditText(
@@ -84,9 +112,17 @@ export function useNativeChatComposerEditSession({
         sessionCommands,
         hostSetsGoals,
         hostSetsInteractionMode,
-        opensMcpPanel
+        opensMcpPanel,
+        startsNewHomeChat
       ),
-    [agent, sessionCommands, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
+    [
+      agent,
+      sessionCommands,
+      hostSetsGoals,
+      hostSetsInteractionMode,
+      opensMcpPanel,
+      startsNewHomeChat
+    ]
   )
   const isEditing = editSession !== undefined
   useLayoutEffect(() => {
@@ -137,6 +173,18 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
+  const saveEdit = useCallback(() => {
+    if (!editSession) {
+      return
+    }
+    const draft = readNativeChatComposerDraft(draftScopeKey)
+    const leadingSkill =
+      isPickedSkill?.(draft.text) === true || hasLeadingSkillPill(draft.text, draft.document)
+    if (!leadingSkill && refuseEditCommand(draft.text)) {
+      return
+    }
+    editSession.save()
+  }, [draftScopeKey, editSession, isPickedSkill, refuseEditCommand])
   const sendUnshown = async (intent?: NativeChatComposerSendIntent): Promise<boolean> =>
     structuredTransport !== undefined &&
     structuredTransport.sendBlockedReason === undefined &&
@@ -153,10 +201,10 @@ export function useNativeChatComposerEditSession({
         return
       }
       if (!disabled && !sendHeld && editSession.canSave) {
-        editSession.save()
+        saveEdit()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [disabled, editSession, saveEdit, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
@@ -211,7 +259,7 @@ export function useNativeChatComposerEditSession({
   )
   const fieldOverrides = editSession
     ? {
-        editSession,
+        editSession: { ...editSession, save: saveEdit },
         isWorking: false,
         goalMode: undefined,
         sessionOptionsSurface: null,

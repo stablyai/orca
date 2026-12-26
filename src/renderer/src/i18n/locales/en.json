@@ -24966,6 +24966,12 @@
         "sourceTooltip": "Fork of {{name}}",
         "unknownSourceTooltip": "Fork of another chat"
       },
+      "newChat": {
+        "commandDescription": "Start a new Home Chat and archive the current one",
+        "commandTakesNoText": "Send /new-chat on its own, then write in the new chat.",
+        "pending": "Starting a new Home Chat…",
+        "failed": "Couldn't start a new Home Chat."
+      },
       "importPlan": {
         "comes": "Comes over",
         "changed": "Comes over with changes",

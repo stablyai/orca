@@ -73,6 +73,7 @@ export function useNativeChatComposerCommandPicker(
   const hostSetsInteractionMode =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
   const opensMcpPanel = structuredTransport?.mcpPanel !== undefined
+  const startsNewHomeChat = structuredTransport?.newChat !== undefined
   const acceptsText = useMemo(
     () =>
       prepareQueuedMessageEditText(
@@ -80,9 +81,10 @@ export function useNativeChatComposerCommandPicker(
         reported,
         hostSetsGoals,
         hostSetsInteractionMode,
-        opensMcpPanel
+        opensMcpPanel,
+        startsNewHomeChat
       ),
-    [agent, reported, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
+    [agent, reported, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel, startsNewHomeChat]
   )
   const commandAvailable = useCallback(
     (name: string) => mode === undefined || acceptsText(`/${name}`),
