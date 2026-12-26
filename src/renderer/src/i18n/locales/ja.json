@@ -3824,7 +3824,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "PR ベースを解決できませんでした。",
-        "3db83fc58a": "このホスト上に、添付に使用できるプロジェクトパスがありません。",
         "ba6cb77082": "プロジェクトへの接続に失敗しました。",
         "chooseOrAddProjectBeforeWorkspace": "ワークスペースを作成する前に、プロジェクトを選択または追加してください。",
         "folderWorkspaceCreateFailedTitle": "フォルダーワークスペースを作成できませんでした",
@@ -3833,11 +3832,7 @@
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}} を読み込めませんでした。存在すること、アクセス権があること、選択したプロジェクトの origin または upstream リポジトリに属していることを確認してください。",
         "githubItemUnresolved": "ワークスペースの作成前に GitHub アイテムを特定できませんでした。",
         "5f3d2c8a1b": "MR のベースブランチを特定できませんでした。",
-        "dropPartiallyAttached_one": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
-        "dropPartiallyAttached_other": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
-        "dropPartiallyAttached": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
         "folderSetupSupportCheckFailed": "このホストがフォルダーのセットアップスクリプトを実行するかどうかを確認できませんでした。もう一度お試しください。",
-        "addAttachmentFailed": "添付ファイルの追加に失敗しました。",
         "sparseError": {
           "emptyDirectories": "リポジトリ相対のディレクトリを 1 つ以上入力してください。",
           "invalidDirectories": "ルートパスや親パスではなく、リポジトリ相対のディレクトリを指定してください。",

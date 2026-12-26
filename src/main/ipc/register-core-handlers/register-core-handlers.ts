@@ -274,7 +274,7 @@ export async function registerCoreHandlers(
       getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
-    registerLazyNativeChatHandlers()
+    registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
