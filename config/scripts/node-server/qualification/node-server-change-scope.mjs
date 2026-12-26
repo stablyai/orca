@@ -74,6 +74,7 @@ const ALWAYS_PREFIXES = [
   'src/main/daemon/pty-subprocess/subprocess-handle.ts',
   'src/main/providers/',
   'config/patches/',
+  'src/packages/xterm/',
   'config/tsconfig',
   'native/',
   'resources/licenses/ripgrep/'

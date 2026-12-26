@@ -29,7 +29,7 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
-import { createRootPathRewriter } from '../../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
+import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<

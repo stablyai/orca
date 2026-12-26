@@ -17,21 +17,24 @@ import {
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
-import { splitFileNameFilterTokens } from '../../../../../shared/file-listing/file-name-filter-tokens'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
+  cappedNameFilter,
   nextCappedLocalListing,
+  useCappedListingHostSearch,
+  type CappedListingHostSearch,
   type CappedLocalListing
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   getFileExplorerOwnerUnresolvedMessage,
   getFileExplorerOperationRoute,
   useFileListOperationOwner
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export type RuntimeFileListState = {
@@ -43,6 +46,8 @@ export type RuntimeFileListState = {
   operationOwner?: FileExplorerOperationOwner
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
+  /** The host's own search, for a capped listing requested with `whenCapped: 'search-host'`. */
+  hostSearch?: CappedListingHostSearch
 }
 
 /** Files settled for one request key; local listings key without the query, so they answer every query. */
@@ -55,17 +60,11 @@ type RuntimeFileListing = {
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
-export function cleanRuntimeFileListError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
-  // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
-  return unwrapIpcErrorMessage(raw) ?? raw
-}
-
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
   query,
-  hostFilterWhenCapped = false,
+  whenCapped,
   recentPaths,
   refreshNonce = 0
 }: {
@@ -73,8 +72,9 @@ export function useRuntimeFileListForWorktree({
   worktreeId: string | null
   query?: string
   recentPaths?: readonly string[]
-  /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host. */
-  hostFilterWhenCapped?: boolean
+  /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
+   *  or keep the listing and also return the host's best-ranked matches for `query`. */
+  whenCapped?: 'filter-on-host' | 'search-host'
   /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
   refreshNonce?: number
 }): RuntimeFileListState {
@@ -128,14 +128,18 @@ export function useRuntimeFileListForWorktree({
   const recentKey = JSON.stringify(recentPaths ?? [])
   const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}\n${refreshNonce}`
   // Why: a capped listing can omit matches, so only then pay for a host scan per query.
+  const capped =
+    !usesRuntimePathSearch && cappedLocalListing?.key === listingKey ? whenCapped : undefined
   const hostNameFilter =
-    hostFilterWhenCapped &&
-    runtimeEnvironmentId === null &&
-    connectionId === undefined &&
-    cappedLocalListing?.key === listingKey &&
-    !cappedLocalListing.hostFilterFailed
-      ? splitFileNameFilterTokens(query ?? '').join(' ')
-      : ''
+    capped === 'filter-on-host' ? cappedNameFilter(cappedLocalListing, query) : ''
+  const hostSearch = useCappedListingHostSearch({
+    query: enabled && capped === 'search-host' ? (query?.trim() ?? '') : '',
+    listingKey,
+    worktreePath,
+    includeIgnored,
+    followSymlinks,
+    excludePaths: excludeRequest.paths
+  })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
   const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
@@ -279,7 +283,8 @@ export function useRuntimeFileListForWorktree({
           setCappedLocalListing((current) => current && { ...current, hostFilterFailed: true })
         } else if (!cancelled) {
           setListing(NO_LISTING)
-          setLoadError(cleanRuntimeFileListError(error))
+          // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
+          setLoadError(readIpcErrorDetail(error) ?? errorMessage(error))
         }
       })
 
@@ -318,7 +323,8 @@ export function useRuntimeFileListForWorktree({
     files: currentListing.files,
     loading: loading || connectionPending,
     loadError,
-    truncated: currentListing.truncated,
+    truncated: hostSearch.truncated ?? currentListing.truncated,
+    hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
     querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge

@@ -13,12 +13,12 @@ import {
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { NativeChatPickerState } from './use-native-chat-picker-state'
 import { nativeChatPendingAttachmentSnapshot } from '../../attachments/chips/native-chat-pending-attachment-cache'
-import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../paste/native-chat-pasted-text-reference'
+import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
 import { promptHasAgentReferences } from './native-chat-agent-reference-send'
 
@@ -131,11 +131,13 @@ export function useNativeChatSideChatCommand(args: {
           }
           return
         }
-        if (result.started && clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
-          if (isCurrent()) {
-            onError(null)
-            setCaret(0)
-          }
+        if (
+          result.started &&
+          clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted) &&
+          isCurrent()
+        ) {
+          onError(null)
+          setCaret(0)
         }
       })
       return true

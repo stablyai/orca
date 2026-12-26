@@ -26,7 +26,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
-import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
+import { selectRightSidebarPanelsShown } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -151,7 +151,7 @@ export function useWorktreeGitStatusObservation(
         if (!copy) {
           return
         }
-        // Only the first status after the user's own switch here may start WSL (E9); polls, remounts
+        // Only the first status after the user's own switch here may start WSL; polls, remounts
         // and restores stay gated.
         const wakeWslDistro = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-status')
         await refreshGitStatusForWorktree({

@@ -2,8 +2,8 @@
 // packed, never what is listed, so a pick reuses the listing its own dialog last read of the same
 // sources (the bot's agent, home and linked projects) instead of walking every skill folder again.
 // Each dialog has its own session: nothing is shared with, or stopped for, another dialog.
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
-import type { BotShareLeftOut } from '../../../shared/bots/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
+import type { BotShareLeftOut } from '../../../shared/bots/sharing/bot-package'
 import type { BotShareSkill } from './bot-share-skills'
 
 export type BotShareSkillListing = {

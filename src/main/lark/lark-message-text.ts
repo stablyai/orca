@@ -5,7 +5,8 @@ import { escapeRegex } from '../../shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
 import { extractLarkCardText, isOriginalLarkCard2, larkTextWithAddress } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
-import type { LarkMessageMention } from './lark-ws-events'
+import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
+import type { LarkInboundMessageEvent, LarkMessageMention } from './lark-ws-events'
 
 export { extractLarkCardText }
 
@@ -110,6 +111,24 @@ export function parseLarkConversationExternalId(
     return null
   }
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
+}
+
+/** The tracked thread a group message belongs to; none when it would open its own. */
+export function findLarkGroupThread(
+  stateStore: Pick<LarkStateStore, 'findThread' | 'listThreadsForApp'>,
+  { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
+): LarkThreadRecord | null {
+  const thread = threadId ? stateStore.findThread(appId, { threadId }) : null
+  if (thread || !rootId) {
+    return thread
+  }
+  // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+  const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
+  return byRoot?.threadId.startsWith('omt_')
+    ? (stateStore
+        .listThreadsForApp(appId)
+        .find((t) => t.rootMessageId === rootId && !t.threadId.startsWith('omt_')) ?? null)
+    : byRoot
 }
 
 // These message types carry only resource keys and metadata, never readable text.

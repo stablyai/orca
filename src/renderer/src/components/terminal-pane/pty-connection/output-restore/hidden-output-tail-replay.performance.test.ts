@@ -4,9 +4,12 @@ import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
-import { replayIntoTerminal } from '../../snapshots/replay-guard'
+import { replayIntoTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
-import { bindHiddenOutputRestoreDemand } from './hidden-output-restore-state'
+import {
+  bindHiddenOutputRestoreDemand,
+  initializeHiddenOutputRestoreState
+} from './hidden-output-restore-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const PTY = 'pty-perf-1'
@@ -45,22 +48,10 @@ describe('hidden output tail replay perf contract', () => {
       agentCompletionCoordinator: { observeHiddenOutputActivity: () => {} },
       modelRestoreSubscribedPtyId: null,
       unregisterModelRestoreNeeded: null,
-      hiddenOutputRestoreNeeded: false,
-      hiddenOutputRestoreInFlight: null,
-      hiddenOutputRestoreScheduled: false,
-      hiddenOutputRestoreRetryDeferred: false,
-      hiddenOutputRestorePendingChunks: [],
-      hiddenOutputRestorePendingOverflow: false,
-      hiddenOutputRestorePtyId: null,
-      hiddenOutputRestoreLatestDropEpisode: null,
-      hiddenOutputRestoreDisclosedGap: null,
       hiddenRendererStateDirty: false,
       hiddenStartupRendererQueryPending: '',
       deferredReattachLiveData: null,
       pendingReplayData: null,
-      restoredSnapshotBaselinePtyId: null,
-      restoredSnapshotBaselineSeq: null,
-      restoredSnapshotExpectedStartSeq: null,
       isHiddenDeliveryGateManagedPty: () => true,
       canUseHiddenOutputSnapshot: () => true,
       isForegroundRestoreBackpressureContext: () => false,
@@ -76,6 +67,7 @@ describe('hidden output tail replay perf contract', () => {
       requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
       ackHiddenOutputRestoreApplied: ackRestoreApplied
     })
+    initializeHiddenOutputRestoreState(session)
     bindHiddenOutputRestoreDemand(session)
     bindModelRestoreNeededSubscription(session)(PTY)
 

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountPhonesStore } from './account-phones-store'
 import { leaveAccount } from './leave-account'
-import { reportPhoneOpened, signOutPhone } from './phone-account-access-install'
+import { signOutPhone } from './phone-account-access-install'
 
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => true })
@@ -54,30 +54,6 @@ it('counts a phone as signed out only when the sign-in service says so', async (
     throw new TypeError('fetch failed')
   }
   expect(await remove()).toBe(false)
-})
-
-it('reports an opened phone until the sign-in service says its email is done', async () => {
-  const report = () =>
-    reportPhoneOpened(
-      call,
-      'https://login.example.test',
-      { sessionId: 'rtf_phone', computerName: 'Studio Mac' },
-      fetchImpl
-    )
-  reply = () => Response.json({ done: false })
-  expect(await report()).toBe(false)
-  reply = () => Response.json({ done: true })
-  expect(await report()).toBe(true)
-  reply = () => Response.json({ error: 'not_found' }, { status: 404 })
-  expect(await report()).toBe(false)
-  expect(requests[0]).toBe(
-    'POST https://login.example.test/v1/desktop/auth/phone-opened Bearer mine'
-  )
-  expect(bodies[0]).toEqual({
-    sessionId: 'rtf_phone',
-    computerName: 'Studio Mac',
-    timeZone: expect.stringMatching(/./)
-  })
 })
 
 it('leaves an account with the ending sign-in: off the list, its waiting phones signed out, no other’s', async () => {
