@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { Clipboard, ExternalLink, GitBranch } from 'lucide-react'
-import { toast } from 'sonner'
+import { copyClipboardText } from '../../../../lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -114,14 +114,11 @@ export async function copyJiraTextToClipboard(
   text: string,
   target: IssueCopyTarget
 ): Promise<boolean> {
-  try {
-    await window.api.ui.writeClipboardText(text)
-    toast.success(issueCopiedMessage(target))
-    return true
-  } catch {
-    toast.error(issueCopyFailedMessage(target))
-    return false
-  }
+  return copyClipboardText({
+    text,
+    failureMessage: issueCopyFailedMessage(target),
+    successMessage: issueCopiedMessage(target)
+  })
 }
 
 export function getJiraIssueWorkspaceActions(

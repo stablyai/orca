@@ -31,6 +31,7 @@ import {
   useMobilePairingAddressPreference
 } from './use-mobile-pairing-address-preference'
 import { appStoreActions } from '@/store/actions'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 type NetworkLookup = { manualChoice?: Promise<boolean> }
 
@@ -173,20 +174,13 @@ export default function MobilePage(): React.JSX.Element {
       failure: relayMintFailure,
       at: new Date().toISOString()
     }
-    try {
-      await window.api.ui.writeClipboardText(JSON.stringify(payload, null, 2))
-      return true
-    } catch {
-      if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.mobile.MobilePage.diagnosticsCopyFailed',
-            'Failed to copy diagnostics'
-          )
-        )
-      }
-      return false
-    }
+    return copyClipboardText({
+      text: JSON.stringify(payload, null, 2),
+      failureMessage: translate(
+        'auto.components.mobile.MobilePage.diagnosticsCopyFailed',
+        'Failed to copy diagnostics'
+      )
+    })
   }, [connectionMode, mountedRef, relayMintFailure])
 
   useMobilePairingQrInvalidation({

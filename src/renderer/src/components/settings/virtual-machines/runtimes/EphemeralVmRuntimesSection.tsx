@@ -10,6 +10,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
@@ -205,8 +206,14 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
       const text = result.command
         ? `${result.command}\n\n# Cleanup payload:\n${result.payloadJson}`
         : result.payloadJson
-      await window.api.ui.writeClipboardText(text)
-      if (mountedRef.current) {
+      const copied = await copyClipboardText({
+        text,
+        failureMessage: t(
+          'auto.components.settings.EphemeralVmRuntimesSection.copyCleanupFailed',
+          'Couldn’t copy cleanup command.'
+        )
+      })
+      if (copied && mountedRef.current) {
         onCopied(
           result.command
             ? t(

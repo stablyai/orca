@@ -1,7 +1,6 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { useState } from 'react'
 import { Copy } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export function OrchestrationSkillPromptDialog(props: {
   command: string
@@ -27,20 +27,14 @@ export function OrchestrationSkillPromptDialog(props: {
   }
 
   const copyCommand = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(command)
-      setCopied(true)
-    } catch (error) {
-      setCopied(false)
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
-              'Failed to copy install command.'
-            )
+    const didCopy = await copyClipboardText({
+      text: command,
+      failureMessage: t(
+        'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
+        'Failed to copy install command.'
       )
-    }
+    })
+    setCopied(didCopy)
   }
 
   return (

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronRight, ExternalLink, Loader2, X } from 'lucide-react'
-import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -17,6 +16,7 @@ import {
   type AgentCliUpdateHostRow
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { AgentCliUpdateFooter } from './AgentCliUpdateFooter'
 
 const COPIED_RESET_MS = 2400
@@ -45,18 +45,11 @@ export function copyAgentCliUpdateCommand(
   t: Translate,
   { announce = true }: { announce?: boolean } = {}
 ): Promise<boolean> {
-  return window.api.ui.writeClipboardText(command).then(
-    () => {
-      if (announce) {
-        toast.success(t('agentCliUpdate.commandCopied', 'Command copied'))
-      }
-      return true
-    },
-    () => {
-      toast.error(t('agentCliUpdate.commandNotCopied', 'Could not copy the command'))
-      return false
-    }
-  )
+  return copyClipboardText({
+    text: command,
+    failureMessage: t('agentCliUpdate.commandNotCopied', 'Could not copy the command'),
+    successMessage: announce ? t('agentCliUpdate.commandCopied', 'Command copied') : undefined
+  })
 }
 
 function AgentCliUpdateListRow({

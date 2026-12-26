@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { appendDictationText } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { insertText, type DictationInsertionTarget } from './dictation-insertion-target'
 
@@ -74,16 +74,14 @@ export function createDictationTranscriptDelivery(hold = false): DictationTransc
 async function copyMissedDictation(text: string, hadTarget: boolean): Promise<void> {
   // One toast per session's missed text, updated as more arrives.
   const id = 'dictation-missed-text'
-  try {
-    await window.api.ui.writeClipboardText(text)
-  } catch (error) {
-    toast.error(
-      translate(
-        'auto.components.dictation.dictation-transcript-delivery.lost',
-        "Dictation couldn't be inserted or copied."
-      ),
-      { id, description: describeClipboardWriteFailure(error) }
+  const copied = await copyClipboardText({
+    text,
+    failureMessage: translate(
+      'auto.components.dictation.dictation-transcript-delivery.lost',
+      "Dictation couldn't be inserted or copied."
     )
+  })
+  if (!copied) {
     return
   }
   toast.message(
