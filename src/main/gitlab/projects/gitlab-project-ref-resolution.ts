@@ -2,9 +2,9 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import { resolveSshRemoteHostname } from '../../git/remotes/ssh-alias-remote'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { resolveGitLabSshAliasProjectRef, resolveSshProject } from './glab-ssh-project-ref'
+import { resolveSshProject } from './glab-ssh-project-ref'
 import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
@@ -142,58 +142,58 @@ async function resolveProjectRefForRemote(
       publish(resolved)
       return { project: resolved, settled: true }
     }
-    const result = parseGitLabProjectRef(stdout, knownHosts)
-    if (result) {
-      return publishProject(result)
-    }
-    const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
-    const resolvedRemoteCandidate = remoteCandidate
-      ? await resolveGitLabSshAliasProjectRef(
-          remoteCandidate,
-          repoPath,
-          connectionId,
-          localGitOptions
+    const resolveCandidate = async (sshHostname?: string): Promise<ProjectRefResolution | null> => {
+      const candidate = parseGitLabProjectRefCandidate(stdout, sshHostname)
+      if (!candidate) {
+        return null
+      }
+      const known = parseGitLabProjectRef(stdout, knownHosts, sshHostname)
+      if (known) {
+        return publishProject(known)
+      }
+      // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.
+      if (await isGlabConfiguredForRemoteHost(repoPath, candidate, connectionId, localGitOptions)) {
+        rememberGlabKnownHosts([candidate.host], connectionId, localGitOptions)
+        return publishProject(candidate)
+      }
+      const mappedHosts = /^(?:https?|git):\/\//i.test(stdout.trim())
+        ? []
+        : getGlabHostsForSshHost(candidate.host, connectionId, localGitOptions)
+      if (mappedHosts.length > 0) {
+        const { project, settled } = await resolveSshProject(
+          candidate,
+          mappedHosts,
+          knownHostsExecutionKey(connectionId, localGitOptions),
+          (host) => glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
         )
-      : null
-    // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.
-    if (
-      resolvedRemoteCandidate &&
-      getPublicForgeProviderForHost(resolvedRemoteCandidate.host) !== 'github' &&
-      (await isGlabConfiguredForRemoteHost(
-        repoPath,
-        resolvedRemoteCandidate,
-        connectionId,
-        localGitOptions
-      ))
-    ) {
-      rememberGlabKnownHosts([resolvedRemoteCandidate.host], connectionId, localGitOptions)
-      return publishProject(resolvedRemoteCandidate)
-    }
-    const mappedHosts =
-      remoteCandidate && !/^(?:https?|git):\/\//i.test(stdout.trim())
-        ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
-        : []
-    if (remoteCandidate && mappedHosts.length > 0) {
-      const { project, settled } = await resolveSshProject(
-        remoteCandidate,
-        mappedHosts,
-        knownHostsExecutionKey(connectionId, localGitOptions),
-        (host) => glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
+        if (project && settled) {
+          publish(project)
+        }
+        if (project || !settled) {
+          return { project, settled }
+        }
+      }
+      const partial = parseGitLabProjectRef(
+        stdout,
+        getGlabPartialHosts(connectionId, localGitOptions),
+        sshHostname
       )
-      if (project && settled) {
-        publish(project)
-      }
-      if (project || !settled) {
-        return { project, settled }
-      }
-    }
-    const partial = parseGitLabProjectRef(
-      stdout,
-      getGlabPartialHosts(connectionId, localGitOptions)
-    )
-    if (partial) {
       // Evidence from an unsettled discovery uses the same finite expiry and never remembers auth.
-      return publishProject(partial)
+      return partial ? publishProject(partial) : null
+    }
+    const asWritten = await resolveCandidate()
+    if (asWritten) {
+      return asWritten
+    }
+    if (!connectionId && parseGitLabProjectRefCandidate(stdout)) {
+      const sshHostname = await resolveSshRemoteHostname(repoPath, stdout, localGitOptions)
+      if (sshHostname === undefined) {
+        return { project: null, settled: true }
+      }
+      const aliased = sshHostname ? await resolveCandidate(sshHostname) : null
+      if (aliased) {
+        return aliased
+      }
     }
   } catch (error) {
     // Failed SSH and transient probes do not establish a stable non-GitLab remote.
