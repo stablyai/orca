@@ -55,7 +55,7 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  rt?: Partial<OrcaRuntimeService>,
+  rt?: Partial<Omit<OrcaRuntimeService, 'parts'>>,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
   const bot =
