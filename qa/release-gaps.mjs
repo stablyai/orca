@@ -10,6 +10,7 @@ import { asPrerelease } from './released.mjs'
 import { back, look, make, update, use, NEW, OLD } from './from-323.mjs'
 import { cases, verdict } from './mv.mjs'
 import { install } from './offline-chats.mjs'
+import { record } from './settle.mjs'
 import { useSharePaths } from './saved-paths.mjs'
 import * as u from './update-323-auto.mjs'
 const { step, log, js, sleep } = q, { TAG, W, P, short } = u, off = { ORCA_WSL_MOVE_AUTO: '0' }, ON = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
@@ -62,12 +63,26 @@ async function draft(p, text) { const o = await openIt(p); if (!o?.id) throw new
 const drafts = () => js(`return {drafts:Object.values(g().editorDrafts||{}),files:(g().openFiles||[]).map(f=>f.filePath),paths:Object.values(g().worktreesByRepo).flat().map(w=>w.path),offline:g().wslBridgeOffline??null}`)
 const restartOffline = async (t) => { use(NEW); asPrerelease(); await step(t, () => q.startApp(TAG, ON)); await sleep(15000); const o = await js('return g().wslBridgeOffline??null'); u.mustBe(o === true, o) }
 
-async function wsl1Case() {
+/** automatic moves on, bridge offline, the WSL 1 distro running, nobody at the window: every change of the record and of what is shown */
+async function wsl1Away(t, D, U, minutes = 37) {
+  q.hold(D); if (!runs(D)) throw new Error('SETUP: qaone does not run'); use(NEW); asPrerelease(); await step('first start after the update, automatic moves on', () => q.startApp(TAG, { ...u.AUTO, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' })); const o = await js('return g().wslBridgeOffline??null'); u.mustBe(o === true, o)
+  log('window visible, idle seconds ' + short(await q.mainJs(`const e=require('electron');return [e.BrowserWindow.getAllWindows().map(w=>w.isVisible()),e.powerMonitor.getSystemIdleTime()]`).catch(String))); log('ORCA READS ' + short(await js(`return window.api.wslMove.distroRegistrations({fresh:true})`).catch(String)))
+  let last = '', seen = '', n = 0; const t0 = Date.now(), states = []
+  while (Date.now() - t0 < minutes * 60000) {
+    const r = record(TAG).join(' ; '); if (r !== last) { last = r; states.push(r); log(`RECORD ${Math.round((Date.now() - t0) / 1000)} s ${r}`) }
+    const x = await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=dialog],[data-wsl-bridge-offline-strip]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,700)).concat((document.body.innerText.match(/Projects\\n[\\s\\S]{0,500}/)||[''])[0].replace(/\\d+[smh]\\b/g,'').replace(/\\n+/g,' | '))`).catch(String), y = JSON.stringify(x); if (y !== seen) { seen = y; n++; log(`SHOWN ${Math.round((Date.now() - t0) / 1000)} s ${y.slice(0, 2500)}`); if (n < 15) await q.shot(`wsl1-away-${n}`) }
+    await sleep(3000)
+  }
+  log('distros at the end ' + distros()); log('in the distro ' + q.wsl('-d', D, '-u', 'u', '--', 'ls', '-la', '/home/u').slice(-900)); await openIt(U); await sleep(5000); await q.shot('wsl1-away-end'); log('STRIP ' + short(await strip(), 2500)); log('MENU ' + short(await menu(t), 2500)); const e = await drafts(); verdict(`${t}, automatic moves on: not converted, project and text still there`, /qaone\s+\w+\s+1/.test(distros()) && e.paths.includes(U) && e.drafts.some((v) => String(v).includes('TEXT-WSL1')), e); log(`${states.length} different records`)
+}
+export async function wsl1away() { app(); await cases(['WSL 1 distro running, user away', () => wsl1Case(true)]) }
+async function wsl1Case(auto = false) {
   const D = 'qaone', U = `\\\\wsl.localhost\\${D}\\home\\u\\${W}\\cw`, t = 'WSL 1', tar = join(q.tmp, 'one.tar')
   q.wsl('--terminate', 'qarun'); log('export ' + q.sh('wsl.exe', ['--export', 'qarun', tar], 300000).slice(-200)); log('import as WSL 1 ' + q.sh('wsl.exe', ['--import', D, join(q.tmp, 'wsl', D), tar, '--version', '1'], 400000).slice(-500)); log('distros ' + distros()); const kernel = q.wsl('-d', D, '-u', 'u', '--', 'uname', '-r'); log('kernel ' + kernel)
   if (!/Microsoft/.test(kernel) || !new RegExp(`${D}\\s+\\w+\\s+1`).test(distros())) return verdict(`${t}: a WSL 1 distro runs on this runner`, null, [kernel.slice(0, 500), distros()])
   log(q.guest(D, 'guest-811.sh', W, 'unused' + W, '', '')); await oldStart(); await addOld(U); await draft(U, 'TEXT-WSL1'); await sleep(8000); log('v1.4.323 ' + short(await drafts())); await q.shot('wsl1-v323'); log('ended by force ' + String(await q.killApp().catch(String)).slice(0, 50)); await sleep(3000)
   for (let i = 0; i < 5 && runs(D); i++) await q.stopDistro(D); if (runs(D)) throw new Error('SETUP: qaone does not stay stopped')
+  if (auto === true) return wsl1Away(t, D, U)
   await restartOffline('first start after the update'); const s = await drafts(); verdict(`${t}: the project stays listed, its unsaved text too`, s.paths.includes(U) && s.drafts.some((x) => String(x).includes('TEXT-WSL1')), s); await openIt(U); await sleep(5000); const st = await strip(); await q.shot('wsl1-strip'); log('STRIP ' + short(st, 2500)); verdict(`${t}: the text says why`, /WSL 1/.test(st?.text ?? ''), st?.text); verdict(`${t}: the strip offers the conversion command first`, /^Copy wsl --set-version qaone 2/.test(st?.buttons?.[0] ?? ''), st?.buttons)
   log('marks ' + short(await marks())); const m = await menu(t); verdict(`${t}: the menu shows the conversion command first`, /^Copy wsl --set-version qaone 2/.test(m[0]?.items?.[0] ?? ''), m[0]?.items)
   const t0 = Date.now(); let on = runs(D); while (!on && Date.now() - t0 < 210000) { await sleep(3000); on = runs(D) } const list = distros(); verdict(`${t}: nothing starts or converts it in 210 s`, !on && /qaone\s+Stopped\s+1/.test(list), list)
@@ -76,7 +91,7 @@ async function wsl1Case() {
   log('WSL distros as hosts off: ' + await js(`await g().updateSettings({experimentalWslHosts:false});await zz(3000);return g().settings.experimentalWslHosts`)); await openIt(U); await sleep(3000); const x = await strip(); await q.shot('wsl1-switch-off'); log('STRIP with the switch off, before the restart ' + short(x)); await sleep(5000); log('quit ' + String(await q.quitApp().catch(String)).slice(0, 60)); await sleep(3000)
   await step('restart with the switch off', () => q.startApp(TAG, {})); await sleep(15000); const z = await drafts(); log(`PROOF after the restart with the switch off wslBridgeOffline=${z.offline}`); const o = await openIt(U).catch(String); await sleep(5000); const y = await strip(), a = await answers().catch(String); await q.shot('wsl1-open-again'); verdict(`${t}: switch off and restarted, the project opens from Windows again`, z.offline === false && !!o?.id && !y && !!a && !/ERR|Error/.test(String(a)), { offline: z.offline, strip: y, terminal: a }); const e = await drafts(); verdict(`${t}: its unsaved text is still there`, e.drafts.some((v) => String(v).includes('TEXT-WSL1')), e.drafts); log('distros at the end ' + distros())
 }
-export async function wsl1() { app(); await cases(['WSL 1 distro', wsl1Case]) }
+export async function wsl1() { app(); await cases(['WSL 1 distro', () => wsl1Case()]) }
 
 async function driveCase() {
   const t = 'drive through WSL', DP = 'D:\\qarekey\\u-proj', U = '\\\\wsl.localhost\\qarun\\mnt\\d\\qarekey\\u-proj', UNSENT = 'UNSENT turn-1 edit-30'
