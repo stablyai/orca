@@ -71,7 +71,9 @@ function restore(): void {
       hydrateEditorSession: nothing,
       hydrateBrowserSession: nothing
     } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hydration passes the session through and reads only these fields.
     { session: { tabsByWorktree: {} }, hydratedMainOwnedSessionsByHost: {} } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hydration only starts the streams.
     { startHydratedWorkspaceLayoutStreams: nothing } as never
   )
 }
@@ -91,6 +93,7 @@ it("reports a deletion's successor as automatic, and an unmarked open as the use
 
   const target = { id: 'repo::/restored', hostId } as const
   useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the successor pick reads only isDeleting.
     deleteStateByWorktreeId: {
       'repo::/restored': { isDeleting: true, error: null, canForceDelete: false, hostId }
     } as never
