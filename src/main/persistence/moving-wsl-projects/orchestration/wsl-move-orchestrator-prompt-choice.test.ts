@@ -97,6 +97,48 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     expect(vi.mocked(ports.start).mock.calls.map(([distro]) => distro)).toEqual(moves)
   })
 
+  describe('Move to a replaced distro during an automatic check', () => {
+    const duringCheck = async (act: (orchestrator: WslMoveOrchestrator) => Promise<unknown>) => {
+      const orchestrator = start()
+      ports.finishedMove = () => ({ migrationId: 'm0', distroGuid: 'old' })
+      vi.mocked(ports.checkMovedDistro).mockResolvedValue('replaced')
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+      let answer: () => void = () => {}
+      vi.mocked(ports.checkMovedDistro).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve('replaced')))
+      )
+      const step = orchestrator.trigger('Ubuntu', 'connect')
+      await vi.waitFor(() => expect(ports.checkMovedDistro).toHaveBeenCalledTimes(2))
+      await act(orchestrator)
+      answer()
+      await step
+      await orchestrator.whenIdle()
+      return orchestrator
+    }
+    const retry = (orchestrator: WslMoveOrchestrator) => orchestrator.userAction('Ubuntu', 'retry')
+
+    it('releases the old moves first, also after a second Retry', async () => {
+      await duringCheck(async (orchestrator) => {
+        await retry(orchestrator)
+        await retry(orchestrator)
+      })
+      expect(ports.releaseForNewHost).toHaveBeenCalledTimes(1)
+    })
+
+    it('does nothing once the user removed the host, and a later Retry only offers it again', async () => {
+      const orchestrator = await duringCheck(async (running) => {
+        await retry(running)
+        await running.releasedByUser('Ubuntu', 'removed')
+      })
+      await retry(orchestrator)
+      await orchestrator.whenIdle()
+      expect(ports.releaseForNewHost).not.toHaveBeenCalled()
+      expect(ports.start).not.toHaveBeenCalled()
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    })
+  })
+
   it('keeps a decline made while the step awaits the host Remove check', async () => {
     const orchestrator = start()
     let settle: (pending: boolean) => void = () => {}

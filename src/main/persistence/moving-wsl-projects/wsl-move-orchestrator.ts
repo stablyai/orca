@@ -25,7 +25,10 @@ import {
 } from './orchestration/wsl-move-orchestrator-record-compare'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
 import { adoptWslMoveRecord } from './orchestration/wsl-move-orchestrator-settle'
-import { WslMoveOrchestratorQueuedWakes } from './orchestration/wsl-move-orchestrator-queued-wakes'
+import {
+  WslMoveOrchestratorQueuedWakes,
+  type WslMoveOrchestratorWake
+} from './orchestration/wsl-move-orchestrator-queued-wakes'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
 import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
 import {
@@ -47,8 +50,6 @@ export class WslMoveOrchestrator {
   private readonly sidecar: WslMoveOrchestratorSidecar
   /** What started the step each busy distro runs. */
   private readonly busy = new Map<string, WslMoveOrchestratorTrigger>()
-  /** Distros whose next user step is a Move to a replaced distro's host. */
-  private readonly newHostMoves = new Set<string>()
   private readonly timers: WslMoveOrchestratorTimers
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
@@ -101,7 +102,12 @@ export class WslMoveOrchestrator {
    * Runs the distro's next step for a trigger. A wake that arrives mid-step runs once after it;
    * a timer then is absorbed (the step it would repeat is under way).
    */
-  async trigger(distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
+  async trigger(
+    distro: string,
+    trigger: WslMoveOrchestratorTrigger,
+    /** The user's Move to a replaced distro's host. */
+    newHost = false
+  ): Promise<void> {
     const key = wslMoveJournalKey(distro)
     if (this.disposed || (trigger !== 'user' && !this.ports.autoMoveEnabled())) {
       return
@@ -113,7 +119,7 @@ export class WslMoveOrchestrator {
       return
     }
     if (this.busy.has(key)) {
-      this.queued.add(key, distro, trigger)
+      this.queued.add(key, { distro, trigger, newHost })
       return
     }
     if (
@@ -122,22 +128,19 @@ export class WslMoveOrchestrator {
     ) {
       return
     }
-    await this.run(key, distro, trigger)
+    await this.run(key, { distro, trigger, newHost })
   }
 
-  private async run(
-    key: string,
-    distro: string,
-    trigger: WslMoveOrchestratorTrigger
-  ): Promise<void> {
+  private async run(key: string, wake: WslMoveOrchestratorWake): Promise<void> {
+    const { distro, trigger } = wake
     this.busy.set(key, trigger)
     const running = (async () => {
       try {
         // The user's Retry is their act on this distro: the driver's reads may start it, as a
         // click would. Every other trigger stays under the background gates.
         await (trigger === 'user'
-          ? this.ports.runAsUserAct(distro, () => this.step(key, distro, trigger))
-          : this.step(key, distro, trigger))
+          ? this.ports.runAsUserAct(distro, () => this.step(key, wake))
+          : this.step(key, wake))
       } catch (error) {
         // Triggers are fire-and-forget (status events, timers): a throw must not go unhandled.
         console.warn('[wsl-move] Orchestrator step failed:', error)
@@ -169,9 +172,8 @@ export class WslMoveOrchestrator {
 
   /** Runs the wake that arrived while the distro was busy, once it no longer is. */
   private async replayQueued(key: string): Promise<void> {
-    const queued =
-      this.disposed || this.busy.has(key) ? undefined : this.queued.take(key, this.records.get(key))
-    return queued && this.run(key, queued.distro, queued.trigger)
+    const queued = this.disposed || this.busy.has(key) ? undefined : this.queued.take(key)
+    return queued && this.run(key, queued)
   }
 
   /** After a set-aside file, parks each installed distro until the user acts; retried per wake. */
@@ -254,16 +256,13 @@ export class WslMoveOrchestrator {
     if (ignored) {
       return { record: current }
     }
-    if (action === 'retry') {
-      this.newHostMoves[current.state.kind === 'distro-replaced' ? 'add' : 'delete'](key)
-    }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
     const next = this.commit(key, 'user', act(current), undefined, act)
     trackWslMoveSeen(this.ports, action, current, next)
     if (action === 'retry') {
       // The reply carries the new state; the move itself reports through status events.
-      void this.trigger(distro, 'user')
+      void this.trigger(distro, 'user', current.state.kind === 'distro-replaced')
     }
     return { record: this.recordFor(key, distro) }
   }
@@ -311,13 +310,14 @@ export class WslMoveOrchestrator {
     return wslMoveStepRecordChanged(this.records.get(key) ?? seen, seen)
   }
 
-  private step(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
+  private step(key: string, wake: WslMoveOrchestratorWake): Promise<void> {
+    const { distro, trigger, newHost } = wake
     // A step that waited for the user to step away checks again on its own timer (see away.ts).
     return runWslMoveOrchestratorStep(
       {
         ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
-        newHost: trigger === 'user' && this.newHostMoves.delete(key),
+        newHost,
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
         current: () => this.records.get(key),
@@ -358,6 +358,7 @@ export class WslMoveOrchestrator {
       turnOnDroppedWslMoveRetake(this.ports, previous, next)
     }
     this.records.set(key, next)
+    this.queued.recordStored(key, next)
     this.sidecar.noteWhileUnread(key, replay)
     if (trigger === 'user') {
       this.sidecar.release(key)

@@ -190,6 +190,10 @@ export async function runWslMoveOrchestratorStep(
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
+    if (record.state.kind === 'distro-replaced') {
+      // Only the user's Move to host releases the old moves first; a plain Retry gets that offer.
+      return
+    }
   }
   if (finished && trigger === 'user' && context.newHost) {
     const release = await ports

@@ -6,16 +6,25 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
-type QueuedWake = { distro: string; trigger: WslMoveOrchestratorTrigger }
+export type WslMoveOrchestratorWake = {
+  distro: string
+  trigger: WslMoveOrchestratorTrigger
+  /** The user's Move to a replaced distro's host. */
+  newHost: boolean
+}
 
 export class WslMoveOrchestratorQueuedWakes {
-  private readonly wakes = new Map<string, QueuedWake>()
+  private readonly wakes = new Map<string, WslMoveOrchestratorWake>()
 
   /** Keeps a wake, the user's before any other; a timer is absorbed (its step is under way). */
-  add(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): void {
-    const queued = this.wakes.get(key)?.trigger
+  add(key: string, wake: WslMoveOrchestratorWake): void {
+    const { trigger } = wake
+    const waiting = this.wakes.get(key)
+    const queued = waiting?.trigger
     // A connect never replaces a queued open: the step may drop the connect as its own.
-    if (queued === 'user') {
+    if (waiting && queued === 'user') {
+      // A second Retry finds the record already pending: it is still the Move to the new host.
+      waiting.newHost ||= wake.newHost
       return
     }
     if (
@@ -24,15 +33,21 @@ export class WslMoveOrchestratorQueuedWakes {
       (trigger === 'project-restored' && queued !== 'project-opened') ||
       (trigger === 'connect' && !queued)
     ) {
-      this.wakes.set(key, { distro, trigger })
+      this.wakes.set(key, wake)
     }
   }
 
-  /** A choice the user made since their queued Retry took it back. */
-  take(key: string, record: WslMoveOrchestratorRecord | undefined): QueuedWake | undefined {
+  /** A choice the user made since their queued Retry takes it back. */
+  recordStored(key: string, { userAsked }: Pick<WslMoveOrchestratorRecord, 'userAsked'>): void {
+    if (!userAsked && this.wakes.get(key)?.trigger === 'user') {
+      this.wakes.delete(key)
+    }
+  }
+
+  take(key: string): WslMoveOrchestratorWake | undefined {
     const wake = this.wakes.get(key)
     this.wakes.delete(key)
-    return wake?.trigger === 'user' && !record?.userAsked ? undefined : wake
+    return wake
   }
 
   /** The connect a step makes itself is no wake: replayed, it would run the same step again. */
