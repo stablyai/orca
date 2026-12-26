@@ -2,8 +2,23 @@ import type { WorkerTerminalListState } from '../../terminal-authority/release/w
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { WorkerTerminalListingSnapshot } from './worker-terminal-listing'
 
+export const WORKER_LIST_WORKSPACE_ID_SQL = 'COALESCE(w.worktree_id, r.worktree_id)'
+
+export function appendWorkerListWorktreeFilter(
+  where: string[],
+  values: (string | number)[],
+  worktreeId: string | undefined
+): void {
+  if (!worktreeId) {
+    return
+  }
+  where.push(`${WORKER_LIST_WORKSPACE_ID_SQL} = ?`)
+  values.push(worktreeId)
+}
+
 export type WorkerTerminalInventoryParams = {
   runId?: string
+  worktreeId?: string
   snapshot?: WorkerTerminalListingSnapshot
   terminalState?: WorkerTerminalListState
 }
@@ -19,6 +34,7 @@ function buildInventoryScope(params: WorkerTerminalInventoryParams): {
     where.push('d.run_id = ?')
     values.push(params.runId)
   }
+  appendWorkerListWorktreeFilter(where, values, params.worktreeId)
   if (params.snapshot) {
     if ('databaseId' in params.snapshot) {
       where.push('d.rowid <= ?')

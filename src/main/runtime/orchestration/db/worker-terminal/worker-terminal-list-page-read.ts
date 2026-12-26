@@ -24,6 +24,7 @@ export type WorkerTerminalListPageReadArgs =
   | {
       mode: 'unpaged'
       runId?: string
+      worktreeId?: string
       terminalState?: WorkerTerminalListState
       maxSnapshotRows: number
     }
@@ -34,6 +35,7 @@ export type WorkerTerminalListPageReadArgs =
   | {
       mode: 'paged'
       runId?: string
+      worktreeId?: string
       terminalState?: WorkerTerminalListState
       limit: number
       maxSnapshotRows: number
@@ -75,6 +77,7 @@ export function readWorkerTerminalListPage(
   if (args.mode === 'unpaged') {
     const rows = listWorkerTerminalResources(connection, {
       runId: args.runId,
+      worktreeId: args.worktreeId,
       terminalState: args.terminalState,
       limit: args.maxSnapshotRows + 1
     })
@@ -88,6 +91,7 @@ export function readWorkerTerminalListPage(
     const inventory = args.terminalState
       ? countWorkerTerminalInventory(connection, {
           runId: args.runId,
+          worktreeId: args.worktreeId,
           terminalState: args.terminalState
         })
       : summarizeRowsInventory(rows)
@@ -137,11 +141,14 @@ export function readWorkerTerminalListPage(
   }
 
   const fetchLimit =
-    !args.hasCursor && args.terminalState ? args.maxSnapshotRows + 1 : args.limit + 1
+    !args.hasCursor && (args.terminalState || args.worktreeId)
+      ? args.maxSnapshotRows + 1
+      : args.limit + 1
   let rows: WorkerTerminalListRow[]
   try {
     rows = listWorkerTerminalResources(connection, {
       runId: args.runId,
+      worktreeId: args.worktreeId,
       terminalState: args.terminalState,
       snapshot,
       after,
@@ -155,7 +162,7 @@ export function readWorkerTerminalListPage(
   }
 
   const isFilteredFirstPageSnapshot =
-    !args.hasCursor && Boolean(args.terminalState) && 'databaseId' in snapshot
+    !args.hasCursor && Boolean(args.terminalState || args.worktreeId) && 'databaseId' in snapshot
   if (isFilteredFirstPageSnapshot && rows.length > args.maxSnapshotRows) {
     return {
       kind: 'error',
@@ -171,6 +178,7 @@ export function readWorkerTerminalListPage(
         ? summarizeRowsInventory(rows)
         : countWorkerTerminalInventory(connection, {
             runId: args.runId,
+            worktreeId: args.worktreeId,
             terminalState: args.terminalState,
             snapshot
           })

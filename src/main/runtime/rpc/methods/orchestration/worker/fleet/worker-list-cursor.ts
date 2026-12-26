@@ -8,6 +8,7 @@ export type WorkerListInventory = {
   total: number
   counts: Partial<Record<WorkerTerminalListState, number>>
   runId?: string
+  worktreeId?: string
   terminalState?: WorkerTerminalListState
 }
 
@@ -96,9 +97,10 @@ function isWorkerListInventory(value: unknown): value is WorkerListInventory {
     return false
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field is checked below before the value is trusted.
-  const { total, counts, runId, terminalState } = value as Partial<WorkerListInventory>
+  const { total, counts, runId, worktreeId, terminalState } = value as Partial<WorkerListInventory>
   return (
     (runId === undefined || typeof runId === 'string') &&
+    (worktreeId === undefined || typeof worktreeId === 'string') &&
     (terminalState === undefined || typeof terminalState === 'string') &&
     Number.isSafeInteger(total) &&
     Number(total) >= 0 &&

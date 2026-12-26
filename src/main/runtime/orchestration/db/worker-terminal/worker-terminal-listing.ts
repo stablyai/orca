@@ -18,6 +18,7 @@ import {
   type WorkerAttentionFacts
 } from './worker-terminal-attention-query'
 import {
+  appendWorkerListWorktreeFilter,
   countWorkerTerminalInventory,
   selectMatchingTerminalStateRowIds,
   WORKER_TERMINAL_HANDED_ON_TO_SQL,
@@ -77,6 +78,7 @@ function resolveAnchorRowId(
 
 type WorkerTerminalListingParams = {
   runId?: string
+  worktreeId?: string
   limit?: number
   after?: WorkerTerminalOrderingKey
   snapshot?: WorkerTerminalListingSnapshot
@@ -119,6 +121,7 @@ export function listWorkerTerminalResources(
     where.push('d.run_id = ?')
     values.push(params.runId)
   }
+  appendWorkerListWorktreeFilter(where, values, params.worktreeId)
   if (params.dispatchIds) {
     if (params.dispatchIds.length === 0) {
       return []

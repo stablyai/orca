@@ -17,11 +17,32 @@ import type {
   OrchestrationWorkerReadSource
 } from '../../../shared/orchestration/workers/orchestration-worker-output'
 import { formatWorkerRead, type LegacyWorkerReadResult } from './worker-output'
+import {
+  assertWorkerShowTarget,
+  listWorkersForOrchestrationWorktree,
+  resolveOrchestrationWorktreeId,
+  resolveWorkerShowDispatchFromList
+} from './worker-worktree-selection'
+
+async function workerShowDispatchId(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  client: Parameters<CommandHandler>[0]['client']
+): Promise<string> {
+  const target = assertWorkerShowTarget(flags)
+  if (target.dispatch) {
+    return target.dispatch
+  }
+  const worktreeId = await resolveOrchestrationWorktreeId(flags, cwd, client)
+  const workers = await listWorkersForOrchestrationWorktree(client, worktreeId)
+  return resolveWorkerShowDispatchFromList(workers, worktreeId)
+}
 
 export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHandler> = {
-  'orchestration worker-show': async ({ flags, client, json }) => {
+  'orchestration worker-show': async ({ flags, client, cwd, json }) => {
+    const dispatch = await workerShowDispatchId(flags, cwd, client)
     const result = await client.call<WorkerShowResult>('orchestration.workerShow', {
-      dispatch: getRequiredStringFlag(flags, 'dispatch')
+      dispatch
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, WORKER_SHOW_VIEW)
