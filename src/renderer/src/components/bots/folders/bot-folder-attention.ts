@@ -9,8 +9,6 @@ import { askSet, subscribeBotAttention } from '@/lib/bot-catalog-attention'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   readLiveBotHostIds,
-  readBotPairedServerAsk,
-  readBotItemsNeedingOwner,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
@@ -22,17 +20,25 @@ import {
   readBotRoomStatus,
   subscribeRoomFeed
 } from '../home-chat/bot-feed-home-status'
-import {
-  botAttentionCount,
-  readPublishedBotNeedsYou,
-  subscribeBotNeedsYou
-} from '../needs-you/bot-needs-you-published'
+import { subscribeBotNeedsYou } from '../needs-you/bot-needs-you-published'
+import { botNeedsYouCount } from '../bot-needs-you-read'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
 type Room = { group: BotGroup; threadId?: string; members: BotGroup['members'] }
 /** Waiting panes for each bot, by `botRefKey`; a bot with none is left out. */
 export type BotAskPanes = ReadonlyMap<string, readonly (string | null)[]>
+/** The sidebar's own input is the `BotAskPanes` map; a bare set (one entry per asking bot) is still
+ *  accepted so tests and render-only callers need not build pane lists. */
+export type BotAskPermissions = BotAskPanes | ReadonlySet<string>
+/** Live waiting panes for `key` under either permissions shape. */
+function isAskPanes(permissions: BotAskPermissions): permissions is BotAskPanes {
+  return typeof (permissions as BotAskPanes).get === 'function'
+}
+
+export function askPaneCount(permissions: BotAskPermissions, key: string): number {
+  return isAskPanes(permissions) ? (permissions.get(key)?.length ?? 0) : Number(permissions.has(key))
+}
 export type FolderReview = { bots: Bot[]; permissions: BotAskPanes; rooms: Room[] }
 
 function folderAttention(
@@ -68,25 +74,17 @@ function folderAttention(
     }
   }
 
-  function botCount(key: string, bot: Bot, asks: BotAskPanes): number {
-    return botAttentionCount(
-      readPublishedBotNeedsYou(key),
-      readBotItemsNeedingOwner(bot),
-      readBotPairedServerAsk(bot),
-      asks.get(key)?.length ?? 0
-    )
+  function refreshBot(key: string) {
+    const bot = bots.get(key)
+    if (!bot) {
+      return
+    }
+    update(bot, botNeedsYouCount(bot, permissions))
   }
 
   function roomCount(room: Room, feed = movedRoomFeed(room.group, ownership)): number {
     const status = readBotRoomStatus(feed, room.members, view.getState().agentStatusByPaneKey)
     return Number(status === 'permission')
-  }
-
-  function refreshBot(key: string) {
-    const bot = bots.get(key)
-    if (bot) {
-      update(bot, botCount(key, bot, permissions))
-    }
   }
 
   function syncPermissions(next: BotAskPanes) {
@@ -136,7 +134,7 @@ function folderAttention(
     read: (asks: BotAskPanes) =>
       notify
         ? total
-        : [...bots].reduce((sum, [key, bot]) => sum + botCount(key, bot, asks), 0) +
+        : [...bots.values()].reduce((sum, bot) => sum + botNeedsYouCount(bot, asks), 0) +
           rooms.reduce((sum, room) => sum + roomCount(room), 0),
     syncPermissions,
     waiting: (): FolderReview => ({
@@ -150,9 +148,16 @@ function folderAttention(
 /** `indexed`: for the Pinned union, which can span many bots and hosts. */
 export function useFolderAttention(
   members: readonly Entry[],
-  permissions: BotAskPanes,
+  permissions: BotAskPermissions,
   indexed = false
 ) {
+  const asks = useMemo<BotAskPanes>(
+    () =>
+      isAskPanes(permissions)
+        ? permissions
+        : new Map([...permissions].map((key): [string, (string | null)[]] => [key, [null]])),
+    [permissions]
+  )
   const view = useAppStateView()
   const hosts = useAppViewExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const live = useMemo(
@@ -168,7 +173,8 @@ export function useFolderAttention(
     () => folderAttention(owners, view, ownership),
     [owners, view, ownership]
   )
-  const count = useAppViewExternalStore(attention.subscribe, () => attention.read(permissions))
-  useLayoutEffect(() => attention.syncPermissions(permissions), [attention, permissions])
+  const count = useAppViewExternalStore(attention.subscribe, () => attention.read(asks))
+  useLayoutEffect(() => attention.syncPermissions(asks), [attention, asks])
   return { count, waiting: attention.waiting }
 }
+export { useFolderRunning, type FolderRunning } from '../bot-folder-running'

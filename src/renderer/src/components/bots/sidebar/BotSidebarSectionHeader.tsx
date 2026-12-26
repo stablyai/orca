@@ -7,6 +7,7 @@ import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sid
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotCollapsedPreview } from './rows/BotCollapsedPreview'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
+import { CollapseAllFoldersButton, ExpandAllFoldersButton } from '../FolderFilterBar'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from '../folders/BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
@@ -35,7 +36,8 @@ export function BotSidebarSectionHeader({
   canCreateGroup,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  foldAllFolders
 }: {
   windowScoped: boolean
   flushTop?: boolean
@@ -60,6 +62,8 @@ export function BotSidebarSectionHeader({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  /** 全部展开 / 全部收起: open or fold every folder the list currently draws (always shown). */
+  foldAllFolders?: { expand: () => void; collapse: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
@@ -127,6 +131,14 @@ export function BotSidebarSectionHeader({
               onNewFolder={
                 folders && !windowScoped ? () => folders.edit({ kind: 'new', keys: [] }) : undefined
               }
+            />
+            <ExpandAllFoldersButton
+              onExpand={foldAllFolders?.expand ?? (() => {})}
+              label={t('bots.folders.expandAll', 'Expand all folders')}
+            />
+            <CollapseAllFoldersButton
+              onCollapse={foldAllFolders?.collapse ?? (() => {})}
+              label={t('bots.folders.collapseAll', 'Collapse all folders')}
             />
           </>
         )
