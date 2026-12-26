@@ -3799,9 +3799,9 @@ M 1748 src/main/wsl/host-lifecycle/wsl-host-gate.ts
 F 1748 0 b0 - 1:1
 M 1749 src/main/persistence/loading-store/worktree-metadata/worktree-meta-structure-index.ts
 F 1749 0 b0 - 1:1
-M 1750 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
+M 1750 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 F 1750 0 b0 - 1:1
-M 1751 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
+M 1751 src/main/workspaces/authorized-roots/registered-worktree-roots-cache.ts
 F 1751 0 b0 - 1:1
 M 1752 src/main/persistence/restoring-sessions/session-worktree-ownership-index.ts
 F 1752 0 b0 - 1:1
@@ -4426,9 +4426,9 @@ M 2036 src/main/git/refs/resolution/packed-refs-parser.ts
 F 2036 0 b0 - 1:1
 M 2037 src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts
 F 2037 0 b0 - 1:1
-M 2038 src/main/ipc/worktrees/listing/worktree-catalog-observation-hygiene.ts
+M 2038 src/main/workspaces/catalog/worktree-catalog-observation-hygiene.ts
 F 2038 0 b0 - 1:1
-M 2039 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
+M 2039 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 F 2039 0 b0 - 1:1
 M 2040 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 F 2040 0 b0 - 1:1

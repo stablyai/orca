@@ -214,7 +214,6 @@
 2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
-2 src/main/ipc/worktrees/worktree-remote.ts
 5 src/main/jcode/hook-service.ts
 2 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
@@ -463,6 +462,7 @@
 3 src/main/workspace-hooks/hooks.ts
 3 src/main/workspace-hooks/issue-command-file.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
+2 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
 1 src/main/wsl/execution/wsl-executable-path.ts

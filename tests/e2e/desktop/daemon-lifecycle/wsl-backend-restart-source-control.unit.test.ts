@@ -48,7 +48,7 @@ vi.mock('../../../../src/main/wsl/discovery/wsl-installation', () => ({
 vi.mock('../../../../src/main/wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: async () => false
 }))
-vi.mock('../../../../src/main/ipc/worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../../../src/main/workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (p: string) => p
 }))
 vi.mock('../../../../src/main/git/source-control/status/status-read', () => ({
