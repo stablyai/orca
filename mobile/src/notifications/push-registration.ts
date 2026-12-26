@@ -274,7 +274,7 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
   if (state) {
     state.capabilityProbeStop = null
   }
-  await state?.chain
+  // Desktop serializes register and unregister per phone, so unregister can go out immediately.
   if (state?.connection.client && state.supported !== false) {
     await sendUnregister(state.connection.client, REMOVAL_TIMEOUT_MS)
   }
