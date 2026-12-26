@@ -1,7 +1,6 @@
 import { discoverSessions } from './manual-switch-panes'
 import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import { watchSelectionReceipts } from './manual-switch-offer'
-import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
@@ -14,7 +13,7 @@ import * as limited from '../../../../shared/agent-accounts/usage-limited-switch
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
@@ -64,7 +63,7 @@ export function stoppedTerminals(
       return []
     }
     const db = runtime.openedOrchestrationDb()
-    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
+    const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -104,7 +103,15 @@ export function stoppedTerminals(
           if (db?.isClosed) {
             return
           }
-          const prior = dispatch && db ? readWorkerPresence(db, dispatch.id) : null
+          const stops = runtime.terminalWorkerTurnStops
+          const prior =
+            dispatch && db
+              ? stops.pendingReportGeneration(
+                  db,
+                  dispatch.id,
+                  `${dispatch.process_incarnation}:${row.stateStartedAt}`
+                )
+              : undefined
           const deps = { isSwitchingEnabled: selected, phaseOf, readHookRow }
           const move = await paneMover.movePane(provider, terminal, pane, {
             target,
@@ -130,13 +137,12 @@ export function stoppedTerminals(
           if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
-              prior?.report &&
-              prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              prior !== undefined &&
+              db.inbox.getMessageById(presenceReportId(dispatch.id, prior))
             ) {
               return
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
+            await stops.reportFailedContinuation(row, dispatch)
           }
         }
       }
@@ -231,12 +237,9 @@ export async function usageLimitedAgents(
   const changed = choice ? new Set<string | null>() : undefined
   const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
   try {
-    const inventory = await paneMover.holders.scan(
-      provider,
-      adapter.terminal,
-      adapter.terminal.hostAccount(),
-      changed
-    )
+    const terminal = adapter.terminal
+    const target = terminal.hostAccount()
+    const inventory = await paneMover.holders.scan(provider, terminal, target, changed)
     const panes = stoppedTerminals(runtime, provider, switchedAt, current, inventory)
     if (!current()) {
       return result

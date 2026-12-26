@@ -10,7 +10,7 @@ import {
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
 } from '../../../../src/shared/connector-bot-github-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'

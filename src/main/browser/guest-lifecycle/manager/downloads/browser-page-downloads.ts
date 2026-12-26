@@ -28,8 +28,9 @@ function downloadRequestedEvent(
 
 type BrowserPageDownloadsHost = {
   readonly guestIdByPageId: Pick<ReadonlyMap<string, number>, 'has'>
-  /** Outlives its page until the page's last download settles, which releases it here. */
-  readonly rendererIdByPageId: Pick<Map<string, number>, 'get' | 'delete'>
+  readonly rendererIdByPageId: Pick<ReadonlyMap<string, number>, 'get'>
+  /** A page's renderer outlives it until its last download settles. */
+  forgetRenderer: (browserPageId: string) => void
   emitPageEvent: BrowserPageEvents['emit']
   rendererForPage: (browserPageId: string) => Electron.WebContents | null
 }
@@ -279,7 +280,7 @@ export class BrowserPageDownloads {
         return
       }
     }
-    this.host.rendererIdByPageId.delete(browserTabId)
+    this.host.forgetRenderer(browserTabId)
   }
 
   cancelAll(reason: string): void {

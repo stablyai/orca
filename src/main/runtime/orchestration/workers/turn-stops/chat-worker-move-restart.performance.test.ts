@@ -16,14 +16,14 @@ import { workerRestartChats } from './interrupted-chat-worker'
 import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
 
 function seed(db: OrchestrationDb, count: number, paired: boolean) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'check workers',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: 'tab_c:11111111-1111-4111-8111-111111111111'
   })
   for (let i = 0; i < count; i++) {
     const id = testOrcaSessionId(`7a1c3e55-2b8d-4f90-9c16-${String(i).padStart(12, '0')}`)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     if (!paired) {
       const dispatch = createRootDispatch(db, taskId, formatOrcaSessionAddress(id))
       writeWorkerPresence(db, dispatch.id, {
@@ -37,7 +37,7 @@ function seed(db: OrchestrationDb, count: number, paired: boolean) {
       continue
     }
     const dispatchId = `remote-${i}`
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId,
       taskId,
       homePeerFingerprint: 'peer',
@@ -50,7 +50,7 @@ function seed(db: OrchestrationDb, count: number, paired: boolean) {
         payloadHash: 'hash'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId,
       terminalHandle: mintStructuredWorkerHandle(),
       paneKey: mintStructuredWorkerPaneKey(id),
@@ -59,7 +59,7 @@ function seed(db: OrchestrationDb, count: number, paired: boolean) {
       effects: [],
       setupState: 'not_applicable'
     })
-    db.recordRemoteAttachmentStage({ dispatchId, stage: 'ready', state: 'ready' })
+    db.remoteAttachments.recordRemoteAttachmentStage({ dispatchId, stage: 'ready', state: 'ready' })
   }
 }
 

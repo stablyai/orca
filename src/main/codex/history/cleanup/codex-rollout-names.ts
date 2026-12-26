@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
-import { codexDatedRolloutRelativePath } from '../resume/codex-session-resume-home'
+import { codexDatedRolloutRelativePath } from '../resume/codex-rollout-layout'
 
 export type RolloutName = { path: string; root: string; home: string; isLegacyCopy?: boolean }
 

@@ -9,13 +9,13 @@ import {
   isAutosaveSuspendedForFile,
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
-} from '../flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
-import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
@@ -24,7 +24,7 @@ import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   markEditorSaveRefusal,
@@ -49,7 +49,7 @@ import {
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
-import { isEditDroppedOnClose } from '../flush/edits-dropped-on-close'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 

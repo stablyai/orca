@@ -18,7 +18,6 @@ import {
 import { moving } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import { hostCanStartRecord } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-worker-move'
-import { structuredChatHasActiveDispatch } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
 import { pendingAccountMove, provenAccountId } from '../records/agent-session-account-move'
 import { selectedAccountRoom } from './switch-target-hold'
@@ -66,6 +65,27 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const selected = host.usageLimitContinue.selected
   let room: ReturnType<typeof quotaCheck> | undefined
   const assignment = (id: string) => [owner(id)]
+  const movableSession = (id: string) => {
+    const record = store.getRecord(id)
+    const session = host.moveSession(id)
+    const writer = session?.child
+    if (
+      !record ||
+      moving.has(session?.journal ?? record) ||
+      session?.restartResume ||
+      session?.restartSelection ||
+      session?.switchCommand ||
+      (writer
+        ? writer.close ||
+          writer.outcomeLost ||
+          writer.phase !== 'ready' ||
+          writer.fence !== record.lease.runtimeFence
+        : record.lease.claimStatus !== 'released' || record.lease.ownerProcess)
+    ) {
+      return
+    }
+    return { record, session, writer }
+  }
   const inspect = async (id: string, listed?: string) => {
     const open = () => pick.running() && isUsageLimitChatOpen(store, id)
     const key = open() && (listed ?? keyFor(id))
@@ -108,24 +128,11 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       }
       return
     }
-    const record = store.getRecord(id)
-    const session = host.moveSession(id)
-    const writer = session?.child
-    if (
-      !record ||
-      moving.has(session?.journal ?? record) ||
-      session?.restartResume ||
-      session?.restartSelection ||
-      session?.switchCommand ||
-      (writer
-        ? writer.close ||
-          writer.outcomeLost ||
-          writer.phase !== 'ready' ||
-          writer.fence !== record.lease.runtimeFence
-        : record.lease.claimStatus !== 'released' || record.lease.ownerProcess)
-    ) {
+    const movable = movableSession(id)
+    if (!movable) {
       return
     }
+    const { record, session, writer } = movable
     const work = session && (await host.currentWork(id))
     const active = work?.activeTurn()
     const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
@@ -162,8 +169,8 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           current: open,
           operationId: createStructuredAgentSessionOperationId(randomUUID),
           beginChatWorkerMove: runtime.beginChatWorkerMove,
-          hasActiveWorkerDispatch: (key) =>
-            structuredChatHasActiveDispatch(runtime.openedOrchestrationDb(), key),
+          hasActiveWorkerDispatch:
+            host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.openedOrchestrationDb()),
           facts: {
             provider,
             selectedId: accountId,

@@ -4,12 +4,13 @@
 // Other chats are not opened.
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type {
-  StructuredAgentSessionRestartCut,
-  StructuredAgentSessionRestartResume
-} from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import { reportSavedInterruption, readyRemoteWorkers } from './interrupted-chat-worker'
+import {
+  reportSavedInterruption,
+  type RestartWorkerChats,
+  pairedChatWorker
+} from './interrupted-chat-worker'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
@@ -31,8 +32,9 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
-  armBackgroundWait?: (dispatchId: string) => void
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
+   *  Returns the report of a wait whose agent may be gone, for the Dispatch's own visit. */
+  armBackgroundWait?: (dispatchId: string) => (() => Promise<void>) | undefined
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -40,19 +42,7 @@ export type RestartWorkerStopReportDeps = {
   /** A terminal worker resuming after the restart reports for itself once it runs again. */
   resuming?: (dispatchId: string) => boolean
   /** Opens a chat so its status is read from its journal; null when this host runs no chats. */
-  chats: {
-    releasedChat?: (root: string) => Promise<string | undefined>
-    cutByLastRun: ReadonlySet<string>
-    /** The /clear root a session continues, which its Dispatch names. */
-    lineageRoot: (sessionId: string) => string
-    open: (sessionId: string) => Promise<unknown>
-    /** What the worker last said, for the report. */
-    lastOutput: (sessionId: string) => string | undefined
-    startRetryResult?: (id: string) => Promise<boolean> | undefined
-    offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
-    stoppedTurn?: StructuredAgentSessionRestartResume['stoppedTurn']
-    cutOf: StructuredAgentSessionRestartResume['cutOf']
-  } | null
+  chats: RestartWorkerChats | null
 }
 
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
@@ -85,23 +75,26 @@ async function reportCutChat(
   }
   await chats.open(sessionId)
   const cut = chats.cutByLastRun.has(sessionId) ? await chats.cutOf(sessionId, offered) : null
-  if (!cut) {
-    const turnId = await chats.stoppedTurn?.(sessionId)
-    if (turnId) {
-      reportSavedInterruption(deps, { dispatchId, root, sessionId, turnId, seen, remote })
-    }
+  const turnId = cut ? undefined : await chats.stoppedTurn?.(sessionId)
+  if ((!cut && !turnId) || (cut && remote)) {
     return
   }
-  if (remote) {
+  // A turn or rest observed since the offers were read supersedes the cut.
+  const presence = readWorkerPresence(deps.db, dispatchId)
+  if (presence?.generation !== seen) {
+    return
+  }
+  if (!cut) {
+    if (turnId) {
+      reportSavedInterruption(deps, { dispatchId, root, sessionId, turnId, presence, remote })
+    }
     return
   }
   const worker = [
     ...chatWorkerDispatches(sessionId, deps.db),
     ...chatWorkerDispatches(root, deps.db)
   ].find((entry) => entry.dispatch.id === dispatchId)
-  // Any turn or rest observed since the offers were read supersedes the cut.
-  const now = readWorkerPresence(deps.db, dispatchId)
-  if (!worker || now?.generation !== seen) {
+  if (!worker) {
     return
   }
   const lastOutput = chats.lastOutput(sessionId)
@@ -220,11 +213,6 @@ export async function reportWorkerStopsAcrossRestart(
   let pairedFailure: { error: unknown } | undefined
   try {
     paired = readyRemoteWorkers(db)
-    for (const { dispatchId, sessionId } of paired) {
-      if (sessionId) {
-        seen.set(dispatchId, readWorkerPresence(db, dispatchId))
-      }
-    }
   } catch (error) {
     pairedFailure = { error }
   }
@@ -241,11 +229,12 @@ export async function reportWorkerStopsAcrossRestart(
   for (const sessionId of chats?.cutByLastRun ?? []) {
     cutsByRoot.set(root(sessionId), [...(cutsByRoot.get(root(sessionId)) ?? []), sessionId])
   }
-  const visitChats = (id: string, rootId: string, remote: boolean) => {
+  const visitChats = (id: string, rootId: string, remote: boolean, pairedGeneration?: number) => {
     if (!chats || !offered) {
       return
     }
     const before = seen.get(id)
+    const generation = remote ? pairedGeneration : before?.generation
     const cuts = cutsByRoot.get(rootId)
     const checkRest = remote || before?.presence === 'working'
     if (!cuts && (!chats.stoppedTurn || !checkRest || awaitingDecision?.has(rootId))) {
@@ -258,7 +247,7 @@ export async function reportWorkerStopsAcrossRestart(
         try {
           const chat = cut ?? (await chats.releasedChat?.(rootId))
           if (chat) {
-            await reportCutChat(deps, chats, id, chat, rootId, offered, before?.generation, remote)
+            await reportCutChat(deps, chats, id, chat, rootId, offered, generation, remote)
           }
         } finally {
           release?.()
@@ -270,11 +259,11 @@ export async function reportWorkerStopsAcrossRestart(
   const awaitingDecision = offered && new Set([...offered.keys()].map(root))
   for (const dispatchId of openDispatchIds(db)) {
     // Re-read: an earlier report, a worker's own report or the terminal sweep may have closed it.
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
       continue
     }
-    const state = db.getWorkerDispatch(dispatchId)?.state
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
       visit(dispatchId, async () => {
@@ -317,10 +306,11 @@ export async function reportWorkerStopsAcrossRestart(
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
-    const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+    const reportLostWait = deps.armBackgroundWait?.(dispatchId)
+    const session = db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => {
+      visit(dispatchId, async () => {
+        await reportLostWait?.()
         let sent = false
         try {
           sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
@@ -335,10 +325,23 @@ export async function reportWorkerStopsAcrossRestart(
     }
   }
   // Last in each Dispatch's order: a report already owed never waits for a permit.
-  for (const { dispatchId, sessionId } of paired) {
+  for (const { dispatchId, sessionId, generation } of paired) {
     if (sessionId && chats?.stoppedTurn) {
-      visitChats(dispatchId, sessionId, true)
+      visitChats(dispatchId, sessionId, true, generation)
     }
   }
   await Promise.all(visits.values())
+}
+
+/** Workers on this paired server that are running, not starting or being stopped. */
+function readyRemoteWorkers(db: OrchestrationDb) {
+  return db.db
+    .prepare(
+      `SELECT dispatch_id, pane_key, process_incarnation,
+              (SELECT generation FROM worker_presence WHERE dispatch_id = remote_dispatch_attachments.dispatch_id) AS generation
+         FROM remote_dispatch_attachments
+        WHERE state = 'ready' AND pane_key IS NOT NULL`
+    )
+    .all()
+    .flatMap(pairedChatWorker)
 }

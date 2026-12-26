@@ -69,7 +69,8 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     const { session, pty } = pane
     const identity = (source: string | null, dispatchId: string | null) => {
       const db = runtime.openedOrchestrationDb()
-      const generation = dispatchId && db?.getDispatchContextById(dispatchId)?.consumer_generation
+      const generation =
+        dispatchId && db?.dispatches.getDispatchContextById(dispatchId)?.consumer_generation
       const origin = [session.id, pty.ptyId, pty.worktreeId, pty.incarnationId]
       return JSON.stringify([...origin, source, dispatchId, generation])
     }

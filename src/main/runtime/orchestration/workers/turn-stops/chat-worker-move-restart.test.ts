@@ -144,9 +144,9 @@ it.each([
   await restart(w)
   expect(mail()).toEqual(first)
   if (paired) {
-    expect(w.db.getRemoteDispatchAttachment(w.dispatch.id)?.state).toBe('ready')
+    expect(w.db.remoteAttachments.getRemoteDispatchAttachment(w.dispatch.id)?.state).toBe('ready')
   } else {
-    expect(w.db.getDispatchContextById(w.dispatch.id)?.status).toBe('dispatched')
+    expect(w.db.dispatches.getDispatchContextById(w.dispatch.id)?.status).toBe('dispatched')
   }
 })
 
