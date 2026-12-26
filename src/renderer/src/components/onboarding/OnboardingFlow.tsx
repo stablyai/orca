@@ -157,7 +157,7 @@ export default function OnboardingFlow({
             'max-w-[1100px]'
           )}
         >
-          <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9">
+          <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9 [@media(max-height:620px)]:py-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
                 <img
@@ -175,7 +175,7 @@ export default function OnboardingFlow({
               />
             </div>
 
-            <div className="mt-10 flex items-center gap-2 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
+            <div className="mt-10 flex items-center gap-2 [@media(max-height:620px)]:mt-3 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
               <OnboardingStepper
                 progressSteps={flow.progressSteps}
                 stepIndex={stepIndex}
@@ -184,17 +184,17 @@ export default function OnboardingFlow({
               />
             </div>
 
-            <div className="mt-8 shrink-0">
+            <div className="mt-8 shrink-0 [@media(max-height:620px)]:mt-3">
               {stepIndex === 0 && (
                 <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
                   {t('auto.components.onboarding.OnboardingFlow.1b5e182e9f', 'Welcome to Orca')}
                 </div>
               )}
-              <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground">
+              <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-foreground [@media(max-height:620px)]:text-xl">
                 {copy.title}
               </h1>
               {copy.subtitle ? (
-                <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground [@media(max-height:620px)]:mt-1 [@media(max-height:620px)]:text-[13px]">
                   {copy.subtitle}
                 </p>
               ) : null}
@@ -203,7 +203,7 @@ export default function OnboardingFlow({
             <div
               ref={stepFades.ref}
               className={cn(
-                'min-h-0 flex-1 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'min-h-0 flex-1 [@media(max-height:620px)]:mt-4 transition-[margin-top] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                 // Agent permissions stay outside the capped grid scroll; other steps use the outer scroller.
                 currentStep.id === 'agent'
                   ? 'mt-10 flex flex-col overflow-hidden'

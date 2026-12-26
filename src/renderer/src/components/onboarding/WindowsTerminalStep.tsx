@@ -191,6 +191,13 @@ export function WindowsTerminalStep({
 
   return (
     <div ref={setSelectPortalHost} className="space-y-6" data-windows-terminal-step>
+      {/* First, so it is in view without scrolling at any window size. */}
+      {addableAsHost ? (
+        <OnboardingWslHostRow
+          distros={capabilities.wslDistros}
+          dialogContainer={selectPortalRoot}
+        />
+      ) : null}
       <section className="space-y-3">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-foreground">
@@ -217,8 +224,6 @@ export function WindowsTerminalStep({
             />
           ))}
         </div>
-
-        {addableAsHost ? <OnboardingWslHostRow dialogContainer={selectPortalRoot} /> : null}
 
         {windowsShell === 'wsl.exe' ? (
           <div className="rounded-xl border border-border bg-muted/20 px-4 py-3">
