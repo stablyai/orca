@@ -80,12 +80,24 @@ export async function discoverCommitMessageModelsLocal(
   }
   // Pickers list models on open, which is not a start: a stopped distro keeps its seed list.
   const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
-  const readsOmpScope = agentId === 'omp' && cwd !== undefined && !(await refusal())
+  const workspaceCwd = cwd?.trim() ? cwd : undefined
+  const readsOmpWorkspaceScope =
+    agentId === 'omp' && workspaceCwd !== undefined && !(await refusal())
+  const readsOmpNativeHostScope = agentId === 'omp' && cwd === undefined && !wslDistro
   const listing = discoverModelsWithHostCache(
     { agentId, agentCommandOverride, env, options },
     async () => (await refusal()) ?? discoverModelsLocal({ agentId, options, ...probe })
   )
-  return readsOmpScope ? hideModelsOutsideOmpScope(listing, { cwd, wslDistro, ...probe }) : listing
+  return readsOmpWorkspaceScope
+    ? hideModelsOutsideOmpScope(listing, {
+        cwd: workspaceCwd,
+        wslDistro,
+        useCwdForNative: true,
+        ...probe
+      })
+    : readsOmpNativeHostScope
+      ? hideModelsOutsideOmpScope(listing, { useCwdForNative: false, ...probe })
+      : listing
 }
 
 async function wslDiscoveryRefusal(
