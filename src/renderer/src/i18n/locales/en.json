@@ -30821,7 +30821,72 @@
       "sessions_one": "{{count}} session",
       "events_other": "{{count}} events",
       "sessions_other": "{{count}} sessions",
-      "turns_other": "{{count}} turns"
+      "turns_other": "{{count}} turns",
+      "customZeroCost": "$0.00 est. (custom $0 rate)",
+      "customCostEstimate": "{{cost}} est. (custom)",
+      "costEstimate": "{{cost}} est.",
+      "unpriced": "unpriced",
+      "editPrice": "Edit price",
+      "setPrice": "Set price",
+      "overridePrice": "Override price"
+    },
+    "modelPricing": {
+      "providerAll": "All providers",
+      "errorModelRequired": "Enter the exact model identifier shown in usage records.",
+      "errorModelTooLong": "Model identifier must be {{max}} characters or fewer.",
+      "errorInvalidEndpoint": "Endpoint prefix must be valid and {{max}} characters or fewer.",
+      "errorInvalidRate": "Rates must be non-negative USD numbers per 1 million tokens (enter 0 for an explicitly free model).",
+      "errorMaxEntries": "You can configure at most {{max}} custom pricing overrides. Remove one before adding another.",
+      "errorChanged": "Pricing changed in another window. Review the latest rates before saving.",
+      "errorSaveFailed": "Failed to save pricing changes. Please try again.",
+      "dialogTitle": "Custom model pricing",
+      "dialogDescription": "Set estimated USD rates per 1 million tokens for unrecognized models or custom endpoints. Configured rates recalculate Stats & Usage summaries, including already-recorded usage.",
+      "unpricedObservedTitle": "Observed unpriced models",
+      "editEntryHeading": "Edit pricing override",
+      "addEntryHeading": "Add pricing override",
+      "cancelEdit": "Cancel edit",
+      "modelIdLabel": "Model identifier",
+      "modelIdHelp": "Exact model ID reported in usage records (for example, gpt-6-astra).",
+      "providerLabel": "Provider scope",
+      "endpointLabel": "Route / endpoint prefix (optional)",
+      "endpointHelp": "Matches <prefix>/<model> records when routes have different rates.",
+      "inputRateLabel": "Input (USD / 1M tokens)",
+      "outputRateLabel": "Output (USD / 1M tokens)",
+      "cacheReadRateLabel": "Cache read (USD / 1M tokens, optional)",
+      "defaultsToInput": "Defaults to input rate",
+      "cacheWriteRateLabel": "Cache write (USD / 1M tokens, optional)",
+      "estimateFootnote": "Values are USD API-equivalent estimates. Enter 0 for models explicitly billed at $0.",
+      "saveChanges": "Save changes",
+      "addPricing": "Add pricing",
+      "configuredHeading": "Configured overrides",
+      "removeRestoresHint": "Removing an override restores built-in pricing when available.",
+      "emptyList": "No custom model pricing configured yet. Built-in rates are used where available.",
+      "explicitZeroBadge": "$0 rate",
+      "rateSummary": "In {{input}} · Out {{output}} USD / 1M tokens",
+      "cacheReadShort": "Cache read {{rate}}",
+      "cacheWriteShort": "Cache write {{rate}}",
+      "editAria": "Edit pricing for {{model}}",
+      "removeAria": "Remove pricing override for {{model}}",
+      "close": "Close",
+      "triggerButton": "Model pricing",
+      "modelIdPlaceholder": "gpt-6-astra",
+      "endpointPlaceholder": "openrouter"
+    },
+    "museUsage": {
+      "customPricingNote": "Estimated costs for Muse use your configured per-model pricing rates."
+    },
+    "openCodeUsage": {
+      "customPricingNote": "Custom model pricing overrides recorded OpenCode costs for matching models; other models use local OpenCode database costs when available."
+    },
+    "search": {
+      "pricingKeyword": "pricing",
+      "customPricingKeyword": "custom pricing",
+      "costKeyword": "cost",
+      "ratesKeyword": "rates"
+    },
+    "overview": {
+      "providerCostPartial": "{{cost}} est. (partial)",
+      "providerCostEstimate": "{{cost}} est."
     }
   },
   "github": {

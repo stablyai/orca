@@ -1,6 +1,13 @@
 import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import {
+  resolveClaudeUsageCosts,
+  resolveCodexUsageCosts,
+  resolveMuseUsageCosts,
+  resolveOpenCodeUsageCosts,
+  type CustomModelPricingEntry
+} from '#shared/agent-usage/pricing/custom-model-pricing'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
@@ -29,9 +36,14 @@ function getOpenCodeNewInputTokens(summary: OpenCodeUsageSummary | null): number
 
 export function createClaudeProvider(
   input: UsageOverviewInput['claude'],
-  t: Translate = translate
+  t: Translate = translate,
+  customModelPricing?: readonly CustomModelPricingEntry[]
 ): UsageProviderOverview {
-  const summary = input.summary
+  const { summary } = resolveClaudeUsageCosts(
+    input.summary,
+    input.modelBreakdown ?? [],
+    customModelPricing
+  )
   const dailyActiveDays = input.daily
     .filter((entry) => getClaudeDailyTotal(entry) > 0)
     .map((entry) => entry.day)
@@ -66,9 +78,14 @@ export function createClaudeProvider(
 
 export function createCodexProvider(
   input: UsageOverviewInput['codex'],
-  t: Translate = translate
+  t: Translate = translate,
+  customModelPricing?: readonly CustomModelPricingEntry[]
 ): UsageProviderOverview {
-  const summary = input.summary
+  const { summary } = resolveCodexUsageCosts(
+    input.summary,
+    input.modelBreakdown ?? [],
+    customModelPricing
+  )
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -98,9 +115,14 @@ export function createCodexProvider(
 
 export function createOpenCodeProvider(
   input: UsageOverviewInput['opencode'],
-  t: Translate = translate
+  t: Translate = translate,
+  customModelPricing?: readonly CustomModelPricingEntry[]
 ): UsageProviderOverview {
-  const summary = input.summary
+  const { summary } = resolveOpenCodeUsageCosts(
+    input.summary,
+    input.modelBreakdown ?? [],
+    customModelPricing
+  )
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -122,7 +144,7 @@ export function createOpenCodeProvider(
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
     estimatedCostUsd: summary?.estimatedCostUsd ?? null,
-    hasPartialCost: false,
+    hasPartialCost: summary?.hasUnpricedModels ?? false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)
@@ -131,9 +153,14 @@ export function createOpenCodeProvider(
 
 export function createMuseProvider(
   input: UsageOverviewInput['muse'],
-  t: Translate = translate
+  t: Translate = translate,
+  customModelPricing?: readonly CustomModelPricingEntry[]
 ): UsageProviderOverview {
-  const summary = input.summary
+  const { summary } = resolveMuseUsageCosts(
+    input.summary,
+    input.modelBreakdown ?? [],
+    customModelPricing
+  )
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -153,9 +180,8 @@ export function createMuseProvider(
     outputTokens: summary?.outputTokens ?? 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
-    // Muse logs carry no price.
-    estimatedCostUsd: null,
-    hasPartialCost: false,
+    estimatedCostUsd: summary?.estimatedCostUsd ?? null,
+    hasPartialCost: summary?.hasUnpricedModels ?? false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)

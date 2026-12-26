@@ -57,6 +57,7 @@ import type { MobilePairingRelaySettings } from '../remote-runtime/pairing/mobil
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
+import type { CustomModelPricingSettings } from '../agent-usage/pricing/custom-model-pricing'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type {
   WslBridgeRemovalNoticeSetting,
@@ -85,6 +86,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &
   GeminiUsageSettings &
+  CustomModelPricingSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
   ProjectGroupingClientSettings &
