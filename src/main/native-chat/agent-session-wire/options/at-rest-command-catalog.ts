@@ -1,5 +1,10 @@
 import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  type AtRestCommandEntry as Entry,
+  atRestCommandEntryReadable,
+  withKnownAtRestCommands
+} from './at-rest-command-entry'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import {
@@ -13,11 +18,7 @@ import type {
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  type AtRestCommandStamped,
-  rescanIfStampChanged,
-  stampBeforeScan
-} from './at-rest-command-stamp'
+import { rescanIfStampChanged, stampBeforeScan } from './at-rest-command-stamp'
 import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'
 
 export type { AtRestCommandScan }
@@ -31,24 +32,6 @@ const MAX_FAILED_SCANS = 3
 const EVICT_UNREAD_MS = 60 * 60_000
 /** Phones read once per menu; finish within their request timeout. */
 export const AT_REST_COMMANDS_READ_BUDGET_MS = 10_000
-
-type Entry = {
-  key: string
-  workspaceId: string
-  generation: number
-  commands?: AgentSessionSlashCommand[]
-  fromAgent?: boolean
-  /** Failures age the retained answer for earlier retry. */
-  scannedAt: number
-  failures: number
-  scanning: boolean
-  demand?: AtRestCommandDemand
-  attempt?: AbortController
-  lastReadAt: number
-  settled: Set<() => void>
-  stamped?: AtRestCommandStamped
-  restamping?: Promise<void>
-}
 
 /** Cache commands from each resting chat’s launch folder; publish changed scan results. */
 export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommands {
@@ -126,18 +109,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       if (!entry) {
         return undefined
       }
-      const remaining = deadline - Date.now()
-      if (entry.scanning && remaining > 0) {
-        await new Promise<void>((resolve) => {
-          const done = (): void => {
-            clearTimeout(timer)
-            entry.settled.delete(done)
-            resolve()
-          }
-          const timer = setTimeout(done, remaining)
-          entry.settled.add(done)
-        })
-      }
+      await atRestCommandEntryReadable(entry, deadline - Date.now())
       if (this.entries.get(entry.key) === entry) {
         return entry.commands
       }
@@ -229,6 +201,14 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         this.scanInto(entry, record, false)
       }
     }
+    const listedEarly = (commands: AgentSessionSlashCommand[]): void => {
+      if (!isCurrent()) {
+        return
+      }
+      entry.listedEarly = true
+      this.publish(entry, withKnownAtRestCommands(entry, commands), true)
+      entry.settled.forEach((done) => done())
+    }
     const timer = setTimeout(
       () => attempt.abort(new Error('Command discovery timed out')),
       this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
@@ -264,7 +244,8 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           attempt.signal,
           admitted,
           demand,
-          stale
+          stale,
+          listedEarly
         )
       )
       attempt.signal.throwIfAborted()
@@ -282,14 +263,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           if (entry.fromAgent && !fromAgent) {
             return
           }
-          entry.fromAgent = fromAgent
-          if (JSON.stringify(commands) === JSON.stringify(entry.commands)) {
-            return
-          }
-          entry.commands = commands
-          for (const listener of this.listeners) {
-            listener()
-          }
+          this.publish(entry, commands, fromAgent)
         },
         (error: unknown) => {
           if (!owns()) {
@@ -311,10 +285,29 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         entry.attempt = undefined
         entry.scanning = false
         entry.settled.forEach((done) => done())
+        if (entry.listedEarly) {
+          entry.listedEarly = false
+          // Menus that read the early rows as pending read once more, now settled.
+          if (owns()) {
+            this.listeners.forEach((listener) =>
+              listener({
+                retired: (chat) => this.source.accepts(chat) && this.key(chat) === entry.key
+              })
+            )
+          }
+        }
         if (staleWhileScanning) {
           stale()
         }
       })
+  }
+
+  private publish(entry: Entry, commands: Entry['commands'], fromAgent: boolean): void {
+    entry.fromAgent = fromAgent
+    if (JSON.stringify(commands) !== JSON.stringify(entry.commands)) {
+      entry.commands = commands
+      this.listeners.forEach((listener) => listener())
+    }
   }
 
   private now(): number {
