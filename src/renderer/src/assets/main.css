@@ -3122,6 +3122,11 @@ html.native-shell body > .status-bar-change-notice-card {
   white-space: nowrap;
 }
 
+.editor-header-path-prefix {
+  direction: rtl;
+  text-align: left;
+}
+
 .path-display-file,
 .editor-header-path-file {
   flex: 0 0 auto;
