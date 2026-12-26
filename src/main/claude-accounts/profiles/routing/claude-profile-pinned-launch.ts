@@ -35,7 +35,9 @@ export function pinnedClaudeAccountState(
   router: Pick<PinRouter, 'savedAccount' | 'savedAccounts' | 'accountLogin'>,
   accountId: string
 ): PinnedClaudeAccountState {
-  return pinnedAccountStateFor(router, accountId, router.accountLogin(accountId))
+  // Only a saved id names a folder: a typed one can hold characters no account folder may.
+  const login = router.savedAccount(accountId) ? router.accountLogin(accountId) : null
+  return pinnedAccountStateFor(router, accountId, login)
 }
 
 type PinnedClaudeAccountState = 'usable' | 'missing' | 'signedOut'
