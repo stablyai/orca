@@ -1,3 +1,4 @@
+import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { beginExitDrain } from './terminal-multiplex-exit-drain'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
@@ -16,13 +17,20 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (stream.exitDrainTimer) {
       clearTimeout(stream.exitDrainTimer)
     } else {
+      const heldOutputHasGap = !stream.canDrainSnapshotOutput || stream.pendingOutputOverflowed
       if (
         endVerdict === 'exited' &&
-        stream.canDrainSnapshotOutput &&
-        !stream.pendingOutputOverflowed
+        stream.buffering &&
+        !stream.outputPaused &&
+        (stream.ackOutput || !heldOutputHasGap)
       ) {
         // The pending snapshot won't be published, so none of these bytes are covered.
         stream.buffering = false
+        if (heldOutputHasGap) {
+          // Overflowed streams end with a repaint of the final screen.
+          stream.ackPendingOutputOverflowed = true
+          stream.outputBatcher.push(`${RESET_AFTER_BYTE_GAP}\r\n`)
+        }
         for (const chunk of stream.pendingOutput) {
           stream.outputBatcher.push(chunk.data, chunk.meta)
         }

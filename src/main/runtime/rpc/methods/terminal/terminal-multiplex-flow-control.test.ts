@@ -30,6 +30,7 @@ afterEach(() => {
 
 function connectionWithSixBytesOfCredit() {
   const events: unknown[] = []
+  const outputSeqs: number[] = []
   const inputAck = Promise.withResolvers<TerminalStreamFrame>()
   const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers populate the connection before any frames arrive.
@@ -42,6 +43,7 @@ function connectionWithSixBytesOfCredit() {
     ackTotalInFlightBytes: 0,
     ackTotalHoldbackBytes: 0,
     linkEstimate: { enabled: false },
+    cursor: 1,
     emit: (event: unknown) => events.push(event),
     sendBinary: (bytes: Uint8Array) => {
       const frame = decodeTerminalStreamFrame(bytes)!
@@ -49,6 +51,7 @@ function connectionWithSixBytesOfCredit() {
         inputAck.resolve(frame)
         return true
       }
+      outputSeqs.push(frame.seq)
       events.push([frame.streamId, decodeTerminalStreamText(frame.payload)])
       return true
     }
@@ -94,7 +97,16 @@ function connectionWithSixBytesOfCredit() {
     stream.outputBatcher.push('tail')
     state.detachStream(stream.streamId, 'exited')
   }
-  return { state, events, open, receive, exitWithTail, runtime, inputAck: inputAck.promise }
+  return {
+    state,
+    events,
+    outputSeqs,
+    open,
+    receive,
+    exitWithTail,
+    runtime,
+    inputAck: inputAck.promise
+  }
 }
 
 it('keeps the final output through a late pause and drains on the next ACK', async () => {
@@ -281,6 +293,46 @@ it('reports exited, not an error, when the PTY exits during an overflow recovery
   expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
   expect(events.join()).toContain('line 10499 ')
 })
+
+it('sends every part of an overflowed tail without a sequence number', async () => {
+  const { events, outputSeqs, stream, exit } = await openDaemonStream()
+  stream.ackWindowBytes = 0
+  stream.outputBatcher.push(numberedLines(0, 5_000), { seq: 500_000, rawLength: 500_000 })
+  stream.outputBatcher.push('REWRITTEN', { seq: 500_020, rawLength: 20, transformed: true })
+  exit()
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  expect(events.join()).toContain('REWRITTEN')
+  expect(new Set(outputSeqs)).toEqual(new Set([0]))
+})
+
+it.each(['first', 'second'])(
+  'recovers the end of output that overflowed behind a snapshot, exiting during its %s read',
+  async (exitDuring) => {
+    let read = Promise.withResolvers<null>()
+    const { state, runtime, events, stream, exit, paint } = await openDaemonStream(
+      () => read.promise
+    )
+    const snapshot = state.sendRequestedSnapshot(stream, { requestId: 7 })
+    runtime.onPtyData(stream.ptyId, numberedLines(0, 10_000), Date.now())
+    if (exitDuring === 'second') {
+      const firstRead = read
+      read = Promise.withResolvers<null>()
+      firstRead.resolve(null)
+      await vi.waitFor(() => expect(stream.pendingOutput).toEqual([]))
+    }
+    runtime.onPtyData(stream.ptyId, numberedLines(10_000, 10_500), Date.now())
+    exit()
+    read.resolve(null)
+    await snapshot
+    await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+
+    expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+    expect(events.at(-1)).toEqual(END)
+    const client = await paint()
+    expect(client.getVisibleLines()[22]).toContain('line 10499 ')
+    expect(client.getBufferTailLines(1_000).join('\n')).toContain('line 10010 ')
+  }
+)
 
 it('does not end a replacement stream when the previous drain completes', async () => {
   const { state, events, open, exitWithTail } = connectionWithSixBytesOfCredit()
