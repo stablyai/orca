@@ -59,10 +59,10 @@ export function createHostAccountRecovery(
       return at !== undefined && (noteRecovered(p, keys[0], at), true)
     },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
-      activeCooldownKeys(settings(), p, obs, now),
+      activeCooldownKeys(settings(), p, rateLimitsSource?.usageRateLimits(), now),
     readCooldowns: (p: string, now: number) =>
       p === 'claude' || p === 'codex'
-        ? effectiveProviderCooldowns(settings(), p, obs, now)
+        ? effectiveProviderCooldowns(settings(), p, rateLimitsSource?.usageRateLimits(), now)
         : p === 'antigravity' || p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,

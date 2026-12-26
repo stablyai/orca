@@ -74,7 +74,16 @@ export async function observeStructuredAgentLaunch(
       ),
     refreshShellOnMiss ? refreshHostAgentBaseEnvironmentAfterMiss : undefined,
     { env: ({ env }) => env, cwd: once }
-  )
+  ).catch((error: unknown) => {
+    // cliMissing: what is here by its name is not the program, so it is missing like one never installed.
+    if (isAgentSessionPreSpawnError(error) && error.reason === 'cliMissing') {
+      return null
+    }
+    throw error
+  })
+  if (!launch) {
+    return { status: 'missing', version: null }
+  }
   return checkAgentCliVersion(
     {
       program: launch.command,

@@ -15,11 +15,16 @@ import {
   resolveAddRepoRuntimeTarget,
   worktreeRefreshOptions
 } from '../host-selection/add-repo-runtime-owner'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   readWslHostWindowsDriveRefusal,
+  wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
@@ -91,11 +96,22 @@ export function useCreateRepo(
   const handleCreate = useCallback(
     async (kind: 'git' | 'folder') => {
       const name = createName.trim()
-      const parentPath = createParent.trim()
+      const typedParent = createParent.trim()
       // Block unresolved hosts so creation cannot silently fall back to this computer.
-      if (!name || !parentPath || options.hostId === null) {
+      if (!name || !typedParent || options.hostId === null) {
         return
       }
+      const access = options.runtimeEnvironmentId?.trim()
+        ? getWindowsPathAccess(toRuntimeExecutionHostId(options.runtimeEnvironmentId))
+        : null
+      // A WSL host checks and maps a path pasted from Explorer as the folder picker does.
+      const driveRefusal = access ? wslHostWindowsDriveRefusalForPickedPath(typedParent) : null
+      if (driveRefusal && onWindowsDriveRefusal) {
+        setCreateError(null)
+        onWindowsDriveRefusal(driveRefusal, kind)
+        return
+      }
+      const parentPath = access?.fromWindows(typedParent) ?? typedParent
       const requestHostToken = hostTokenRef.current
       const gen = ++createGenRef.current
       const isCurrent = (): boolean =>

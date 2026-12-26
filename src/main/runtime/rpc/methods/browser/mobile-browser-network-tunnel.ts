@@ -38,6 +38,9 @@ export function createMobileBrowserTunnelMethods(
       name: MOBILE_BROWSER_TUNNEL_METHOD,
       permission: 'workspace',
       share: 'not-shared',
+      // Tunnel frames arrive on this Mac's socket, so a relayed server could never receive them. The Mac reaches local
+      // and SSH workspaces itself; a server's workspace is unknown here, so the phone falls back to streaming.
+      callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: MobileBrowserTunnelParams,
       handler: async (
         params,
@@ -159,6 +162,7 @@ export function createMobileBrowserTunnelMethods(
       name: MOBILE_BROWSER_TUNNEL_UNSUBSCRIBE_METHOD,
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: MobileBrowserTunnelUnsubscribeParams,
       handler: (params, { runtime }) => {
         runtime.cleanupSubscription(params.subscriptionId)

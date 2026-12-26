@@ -208,7 +208,6 @@ terminal-helper-approval-hold.ts promptSummary
 terminal-limit-availability.ts bindTerminalLimitAvailability
 terminal-limit-availability.ts watchLimitSignIn
 terminal-limit-availability.ts watchLimitUsage
-terminal-limit-eligibility.ts limitProjector
 terminal-limit-eligibility.ts limitScope
 terminal-ring-ownership.ts setTerminalLineRingAliasingModeForTest
 terminal-tail-sentinel-index.ts getTerminalTailSentinelFullScanCount
