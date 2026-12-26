@@ -18,11 +18,11 @@ const COMBINING_MARK = /\p{M}/u
 // An Indic or Thai vowel sign is \p{M} too, but it spells the word: मेल is mail, माल is goods.
 const OPTIONAL_MARKS =
   /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
-// On kana the voicing marks spell the word: バス is bus, パス is pass.
 const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
-// Skips normalizing: a lone kana already folds to itself, and Japanese text is mostly these.
-const LONE_KANA = /^[\u3041-\u3096\u30a1-\u30fa\u30fc]$/
-const KANA_VOICING_MARK = /[\u3099\u309a]/
+// On kana the voicing marks spell the word: バス is bus, パス is pass.
+const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_MARKS.source}`, 'gu')
+// Skips normalizing: a lone kana or Han character already folds to itself.
+const LONE_KANA_OR_HAN = /^[\u3041-\u3096\u30a1-\u30fa\u30fc\u4e00-\u9fff]$/
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ\u3099\u309a]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
@@ -35,15 +35,13 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
 }
 
 function foldCluster(cluster: string): string {
-  if (LONE_KANA.test(cluster)) {
+  if (LONE_KANA_OR_HAN.test(cluster)) {
     return cluster
   }
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
   const decomposed = cluster.normalize('NFD')
   const kana = STARTS_KANA.test(decomposed)
-  const stripped = decomposed.replace(OPTIONAL_MARKS, (mark) =>
-    kana && KANA_VOICING_MARK.test(mark) ? mark : ''
-  )
+  const stripped = decomposed.replace(kana ? OPTIONAL_KANA_MARKS : OPTIONAL_MARKS, '')
   // Kana is recomposed so ハ cannot match inside バ; Hangul stays decomposed.
   const joined = kana ? stripped.normalize('NFC') : stripped
   return joined.toLowerCase().replace(/ς/g, 'σ')
