@@ -24,7 +24,7 @@ export const DATA_ACCOUNT_METHODS = [
       }
       const { provider, sourceDataHome, label } = params
       const state = await runtime.addDataAccountFromHome(provider, sourceDataHome, label)
-      const settings = runtime.requireStore?.()?.getSettings()
+      const settings = runtime.peekStore()?.getSettings()
       if (settings && provider === 'opencode') {
         // A native chat can use the account before a terminal launch puts its server plugin in place.
         await import('../../../../opencode/status-hooks/opencode-status-plugin-startup-refresh')
