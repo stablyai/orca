@@ -2,6 +2,9 @@ import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
+import { NativeChatDictationButton } from '@/components/native-chat/composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '@/components/native-chat/composer/editor/use-native-chat-dictation'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
@@ -54,6 +57,7 @@ export function DiffCommentDraftCard({
   const imagePending = useGitHubImagePending()
   const mountedRef = useMountedRef()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const dictation = useNativeChatDictation(textareaRef, false)
   const images = useGitHubTextareaImages(
     textareaRef,
     body,
@@ -138,6 +142,10 @@ export function DiffCommentDraftCard({
       if (!card || (target instanceof Node && card.contains(target))) {
         return
       }
+      // The floating Stop button can be pressed before the first words arrive.
+      if (target instanceof Element && target.closest('[data-dictation-pill]')) {
+        return
+      }
       // Canceling an empty successor would promote the failed draft before the toast click.
       if (target instanceof Element && target.closest(`.${FAILED_DRAFT_TOAST_ACTION_CLASS}`)) {
         return
@@ -195,7 +203,8 @@ export function DiffCommentDraftCard({
     // Plain Shift+Enter inserts a newline; Cmd/Ctrl+Enter submits even with Shift.
     if (isEnter && (isCmdOrCtrl || !e.shiftKey)) {
       e.preventDefault()
-      if (submitting) {
+      // Holding Enter on the mic can repeat into the textarea after focus returns.
+      if (submitting || e.repeat) {
         return
       }
       void handleSubmit()
@@ -215,8 +224,28 @@ export function DiffCommentDraftCard({
       onClick={(ev) => ev.stopPropagation()}
     >
       <div className="orca-diff-comment-content-col gap-2">
-        <div id={labelId} className="orca-diff-comment-popover-label">
-          {headerLabel}
+        <div className="flex items-center justify-between gap-2">
+          <div id={labelId} className="orca-diff-comment-popover-label">
+            {headerLabel}
+          </div>
+          {!dictation.dictationDisabled && (
+            <span className="-my-1 flex shrink-0" {...keepFocusPressProps}>
+              <NativeChatDictationButton
+                compact
+                disabled={submitting}
+                isDictating={dictation.isDictating}
+                isHoldMode={dictation.isDictationHoldMode}
+                onToggle={() => {
+                  if (dictation.isDictating) {
+                    textareaRef.current?.focus()
+                  }
+                  dictation.toggleDictation()
+                }}
+                onHoldStart={dictation.startHoldDictation}
+                onHoldEnd={dictation.stopHoldDictation}
+              />
+            </span>
+          )}
         </div>
 
         {/* Textarea */}
