@@ -8,6 +8,9 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { useCustomEditorViewStore } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -58,6 +61,10 @@ function resolveWorkspace(workspaceId: string): { id: string; root: string } | n
 
 export async function pluginEditorOpened(worktreeId: string, fileId: string): Promise<boolean> {
   await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, fileId, resolve))
+  return hasEditorTab(worktreeId, fileId)
+}
+
+function hasEditorTab(worktreeId: string, fileId: string): boolean {
   const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
   return tabs?.some((tab) => tab.entityId === fileId) ?? false
 }
@@ -81,9 +88,20 @@ export async function openWorkspaceFile(
     },
     { preview: false }
   )
-  return fileId && (await pluginEditorOpened(workspace.id, fileId))
-    ? { requestId, ok: true }
-    : fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
+  if (request.editorKey) {
+    if (
+      !(await flushEditorFrames(useAppStore.getState(), fileId)) ||
+      !hasEditorTab(workspace.id, fileId)
+    ) {
+      return fail(requestId, 'editor_unavailable', 'The editor could not switch views.')
+    }
+    appStoreActions.setEditorViewMode(fileId, 'edit')
+    useCustomEditorViewStore.getState().setChoice(fileId, request.editorKey)
+  }
+  return { requestId, ok: true }
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */
