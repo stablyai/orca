@@ -216,6 +216,11 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     // A pick never cuts work on an agent already on the picked account.
     const onPicked = usageLimitedSession({ usageLimited: false, accountKey: 'acct-b' })
     expect(await retire(onPicked.session, { ...busy, accountRepicked: true })).toBe(false)
+    // A kept agent that cannot prove its account gets no prompt after the pick, but keeps its work
+    // without one.
+    const unproven = () => usageLimitedSession({ usageLimited: false })
+    expect(await retire(unproven().session, { ...busy, accountRepicked: true })).toBe(true)
+    expect(await retire(unproven().session, busy)).toBe(false)
     // A spent old account picks usage-limit first; the pick still replaces its busy agent.
     const spent = usageLimitedSession({ accountKey: 'acct-a' })
     expect(await retire(spent.session, { ...busy, accountRepicked: true })).toBe(true)

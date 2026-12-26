@@ -7,7 +7,10 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import { launchedUnderOtherAccount } from '../recovery/structured-agent-session-child-launch-account'
+import {
+  launchedOffPickedAccount,
+  launchedUnderOtherAccount
+} from '../recovery/structured-agent-session-child-launch-account'
 import {
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork,
@@ -78,23 +81,27 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
   }
 }
 
-export function structuredAgentSessionChildOnOtherAccount(
+export function structuredAgentSessionAccountMismatchReads(
   deps: AccountReadsDeps,
-  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-  sessionId: string,
-  keepChild?: boolean
-): Promise<boolean> {
-  const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
-    deps,
-    sessionId
-  )
-  return launchedUnderOtherAccount(
-    sessions.get(sessionId)?.child ?? null,
-    launchAccountHome,
-    launchAccountKey,
-    launchAuthRetired,
-    keepChild
-  )
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+) {
+  const owesAccountPick = (sessionId: string): boolean =>
+    typeof deps.store.getRecord(sessionId)?.claudeAccountRepick === 'number'
+  return {
+    owesAccountPick,
+    childOnOtherAccount: (sessionId: string): Promise<boolean> => {
+      const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
+        deps,
+        sessionId
+      )
+      return (owesAccountPick(sessionId) ? launchedOffPickedAccount : launchedUnderOtherAccount)(
+        sessions.get(sessionId)?.child ?? null,
+        launchAccountHome,
+        launchAccountKey,
+        launchAuthRetired
+      )
+    }
+  }
 }
 
 /** The chat's own account pick, read once per pass from its record: settling clears only that

@@ -34,6 +34,19 @@ export async function childLaunchAccount(
   return home || (home === undefined && key !== null) ? 'same' : 'unknown'
 }
 
+/** After the chat's own account pick, a live agent that cannot prove its account counts as being on
+ *  another: only proof lets the next prompt reach it. */
+export async function launchedOffPickedAccount(
+  ...reads: Parameters<typeof childLaunchAccount>
+): Promise<boolean> {
+  const [child] = reads
+  const account = await childLaunchAccount(...reads)
+  return (
+    account === 'other' ||
+    (account === 'unknown' && !!child && child.phase !== 'starting' && !child.close)
+  )
+}
+
 /** Loop-free while a start launches under the account `current` reads; unreadable account evidence
  *  replaces nothing. */
 export async function launchedUnderOtherAccount(

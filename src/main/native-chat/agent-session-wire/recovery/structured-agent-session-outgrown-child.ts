@@ -19,6 +19,7 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   childLaunchAccount,
+  launchedOffPickedAccount,
   launchedUnderOtherAccount
 } from './structured-agent-session-child-launch-account'
 import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
@@ -186,6 +187,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
   const repicked = deps.accountRepick?.pending() === true
+  const onOtherAccount = repicked ? launchedOffPickedAccount : launchedUnderOtherAccount
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
     launchFence: deps.runLaunchFence,
@@ -206,7 +208,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
                   deps.permissionRequiresAcquisition
                 ))
               ? 'permission-mode'
-              : (await launchedUnderOtherAccount(
+              : (await onOtherAccount(
                     session.child,
                     deps.launchAccountHome,
                     deps.launchAccountKey,
@@ -225,7 +227,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     repicked &&
     (reason === 'account' ||
       (reason !== null &&
-        (await launchedUnderOtherAccount(
+        (await launchedOffPickedAccount(
           session.child,
           deps.launchAccountHome,
           deps.launchAccountKey,
