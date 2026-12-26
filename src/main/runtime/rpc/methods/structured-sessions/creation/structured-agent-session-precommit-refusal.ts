@@ -15,6 +15,7 @@ import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/a
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { wslOfflineOf } from '../../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { wslBridgeOfflineSentence } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
@@ -44,11 +45,14 @@ function wslOfflineDetails(error: unknown) {
   return wslOffline ? { reason: 'launchPreparationFailed' as const, wslOffline } : null
 }
 
+// Released phones show a refusal's message as it is, so it goes out without the code.
+const offlineSentence = (error: unknown): string => wslBridgeOfflineSentence(errorMessage(error))
+
 /** A code-less offline refusal reads to clients as an unreachable host; the coded one names the reason. */
 export function rethrowWslOfflineCoded(error: unknown): never {
   const offline = wslOfflineDetails(error)
   throw offline
-    ? agentSessionRefusalError('agent_session_operation_invalid', offline, errorMessage(error))
+    ? agentSessionRefusalError('agent_session_operation_invalid', offline, offlineSentence(error))
     : error
 }
 
@@ -70,7 +74,7 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
   }
   const offline = wslOfflineDetails(error)
   if (offline) {
-    return refuse('agent_session_operation_invalid', offline, errorMessage(error))
+    return refuse('agent_session_operation_invalid', offline, offlineSentence(error))
   }
   const code = wireRefusalCode(error)
   if (code) {
