@@ -7983,7 +7983,7 @@
             "apiSpendToday": "heute {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
-            "updating": "{{value0}}/{{value1}} werden aktualisiert",
+            "updating": "Wird aktualisiert {{value0}}/{{value1}}",
             "updatingTooltip": "Updates für entfernte Orca-Server werden ausgeführt",
             "failedTooltip": "Updates für entfernte Orca-Server öffnen, um sie zu prüfen und erneut zu versuchen",
             "updatedTooltip": "Updates für entfernte Orca-Server abgeschlossen",
@@ -8111,8 +8111,8 @@
             "dirtyOfOpen": "{{dirty}} von {{open}}",
             "dirtyEditorBuffers_one": "{{count}} ungespeicherter Editor-Puffer",
             "dirtyEditorBuffers_other": "{{count}} ungespeicherte Editor-Puffer",
-            "openFiles_one": "{{count}} geöffnete Datei",
-            "openFiles_other": "{{count}} geöffnete Dateien",
+            "openFiles_one": "{{count}} geöffneten Datei",
+            "openFiles_other": "{{count}} geöffneten Dateien",
             "activeWorkspace": "Dies ist der aktive Arbeitsbereich",
             "mainWorktreeProtected": "Der Haupt-Worktree ist geschützt",
             "workspaceProtected": "Der Arbeitsbereich ist geschützt",
@@ -16311,7 +16311,7 @@
           "manageShare": "Verwalten",
           "share": "Teilen",
           "serversCaption": "Server",
-          "updatesCount_one": "{{count}} Aktualisierungen verfügbar",
+          "updatesCount_one": "{{count}} Aktualisierung verfügbar",
           "addServer": "Server hinzufügen",
           "pasteAccessLink": "Zugriffslink einfügen",
           "checkForUpdates": "Nach Updates suchen",
