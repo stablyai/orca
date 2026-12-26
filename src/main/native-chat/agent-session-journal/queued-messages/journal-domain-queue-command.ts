@@ -2,6 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import { recordSystemMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isKeptAccountFailure } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   AgentSessionQueuedMessageMoveResult,
@@ -242,6 +243,13 @@ export function applyJournalDomainQueueCommand(
         (prior.card.deliveryMode !== deliveryMode || prior.card.holdReason !== null)
       ) {
         changes = [{ prior, card: { ...prior.card, deliveryMode, holdReason: null } }]
+      } else if (
+        operation.keepQueued &&
+        prior?.card.state === 'returned' &&
+        isKeptAccountFailure(prior.card.returnedRejection)
+      ) {
+        const card = { ...prior.card, state: 'waiting' as const, consumedAs: null }
+        changes = [{ prior, card: { ...card, returnedReason: null, returnedRejection: null } }]
       }
       result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
       break

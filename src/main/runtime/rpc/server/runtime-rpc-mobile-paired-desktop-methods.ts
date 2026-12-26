@@ -17,6 +17,8 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
   'accounts.list',
+  'accounts.keptChat',
+  'accounts.useAccount',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.usageLimitedAgents',

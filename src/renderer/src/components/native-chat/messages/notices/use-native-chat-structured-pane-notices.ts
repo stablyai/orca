@@ -51,7 +51,8 @@ export function useNativeChatStructuredPaneNotices({
   sessionActive = false,
   hostSendGate,
   hostNotice,
-  kickoffSignIn
+  kickoffSignIn,
+  keptAccountTold = false
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
   ownerWorktreeId: string | null
@@ -71,6 +72,8 @@ export function useNativeChatStructuredPaneNotices({
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
+  /** The message box already speaks for the chat's own account, not the selected one. */
+  keptAccountTold?: boolean
 }) {
   const t = useTranslate()
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
@@ -149,7 +152,7 @@ export function useNativeChatStructuredPaneNotices({
   })
   const availability = useNativeChatAvailabilityNotice({
     // While Install or the sign-in strip shows, it already says what is missing and offers the fix.
-    unavailable: installing || install.signIn ? null : unavailable,
+    unavailable: installing || install.signIn || keptAccountTold ? null : unavailable,
     setup,
     agent: props.agent,
     wslDistro: continuation.view.wslDistro,

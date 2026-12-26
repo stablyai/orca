@@ -5,6 +5,12 @@ import {
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { attachStartupAttemptFields } from './structured-agent-session-attach-context'
 import { bindTarget } from '../host/structured-agent-session-account-move-transition'
+import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
+import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import {
+  moveKeptChat,
+  releaseKeptMessages
+} from '../../../runtime/rpc/methods/accounts/kept-chat-methods'
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -236,4 +242,114 @@ it('keeps one acquisition authority through a queued handoff and settles only it
   session.restartSelection = { messageId: 'legacy', current }
   expect(fields('legacy')).toEqual({ restartAccountCurrent: current })
   expect(() => fields('legacy', targetAccount)).toThrow()
+})
+
+/** A chat that ran on account a, now removed, with b selected and `texts` returned unsent. */
+async function chatOnRemovedAccount(texts: readonly string[]) {
+  const fixture = await setup()
+  const { rig, accounts, report } = fixture
+  vi.spyOn(routes, 'manualAccountMovesEnabled').mockImplementation((p) => p === 'claude')
+  const rest = async () => {
+    await eventually(() =>
+      expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await rig.host.serialize(SESSION, () =>
+      rig.host
+        .collaboratorsForTests()
+        .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+  }
+  const home = accounts.homeA.path
+  await writeFile(claudeStateFile(home), login('a@example.test'))
+  report({ route: 'managed', accountId: 'a', home })
+  await rest()
+  const params = hostTestAttachParams(rig.store.requireWritableRecord(SESSION).lease.runtimeFence, {
+    agent: 'claude',
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' },
+    providerHandle: { kind: 'claude', sessionId: HOST_TEST_THREAD, leafUuid: null }
+  })
+  expect(
+    await rig.host.attach(QUEUED_RIG_CALLER, params, {
+      targetAccount: { accountId: 'a', current: () => true }
+    })
+  ).toMatchObject({ ok: true })
+  await rest()
+  accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+    host: 'b',
+    wsl: {},
+    hostPick: { id: 'b', by: 'person', keep: true }
+  }
+  accounts.removeAccount('a')
+  const ids: string[] = []
+  for (const text of texts) {
+    rig.failNextStart(claudeProfileMissing())
+    const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+    const sent = rig.send(text, undefined, { fence })
+    await sent.result
+    await eventually(async () =>
+      expect(await rig.drafts()).toContainEqual({ messageId: sent.id, state: 'returned' })
+    )
+    ids.push(sent.id)
+  }
+  report({
+    route: 'managed',
+    accountId: 'b',
+    home: accounts.homeB.path
+  })
+  return { ...fixture, ids }
+}
+
+it("sends a removed account's message once on the new account after a crash and two presses", async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first'])
+  try {
+    const [first] = ids
+    await expect(moveKeptChat(rig.host, SESSION, 'b', () => true)).rejects.toThrow()
+    await moveKeptChat(rig.host, SESSION, 'b', () => false)
+    await rig.crashRestartHostFromDisk()
+    await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(rig.store.requireWritableRecord(SESSION).pendingAccountMove).toMatchObject({
+      accountId: 'b'
+    })
+    await moveKeptChat(rig.host, SESSION, 'b', () => false)
+    const starts = rig.starts.mock.calls.length
+    await Promise.all([rig.sendNow(first!), rig.sendNow(first!)])
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+    expect(rig.starts).toHaveBeenCalledTimes(starts + 1)
+    expect(rig.store.requireWritableRecord(SESSION).launchedAccount).toMatchObject({
+      accountId: 'b'
+    })
+    expect(
+      (await rig.journal().reads.input({ kind: 'linked-to', messageId: first! })).submissions
+    ).toHaveLength(1)
+  } finally {
+    await dispose()
+  }
+})
+
+it('lets only messages held for the removed account follow the first one', async () => {
+  const { rig, ids, dispose } = await chatOnRemovedAccount(['first', 'second', 'third'])
+  try {
+    const [first, second, third] = ids
+    const queue = rig.journal().queuedMessages
+    const { fingerprint } = (await queue.get(third!))!
+    await queue.editLeases.acquire(
+      { callerKey: 'client-1', editId: 'edit' },
+      { messageId: third!, fingerprint }
+    )
+    await moveKeptChat(rig.host, SESSION, 'b', () => false)
+    await rig.sendNow(first!)
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+    expect(await rig.drafts()).toEqual([
+      { messageId: second, state: 'returned' },
+      { messageId: third, state: 'returned' }
+    ])
+    const released = releaseKeptMessages(rig.host, SESSION, 'b', first!)
+    await rig.settleAccepted(await rig.handoffId(first!), 'first')
+    await released
+    await eventually(async () => expect(await rig.handoff(second!)).toBeDefined())
+    expect(await rig.drafts()).toEqual([{ messageId: third, state: 'returned' }])
+  } finally {
+    await dispose()
+  }
 })

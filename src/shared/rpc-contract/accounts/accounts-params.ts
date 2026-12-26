@@ -211,6 +211,17 @@ export const HostAccountSignInStartParams = lazyZodSchema(() =>
   ])
 )
 
+export const KeptChatParams = lazyZodSchema(() => z.object({ sessionId: SessionId }))
+
+export const UseAccountParams = lazyZodSchema(() =>
+  z.object({
+    sessionId: SessionId,
+    accountId: z.string().min(1).max(200).nullable(),
+    /** The message sent after the move: once it runs, the others held for the old account follow. */
+    sent: z.string().min(1).max(512).optional()
+  })
+)
+
 export const HostAccountSignInWaitParams = lazyZodSchema(() =>
   z.object({
     flowId: z.string().min(1).max(64),

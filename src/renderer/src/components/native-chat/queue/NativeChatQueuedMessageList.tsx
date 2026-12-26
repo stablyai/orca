@@ -7,6 +7,7 @@ import {
   NativeChatQueuedMessageCard,
   queuedMessageCardCaption
 } from './NativeChatQueuedMessageCard'
+import type { KeptChat } from '../host-access/use-kept-chat-account'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import {
@@ -14,11 +15,15 @@ import {
   useQueueLimitLabel,
   useUsageLimitHoldsQueue
 } from './use-usage-limit-holds-queue'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  isKeptAccountFailure,
+  type AgentSessionFailureFact
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
   headSendableQueuedMessageCard,
-  queuedMessageCardNeedsAttention
+  queuedMessageCardNeedsAttention,
+  type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
@@ -29,6 +34,7 @@ import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-nativ
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
   controller,
+  kept,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -39,6 +45,8 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
+  /** Messages waiting for the chat's own account: `stuck` until it, or another one, can run. */
+  kept?: KeptChat['messages']
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -64,7 +72,8 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
-  const held = Boolean(pause || limit)
+  const stuck = kept === 'stuck'
+  const held = !stuck && Boolean(pause || limit)
   const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
@@ -119,14 +128,16 @@ export function NativeChatQueuedMessageList({
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
-    controller.queueCapable && !controller.mailLeads && !limitHeld
+    controller.queueCapable && !controller.mailLeads && !limitHeld && !stuck
       ? headSendableQueuedMessageCard(cards, controller.isWorking, controller.steerInterrupts)
       : null
+  const keptPlain = (card: QueuedMessageCard): boolean =>
+    stuck || (kept === 'ready' && isKeptAccountFailure(card.returnedRejection))
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
     : (cards
-        .filter(queuedMessageCardNeedsAttention)
+        .filter((card) => queuedMessageCardNeedsAttention(card) && !keptPlain(card))
         .map((card) =>
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
@@ -232,7 +243,8 @@ export function NativeChatQueuedMessageList({
             foldRef={foldRef}
             count={cards.length}
             attentionCaption={attentionCaption}
-            pause={limit ? null : pause}
+            pause={limit || stuck ? null : pause}
+            notSent={stuck}
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
@@ -244,7 +256,7 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
+              sendAll && !stuck && !usageLimitHoldsCard(limitHeld, cards[0])
                 ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
                 : undefined
             }
@@ -289,6 +301,8 @@ export function NativeChatQueuedMessageList({
                       chatWorktreeId={chatWorktreeId}
                       agentName={agentName}
                       statedFailures={statedFailures}
+                      plain={keptPlain(card)}
+                      sendable={!stuck}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}

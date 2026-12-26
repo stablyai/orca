@@ -14,7 +14,10 @@ import type { AgentHookEventPayload } from '../../shared/agent-hook-listener/lis
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
-import { provenAccountId } from '../runtime/agent-session/records/agent-session-account-move'
+import {
+  pendingAccountMove,
+  provenAccountId
+} from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isTelemetryEnabled, sessionStartStore, track } from './client'
@@ -26,7 +29,7 @@ type Turn = Event['first_turn']
 function observe(
   provider: string | undefined,
   surface: Event['surface'],
-  readOwner: () => Owner,
+  readOwner: (saved: (accountId: string) => boolean) => Owner,
   key: string,
   fence?: number,
   conversation = key
@@ -43,7 +46,7 @@ function observe(
   if (!accounts || accounts.length < 2) {
     return
   }
-  const owner = readOwner()
+  const owner = readOwner((id) => accounts.some((account) => account.id === id))
   const selection =
     provider === 'claude'
       ? settings.activeClaudeManagedAccountIdsByRuntime
@@ -133,7 +136,11 @@ export function chatStart(record: AgentSessionRecord) {
   return observe(
     record.provider,
     'chat',
-    () => provenAccountId(record),
+    (saved) => {
+      const move = pendingAccountMove(record)
+      const moved = move && (move.accountId === null || saved(move.accountId))
+      return moved ? move.accountId : provenAccountId(record)
+    },
     record.sessionId,
     record.lease.runtimeFence
   )
