@@ -5,7 +5,7 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../../shared/bots/groups/bot-group'
-import { turnGroupOperation } from './bot-group-turn-operation'
+import { turnGroupOperation, type GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import {
   startsBotGroupRequest,
@@ -22,7 +22,6 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
-  peerAskTurn,
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
@@ -67,9 +66,13 @@ export async function groupPeerScope(
   const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
   // Mail keeps its request root. A person steering another person post supplies the new instruction.
   const joined =
-    rootOperation && sent && sent !== rootOperation && person(rootOperation) && person(sent)
+    rootOperation &&
+    sent &&
+    sent.operationId !== rootOperation &&
+    person(rootOperation) &&
+    person(sent.operationId)
   const operationId =
-    (submission && botGroupOrcaContinue(submission)) || joined ? sent : rootOperation
+    (submission && botGroupOrcaContinue(submission)) || joined ? sent?.operationId : rootOperation
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
@@ -93,7 +96,7 @@ export async function groupPeerScope(
     source,
     target,
     // The sending turn: a mail turn has no send of its own, so its root row names an earlier turn.
-    operationId: sent ?? turn.operationId,
+    ...(sent ?? { operationId: turn.operationId }),
     ...root
   }
 }
@@ -184,12 +187,9 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
-  const mailFollowUp =
-    fromItems ||
-    (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
+  // A reply about what the member asked for or started posts where it ends, below newer posts.
+  const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
+  const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -252,6 +252,7 @@ export function reserveGroupMailTurn(
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
+    ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),
@@ -278,7 +279,7 @@ export function reserveGroupMailTurn(
 export async function liveGroupOperation(
   groups: BotGroupRuntime,
   sessionId: string
-): Promise<string | null> {
+): Promise<GroupTurnOperation | null> {
   const host = getStructuredAgentSessionHost()
   const turnItemId = (await host?.currentWork(sessionId))?.activeTurn()?.item.itemId
   if (!host || !turnItemId) {

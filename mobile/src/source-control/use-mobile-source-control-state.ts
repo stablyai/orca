@@ -9,6 +9,7 @@ import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useMobileGitRequests } from './git/use-mobile-git-requests'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
+import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
 import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
 import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
@@ -98,6 +99,18 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
 
   const status = screenState.kind === 'ready' ? screenState.status : null
+  // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.
+  const { heldUpstreamStatus, heldUpstreamPending, keepStoppedSync } = useStoppedSyncUpstream({
+    hostId,
+    client,
+    target: { exec: executionHost ?? 'local', worktree: worktreeId },
+    scope: `${statusIdentityKey}\0${executionHost ?? 'local'}`,
+    status,
+    statusReadAt: loaders.statusReadAt,
+    statusFetching: loaders.refreshing,
+    subscribed: loaders.focused,
+    actionRunning: busyAction !== null
+  })
   const entries = status?.entries ?? []
   const derivedEntries = useMemo(() => buildMobileGitStatusEntryViews(entries), [entries])
   const sections = useMobileSourceControlSections(derivedEntries, settings.groupOrder)
@@ -142,7 +155,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { sendGitRequest, sendCommitRequest, runGitSyncSteps } = useMobileGitRequests({
     client,
     connState,
-    worktreeId
+    worktreeId,
+    onSyncStopped: keepStoppedSync
   })
 
   const runners = useMobileSourceControlRunners({
@@ -260,6 +274,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     branchLabel,
     upstreamKnown,
     primaryActionArgs,
+    heldUpstreamStatus,
+    heldUpstreamPending,
     createPrAction,
     loadStatus,
     rebaseBaseRef: loaders.rebaseBaseRef,

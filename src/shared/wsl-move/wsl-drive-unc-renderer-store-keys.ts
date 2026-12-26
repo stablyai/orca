@@ -7,6 +7,7 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import type { PythonEnvironment } from '../editor/notebooks/notebook-kernel-types'
 import { wslUncDrivePathToWindows } from '../file-access/wsl-paths'
+import { movedFolderPath, type MovedFolders } from './moved-folder-path'
 
 /** A converted conversion's renderer half, as main lists it. */
 export type WslDriveUncPendingRendererRewrite = {
@@ -15,6 +16,8 @@ export type WslDriveUncPendingRendererRewrite = {
   worktreeIds: [string, string][]
   /** The converted projects' folders, as UNC paths. */
   rootPaths: string[]
+  /** Set when these folders moved elsewhere instead; `rootPaths` then plays no part. */
+  movedFolders?: MovedFolders
   /** Renderer stores still to record. */
   storeIds: string[]
 }
@@ -26,10 +29,17 @@ export type WslDriveUncRendererKeys = {
 }
 
 export function wslDriveUncRendererKeys(
-  conversion: Pick<WslDriveUncPendingRendererRewrite, 'distro' | 'worktreeIds' | 'rootPaths'>
+  conversion: Pick<
+    WslDriveUncPendingRendererRewrite,
+    'distro' | 'worktreeIds' | 'rootPaths' | 'movedFolders'
+  >
 ): WslDriveUncRendererKeys {
   const ids = new Map(conversion.worktreeIds)
-  const { distro } = conversion
+  const worktreeId = (value: string): string | null => ids.get(value) ?? null
+  const { distro, movedFolders } = conversion
+  if (movedFolders) {
+    return { worktreeId, path: (value) => movedFolderPath(value, movedFolders) }
+  }
   const roots = conversion.rootPaths.flatMap((root) => {
     const drive = wslUncDrivePathToWindows(root, distro)
     return drive ? [normalizeRuntimePathForComparison(drive)] : []
@@ -51,7 +61,7 @@ export function wslDriveUncRendererKeys(
     )
     return inRoot ? drive : null
   }
-  return { worktreeId: (worktreeId) => ids.get(worktreeId) ?? null, path }
+  return { worktreeId, path }
 }
 
 function parseArray(value: string): unknown[] | null {

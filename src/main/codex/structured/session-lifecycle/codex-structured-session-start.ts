@@ -2,6 +2,7 @@ import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -122,12 +123,11 @@ export async function openCodexStructuredSession(
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
+    ...log,
     connection,
-    sessionId,
     subagentExecutions: start.subagentExecutions,
     assertCurrent: current,
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
+    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
   if (
     !keptRunning &&
@@ -274,7 +274,9 @@ export async function openCodexStructuredSession(
     start.subagentExecutions
   )
   runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
-  connection.relay?.releaseOutput()
+  // A command that died while no app was attached sends no frame to prompt this check.
+  const drained = connection.relay?.releaseOutput()
+  void drained?.then(() => settleCodexUnprovenCommands(sessions, sessionId, session, deps))
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   if (keptTurns.length > 0 || kept.spawns.length > 0) {

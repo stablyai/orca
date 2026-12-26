@@ -7,13 +7,13 @@ import {
   nativeChatComposerDestinationIn,
   nativeChatComposerHandleForElement,
   nativeChatPrimaryComposerDestinationIn
-} from '../../composer/focus/native-chat-composer-destination'
+} from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { removeImageWithReferences } from '../../composer/editor/native-chat-composer-image-references'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { drawNativeChatNotesImage } from './native-chat-media-notes-draw'
 import {
   NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES,
@@ -56,13 +56,31 @@ export type NativeChatNotesDestination = {
   element: HTMLElement
 }
 
-/** The chat's primary message box in `root` (never a temporary queued-edit composer); null if none. */
+// A standalone comment box takes its own image notes without becoming a chat's paste or send target.
+const notesBoxes = new WeakMap<HTMLElement, () => NativeChatComposerHandle | null>()
+
+export function registerNativeChatNotesBox(
+  element: HTMLElement,
+  read: () => NativeChatComposerHandle | null
+): () => void {
+  notesBoxes.set(element, read)
+  return () => {
+    notesBoxes.delete(element)
+  }
+}
+
+/** The standalone box or the chat's primary box, never a temporary queued-edit composer. */
 export function nativeChatNotesPrimaryDestination(
   root: HTMLElement | null
 ): NativeChatNotesDestination | null {
-  const destination = root ? nativeChatPrimaryComposerDestinationIn(root) : null
-  const scopeKey = destination?.element.dataset.nativeChatComposerScope
-  return destination && scopeKey ? { scopeKey, element: destination.element } : null
+  if (!root) {
+    return null
+  }
+  const element = notesBoxes.has(root)
+    ? root
+    : nativeChatPrimaryComposerDestinationIn(root)?.element
+  const scopeKey = element?.dataset.nativeChatComposerScope
+  return element && scopeKey ? { scopeKey, element } : null
 }
 
 /** Whether `destination` is still mounted, visible, showing the same draft, and able to take notes
@@ -82,6 +100,11 @@ export function nativeChatNotesDestinationStatus(
     element.closest('[hidden], [inert]')
   ) {
     return { ok: false, blocked: 'unavailable' }
+  }
+  const readBox = notesBoxes.get(element)
+  if (readBox) {
+    const handle = readBox()
+    return handle ? { ok: true, handle } : { ok: false, blocked: 'unavailable' }
   }
   const handle = nativeChatComposerHandleForElement(element)
   if (!handle) {

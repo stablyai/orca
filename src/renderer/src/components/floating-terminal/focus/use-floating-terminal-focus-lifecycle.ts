@@ -3,7 +3,7 @@ import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-ter
 import { cancelPendingTerminalImeInputContextRefocusIn } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { clearFloatingPanelReclaimIntent } from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
-import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isFloatingWorkspaceTerminalInputTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 

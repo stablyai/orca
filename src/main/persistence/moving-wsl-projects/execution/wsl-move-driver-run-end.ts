@@ -49,6 +49,9 @@ export async function reportWslMoveRunEnd(
         ? await wslMoveResumeWhen(distro)
         : 'user-input'
     const focus = when === 'now' ? pausedFocus() : null
+    if (lastStep !== 'preparing') {
+      console.info(`[wsl-move] Paused terminals wake ${when === 'now' ? 'now' : 'on user input'}`)
+    }
     deps.progress({ distro, step: lastStep, result, ...(focus ? { focusBeforePause: focus } : {}) })
     deps.resumePausedWorkspaces(when)
   }

@@ -36,7 +36,7 @@ import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-ch
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

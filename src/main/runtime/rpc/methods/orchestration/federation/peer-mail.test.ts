@@ -95,13 +95,15 @@ describe('agent mail between paired Orca servers', () => {
     const runtime = new OrcaRuntimeService(null, undefined, {
       orchestrationEnvironmentTransport: transport
     })
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     const panes: Record<string, string> = { term_a: A_PANE, term_b: B_PANE }
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
       (handle) => panes[handle] ?? null
     )
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => panes[handle] ?? null)
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
     runtime.setOrchestrationDb(db)
     return {
       db,
@@ -197,7 +199,9 @@ describe('agent mail between paired Orca servers', () => {
     )
     if (sending) {
       vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
-      vi.spyOn(a.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+      vi.spyOn(a.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+        undefined
+      )
     }
     return notes
   }
@@ -339,7 +343,7 @@ describe('agent mail between paired Orca servers', () => {
       subject: 'Once'
     }
     const first = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
-    vi.mocked(b.runtime.getLiveTerminalPaneKey).mockReturnValue(null)
+    vi.mocked(b.runtime.parts.records.getLiveTerminalPaneKey).mockReturnValue(null)
 
     const retried = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
 

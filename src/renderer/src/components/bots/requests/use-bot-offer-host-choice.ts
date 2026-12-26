@@ -3,7 +3,6 @@ import { createBot } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -44,7 +43,8 @@ export function useBotOfferHostChoice(
   const routeOf = (hostId: ExecutionHostId) =>
     offer?.routes.find((route) => route.hostId === hostId)
   const route = routeOf(raw.host.hostId)
-  const here = raw.host.hostId === (offer?.sourceHostId ?? offerHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const from = offer?.sourceHostId ?? offerHostId
+  const here = from ? raw.host.hostId === from : raw.host.own === true
   const worktrees = proposal?.worktrees
   const omitted = offer && !here ? worktrees : undefined
   const choice = {

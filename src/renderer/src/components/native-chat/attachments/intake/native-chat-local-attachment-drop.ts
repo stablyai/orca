@@ -26,7 +26,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
+import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions

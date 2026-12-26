@@ -10,6 +10,7 @@ import {
   type SetStateAction
 } from 'react'
 import { useAppStore } from '@/store'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** The chat tab a releasable view belongs to; null on surfaces that never release their view. */
 export type NativeChatViewTab = {
@@ -204,8 +205,6 @@ function isUpdater<T>(action: SetStateAction<T>): action is (previous: T) => T {
   return typeof action === 'function'
 }
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
-
 /**
  * `useState` whose value lives with the tab, so a released view returns with it and a request settling after
  * the view is gone still updates the view that replaced it. `initial` must be stable, like a default.
@@ -223,7 +222,7 @@ export function useNativeChatViewState<T>(
   const life = useMemo(() => (tab ? lifeOf(tab) : null), [tab])
   const subscribe = useCallback(
     (listener: () => void) =>
-      tab ? subscribeToNativeChatViewTab(tab.tabId, listener) : NO_SUBSCRIPTION(),
+      tab ? subscribeToNativeChatViewTab(tab.tabId, listener) : subscribeToNothing(),
     [tab]
   )
   const kept = useSyncExternalStore(subscribe, () =>

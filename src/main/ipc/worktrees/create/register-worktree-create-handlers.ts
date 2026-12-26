@@ -16,16 +16,19 @@ import { workspaceSourceSchema } from '../../../../shared/telemetry/schemas/tele
 import type { WorkspaceSource } from '../../../../shared/workspace/creation/workspace-source'
 
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { createLocalWorktree } from '../worktree-remote'
-import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { createLocalWorktree } from '../../../workspaces/creation/local/create-local-worktree'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { track } from '../../../telemetry/client'
-import { classifyWorkspaceCreateError } from '../creation/workspace-create-error-classifier'
+import { classifyWorkspaceCreateError } from '../../../workspaces/creation/workspace-create-error-classifier'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { adoptProvisionedRootSshCheckout } from '../../../workspaces/catalog/provisioned-root-ssh-adoption'
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
-import { createFolderWorkspace } from './folder-workspace-creation'
-import { findExactRepoOwner, isCapturedRepoCurrent } from '../listing/worktree-host-ownership'
+import { createFolderWorkspace } from '../../../workspaces/creation/folder-workspace-creation'
+import {
+  findExactRepoOwner,
+  isCapturedRepoCurrent
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktree-create-execution-host-route'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'

@@ -5,7 +5,7 @@ import {
   ManagedRuntimeAgentParams,
   ManagedRuntimeCancelParams
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
-import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -23,7 +23,7 @@ import {
   structuredAgentHostAlternativeReady
 } from '../../../agent-session/launch/structured-agent-launch-support'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, notShared } from '../../core'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -140,7 +140,7 @@ function acpInstallation(
       ...spec.env
     }
     try {
-      const { command } = resolveAcpLaunchCommand(spec, env, {
+      const { command } = await resolveAcpLaunchCommand(spec, env, {
         commandSettings: settings,
         dataDirectory
       })
@@ -283,8 +283,8 @@ export function startManagedRuntimeAutoUpdates(): void {
 export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent }, ctx, emit) =>
       streamManagedRuntimeInstall(agent, ctx, emit, {
@@ -297,8 +297,8 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   }),
   defineMethod({
     name: 'managedRuntime.install',
-    permission: 'host-admin',
-    share: 'not-shared',
+    ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent, program }, { runtime }) => {
       const installation = selectedInstallation(agent, runtime, program)
@@ -308,8 +308,8 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   }),
   defineMethod({
     name: 'managedRuntime.cancel',
-    permission: 'host-admin',
-    share: 'not-shared',
+    ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeCancelParams,
     handler: async ({ agent, operationId }, { runtime }) => {
       // The outcome once the run has unwound: `cancelled`, or `succeeded` if it had committed.
@@ -321,8 +321,8 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   }),
   defineMethod({
     name: 'managedRuntime.remove',
-    permission: 'host-admin',
-    share: 'not-shared',
+    ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent, program }, { runtime }) => {
       // An older client names a program this host no longer has; removing another would surprise.

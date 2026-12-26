@@ -6,6 +6,8 @@ import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runt
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { makeFolderWorkspace } from './folder-workspace.test-fixture'
 
 const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
@@ -216,5 +218,66 @@ it('keeps restored owners when either list fails and clears them when a newer re
   } finally {
     warnSpy.mockRestore()
     errSpy.mockRestore()
+  }
+})
+
+it('counts once across start, connect and project events and ignores a replaced read that fails', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const counts: OpenPerformanceCountInput[] = []
+  let nowMs = 1_000
+  const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs)
+  const origApi = window.api
+  const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
+  useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by paired loads.
+  window.api = {
+    runtimeEnvironments: { list: async () => [{ id: 'env-once' }, { id: 'env-replaced' }] },
+    projectGroups: { list: async () => [] },
+    folderWorkspaces: { list: async () => [] },
+    telemetryCountOpen: (count: OpenPerformanceCountInput) => counts.push(count)
+  } as unknown as Window['api']
+
+  const staleStart = deferred<Answer>()
+  const fastRefresh = deferred<Answer>()
+  let replacedReads = 0
+  callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) =>
+    method === 'projectGroup.list'
+      ? Promise.resolve({ groups: [] })
+      : target.environmentId === 'env-replaced'
+        ? ++replacedReads === 1
+          ? staleStart.promise
+          : fastRefresh.promise
+        : Promise.resolve({ folderWorkspaces: [] })
+  )
+
+  try {
+    const start = useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    await flushMicrotasks()
+    for (let i = 0; i < 6; i += 1) {
+      await refreshRuntimeSidebar('env-once', { refreshGroups: true })
+    }
+    nowMs = 9_000
+    const second = refreshRuntimeSidebar('env-replaced', { refreshGroups: true })
+    await flushMicrotasks()
+    nowMs = 9_050
+    fastRefresh.resolve({ folderWorkspaces: [] })
+    await second
+    staleStart.reject(
+      new RuntimeRpcCallError({
+        id: '1',
+        ok: false,
+        error: { code: 'runtime_timeout', message: 'Request timed out' }
+      })
+    )
+    await start
+    expect(counts).toEqual([
+      { kind: 'host_folders', band: 'lt_1s' },
+      { kind: 'host_folders', band: 'lt_10s' }
+    ])
+  } finally {
+    nowSpy.mockRestore()
+    warnSpy.mockRestore()
+    window.api = origApi
+    useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
   }
 })

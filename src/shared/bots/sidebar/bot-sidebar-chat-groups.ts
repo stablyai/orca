@@ -1,4 +1,5 @@
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
+import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import {
   CHAT_TREE_CAPS,
@@ -6,6 +7,7 @@ import {
   type BotChatTreeWorker
 } from '../chat-tree/bot-chat-tree'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
+import type { BotRowLineChat } from './bot-row-line'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
@@ -23,10 +25,28 @@ export function withViewerChatTabs(
   }))
 }
 
-/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+/** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
+ *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  ownChats?: readonly BotRowLineChat[]
+): BotChatTreeChat[] {
+  const ownPanes = new Set(ownChats?.map((chat) => chat.paneKey))
+  return chats.filter((chat) => {
+    if (chat.closed) {
+      return false
+    }
+    if (chat.origin === 'home' || chat.tab !== false) {
+      return true
+    }
+    return (
+      chat.origin === 'side' &&
+      chat.running.some(
+        (worker) => worker.dispatchId && !worker.idle && worker.state !== 'unreachable'
+      ) &&
+      ownPanes.has(chatPaneKey(chat.liveSessionId ?? chat.chatId))
+    )
+  })
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -187,9 +207,9 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   workspaceChats: Readonly<Record<string, string>>,
   lineLive: BotLineLive = EMPTY_LINE_LIVE,
   workspaceChatsByHost?: Readonly<Record<string, string>>,
-  botHostId?: string
+  botHostId?: string,
+  open: readonly BotChatTreeChat[] = botSidebarListedChats(chats)
 ): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')

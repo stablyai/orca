@@ -33,12 +33,23 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** The gone project or workspace the text is from, for the new file's name. */
+  recoveredFrom?: string
   /** As main or this window may keep it for when its workspace returns. */
   draft?: PersistedOpenFile
 }
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
 export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>
+
+const confirmedRemovals = new Set<{ discards?: ConfirmedUnsavedDiscards }>()
+
+/** Until the returned release: main's frame can close the files before the removal returns. */
+export function holdConfirmedDiscards(discards?: ConfirmedUnsavedDiscards): () => void {
+  const removal = { discards }
+  confirmedRemovals.add(removal)
+  return () => confirmedRemovals.delete(removal)
+}
 
 let pendingNotice: {
   token: number
@@ -121,7 +132,10 @@ export function noticeRemovedUnsavedFiles(
         continue
       }
       notice = pendingNotice ??= startNotice()
-      if (confirmed?.get(file.id) === content) {
+      if (
+        confirmed?.get(file.id) === content ||
+        [...confirmedRemovals].some(({ discards }) => discards?.get(file.id) === content)
+      ) {
         notice.files.delete(file.id)
         notice.discarded.add(file.id)
         continue

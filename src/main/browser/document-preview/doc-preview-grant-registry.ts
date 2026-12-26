@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview-scheme'
+import {
+  hasUnsafeDocPreviewSegment,
+  parseDocPreviewUrl
+} from '../../../shared/document-preview/doc-preview-scheme'
 
 export type DocPreviewOwner = {
   kind: 'runtime'
@@ -115,17 +118,6 @@ export function revokeAllDocPreviewGrants(): void {
   }
 }
 
-function hasUnsafeSegment(segments: string[]): boolean {
-  return segments.some(
-    (segment) =>
-      segment.length === 0 ||
-      segment === '.' ||
-      segment === '..' ||
-      segment.includes('\0') ||
-      segment.includes('\\')
-  )
-}
-
 /** Resolves within the workspace boundary without granting read access. */
 export function resolveDocPreviewCandidatePath(
   grant: DocPreviewGrant,
@@ -135,7 +127,7 @@ export function resolveDocPreviewCandidatePath(
     // Preserve internal empty segments for validation; allow a trailing slash.
     return !(segment === '' && index === all.length - 1)
   })
-  if (segments.length === 0 || hasUnsafeSegment(segments)) {
+  if (segments.length === 0 || hasUnsafeDocPreviewSegment(segments)) {
     return null
   }
   const flavor = pathFlavorFor(grant.requestBase)

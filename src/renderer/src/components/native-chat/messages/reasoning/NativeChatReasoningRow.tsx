@@ -84,6 +84,7 @@ export function NativeChatReasoningRow({
               rowKey={disclosureKey}
               markdown={markdown}
               streaming={turnIsWorking && message.state !== 'completed'}
+              growing={turnIsWorking && message.state === 'running'}
               savedRevision={message.journalRevision}
             />
           </NativeChatReplyRevealsContext.Provider>

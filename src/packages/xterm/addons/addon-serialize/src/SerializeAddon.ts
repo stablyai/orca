@@ -162,31 +162,26 @@ function equalBg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boole
     && cell1.getBgColor() === cell2.getBgColor();
 }
 
+/** PATCH(orca): links draw an underline of their own, so their color counts even without an SGR one. */
+function hasUnderlineColor(cell: IBufferCell | IAttributeData): boolean {
+  return !!cell.isUnderline() && !cell.isUnderlineColorDefault();
+}
+
 function equalUnderline(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
-  // If neither cell has underline, consider them equal regardless of internal underline color
-  // values
-  if (!cell1.isUnderline() && !cell2.isUnderline()) {
-    return true;
-  }
   if (cell1.getUnderlineStyle() !== cell2.getUnderlineStyle()) {
     return false;
   }
-  const cell1Default = cell1.isUnderlineColorDefault();
-  const cell2Default = cell2.isUnderlineColorDefault();
-  if (cell1Default && cell2Default) {
-    return true;
-  }
-  if (cell1Default !== cell2Default) {
+  const hasColor = hasUnderlineColor(cell1);
+  if (hasColor !== hasUnderlineColor(cell2)) {
     return false;
   }
-  return cell1.getUnderlineColor() === cell2.getUnderlineColor()
-    && cell1.getUnderlineColorMode() === cell2.getUnderlineColorMode();
+  return !hasColor || (cell1.getUnderlineColor() === cell2.getUnderlineColor()
+    && cell1.getUnderlineColorMode() === cell2.getUnderlineColorMode());
 }
 
 function equalFlags(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
   return cell1.isInverse() === cell2.isInverse()
     && cell1.isBold() === cell2.isBold()
-    && cell1.isUnderline() === cell2.isUnderline()
     && equalUnderline(cell1, cell2)
     && cell1.isOverline() === cell2.isOverline()
     && cell1.isBlink() === cell2.isBlink()
@@ -418,25 +413,27 @@ class StringSerializeHandler extends BaseSerializeHandler {
           }
           if (!equalUnderline(cell, oldCell)) {
             const style = cell.getUnderlineStyle();
+            const hasColor = hasUnderlineColor(cell);
             if (style === UnderlineStyle.NONE) {
-              sgrSeq.push(24);
-            } else if (style === UnderlineStyle.SINGLE && cell.isUnderlineColorDefault()) {
+              if (oldCell.getUnderlineStyle() !== UnderlineStyle.NONE) { sgrSeq.push(24); }
+            } else if (style === UnderlineStyle.SINGLE && !hasColor) {
               sgrSeq.push(4);
             } else {
               // Use SGR 4:X format for underline styles
               sgrSeq.push('4:' + style as unknown as number);
-              // Handle underline color
-              if (!cell.isUnderlineColorDefault()) {
-                const color = cell.getUnderlineColor();
-                if (cell.isUnderlineColorRGB()) {
-                  sgrSeq.push('58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF) as unknown as number);
-                } else {
-                  sgrSeq.push('58:5:' + color as unknown as number);
-                }
-              }
             }
-          } else if (cell.isUnderline() !== oldCell.isUnderline()) {
-            sgrSeq.push(cell.isUnderline() ? 4 : 24);
+            // Handle underline color
+            if (hasColor) {
+              const color = cell.getUnderlineColor();
+              if (cell.isUnderlineColorRGB()) {
+                sgrSeq.push('58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF) as unknown as number);
+              } else {
+                sgrSeq.push('58:5:' + color as unknown as number);
+              }
+            } else if (hasUnderlineColor(oldCell)) {
+              // PATCH(orca): neither 24 nor a new style clears the color, so it would tint a later underline.
+              sgrSeq.push(59);
+            }
           }
           if (cell.isOverline() !== oldCell.isOverline()) { sgrSeq.push(cell.isOverline() ? 53 : 55); }
           if (cell.isBlink() !== oldCell.isBlink()) { sgrSeq.push(cell.isBlink() ? 5 : 25); }
@@ -472,9 +469,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
   protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
     // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
-    const isPlaceHolderCell = cell.getWidth() === 0;
+    // PATCH(orca): unless it has text. A zero-width character right after an escape takes a column of its own.
+    const width = cell.getWidth();
+    const isZeroWidthText = width === 0 && cell.getCode() !== 0;
 
-    if (isPlaceHolderCell) {
+    if (width === 0 && !isZeroWidthText) {
       return;
     }
 
@@ -562,12 +561,13 @@ class StringSerializeHandler extends BaseSerializeHandler {
           this._currentRow += `\u001b[0m\u001b[${restoreSgrSeq.join(';')}m`;
         }
       } else {
-        this._currentRow += chars;
+        // PATCH(orca): setting the blink state again changes nothing, but keeps it from joining the previous character.
+        this._currentRow += isZeroWidthText ? `\u001b[${cell.isBlink() ? 5 : 25}m${chars}` : chars;
       }
 
       // update cursor
       this._lastContentCursorRow = this._lastCursorRow = row;
-      this._lastContentCursorCol = this._lastCursorCol = col + cell.getWidth();
+      this._lastContentCursorCol = this._lastCursorCol = col + (width || 1);
     }
   }
 
@@ -770,7 +770,10 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        content += `\u001b[?1049h\u001b[H${alternativeScreenContent}`;
+        // PATCH(orca): the normal buffer ends in the cursor's style, which would paint the alternate one.
+        const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
+        const reset = curAttrData.isAttributeDefault() ? '' : '\u001b[0m';
+        content += `\u001b[?1049h\u001b[H${reset}${alternativeScreenContent}`;
       }
     }
 

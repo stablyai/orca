@@ -47,6 +47,11 @@ export class ProgramStatusFacetStore {
     return this.byPaneKey.get(paneKey)?.facet
   }
 
+  reportsWorking(paneKey: string, agentType: string): boolean {
+    const stored = this.byPaneKey.get(paneKey)
+    return stored?.facet.state === 'working' && stored.agentType === agentType
+  }
+
   /** Return the latest working transition time while consuming states in report order. */
   noteState(
     paneKey: string,

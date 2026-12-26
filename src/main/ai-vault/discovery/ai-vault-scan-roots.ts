@@ -40,6 +40,7 @@ type LocalAiVaultScanRoots = Required<
     | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
     | 'folderWorkspacePathsById'
+    | 'taskFolderRootsByWorkspaceId'
   >
 
 /** Resolve fresh WSL roots for both listing and indexing; distros can start or stop between scans. */
@@ -99,6 +100,12 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
+        : {}),
+      ...(getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId
+        ? {
+            taskFolderRootsByWorkspaceId:
+              getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId!()
+          }
         : {}),
       wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
         ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>

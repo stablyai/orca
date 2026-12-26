@@ -17,15 +17,16 @@ import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
-} from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
   readBotOrchestrationSnapshot,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import { isHeldByItemDispatch, type BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import { isHeldByItemDispatch, type BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
+import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
@@ -109,6 +110,8 @@ export async function deleteCheckedWorkspace(args: {
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   readAutomationIndex: () => BotAutomationIndex
   now: () => number
+  /** Nobody asked for this run: `git worktree remove` looks into every linked folder, so it waits. */
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
   const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
@@ -118,6 +121,10 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+    }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -182,7 +189,11 @@ export async function deleteCheckedWorkspace(args: {
     }
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
-      const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+      const evidence = await readWorkspaceCleanupRemovalEvidence(
+        runtime,
+        runtime.parts.overview,
+        worktreeId
+      )
       assertCleanupRunning(signal)
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')

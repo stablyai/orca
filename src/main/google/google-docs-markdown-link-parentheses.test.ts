@@ -48,3 +48,34 @@ it('keeps title delimiters and escapes out of the linked text and URL', async ()
     ]
   })
 })
+
+it('links destinations with uppercase or mixed-case HTTP(S) schemes', async () => {
+  expect(
+    await markdownToDocText(
+      'See [Docs](HTTPS://example.test/Guide), [API](HTTP://example.test/v1), and [Spec](<Https://example.test/a_(b)>).'
+    )
+  ).toMatchObject({
+    text: 'See Docs, API, and Spec.',
+    spans: [
+      { start: 4, end: 8, link: 'HTTPS://example.test/Guide' },
+      { start: 10, end: 13, link: 'HTTP://example.test/v1' },
+      { start: 19, end: 23, link: 'Https://example.test/a_(b)' }
+    ]
+  })
+})
+
+it('links bare and angle-bracket destinations padded with spaces inside parentheses', async () => {
+  expect(
+    await markdownToDocText(
+      'See [Guide]( https://example.test/guide ), [Notes](https://example.test/notes ), [API]( <https://example.test/api> ), and [Ref]( <https://example.test/ref> "Ref" ).'
+    )
+  ).toMatchObject({
+    text: 'See Guide, Notes, API, and Ref.',
+    spans: [
+      { start: 4, end: 9, link: 'https://example.test/guide' },
+      { start: 11, end: 16, link: 'https://example.test/notes' },
+      { start: 18, end: 21, link: 'https://example.test/api' },
+      { start: 27, end: 30, link: 'https://example.test/ref' }
+    ]
+  })
+})

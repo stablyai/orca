@@ -30,6 +30,8 @@ export type EditorPanelContentLoadOptions = {
   externalEventGeneration?: number
   /** The active tab's load or its Retry: a user act that may start a stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Reads in a row before this one whose host connected anew before they ended. */
+  changedReads?: number
 }
 
 type UseEditorPanelExternalContentEventsParams = {

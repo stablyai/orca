@@ -12,9 +12,7 @@ import { judgeTerminalForeground } from '../lifecycle/terminal-foreground-group'
 import { readTerminalProcessRows } from '../../../pty/process-retirement/terminal-process-rows'
 import { isTerminalForegroundObservation } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-
-/** agent permits writing; shell drops readiness; unknown proves neither. */
-export type LaunchedAgentForeground = 'agent' | 'shell' | 'unknown'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 /** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
 export type ExactAgentName = { named: boolean }

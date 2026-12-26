@@ -1,7 +1,59 @@
 {
   "account": {
+    "title": "Compte",
+    "signIn": {
+      "title": "Se connecter à Orca",
+      "apple": "Continuer avec Apple",
+      "google": "Continuer avec Google",
+      "github": "Continuer avec GitHub",
+      "email": "Continuer par e-mail",
+      "company": "Se connecter avec le SSO de l’entreprise",
+      "companyRequired": "Votre entreprise n’autorise la connexion que par SSO.",
+      "unreachable": "Impossible de joindre Orca. Vérifiez votre connexion Internet.",
+      "failed": "Connexion impossible. Réessayez."
+    },
     "delete": {
-      "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai."
+      "confirmEmail": "Saisissez votre e-mail pour confirmer",
+      "title": "Supprimer votre compte Orca ?",
+      "message": "Cette action supprime définitivement {{email}} et ses données cloud. Les projets et fichiers sur vos ordinateurs sont conservés.",
+      "action": "Supprimer le compte",
+      "manualTitle": "Nous ne pouvons pas supprimer ce compte automatiquement",
+      "manualMessage": "Envoyez un e-mail à help@stably.ai et nous le supprimerons.",
+      "unnamedTeam": "l’équipe",
+      "ownerTitle": "Vous êtes propriétaire de {{name}}",
+      "ownerMessage": "Désignez quelqu’un d’autre comme propriétaire et demandez-lui de vous retirer, ou supprimez l’équipe.",
+      "memberTitle": "Vous êtes membre de {{name}}",
+      "memberMessage": "Demandez à un administrateur de l’équipe de vous en retirer, puis supprimez votre compte.",
+      "startedTitle": "Suppression lancée, mais un problème est survenu",
+      "startedMessage": "Envoyez un e-mail à help@stably.ai si vous avez besoin d’aide.",
+      "unsureTitle": "Impossible de confirmer la suppression",
+      "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai.",
+      "failedTitle": "Impossible de supprimer votre compte",
+      "failedMessage": "Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai.",
+      "failed": "Impossible de supprimer votre compte. Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Connectez-vous-y en tant que {{email}} et votre ordinateur apparaîtra ici.",
+      "title": "Ouvrez Orca sur\nvotre ordinateur",
+      "scan": "Scanner plutôt un QR code",
+      "waiting": "En attente de votre ordinateur"
+    },
+    "signOut": {
+      "title": "Se déconnecter d’Orca ?",
+      "message": "Les ordinateurs appairés avec un QR code restent sur ce téléphone.",
+      "action": "Se déconnecter"
+    },
+    "signedInAs": "Connecté en tant que",
+    "start": {
+      "scan": "Scanner le QR code",
+      "or": "ou",
+      "title": "Vos agents,\nsur votre téléphone",
+      "message": "Scannez le code dans Orca sur votre ordinateur, ou connectez-vous."
+    },
+    "workEmail": {
+      "placeholder": "E-mail",
+      "title": "Saisissez votre e-mail professionnel",
+      "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
     }
   },
   "accounts": {
@@ -357,7 +409,20 @@
       "certificateChallengeChanged": "La demande de certificat a changé. Rechargez la page et examinez le nouvel avertissement.",
       "certificateProceedFailed": "Orca n'a pas pu approuver cette demande de certificat. Rechargez la page et réessayez.",
       "certificateChallengeUnavailable": "Cette demande de certificat n'est plus disponible. Rechargez la page pour en demander une nouvelle.",
-      "thisAddress": "cette adresse"
+      "thisAddress": "cette adresse",
+      "cantReachHost": "Impossible d'accéder à {{value0}}",
+      "cantLoadPage": "Impossible de charger cette page",
+      "blockedTitle": "{{host}} est bloqué",
+      "blockedDescription": "Une extension a bloqué cette page. Pour l'ouvrir, autorisez ce site dans l'extension, puis réessayez.",
+      "notRunningTitle": "Rien ne tourne encore sur {{host}}",
+      "notRunningDescription": "Démarrez le serveur de développement de cette adresse.",
+      "refusedTitle": "{{host}} a refusé la connexion",
+      "refusedDescription": "Le site est peut-être hors service, ou l'adresse est incorrecte.",
+      "dnsTitle": "Impossible de trouver {{host}}",
+      "dnsDescription": "Vérifiez que l'adresse ne contient pas de faute.",
+      "offlineTitle": "Vous êtes hors ligne",
+      "timeoutTitle": "{{host}} a mis trop de temps à répondre",
+      "resetTitle": "La connexion à {{host}} a été interrompue"
     },
     "pagePrompt": {
       "downloadStarted": "Téléchargement vers {{path}} sur l'hôte",
@@ -418,7 +483,8 @@
       "savedForLater": "{{what}} · enregistré pour plus tard",
       "moreOptions": "Plus d’options",
       "notNow": "Pas maintenant",
-      "copyLink": "Copier le lien"
+      "copyLink": "Copier le lien",
+      "paste": "Coller"
     },
     "botContext": {
       "soulUpdated": "Âme mise à jour",
@@ -508,6 +574,7 @@
       "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
       "continuedInNewHome": "Poursuivi dans un nouveau chat principal.",
       "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
+      "dshSandboxKept": "Ce chat a été enregistré avec la sandbox de DeepSeek Harness activée, donc les commandes et les modifications de fichiers démarrent dans la sandbox. Avec l’Accès complet, Orca approuve automatiquement les demandes d’exécution en dehors de celle-ci. Pour travailler sans sandbox, démarrez un nouveau chat.",
       "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
       "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
       "historyRepaired": "Une partie de l'historique de ce chat n'a pas pu être chargée."
@@ -1031,6 +1098,7 @@
       "temporaryErrorWithHttpStatusRetryingIn": "Erreur temporaire · nouvelle tentative dans {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Erreur temporaire · nouvelle tentative ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "Erreur temporaire · nouvelle tentative (HTTP {{httpStatus}})",
+      "waitingForYou": "En attente de votre réponse",
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
@@ -1670,7 +1738,9 @@
         "update": "Mise à jour envoyée par",
         "message": "Message envoyé par",
         "notSentYet": "pas encore envoyé",
-        "workerWaiting": "En attente"
+        "workerWaiting": "En attente",
+        "notTakenYet": "Pas encore pris en charge",
+        "namesAndMore": "{{names}} et {{count}} de plus"
       },
       "kind": {
         "started": "Démarré",
@@ -1874,6 +1944,12 @@
     },
     "botNotice": {
       "settings": "Paramètres"
+    },
+    "automation": {
+      "waitingUntil": "En attente jusqu’à {{time}}",
+      "updated": "Mise à jour",
+      "created": "Créée",
+      "ran": "Exécutée"
     },
     "question": {
       "fromChat": "Du chat « {{chat}} »",
@@ -2459,6 +2535,7 @@
       "botFold": {
         "ranTimes": "{{count}} exécutions",
         "didNotFinish": "Inachevées : {{count}}",
+        "messages": "{{count}} messages",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
         "toolAdded": "Outil ajouté",
@@ -2551,7 +2628,10 @@
         "earlierMessages_many": "{{count}} messages précédents dans le fil",
         "earlierMessages_one": "{{count}} message précédent dans le fil",
         "earlierMessages_other": "{{count}} messages précédents dans le fil",
-        "via": "{{name}} via {{bot}}"
+        "via": "{{name}} via {{bot}}",
+        "itemPlace": "{{source}} {{place}}",
+        "captionPlace": "via {{place}}",
+        "caption": "{{name}} via {{place}}"
       },
       "slackMirror": {
         "copyText": "Copier le texte",
@@ -3143,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Préparation du fichier pour le partage…",
-      "retry": "Réessayer le partage"
+      "retry": "Réessayer le partage",
+      "savingVideo": "Enregistrement de la vidéo…",
+      "saveVideoFailed": "Impossible d'enregistrer la vidéo",
+      "videoTooLarge": "Les vidéos de plus de 256 Mo ne peuvent pas être enregistrées sur le téléphone",
+      "videoHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour enregistrer des vidéos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Éditeur de {{title}}"
@@ -3227,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Ouvrir dans une session",
-      "saveFirst": "Enregistrez d'abord vos modifications"
+      "saveFirst": "Enregistrez d'abord vos modifications",
+      "saveVideo": "Enregistrer la vidéo",
+      "videoSaved": "Vidéo enregistrée"
     },
     "markdownFileLink": {
       "openFailed": "Impossible d’ouvrir {{path}}",
@@ -4432,11 +4518,13 @@
       "historyTooLarge": "L'historique de cette conversation est trop volumineux pour être restauré ici.",
       "hostFault": "Orca a rencontré un problème, l'opération n'a donc pas abouti.",
       "hostFaultTryAgain": "Orca a rencontré un problème, l'opération n'a donc pas abouti. Réessayez.",
+      "hostDiskFull": "{{agent}} s’est arrêté, car le disque de l’ordinateur qui exécute ce chat était plein.",
       "hostRestarted": "Orca a redémarré avant l'envoi de ce message.",
       "hostStopped": "{{agent}} n'a jamais fini de démarrer, Orca l'a donc arrêté.",
       "interactiveAgentNotSignedIn": "Connectez-vous à {{agent}} en exécutant `{{loginCommand}}` puis en utilisant `{{slashCommand}}` sur l’ordinateur qui exécute ce chat.",
       "launchFolderMissing": "Le dossier dans lequel ce chat s'exécutait n'existe plus. Restaurez-le pour poursuivre ce chat.",
       "launchPreparationFailed": "Orca n'a pas pu préparer le démarrage de {{agent}} sur l'ordinateur qui exécute ce chat.",
+      "wslDriveWorkspaceOffline": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Sur votre ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "managedAccountEnvOverride": "Ce lancement de Claude définit ses propres variables de connexion Anthropic. Supprimez-les pour utiliser un compte Claude géré.",
       "managedAccountUnsupported": "Un compte Claude a été ajouté dans WSL, mais les chats Claude nécessitent un compte Claude sous Windows.",
       "modelUnavailable": "{{agent}} n'a pas pu utiliser {{detail}}. Choisissez un autre modèle, puis renvoyez le message.",
@@ -4507,6 +4595,7 @@
       "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
       "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
       "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
+      "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
       "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
       "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
     },
@@ -4535,6 +4624,7 @@
     },
     "header": {
       "backToWorktrees": "Retour aux worktrees",
+      "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
       "reconnectToDesktop": "Se reconnecter à l'ordinateur",
       "showSidebar": "Afficher la barre latérale",
@@ -6248,6 +6338,7 @@
     "githubProjectList": {
       "browseProjects": "Parcourir les projets",
       "chooseProject": "Choisissez un projet GitHub",
+      "currentIteration": "Actuel",
       "emptyField": "Vide",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Élément de projet · {{repository}}{{number}}",
@@ -6257,6 +6348,7 @@
       "moreFields_other": "+{{count}} champs",
       "loading": "Chargement du projet…",
       "noMatches": "Aucun élément de projet ne correspond.",
+      "noField": "Aucun {{field}}",
       "noItems": "Aucun élément de projet",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} de plus"
@@ -6991,6 +7083,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Sur votre ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord sur cet ordinateur : {{command}}",
+      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Sur votre ordinateur, ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "allAutomations": "Toutes les automatisations",
       "schedule": "Planification",
       "project": "Projet",
@@ -7155,6 +7249,7 @@
       "workspaceHostAmbiguous": "Son espace de travail s’étend sur plusieurs hôtes, il n’a donc pas de propriétaire unique."
     },
     "runFailures": {
+      "precheckExitLine": "Code de sortie {{exitCode}} · {{line}}",
       "noDispatchHost": "Aucune fenêtre Orca n’était disponible pour lancer l’automatisation.",
       "unevaluableSchedule": "Orca n’a pas pu évaluer cette automatisation et a ignoré cette occurrence.",
       "noRunnableHost": "Cette automatisation n’a pas d’hôte sur lequel s’exécuter.",
@@ -7187,8 +7282,6 @@
         "unsupported": "L’hôte sélectionné pour l’automatisation ne prend pas en charge ce projet."
       },
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
-      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
-      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
@@ -7212,6 +7305,7 @@
       "agentCommandMissing": "L’agent d’automatisation n’a pas démarré ; cet hôte n’a pas pu exécuter sa commande ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} n’a signalé aucun résultat sous 6 heures. Ouvrez la discussion avant de relancer.",
       "agentUnconfirmedAfterRestart": "{{agent}} n’a pas pu confirmer cette exécution après le redémarrage d’Orca. Ouvrez son espace de travail avant de relancer.",
+      "agentStoppedOnError": "{{agent}} s'est arrêté à cause d'une erreur avant de terminer cette exécution.",
       "agentStoppedReporting": "{{agent}} a cessé de signaler le résultat de cette exécution. Ouvrez la discussion avant de relancer.",
       "blocked": {
         "trustWorkspace": "L'agent attend que vous fassiez confiance à ce dossier.",
@@ -7382,6 +7476,11 @@
               "expired": {
                 "label": "Connexion expirée",
                 "message": "Exécutez cursor-agent login dans un terminal sur l'ordinateur qui exécute Orca, puis réessayez."
+              }
+            },
+            "copilot": {
+              "cached": {
+                "label": "Utilisation en cache"
               }
             },
             "usage": {
@@ -8400,6 +8499,7 @@
           "inChat": "dans {{chat}}",
           "newStatus": "Nouveau · {{status}}",
           "forOwner": "pour {{name}}",
+          "stateWith": "{{state}} · {{context}}",
           "commented": "Commentaire ajouté · {{status}}",
           "linkedTo": "Lien ajouté : {{name}} · {{status}}",
           "linked": "Lien ajouté · {{status}}",
@@ -8568,6 +8668,7 @@
         "links": "Liens",
         "activity": "Activité",
         "showEarlier": "Afficher les précédents",
+        "earlierFailed": "Impossible d’afficher les précédents.",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",
@@ -8639,7 +8740,8 @@
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} photos. Retirez-en quelques-unes et réessayez.",
         "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez.",
         "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez.",
-        "sending": "Envoi…"
+        "sending": "Envoi…",
+        "answeredCount": "Réponses : {{count}} sur {{total}}"
       },
       "wait": {
         "offlineSave": "{{host}} est hors ligne. Votre texte est conservé ; Enregistrer fonctionnera de nouveau à son retour.",
@@ -9152,8 +9254,10 @@
       "signInFailure": {
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
+        "privateSignInServer": "Le serveur de connexion de cette app, {{origin}}, se trouve à une adresse privée. Orca le bloque pour une app à une adresse publique.",
         "noTool": "Ce bot n’a plus cet outil.",
         "desktopOnly": "Connectez-vous depuis Orca sur {{host}}.",
+        "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
         "couldNotSignIn": "Connexion impossible. Réessayez."

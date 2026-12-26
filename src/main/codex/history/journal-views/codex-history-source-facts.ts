@@ -42,6 +42,15 @@ export const HISTORY_ITEM_TIMINGS = [
   'completedAt'
 ] as const
 
+export function copyKnown(
+  source: Record<string, unknown>,
+  keys: readonly string[]
+): Record<string, unknown> {
+  return Object.fromEntries(
+    keys.filter((key) => source[key] != null).map((key) => [key, source[key]])
+  )
+}
+
 export function terminalHistoryStatus(value: unknown): boolean {
   return typeof value === 'string' && TURN_TERMINAL.has(value)
 }

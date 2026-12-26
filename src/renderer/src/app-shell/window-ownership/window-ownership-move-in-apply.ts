@@ -20,7 +20,8 @@ type RehydrationStore = {
 function hydrateScopedWorkspaces(
   state: AppState,
   workspaceKeys: readonly string[],
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  isRuntimePartition: boolean
 ): void {
   const validKeys: WorkspaceKey[] = workspaceKeys.map((key) =>
     isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)
@@ -28,7 +29,8 @@ function hydrateScopedWorkspaces(
   state.hydrateWorkspaceSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys,
-    preserveActiveSelection: true
+    preserveActiveSelection: true,
+    ...(isRuntimePartition ? { serverSavedTerminalKeys: new Set(workspaceKeys) } : {})
   })
   state.hydrateEditorSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
@@ -277,7 +279,7 @@ export function applyMovedInSessionRehydration(params: {
   const { store, isRuntimePartition, snapshot, entries, stillOwned, session } = params
   const state = store.getState()
   if (isRuntimePartition) {
-    hydrateScopedWorkspaces(state, stillOwned, session)
+    hydrateScopedWorkspaces(state, stillOwned, session, isRuntimePartition)
     return
   }
   // On main-owned partitions (local/ssh), layout frames own structure and live PTYs. Only run
@@ -303,7 +305,7 @@ export function applyMovedInSessionRehydration(params: {
     }
   }
   if (unvisitedNonSplit.length > 0) {
-    hydrateScopedWorkspaces(state, unvisitedNonSplit, session)
+    hydrateScopedWorkspaces(state, unvisitedNonSplit, session, isRuntimePartition)
   }
   mergeNonClobberingMainOwnedState(store, activeOrLiveOrSplit, stillOwned, session)
   for (const ws of activeOrLiveOrSplit) {

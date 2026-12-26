@@ -7,6 +7,7 @@ import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-tim
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { orcaSessionAddressSql } from '../orca-session-address-sql'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, captureMailboxRead } from './message-read-mailboxes'
@@ -31,7 +32,7 @@ function runBatchedMessageMutation(
   db: OrchestrationDb,
   selection: MessageIds,
   sqlForPlaceholders: (placeholders: string) => string,
-  leadingBindings: string[] = [],
+  leadingBindings: (string | null)[] = [],
   beforeBatch: (batch: string[]) => void = () => {},
   consuming = false
 ): string[] {
@@ -64,15 +65,37 @@ function runBatchedMessageMutation(
 }
 
 function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delivered: string): void {
+  const terminal = taker.kind === 'terminal' ? taker : undefined
+  // A Run can change hands between redirect and first read. Never credit a successor's read.
   const consumed = runBatchedMessageMutation(
     db,
     ids,
     (placeholders) =>
       `UPDATE messages
        SET read = 1, ${delivered} pointer_enter_pending = 0, pointer_pty_id = NULL,
-           pointer_process_incarnation = NULL
+           pointer_process_incarnation = NULL,
+           taken_for_dispatch_id = CASE WHEN read = 0 AND redirected_dispatch_id IS NOT NULL THEN (
+             SELECT d.id FROM dispatch_contexts d
+             WHERE d.id = messages.redirected_dispatch_id
+               AND CASE
+                 WHEN d.assignee_orca_session_id IS NOT NULL THEN d.assignee_orca_session_id = ?
+                 ELSE d.process_incarnation = ? AND (d.assignee_handle = ? OR d.id = ?)
+               END
+               AND (messages.from_handle IN (
+                 'run:' || d.run_id, 'dispatch:' || d.creator_dispatch_id, d.creator_handle,
+                 ${orcaSessionAddressSql('d.creator_orca_session_id')}
+               ) OR EXISTS (
+                 SELECT 1 FROM run_coordinator_handles c
+                 WHERE c.run_id = d.run_id AND c.terminal_handle = messages.from_handle
+               ))
+           ) ELSE taken_for_dispatch_id END
        WHERE id IN (${placeholders})`,
-    [],
+    [
+      taker.kind === 'session' ? taker.sessionId : null,
+      terminal?.processIncarnation ?? null,
+      terminal?.handle ?? null,
+      terminal?.remintedDispatchId ?? null
+    ],
     (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
@@ -178,12 +201,7 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   getAllMessages(toHandle: string, limit = 20): MessageRow[] {
-    return selectMessageRows(
-      this.orchestration,
-      'FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?',
-      toHandle,
-      limit
-    )
+    return this.getAllMessagesForHandle(toHandle, limit)
   }
 
   getMessageById(id: string): MessageRow | undefined {
@@ -192,6 +210,28 @@ export class MessageInboxStore extends OrchestrationStore {
       .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
       .get(id) as MessageRow | undefined
     return message ? exposeMessageTimestamps(message) : undefined
+  }
+
+  /** The question `dispatchId`'s worker asked, whether by ask or by send. */
+  getQuestionAskedBy(messageId: string, dispatchId: string): MessageRow | undefined {
+    return selectMessageRows(
+      this.orchestration,
+      `FROM messages WHERE id = ?1 AND type = 'question' AND (
+         EXISTS (SELECT 1 FROM question_threads WHERE message_id = ?1 AND dispatch_id = ?2)
+         OR EXISTS (
+           SELECT 1 FROM message_dispatch_provenance WHERE message_id = ?1 AND dispatch_id = ?2))`,
+      messageId,
+      dispatchId
+    )[0]
+  }
+
+  /** Unread mail whose generated id carries `idPrefix`. */
+  getUnreadMessagesByIdPrefix(idPrefix: string): MessageRow[] {
+    return selectMessageRows(
+      this.orchestration,
+      "FROM messages WHERE id > ?1 || '_' AND id < ?1 || '_~' AND read = 0",
+      idPrefix
+    )
   }
 
   /** `taker` is who this read hands any agent question to, stamped in the same write. */
@@ -273,21 +313,13 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   // Resume after the outbound ask and return only replies addressed to this worker.
-  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence?: number): MessageRow[] {
-    if (afterSequence !== undefined) {
-      return selectMessageRows(
-        this.orchestration,
-        'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
-        threadId,
-        toHandle,
-        afterSequence
-      )
-    }
+  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence = 0): MessageRow[] {
     return selectMessageRows(
       this.orchestration,
-      'FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC',
+      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
       threadId,
-      toHandle
+      toHandle,
+      afterSequence
     )
   }
 }

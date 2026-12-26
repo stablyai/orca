@@ -5,6 +5,7 @@ import {
   fileUriToFilesystemPath
 } from '../../../../../shared/file-links/file-uri-path'
 import {
+  encodeLocalPathHashes,
   parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
@@ -77,7 +78,10 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
       // Convert Windows drive paths to file URLs before URL mistakes the drive letter for a scheme.
       return new URL(filesystemPathHrefToFileUri(rawHref))
     }
-    return new URL(toSameFolderFileLinkHref(rawHref), toFileUrl(sourceFilePath))
+    return new URL(
+      encodeLocalPathHashes(toSameFolderFileLinkHref(rawHref)),
+      toFileUrl(sourceFilePath)
+    )
   } catch {
     return null
   }

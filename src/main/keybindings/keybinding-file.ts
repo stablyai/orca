@@ -9,6 +9,7 @@ import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybin
 import {
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
+  omitRivalKeybindingOverrides,
   resolveKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
@@ -101,11 +102,20 @@ export function readKeybindingFile(
     ...commonOverrides,
     ...platformOverrides[keybindingPlatform]
   }
+  const readIgnoredActionIds = [
+    ...conflictIgnoredActionIds(options),
+    ...(options.unavailableActionIds ?? [])
+  ]
   const overrides = removeConflictingOverrides(
     keybindingPlatform,
-    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
+    resolveKeybindingOverrides(
+      platform,
+      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, readIgnoredActionIds),
+      defaultOverrides,
+      ignoredActionIds
+    ),
     diagnostics,
-    [...conflictIgnoredActionIds(options), ...(options.unavailableActionIds ?? [])]
+    readIgnoredActionIds
   )
 
   return {

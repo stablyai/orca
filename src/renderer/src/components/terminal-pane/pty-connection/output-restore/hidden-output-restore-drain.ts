@@ -6,6 +6,7 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type {
   HiddenOutputRestore,
   PaneSessionBase,
@@ -27,7 +28,10 @@ export type HiddenOutputRestoreDrain = {
 type HiddenOutputRestoreDrainSession = PaneSessionBase &
   HiddenOutputRestore &
   PaneStreamAdmission &
-  Pick<ConnectPanePtySession, 'noteHiddenOutputRestoreFloodBackpressure'>
+  Pick<
+    ConnectPanePtySession,
+    'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
+  >
 
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
@@ -129,6 +133,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
         snapshotPending: replayed === null && session.hiddenRestore.inFlight !== null,
         preserveReplayState
       })
+      requestInlineImageRedraw(session)
     })
   }
 

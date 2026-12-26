@@ -101,7 +101,7 @@ export function registerDroppedPathPreparationOn(options: {
         }
       }
       const { approveUncPathsForSession } =
-        await import('../../ipc/filesystem/access/unc-host-approval')
+        await import('../../filesystem/access/unc-host-approval')
       approveUncPathsForSession(args.paths)
       const { createQueueForSender } = await getModules()
       return createQueueForSender(event.sender, getActive().load)(args)

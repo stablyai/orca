@@ -7,7 +7,7 @@ import {
   chipScopes,
   hasNativeChatPendingAttachment,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 

@@ -32,11 +32,16 @@ export function noteRelayedWslHostsListed(
 export function forgetRelayedWslHostIdleMarksExcept(
   pairedEnvironmentIds: ReadonlySet<string>
 ): void {
-  for (const id of listedMachines) {
+  for (const id of new Set([...listedMachines, ...idleByMachine.keys()])) {
     if (!pairedEnvironmentIds.has(id)) {
       forgetRelayedWslHostIdleMarks(id)
     }
   }
+}
+
+/** Its socket closed: a host may stop unseen until the machine lists its hosts again. */
+export function noteRelayedWslHostListOutdated(pairedEnvironmentId: string): void {
+  listedMachines.delete(pairedEnvironmentId)
 }
 
 /** A paired machine was removed: what it listed idle goes with it. */
@@ -52,7 +57,7 @@ export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolea
   )
 }
 
-/** Listed idle, or not listed yet since Orca started: a restored tab's own call must not wake it. */
+/** Listed idle, or not listed since its socket last opened: a restored tab's own call must not wake it. */
 export function mayRelayedWslHostBeIdle(target: RelayedWslHostTarget): boolean {
   return !listedMachines.has(target.pairedEnvironmentId) || isRelayedWslHostListedIdle(target)
 }

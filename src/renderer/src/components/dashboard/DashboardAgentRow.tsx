@@ -8,10 +8,10 @@ import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import {
   AgentStateDot,
-  agentStateLabel,
   agentStateProgressLabel,
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -39,8 +39,8 @@ import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-sta
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
-import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
-import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
+import { agentChildRowMessageLine } from '@/lib/agent-status/presentation/agent-child-row-text'
+import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
 import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

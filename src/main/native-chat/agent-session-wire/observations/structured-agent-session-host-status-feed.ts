@@ -1,4 +1,8 @@
-import { LiveBackgroundWorkSignal } from '../../../../shared/agent-status/child-work/agent-background-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import {
+  LiveBackgroundWorkSignal,
+  type BackgroundTaskAnswers
+} from '#shared/agent-status/child-work/agent-background-work'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   deferredStructuredAgentSessionLogger,
@@ -13,12 +17,30 @@ import type {
 import type { StructuredAgentSessionStatusSink } from './structured-agent-session-status-ownership'
 import {
   StructuredAgentSessionSubagentRows,
+  type StructuredAgentSessionChildWorkProducer,
   type StructuredAgentSessionSubagentRowsDeps
 } from './structured-agent-session-subagent-rows'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+
+export type PublishChildWorkEvidence = (
+  id: string,
+  evidence: AgentChildWorkEvidence[],
+  producer?: StructuredAgentSessionChildWorkProducer,
+  answers?: BackgroundTaskAnswers
+) => void
+
+type AnswerState = {
+  generation?: string | null
+  pending?: ReadonlySet<string>
+  saving: Set<ReadonlySet<string>>
+  interruptedFor?: ReadonlySet<string>
+}
+
+const union = (a?: ReadonlySet<string>, b?: ReadonlySet<string>) =>
+  a && b ? new Set([...a, ...b]) : (a ?? b)
 
 /** Resolve deps lazily because field initializers run before host constructor assignments. */
 export function createStructuredAgentSessionHostStatusFeed(args: {
@@ -45,7 +67,80 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   onPublished?: StructuredAgentSessionStatusFeedDeps['onPublished']
   onAgentStarted?: (sessionId: string) => void
   onChildWorkChanged?: (sessionId: string) => void
-}): StructuredAgentSessionStatusFeed & { backgroundWork: LiveBackgroundWorkSignal } {
+}) {
+  const answers = new WeakMap<StatusFeedSession, AnswerState>()
+  const currentAnswers = (session: StatusFeedSession) => {
+    const state = answers.get(session)
+    if (state && state.generation !== session.child?.generation) {
+      // Only unfinished replies depend on the old process. Writes have their own receipts.
+      state.interruptedFor = union(state.interruptedFor, state.pending)
+      state.pending = undefined
+      state.generation = session.child?.generation
+    }
+    return state
+  }
+  const readAnswers = (id: string): BackgroundTaskAnswers | undefined => {
+    const session = args.sessions.get(id)
+    const state = session && currentAnswers(session)
+    if (!state) {
+      return
+    }
+    let owedTo = state.pending
+    for (const saving of state.saving) {
+      owedTo = union(owedTo, saving)
+    }
+    return { owedTo, interruptedFor: state.interruptedFor }
+  }
+  // Stage before publishing child endings, then include that publication in the journal barrier.
+  const stageAnswers = (id: string, next: BackgroundTaskAnswers) => {
+    const session = args.sessions.get(id)
+    if (!session) {
+      return
+    }
+    const state: AnswerState = currentAnswers(session) ?? {
+      generation: session.child?.generation,
+      saving: new Set()
+    }
+    answers.set(session, state)
+    const saving = state.pending && !next.interruptedFor ? new Set(state.pending) : undefined
+    if (saving) {
+      next.owedTo?.forEach((root) => saving.delete(root))
+      state.saving.add(saving)
+    }
+    state.pending = next.owedTo
+    state.interruptedFor = union(state.interruptedFor, next.interruptedFor)
+    const publish = async (
+      producer: StructuredAgentSessionChildWorkProducer | undefined,
+      wake: () => void
+    ) => {
+      let ok = true
+      if (producer?.written) {
+        try {
+          ok = (await producer.written()).ok
+        } catch {
+          ok = false
+        }
+      }
+      if (saving) {
+        state.saving.delete(saving)
+        if (!ok) {
+          state.interruptedFor = union(state.interruptedFor, saving)
+        }
+      }
+      if (args.sessions.get(id) !== session || currentAnswers(session) !== state) {
+        return
+      }
+      if (!state.pending && !state.saving.size) {
+        if (!state.interruptedFor) {
+          answers.delete(session)
+        }
+        wake()
+      }
+      syncWork(id)
+    }
+    return (...params: Parameters<typeof publish>) =>
+      void publish(...params).catch((error: unknown) => onWorkError(id, error))
+  }
   const subagentRows = new StructuredAgentSessionSubagentRows({
     journal: (sessionId) => args.sessions.get(sessionId)?.journal,
     fence: (sessionId) => structuredAgentSessionConversationFence(args.deps().store, sessionId),
@@ -70,16 +165,22 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
         error
       })
   })
+  const onWorkError = (sessionId: string, error: unknown) =>
+    args.deps().logger.warn('background work listener failed', {
+      scope: 'background-work-listener',
+      sessionId,
+      error
+    })
   const backgroundWork = new LiveBackgroundWorkSignal(
     (sessionId) => feed.readChildWorkRecords(sessionId),
     (sessionId) => args.sessions.get(sessionId)?.journal.cursor(),
-    (sessionId, error) =>
-      args.deps().logger.warn('background work listener failed', {
-        scope: 'background-work-listener',
-        sessionId,
-        error
-      })
+    onWorkError,
+    readAnswers
   )
+  const syncWork = (id: string) => {
+    backgroundWork.sync(id)
+    args.onChildWorkChanged?.(id)
+  }
   const feed = new StructuredAgentSessionStatusFeed({
     sessions: args.sessions,
     starting: args.starting,
@@ -106,15 +207,11 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     ...(args.onAgentStarted ? { onAgentStarted: args.onAgentStarted } : {}),
     onChildWorkChanged: (sessionId, producer) => {
       subagentRows.changed(sessionId, producer)
-      backgroundWork.sync(sessionId)
-      args.onChildWorkChanged?.(sessionId)
+      syncWork(sessionId)
     },
     drainChildWork: (sessionId) => subagentRows.drain(sessionId),
     // Forget removes the subject's children, which can withdraw a reader's exact command.
-    onSubjectForgotten: (sessionId) => {
-      backgroundWork.sync(sessionId)
-      args.onChildWorkChanged?.(sessionId)
-    }
+    onSubjectForgotten: syncWork
   })
-  return Object.assign(feed, { backgroundWork })
+  return Object.assign(feed, { backgroundWork, stageAnswers })
 }

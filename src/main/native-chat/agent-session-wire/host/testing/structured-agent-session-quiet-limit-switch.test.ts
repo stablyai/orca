@@ -53,7 +53,7 @@ async function setupQuietSwitchRig() {
   const phase = () => host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase
   await eventually(() => expect(phase()).toBe('ready'))
   host.deps.launchAccountHome = async () => home
-  await host.setSessionTabVisibility(SESSION, true)
+  await host.tabs.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
   const completions: string[] = []
   host.subscribeTurnCompletions({

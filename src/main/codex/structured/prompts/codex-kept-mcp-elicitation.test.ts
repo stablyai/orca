@@ -169,7 +169,7 @@ function createFakeCodexServer(options: {
                   relayId: server.relayId,
                   attachResult: null,
                   handedOff: false,
-                  releaseOutput: () => {
+                  releaseOutput: async () => {
                     outputReleased = true
                     replayPending()
                     resolveReleased?.()
@@ -463,7 +463,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
 
   function answerApproval(itemId: string, expectedRevision: number, optionId = 'accept') {
     const fields = { itemId, expectedRevision, optionId }
-    return host.respondToPrompt(caller(), {
+    return host.mutations.respondToPrompt(caller(), {
       envelope: promptEnvelope('approval', fields),
       kind: 'approval',
       ...fields
@@ -476,7 +476,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
       expectedRevision,
       answers: [{ questionId: 'q1', optionIds: [], other: text }]
     }
-    return host.respondToPrompt(caller(), {
+    return host.mutations.respondToPrompt(caller(), {
       envelope: promptEnvelope('question', fields),
       kind: 'question',
       ...fields
@@ -486,7 +486,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
   function waitForActionable(count = 1) {
     return vi.waitFor(
       async () => {
-        const work = await host.currentWorkAtRest(sessionId)
+        const work = await host.reads.currentWorkAtRest(sessionId)
         const prompts = work?.actionablePrompts() ?? []
         expect(prompts.length).toBeGreaterThanOrEqual(count)
         return prompts
@@ -587,11 +587,13 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect(before[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-gmail-1%3A101')
 
     await rig.restartOrcaKeepingRelay()
-    const afterFirst = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const afterFirst =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterFirst.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
     await rig.restartOrcaKeepingRelay()
-    const afterSecond = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const afterSecond =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterSecond.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
     const read = await rig.host.reads.agentReadPage(sessionId, 30)
@@ -606,7 +608,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect(server.replies).toEqual([
       { id: 101, result: { action: 'accept', content: null, _meta: null } }
     ])
-    expect((await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
+    expect((await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
   })
 
   it('heals a chat already holding 3 legacy UUID copies into 1 working card with no Cancelled receipts', async () => {
@@ -617,7 +619,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       emitOnTurnStart: false
     })
     await vi.waitFor(async () => {
-      const work = await rig.host.currentWorkAtRest(sessionId)
+      const work = await rig.host.reads.currentWorkAtRest(sessionId)
       expect(work?.working()).toBe(true)
     })
     await rig.host.flushStreamedEvents(sessionId)
@@ -637,7 +639,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       }
     })
 
-    const prompts = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const prompts = (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(prompts).toHaveLength(1)
     expect(prompts[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-heal-1%3A101')
 
@@ -669,7 +671,8 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     secondServer.pending = [gmailApprovalRequest(101)]
     await rig.restartOrcaKeepingRelay({ nextServer: secondServer })
 
-    const secondPrompts = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const secondPrompts =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(secondPrompts).toHaveLength(1)
     expect(secondPrompts[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-second%3A101')
     expect(secondPrompts[0]!.itemId).not.toBe(firstPrompt.itemId)

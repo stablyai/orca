@@ -1,7 +1,7 @@
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 function createProbeEventName(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {

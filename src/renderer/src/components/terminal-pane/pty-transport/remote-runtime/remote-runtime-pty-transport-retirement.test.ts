@@ -192,6 +192,36 @@ it('still lets a newer open wake the host after the create it replaced fails', a
   expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
 })
 
+it('keeps a live split open when separate stale host listings show only its sibling', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const leaf = { type: 'terminal', parentTabId: 'host-tab-1', leafId: 'pane:1' }
+  const sibling = { ...leaf, leafId: 'pane:2', status: 'ready', terminal: 'terminal-2' }
+  const listings = [
+    [sibling],
+    [sibling, { ...leaf, status: 'pending-handle' }],
+    [sibling],
+    [sibling, { ...leaf, status: 'ready', terminal: 'terminal-1' }]
+  ]
+  const answer = bridge.runtimeCall.getMockImplementation()!
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (request.method === 'session.tabs.list') {
+      return { ok: true, result: { tabs: listings.shift() } }
+    }
+    return request.method === 'session.tabs.activate'
+      ? { ok: false, error: { code: 'tab_not_found', message: 'tab_not_found' } }
+      : answer(request)
+  })
+  const onError = vi.fn()
+  void transport.connect({ url: '', callbacks: { onError } })
+  await vi.advanceTimersByTimeAsync(5_000)
+
+  expect(onError.mock.calls).toEqual([])
+  expect(transport.getPtyId()).toBe(toRemoteRuntimePtyId('terminal-1', wsl))
+})
+
 it('marks an exit check it repeats after the pane is live again as its own', async () => {
   const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
   onTestFinished(() => transport.destroy?.())

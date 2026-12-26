@@ -12,6 +12,11 @@ import {
 import { Store } from '../../../persistence/loading-store/store'
 import { retainOrcadMigrationSource } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import { fenceOrcadMigrationSource } from '../../../ssh/migration-source/orcad-migration-source-fence'
+import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
+import type { SshConnectionStore } from '../../../ssh/targets/ssh-connection-store'
+import { setSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
+import { setConnectionManager } from '../../../ipc/ssh/ssh-ipc-context'
+import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
 import { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
 import { commitOrcadMigrationDestination } from './orcad-migration-cutover-coordinator'
 import { runOrcadDeltaMove } from './orcad-migration-delta-move'
@@ -36,6 +41,8 @@ const ENV = '6f1f2a52-2d0a-4a55-9d0e-1f5f6f0e8a11'
 
 const directories: string[] = []
 afterEach(async () => {
+  setConnectionManager(null)
+  setSshTargetRegistryStore(null)
   await closeTestStores()
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
@@ -52,7 +59,7 @@ const repoAt = (id: string, path: string) => ({
   connectionId: TARGET.id
 })
 
-it('names the folder the server already has when it refuses the new projects', async () => {
+it('names the folder the server already has when it refuses the new projects, which stay shown', async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orcad-delta-move-'))
   directories.push(userDataPath)
   const environment = await addManagedOrcadEnvironment(userDataPath, {
@@ -95,6 +102,14 @@ it('names the folder the server already has when it refuses the new projects', a
   store.addRepo(repoAt('new', '/srv/new'))
   const changed = { environmentId: ENV, sourceChangedAt: '2026-12-25T00:00:00.000Z' }
   store.parts.sshTargets.updateSshTarget(TARGET.id, { orcadFence: changed })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the state reads only the target.
+  setSshTargetRegistryStore({
+    getTarget: (id: string) => store.getSshTarget(id)
+  } as unknown as SshConnectionStore)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getState is read.
+  setConnectionManager({
+    getState: () => ({ targetId: TARGET.id, status: 'connected', error: null, reconnectAttempt: 0 })
+  } as unknown as SshConnectionManager)
   destination.stage.mockRejectedValue(
     new Error('orcad_migration_stage_failed:orcad_migration_repository_path_conflict:/srv/new')
   )
@@ -106,7 +121,11 @@ it('names the folder the server already has when it refuses the new projects', a
       claims,
       target: store.getSshTarget(TARGET.id)!,
       environment,
-      connectDestination: async () => destination,
+      connectDestination: async () => {
+        // Starting the server sends the window a status in the middle of the move.
+        expect(getPublicSshState(TARGET.id)?.unmovedProjectsServerId).toBe(ENV)
+        return destination
+      },
       censusHost: async () => ({ verdict: 'exited', count: 0 }),
       runTargetLifecycle: (_id, operation) => operation()
     })

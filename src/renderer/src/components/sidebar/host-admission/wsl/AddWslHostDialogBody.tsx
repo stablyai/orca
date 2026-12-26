@@ -41,6 +41,10 @@ export function AddWslHostDialogBody({
     : addable.length === 1
       ? addable[0].name
       : ''
+  if (confirmingSetAside && leftoverDistro !== selectedDistro) {
+    // A list refresh took the distro away; confirming would act on another one.
+    setConfirmingSetAside(false)
+  }
 
   // Main names what a long Add waits for (e.g. another install's lock) instead of a bare spinner.
   // Every window hears every Add's progress; only this dialog's distro may change its text.

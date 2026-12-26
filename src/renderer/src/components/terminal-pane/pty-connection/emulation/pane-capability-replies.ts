@@ -7,19 +7,17 @@ import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-renderi
 import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import {
   createDiscardedPixelSizeQueryResponder,
-  installTerminalCapabilityReplyHandlers
+  installTerminalCapabilityReplyHandlers,
+  type TerminalCapabilityReplies
 } from '../../emulation/terminal-capability-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../../../shared/program-status/protocol'
 import { readCachedRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-compatibility-cache'
-import type { IDisposable } from '@xterm/xterm'
 
 export type PaneCapabilityReplies = {
   canSendDesktopQueryReply: () => boolean
   sendDesktopQueryReplyImmediate: (data: string) => boolean
-  terminalCapabilityRepliesDisposable: IDisposable & {
-    replyPrimaryDeviceAttributesQuery: () => boolean
-  }
+  terminalCapabilityRepliesDisposable: TerminalCapabilityReplies
   respondToDiscardedPixelSizeQueries: (data: string) => void
 }
 

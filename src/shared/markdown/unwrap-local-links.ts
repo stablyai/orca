@@ -7,9 +7,9 @@ import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
-const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
+const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
-const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
+const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
@@ -128,9 +128,9 @@ function unwrapOutsideFences(segment: string): string {
   return restore(text)
 }
 
-/** Unwraps non-web Markdown links and `<file://...>` autolinks outside fenced code blocks and code spans. */
+/** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
 export function unwrapLocalLinks(markdown: string): string {
-  if (!markdown.includes('](') && !/file:\/\//i.test(markdown)) {
+  if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)

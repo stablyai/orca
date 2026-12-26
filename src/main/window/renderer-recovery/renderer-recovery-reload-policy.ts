@@ -1,15 +1,20 @@
 import type { WebContents } from 'electron'
 
-import type { RecoveryReload, RecoveryReloadMilestone } from './renderer-recovery-reload-contracts'
+import type {
+  RecoveryReload,
+  RecoveryReloadMilestone,
+  RecoveryReloadTrigger
+} from './renderer-recovery-reload-contracts'
 
 // Retry once before handing recovery back to the user.
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
 // Windows reported launch failure up to 187 ms after loadFile rejected.
 export const WINDOWS_LAUNCH_FAILURE_GRACE_MS = 200
-// On macOS loadFile can reject with PID 0 a few ms before render-process-gone.
-export const MAC_RENDERER_EXIT_GRACE_MS = 50
+// On Windows and Linux the exit can trail a committed failure by hundreds of milliseconds.
+export const COMMITTED_EXIT_WAIT_MS = 450
+export const RENDERER_EXIT_GRACE_MS = 50
 // The normal recovery timer fires in 250 ms. Recheck if it was cancelled without a new load.
-export const MAC_RECOVERY_RECHECK_MS = 500
+export const RECOVERY_RECHECK_MS = 500
 
 const MILESTONE_RANK: Record<RecoveryReloadMilestone, number> = {
   none: 0,
@@ -36,15 +41,16 @@ export function observeMilestone(
   reload.progressedSinceArm = true
 }
 
-export function shouldWaitForMacExit(
+export function shouldWaitForRendererExit(
   reload: RecoveryReload,
   errorCode: string | undefined,
   contents: WebContents
 ): boolean {
+  const mac = process.platform === 'darwin'
   return (
-    process.platform === 'darwin' &&
-    !reload.macRecovery &&
-    (reload.milestone === 'committed' || canRetryBlank(reload)) &&
+    (!reload.exitRecovery || (!mac && reload.exitRecovery === 'followup')) &&
+    !isWindowsLaunch(reload) &&
+    (reload.milestone === 'committed' || (mac && canRetryBlank(reload))) &&
     errorCode === 'ERR_FAILED' &&
     !contents.isDestroyed() &&
     contents.getOSProcessId() === 0
@@ -52,8 +58,13 @@ export function shouldWaitForMacExit(
 }
 
 export function adoptNavigation(reload: RecoveryReload): void {
-  if (reload.macRecovery === 'retry' || reload.macRecovery === 'replacement') {
-    reload.macRecovery = 'replacement'
+  if (reload.exitRecovery === 'retry') {
+    reload.exitRecovery = 'replacement'
+  }
+  if (
+    reload.exitRecovery === 'replacement' ||
+    (reload.exitRecovery === 'waiting' && process.platform !== 'darwin')
+  ) {
     reload.protectReplacementPtys = true
   }
   reload.superseded = true
@@ -67,13 +78,23 @@ export function remainingMacVetoTime(reload: RecoveryReload, timeoutMs: number):
 }
 
 // A blank retry or its replacement must not consume the grace for a committed failure.
-export function deferredCommittedLoad(latest: RecoveryReload | null): boolean {
-  return latest?.macRecovery === 'waiting' || latest?.macRecovery === 'followup'
+export function inheritCommittedWait(
+  reload: RecoveryReload,
+  previous: RecoveryReload | null,
+  trigger: RecoveryReloadTrigger
+): void {
+  if (
+    trigger === 'automatic' &&
+    !isWindowsLaunch(reload) &&
+    (previous?.exitRecovery === 'waiting' || previous?.exitRecovery === 'followup')
+  ) {
+    reload.exitRecovery = 'followup'
+  }
 }
 
-export function macWaitState(reload: RecoveryReload): NonNullable<RecoveryReload['macRecovery']> {
-  if (reload.macRecovery === 'followup') {
+export function exitWaitState(reload: RecoveryReload): NonNullable<RecoveryReload['exitRecovery']> {
+  if (reload.exitRecovery === 'followup') {
     return 'waiting'
   }
-  return reload.macRecovery ?? (canRetryBlank(reload) ? 'retry' : 'waiting')
+  return reload.exitRecovery ?? (canRetryBlank(reload) ? 'retry' : 'waiting')
 }

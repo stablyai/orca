@@ -242,4 +242,62 @@ describe('durable workspace botOwner', () => {
     ).toBeNull()
     expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
   })
+
+  it('changes hands under a bot home only when the move asks for it', async () => {
+    const createdId = 'repo-demo::/work/wt-created'
+    const unownedId = 'repo-demo::/work/wt-unowned'
+    const created: WorkspaceBotOwner = {
+      installationId: INST_ALPHA,
+      botId: BOT_NOVA_ID,
+      how: 'created',
+      originChatSessionId: 'chat-nova'
+    }
+    const { store, metas } = makeInMemoryStore({
+      metas: {
+        [createdId]: makeMeta(createdId, { botOwner: created }),
+        [unownedId]: makeMeta(unownedId)
+      }
+    })
+    const move = async (workerId: string, folderId: string, takeBotOwnership?: true) => {
+      const workerRow = makeWorktreeRow(workerId)
+      await updateRuntimeManagedWorktreeMetadata({
+        selector: `id:${workerId}`,
+        updates: { lineage: { parentWorktree: `folder:${folderId}`, takeBotOwnership } },
+        store,
+        ports: {
+          resolveWorktree: async () => workerRow,
+          resolveParent: async () => ({
+            type: 'folder',
+            workspaceKey: `folder:${folderId}`,
+            folderWorkspace: makeFolder(folderId),
+            instanceId: folderId
+          }),
+          validateParent: () => {},
+          readStoreInstallationId: async () => INST_ALPHA,
+          invalidateResolved: () => {},
+          invalidateScan: () => {},
+          notifyChanged: () => {},
+          showWorktree: async () => workerRow
+        }
+      })
+      return metas[workerId]?.botOwner
+    }
+
+    // A sidebar drag or Hand to bot's own move, and its way back out.
+    expect(await move(unownedId, HOME_ORION)).toBeUndefined()
+    expect(await move(unownedId, HOME_GROUP)).toBeUndefined()
+    expect(await move(createdId, HOME_ORION)).toEqual(created)
+    expect(await move(createdId, HOME_GROUP)).toEqual(created)
+
+    expect(await move(createdId, HOME_NOVA, true)).toEqual(created)
+    // `worktree set --parent-worktree current` from Orion's Home Chat (#82063).
+    expect(await move(createdId, HOME_ORION, true)).toEqual({
+      installationId: INST_ALPHA,
+      botId: BOT_ORION_ID,
+      how: 'handed-over'
+    })
+    expect(
+      botOwnerOf(store, { workspaceId: createdId }, { ownInstallationId: INST_ALPHA })
+    ).toMatchObject({ kind: 'bot', botId: BOT_ORION_ID })
+  })
 })
