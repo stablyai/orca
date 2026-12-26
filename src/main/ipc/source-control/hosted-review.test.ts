@@ -42,7 +42,7 @@ vi.mock('../../wsl/filesystem/wsl-path-blocked-distro', async (importOriginal) =
   blockedWslDistroForPath: async (path: string) =>
     path === STOPPED_WORKTREE ? { distro: 'Ubuntu', state: 'stopped' } : null
 }))
-vi.mock('../worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (path: string) => resolve(path)
 }))
 vi.mock('../../source-control/hosted-review-creation', () => ({

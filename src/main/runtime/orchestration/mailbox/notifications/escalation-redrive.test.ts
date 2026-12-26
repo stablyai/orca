@@ -36,8 +36,9 @@ const WORKER_ADDRESS = formatOrcaSessionAddress(WORKER)
 const SECOND_COORDINATOR = testOrcaSessionId('b6becf4f-2616-5341-ad08-564def3e737b')
 
 class Runtime extends OrcaRuntimeService {
-  protected override orchestrationDbPath(): string {
-    return join(directory, 'orchestration.sqlite')
+  constructor() {
+    super()
+    this.parts.orchestration.orchestrationDbPath = () => join(directory, 'orchestration.sqlite')
   }
 
   observeEndedWorker(db: OrchestrationDb, dispatch: DispatchContextRow): void {
@@ -53,7 +54,7 @@ class Runtime extends OrcaRuntimeService {
         processExited: true,
         gone: { reason: 'exited', lastOutput: undefined }
       },
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
@@ -63,7 +64,7 @@ class Runtime extends OrcaRuntimeService {
   ): Promise<void> {
     return reportWorkerStopsAcrossRestart({
       db,
-      reportDeps: this.workerTurnStopReportDeps,
+      reportDeps: this.parts.workers.workerTurnStopReportDeps,
       reportRestingPane: async () => {},
       reportUnconfirmedStart: async () => {},
       chats
@@ -76,7 +77,7 @@ class Runtime extends OrcaRuntimeService {
       { kind: 'local', dispatch },
       { reason: 'exited', from: WORKER_ADDRESS, lastOutput: undefined },
       stopReportId(dispatch.id, 'exit'),
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
@@ -94,26 +95,26 @@ class Runtime extends OrcaRuntimeService {
           lastOutput: undefined
         }
       },
-      this.workerTurnStopReportDeps
+      this.parts.workers.workerTurnStopReportDeps
     )
   }
 
   pointerDeliveries() {
-    return this.orchestrationMailboxPointerDelivery
+    return this.parts.mail.orchestrationMailboxPointerDelivery
   }
 
   pendingRetries(): number {
-    return this.mailPointerRepointScheduler.pendingCount
+    return this.parts.mail.mailPointerRepointScheduler.pendingCount
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
+    this.parts.mail.mailPointerRepointScheduler.clear()
     this.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {
     return new Promise((resolve) => {
-      this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
+      this.parts.mail.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(
         mailbox,
         undefined,
         resolve

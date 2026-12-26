@@ -6049,6 +6049,7 @@
     "githubProjectList": {
       "browseProjects": "プロジェクトを参照",
       "chooseProject": "GitHub プロジェクトを選択",
+      "currentIteration": "現在",
       "emptyField": "空欄",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "プロジェクトアイテム · {{repository}}{{number}}",

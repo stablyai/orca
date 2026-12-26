@@ -13,7 +13,7 @@ import {
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
 } from './client-session-tab-selection-projection'
-import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../construction/mobile-session-tab-subscription'
 
 type EmitToClient = (
   frame: RuntimeMobileSessionTabsResult,

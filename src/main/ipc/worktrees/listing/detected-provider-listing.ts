@@ -28,11 +28,11 @@ import {
   findExactRepoOwner,
   hasConflictingStoredWorktreeOwner,
   isCapturedRepoCurrent
-} from './worktree-host-ownership'
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   applyFreshDetectedWorktreeScanSideEffects,
   listDetectedGitWorktrees
-} from './detected-worktree-scan-cache'
+} from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import {
   getLocalWorktreeCatalogVersion,
   isLocalWorktreeScanGenerationCurrent,
