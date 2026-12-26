@@ -1,5 +1,5 @@
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
-import { RESUME_COMMAND_REQUIRED } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { RESUME_COMMAND_REQUIRED } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { it, expect, vi } from 'vitest'
 import { reopenWithCommand } from './cold-restore-resume-startup'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'

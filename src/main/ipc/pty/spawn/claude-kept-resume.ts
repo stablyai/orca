@@ -1,7 +1,7 @@
 import {
   RESUME_COMMAND_REQUIRED,
   resumeAccountErrors
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
