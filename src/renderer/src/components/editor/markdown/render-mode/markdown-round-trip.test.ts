@@ -102,6 +102,14 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('keeps an indented first block in a collapsible section', () => {
+    const section = (body: string) => `<details>\n<summary>Steps</summary>\n\n${body}\n\n</details>`
+    expect(roundTripMarkdown(section('    npm install\n    npm test'))).toBe(
+      section('```\nnpm install\nnpm test\n```')
+    )
+    expect(roundTripMarkdown(section('  - one\n  - two'))).toBe(section('- one\n- two'))
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(

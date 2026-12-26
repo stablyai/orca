@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
@@ -72,6 +73,7 @@ export class BrowserExtensionProfileDocumentStore {
     private readonly directoryName = SYNC_STORAGE_DIRECTORY
   ) {}
 
+  /** Throws when the saved items cannot be read; nothing is cached then, so a later call can succeed. */
   read(profileId: string, extensionId: string): BrowserExtensionProfileDocumentItems {
     let byExtension = this.cache.get(profileId)
     if (!byExtension) {
@@ -298,7 +300,11 @@ export class BrowserExtensionProfileDocumentStore {
         readFileSync(join(this.profileDirectory(profileId), this.fileName(extensionId)), 'utf8')
       )
       return isItems(raw) ? raw : {}
-    } catch {
+    } catch (error) {
+      // The items are still in the file; starting empty would let the next write replace them.
+      if (isUnreadableError(error)) {
+        throw error
+      }
       return {}
     }
   }
