@@ -1,3 +1,4 @@
+import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
@@ -24,6 +25,7 @@ import {
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import {
+  findCodexAccount,
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
   normalizeCodexRuntimeSelection,
@@ -194,7 +196,8 @@ export class CodexAccountSelection {
     }
 
     beforeCommit?.()
-    const previousSettings = this.dependencies.store.getSettings()
+    const { rateLimits, store } = this.dependencies
+    const previousSettings = store.getSettings()
     const outgoingAccountId = getSelectedCodexAccountIdForTarget(previousSettings, effectiveTarget)
     const nextSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(previousSettings),
@@ -207,6 +210,9 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
+    const incoming =
+      beforeCommit && accountId ? rateLimits.inactiveReading('codex', accountId) : undefined
+    let login: AccountChangeOptions['login']
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
@@ -217,13 +223,18 @@ export class CodexAccountSelection {
       ) {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
+      if (incoming) {
+        const current = store.getSettings()
+        const id = getSelectedCodexAccountIdForTarget(current)
+        login = findCodexAccount(current.codexManagedAccounts, id)
+      }
     } finally {
       // The saved selection stands even if sync throws; its usage must not stay the old account's.
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
         effectiveTarget,
-        beforeCommit ? { skipFetch: true } : undefined
+        beforeCommit ? { skipFetch: true, incoming, login } : undefined
       )
     }
     return this.snapshot()
@@ -305,7 +316,7 @@ export class CodexAccountSelection {
   private startQuotaRefresh(
     outgoingAccountId: string | null | undefined,
     target: CodexAccountSelectionTarget | undefined,
-    options?: { skipFetch?: boolean }
+    options?: AccountChangeOptions
   ): void {
     void this.dependencies.rateLimits
       .refreshForCodexAccountChange(outgoingAccountId, target, options)

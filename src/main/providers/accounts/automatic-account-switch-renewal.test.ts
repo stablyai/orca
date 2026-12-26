@@ -78,9 +78,10 @@ it.each([
     const threads = [t.thread(), t.thread('session-b')]
     const b = { accountId: 'b', runtime: 'host', wslDistro: null } as const
     const readB = () => getObservedAccountUsage(t.rateLimits.cachedAccountUsage(provider, true), b)
-    expect(readB()).not.toBeNull()
+    const before = readB()
+    expect(before).not.toBeNull()
     await t.sweep()
-    expect(readB()).toBeNull()
+    expect(readB()).toEqual(before)
     await eventually(() => expect([t.sends(), t.sends('session-b')]).toEqual([1, 1]))
     await t.sweep()
     expect([t.sends(), t.sends('session-b')]).toEqual([1, 1])

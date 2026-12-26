@@ -1,3 +1,5 @@
+import { createRenewalRig } from './automatic-switch-renewal.test-fixture'
+import { makeReading } from './automatic-switch.test-fixture'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -231,3 +233,74 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['claude', 'codex'] as const)(
+  'keeps %s limits across automatic selection until reset or a different login',
+  async (provider) => {
+    const t = await createRenewalRig(provider, ['a', 'b', 'c'], 'a', {})
+    try {
+      const s = t.rateLimits
+      const cache =
+        provider === 'claude' ? s['parts'].inactiveClaude.cache : s['parts'].inactiveCodex.cache
+      const until = NOW + HOUR
+      const b = makeReading(provider, 'b', {
+        session: [5, NOW - 1],
+        weekly: [100, until],
+        updatedAt: NOW - 1000
+      })
+      if (provider === 'claude') {
+        b.fableWeekly = b.weekly
+        b.weekly = null
+        b.usageMetadata = { ...b.usageMetadata, authProvenance: 'profile:b' }
+      }
+      cache.set('b', b)
+      t.readLive(100, until)
+      t.readInactive('c', 100, until)
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      await expect(
+        t.select('b', () => {
+          throw new Error('superseded')
+        })
+      ).rejects.toThrow('superseded')
+      expect(s.usageReading(provider)?.usageMetadata?.readingAccount?.accountId).toBe('a')
+      await t.select('b', () => {})
+      expect((await s.getState())[provider]).toMatchObject({
+        session: null,
+        updatedAt: NOW - 1000,
+        usageMetadata: { readingAccount: { accountId: 'b' } }
+      })
+      if (provider === 'claude') {
+        s.setAccountUsageDeltasEnabled(() => true)
+        s.setLiveUsageAccountResolver(() => ({
+          account: { accountId: 'b', runtime: 'host', wslDistro: null },
+          credentialRevision: 1,
+          selectedOnHost: true
+        }))
+        const home = t.launchHome().path
+        s.bindClaudeRateLimits(home, 'b')!({
+          configDir: home,
+          sessionId: 'opus',
+          fiveHour: { used_percentage: 5, resets_at: until },
+          sevenDay: null
+        })
+        expect((await s.getState()).claude?.session?.usedPercent).toBe(5)
+        expect(t.targetHold('b', 'claude-opus-4-8', NOW)).toBeUndefined()
+      }
+      expect(t.targetHold('b', 'claude-fable-5', NOW)).toBe(until)
+      const changed = { lastAuthenticatedAt: NOW + 1 }
+      const settings = t.settings()
+      t.updateSettings({
+        claudeManagedAccounts: settings.claudeManagedAccounts.map((a) =>
+          a.id === 'c' ? { ...a, ...changed } : a
+        ),
+        codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
+          a.id === 'c' ? { ...a, ...changed } : a
+        )
+      })
+      await t.select('c', () => {})
+      expect((await s.getState())[provider]).toBeNull()
+    } finally {
+      await t.dispose()
+    }
+  }
+)

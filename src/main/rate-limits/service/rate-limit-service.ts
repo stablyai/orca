@@ -218,6 +218,14 @@ export class RateLimitService {
     return this.parts.accountRequests.readingSource(provider)
   }
 
+  /** Publishing selection can prune this row before the account change finishes. */
+  inactiveReading(provider: 'claude' | 'codex', id: string) {
+    const { inactiveClaude, inactiveCodex } = this.parts
+    const reading = (provider === 'claude' ? inactiveClaude : inactiveCodex).cache.get(id)
+    const slot = reading?.usageMetadata?.readingAccount
+    return slot?.runtime === 'host' && slot.accountId === id ? reading : undefined
+  }
+
   cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
     return this.parts.accountRequests.cached(provider, forSwitch)
   }
