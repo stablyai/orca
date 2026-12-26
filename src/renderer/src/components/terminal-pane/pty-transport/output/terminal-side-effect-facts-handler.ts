@@ -83,6 +83,8 @@ type TerminalSideEffectFactConsumerCallbacks = {
   /** DECSET 2031 withdrawal observed by main's tracker. Clears the pane's
    *  subscription registry so later theme flips stop pushing CSI 997. */
   onMode2031Unsubscribe?: () => void
+  /** The replay on register names a subscription made before this consumer. */
+  onMode2031Restored?: () => void
   /** The host saw the tracked foreground agent exit, which may print nothing. */
   onForegroundChanged?: () => void
   onRuntimeInput?: () => void
@@ -190,7 +192,10 @@ function applyBatches(
         continue
       }
       if (batch.replay) {
-        // Replay restores only titles, never historical attention; reject titles older than the latest live sequence.
+        if (batch.facts.some((fact) => fact.kind === '2031-subscribe')) {
+          entry.callbacks.onMode2031Restored?.()
+        }
+        // Otherwise replay restores only titles, never historical attention; reject titles older than the latest live sequence.
         if (entry.lastLiveTitleSeq !== null && batch.seq <= entry.lastLiveTitleSeq) {
           continue
         }

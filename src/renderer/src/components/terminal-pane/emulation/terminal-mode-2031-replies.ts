@@ -4,7 +4,13 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+
+/** The mode each PTY's program last knew. Outlives the pane, so a remount can report a switch it missed. */
+export const lastKnownMode2031ByPtyId = new BoundedMap<string, TerminalColorSchemeMode>({
+  maxEntries: 1_000
+})
 
 type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
 
@@ -44,5 +50,8 @@ export function maybePushMode2031Flip(
     return false
   }
   paneLastThemeMode.set(paneId, mode)
+  if (ptyId) {
+    lastKnownMode2031ByPtyId.set(ptyId, mode)
+  }
   return true
 }

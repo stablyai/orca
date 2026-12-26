@@ -161,6 +161,8 @@ export type PtyCallbacks = {
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
   onOutputGapRecovered?: () => void
+  /** The host already knows this program follows light/dark switches (mode 2031). */
+  onMode2031Subscribed?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }

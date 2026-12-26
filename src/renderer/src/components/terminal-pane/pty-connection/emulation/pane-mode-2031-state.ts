@@ -3,9 +3,13 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import {
   resolveTerminalColorSchemeMode,
   scanMode2031ReplyDecision,
-  INITIAL_MODE_2031_REPLY_SCAN_STATE
+  INITIAL_MODE_2031_REPLY_SCAN_STATE,
+  type TerminalColorSchemeMode
 } from '../../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
-import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replies'
+import {
+  lastKnownMode2031ByPtyId,
+  maybePushMode2031Flip
+} from '../../emulation/terminal-mode-2031-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
@@ -13,8 +17,21 @@ export type PaneMode2031State = {
   observeLiveMode2031Chunk: (data: string) => void
   clearPaneMode2031State: () => void
   handleHiddenMode2031SubscribeFact: () => void
+  restoreMode2031Subscription: () => void
   catchUpMode2031: () => void
   handleHiddenMode2031UnsubscribeFact: () => void
+}
+
+function notePtyMode2031(session: PaneSessionBase, mode: TerminalColorSchemeMode | null): void {
+  const ptyId = session.transport.getPtyId()
+  if (!ptyId) {
+    return
+  }
+  if (mode) {
+    lastKnownMode2031ByPtyId.set(ptyId, mode)
+  } else {
+    lastKnownMode2031ByPtyId.delete(ptyId)
+  }
 }
 
 type LivePaneMode2031ObservationSession = PaneMode2031ResetSession &
@@ -33,6 +50,7 @@ export function bindLivePaneMode2031Observation(session: LivePaneMode2031Observa
     if (result.decision === 'unsubscribed') {
       session.deps.paneMode2031Ref.current.delete(session.pane.id)
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+      notePtyMode2031(session, null)
     }
     // A repeated DECSET must not overwrite a report still owed after a hold or outage.
     if (
@@ -41,13 +59,14 @@ export function bindLivePaneMode2031Observation(session: LivePaneMode2031Observa
     ) {
       return
     }
-    const settings = useAppStore.getState().settings
+    const mode = resolveTerminalColorSchemeMode(
+      useAppStore.getState().settings,
+      getSystemPrefersDark()
+    )
     // Seed the current mode so unrelated appearance reapply cannot masquerade as a theme flip.
     session.deps.paneMode2031Ref.current.set(session.pane.id, true)
-    session.deps.paneLastThemeModeRef.current.set(
-      session.pane.id,
-      resolveTerminalColorSchemeMode(settings, getSystemPrefersDark())
-    )
+    session.deps.paneLastThemeModeRef.current.set(session.pane.id, mode)
+    notePtyMode2031(session, mode)
   }
 }
 
@@ -80,7 +99,23 @@ export function bindHiddenPaneMode2031Facts(
       useAppStore.getState().settings,
       getSystemPrefersDark()
     )
+    if (!session.deps.paneMode2031Ref.current.get(session.pane.id)) {
+      notePtyMode2031(session, mode)
+    }
     session.deps.recordPaneMode2031Subscription?.(session.pane.id, mode)
+  }
+  // The program subscribed before this pane; report only a switch this window knows it missed.
+  session.restoreMode2031Subscription = (): void => {
+    if (session.disposed || session.deps.paneMode2031Ref.current.get(session.pane.id)) {
+      return
+    }
+    const known =
+      lastKnownMode2031ByPtyId.get(session.transport.getPtyId() ?? '') ??
+      resolveTerminalColorSchemeMode(useAppStore.getState().settings, getSystemPrefersDark())
+    session.deps.paneMode2031Ref.current.set(session.pane.id, true)
+    session.deps.paneLastThemeModeRef.current.set(session.pane.id, known)
+    notePtyMode2031(session, known)
+    session.catchUpMode2031()
   }
   // Report a mode change skipped while the stream was down or another viewer held the grid (#10913).
   session.catchUpMode2031 = (): void => {
@@ -103,5 +138,6 @@ export function bindHiddenPaneMode2031Facts(
     }
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    notePtyMode2031(session, null)
   }
 }
