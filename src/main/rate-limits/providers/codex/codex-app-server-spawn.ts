@@ -42,15 +42,31 @@ import { codexUnavailable } from './codex-rate-limit-unavailable'
 import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
 import { sendGuardedCodexGet } from './codex-usage-retry-guard'
 
-export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
+export function requestCodexBackend(
+  url: string,
+  init: RequestInit,
+  networkProxySettings?: NetworkProxySettings
+): Promise<Response> {
+  const requestInit: RequestInit = { ...init, credentials: 'omit' }
+  const client = getMainHttpClient()
+  if (networkProxySettings?.httpProxyUrl?.trim() && client.appliesConfiguredProxy === false) {
+    if (!client.fetchThroughProxy) {
+      return Promise.reject(
+        new Error('Configured proxy cannot be enforced for Codex backend requests on this host.')
+      )
+    }
+    return client.fetchThroughProxy(networkProxySettings, url, requestInit)
+  }
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
+  return client.fetch(url, requestInit)
 }
 
 /** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */
 function guardedCodexBackendRequest(options?: CodexRateLimitFetchOptions): CodexBackendRequest {
   return (url, init) =>
-    sendGuardedCodexGet(url, init, options, () => requestCodexBackend(url, init))
+    sendGuardedCodexGet(url, init, options, () =>
+      requestCodexBackend(url, init, options?.networkProxySettings)
+    )
 }
 
 export async function supplementBackendMetadata(

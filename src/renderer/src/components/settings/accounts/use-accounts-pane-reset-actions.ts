@@ -142,7 +142,8 @@ export function useAccountsPaneResetActions(
     scopeEnvironmentId,
     remoteHostSnapshot,
     codexSectionShown,
-    codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null
+    codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null,
+    'settings'
   )
   const claudeReset = useClaudeResetAction(
     liveClaudeLimits,

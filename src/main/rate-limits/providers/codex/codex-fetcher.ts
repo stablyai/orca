@@ -11,10 +11,15 @@ import {
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
 import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
+import { invalidateSystemProxyLookupCache } from '../../../network/system-proxy-lookup-cache'
 import {
+  clearCodexPacProxyFailure,
   codexAuthPresenceFailureMessage,
+  markCodexPacProxyFailed,
+  resolveCodexHostProxyPlan,
   resolveManagedCodexAuthFallback,
-  runCodexProbeWithProxyPlan
+  runCodexProbeWithProxyPlan,
+  shouldRetryCodexPacProxyFailure
 } from './codex-rpc-proxy-env'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import {
@@ -113,12 +118,23 @@ export async function consumeCodexRateLimitResetCredit(options: {
   if (authPresence !== 'present') {
     throw new Error(codexAuthPresenceFailureMessage(authPresence))
   }
-  try {
-    return await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(options.codexHomePath),
-      async () => {
-        const codexHomePath = options.codexHomePath
-        const isWslHome = Boolean(codexHomePath && parseWslUncPath(codexHomePath))
+  const codexHomePath = options.codexHomePath
+  const isWslHome = Boolean(codexHomePath && parseWslUncPath(codexHomePath))
+  const isWslProbe = process.platform === 'win32' && isWslHome
+  const lockKey = resolveCodexHomeProcessLockKey(codexHomePath)
+  const baseEnv = isWslProbe ? processEnvWithoutCodexHome() : { ...process.env }
+  const proxyPlan = isWslProbe
+    ? { attempts: [{ env: baseEnv, routeKey: null, isDirect: true }] }
+    : await resolveCodexHostProxyPlan(
+        codexHomePath ? { ...baseEnv, CODEX_HOME: codexHomePath } : baseEnv,
+        options.networkProxySettings,
+        undefined
+      )
+  let lastError: unknown
+  for (let i = 0; i < proxyPlan.attempts.length; i += 1) {
+    const attempt = proxyPlan.attempts[i]!
+    try {
+      const outcome = await withCodexHomeProcessLock(lockKey, async () => {
         const refusal =
           isWslHome && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
         if (refusal) {
@@ -128,19 +144,35 @@ export async function consumeCodexRateLimitResetCredit(options: {
           {
             codexHomePath,
             networkProxySettings: options.networkProxySettings,
+            envOverride: attempt.env,
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },
           (ctx) => consumeCodexResetCreditViaRpc({ ...ctx, idempotencyKey: options.idempotencyKey })
         )
+      })
+      clearCodexPacProxyFailure(attempt.routeKey)
+      return outcome
+    } catch (error) {
+      // Older Codex CLIs lack account/rateLimitResetCredit/consume; fall back to HTTP (#5494).
+      if (error instanceof CodexRpcMethodUnsupportedError) {
+        return consumeCodexRateLimitResetCreditFromBackend(options, (url, init) =>
+          requestCodexBackend(url, init, options.networkProxySettings)
+        )
       }
-    )
-  } catch (error) {
-    // Older Codex CLIs lack account/rateLimitResetCredit/consume; fall back to HTTP (#5494).
-    if (error instanceof CodexRpcMethodUnsupportedError) {
-      return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
+      lastError = error
+      const retryableProxyFailure = shouldRetryCodexPacProxyFailure(
+        error instanceof Error ? error.message : String(error)
+      )
+      if (retryableProxyFailure && proxyPlan.fromSystemProxyLookup) {
+        invalidateSystemProxyLookupCache()
+      }
+      if (i + 1 === proxyPlan.attempts.length || !retryableProxyFailure) {
+        throw error
+      }
+      markCodexPacProxyFailed(attempt.routeKey)
     }
-    throw error
   }
+  throw lastError
 }
 
 export async function fetchCodexRateLimits(
