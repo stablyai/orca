@@ -2624,7 +2624,7 @@
         "loading": "{{provider}}-Nutzung wird geladen…",
         "account": "Von diesem Chat verwendetes Konto",
         "retry": "Erneut versuchen",
-        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "noQuota": "Für dieses Konto sind keine Kontingentdaten verfügbar.",
         "claudeAccount": "Claude-Konto",
         "googleAccount": "Gespeichertes Google-Konto",
         "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
@@ -2807,7 +2807,7 @@
       "title": "Arbeitsbereichsaktualisierungen"
     },
     "troubleshootCommonIssues": {
-      "allowNotifications": "Prüfen, ob Orca-Benachrichtigungen in den Systemeinstellungen erlaubt sind und „Focus“ oder „Do Not Disturb“ deaktiviert ist.",
+      "allowNotifications": "Prüfen, ob Orca-Benachrichtigungen in den Systemeinstellungen erlaubt sind und weder „Fokus“ noch „Nicht stören“ (Android: „Bitte nicht stören“) aktiv ist.",
       "checkTailnet": "Prüfen, ob der Computer nicht im Ruhezustand ist und im Tailnet als verbunden angezeigt wird.",
       "disableVpn": "Dieses VPN deaktivieren oder Split-Tunneling / „Allow LAN“ aktivieren.",
       "notificationsIssue": "Benachrichtigungen kommen nicht an",
@@ -2819,7 +2819,7 @@
       "firewallIssue": "Port {{port}} ist blockiert",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
       "keepTailscaleOn": "Host-Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale – Tailscale eingeschaltet lassen.",
-      "macosFirewall": "macOS: System Settings → Network → Firewall – Orca zulassen.",
+      "macosFirewall": "macOS: Systemeinstellungen → Netzwerk → Firewall – Orca zulassen.",
       "notificationNetwork": "Mobilfunk oder ein anderes WLAN ausprobieren. Treffen Benachrichtigungen nach dem Wechsel ein, verzögert das ursprüngliche Netzwerk möglicherweise die Zustellung.",
       "openDesktop": "Orca muss auf dem Computer geöffnet sein, um Verbindungen anzunehmen.",
       "pairAfterUpdate": "Nach einem Update ist möglicherweise eine erneute Kopplung per QR-Code nötig.",
@@ -2834,7 +2834,7 @@
       "updateTailscale": "Die Tailscale-App aktualisieren – neuere Versionen beheben Fehler beim Wiederverbinden.",
       "vpnRouting": "Andere VPNs als Tailscale können lokalen Datenverkehr über einen entfernten Server leiten.",
       "wifiSignal": "Die WLAN-Signalstärke auf dem Smartphone prüfen.",
-      "windowsFirewall": "Windows: Defender Firewall → Allow app – Orca für Private networks aktivieren."
+      "windowsFirewall": "Windows: Firewall & Netzwerkschutz → Zugriff von App durch Firewall zulassen – Orca für private Netzwerke aktivieren."
     },
     "troubleshootView": {
       "commonIssues": "Häufige Probleme",
@@ -2920,7 +2920,7 @@
       "handshakeTimeoutNextStep": "Prüfe, ob auf dem Desktop eine kompatible Orca-Version läuft, und versuche es erneut.",
       "healthy": "Die Verbindung ist intakt.",
       "healthyViaPath": "Die Verbindung ist über {{path}} intakt.",
-      "keepOpenRetryAuto": "Lass Orca geöffnet; die Wiederherstellung sollte automatisch erneut versuchen.",
+      "keepOpenRetryAuto": "Lass Orca geöffnet; die Wiederherstellung sollte es automatisch erneut versuchen.",
       "livenessTimeout": "{{path}} antwortet nicht mehr auf authentifizierte Integritätsprüfungen.",
       "livenessTimeoutNextStep": "Orca hat die veraltete Sitzung geschlossen und die Wiederherstellung gestartet.",
       "noActionNeeded": "Keine Aktion erforderlich.",
@@ -2945,7 +2945,7 @@
       "relayUnreachableNextStep": "Prüfe die Netzwerkverbindung dieses Telefons; die Relay-Wiederherstellung versucht es automatisch erneut.",
       "repairPhone": "Kopple dieses Telefon erneut.",
       "suspendedDial": "Die Zustellung der Verbindungsfrist wurde verzögert; die App war möglicherweise angehalten.",
-      "suspendedDialNextStep": "Orca wählt erneut, um die Verbindung zu prüfen. Lass die App während des Versuchs geöffnet.",
+      "suspendedDialNextStep": "Orca baut die Verbindung erneut auf, um sie zu prüfen. Lass die App während des Versuchs geöffnet.",
       "tailscaleTimeout": "Der gespeicherte Tailscale-Endpunkt hat vor dem Verbindungs-Timeout nicht geantwortet.",
       "unknown": "Aus den aufgezeichneten Ereignissen lässt sich keine einzelne Fehlerursache ermitteln.",
       "unknownNextStep": "Führe nach dem nächsten Verbindungsversuch die Diagnose erneut aus und kopiere den Bericht."
@@ -2961,7 +2961,7 @@
       "alreadyActive": "Auf dem Computer oder einem anderen Smartphone wird bereits diktiert. Orca auf dem Computer aktualisieren, um auf mehreren Geräten gleichzeitig zu diktieren.",
       "cloudModelNeedsKey": "OpenAI-Schlüssel erforderlich",
       "openAiCompatibleLabel": "OpenAI-kompatibel",
-      "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. Zum Diktieren auf beiden Geräten Orca aktualisieren ({{update}}).",
+      "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. {{update}}, um auf beiden Geräten zu diktieren.",
       "deleteFailed": "Modell konnte nicht gelöscht werden",
       "desktopUpdateRequired": "Die gekoppelte Orca-Desktop-App aktualisieren, um die Spracheingabeeinstellungen auf dem Smartphone zu nutzen.",
       "downloadFailed": "Download konnte nicht gestartet werden",
@@ -3009,7 +3009,7 @@
       "connectionSlow": "Verbindung zu langsam",
       "phoneStopped": "Auf diesem Telefon gestoppt",
       "stopped": "Diktat gestoppt",
-      "recordingKept": "Aufnahme behalten"
+      "recordingKept": "Aufnahme gesichert"
     },
     "announce": {
       "typedInto": "Eingetippt in {{target}}",
