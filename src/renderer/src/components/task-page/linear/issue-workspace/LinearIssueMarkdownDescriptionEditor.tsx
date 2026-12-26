@@ -17,6 +17,7 @@ import {
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -94,6 +95,24 @@ export function LinearIssueMarkdownDescriptionEditor({
         )
       },
       handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
+        if (
+          event.key === 'Escape' &&
+          !isImeOwnedKeyboardEvent(event) &&
+          editorRef.current?.view.composing !== true
+        ) {
+          const editor = editorRef.current
+          if (!editor) {
+            return false
+          }
+          event.preventDefault()
+          const loaded = loadedRef.current
+          editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(loaded.value, codec), {
+            contentType: 'markdown',
+            emitUpdate: false
+          })
+          editor.commands.blur()
+          return true
+        }
         if (!isScreenSubmitShortcut(event)) {
           return false
         }
@@ -102,7 +121,7 @@ export function LinearIssueMarkdownDescriptionEditor({
         return true
       }
     }),
-    [richMarkdownSpellcheckEnabled, t]
+    [codec, richMarkdownSpellcheckEnabled, t]
   )
   const mirrorMarkdownEditorFocus = (focused: boolean): void => {
     mirroredMarkdownFocusRef.current = focused
