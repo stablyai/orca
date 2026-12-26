@@ -1,10 +1,11 @@
 // Real Git, stopped before and after each of its steps, as a crash would.
 import { execFile } from 'node:child_process'
+import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isThere } from './distro-worktree-move-check'
 import {
   isBranchMoved,
@@ -12,6 +13,21 @@ import {
   putBranchBack,
   unlockTarget
 } from './distro-worktree-move-git'
+
+const crash = vi.hoisted(() => {
+  const held: { atRemovalOf: string | null } = { atRemovalOf: null }
+  return held
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  const rm: typeof fs.rm = async (path, options) => {
+    if (path === crash.atRemovalOf) {
+      throw new Error('crash')
+    }
+    return fs.rm(path, options)
+  }
+  return { ...fs, rm }
+})
 
 const run = promisify(execFile)
 const BRANCH = 'refs/heads/feat'
@@ -201,6 +217,17 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await isThere(move.targetPath)).toBe(false)
     expect(await isThere(record)).toBe(false)
     await expectOldFolderIntact()
+  })
+
+  it('leaves the new path free when it stops just before the record is gone', async () => {
+    await moveBranchToTarget(git, move)
+    crash.atRemovalOf = join(move.repoPath, '.git', 'worktrees', 'feat1')
+    await expect(putBranchBack(git, move)).rejects.toThrow('crash')
+    crash.atRemovalOf = null
+    await git(['worktree', 'add', '-q', '--detach', move.targetPath], move.repoPath)
+    expect(await putBranchBack(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await isThere(move.targetPath)).toBe(true)
   })
 
   it('keeps a file of the user in a new folder that Git never gave a HEAD', async () => {

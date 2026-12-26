@@ -106,7 +106,11 @@ async function followBranch(
       // The window's stores follow later, by the same folders.
       (ids) =>
         update({
-          ...(rekeyed && { stayed: rekeyed.stayed, worktrees: rekeyed.worktrees }),
+          ...(rekeyed && {
+            stayed: rekeyed.stayed,
+            worktrees: rekeyed.worktrees,
+            ...(rekeyed.followed.length > 0 && { followed: rekeyed.followed })
+          }),
           worktreeIds: [...new Map([...move.worktreeIds, ...ids])]
         })
     )
@@ -114,7 +118,7 @@ async function followBranch(
   }
   const failed = await runRekeyStores(
     deps,
-    { ...move, movedFolders: movedFoldersOf(move, move.stayed) },
+    { ...move, movedFolders: movedFoldersOf(move) },
     (rewrittenStores) => update({ rewrittenStores })
   )
   if (failed) {

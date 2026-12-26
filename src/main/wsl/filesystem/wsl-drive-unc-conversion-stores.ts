@@ -17,6 +17,7 @@ import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving
 import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { MovedFolders } from '../../../shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -121,8 +122,20 @@ function renameTerminalSessions(
   for (const name of readdirSync(dir)) {
     const sessionId = safeDecode(name)
     const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
-    const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
-    if (!sessionId || !owner) {
+    if (!sessionId || at <= 0) {
+      continue
+    }
+    const oldOwner = sessionId.slice(0, at)
+    const folderWorkspace = movedFolders?.moved.find(
+      ({ folderWorkspaceId }) =>
+        folderWorkspaceId && folderWorkspaceKey(folderWorkspaceId) === oldOwner
+    )
+    if (movedFolders && folderWorkspace) {
+      noteMovedFolders(join(dir, name), folderWorkspace.from, movedFolders)
+      continue
+    }
+    const owner = ids.get(oldOwner)
+    if (!owner) {
       continue
     }
     const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
@@ -130,7 +143,8 @@ function renameTerminalSessions(
     if (!existsSync(target)) {
       if (movedFolders) {
         // Before the rename: a session under its new id is not looked at again.
-        noteMovedFolders(join(dir, name), sessionId.slice(0, at), movedFolders)
+        const share = parseWslUncPath(splitWorktreeId(oldOwner)?.worktreePath ?? '')
+        noteMovedFolders(join(dir, name), share?.linuxPath, movedFolders)
       }
       renameSync(join(dir, name), target)
       renamed = true
@@ -142,15 +156,16 @@ function renameTerminalSessions(
 }
 
 /** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
-function noteMovedFolders(dir: string, worktreeId: string, folders: MovedFolders): void {
+function noteMovedFolders(dir: string, own: string | undefined, folders: MovedFolders): void {
   const meta = readTerminalHistoryMetaFromDir(dir)
-  const share = parseWslUncPath(splitWorktreeId(worktreeId)?.worktreePath ?? '')
-  const moved = folders.moved.filter(({ from }) => from === share?.linuxPath)
+  const moved = folders.moved.filter(({ from }) => own === from || own?.startsWith(`${from}/`))
   if (!meta || moved.length === 0) {
     return
   }
   // Only what this terminal needs: meta.json is unreadable above its size limit.
-  const stayed = folders.stayed.filter((path) => path.startsWith(`${moved[0].from}/`))
+  const stayed = folders.stayed.filter((path) =>
+    moved.some(({ from }) => path.startsWith(`${from}/`))
+  )
   const path = join(dir, 'meta.json')
   const payload = JSON.stringify({ ...meta, movedFolders: { ...folders, moved, stayed } })
   writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)

@@ -134,6 +134,38 @@ it('sleeps the terminals of both, then moves both, then restarts once', async ()
   expect(await start()).toEqual({ outcome: 'move-pending' })
 })
 
+it('also sleeps the terminals of folders inside, and an agent asleep there blocks it', async () => {
+  const inside = `${idOf('one').slice('r::'.length)}\\src`
+  saved.repos.push({ ...repo('inner', inside), kind: 'folder' })
+  saved.folderWorkspaces = [
+    {
+      id: 'fw',
+      projectGroupId: 'g',
+      name: 'src',
+      folderPath: inside,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      createdAt: 0,
+      updatedAt: 0
+    }
+  ]
+  const record = agentRecord('folder:fw')
+  saved.workspaceSession.sleepingAgentSessionsByPaneKey = { [record.paneKey]: record }
+  expect(await start()).toEqual({ outcome: 'agents-open', openChats: [] })
+  expect(order).toEqual([])
+  saved.workspaceSession.sleepingAgentSessionsByPaneKey = {}
+  expect(await start()).toEqual({ outcome: 'restarting' })
+  const [scope] = vi.mocked(deps.pause).mock.calls[0] ?? []
+  expect(scope?.workspaceIds).toEqual(
+    expect.arrayContaining([idOf('one'), idOf('two'), `inner::${inside}`, 'folder:fw'])
+  )
+})
+
 it('writes line endings only when asked, and only once all moved', async () => {
   const worktrees = ['one', 'two'].map(movable)
   await startDistroWorktreeMove(deps, { projectId: 'p', worktrees, alignLineEndings: true })

@@ -9,6 +9,7 @@
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { MovedFolder } from '../../../../shared/wsl-move/moved-folder-path'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const
@@ -44,6 +45,8 @@ export type DistroWorktreeMove = {
   worktrees: MovingDistroWorktree[]
   /** The project's other checkouts in the distro; saved state keeps naming them where they are. */
   stayed: string[]
+  /** Folder projects and workspaces that go along, from the re-key; absent when there are none. */
+  followed?: MovedFolder[]
   phase: (typeof PHASES)[number]
   /** Old → new ids, from the re-key of the profile; empty before it. */
   worktreeIds: [string, string][]
@@ -100,6 +103,7 @@ function parseMove(value: unknown): DistroWorktreeMove {
     !isText(value.distro) ||
     !Array.isArray(value.worktrees) ||
     !isTextList(value.stayed) ||
+    !(value.followed === undefined || Array.isArray(value.followed)) ||
     !isPairList(value.worktreeIds) ||
     !isTextList(value.rewrittenStores) ||
     !isText(value.createdAt)
@@ -114,6 +118,7 @@ function parseMove(value: unknown): DistroWorktreeMove {
     distro: value.distro,
     worktrees: value.worktrees.map(parseWorktree),
     stayed: value.stayed,
+    ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
     phase,
     worktreeIds: value.worktreeIds,
     rewrittenStores: value.rewrittenStores,
@@ -151,6 +156,20 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
     commit: value.commit,
     ...(value.keepsSavedState === true ? { keepsSavedState: true } : {})
   }
+}
+
+function parseFollowed(value: unknown): MovedFolder {
+  if (
+    !isPlainRecord(value) ||
+    !isText(value.from) ||
+    !isText(value.to) ||
+    !isText(value.toInDistro) ||
+    !(value.folderWorkspaceId === undefined || isText(value.folderWorkspaceId))
+  ) {
+    throw new Error('distro_worktree_move_malformed')
+  }
+  const { from, to, toInDistro, folderWorkspaceId } = value
+  return { from, to, toInDistro, ...(folderWorkspaceId ? { folderWorkspaceId } : {}) }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
