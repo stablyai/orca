@@ -145,14 +145,48 @@ export function promptSkillRefs(document: JSONContent | undefined): AgentJournal
   return [...own, ...(document.content ?? []).flatMap((child) => promptSkillRefs(child))]
 }
 
+function isAttachmentReference(type: string | undefined): boolean {
+  return type === NativeChatFileReference.name || type === NativeChatImageReference.name
+}
+
 /** Files or images attached inline as pills. */
 export function promptHasAttachmentReferences(document: JSONContent | undefined): boolean {
   return (
     document !== undefined &&
-    (document.type === NativeChatFileReference.name ||
-      document.type === NativeChatImageReference.name ||
+    (isAttachmentReference(document.type) ||
       (document.content ?? []).some(promptHasAttachmentReferences))
   )
+}
+
+export function clearPromptText(view: EditorView | null): void {
+  if (!view?.hasFocus() || view.composing) {
+    return
+  }
+  const { doc, tr } = view.state
+  const attachments: number[] = []
+  let hasText = false
+  doc.descendants((node, pos) => {
+    if (isAttachmentReference(node.type.name)) {
+      attachments.push(pos)
+    } else if (node.isInline && (!node.isText || node.text?.trim())) {
+      hasText = true
+    }
+  })
+  if (!hasText && attachments.length > 0) {
+    return
+  }
+  // Edit only the gaps so undo can't restore an image removed after the clear.
+  let end = doc.content.size - 1
+  for (const pos of attachments.toReversed()) {
+    tr.insertText(' ', pos + 1, end)
+    end = pos
+  }
+  tr.delete(1, end)
+  if (tr.docChanged) {
+    view.dispatch(
+      closeHistory(tr).setSelection(TextSelection.atEnd(tr.doc)).scrollIntoView().setTime(0)
+    )
+  }
 }
 
 export function promptHasInteractionModeSkill(

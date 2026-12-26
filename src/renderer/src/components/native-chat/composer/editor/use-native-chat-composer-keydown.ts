@@ -13,6 +13,9 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -31,6 +34,7 @@ import {
 
 export type UseNativeChatComposerKeyDownArgs = {
   inputRef?: RefObject<NativeChatComposerInput | null>
+  canClearDraft?: boolean
   autocomplete: ComposerAutocomplete
   mentionFiles: NativeChatMentionFiles
   completeMention: (path: string) => void
@@ -63,6 +67,7 @@ export type UseNativeChatComposerKeyDownArgs = {
 
 export function useNativeChatComposerKeyDown({
   inputRef,
+  canClearDraft = false,
   autocomplete,
   mentionFiles,
   completeMention,
@@ -91,11 +96,14 @@ export function useNativeChatComposerKeyDown({
   recallRef.current = recall
   return useCallback(
     (event) => {
-      if (isComposing() || event.nativeEvent.isComposing || event.keyCode === 229) {
+      if (isComposing() || isImeOwnedKeyboardEvent(event)) {
         // IME Enter commits composition; never pick a suggestion or submit a partial draft.
         if (event.key === 'Enter') {
           event.preventDefault()
         }
+        return
+      }
+      if (canClearDraft && event.ctrlKey && clearDraftOnKey(event, inputRef?.current)) {
         return
       }
       // An open layer that keeps focus here, like the context card, already spent this Escape closing
@@ -252,6 +260,7 @@ export function useNativeChatComposerKeyDown({
     [
       activeSuggestion,
       autocomplete,
+      canClearDraft,
       completeMention,
       mentionKey,
       completePickerItem,
@@ -274,6 +283,25 @@ export function useNativeChatComposerKeyDown({
       setDraft
     ]
   )
+}
+
+function clearDraftOnKey(event: KeyboardEvent, input?: NativeChatComposerInput | null): boolean {
+  if (
+    event.defaultPrevented ||
+    event.key === 'Process' ||
+    !keybindingMatchesInput('Ctrl+U', event, getShortcutPlatform()) ||
+    !(event.target instanceof HTMLElement && event.target.isContentEditable) ||
+    !input?.clearDraftText ||
+    input.disabled
+  ) {
+    return false
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) {
+    input.clearDraftText()
+  }
+  return true
 }
 
 function applyMarkdownKey(

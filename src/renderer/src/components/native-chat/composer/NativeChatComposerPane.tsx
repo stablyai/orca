@@ -333,7 +333,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       mentionKey: mentions.handleKey,
       activeSuggestion,
       draft,
-      recall: editSession ? undefined : recall.recall,
+      ...(editSession ? {} : { recall: recall.recall, canClearDraft: !launchPrompt }),
       isComposing: imeEnterGesture.isComposing,
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
       dispatchPickerCommand: editSession
