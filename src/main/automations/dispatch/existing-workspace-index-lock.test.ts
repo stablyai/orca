@@ -1,0 +1,218 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as statusIndexLockWait from '../../git/source-control/status/status-index-lock-wait'
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { AutomationService } from '../automation-service'
+
+const waitHook = vi.hoisted(() => ({ current: undefined as (() => Promise<void>) | undefined }))
+
+vi.mock('../../git/source-control/status/status-index-lock-wait', async (importOriginal) => {
+  const actual = await importOriginal<typeof statusIndexLockWait>()
+  return {
+    ...actual,
+    waitForIndexLockRelease: (...args: Parameters<typeof actual.waitForIndexLockRelease>) =>
+      waitHook.current ? waitHook.current() : actual.waitForIndexLockRelease(...args)
+  }
+})
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: () => testState.dir
+  },
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
+    decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
+  }
+}))
+
+let root = ''
+let repoPath = ''
+let linkedWorktreePath = ''
+let plainFolderPath = ''
+
+const SCHEDULE = {
+  timezone: 'UTC',
+  rrule: '*/30 * * * *',
+  dtstart: Date.parse('2026-11-01T00:00:00Z')
+}
+
+async function waitForSettledRun(
+  store: Awaited<ReturnType<typeof createStore>>,
+  run: { id: string; automationId: string }
+) {
+  return vi.waitFor(
+    () => {
+      const row = store.listAutomationRuns(run.automationId).find((entry) => entry.id === run.id)
+      expect(row).toBeDefined()
+      expect(row?.status).not.toBe('pending')
+      expect(row?.status).not.toBe('dispatching')
+      return row
+    },
+    { timeout: 15_000 }
+  )
+}
+
+function initGitRepoWithWorktree(): void {
+  repoPath = join(root, 'repo')
+  linkedWorktreePath = join(root, 'linked-wt')
+  plainFolderPath = join(root, 'plain-folder')
+  mkdirSync(repoPath, { recursive: true })
+  mkdirSync(plainFolderPath, { recursive: true })
+  execFileSync('git', ['init', '--quiet'], { cwd: repoPath })
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoPath })
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoPath })
+  writeFileSync(join(repoPath, 'README.md'), 'init\n')
+  execFileSync('git', ['add', 'README.md'], { cwd: repoPath })
+  execFileSync('git', ['commit', '--quiet', '-m', 'init'], { cwd: repoPath })
+  execFileSync('git', ['worktree', 'add', '--quiet', '-b', 'wt-branch', linkedWorktreePath], {
+    cwd: repoPath
+  })
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-existing-ws-lock-'))
+  testState.dir = join(root, 'userData')
+  mkdirSync(testState.dir, { recursive: true })
+  initGitRepoWithWorktree()
+})
+
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('existing-mode persistent git index.lock guard (#18690)', () => {
+  it('skips persistent index.lock in main repo and linked worktree without deleting it, dispatches after removal, and allows non-git folders', async () => {
+    const store = await createStore()
+    store.addRepo({
+      id: 'r1',
+      path: repoPath,
+      displayName: 'repo',
+      badgeColor: '#fff',
+      addedAt: 1
+    })
+    store.addRepo({
+      id: 'r-folder',
+      path: plainFolderPath,
+      displayName: 'folder',
+      badgeColor: '#fff',
+      addedAt: 1,
+      kind: 'folder'
+    })
+    const mainAuto = store.createAutomation({
+      name: 'Main repo',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: `r1::${repoPath}`,
+      ...SCHEDULE
+    })
+    const wtAuto = store.createAutomation({
+      name: 'Linked worktree',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: `r1::${linkedWorktreePath}`,
+      ...SCHEDULE
+    })
+    const folderAuto = store.createAutomation({
+      name: 'Folder',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r-folder',
+      workspaceMode: 'existing',
+      workspaceId: `r-folder::${plainFolderPath}`,
+      ...SCHEDULE
+    })
+    const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
+      workspaceId: req.automation.workspaceId ?? `r1::${repoPath}`,
+      terminalSessionId: 'tab-1'
+    }))
+    const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => true }
+    })
+
+    const mainLock = join(repoPath, '.git', 'index.lock')
+    writeFileSync(mainLock, '')
+    const mainRefused = await waitForSettledRun(store, await service.runNow(mainAuto.id))
+    expect(mainRefused?.status).toBe('skipped_unavailable')
+    expect(mainRefused?.errorCode).toBe('gitIndexLocked')
+    expect(existsSync(mainLock)).toBe(true)
+    rmSync(mainLock)
+    expect((await waitForSettledRun(store, await service.runNow(mainAuto.id)))?.status).toBe(
+      'dispatched'
+    )
+
+    const linkedGitDir = execFileSync('git', ['rev-parse', '--git-dir'], {
+      cwd: linkedWorktreePath,
+      encoding: 'utf-8'
+    }).trim()
+    const linkedLock = join(linkedGitDir, 'index.lock')
+    writeFileSync(linkedLock, '')
+    const wtRefused = await waitForSettledRun(store, await service.runNow(wtAuto.id))
+    expect(wtRefused?.status).toBe('skipped_unavailable')
+    expect(wtRefused?.errorCode).toBe('gitIndexLocked')
+    expect(existsSync(linkedLock)).toBe(true)
+    rmSync(linkedLock)
+    expect((await waitForSettledRun(store, await service.runNow(wtAuto.id)))?.status).toBe(
+      'dispatched'
+    )
+
+    expect((await waitForSettledRun(store, await service.runNow(folderAuto.id)))?.status).toBe(
+      'dispatched'
+    )
+    expect(launch).toHaveBeenCalledTimes(3)
+  })
+
+  it('cancels instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {
+    const store = await createStore()
+    store.addRepo({
+      id: 'r1',
+      path: repoPath,
+      displayName: 'repo',
+      badgeColor: '#fff',
+      addedAt: 1
+    })
+    const auto = store.createAutomation({
+      name: 'Main repo',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: `r1::${repoPath}`,
+      ...SCHEDULE
+    })
+    const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
+      workspaceId: req.automation.workspaceId ?? `r1::${repoPath}`,
+      terminalSessionId: 'tab-1'
+    }))
+    const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => true }
+    })
+
+    const mainLock = join(repoPath, '.git', 'index.lock')
+    writeFileSync(mainLock, '')
+    let waitCalls = 0
+    waitHook.current = async () => {
+      waitCalls += 1
+      store.updateAutomation(auto.id, { enabled: false })
+    }
+    try {
+      const settled = await waitForSettledRun(store, await service.runNow(auto.id))
+      expect(waitCalls).toBe(1)
+      expect(settled?.status).toBe('dispatch_failed')
+      expect(settled?.errorCode).toBeUndefined()
+      expect(settled?.error).toBe('The automation changed before this run could launch.')
+      expect(existsSync(mainLock)).toBe(true)
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      waitHook.current = undefined
+    }
+  })
+})

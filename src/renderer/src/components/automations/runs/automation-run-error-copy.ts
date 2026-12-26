@@ -216,6 +216,7 @@ const COPY: Record<
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
+  gitIndexLocked: () => translate('automations.runFailures.gitIndexLocked', EN.gitIndexLocked),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
