@@ -1,23 +1,15 @@
-import { stat } from 'node:fs/promises'
-import { dirname, join, win32 } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
-import { parseWslUncPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import {
-  readGitAdminFile,
-  resolveGitCommonDirectory
-} from '#shared/git/metadata/git-common-directory'
-import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { splitWorktreeId } from '#shared/worktree/id'
-import { readWorktreeLinks } from '../../git/worktrees/removal/worktree-prune-guard'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { localWorktreePathPresence } from '../catalog/local-worktree-path-presence'
+import { readWorktreeRecordPlaces } from './worktree-record-places'
 import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
@@ -42,11 +34,10 @@ export async function worktreesNotProvenRemoved(
   if (unlistedIds.length === 0 || !unlistedWorktreesNeedProof(repo)) {
     return []
   }
-  let records: Promise<ReadonlySet<string> | null> | undefined
+  let records: ReturnType<typeof readWorktreeRecordPlaces> | undefined
   const recorded = async (path: string): Promise<boolean> => {
-    records ??= readRecordedPlaces(repo.folderUpgradeGitRootPath ?? repo.path)
-    const places = await records
-    return places === null || places.has(placeOf(path))
+    records ??= readWorktreeRecordPlaces(repo.folderUpgradeGitRootPath ?? repo.path)
+    return (await records)?.mayName(path) ?? true
   }
   const kept = await Promise.all(
     unlistedIds.map(async (id) => {
@@ -59,67 +50,47 @@ export async function worktreesNotProvenRemoved(
         // Looking at a distro folder could start the distro; a mapped drive's record names another path.
         return parseWslUncPath(path) === null || recorded(path)
       }
-      return (await folderProof(path, presenceOf)) ?? recorded(path)
+      return (await folderProof(id, path, presenceOf)) ?? recorded(path)
     })
   )
   return unlistedIds.filter((_, index) => kept[index])
 }
 
+// A hanging drive costs each check its full timeout, and listings wait for it.
+const HANGING_CHECK_REUSE_MS = 30_000
+// Quicker failures, such as a folder Windows is still deleting, are checked again at once.
+const HANGING_CHECK_MS = 500
+const hangingUntilById = new Map<string, number>()
+
 /** True: still a checkout, or can't tell. False: deleted. Null: the folder alone doesn't say. */
-async function folderProof(path: string, presenceOf: Presence): Promise<boolean | null> {
-  if ((await presenceOf(join(path, '.git'))) !== 'missing') {
+async function folderProof(
+  id: string,
+  path: string,
+  presenceOf: Presence
+): Promise<boolean | null> {
+  if (Date.now() < (hangingUntilById.get(id) ?? 0)) {
     return true
+  }
+  hangingUntilById.delete(id)
+  const startedAt = Date.now()
+  const uncheckable = (): true => {
+    if (Date.now() - startedAt >= HANGING_CHECK_MS) {
+      hangingUntilById.set(id, Date.now() + HANGING_CHECK_REUSE_MS)
+    }
+    return true
+  }
+  const marker = await presenceOf(join(path, '.git'))
+  if (marker !== 'missing') {
+    return marker === 'unknown' ? uncheckable() : true
   }
   const folder = await presenceOf(path)
   if (folder === 'unknown') {
-    return true
+    return uncheckable()
   }
-  // Without its parent folder the whole drive may be away.
-  return folder === 'missing' && (await presenceOf(dirname(path))) === 'directory' ? false : null
-}
-
-/** Null when the records can't be read. */
-async function readRecordedPlaces(repoPath: string): Promise<ReadonlySet<string> | null> {
-  try {
-    const commonDir = await resolveGitCommonDirectory(
-      repoPath,
-      {},
-      {
-        statPath: (file) => stat(file),
-        readPath: (file) => readGitAdminFile(file),
-        join,
-        resolvePath: (base, pointer) => {
-          const path = resolveGitMetadataPath(base, pointer)
-          if (path && isWslBackedPath(path)) {
-            throw new Error('The Git folder is inside a WSL distro.')
-          }
-          return path
-        },
-        parseMarker: parseGitdirMarkerPayload,
-        isMissing: isDefinitiveAbsence
-      }
-    )
-    if (!commonDir) {
-      return null
-    }
-    const links = await readWorktreeLinks(join(commonDir, 'worktrees'))
-    return new Set(
-      links.map(({ entry, link }) => {
-        const path = link.replace(/[\\/]\.git$/, '')
-        return placeOf(/^(?:[\\/]|[A-Za-z]:)/.test(path) ? path : win32.resolve(entry, path))
-      })
-    )
-  } catch (error) {
-    console.warn('[worktrees] Could not read worktree records; keeping unlisted ones:', error)
+  if (folder !== 'missing') {
     return null
   }
-}
-
-/** One key for each spelling of a place: `/mnt/c/x`, `C:\x`; `/home/x`, `\\wsl.localhost\D\home\x`. */
-function placeOf(path: string): string {
-  const linux = parseWslUncPath(path)?.linuxPath ?? (/^\/(?!\/)/.test(path) ? path : null)
-  const windows = linux ? toWindowsWslDrivePath(linux) : path
-  // A record names no distro, so the same path in two distros counts as one.
-  const place = windows ? win32.normalize(windows).toLowerCase() : (linux ?? path)
-  return place.replace(/(?<=[^:\\/])[\\/]+$/, '').normalize('NFC')
+  // Without its parent folder the whole drive may be away.
+  const parent = await presenceOf(dirname(path))
+  return parent === 'unknown' ? uncheckable() : parent === 'directory' ? false : null
 }

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { WorkspaceRemovalPart } from '../../runtime/workspaces/removal/workspace-removal-part'
+import { pruneMetadataMissingFromAuthoritativeLocalScan } from '../catalog/authoritative-local-worktree-metadata-pruning'
+import { getLocalWorktreeScanGeneration } from '../catalog/local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from '../catalog/worktree-lineage-pruning'
 import { keptUnlistedLineageIds, keptUnlistedWorktreeIds } from './kept-unlisted-worktrees'
 import {
@@ -83,6 +85,70 @@ it('keeps worktrees the current Git cannot read, without looking at the distro',
 
 it('keeps a repaired worktree that WSL Git cannot read yet', async () => {
   record('on-drive', DRIVE)
+  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
+})
+
+it('keeps worktrees named by a relative link, wherever the distro mounts the drive', async () => {
+  const depth = join(repo.path, '.git', 'worktrees', 'in-distro').split('/').length - 1
+  drive.present.clear()
+  for (const mountDepth of [1, 2, 4]) {
+    const top = '../'.repeat(depth + mountDepth)
+    record('in-distro', `${top}home/u/qamix/uc-in`)
+    record('on-drive', `${top}win/e/qamix/away`)
+    await expect(kept(DISTRO, 'E:/qamix/away')).resolves.toEqual([id(DISTRO), id('E:/qamix/away')])
+  }
+  record('on-drive', '/drives/e/qamix/away')
+  await expect(kept(DISTRO, 'E:/qamix/away', 'E:/qamix/other')).resolves.toEqual([
+    id(DISTRO),
+    id('E:/qamix/away')
+  ])
+})
+
+it('keeps what a damaged record may have named', async () => {
+  const file = join(repo.path, '.git', 'worktrees', 'in-distro', 'gitdir')
+  for (const text of ['', '\0'.repeat(16), '/home/u', '/home/u/qamix/uc-in/.git\0\0']) {
+    writeFileSync(file, text)
+    await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
+  }
+  rmSync(file)
+  await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
+})
+
+it('keeps the saved session while the drive is away, whichever way Git spells it', async () => {
+  const away = 'E:/qamix/away'
+  record('on-drive', '/mnt/e/qamix/away')
+  const pruneSessions = vi.fn((_scan: unknown, ids: readonly string[]) => [...ids])
+  const prune = () =>
+    pruneMetadataMissingFromAuthoritativeLocalScan({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pruning reads only these.
+      store: {
+        getRepos: () => [repo],
+        getProfileStorageDirectory: () => root,
+        pruneSessionlessMissingLocalWorktreeMetadataForRepo: () => [],
+        parts: {
+          sessions: {
+            selectRemovableLocalWorktreeSessionOwnersForRepo: () => [id(away)],
+            pruneMissingLocalWorktreeSessionsForRepo: pruneSessions
+          }
+        }
+      } as never,
+      repo,
+      gitWorktrees: [main(), { ...main(), path: '/mnt/e/qamix/away', prunable: true }],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no metadata rows take part.
+      scan: { repo, metadata: [] } as never,
+      scanGeneration: getLocalWorktreeScanGeneration(repo.id),
+      pathsExistOrAreUnverifiable: async (paths) => new Map(paths.map((path) => [path, false]))
+    })
+  await prune()
+  expect(pruneSessions).not.toHaveBeenCalled()
+  rmSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
+  await prune()
+  expect(pruneSessions).toHaveBeenCalledWith(expect.anything(), [id(away)])
+})
+
+it('keeps a worktree made again where one was removed, also without a window', async () => {
+  noteWorkspaceRemovedInOrca(id(DRIVE))
+  await keptUnlistedWorktreeIds(sessionWith(DRIVE), repo, [main(), { ...main(), path: DRIVE }])
   await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
 })
 

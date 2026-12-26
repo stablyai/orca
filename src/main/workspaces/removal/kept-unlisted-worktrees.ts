@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Repo } from '#shared/repository/repo-types'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -5,6 +6,7 @@ import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../persistence/loading-store/store'
 import { persistedWorktreeIdsOfRepo } from '../../persistence/restoring-sessions/persisted-repo-workspace-keys'
 import { unlistedWorktreesNeedProof, worktreesNotProvenRemoved } from './unlisted-worktree-proof'
+import { forgetWorkspacesRemovedInOrca } from './workspaces-removed-in-orca'
 
 type KnownWorktreeStore = Partial<
   Pick<Store, 'getWorkspaceSession' | 'getAllWorkspaceSessionPartitionIds'>
@@ -29,6 +31,8 @@ export async function keptUnlistedWorktreeIds(
     return []
   }
   const listed = listedIds(repo, gitWorktrees)
+  // A server has no window whose listing does this.
+  forgetWorkspacesRemovedInOrca(LOCAL_EXECUTION_HOST_ID, listed)
   const kept = await worktreesNotProvenRemoved(
     repo,
     unlisted(
