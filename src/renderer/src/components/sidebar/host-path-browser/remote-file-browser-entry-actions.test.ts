@@ -61,5 +61,11 @@ describe('resolveSegmentStep', () => {
       type: 'descend',
       name: 'cafe\u0301'
     })
+    expect(
+      resolveSegmentStep('CAF\u00c9', '/srv', [{ ...composed, isDirectory: false }, decomposed])
+    ).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
   })
 })
