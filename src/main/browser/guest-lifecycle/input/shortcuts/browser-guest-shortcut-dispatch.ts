@@ -88,11 +88,22 @@ function usesPrimaryModifier(input: GuestShortcutInput): boolean {
     : hasModifier(input, 'control') || input.doubleTapModifier === 'Ctrl'
 }
 
-/** A page's right sidebar chord replays for plugin bindings, after the page and its grab shortcut get priority. */
-function replaysRightSidebar({ input, action, page, keybindings, pageChord }: GuestKeyPress) {
+// A floating page must not change the read status of the workspace behind it.
+function matchesWorkspaceUnread({ ctx, input, keybindings }: GuestKeyPress): boolean {
+  return (
+    keybindings?.['workspace.toggleUnread'] !== undefined &&
+    !mayBeAltGraph(input) &&
+    keybindingMatchesAction('workspace.toggleUnread', input, process.platform, keybindings) &&
+    ctx.resolveWorktreeId?.(ctx.browserTabId) !== FLOATING_TERMINAL_WORKTREE_ID
+  )
+}
+
+/** Give page commands and element picking priority over replaying app shortcuts. */
+function replaysPageShortcut(press: GuestKeyPress): boolean {
+  const { input, action, page, keybindings, pageChord } = press
   return (
     page &&
-    action?.type === 'toggleRightSidebar' &&
+    (action?.type === 'toggleRightSidebar' || matchesWorkspaceUnread(press)) &&
     pageChord() === null &&
     !textInputOwnsComposition(input) &&
     !shortcutProducesText(input, process.platform) &&
@@ -218,12 +229,11 @@ export function forwardGuestShortcutInput(
     return true
   }
 
-  const replaysSidebar = replaysRightSidebar(press)
   const dictates = forwardsDictation(press)
   const opensPlugins = opensPluginsView(press)
   // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
   const replaysInRenderer = () =>
-    replaysSidebar ||
+    replaysPageShortcut(press) ||
     opensPlugins ||
     (!page &&
       !mayBeAltGraph(input) &&
