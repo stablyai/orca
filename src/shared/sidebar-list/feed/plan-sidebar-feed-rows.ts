@@ -278,20 +278,23 @@ export function planSidebarFeedRows(
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
     hiddenProjects,
-    activityOnlyWorktrees: getHiddenMainCheckouts({
-      repos: visibleRepos,
-      worktreesByRepo,
-      visibleWorktrees,
-      repoOf: index.repoOf,
-      defaultHostId,
-      hiddenDevices: effectiveFilters.hideWorkspacesFromOtherDevices
-        ? pairedDeviceIdsByEnvironment
+    activityOnlyWorktrees:
+      groupBy === 'repo' && view.projectOrderBy === 'recent'
+        ? getHiddenMainCheckouts({
+            repos: visibleRepos,
+            worktreesByRepo,
+            visibleWorktrees,
+            repoOf: index.repoOf,
+            defaultHostId,
+            hiddenDevices: effectiveFilters.hideWorkspacesFromOtherDevices
+              ? pairedDeviceIdsByEnvironment
+              : undefined,
+            botListed,
+            // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
+            isDefaultBranch: (worktree, repo) =>
+              factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)
+          })
         : undefined,
-      botListed,
-      // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
-      isDefaultBranch: (worktree, repo) =>
-        factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)
-    }),
     hostScoped
   })
   return {

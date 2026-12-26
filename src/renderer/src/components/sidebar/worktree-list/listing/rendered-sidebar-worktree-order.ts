@@ -256,17 +256,20 @@ export function computeRenderedSidebarRows(
     pinnedDisplayPolicy,
     filterRepoIds: effectiveFilterRepoIds,
     hiddenProjects,
-    activityOnlyWorktrees: rankingRows(
-      getHiddenMainCheckouts({
-        repos: visibleRepos,
-        worktreesByRepo,
-        visibleWorktrees,
-        repoOf,
-        defaultHostId,
-        hiddenDevices,
-        botListed: visibility?.botListedWorktreeIdentities
-      })
-    ),
+    activityOnlyWorktrees:
+      groupBy === 'repo' && state.projectOrderBy === 'recent'
+        ? rankingRows(
+            getHiddenMainCheckouts({
+              repos: visibleRepos,
+              worktreesByRepo,
+              visibleWorktrees,
+              repoOf,
+              defaultHostId,
+              hiddenDevices,
+              botListed: visibility?.botListedWorktreeIdentities
+            })
+          )
+        : undefined,
     hostScoped
   })
 

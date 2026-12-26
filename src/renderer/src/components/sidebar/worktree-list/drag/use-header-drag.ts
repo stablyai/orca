@@ -100,19 +100,10 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const preview = useContext(ProjectOrderPreview)
   const hasProjectGroups = projectGroups.length > 0
   const canReorderRepoHeaders = groupBy === 'repo' && projectOrderBy === 'manual'
-  const canReorderProjectGroupHeaders = groupBy === 'repo' && hasProjectGroups
+  const canReorderProjectGroupHeaders = canReorderRepoHeaders && hasProjectGroups
   const rootProjectHeaderKeys = useMemo(
-    () =>
-      hasProjectGroups
-        ? getSidebarRootProjectHeaderKeys(
-            projectOrderBy === 'recent'
-              ? rows.filter(
-                  (row) => row.type === 'host-header' || (row.type === 'header' && !row.repo)
-                )
-              : rows
-          )
-        : undefined,
-    [hasProjectGroups, projectOrderBy, rows]
+    () => (hasProjectGroups ? getSidebarRootProjectHeaderKeys(rows) : undefined),
+    [hasProjectGroups, rows]
   )
   // Other windows list only some groups, but order them among all.
   const everyGroup = useAppStoreKey('projectGroups', (s) => (isSecondaryAppWindow() ? s : null))
@@ -252,6 +243,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     getScrollContainer: () => scrollRef.current
   })
   const projectGroupDrag = useProjectGroupHeaderDrag({
+    canReorder: canReorderProjectGroupHeaders,
     sidebarProjectGroupHeaderIdsByBucket,
     projectGroupById: groupById,
     onCommitHeaderOrder: commitProjectGroupHeaderOrder,
