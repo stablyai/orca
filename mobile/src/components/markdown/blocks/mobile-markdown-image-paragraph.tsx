@@ -1,6 +1,7 @@
 import type { Image, PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native'
+import { isNativeChatConversationScheme } from '../../../../../src/shared/native-chat/links/native-chat-conversation-link'
 import { MarkdownText } from '../mobile-markdown-text'
 import { openMarkdownHref, renderInline } from '../parsing/mobile-markdown-inline'
 import { spacing } from '../../../theme/mobile-theme'
@@ -18,7 +19,7 @@ function drawnImage(
   if (node.type === 'image') {
     return { image: node }
   }
-  if (!ctx.documentImages || node.type !== 'link') {
+  if (!ctx.documentImages || node.type !== 'link' || isNativeChatConversationScheme(node.url)) {
     return null
   }
   const inner = node.children.filter((child) => !isBlankInline(child))

@@ -11,6 +11,7 @@ import {
   rowsBesideStreamedText
 } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatMessageList } from '../NativeChatMessageList'
+import { NativeChatConversationLinkContext } from '../markdown/native-chat-markdown-conversation-links'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
 import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
@@ -247,5 +248,15 @@ export function NativeChatSubagentTranscripts({
       ) : null}
     </NativeChatToolRunWindowProvider>
   )
-  return <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+  const conversationLinks = useMemo(
+    () => ({ paneKey, open, subagentRoster: props.subagentRoster }),
+    [open, paneKey, props.subagentRoster]
+  )
+  return (
+    <NativeChatMcpAppChatContext value={mcpAppChat}>
+      <NativeChatConversationLinkContext value={conversationLinks}>
+        {transcripts}
+      </NativeChatConversationLinkContext>
+    </NativeChatMcpAppChatContext>
+  )
 }
