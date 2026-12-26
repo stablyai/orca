@@ -113,6 +113,34 @@ function firstNativeFrom(
   return low
 }
 
+/** Uses up each sent prompt whose answer already places it, so the same words sent elsewhere can't claim it. */
+function settlePlacedPrompts(
+  unanswered: AcpUnansweredPrompts,
+  candidates: readonly AcpHistoryCandidate[],
+  { kind, matched }: TurnMatches,
+  edges: ReadonlyMap<string, number>,
+  check: () => void
+): void {
+  const seen = new Set<string>()
+  const opened = new Set<number>()
+  for (const { source } of candidates) {
+    check()
+    const { turn: id, words } = source
+    const exact = matched.get(id)
+    const place = exact ?? (kind.get(id) === 'native' ? (edges.get(id) ?? 0) - 1 : -1)
+    const prompt = words?.join('\n')
+    if (!prompt || place < 0 || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    if (exact !== undefined && !opened.has(exact) && unanswered.opened(prompt, exact)) {
+      opened.add(exact)
+    } else {
+      unanswered.settle(prompt, place)
+    }
+  }
+}
+
 /** Pairs leftover replayed prompts with chat-sent ones of the same words, never crossing a turn already placed. */
 function matchByPromptText(
   { natives, followups }: Pick<AcpHistoryReadJournal, 'natives' | 'followups'>,
@@ -143,17 +171,13 @@ function matchByPromptText(
     }
   }
   const unanswered = new AcpUnansweredPrompts(natives, followups, claimed, check)
+  settlePlacedPrompts(unanswered, candidates, { kind, matched }, edges, check)
   let floor = -1
   for (const [index, candidate] of candidates.entries()) {
     check()
     const id = candidate.source.turn
-    const prompt = candidate.source.words?.join('\n')
     const exact = matched.get(id)
     if (exact !== undefined) {
-      // A later prompt of the same turn was sent into it, and its answer already names it.
-      if (prompt && exact === floor) {
-        unanswered.claim(prompt, exact, exact + 1)
-      }
       floor = exact
       continue
     }
@@ -165,6 +189,7 @@ function matchByPromptText(
     if (kind.has(id) || candidate.items.some((item) => acpHistoryHasOutput(item.body))) {
       continue
     }
+    const prompt = candidate.source.words?.join('\n')
     if (!prompt) {
       continue
     }

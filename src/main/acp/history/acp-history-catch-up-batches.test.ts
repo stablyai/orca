@@ -151,8 +151,13 @@ async function openHarness(options?: { withDividerForTurn?: string }) {
   return { journal, sink: deferred.sink, warnings, logger }
 }
 
-/** A chat-sent turn that ended on Orca's own note, before the agent answered. */
-function unansweredTurn(id: string, words: string, note: string, followup?: string) {
+/** A chat-sent turn that ended on Orca's own note, or on the agent's reply `msg_reply_<id>`. */
+function sentTurn(
+  id: string,
+  words: string,
+  outcome: { note: string } | { reply: string },
+  followup?: string
+) {
   const scheme = createLegacyProviderTimelineIdentityScheme({
     agent: 'opencode',
     sessionId: SESSION
@@ -186,11 +191,22 @@ function unansweredTurn(id: string, words: string, note: string, followup?: stri
           )
         ]
       : []),
-    journalLifecycleItemMutation(
-      { turnScope },
-      { provider: 'orca', clientMessageId: `note:${id}` },
-      { kind: 'status', text: note, tone: 'error' }
-    )
+    'note' in outcome
+      ? journalLifecycleItemMutation(
+          { turnScope },
+          { provider: 'orca', clientMessageId: `note:${id}` },
+          { kind: 'status', text: outcome.note, tone: 'error' }
+        )
+      : journalLifecycleItemMutation(
+          { turnScope },
+          scheme.item({
+            namespace: PROVIDER_SESSION,
+            family: 'item',
+            thread: PROVIDER_SESSION,
+            key: providerKey(acpNamedTextKey(`msg_reply_${id}`, 'assistant'))
+          }),
+          { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: outcome.reply }] }
+        )
   ]
 }
 
@@ -206,13 +222,14 @@ describe('ACP history catch-up batch splitting', () => {
   it('adds only the outside messages when a replay returns prompts the agent never answered', async () => {
     const { journal, sink, warnings, logger } = await openHarness()
     sink.appendLifecycleBatch?.('seed-unanswered-turns', [
-      ...unansweredTurn('failed', 'Fix @README.md', 'Insufficient credits.'),
-      ...unansweredTurn(
+      ...sentTurn('failed', 'Fix @README.md', { note: 'Insufficient credits.' }),
+      ...sentTurn(
         'stopped',
         'List the open TODOs',
-        'Cancellation requested.',
+        { note: 'Cancellation requested.' },
         'Start with the cart'
-      )
+      ),
+      ...sentTurn('answered', 'Fix the login', { reply: 'Login fixed' }, 'Keep going')
     ])
     expect(await sink.written?.()).toEqual({ ok: true })
 
@@ -240,7 +257,11 @@ describe('ACP history catch-up batch splitting', () => {
         chunkFrame('user', 'msg_outside', `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`),
         chunkFrame('user', 'msg_pasted', `${SOUL_UPDATE}Ask me first.\nList the open TODOs`),
         chunkFrame('user', 'msg_stopped', `${ORCA_CONTEXT}List the open TODOs`),
-        chunkFrame('user', 'msg_followup', 'Start with the cart')
+        chunkFrame('user', 'msg_followup', 'Start with the cart'),
+        chunkFrame('user', 'msg_answered', 'Fix the login'),
+        chunkFrame('user', 'msg_steered', 'Keep going'),
+        chunkFrame('agent', 'msg_reply_answered', 'Login fixed'),
+        chunkFrame('user', 'msg_outside_again', 'Keep going')
       ],
       sink,
       assertCurrent: () => {},
@@ -248,14 +269,19 @@ describe('ACP history catch-up batch splitting', () => {
     })
 
     expect(warnings).toEqual([])
-    expect(messageTexts(await readTestJournalItems(journal))).toEqual([
+    const texts = messageTexts(await readTestJournalItems(journal))
+    // Left out: an opener answered only after a follow-up can't be told from one sent outside Orca.
+    expect(texts.filter((text) => text !== 'Fix the login')).toEqual([
       'Initial prompt',
       'Initial reply',
       'Fix @README.md',
       'List the open TODOs',
       'Start with the cart',
+      'Keep going',
+      'Login fixed',
       `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`,
-      `${SOUL_UPDATE}Ask me first.\nList the open TODOs`
+      `${SOUL_UPDATE}Ask me first.\nList the open TODOs`,
+      'Keep going'
     ])
   })
 
