@@ -47,7 +47,7 @@ async function planClaudeUsageFile(
   filePath: string,
   previous: ClaudeUsagePersistedFile | undefined,
   resumable: ReadonlySet<ClaudeUsagePersistedFile>,
-  timeZone: string | undefined
+  timeZone: string
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
   const validProjection =
@@ -57,7 +57,6 @@ async function planClaudeUsageFile(
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
     previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
-    timeZone !== undefined &&
     previous.projectionTimeZone === timeZone
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
