@@ -43,14 +43,13 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
+import { claimingNewBotChat, offeredBotStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
   syncBotSessionTabSnapshot,
   type BotSessionTabHost
 } from './bot-session-tab-show'
-import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -258,6 +257,16 @@ export async function startBotSession(
   input: BotSessionStart
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
+  const start = () => createBotSession(runtime, bot, sessionId, input)
+  return await claimingNewBotChat(bot.id, sessionId, input.alwaysNew, start)
+}
+
+async function createBotSession(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  sessionId: string,
+  input: BotSessionStart
+): Promise<void> {
   if (input.actsFor) {
     const { botConversationActsFor } = runtime.getOrchestrationDb()
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
@@ -265,14 +274,7 @@ export async function startBotSession(
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
-  const dropped = Object.keys(saved).filter((key) => !(key in launch))
-  if (dropped.length) {
-    console.warn(
-      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
-    )
-  }
+  const launch = offeredBotStartOptions(settings, bot, input.background === true)
   const options = {
     ...launch,
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
@@ -324,7 +326,6 @@ export async function startBotSession(
   if (!created.ok && (input.message || !(await host()).deps.store.getConversation(sessionId))) {
     throw new BotSessionRefusedError(bot.agent, created.refusal)
   }
-  return sessionId
 }
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {

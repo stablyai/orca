@@ -159,11 +159,14 @@ export const BotRoster = lazyZodSchema(() =>
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
  *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  the host was away open the same one; the owner's starts ignore it. `alwaysNew`: skip reusing an
+ *  empty chat that is already open, so a caller that sends right after starting cannot land in a
+ *  chat another concurrent start just opened. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: z.enum(BOT_AGENTS).optional(),
-    newChatId: z.string().min(1).max(128).optional()
+    newChatId: z.string().min(1).max(128).optional(),
+    alwaysNew: z.boolean().optional()
   })
 )
 
