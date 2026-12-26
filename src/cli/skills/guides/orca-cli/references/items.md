@@ -36,6 +36,14 @@ ORCA bot item set <n> --status needs-you --comment '<why: a few short lines or a
 - New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones).
 - `--status needs-you` with only `--comment`, or nothing, is fine when you just need them to look.
 
+If you're coordinating a Run, Needs you alone doesn't keep a worker's `orchestration ask` open. After posting the question on the item, send this before your turn ends. Use the dispatch ID from the question's `from` field and the question's message ID.
+
+```text
+ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'
+```
+
+When the owner answers, relay the decision once with `ORCA orchestration reply --id <message_id> --body '<answer>'` using that same message ID.
+
 ## Waiting & status transitions
 
 - **In progress**: workers you start (reviewers included) are your own work — keep the item `In progress`, never `Waiting`. Do not leave an item `In progress` when nothing is running for it; set it back to `In progress` when you pick work up again (starting a worker does that for you).
