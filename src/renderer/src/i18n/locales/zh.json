@@ -30676,6 +30676,17 @@
       "changeSettingToo": "仅更改“工作树位置”还不够：上面列出的其他文件夹也不在 {{distro}} 中",
       "changeSetting": "请在项目设置中将“工作树位置”改为 {{distro}} 内的文件夹，或将其清空。然后重新检查",
       "openSettings": "打开项目设置"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "部分标签页和未保存的编辑保留在此电脑上。此文件夹可用时，它们会回来",
+      "folderMissing": "部分标签页保留在此电脑上。此文件夹可用时，它们会回来",
+      "hostOutdated": "在 {{distro}} 主机更新之前，部分标签页保留在此电脑上",
+      "notTaken": "部分标签页保留在此电脑上",
+      "textAtNextStart": "此工作区中未保存的编辑会在下次启动 Orca 时打开",
+      "outputKept": "其终端标签页会以新的 shell 打开。之前的输出保留在此电脑上",
+      "chatsKept": "其聊天位于侧边栏的“已移至 WSL 主机”下",
+      "close": "关闭",
+      "hostHasTabs": "部分标签页保留在此电脑上，因为此工作区已有自己的标签页。要将其终端和浏览器标签页带过来，请关闭此处的所有标签页，然后重启 Orca"
     }
   },
   "automations": {
