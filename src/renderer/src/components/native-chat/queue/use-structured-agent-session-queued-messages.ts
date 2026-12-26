@@ -34,6 +34,7 @@ import type {
   StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
@@ -256,10 +257,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    // Only what the queue shows: agent mail waiting in the transcript keeps its own Delete.
-    const messageIds = mail.cards
-      .filter((card) => card.hold !== 'sending')
-      .map((card) => card.messageId)
+    const messageIds = mail.cards.filter(clearAllTakes).map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
       return false
     }
