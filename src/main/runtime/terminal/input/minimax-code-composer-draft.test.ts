@@ -78,12 +78,12 @@ describe.each([false, true])('MiniMax Code composer draft, hidden cursor %s (#62
   })
 })
 
-describe('MiniMax Code delivery hold (#62951)', () => {
+describe.each([false, true])('MiniMax Code delivery hold, hidden cursor %s (#62951)', (hidden) => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: 10_000 }))
   afterEach(() => vi.useRealTimers())
 
   async function readHolds(body: string[], cursor: { row: number; col: number }) {
-    const emulator = await paintComposer(body, cursor)
+    const emulator = await paintComposer(body, cursor, hidden)
     const facts = new TerminalRunFactsRegister()
     facts.recordInput('pty-1', 'driving', 'x', 5000)
     const state = {
@@ -136,27 +136,35 @@ describe('MiniMax Code delivery hold (#62951)', () => {
     })
   })
 
-  it('judges the painted draft an older daemon sends', () => {
-    const rule = `\n    ${'─'.repeat(94)}`
-    const holds = (text: string, sendsComposerDraft = true) => {
-      const draft = `${text}${rule}`
-      return providerScreenHoldsUnsentText(
-        { lines: [], draft, ...(sendsComposerDraft ? { composerDraft: draft } : {}) },
-        'minimax-code',
-        false
-      )
-    }
-    expect(holds('Ask Mcode to do anything')).toBe(false)
-    expect(holds('q')).toBe(true)
-    // Without `composerDraft` typed text and a suggestion look alike, so the hold stays capped.
-    expect(holds('Ask Mcode to do anything', false)).toBe(false)
-    expect(holds('Run the tests again', false)).toBeNull()
-  })
-
   it('caps the hold for an uncolored suggestion right of the cursor', async () => {
-    const emulator = await paintComposer([`${caretOver('R')}un the tests again`], AT_INPUT_START)
+    const emulator = await paintComposer(
+      [`${caretOver('R')}un the tests again`],
+      AT_INPUT_START,
+      hidden
+    )
     expect(agentComposerHoldsTextAtCursor(emulator.getCursorLineContext(), 'minimax-code')).toBe(
       false
     )
+    // Where the cursor is hidden, the projection reports only text it can prove was typed.
+    expect(projectTerminalVisibleLines(emulator).draft).toBe(
+      hidden ? undefined : 'Run the tests again'
+    )
   })
+})
+
+it('judges the painted MiniMax Code draft an older daemon sends (#62951)', () => {
+  const rule = `\n    ${'─'.repeat(94)}`
+  const holds = (text: string, sendsComposerDraft = true) => {
+    const draft = `${text}${rule}`
+    return providerScreenHoldsUnsentText(
+      { lines: [], draft, ...(sendsComposerDraft ? { composerDraft: draft } : {}) },
+      'minimax-code',
+      false
+    )
+  }
+  expect(holds('Ask Mcode to do anything')).toBe(false)
+  expect(holds('q')).toBe(true)
+  // Without `composerDraft` typed text and a suggestion look alike, so the hold stays capped.
+  expect(holds('Ask Mcode to do anything', false)).toBe(false)
+  expect(holds('Run the tests again', false)).toBeNull()
 })
