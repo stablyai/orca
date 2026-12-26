@@ -74,3 +74,17 @@ it('requires a live versioned leader with no unrelated foreground job', () => {
   expect(selectForegroundProcessCandidate([{ ...leader, tpgid: 68 }])).toBeNull()
   expect(selectForegroundProcessCandidate([{ ...leader, stat: 'T+' }])).toBeNull()
 })
+
+it('leaves the outer shell alone when a background job owns a nested terminal', () => {
+  const outer = { ...front, pid: 60, ppid: 1, pgid: 60, tpgid: 60, tty: 'ttys004', command: 'zsh' }
+  const job = { ...outer, pid: 61, ppid: 60, pgid: 61, stat: 'S', command: 'dtach' }
+  const inner = { ...front, pid: 68, ppid: 61, pgid: 68, stat: 'S', command: 'zsh' }
+  const leader = { ...front, command: native }
+  const tree = [outer, job, inner, leader]
+  expect(selectForegroundProcessCandidate([leader], tree)).toBeNull()
+  const shellRows = tree.map(({ tty: _tty, ...row }) => row)
+  expect(selectForegroundProcessCandidate([shellRows[3]], shellRows)).toBeNull()
+  expect(selectForegroundProcessCandidate([leader], [inner, leader])?.recognized.agent).toBe(
+    'claude'
+  )
+})

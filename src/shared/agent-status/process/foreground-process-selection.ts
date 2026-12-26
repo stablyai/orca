@@ -52,9 +52,16 @@ export function recognizeForegroundCandidates<Row extends ProcessLineageRow>(
           return false
         }
         const rows = new Map(ancestryCandidates.map((row) => [row.pid, row]))
-        const parent = rows.get(candidate.ppid)
-        if (parent?.tty && candidate.tty && parent.tty !== candidate.tty) {
-          return false
+        // Any ancestor on another terminal means a nested terminal, not this one.
+        const seen = new Set<number>()
+        for (let up = rows.get(candidate.ppid); up && !seen.has(up.pid); up = rows.get(up.ppid)) {
+          if (
+            (up.tty && candidate.tty && up.tty !== candidate.tty) ||
+            (up.tpgid !== undefined && up.tpgid !== candidate.tpgid)
+          ) {
+            return false
+          }
+          seen.add(up.pid)
         }
         // A pipeline sibling can own the input even when the agent leads the group.
         const belongs = makeAncestorReachabilityTest((pid) => pid === candidate.pid, rows)
