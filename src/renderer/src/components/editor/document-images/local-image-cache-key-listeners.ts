@@ -4,6 +4,10 @@ export function getLocalImageRetryRevision(key: string): number {
   return keyListeners.get(key)?.retryRevision ?? 0
 }
 
+export function listLocalImageCacheKeysWithListeners(): Iterable<string> {
+  return keyListeners.keys()
+}
+
 export function requestLocalImageRetry(key: string): void {
   const entry = keyListeners.get(key)
   if (entry) {

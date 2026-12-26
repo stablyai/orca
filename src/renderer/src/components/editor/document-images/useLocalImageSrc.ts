@@ -9,7 +9,6 @@ import {
   getLocalImageCacheGeneration,
   getLocalImageRetryRevision,
   inFlightBlobUrlLoads,
-  isImmutableLocalImageCacheKey,
   isPendingLocalImageRevocation,
   retryLocalImage,
   touchLocalImageCache,
@@ -233,10 +232,11 @@ export function loadLocalImageAbsolutePath(
     return inFlight
   }
 
-  const readGeneration = getLocalImageCacheGeneration()
+  // Every invalidation drops the reads it makes stale; the queue may ask before this one is stored.
+  let loadPromise: Promise<string | null> | undefined = undefined
   const superseded = () =>
-    getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
-  const loadPromise = enqueueLocalImageLoad(
+    loadPromise !== undefined && inFlightBlobUrlLoads.get(cacheKey) !== loadPromise
+  loadPromise = enqueueLocalImageLoad(
     () =>
       readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
         async (result) => {
@@ -281,7 +281,8 @@ export function acquireLocalImageSrcLease(
   filePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  onRereadNeeded?: () => void
 ): (() => void) | undefined {
   const key = getLocalImageSrcCacheKey(rawSrc, filePath, connectionId, runtimeContext, access)
   if (!key) {
@@ -289,5 +290,16 @@ export function acquireLocalImageSrcLease(
   }
   touchLocalImageCache(key)
   pinLocalImageCache(key)
-  return () => unpinLocalImageCache(key)
+  const revision = getLocalImageRetryRevision(key)
+  const unsubscribe =
+    onRereadNeeded &&
+    subscribeToLocalImageCacheKey(key, () => {
+      if (getLocalImageRetryRevision(key) !== revision) {
+        onRereadNeeded()
+      }
+    })
+  return () => {
+    unsubscribe?.()
+    unpinLocalImageCache(key)
+  }
 }

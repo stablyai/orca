@@ -181,16 +181,22 @@ export function createRichMarkdownExtensions({
             const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
-              releaseImageLease = acquireLocalImageSrcLease(
+              const lease = acquireLocalImageSrcLease(
                 src,
                 fp,
                 undefined,
                 runtimeContext,
-                access
+                access,
+                () => loadImage(currentSrc)
               )
+              releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (currentSrc !== src || currentContextVersion !== contextVersionAtLoad) {
+                  if (
+                    releaseImageLease !== lease ||
+                    currentSrc !== src ||
+                    currentContextVersion !== contextVersionAtLoad
+                  ) {
                     return
                   }
                   if (resolved) {

@@ -18,6 +18,7 @@ import {
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
+  listLocalImageCacheKeysWithListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
   notifyLocalImageCacheKeysListeners as notifyKeysListeners,
   requestLocalImageRetry
@@ -27,8 +28,8 @@ import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/age
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
-  isCaseInsensitiveRuntimeRoot,
-  normalizeRuntimePathSeparators
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
 } from '../../../../../shared/file-access/cross-platform-path'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
@@ -163,7 +164,11 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
 
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
 export function isImmutableLocalImageCacheKey(key: string): boolean {
-  return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
+  return isCommittedAgentSessionAttachmentPath(localImageCacheKeyPath(key))
+}
+
+function localImageCacheKeyPath(key: string): string {
+  return key.slice(key.lastIndexOf('\0') + 1)
 }
 
 export function retryLocalImage(key: string, url: string | undefined): void {
@@ -176,55 +181,61 @@ export function retryLocalImage(key: string, url: string | undefined): void {
   requestLocalImageRetry(key)
 }
 
-function matchesCacheKeyPath(key: string, targetPath: string): boolean {
-  if (key === targetPath || key.endsWith(`\0${targetPath}`)) {
-    return true
-  }
-  const normalizedTarget = normalizeRuntimePathSeparators(targetPath)
-  const lastIndex = key.lastIndexOf('\0')
-  const keyPath = lastIndex === -1 ? key : key.slice(lastIndex + 1)
-  const normalizedKey = normalizeRuntimePathSeparators(keyPath)
-  if (normalizedKey === normalizedTarget) {
-    return true
-  }
-  return (
-    isCaseInsensitiveRuntimeRoot(targetPath) &&
-    normalizedKey.toLowerCase() === normalizedTarget.toLowerCase()
-  )
-}
-
-function isImageFilePath(filePath: string): boolean {
-  return filePreviewForPath(filePath)?.kind === 'image'
-}
-
-export function invalidateLocalImageCache(targetPath?: string): void {
+/** Drops cached images and running reads, keeping dropped URLs displayable for the grace period. */
+function dropLocalImages(shouldDrop: (key: string) => boolean): string[] {
   const staleEntries: [string, string, number][] = []
-  const shouldInvalidate = (key: string): boolean =>
-    !isImmutableLocalImageCacheKey(key) &&
-    (targetPath === undefined || matchesCacheKeyPath(key, targetPath))
   for (const [key, url] of blobUrlCache) {
-    if (shouldInvalidate(key)) {
+    if (shouldDrop(key)) {
       staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearLocalImageGrace(key)
     }
   }
-  // Generation bump below rejects every pending load; drop all non-immutable entries so re-runs start fresh reads.
   for (const key of inFlightBlobUrlLoads.keys()) {
-    if (!isImmutableLocalImageCacheKey(key)) {
+    if (shouldDrop(key)) {
       inFlightBlobUrlLoads.delete(key)
     }
   }
   if (staleEntries.length > 0) {
     scheduleBlobUrlRevocation(staleEntries)
   }
+  return staleEntries.map(([key]) => key)
+}
+
+export function invalidateLocalImageCache(): void {
+  const staleKeys = dropLocalImages((key) => !isImmutableLocalImageCacheKey(key))
   cacheGeneration += 1
   for (const listener of cacheListeners) {
     listener()
   }
-  for (const [key] of staleEntries) {
-    notifyKeyListeners(key)
+  notifyKeysListeners(staleKeys)
+}
+
+/** Rereads only the matching images: a build writing one image must not wake every other one. */
+function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolean): void {
+  const staleKeys = new Set<string>()
+  // A failed image is in neither map, only among the listeners.
+  for (const keys of [
+    blobUrlCache.keys(),
+    inFlightBlobUrlLoads.keys(),
+    listLocalImageCacheKeysWithListeners()
+  ]) {
+    for (const key of keys) {
+      if (
+        matchesPath(normalizeRuntimePathForComparison(localImageCacheKeyPath(key))) &&
+        !isImmutableLocalImageCacheKey(key)
+      ) {
+        staleKeys.add(key)
+      }
+    }
+  }
+  if (staleKeys.size === 0) {
+    return
+  }
+  dropLocalImages((key) => staleKeys.has(key))
+  for (const key of staleKeys) {
+    requestLocalImageRetry(key)
   }
 }
 
@@ -249,38 +260,30 @@ function invalidateWhenShownUnfocused(): void {
   }
 }
 
-function handleWorktreeFileChange(
-  event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]
-): void {
-  const { payload } = event.detail
-  if (payload.resync) {
-    invalidateLocalImageCache()
+function handleWorktreeFileChange({
+  detail: { payload }
+}: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void {
+  if (payload.resync || payload.events.some((event) => event.kind === 'overflow')) {
+    invalidateLocalImagesAt(createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
     return
   }
-  for (const fsEvent of payload.events) {
-    if (fsEvent.kind === 'overflow') {
-      invalidateLocalImageCache()
-      return
-    }
-    if (isImageFilePath(fsEvent.absolutePath)) {
-      invalidateLocalImageCache(fsEvent.absolutePath)
-    }
-    if (fsEvent.oldAbsolutePath && isImageFilePath(fsEvent.oldAbsolutePath)) {
-      invalidateLocalImageCache(fsEvent.oldAbsolutePath)
+  const changedImages = new Set<string>()
+  for (const { absolutePath, oldAbsolutePath } of payload.events) {
+    for (const path of [absolutePath, oldAbsolutePath]) {
+      if (path && filePreviewForPath(path)?.kind === 'image') {
+        changedImages.add(normalizeRuntimePathForComparison(path))
+      }
     }
   }
-}
-
-function onWindowFocus(): void {
-  invalidateLocalImageCache()
+  if (changedImages.size > 0) {
+    invalidateLocalImagesAt((path) => changedImages.has(path))
+  }
 }
 
 export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('focus', onWindowFocus)
+    window.removeEventListener('focus', invalidateLocalImageCache)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
-  }
-  if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', invalidateWhenShownUnfocused)
   }
   resetLocalImageCacheState()
@@ -289,9 +292,9 @@ export function disposeLocalImageCacheState(): void {
 // Every shown image, including one whose read failed, reads again when the window comes back.
 // Why both: a test that stubs only `window` leaves no `document` in the shared worker.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  window.addEventListener('focus', onWindowFocus)
-  document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
+  window.addEventListener('focus', invalidateLocalImageCache)
   window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
+  document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
 }
 
 if (import.meta !== undefined && import.meta.hot) {
