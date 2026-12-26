@@ -169,6 +169,167 @@ function uploadFiles(
   return attachNativeChatSessionAttachmentPaths({ ...args, pending, owner: args.owner, setNotice })
 }
 
+function readRefusalKind(error: unknown): FileRefusal['kind'] {
+  if (error instanceof AttachmentReadTimeout) {
+    return 'timed-out'
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return /\bENOENT\b|no such file/i.test(message) ? 'missing' : 'permission-denied'
+}
+
+async function checkPendingAttachments(
+  args: LocalIntake,
+  pending: readonly NativeChatReservedAttachment[],
+  eagerUpload: boolean
+) {
+  const { owner, wsl, alreadyStoredChatImagePaths, isAbandoned, ownerStillCurrent } = args
+  let imageDeadline: number | undefined
+  const deadline = wsl ? performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS : undefined
+  const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
+  // Keep one libuv worker available for other files if the WSL share stalls.
+  const hostPaths = wsl && pending.map(({ path }) => wsl.fromWindows(path))
+  const onDistro: number[] = []
+  const local: number[] = []
+  for (let i = pending.length - 1; i >= 0; i -= 1) {
+    const queue = hostPaths?.[i] ? onDistro : local
+    queue.push(i)
+  }
+  const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
+  const runWorker = async (localOnly: boolean): Promise<void> => {
+    while (local.length || (!localOnly && onDistro.length)) {
+      if (isAbandoned() || !ownerStillCurrent()) {
+        return
+      }
+      const index = (localOnly ? undefined : onDistro.pop()) ?? local.pop()
+      if (index === undefined) {
+        return
+      }
+      const entry = pending[index]
+      if (!entry) {
+        continue
+      }
+      const browserFile = readBrowserAttachmentFile(entry.path)
+      const hostPath = !browserFile && hostPaths?.[index]
+      const image = isAgentInlineImagePath(entry.path)
+      const localImage =
+        !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
+      if (localImage) {
+        if (alreadyStoredChatImagePaths?.has(entry.path)) {
+          outcomes[index] = { kind: 'readable', entry }
+          continue
+        }
+        imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+        const remainingMs = Math.ceil(imageDeadline - performance.now())
+        const result =
+          remainingMs > 0
+            ? await window.api.fs
+                .storeLocalChatImage(entry.path, remainingMs)
+                .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+            : { ok: false as const, reason: 'failed' as const }
+        if (result.ok) {
+          outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
+        } else if (result.reason === 'failed') {
+          outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+        } else {
+          outcomes[index] = refusedEntry(entry, result.reason)
+        }
+        continue
+      }
+      try {
+        // Check the registered share, including when Explorer supplied a namespaced path.
+        const localPath = (hostPath && wsl?.toWindows(hostPath)) || entry.path
+        const stats = browserFile
+          ? { size: browserFile.size, isDirectory: false, mode: undefined }
+          : await readBeforeDeadline(deadline, () =>
+              window.api.fs.stat({ filePath: localPath, access: userNamedFileAccess() })
+            )
+        if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
+          outcomes[index] = refusedEntry(entry, 'permission-denied')
+          continue
+        }
+        // A folder named shots.png is still a reference, and has no bytes to upload.
+        if (
+          hostPath &&
+          (stats.isDirectory || (!image && (await isWslDocument(localPath, stats.size, deadline))))
+        ) {
+          outcomes[index] = {
+            kind: 'readable',
+            entry: { ...entry, hostPath, isDirectory: stats.isDirectory }
+          }
+          continue
+        }
+        if (eagerUpload) {
+          outcomes[index] = { kind: 'upload', entry }
+          continue
+        }
+        if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          outcomes[index] = refusedEntry(entry, 'over-limit')
+          continue
+        }
+        outcomes[index] = { kind: 'readable', entry }
+      } catch (err) {
+        outcomes[index] = refusedEntry(entry, readRefusalKind(err))
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: workerCount }, (_, index) =>
+      runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
+    )
+  )
+  // A transient owner change can stop all workers before the final owner check.
+  return onDistro.length || local.length ? null : outcomes
+}
+
+function settleAttachmentOutcomes(
+  args: LocalIntake,
+  outcomes: readonly (LocalAttachmentEntryOutcome | undefined)[],
+  has: (chipId: string) => boolean
+) {
+  const { owner, chips, draftScopeKey, claimedPaths } = args
+  const readable: ReadableAttachment[] = []
+  const eager: NativeChatReservedAttachment[] = []
+  const refused: FileRefusal[] = []
+  const failedNames: string[] = []
+  for (const outcome of outcomes) {
+    if (!outcome || (args.wsl && !has(outcome.entry.chipId))) {
+      continue
+    }
+    if (outcome.kind === 'upload') {
+      eager.push(outcome.entry)
+    } else if (outcome.kind === 'readable') {
+      // Only files qualify for an image conversion fallback notice.
+      if (!outcome.entry.isDirectory) {
+        claimedPaths.add(outcome.entry.path)
+      }
+      readable.push(outcome.entry)
+    } else if (outcome.kind === 'refused') {
+      refused.push(outcome.refusal)
+      if (
+        chips.drop(outcome.entry.chipId) &&
+        owner.kind === 'runtime-session' &&
+        (outcome.refusal.kind === 'over-limit' ||
+          isAgentInlineImagePath(outcome.entry.path) ||
+          !args.wsl?.fromWindows(outcome.entry.path))
+      ) {
+        recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
+      }
+      releaseBrowserAttachmentFiles([outcome.entry.path])
+    } else {
+      failedNames.push(outcome.name)
+      chips.drop(outcome.entry.chipId)
+    }
+  }
+  if (draftScopeKey) {
+    if (refused.length > 0) {
+      addIntakeRefusals(draftScopeKey, refused)
+    }
+  } else {
+    refused.forEach(({ name }) => failedNames.push(name))
+  }
+  return { readable, eager, failedNames }
+}
+
 export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): Promise<void> {
   const {
     reserved,
@@ -176,8 +337,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
     draftScopeKey,
     chips,
     options,
-    claimedPaths,
-    alreadyStoredChatImagePaths,
     isAbandoned,
     ownerStillCurrent,
     attachResolvedPaths,
@@ -236,156 +395,15 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
     if (pending.length === 0) {
       return
     }
-    const readable: ReadableAttachment[] = []
-    const eager: NativeChatReservedAttachment[] = []
-    const refused: FileRefusal[] = []
-    const failedNames: string[] = []
-    let imageDeadline: number | undefined
-    const deadline = args.wsl ? performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS : undefined
-    const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
-    // Keep one libuv worker available for other files if the WSL share stalls.
-    const { wsl } = args
-    const hostPaths = wsl && pending.map(({ path }) => wsl.fromWindows(path))
-    const onDistro: number[] = []
-    const local: number[] = []
-    for (let i = pending.length - 1; i >= 0; i -= 1) {
-      const queue = hostPaths?.[i] ? onDistro : local
-      queue.push(i)
-    }
-    const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
-    const runWorker = async (localOnly: boolean): Promise<void> => {
-      while (local.length || (!localOnly && onDistro.length)) {
-        if (isAbandoned() || !ownerStillCurrent()) {
-          return
-        }
-        const index = (localOnly ? undefined : onDistro.pop()) ?? local.pop()
-        if (index === undefined) {
-          return
-        }
-        const entry = pending[index]
-        if (!entry) {
-          continue
-        }
-        const browserFile = readBrowserAttachmentFile(entry.path)
-        const hostPath = !browserFile && hostPaths?.[index]
-        const image = isAgentInlineImagePath(entry.path)
-        const localImage =
-          !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
-        if (localImage) {
-          if (alreadyStoredChatImagePaths?.has(entry.path)) {
-            outcomes[index] = { kind: 'readable', entry }
-            continue
-          }
-          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
-          const remainingMs = Math.ceil(imageDeadline - performance.now())
-          const result =
-            remainingMs > 0
-              ? await window.api.fs
-                  .storeLocalChatImage(entry.path, remainingMs)
-                  .catch(() => ({ ok: false as const, reason: 'failed' as const }))
-              : { ok: false as const, reason: 'failed' as const }
-          if (result.ok) {
-            outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
-          } else if (result.reason === 'failed') {
-            outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
-          } else {
-            outcomes[index] = refusedEntry(entry, result.reason)
-          }
-          continue
-        }
-        try {
-          // Check the registered share, including when Explorer supplied a namespaced path.
-          const localPath = (hostPath && args.wsl?.toWindows(hostPath)) || entry.path
-          const stats = browserFile
-            ? { size: browserFile.size, isDirectory: false, mode: undefined }
-            : await readBeforeDeadline(deadline, () =>
-                window.api.fs.stat({ filePath: localPath, access: userNamedFileAccess() })
-              )
-          if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
-            outcomes[index] = refusedEntry(entry, 'permission-denied')
-            continue
-          }
-          // A folder named shots.png is still a reference, and has no bytes to upload.
-          if (
-            hostPath &&
-            (stats.isDirectory ||
-              (!image && (await isWslDocument(localPath, stats.size, deadline))))
-          ) {
-            outcomes[index] = {
-              kind: 'readable',
-              entry: { ...entry, hostPath, isDirectory: stats.isDirectory }
-            }
-            continue
-          }
-          if (eagerUpload) {
-            outcomes[index] = { kind: 'upload', entry }
-            continue
-          }
-          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-            outcomes[index] = refusedEntry(entry, 'over-limit')
-            continue
-          }
-          outcomes[index] = { kind: 'readable', entry }
-        } catch (err) {
-          if (err instanceof AttachmentReadTimeout) {
-            outcomes[index] = refusedEntry(entry, 'timed-out')
-            continue
-          }
-          const msg = err instanceof Error ? err.message : String(err ?? '')
-          const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
-          outcomes[index] = refusedEntry(entry, kind)
-        }
-      }
-    }
-    await Promise.all(
-      Array.from({ length: workerCount }, (_, index) =>
-        runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
-      )
-    )
+    const outcomes = await checkPendingAttachments(args, pending, eagerUpload)
     if (isAbandoned()) {
       return
     }
-    // A transient owner change can stop all workers before the final owner check.
-    if (onDistro.length || local.length || !ownerStillCurrent()) {
+    if (!outcomes || !ownerStillCurrent()) {
       reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
       return
     }
-    for (const outcome of outcomes) {
-      if (!outcome || (args.wsl && !has(outcome.entry.chipId))) {
-        continue
-      }
-      if (outcome.kind === 'upload') {
-        eager.push(outcome.entry)
-      } else if (outcome.kind === 'readable') {
-        // Only files qualify for an image conversion fallback notice.
-        if (!outcome.entry.isDirectory) {
-          claimedPaths.add(outcome.entry.path)
-        }
-        readable.push(outcome.entry)
-      } else if (outcome.kind === 'refused') {
-        refused.push(outcome.refusal)
-        if (
-          chips.drop(outcome.entry.chipId) &&
-          owner.kind === 'runtime-session' &&
-          (outcome.refusal.kind === 'over-limit' ||
-            isAgentInlineImagePath(outcome.entry.path) ||
-            !args.wsl?.fromWindows(outcome.entry.path))
-        ) {
-          recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
-        }
-        releaseBrowserAttachmentFiles([outcome.entry.path])
-      } else {
-        failedNames.push(outcome.name)
-        chips.drop(outcome.entry.chipId)
-      }
-    }
-    if (draftScopeKey) {
-      if (refused.length > 0) {
-        addIntakeRefusals(draftScopeKey, refused)
-      }
-    } else {
-      refused.forEach(({ name }) => failedNames.push(name))
-    }
+    const { readable, eager, failedNames } = settleAttachmentOutcomes(args, outcomes, has)
     if (eager.length) {
       // A second concurrent batch would double this drop's upload slots.
       const uploadImages = () => {
