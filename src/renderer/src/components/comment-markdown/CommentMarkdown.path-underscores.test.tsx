@@ -26,7 +26,7 @@ it('keeps a path through a __folder__ whole and linked in chat, and bold as on G
   expect(texts(chat, 'a')).toEqual(['src/__tests__/x.ts:42'])
   expect(texts(chat, 'strong')).toEqual(['bold'])
   expect(texts(chat, 'em')).toEqual(['Pull Request', 'Merge Request'])
-  expect(nativeChatFindText(content)).toContain('Open src/__tests__/x.ts:42, a ')
+  expect(nativeChatFindText(content, false)).toContain('Open src/__tests__/x.ts:42, a ')
 
   const pullRequest = render(
     <CommentMarkdown content={content} githubRepo={{ owner: 'acme', repo: 'app' }} />
