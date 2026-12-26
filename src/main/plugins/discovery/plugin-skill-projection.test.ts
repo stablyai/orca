@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import { projectPluginSkills } from './plugin-skill-projection'
 
 const manifest = pluginManifestSchema.parse({

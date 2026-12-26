@@ -1,4 +1,4 @@
-import { PLUGIN_SKILLS_SINCE } from '../../../shared/plugins/contributions/plugin-skill-contribution'
+import { PLUGIN_SKILLS_SINCE } from '#shared/plugins/contributions/plugin-skill-contribution'
 import {
   COMMON_FILES,
   manifest,

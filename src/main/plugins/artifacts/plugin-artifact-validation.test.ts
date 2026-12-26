@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import type * as SkillFolderModule from './plugin-skill-folder'
 import { validateDiscoveredPluginFiles } from './plugin-artifact-validation'
 

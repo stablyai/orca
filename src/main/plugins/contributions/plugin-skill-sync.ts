@@ -1,8 +1,8 @@
 // Keeps the agents' skills in step with the skills enabled, approved plugins add, on this host only.
 import { homedir } from 'node:os'
-import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
-import type { PluginActivationState } from '../../../shared/plugins/approval/plugin-consent-state'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
+import type { PluginActivationState } from '#shared/plugins/approval/plugin-consent-state'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,

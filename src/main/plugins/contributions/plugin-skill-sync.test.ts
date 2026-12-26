@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
 import type * as PlacementModule from './plugin-skill-placement'
 import type { PluginSkillPlacementResult } from './plugin-skill-placement'
 import { isTransientReadError } from '../artifacts/plugin-skill-folder'
@@ -26,7 +26,7 @@ vi.mock('../../skills/discovery/skill-discovery-target', () => ({
 vi.mock('../../skills/bundled-skill-install/bundled-skill-local-host', () => ({
   localBundledSkillInput: async () => ({ agents: [] })
 }))
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/orca-state' })
 }))
 

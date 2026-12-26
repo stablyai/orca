@@ -1,16 +1,16 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SKILL_TOTAL_LIMIT,
   type PluginSkillContribution
-} from '../../../shared/plugins/contributions/plugin-skill-contribution'
-import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/plugins/contributions/plugin-skill-contribution'
+import { declaredSkillMetadata } from '#shared/skills/discovery/skill-metadata'
 import {
   SkillPackageManifestV1Schema,
   validateSkillPackageName,
   validateSkillPackagePath
-} from '../../../shared/skills/packages/skill-package-manifest'
+} from '#shared/skills/packages/skill-package-manifest'
 import {
   checkSkillPackageShape,
   isOsMetadataSkillEntryName,
@@ -22,7 +22,7 @@ import {
 } from './plugin-contained-artifact'
 import type { PluginArtifactValidationResult } from './plugin-artifact-validation'
 import { DEV_FOLDER_SKIPPED_DIRECTORIES } from './plugin-content-hash'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const SKILL_FILE = 'SKILL.md'
 const SKILL_FILE_MAX_BYTES = 256 * 1024
