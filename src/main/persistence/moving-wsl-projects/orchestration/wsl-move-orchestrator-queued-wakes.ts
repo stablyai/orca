@@ -19,12 +19,10 @@ export class WslMoveOrchestratorQueuedWakes {
   /** Keeps a wake, the user's before any other; a timer is absorbed (its step is under way). */
   add(key: string, wake: WslMoveOrchestratorWake): void {
     const { trigger } = wake
-    const waiting = this.wakes.get(key)
-    const queued = waiting?.trigger
+    const queued = this.wakes.get(key)?.trigger
     // A connect never replaces a queued open: the step may drop the connect as its own.
-    if (waiting && queued === 'user') {
-      // A second Retry finds the record already pending: it is still the Move to the new host.
-      waiting.newHost ||= wake.newHost
+    // Nor does a second Retry replace the first, which may be the Move to a new host.
+    if (queued === 'user') {
       return
     }
     if (
