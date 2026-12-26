@@ -15,7 +15,7 @@ import {
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import { isBotGroupMemberSession } from '../../../../../src/shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
 import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
@@ -42,6 +42,8 @@ const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
       'no-checkpoint',
       'capture-failed',
       'workspace-busy',
+      'folder-changed',
+      'folder-unverified',
       'checkpoint-unavailable'
     ])
   })
@@ -59,7 +61,7 @@ const rewindCheckpointRead = bindDeferredRpcOperation(
 
 const useAgentSessionRewind = createAgentSessionRewindHook(
   { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState },
-  sayMobileNativeChatRewind
+  (notice, left) => sayMobileNativeChatRewind(notice, undefined, left)
 )
 const presentation = () => () => true
 

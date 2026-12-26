@@ -1,6 +1,9 @@
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { ListWorkItemsResult } from '../../../../shared/github/work-items/work-item-types'
+import type {
+  ListWorkItemsBatchResult,
+  ListWorkItemsResult
+} from '../../../../shared/github/work-items/work-item-types'
 import type { IssueSourcePreference, Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { countWorkItems } from '../../../github/client/list/count-work-items'
@@ -8,7 +11,7 @@ import { getWorkItem, getWorkItemByOwnerRepo } from '../../../github/client/fetc
 import { listAssignableUsers, listLabels } from '../../../github/issues/issue-field-options'
 import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { listIssues } from '../../../github/issues/issues'
-import { listWorkItems } from '../../../github/client/list/list-work-items'
+import { listWorkItemQueries, listWorkItems } from '../../../github/client/list/list-work-items'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,
@@ -20,7 +23,7 @@ import { getWorkItemDetails } from '../../../github/work-items/work-item-details
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -38,7 +41,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     query?: string,
     page?: number,
     noCache?: boolean,
-    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
     options: { wakeWslDistro?: boolean } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -61,13 +64,42 @@ export class RuntimeGitHubRepositoryQueryCommands {
     )
   }
 
+  async listRepoWorkItemsBatch(
+    repoSelector: string,
+    queries: string[],
+    limit?: number,
+    page?: number,
+    noCache?: boolean,
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
+    options: { wakeWslDistro?: boolean } = {}
+  ): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
+      repo.path,
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listWorkItemQueries(
+          repo.path,
+          queries,
+          limit,
+          page,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          noCache,
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
+    )
+  }
+
   async listRepoIssues(
     repoSelector: string,
     limit?: number
   ): Promise<Awaited<ReturnType<typeof listIssues>>['items']> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitArgs = this.deps.getLocalGitArgs(repo)
-    // No client marks this a user act, so it never starts a stopped WSL distro (E9).
+    // No client marks this a user act, so it never starts a stopped WSL distro.
     const result = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
       localGitArgs[0]?.wslDistro,
@@ -96,7 +128,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
       type,
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
-      repo.issueSourcePreference
+      repo.issueSourcePreference,
+      { rejectOnFailure: true }
     )
   }
 
@@ -105,7 +138,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     ownerRepo: { owner: string; repo: string; host?: string },
     number: number,
     type: 'issue' | 'pr',
-    options: { preview?: boolean } = {}
+    options: { preview?: boolean; speculative?: boolean } = {}
   ): Promise<Awaited<ReturnType<typeof getWorkItemByOwnerRepo>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemByOwnerRepo(

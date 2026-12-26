@@ -14,7 +14,7 @@ import type {
   CrossRepoPrompt,
   RepoBackedSearchTarget,
   RepoOption
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { findMatchingRepoForSlug, getRepoSlugCached, sameSlug } from './smart-workspace-repo-slug'
 
 type DirectLink = NonNullable<ReturnType<typeof parseGitHubIssueOrPRLink>>
@@ -40,7 +40,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repoSlugCache: Map<string, DirectLink['slug']>
   handledCrossRepoUrlRef: React.RefObject<string | null>
   query: string
-  /** The link's first resolve is the user's paste; a re-run of a settled one is not (E9). */
+  /** The link's first resolve is the user's paste and may start a stopped WSL distro; a re-run of a settled one may not. */
   wake: boolean
 }): Promise<{ items: GitHubWorkItem[]; prompt: CrossRepoPrompt | null }> {
   if (crossRepoSwitchTarget === 'task-source') {

@@ -1,5 +1,5 @@
 import type { AgentSessionRewindSupport } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentRegistration } from '../providers/structured-agent-registry'
 
 /** Session support may narrow the owner’s declared rewind, never widen it. */

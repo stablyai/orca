@@ -4,11 +4,13 @@ import {
   agentSessionRewindTargetIds
 } from './agent-session-rewind-targets'
 import { rowsBesideStreamedText } from '../../view/structured-agent-session-streamed-text-rows'
-import { isBotGroupMemberSession } from '../../../bots/bot-group'
+import { isBotGroupMemberSession } from '../../../bots/groups/bot-group'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
+import { agentSessionRewindBlockedNotice } from './agent-session-rewind-blocked-notice'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -36,24 +38,6 @@ function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
-function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
-  // A group member's composer is read-only, so the message handed back could never be resent.
-  if (isBotGroupMemberSession(input.sessionId)) {
-    return agentSessionRewindReasonNotice('unsupported')
-  }
-  if (input.hostBlockedReason) {
-    return agentSessionRewindReasonNotice(input.hostBlockedReason)
-  }
-  if (input.support?.supported === false && !nativeChatRewindOffered(input.support)) {
-    return agentSessionRewindReasonNotice(input.support.reason)
-  }
-  const { state } = input
-  if (!input.support || !state.epoch || state.fence === null || state.status !== 'ready') {
-    return 'unavailable'
-  }
-  return input.blocked ? 'busy' : null
-}
-
 /** Whether the message went back; read from the state the user confirmed against. */
 function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string): boolean {
   const target = input.state.items.find((item) => item.itemId === itemId)
@@ -77,14 +61,14 @@ export function createAgentSessionRewindHook(
     typeof React,
     'useCallback' | 'useEffect' | 'useLayoutEffect' | 'useMemo' | 'useRef' | 'useState'
   >,
-  say: (notice: AgentSessionRewindNotice) => string,
+  say: (notice: AgentSessionRewindNotice, left?: AgentSessionRewindPartlyRestored) => string,
   guards?: AgentSessionRewindGuards
 ) {
   // A client that releases hidden views keeps guards outside the view; one view moving between chats keeps one per chat.
   const { useGuardRef, useGuardState }: AgentSessionRewindGuards =
     guards ?? perChatAgentSessionRewindGuards({ useCallback, useMemo, useState })
   const blockedReason = (input: AgentSessionRewindInput): string | null => {
-    const notice = blockedNotice(input)
+    const notice = agentSessionRewindBlockedNotice(input)
     return notice ? say(notice) : null
   }
   return function useAgentSessionRewind(input: AgentSessionRewindInput) {
@@ -241,6 +225,13 @@ export function createAgentSessionRewindHook(
                   }
             )
           }
+          const left = outcome.kind === 'done' ? outcome.value.filesPartlyRestored : undefined
+          if (left) {
+            // The only word of where the replaced files are, so said even if this view moved on, and kept up.
+            captured.notify.error(say('files-restore-partial-after-rewind', left), {
+              duration: Infinity
+            })
+          }
           if (!active.current || !isCurrent() || conversationOf(latest.current) !== issuing) {
             return
           }
@@ -248,7 +239,7 @@ export function createAgentSessionRewindHook(
             latest.current.onMessageReturned?.()
           }
           if (outcome.kind === 'done') {
-            if (restoreFiles === true && outcome.value.filesRestored === false) {
+            if (restoreFiles === true && outcome.value.filesRestored === false && !left) {
               latest.current.notify.error(
                 say(
                   outcome.value.filesRollbackIncomplete

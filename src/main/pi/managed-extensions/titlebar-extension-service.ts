@@ -218,6 +218,16 @@ export class PiTitlebarExtensionService {
     }
   }
 
+  rememberOmpFallback(ptyId: string, path?: string) {
+    const fallback = this.ompFallbackDir()
+    rememberPlugin(ptyId, 'omp', fallback, (report) => {
+      this.buildOmpFallbackStatusEnv(report, fallback)
+      if (path && this.pathExists(path)) {
+        report(Object.assign(new Error('Extension already exists'), { code: 'EEXIST', path }))
+      }
+    })
+  }
+
   buildPtyEnv(
     ptyId: string,
     existingAgentDir: string | undefined,
@@ -244,13 +254,7 @@ export class PiTitlebarExtensionService {
       const status: Record<string, string> = kind === 'omp' ? this.ompStatusPath(extensions) : {}
       const path = extensions && join(extensions, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
       if (kind === 'omp' && (!path || status.ORCA_OMP_STATUS_EXTENSION !== path)) {
-        const fallback = this.ompFallbackDir()
-        rememberPlugin(ptyId, kind, fallback, (report) => {
-          this.buildOmpFallbackStatusEnv(report, fallback)
-          if (path && this.pathExists(path)) {
-            report(Object.assign(new Error('Extension already exists'), { code: 'EEXIST', path }))
-          }
-        })
+        this.rememberOmpFallback(ptyId, path)
       } else if (home) {
         rememberPlugin(ptyId, kind, sourceAgentDir, (report) => {
           if (!this.pathExists(sourceAgentDir)) {
