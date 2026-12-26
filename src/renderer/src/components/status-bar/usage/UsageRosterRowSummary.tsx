@@ -15,7 +15,7 @@ import {
   type UsageSection
 } from './usage-headline-sections'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
-import type { UsageRosterRowState } from './usage-roster-row-state'
+import { getUsageRosterRowLabel, type UsageRosterRowState } from './usage-roster-row-state'
 import { UsageLimitLines, UsageListContext, UsageListTimeContext } from './UsageLimitLines'
 import { UsageNoteInfo } from './UsageNoteInfo'
 
@@ -136,10 +136,11 @@ function UsageRowStatus({
   showSignInAction: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = getUsageRosterRowLabel(state, t)
   return (
     // Why 160px: about what a limit takes, so a list with only text keeps the column and long text wraps.
     <div className="col-span-full flex w-[160px] min-w-full items-center gap-2 text-muted-foreground">
-      {state.statusLabel ? <span className="min-w-0 break-words">{state.statusLabel}</span> : null}
+      {label ? <span className="min-w-0 break-words">{label}</span> : null}
       {state.note ? (
         <>
           <UsageNoteInfo note={state.note} />
