@@ -16,7 +16,11 @@ const QUESTION_STATES_SQL = `
     NULLIF(q.ended, 'answered') AS told
   FROM remote_owned_questions q LEFT JOIN remote_dispatches rd ON rd.dispatch_id = q.dispatch_id`
 
-export const PENDING_QUESTION_IDS_SQL = `SELECT message_id FROM (${QUESTION_STATES_SQL}) WHERE status = 'pending'`
+// The inner WHERE binds to the paired branch: answered history skips its dispatch lookup.
+export const PENDING_QUESTION_IDS_SQL = `
+  SELECT message_id FROM (${QUESTION_STATES_SQL}
+    WHERE q.ended IS NOT 'answered'
+  ) WHERE status = 'pending'`
 
 /** Reads one question's state; undefined for a message that is not a worker's `ask`. */
 export function questionStateReader(
