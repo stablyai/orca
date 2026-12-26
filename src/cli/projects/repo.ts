@@ -94,7 +94,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
-    const groupSelector = getOptionalStringFlag(flags, 'group')
+    const groupSelector = getOptionalStringFlagAllowingEmpty(flags, 'group')
     const group =
       groupSelector === undefined ? undefined : await resolveProjectGroup(client, groupSelector)
     const result = await client
