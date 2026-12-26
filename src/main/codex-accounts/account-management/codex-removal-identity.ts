@@ -1,6 +1,6 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { assertManagedAccountEmail } from '../../../shared/agent-accounts/managed-account-display-names'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { assertManagedAccountEmail } from '#shared/agent-accounts/managed-account-display-names'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { CodexAuthIdentity } from '../credentials/codex-auth-identity'
 import { isMissingManagedCodexHome } from '../managed-homes/host-codex-managed-home-ownership'
 

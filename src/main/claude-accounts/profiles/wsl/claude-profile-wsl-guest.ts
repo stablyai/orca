@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 

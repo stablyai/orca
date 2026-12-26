@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import type { ListingRouter, SelectionRouter } from './claude-listing-logins'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,

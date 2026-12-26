@@ -1,6 +1,6 @@
 import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
 import { matchesNamedCodexIdentity } from '../credentials/managed-codex-auth-readiness'
