@@ -1,7 +1,7 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.*`: a bot's Google setup run. The bot moves it from its chat; the owner's setup
 // cards read it and answer it. An answer reaches the bot as a hidden card-answer turn, never a bubble.
-import * as googleSetupParams from '../../../../shared/rpc-contract/google-setup-params'
+import * as googleSetupParams from '#shared/rpc-contract/google-setup-params'
 import {
   googleSetupAwaitsKey,
   type GoogleSetupCard,
@@ -131,12 +131,12 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
   await googleSetupRuns().load(botId)
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
-  recoverGoogleSetupCards(chat, current)
   const run = reconcileGoogleSetupFinishedOutside(
     !read || current?.id === read.id ? current : read,
     google,
     chat
   )
+  recoverGoogleSetupCards(chat, googleSetupRuns().get(botId))
   requireGoogleReadOnlyPhone(context, run)
   const blocker = googleSetupBlocker({
     run,

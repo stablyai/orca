@@ -165,6 +165,85 @@ describe('writing the waiting card again', () => {
     expect(restarted.get('reader')?.services).toEqual(['calendar'])
   })
 
+  it('keeps a removed read-only choice removed through an older-host rewrite', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    runs.apply('reader', 'owner', { action: 'start' })
+    runs.apply('reader', 'owner', {
+      action: 'answer',
+      card: 'services',
+      values: ['gmail-readonly', 'calendar']
+    })
+    const changed = runs.apply('reader', 'bot', { action: 'set', services: ['calendar'] })
+    expect(changed.answers.services?.values).toEqual(['gmail-readonly', 'calendar'])
+    await runs.settled()
+    const modern = new GoogleSetupRuns(() => file)
+    await modern.load()
+    expect(modern.get('reader')?.answers.services?.values).toEqual(['gmail-readonly', 'calendar'])
+    const previousFormat = JSON.parse(readFileSync(file, 'utf8'))
+    previousFormat.runs.reader.answers.services.values = ['gmail-readonly', 'calendar']
+    writeFileSync(file, JSON.stringify(previousFormat))
+    const migrated = new GoogleSetupRuns(() => file)
+    await migrated.load()
+    migrated.apply('reader', 'bot', { action: 'set', services: ['calendar'] })
+    await migrated.settled()
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    delete saved.runs.reader.gmailReadOnly
+    writeFileSync(file, JSON.stringify(saved))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    expect(recovered.get('reader')?.services).toEqual(['calendar'])
+  })
+
+  it('recovers a normalized read-only answer after an older-host rewrite', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    runs.apply('reader', 'owner', { action: 'start' })
+    runs.apply('reader', 'owner', {
+      action: 'answer',
+      card: 'services',
+      values: ['gmail-readonly', 'calendar', 'calendar', 'unrecognized']
+    })
+    await runs.settled()
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    delete saved.runs.reader.gmailReadOnly
+    writeFileSync(file, JSON.stringify(saved))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    expect(recovered.get('reader')?.services).toEqual(['gmail-readonly', 'calendar'])
+  })
+
+  it('rechecks a completion saved by an older host without read-only Gmail', async () => {
+    const file = join(dir, 'runs.json')
+    const reader = run({
+      botId: 'reader',
+      state: 'done',
+      services: ['calendar'],
+      answers: { services: { values: ['gmail-readonly', 'calendar'], at: 2 } },
+      steps: { client: { status: 'done' }, connect: { status: 'done' } },
+      cardCopies: { connect: 2, progress: 1 },
+      cardChats: { connect: 'home', progress: 'home' },
+      cardWrites: { connected: { chat: 'home', copy: 0 } },
+      revision: 8
+    })
+    writeFileSync(file, JSON.stringify({ runs: { reader } }))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    expect(recovered.get('reader')).toMatchObject({
+      state: 'running',
+      services: ['gmail-readonly', 'calendar'],
+      steps: { client: { status: 'done' } },
+      revision: 9
+    })
+    expect(recovered.get('reader')?.steps.connect).toBeUndefined()
+    expect(recovered.get('reader')?.cardWrites?.connected).toBeUndefined()
+    expect(recovered.get('reader')?.cardChats).toEqual({ progress: 'home' })
+    state.runs = recovered
+    recoverGoogleSetupCards('home', recovered.get('reader'))
+    await recovered.settled()
+    expect(recovered.get('reader')?.cardChats).toEqual({ connect: 'home', progress: 'home' })
+  })
+
   it('does not overwrite setup history when its saved format is incompatible', async () => {
     const file = join(dir, 'runs.json')
     const text = JSON.stringify({

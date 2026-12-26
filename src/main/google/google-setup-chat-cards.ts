@@ -196,12 +196,18 @@ export function recoverGoogleSetupCards(
     needsServices(run) &&
     run.cardCopies?.services === undefined &&
     !googleSetupWaitingCard(run)
+  const missingConnect =
+    run.services?.includes('gmail-readonly') &&
+    !run.steps.connect &&
+    googleSetupWaitingCard(run)?.card === 'connect' &&
+    run.cardChats?.connect !== chat &&
+    run.cardWrites?.connect?.chat !== chat
   const interrupted =
     run.cardWrites &&
     latest.get(run.botId)?.runId !== run.id &&
     ((run.state === 'failed' && run.cardWrites.progress) ||
       Object.values(run.cardWrites).some((write) => write.chat === chat))
-  if (missingServices || interrupted) {
+  if (missingServices || missingConnect || interrupted) {
     try {
       restoreGoogleSetupCard(chat, run)
     } catch (error) {

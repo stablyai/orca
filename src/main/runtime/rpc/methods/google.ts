@@ -188,6 +188,7 @@ export const GOOGLE_METHODS = [
         ...(services ? { services } : {}),
         ...(currentApp ? { currentApp } : {}),
         allowDefaultRetry: isAgentRpcCaller(ctx.caller),
+        olderPhone: isOlderGooglePhone(ctx),
         openBrowser: here && callerLoopbackPort === undefined
       })
     }

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { GoogleSetupRunSchema, type GoogleSetupRun } from '#shared/google/google-setup-run'
 import { googleChoices } from '#shared/google/google-scopes'
+import { googleSetupAnsweredServices } from '#shared/google/google-setup-card-view'
 import type { GoogleSetupRunMap } from './google-setup-active-runs'
 
 const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boolean().optional() }))
@@ -10,23 +11,41 @@ const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boole
 function parseStoredRun(value: unknown): GoogleSetupRun {
   const run = GoogleSetupRunSchema.parse(value)
   const { gmailReadOnly } = StoredMarkerSchema.parse(value)
-  const answered = run.answers.services?.values
+  const answer = run.answers.services
+  // A false marker preserves the original receipt without reviving Gmail on older hosts.
+  if (gmailReadOnly === false && answer && !answer.values.includes('gmail-readonly')) {
+    answer.values.unshift('gmail-readonly')
+  }
+  const answered = googleSetupAnsweredServices(run)
   const savedChoices = run.services
   const answeredWithoutReadOnly = answered?.filter((choice) => choice !== 'gmail-readonly')
+  const normalizedSaved = savedChoices && googleChoices(savedChoices)
   // Older hosts drop the marker when saving, but retain the owner's answer.
   const recoverAnswer =
     gmailReadOnly === undefined &&
     answered?.includes('gmail-readonly') &&
-    savedChoices &&
-    !savedChoices.includes('gmail') &&
-    answeredWithoutReadOnly?.length === savedChoices.length &&
-    answeredWithoutReadOnly.every((choice) => savedChoices.some((saved) => saved === choice))
+    normalizedSaved &&
+    !normalizedSaved.includes('gmail') &&
+    answeredWithoutReadOnly?.length === normalizedSaved.length &&
+    answeredWithoutReadOnly.every((choice) => normalizedSaved.includes(choice))
   if (
     (gmailReadOnly === true || recoverAnswer) &&
     savedChoices &&
     !savedChoices.includes('gmail')
   ) {
     run.services = googleChoices([...savedChoices, 'gmail-readonly'])
+  }
+  if (
+    recoverAnswer &&
+    (run.state === 'done' ||
+      (run.state === 'running' &&
+        (run.steps.connect?.status === 'done' || run.steps.connect?.status === 'skipped')))
+  ) {
+    run.state = 'running'
+    delete run.steps.connect
+    delete run.cardWrites?.connected
+    delete run.cardChats?.connect
+    run.revision += 1
   }
   return run
 }
@@ -80,7 +99,17 @@ export function* encodeGoogleSetupRuns(runs: GoogleSetupRunMap): Generator<strin
           gmailReadOnly: true
         }
       : run.answers.services?.values.includes('gmail-readonly')
-        ? { ...run, gmailReadOnly: false }
+        ? {
+            ...run,
+            answers: {
+              ...run.answers,
+              services: {
+                ...run.answers.services,
+                values: run.answers.services.values.filter((choice) => choice !== 'gmail-readonly')
+              }
+            },
+            gmailReadOnly: false
+          }
         : run
     chunk += `${comma}${JSON.stringify(botId)}:${JSON.stringify(saved)}`
     comma = ','

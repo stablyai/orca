@@ -3,7 +3,7 @@ import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({
@@ -38,12 +38,14 @@ async function signIn(
     goneApps = [],
     currentApp = false,
     implicitDefault = false,
+    olderPhone = false,
     choices = [],
     scope = 'openid email'
   }: {
     goneApps?: string[]
     currentApp?: boolean
     implicitDefault?: boolean
+    olderPhone?: boolean
     choices?: GoogleServiceChoice[]
     scope?: string | null
   } = {}
@@ -75,6 +77,7 @@ async function signIn(
       callerLoopbackPort: 4567,
       choices,
       implicitDefault,
+      olderPhone,
       openBrowser: false,
       ...(loginHint ? { loginHint } : {}),
       ...(currentApp ? { currentApp } : {})
@@ -357,6 +360,24 @@ describe('read-only Gmail authorization', () => {
       })
     ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleExistingGrantAtRisk' } } })
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('protects a saved read-only account chosen during an older phone sign-in', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    const fullGmail = {
+      choices: ['gmail'] satisfies GoogleServiceChoice[],
+      scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+    }
+    await expect(
+      signIn('reader@gmail.com', undefined, { ...fullGmail, olderPhone: true })
+    ).rejects.toMatchObject({ data: { hostCopy: { code: 'googleReadOnlyPhoneUpdateRequired' } } })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+
+    const added = await signIn('new@gmail.com', undefined, { ...fullGmail, olderPhone: true })
+    expect(added.record.choices).toContain('gmail')
+    const changed = await signIn('reader@gmail.com', undefined, fullGmail)
+    expect(changed.record.choices).toContain('gmail')
   })
 
   it('allows the owner to narrow Gmail access for the selected account', async () => {

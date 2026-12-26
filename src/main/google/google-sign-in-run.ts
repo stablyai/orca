@@ -64,6 +64,7 @@ export type GoogleSignInOptions = {
   gmailExplicit?: boolean
   /** This sign-in used defaults rather than an owner-selected account or services. */
   implicitDefault?: boolean
+  olderPhone?: boolean
   /** The person is at this host, so its browser opens. */
   openBrowser: boolean
   /** Signs a saved account in through this computer's app too, as a setup that just made it does. */
@@ -245,7 +246,8 @@ export async function runGoogleSignIn(
       stopped: channel.stopped,
       loginHint: options.loginHint,
       gmailExplicit: options.gmailExplicit ?? true,
-      implicitDefault: options.implicitDefault ?? false
+      implicitDefault: options.implicitDefault ?? false,
+      olderPhone: options.olderPhone ?? false
     })
     tab.held?.answer(GOOGLE_RETURN_PAGES.signedIn)
     return record
@@ -268,6 +270,7 @@ async function finishGoogleSignIn(
     loginHint?: string
     gmailExplicit: boolean
     implicitDefault: boolean
+    olderPhone: boolean
   }
 ): Promise<GoogleAccountRecord> {
   const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal).catch(
@@ -299,7 +302,8 @@ async function finishGoogleSignIn(
     email: account.email,
     loginHint: args.loginHint,
     gmailExplicit: args.gmailExplicit,
-    implicitDefault: args.implicitDefault
+    implicitDefault: args.implicitDefault,
+    olderPhone: args.olderPhone
   })
   const now = deps.now()
   const services = await checkGoogleServices({

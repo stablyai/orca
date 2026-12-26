@@ -262,7 +262,7 @@ export class GoogleConnect {
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
     // The account and app pick the client, so a start for another one isn't this flow.
     const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${choices.join(',')}`
+    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${options.olderPhone ?? false}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 

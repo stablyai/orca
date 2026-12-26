@@ -19,9 +19,18 @@ export function googleSignInChoices(args: {
   loginHint: string | undefined
   gmailExplicit: boolean
   implicitDefault?: boolean
+  olderPhone?: boolean
 }): GoogleServiceChoice[] {
   const { asked, grantedScopes, previous } = args
   const previousChoices = previous?.choices ?? grantedGoogleChoices(previous?.grantedScopes ?? [])
+  if (
+    args.olderPhone &&
+    args.gmailExplicit &&
+    asked.includes('gmail') &&
+    previousChoices.includes('gmail-readonly')
+  ) {
+    throw new HostCopyError('googleReadOnlyPhoneUpdateRequired')
+  }
   const requested =
     !args.gmailExplicit && previousChoices.includes('gmail-readonly')
       ? asked.filter((choice) => choice !== 'gmail')
