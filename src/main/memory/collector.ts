@@ -1,6 +1,7 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
+  ProcessMemoryMetric,
   SessionMemory,
   UsageValues,
   WorktreeMemory
@@ -87,13 +88,27 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
   target.privateMemory += clampMemoryMetric(usage.privateMemory)
 }
 
+function terminalMemoryMetric(rows: readonly ProcRow[], fallback: ProcessMemoryMetric) {
+  const first = rows[0]
+  if (!first) {
+    return undefined
+  }
+  const metric = first.memoryMetric
+  if (!metric) {
+    return fallback
+  }
+  return rows.every((row) => row.memoryMetric === metric) ? metric : undefined
+}
+
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
   // A terminal registered during enumeration may have inherited a sampled PID.
   const ptysBeforeSweep = new Set<PtyRegistration>(listRegisteredPtys())
   const [processIndex, host] = await Promise.all([
-    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
+    enumerateHostProcesses({
+      withStartTimes: ptysBeforeSweep.size > 0 || hasAgentProcessRegistrations()
+    }),
     collectHostMemory()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
@@ -174,17 +189,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       memory: clampMemoryMetric(sessionMemory),
       ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
     }
-    const metric = rows[0]?.memoryMetric
-    if (
-      rows.length > 0 &&
-      ptysBeforeSweep.has(pty) &&
-      (!metric || rows.every((row) => row.memoryMetric === metric))
-    ) {
-      recordPtyMemory(pty, {
-        bytes: session.memory,
-        metric: metric ?? processIndex.memoryMetric,
-        collectedAt: now
-      })
+    const metric = terminalMemoryMetric(rows, processIndex.memoryMetric)
+    if (metric && ptysBeforeSweep.has(pty)) {
+      recordPtyMemory(pty, { bytes: session.memory, metric, collectedAt: now })
     }
     const bucket = pty.worktreeId ? bucketFor(pty.worktreeId) : orphan
     if (restoredPaneKey) {
