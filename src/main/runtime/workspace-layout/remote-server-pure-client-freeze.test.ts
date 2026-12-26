@@ -2,7 +2,7 @@
 // main session:set/patch/patch-entries fence, recordRemoteLayoutFrame skip, and
 // WorkspaceLayoutProjection + TerminalSurfaceIndex exclusion with full-recompute oracle.
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +21,12 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import { toRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
+import {
+  REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
+  RemoteServerDesktopOverlayStore
+} from './remote-server-desktop-overlay-store'
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../orca-runtime'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from './remote-server-last-seen-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
@@ -41,6 +46,7 @@ vi.mock('electron', () => ({
 
 import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../ipc/session'
+import { registerSessionReadAndFlushHandlers } from '../../ipc/session-write-trace'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -360,17 +366,24 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
         diskSessions.get(hostId ?? LOCAL_EXECUTION_HOST_ID) ?? getDefaultWorkspaceSession(),
       getWorkspaceSessionHostIds: () => [...diskSessions.keys()],
       getSshTargets: () => [],
-      setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
-        setCalls += 1
-        diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
-      },
-      patchWorkspaceSession: (patch: Partial<WorkspaceSessionState>, hostId?: string | null) => {
-        patchCalls += 1
-        const key = hostId ?? LOCAL_EXECUTION_HOST_ID
-        diskSessions.set(key, {
-          ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
-          ...patch
-        })
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
+            setCalls += 1
+            diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
+          },
+          patchWorkspaceSession: (
+            patch: Partial<WorkspaceSessionState>,
+            hostId?: string | null
+          ) => {
+            patchCalls += 1
+            const key = hostId ?? LOCAL_EXECUTION_HOST_ID
+            diskSessions.set(key, {
+              ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
+              ...patch
+            })
+          }
+        }
       },
       getDesktopRelayVersion: () => 0,
       flushPendingOrThrowAsync: async () => {}
@@ -538,6 +551,48 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       [LEAF_1]: expectedPtyId
     })
     restarted.dispose()
+  })
+
+  it('writes unsaved texts of paired servers at once when a flush asks for them, and rejects when it cannot', async () => {
+    const dir = makeTempDir()
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    manager.partitions.initialize(dir)
+    await manager.partitions.ready()
+    manager.partitions.setHandoverSettled(ENV_ID, true, {
+      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
+    })
+    registerSessionReadAndFlushHandlers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
+      { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
+      { remoteServerLayouts: manager } as unknown as OrcaRuntimeService,
+      () => {},
+      ipcMain
+    )
+    const filePath = '/srv/ws-1/notes.md'
+    manager.partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
+      draftsSet: {
+        [pureClientDraftTabKey(WS_REMOTE, filePath)]: {
+          filePath,
+          relativePath: 'notes.md',
+          worktreeId: WS_REMOTE,
+          language: 'markdown',
+          runtimeEnvironmentId: ENV_ID,
+          dirtyDraftContent: 'opened from the notice'
+        }
+      }
+    })
+    const file = join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+    mkdirSync(file)
+    const flush = async (options?: { unsavedTexts: boolean }) =>
+      ipcHandlers.get('session:flush')!(null, options)
+    await expect(flush({ unsavedTexts: true })).rejects.toThrow()
+    // A project move or a closed terminal waits on this one; the overlay is not theirs.
+    await flush()
+    rmSync(file, { recursive: true })
+    await flush({ unsavedTexts: true })
+    expect(readFileSync(file, 'utf8')).toContain('opened from the notice')
+    manager.dispose()
   })
 
   it('flushes the desktop overlay on dispose even when last-seen quit flush fails', async () => {

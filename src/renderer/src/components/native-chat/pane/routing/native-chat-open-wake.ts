@@ -1,7 +1,7 @@
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import type { AppState } from '@/store/types'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { getTabIdToWorktreeId } from '../../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { getTabIdToWorktreeId } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { useAppStore } from '../../../../store/index'
 
 /**

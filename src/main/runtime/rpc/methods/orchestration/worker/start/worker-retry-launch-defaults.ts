@@ -1,4 +1,5 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -7,13 +8,15 @@ import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/r
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
+  parseRetriedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
+import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import {
   retryRemoteHostMismatchError,
@@ -50,7 +53,7 @@ export async function withRetryWorkerLaunchDefaults<
   if (!params.retryOf || params.terminal) {
     return params
   }
-  const priorContext = db.getDispatchContextById(params.retryOf)
+  const priorContext = db.dispatches.getDispatchContextById(params.retryOf)
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
@@ -74,15 +77,15 @@ export async function withRetryWorkerLaunchDefaults<
   if (taskId !== undefined && priorContext.task_id !== taskId) {
     return params
   }
-  const priorWorker = db.getWorkerDispatch(params.retryOf)
+  const priorWorker = db.workerDispatches.getWorkerDispatch(params.retryOf)
   if (!priorWorker) {
     if (params.worktree === undefined && !params.on) {
       throw retryWorkspaceGoneError(params.retryOf)
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
-  const federatedPrior = db.getFederatedDispatch(params.retryOf)
+  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
+  const federatedPrior = db.federatedDispatches.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
     if (federatedPrior) {
@@ -102,8 +105,8 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+  const { model, effort } = prior
+  const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -111,9 +114,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
 
@@ -142,7 +143,9 @@ export async function prepareRemoteOwnedRetryLaunch<
       params,
       createsWorktree,
       capabilities,
-      serverName
+      serverName,
+      // The server's own worker-start checks the level against its listing.
+      listedEfforts: params.agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
     })
     return {
       params: { ...params, model: plan.model, effort: plan.effort },

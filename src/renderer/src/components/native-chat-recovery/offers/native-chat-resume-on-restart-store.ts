@@ -11,17 +11,6 @@ import { readRestartHostLaunchTaken } from './native-chat-restart-host-offer'
 import { useLocalStructuredChatsInUse } from '../../../runtime/native-chat/local-sessions/local-structured-chats'
 
 export const localNativeChatRestartStore = createNativeChatRestartStore({ kind: 'local' })
-export const {
-  getNativeChatRestartOffer,
-  getNativeChatRestartResuming,
-  getNativeChatRestartRun,
-  markFinishedNativeChatRestartRunShown,
-  releaseFinishedNativeChatRestartRun,
-  refreshNativeChatRestartOffer,
-  reopenNativeChatRestartOffer,
-  continueNativeChatRestartOffer,
-  dismissNativeChatRestartOffer
-} = localNativeChatRestartStore
 
 export function useNativeChatRestartOffer(enabled: boolean, store = localNativeChatRestartStore) {
   // Launch reads the resume preference once, so it waits until settings have loaded.
@@ -71,7 +60,7 @@ export function useLocalRestartOffersEnabled(): boolean {
   return useSyncExternalStore(subscribeOffered, readOffered, readOffered) || chats
 }
 
-export async function loadNativeChatLaunchOffer(
+async function loadNativeChatLaunchOffer(
   store: Pick<
     NativeChatRestartStore,
     'readNativeChatRestartOffer' | 'continueNativeChatRestartOffer' | 'target'
@@ -115,11 +104,4 @@ export async function loadNativeChatLaunchOffer(
   if (autoResume && !hostContinues) {
     await store.continueNativeChatRestartOffer(launchResumeSessionIds(offered), 'launch')
   }
-}
-
-export function _resetNativeChatRestartOffer(): void {
-  launch = undefined
-  terminalWorkersOffered = false
-  offeredListeners.clear()
-  localNativeChatRestartStore._resetNativeChatRestartOffer()
 }

@@ -19,19 +19,19 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_a' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>
@@ -76,9 +76,11 @@ describe('removing a paired server', () => {
     const runtime = rig.computer.runtime
     let release = () => {}
     const held = new Promise<void>((resolve) => (release = resolve))
-    const resolveServer = runtime.resolveOrchestrationWorkerServer.bind(runtime)
+    const resolveServer = runtime.parts.orchestration.resolveOrchestrationWorkerServer.bind(
+      runtime.parts.orchestration
+    )
     const resolving = vi
-      .spyOn(runtime, 'resolveOrchestrationWorkerServer')
+      .spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer')
       .mockImplementationOnce(async (selector) => {
         await held
         return resolveServer(selector)

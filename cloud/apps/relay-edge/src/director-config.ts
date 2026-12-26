@@ -41,7 +41,7 @@
 //   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
 //                                  host whose row still names another cell is then taken back
 //                                  (director-assign.ts), and the legacy director's assign, export
-//                                  and drain calls are refused (host-relay.ts), so a legacy writer
+//                                  and drain calls are refused (host-relay/host-admin.ts), so a legacy writer
 //                                  still running cannot undo a take-back. Set it only once
 //                                  /v1/assign is served here: a desktop still asking the legacy
 //                                  director would be re-placed on a cell. Anything else: never.
@@ -80,7 +80,8 @@ export function dialledHostname(request: Request, ingress: { origin: string } | 
   return new URL(ingress?.origin ?? request.url).hostname.toLowerCase()
 }
 
-const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
+const HOSTNAME =
+  /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
 const COUNTRY = /^[A-Z]{2}$/
 const configs = new WeakMap<object, DirectorConfig | null>()
 // Mirrors relay-contract RELAY_HOST_CAPABILITIES_HEADER / RELAY_HOST_CAPABILITY_FRONT_DOOR_AUTH.
@@ -91,11 +92,19 @@ const ORIGIN_ALTERNATES_CAPABILITY = 'origin-alternates-v1'
 
 // As the legacy director's parseRelayHostCapabilities: trimmed tokens of 1..64 chars, the first 16.
 export function parseHostCapabilities(header: string | null): ReadonlySet<string> {
-  return new Set((header ?? '').split(',').map((token) => token.trim()).filter((token) => token.length > 0 && token.length <= 64).slice(0, 16))
+  return new Set(
+    (header ?? '')
+      .split(',')
+      .map((token) => token.trim())
+      .filter((token) => token.length > 0 && token.length <= 64)
+      .slice(0, 16)
+  )
 }
 
 function canonicalHttpsOrigin(value: string | undefined): string | null {
-  if (!value || !URL.canParse(value)) { return null }
+  if (!value || !URL.canParse(value)) {
+    return null
+  }
   const url = new URL(value)
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
@@ -116,12 +125,19 @@ type DirectorVar = (typeof DIRECTOR_VARS)[number]
 // Bindings are typed as strings but are whatever was deployed (a JSON var is an object or array).
 // A non-string one is reported and treated as unset, so parsing never throws: directorConfig runs
 // on every request, and a throw would fail the whole Worker.
-function textVars(env: Partial<Record<DirectorVar, unknown>>): { vars: Partial<Record<DirectorVar, string>>; notText: string[] } {
+function textVars(env: Partial<Record<DirectorVar, unknown>>): {
+  vars: Partial<Record<DirectorVar, string>>
+  notText: string[]
+} {
   const vars: Partial<Record<DirectorVar, string>> = {}
   const notText: string[] = []
   for (const key of DIRECTOR_VARS) {
     const value = env[key]
-    if (typeof value === 'string') { vars[key] = value } else if (value !== undefined && value !== null) { notText.push(`${key.toLowerCase()}_not_text`) }
+    if (typeof value === 'string') {
+      vars[key] = value
+    } else if (value !== undefined && value !== null) {
+      notText.push(`${key.toLowerCase()}_not_text`)
+    }
   }
   return { vars, notText }
 }
@@ -131,18 +147,28 @@ function textVars(env: Partial<Record<DirectorVar, unknown>>): { vars: Partial<R
 // with its surrounding quotes therefore read as the plain list.
 const FRONT_DOOR_HOSTS_SEPARATORS = /[\s,;"'[\]]+/
 
-export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>): { config: DirectorConfig | null; problems: string[] } {
+export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>): {
+  config: DirectorConfig | null
+  problems: string[]
+} {
   const { vars: env, notText } = textVars(input)
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
-  if (!hostname) { return { config: null, problems: notText } }
+  if (!hostname) {
+    return { config: null, problems: notText }
+  }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
   const frontDoorRaw = env.DIRECTOR_FRONT_DOOR_URL?.trim()
   const frontDoorUrl = frontDoorRaw ? canonicalHttpsOrigin(frontDoorRaw) : null
-  const countries = (env.DIRECTOR_FRONT_DOOR_COUNTRIES ?? 'CN').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
+  const countries = (env.DIRECTOR_FRONT_DOOR_COUNTRIES ?? 'CN')
+    .split(',')
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean)
   const frontDoorAuthRaw = env.DIRECTOR_FRONT_DOOR_AUTH?.trim() ?? ''
   const takeBackRaw = env.DIRECTOR_TAKE_BACK?.trim() ?? ''
   const alternatesRaw = env.DIRECTOR_ALTERNATES?.trim() ?? ''
-  const hostsRaw = (env.DIRECTOR_FRONT_DOOR_HOSTS ?? '').split(FRONT_DOOR_HOSTS_SEPARATORS).filter(Boolean)
+  const hostsRaw = (env.DIRECTOR_FRONT_DOOR_HOSTS ?? '')
+    .split(FRONT_DOOR_HOSTS_SEPARATORS)
+    .filter(Boolean)
   const hostsValid = [...new Set(hostsRaw.filter((id) => FRONT_DOOR_HOST_ID.test(id)))]
   const problems = [
     HOSTNAME.test(hostname) ? '' : 'hostname_invalid',
@@ -151,15 +177,22 @@ export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>
     countries.every((c) => COUNTRY.test(c)) ? '' : 'countries_invalid',
     ['', '0', '1'].includes(takeBackRaw) ? '' : 'take_back_invalid',
     // Handing out the director's own hostname as a cell would loop the client back here.
-    [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : '',
+    [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname)
+      ? 'cell_url_is_director'
+      : '',
     // The front door is told apart from the edge by its URL (directorLocationHint).
     frontDoorUrl !== null && frontDoorUrl === edgeUrl ? 'front_door_is_edge' : ''
   ].filter(Boolean)
   // A bad DIRECTOR_FRONT_DOOR_AUTH only turns authOrigin off: the endpoints (/v1/regions is live) keep answering.
   // A bad alias is only left out: DIRECTOR_HOSTNAME and the other aliases keep answering. An alias
   // that is a cell's hostname would take that cell's requests (and loop its clients back here).
-  const cellHosts = [edgeUrl, frontDoorUrl].flatMap((u) => (u === null ? [] : [new URL(u).hostname]))
-  const aliasesRaw = (env.DIRECTOR_HOSTNAME_ALIASES ?? '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean)
+  const cellHosts = [edgeUrl, frontDoorUrl].flatMap((u) =>
+    u === null ? [] : [new URL(u).hostname]
+  )
+  const aliasesRaw = (env.DIRECTOR_HOSTNAME_ALIASES ?? '')
+    .split(',')
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean)
   const aliasOk = (alias: string) => HOSTNAME.test(alias) && !cellHosts.includes(alias)
   const aliases = [...new Set(aliasesRaw.filter((alias) => aliasOk(alias) && alias !== hostname))]
   const soft = [
@@ -171,25 +204,45 @@ export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>
     hostsRaw.length > 0 && !frontDoorUrl ? 'front_door_hosts_without_front_door' : '',
     alternatesRaw === '' || isAlternates(alternatesRaw) ? '' : 'alternates_invalid'
   ].filter(Boolean)
-  const frontDoorHosts: ReadonlySet<string> = new Set(frontDoorUrl ? hostsValid.slice(0, FRONT_DOOR_HOSTS_MAX) : [])
+  const frontDoorHosts: ReadonlySet<string> = new Set(
+    frontDoorUrl ? hostsValid.slice(0, FRONT_DOOR_HOSTS_MAX) : []
+  )
   const alternates: DirectorAlternates = isAlternates(alternatesRaw) ? alternatesRaw : 'off'
-  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...notText, ...problems, ...soft] } }
+  if (problems.length > 0 || !edgeUrl) {
+    return { config: null, problems: [...notText, ...problems, ...soft] }
+  }
   return {
-    config: { hostname, aliases, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', frontDoorHosts, alternates, takeBack: takeBackRaw === '1' },
+    config: {
+      hostname,
+      aliases,
+      edgeUrl,
+      frontDoorUrl,
+      frontDoorCountries: countries,
+      frontDoorAuth: frontDoorAuthRaw === 'on',
+      frontDoorHosts,
+      alternates,
+      takeBack: takeBackRaw === '1'
+    },
     problems: [...notText, ...soft]
   }
 }
 
 // Validated once per isolate, like edgeConfig.
 export function directorConfig(env: Env): DirectorConfig | null {
-  if (!env.DIRECTOR_HOSTNAME) { return null }
+  if (!env.DIRECTOR_HOSTNAME) {
+    return null
+  }
   const cached = configs.get(env)
-  if (cached !== undefined) { return cached }
+  if (cached !== undefined) {
+    return cached
+  }
   const { config, problems } = parseDirectorConfig(env)
   configs.set(env, config)
   if (problems.length > 0) {
     console.error(JSON.stringify({ event: 'relay_edge_director_config_invalid', problems }))
-    for (const problem of problems) { metric(env, 'director', 1, `config:${problem}`) }
+    for (const problem of problems) {
+      metric(env, 'director', 1, `config:${problem}`)
+    }
   }
   return config
 }
@@ -198,13 +251,26 @@ export function directorConfig(env: Env): DirectorConfig | null {
 // from one of its countries; undefined for the edge. `byCountry`: the ask's country matched (not
 // only the id), as the legacy director's edgeFrontDoorFor. The country is the trusted ingress hop's
 // client country, else the platform's (request.cf) for a direct request.
-export function directorFrontDoorFor(config: DirectorConfig, relayHostId: string, country: string | undefined): { url: string; byCountry: boolean } | undefined {
-  if (!config.frontDoorUrl) { return undefined }
-  const byCountry = country !== undefined && config.frontDoorCountries.includes(country.toUpperCase())
-  return byCountry || config.frontDoorHosts.has(relayHostId) ? { url: config.frontDoorUrl, byCountry } : undefined
+export function directorFrontDoorFor(
+  config: DirectorConfig,
+  relayHostId: string,
+  country: string | undefined
+): { url: string; byCountry: boolean } | undefined {
+  if (!config.frontDoorUrl) {
+    return undefined
+  }
+  const byCountry =
+    country !== undefined && config.frontDoorCountries.includes(country.toUpperCase())
+  return byCountry || config.frontDoorHosts.has(relayHostId)
+    ? { url: config.frontDoorUrl, byCountry }
+    : undefined
 }
 
-export function directorCellUrl(config: DirectorConfig, relayHostId: string, country: string | undefined): string {
+export function directorCellUrl(
+  config: DirectorConfig,
+  relayHostId: string,
+  country: string | undefined
+): string {
   return directorFrontDoorFor(config, relayHostId, country)?.url ?? config.edgeUrl
 }
 
@@ -218,8 +284,14 @@ export function directorCellUrl(config: DirectorConfig, relayHostId: string, cou
 // edge-relay-route.ts): only for an ask carrying front-door-auth-v1, only with
 // DIRECTOR_FRONT_DOOR_AUTH on, and only for an answer whose cellUrl is the front door; its value is
 // that cellUrl. Anyone else gets no key (shipped desktops parse the answer strictly).
-export function directorAuthOrigin(config: DirectorConfig, capabilities: ReadonlySet<string>, cellUrl: string): string | undefined {
-  if (!config.frontDoorAuth || !capabilities.has(FRONT_DOOR_AUTH_CAPABILITY)) { return undefined }
+export function directorAuthOrigin(
+  config: DirectorConfig,
+  capabilities: ReadonlySet<string>,
+  cellUrl: string
+): string | undefined {
+  if (!config.frontDoorAuth || !capabilities.has(FRONT_DOOR_AUTH_CAPABILITY)) {
+    return undefined
+  }
   return config.frontDoorUrl !== null && cellUrl === config.frontDoorUrl ? cellUrl : undefined
 }
 
@@ -230,12 +302,29 @@ export function directorAuthOrigin(config: DirectorConfig, capabilities: Readonl
 // origin-alternates-v1, only with a front door, and per DIRECTOR_ALTERNATES ('listed': only a host
 // DIRECTOR_FRONT_DOOR_HOSTS lists). Anyone else gets no key (shipped desktops parse it strictly).
 // Derived on every ask: no epoch or row write.
-export function directorAlternateCellUrls(config: DirectorConfig, capabilities: ReadonlySet<string>, relayHostId: string, country: string | undefined, cellUrl: string): string[] | undefined {
-  if (config.alternates === 'off' || config.frontDoorUrl === null || !capabilities.has(ORIGIN_ALTERNATES_CAPABILITY)) { return undefined }
-  if (config.alternates === 'listed' && !config.frontDoorHosts.has(relayHostId)) { return undefined }
-  const alternate = cellUrl === config.frontDoorUrl
-    ? config.edgeUrl
-    : cellUrl === config.edgeUrl ? directorFrontDoorFor(config, relayHostId, country)?.url : undefined
+export function directorAlternateCellUrls(
+  config: DirectorConfig,
+  capabilities: ReadonlySet<string>,
+  relayHostId: string,
+  country: string | undefined,
+  cellUrl: string
+): string[] | undefined {
+  if (
+    config.alternates === 'off' ||
+    config.frontDoorUrl === null ||
+    !capabilities.has(ORIGIN_ALTERNATES_CAPABILITY)
+  ) {
+    return undefined
+  }
+  if (config.alternates === 'listed' && !config.frontDoorHosts.has(relayHostId)) {
+    return undefined
+  }
+  const alternate =
+    cellUrl === config.frontDoorUrl
+      ? config.edgeUrl
+      : cellUrl === config.edgeUrl
+        ? directorFrontDoorFor(config, relayHostId, country)?.url
+        : undefined
   return alternate === undefined || alternate === cellUrl ? undefined : [alternate]
 }
 
@@ -245,22 +334,42 @@ export function directorAlternateCellUrls(config: DirectorConfig, capabilities: 
 // Its /health makes a round trip to an object in its region (region-probe.ts), so the probes differ
 // by real distance. An unreachable probe only makes the desktop's region choice inconclusive (no
 // preferredRegion).
-export const DIRECTOR_PROBE_PREFIXES = { 'us-central1': 'us.probe', 'asia-east2': 'asia.probe' } as const satisfies Record<RelayRegion, string>
+export const DIRECTOR_PROBE_PREFIXES = {
+  'us-central1': 'us.probe',
+  'asia-east2': 'asia.probe'
+} as const satisfies Record<RelayRegion, string>
 
-export function directorRegionCatalog(hostname: string): { v: 1; regions: { region: RelayRegion; probeOrigins: string[] }[] } {
-  return { v: 1, regions: RELAY_REGIONS.map((region) => ({ region, probeOrigins: [`https://${DIRECTOR_PROBE_PREFIXES[region]}.${hostname}`] })) }
+export function directorRegionCatalog(hostname: string): {
+  v: 1
+  regions: { region: RelayRegion; probeOrigins: string[] }[]
+} {
+  return {
+    v: 1,
+    regions: RELAY_REGIONS.map((region) => ({
+      region,
+      probeOrigins: [`https://${DIRECTOR_PROBE_PREFIXES[region]}.${hostname}`]
+    }))
+  }
 }
 
 // A desktop's preferred region becomes the object's location hint, used only when the host's
 // object is first created (objects never move).
-export const REGION_LOCATION_HINT = { 'us-central1': 'enam', 'asia-east2': 'apac' } as const satisfies Record<RelayRegion, DurableObjectLocationHint>
+export const REGION_LOCATION_HINT = {
+  'us-central1': 'enam',
+  'asia-east2': 'apac'
+} as const satisfies Record<RelayRegion, DurableObjectLocationHint>
 
 // The object's location hint for an assign routed by `frontDoor` (directorFrontDoorFor). A host
 // handed the front door by its country reaches the edge through its load balancer in asia-east2, so
 // its object belongs in apac whatever the desktop measured: its probes dial Cloudflare directly,
 // not through the front door. A host listed only by id keeps its measured region, as the legacy
 // director places it (placeApac = viaFrontDoor && byCountry): it can be anywhere.
-export function directorLocationHint(frontDoor: { byCountry: boolean } | undefined, preferredRegion: RelayRegion | undefined): DurableObjectLocationHint | undefined {
-  if (frontDoor?.byCountry === true) { return REGION_LOCATION_HINT['asia-east2'] }
+export function directorLocationHint(
+  frontDoor: { byCountry: boolean } | undefined,
+  preferredRegion: RelayRegion | undefined
+): DurableObjectLocationHint | undefined {
+  if (frontDoor?.byCountry === true) {
+    return REGION_LOCATION_HINT['asia-east2']
+  }
   return preferredRegion ? REGION_LOCATION_HINT[preferredRegion] : undefined
 }

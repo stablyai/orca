@@ -68,6 +68,27 @@ export async function readBranchRefSnapshot(
   return { snapshot: refs ? { refs } : null, oversized }
 }
 
+// The page is already complete, so neither a full Git queue nor a stuck lookup may hold it.
+const EXACT_BRANCH_LOOKUP_TIMEOUT_MS = 5_000
+
+export async function readExactBranchRefs(
+  args: string[],
+  path: string,
+  git: LocalGitExecOptions
+): Promise<BranchRef[]> {
+  const refs: BranchRef[] = []
+  const collect = (line: string): void => {
+    const ref = parseBranchRef(line)
+    if (ref) {
+      refs.push(ref)
+    }
+  }
+  const signal = AbortSignal.timeout(EXACT_BRANCH_LOOKUP_TIMEOUT_MS)
+  // The user waits on this one small read, so background Git must not hold it in the queue.
+  await readRefLines(args, path, { ...git, signal, admissionTier: 'interactive' }, collect)
+  return refs
+}
+
 export async function readBranchRemoteNames(
   path: string,
   git: LocalGitExecOptions
@@ -98,7 +119,7 @@ export async function readBranchRemoteNames(
 async function readRefLines(
   args: string[],
   path: string,
-  git: LocalGitExecOptions,
+  git: LocalGitExecOptions & { signal?: AbortSignal },
   onLine: (line: string) => boolean | void
 ): Promise<void> {
   let carry = ''

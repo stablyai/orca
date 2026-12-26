@@ -29,7 +29,7 @@ const HIDDEN = new Set(['script', 'style', 'head'])
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
 function tagToText(tagName: string, isEndTag: boolean): string {
-  if (tagName === 'br') {
+  if (tagName === 'br' || tagName === 'hr') {
     return '\n'
   }
   if (tagName === 'td' || tagName === 'th') {

@@ -15,21 +15,53 @@ import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-panel-review'
-import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { ChecksPanelAgentActionDialog } from './agent-action-dialog'
 import { prCommentImageUploadAddresses } from '../comments/pr-comment-image-upload-addresses'
 import { ChecksPanelReviewHeader } from './review-header'
 import { ChecksPanelReviewTitle } from './review-title'
 import { SummaryOnlyHostedReviewChecks } from './summary-only-review-section'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelActiveContent({
-  model,
+  workspace,
+  checksRead,
+  commentsRead,
+  refreshState,
+  agentLaunch,
+  title,
+  review,
+  eligibility,
+  activeRead,
+  reviewData,
+  manualRefresh,
+  titleActions,
+  commentResolution,
+  commentActions,
+  aiActions,
+  reviewActions,
   refreshError,
   coldChecks,
   coldComments,
   commentsError
-}: {
-  model: ChecksPanelActiveContentModel
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'checksRead'
+  | 'commentsRead'
+  | 'refreshState'
+  | 'agentLaunch'
+  | 'title'
+  | 'review'
+  | 'eligibility'
+  | 'activeRead'
+  | 'reviewData'
+  | 'manualRefresh'
+  | 'titleActions'
+  | 'commentResolution'
+  | 'commentActions'
+  | 'aiActions'
+  | 'reviewActions'
+> & {
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
@@ -37,73 +69,73 @@ export function ChecksPanelActiveContent({
 }): React.JSX.Element | null {
   const {
     activeConnectionId,
-    activeConflictReview,
-    activeGitLabReview,
-    activeReview,
     activeSourceControlLaunchPlatform,
     activeWorktree,
     activeWorktreeId,
+    detachedHeadDisplay,
+    repo,
+    settings
+  } = workspace
+  const { checks, checksError, checksLoaded, checksLoading, gitLabPipelineCheck } = checksRead
+  const { comments, commentsLoaded, commentsLoading, commentsSelectionClearRequest } = commentsRead
+  const { conflictDetailsRefreshing, isRefreshing } = refreshState
+  const {
     agentComposerState,
+    claimedCommentResolutionRef,
+    commentResolutionLaunchAcceptedRef,
+    pendingCommentResolutionRef,
+    saveLaunchActionDefault,
+    setAgentComposerState
+  } = agentLaunch
+  const { editingTitle, titleDraft, titleInputRef, titleSaving, setTitleDraft } = title
+  const {
+    activeConflictReview,
+    activeGitLabReview,
+    activeReview,
+    hostedReviewActionState,
+    pr,
+    setChecksPanelContentRef
+  } = review
+  const { sourceControlAiActionsVisible } = eligibility
+  const { stateRequestKey } = activeRead
+  const { getGitLabProjectRef, handleLoadCheckDetails } = reviewData
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const {
+    handleCancelEdit,
+    handleSaveTitle,
+    handleStartEdit,
+    handleTitleKeyDown,
+    refreshHostedReviewAfterMutation
+  } = titleActions
+  const {
     aiActionDisabledReason,
     fixChecksDisabledReason,
     canTargetPRComments,
-    canUnlinkReview,
-    checks,
-    checksError,
-    checksLoaded,
-    checksLoading,
-    claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
-    comments,
-    commentsLoaded,
     commentsDisabledReason,
-    commentsLoading,
-    commentsSelectionClearRequest,
-    conflictDetailsRefreshing,
-    detachedHeadDisplay,
-    editingTitle,
-    getGitLabProjectRef,
-    gitLabPipelineCheck,
+    handleResolve
+  } = commentResolution
+  const {
     handleAddPRComment,
-    handleCancelEdit,
     handleDeleteComment,
     handleEditComment,
-    handleFixChecksWithAI,
-    handleLinkAnotherReview,
-    handleLoadCheckDetails,
-    handleOpenPR,
-    handleOpenStackPR,
-    handleRefresh,
     handleReplyToComment,
-    handleResolve,
+    handleSetReaction
+  } = commentActions
+  const {
     handleResolveCommentsWithAI,
     handleResolveConflictsWithAI,
-    handleSaveTitle,
-    handleSetReaction,
-    handleStartEdit,
-    handleTitleKeyDown,
-    handleUnlinkReview,
-    hostedReviewActionState,
-    isFixingChecksWithAI,
-    isRefreshing,
     isResolvingConflictsWithAI,
-    manualRefreshError,
-    pendingCommentResolutionRef,
-    pr,
-    refreshHostedReviewAfterMutation,
-    repo,
-    resolveCommentsWithAIDisabledReason,
-    saveLaunchActionDefault,
-    setAgentComposerState,
-    setChecksPanelContentRef,
-    settings,
-    sourceControlAiActionsVisible,
-    stateRequestKey,
-    titleDraft,
-    titleInputRef,
-    titleSaving,
-    setTitleDraft
-  } = model
+    resolveCommentsWithAIDisabledReason
+  } = aiActions
+  const {
+    canUnlinkReview,
+    handleFixChecksWithAI,
+    handleLinkAnotherReview,
+    handleOpenPR,
+    handleOpenStackPR,
+    handleUnlinkReview,
+    isFixingChecksWithAI
+  } = reviewActions
   if (!activeReview) {
     return null
   }

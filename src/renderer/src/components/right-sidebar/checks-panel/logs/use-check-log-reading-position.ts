@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { PRCheckJob } from '../../../../../../shared/github/checks/check-types'
-import { scrollTopCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   checkLogDigest,
   checkReadingIntentKey,
   checkReadingLogKey
-} from '@/components/editor/check-details/reading/check-details-reading-cache'
+} from '@/lib/editor/view-state/check-details-reading-cache'
 import type { CheckDetailsReadingOwner } from '@/components/editor/check-details/reading/check-details-reading-owner'
 import { attachCheckReadingViewport } from '@/components/editor/check-details/reading/check-details-reading-viewport'
 import {

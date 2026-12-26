@@ -1,0 +1,46 @@
+import {
+  AVATAR_GENERATION_IPC_CHANNELS,
+  BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
+  PREFLIGHT_IPC_CHANNELS
+} from '../../shared/backend/backend-local-tools-ipc-channels'
+import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
+import { registerAgentCliAutoUpdate } from '../ipc/settings/agent-cli-auto-update'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
+
+export type RegisterBackendLocalToolsIpcOptions = {
+  registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
+  runtime: OrcaRuntimeService
+  store: Store
+}
+
+/** Registers agent detection, agent CLI auto-update, and avatar generation handlers in the desktop backend. */
+export function registerBackendLocalToolsIpcHandlers(
+  options: RegisterBackendLocalToolsIpcOptions
+): () => void {
+  const { registrar, runtime, store } = options
+  let disposed = false
+
+  registerLazyBackendIpcGroup(registrar, PREFLIGHT_IPC_CHANNELS, async (ipc) => {
+    const { registerPreflightHandlers } = await import('../ipc/preflight/preflight')
+    registerPreflightHandlers(store, ipc)
+  })
+  registerLazyBackendIpcGroup(registrar, AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
+    const { registerAvatarGenerationHandlers } =
+      await import('../avatar-generation/avatar-generation-ipc')
+    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+  })
+  const disposeAgentCliAutoUpdate = registerAgentCliAutoUpdate(runtime, store, registrar)
+
+  return () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    disposeAgentCliAutoUpdate()
+    for (const channel of BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS) {
+      registrar.removeHandler?.(channel)
+    }
+  }
+}

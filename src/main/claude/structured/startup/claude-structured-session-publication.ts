@@ -188,7 +188,7 @@ export function createClaudeSessionPublication(input: {
         childWork.workflowMembers.has(id)
       ),
       childWork,
-      schedules: new ClaudeLiveSchedules(),
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,

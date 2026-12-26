@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { reconcileClaudeAgentViewConfig } from '../../../claude/agent-view/agent-view-config'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -353,6 +354,42 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
       JSON.parse(wrap({ ...current, public: incoming.public }, state))
     )
+  }
+})
+
+it('keeps files edited in the account folder and updates only untouched copies', async () => {
+  const fixture = profileFixture()
+  const personal = (name: string) => join(fixture.defaultHome, name)
+  const account = (name: string) => join(fixture.profileHome, name)
+  const read = (names: string[]) => names.map((name) => readFileSync(account(name), 'utf8'))
+  const names = ['CLAUDE.md', 'keybindings.json', 'mine.sh', 'shared.sh']
+  const keys = (chord: string) => `{"bindings":[{"context":"Chat","bindings":{"${chord}":"a"}}]}`
+  const memory = '@~/.claude/CLAUDE.md\n- Never push to main\n'
+  for (const name of names) {
+    writeFileSync(personal(name), 'v1')
+  }
+  writeFileSync(personal('keybindings.json'), keys('ctrl+a'))
+  // An account from before copies were recorded.
+  writeFileSync(account('CLAUDE.md'), memory)
+  await provisionClaudeProfile(fixture)
+  expect(read(names)).toEqual([memory, keys('ctrl+a'), 'v1', 'v1'])
+
+  // The shortcut Orca adds to the account's keybindings.json is no edit.
+  await reconcileClaudeAgentViewConfig(account('settings.json'), true)
+  writeFileSync(personal('keybindings.json'), keys('ctrl+b'))
+  writeFileSync(account('mine.sh'), 'edited')
+  writeFileSync(personal('mine.sh'), 'v2')
+  writeFileSync(personal('shared.sh'), 'v2')
+  await provisionClaudeProfile(fixture)
+  expect(read(names)).toEqual([memory, keys('ctrl+b'), 'edited', 'v2'])
+
+  writeFileSync(account('keybindings.json'), keys('ctrl+e'))
+  for (const version of ['v3', 'v4']) {
+    writeFileSync(personal('keybindings.json'), keys(version))
+    writeFileSync(personal('mine.sh'), version)
+    writeFileSync(personal('shared.sh'), version)
+    await provisionClaudeProfile(fixture)
+    expect(read(names)).toEqual([memory, keys('ctrl+e'), 'edited', version])
   }
 })
 

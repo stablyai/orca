@@ -15,7 +15,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { localFolderTrustPrompt } from '../presentation/plugin-install-trust'
+import { localFolderTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 type PluginDevelopmentDialogProps = {
   open: boolean

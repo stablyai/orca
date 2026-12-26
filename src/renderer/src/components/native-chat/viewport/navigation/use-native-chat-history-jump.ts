@@ -2,7 +2,7 @@
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000

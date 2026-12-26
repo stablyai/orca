@@ -27,8 +27,6 @@ import {
   switchLookupFailureCause
 } from './structured-agent-session-queued-target-resolution'
 
-export { resolveQueuedStructuredAgentSessionTarget }
-
 type SettledLookup =
   | { state: 'resolved'; accountHome: AgentSessionAccountHome | null }
   | { state: 'failed'; cause?: AgentSessionAgentSwitchFailureCause }

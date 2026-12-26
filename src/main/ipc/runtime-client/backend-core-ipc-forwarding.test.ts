@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   ipcHandles,
+  ipcOnListeners,
   browserWindows,
   webContentsById,
   trashItem,
@@ -18,6 +19,7 @@ const {
   }[] = []
   return {
     ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    ipcOnListeners: new Map<string, (event: unknown, ...args: unknown[]) => void>(),
     browserWindows: windows,
     webContentsById: new Map<
       number,
@@ -52,11 +54,15 @@ vi.mock('electron', () => ({
     handle: vi.fn((channel: string, listener: (event: unknown, ...args: unknown[]) => unknown) => {
       ipcHandles.set(channel, listener)
     }),
-    on: vi.fn(),
+    on: vi.fn((channel: string, listener: (event: unknown, ...args: unknown[]) => void) => {
+      ipcOnListeners.set(channel, listener)
+    }),
     removeHandler: vi.fn((channel: string) => {
       ipcHandles.delete(channel)
     }),
-    removeAllListeners: vi.fn()
+    removeAllListeners: vi.fn((channel: string) => {
+      ipcOnListeners.delete(channel)
+    })
   },
   BrowserWindow: {
     fromWebContents: () => null,
@@ -103,6 +109,7 @@ function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame
 describe('backend core IPC forwarding and host', () => {
   beforeEach(() => {
     ipcHandles.clear()
+    ipcOnListeners.clear()
     browserWindows.length = 0
     webContentsById.clear()
     trashItem.mockReset()
@@ -176,5 +183,116 @@ describe('backend core IPC forwarding and host', () => {
     expect(trackSender).not.toHaveBeenCalled()
     forwarder.dispose()
     expect(ipcHandles.size).toBe(0)
+  })
+
+  it('does not abort any protected file write when its window closes or reloads right after', async () => {
+    const protectedWrites = [
+      'fs:writeFile',
+      'fs:writeFileBytes',
+      'fs:deletePath',
+      'fs:createFile',
+      'fs:createDir',
+      'fs:rename',
+      'fs:copy',
+      'fs:importExternalPaths'
+    ] as const
+    const signals = new Map<string, AbortSignal>()
+    const release = Promise.withResolvers<void>()
+    const callRuntimeControl = vi.fn(
+      async (_method: string, params: unknown, signal?: AbortSignal) => {
+        const { channel } = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        signals.set(channel, signal!)
+        await release.promise
+        return { ok: true }
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(77)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const calls = [
+      ...protectedWrites.map((ch) => ipcHandles.get(ch)!(event, {})),
+      ipcHandles.get('fs:readFile')!(event, { filePath: '/repo/a.ts' })
+    ]
+    sender.destroy()
+    for (const ch of protectedWrites) {
+      expect(signals.get(ch)?.aborted).toBe(false)
+    }
+    expect(signals.get('fs:readFile')?.aborted).toBe(true)
+    release.resolve()
+    await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
+    forwarder.dispose()
+  })
+
+  it('aborts waiting nativeChat:subscribe notifies when their window closes without cancelling agentStatus notifies', async () => {
+    const release = Promise.withResolvers<void>()
+    const waitSignals = new Map<string, AbortSignal | undefined>()
+    const callRuntimeControl = vi.fn(
+      async (
+        _method: string,
+        params: unknown,
+        _signal?: AbortSignal,
+        options?: { waitSignal?: AbortSignal }
+      ) => {
+        const channel =
+          typeof params === 'object' && params !== null && 'channel' in params
+            ? String(params.channel)
+            : ''
+        waitSignals.set(channel, options?.waitSignal)
+        await release.promise
+        return null
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(88)
+    const event = { sender, senderFrame: sender.mainFrame }
+
+    ipcOnListeners.get('nativeChat:subscribe')!(event, {
+      subscriptionId: 'sub-1',
+      agent: 'claude',
+      sessionId: 'sess-1'
+    })
+    ipcOnListeners.get('agentStatus:drop')!(event, 'pane-1')
+
+    expect(waitSignals.get('nativeChat:subscribe')?.aborted).toBe(false)
+    expect(waitSignals.get('agentStatus:drop')).toBeUndefined()
+
+    sender.destroy()
+    expect(waitSignals.get('nativeChat:subscribe')?.aborted).toBe(true)
+
+    release.resolve()
+    await Promise.resolve()
+    forwarder.dispose()
+  })
+
+  it('refuses workspacePorts:kill targeting Electron main without forwarding to the backend', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ ok: true }))
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(88)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const killHandler = ipcHandles.get('workspacePorts:kill')!
+
+    await expect(killHandler(event, { pid: process.pid, port: 9222 })).resolves.toEqual({
+      ok: false,
+      reason: 'Orca cannot stop its own process.'
+    })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    await expect(killHandler(event, { pid: process.pid + 1, port: 9222 })).resolves.toEqual({
+      ok: true
+    })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
+    forwarder.dispose()
   })
 })

@@ -2,7 +2,7 @@
 // person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
 // Either way, each item linking the wait records how it ended.
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { botAutomationFacts } from '../../../shared/bots/bot-automation-rows'
+import { botAutomationFacts } from '../../../shared/bots/automations/bot-automation-rows'
 import {
   itemWaitEndedByRun,
   itemWaitFacts,
@@ -11,8 +11,8 @@ import {
 import type { AutomationOnceEffects } from '../../automations/automation-trigger-runs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
-import { runtimeBotChats } from '../bot-chat-session'
-import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chats'
+import { runtimeBotChats } from '../chats/bot-chat-session'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { automationHome } from '../access/bot-conversation-acts-for'
 
 export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffects {

@@ -195,17 +195,25 @@ export function wslBridgeOfflineFolderGroupRows(
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
  * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
  * (even on WSL 1, so it comes first).
- * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
+ * `move`: the existing move to the distro's host; `cannotMove`: it would refuse this project, so
+ * its dialog is opened for the reason. `drivePath`: a Windows drive seen through WSL
  * reopens at its drive path, on WSL 1 too; `noDrivePath` when it has none Orca can open.
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
+ * `checking`: the registry's first read hasn't answered whether it is WSL 1.
+ * `moving`: a move of the distro runs; a second one would be refused.
+ * `finishRemoval`: its host's Remove didn't finish, and Move is refused until it does.
  */
 export type WslBridgeOfflineNextStep =
   | 'convert'
   | 'restart'
   | 'move'
+  | 'cannotMove'
   | 'drivePath'
   | 'noDrivePath'
   | 'none'
+  | 'checking'
+  | 'moving'
+  | 'finishRemoval'
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
@@ -213,6 +221,10 @@ export function wslBridgeOfflineNextStep(args: {
   registry: WslBridgeDistroRegistry
   settingOn: boolean
   acceptsNewWork: boolean
+  cannotMove?: boolean
+  registryChecked?: boolean
+  moving?: boolean
+  removalPending?: boolean
 }): WslBridgeOfflineNextStep {
   if (!args.settingOn) {
     return 'restart'
@@ -221,8 +233,20 @@ export function wslBridgeOfflineNextStep(args: {
   if (args.drive) {
     return args.acceptsNewWork ? 'drivePath' : 'none'
   }
+  if (args.moving) {
+    return 'moving'
+  }
+  if (!args.registry && !args.registryChecked) {
+    return 'checking'
+  }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'
   }
-  return args.acceptsNewWork ? 'move' : 'none'
+  if (!args.acceptsNewWork) {
+    return 'none'
+  }
+  if (args.removalPending) {
+    return 'finishRemoval'
+  }
+  return args.cannotMove ? 'cannotMove' : 'move'
 }

@@ -9,6 +9,7 @@ import { getSpawnArgsForWindows } from '../../../shared/shell/launch/windows-bat
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
+import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
 import {
   loginAuthChanged,
   readLoginAuthSnapshot,
@@ -22,11 +23,10 @@ import {
 import type {
   CodexLoginChild,
   CodexLoginSessionDependencies,
-  CodexLoginSpawnRequest,
   LoginCancellation
 } from './codex-login-types'
 
-export type { CodexLoginChild, CodexLoginSpawnRequest }
+export type { CodexLoginChild }
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000
@@ -219,9 +219,9 @@ async function runCodexLoginProcess(
       return true
     })
 
-    const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
+    const timeoutMsg = 'Codex sign-in took too long to finish. Please try again.'
     timeout = setTimeout(() => {
-      settle(() => rejectPromise(timeoutError), true)
+      settle(() => rejectPromise(signInError(timeoutMsg, 'timeout')), true)
     }, loginTimeoutMs)
 
     // After credentials change, stop lingering Windows login processes that hold home files open.
@@ -275,6 +275,9 @@ async function runCodexLoginProcess(
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output
       })
+      if (failure && (relayExitCode ?? closeEventCode) !== 0 && hasOAuthDenialText(output)) {
+        Object.assign(failure, { signInOutcome: 'refused' })
+      }
       settle(() => (failure ? rejectPromise(failure) : resolvePromise()))
     }
 

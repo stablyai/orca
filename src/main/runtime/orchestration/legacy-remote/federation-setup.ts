@@ -19,7 +19,7 @@ type FederationSetupStageArgs = {
 }
 
 function recordStage(args: FederationSetupStageArgs, stage: string): void {
-  args.db.recordRemoteAttachmentStage({
+  args.db.remoteAttachments.recordRemoteAttachmentStage({
     dispatchId: args.dispatchId,
     stage,
     worktreeId: args.worktreeId,
@@ -82,14 +82,14 @@ export function monitorFederatedSetup(
   ) {
     return
   }
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
       const effects = args.effects.map((effect) =>
         effect.kind === 'setup' ? { ...effect, state: setupState } : effect
       )
-      const evidence = args.db.updateRemoteAttachmentSetupEvidence({
+      const evidence = args.db.remoteAttachments.updateRemoteAttachmentSetupEvidence({
         dispatchId: args.dispatchId,
         setupState,
         effects
@@ -98,7 +98,7 @@ export function monitorFederatedSetup(
       if (!evidence.changed || setupState === 'succeeded') {
         return
       }
-      args.db.enqueueFederationRelay({
+      args.db.relayQueue.enqueueFederationRelay({
         dispatchId: args.dispatchId,
         direction: 'to_home',
         kind: 'status',

@@ -1,6 +1,5 @@
 import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
-import type { RuntimeCreateAgentSessionResult } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   createAgentSessionCreateOperation,
   type AgentSessionCreateOperation
@@ -77,28 +76,24 @@ export async function spawnIpcPty(
       modelLaunchOperations.set(transportOptions, operation)
     }
     const created = await operation.run((clientOperationId) =>
-      callRuntimeRpc<RuntimeCreateAgentSessionResult>(
-        { kind: 'local' },
-        'terminal.createAgentSession',
-        {
-          clientOperationId,
-          worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
-          agent: 'opencode',
-          prompt: transportOptions.agentPrompt,
-          promptDelivery: transportOptions.agentPromptDelivery,
-          agentArgs: transportOptions.agentArgsOverride,
-          launchPreferences: transportOptions.agentLaunchPreferences,
-          startupCwd: transportOptions.cwd,
-          ...(transportOptions.trustWorktreeId
-            ? { trustWorktreeId: transportOptions.trustWorktreeId }
-            : {}),
-          placement: { tabId, leafId },
-          presentation: 'background',
-          ...(transportOptions.terminalKittyKeyboardProtocol === true
-            ? { terminalKittyKeyboardProtocol: true }
-            : {})
-        }
-      )
+      callRuntimeRpc({ kind: 'local' }, 'terminal.createAgentSession', {
+        clientOperationId,
+        worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
+        agent: 'opencode',
+        prompt: transportOptions.agentPrompt,
+        promptDelivery: transportOptions.agentPromptDelivery,
+        agentArgs: transportOptions.agentArgsOverride,
+        launchPreferences: transportOptions.agentLaunchPreferences,
+        startupCwd: transportOptions.cwd,
+        ...(transportOptions.trustWorktreeId
+          ? { trustWorktreeId: transportOptions.trustWorktreeId }
+          : {}),
+        placement: { tabId, leafId },
+        presentation: 'background',
+        ...(transportOptions.terminalKittyKeyboardProtocol === true
+          ? { terminalKittyKeyboardProtocol: true }
+          : {})
+      })
     )
     if (!created.terminal.ptyId) {
       throw new Error('agent_session_operation_unknown')

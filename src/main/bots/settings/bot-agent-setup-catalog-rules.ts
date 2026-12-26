@@ -1,5 +1,5 @@
 import type { BotAgent } from '../../../shared/bot-types'
-import { optionsModelOffers, type BotLaunch } from '../../../shared/bots/bot-launch'
+import { optionsModelOffers, type BotLaunch } from '../../../shared/bots/chats/bot-launch'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'

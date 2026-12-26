@@ -46,6 +46,7 @@ export function PRCommentsList(
     onOpenLocation
   } = props
   const {
+    reviewKey,
     presentation,
     commentFilter,
     setCommentFilter,
@@ -53,6 +54,7 @@ export function PRCommentsList(
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,
@@ -188,6 +190,7 @@ export function PRCommentsList(
               ) : null}
               {triageGroups.conversation.map(renderCommentGroup)}
               <ResolvedCommentGroupsSection
+                reviewKey={reviewKey}
                 imageUploadAddress={props.imageUploadAddress}
                 editImageUploadAddress={props.editImageUploadAddress}
                 groups={triageGroups.resolved}
@@ -198,7 +201,7 @@ export function PRCommentsList(
                 replyDisabledReason={commentsDisabledReason}
                 presentation={presentation}
                 onResolve={onResolve}
-                onStartReply={setReplyingCommentId}
+                onStartReply={startReply}
                 onCancelReply={(commentId) =>
                   setReplyingCommentId((current) => (current === commentId ? null : current))
                 }

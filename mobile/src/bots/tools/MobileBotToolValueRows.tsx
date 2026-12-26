@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react-native'
-import type { BotToolDraft } from '../../../../src/shared/bots/bot-tool-draft'
+import type { BotToolDraft } from '../../../../src/shared/bots/tools/bot-tool-draft'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'

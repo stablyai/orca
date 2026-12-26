@@ -1,4 +1,5 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn, tableColumns } from './schema-column-probes'
 import { ADDITIVE_LIFECYCLE_DELETE_TRIGGERS_SQL } from './create-graph-tables-sql'
 
 const ONE_OUTSTANDING_INDEX_SQL = `
@@ -21,42 +22,42 @@ const DROPPED_DISPATCH_IDENTITY_COLUMNS = [
 ] as const
 
 /** Repair stored schema directly: early v34 stamps could retain old delivery columns and index predicates. */
-export function migrateV35(this: OrchestrationDb, current: number): void {
+export function migrateV35(db: Database.Database, current: number): void {
   if (current >= 35) {
     return
   }
   // Drop obsolete lifecycle triggers; IF NOT EXISTS cannot replace their bodies.
-  this.db.exec(`
+  db.exec(`
     DROP TRIGGER IF EXISTS trg_tasks_delete_additive_lifecycle;
     DROP TRIGGER IF EXISTS trg_dispatches_delete_additive_lifecycle;
     DROP TRIGGER IF EXISTS trg_workers_delete_additive_lifecycle;
     DROP TABLE IF EXISTS lifecycle_transition_receipts;
     ${ADDITIVE_LIFECYCLE_DELETE_TRIGGERS_SQL}
   `)
-  rebuildDeliveriesWithMailboxDefault.call(this)
-  recreateIndexMissingPredicate.call(
-    this,
+  rebuildDeliveriesWithMailboxDefault(db)
+  recreateIndexMissingPredicate(
+    db,
     'idx_deliveries_one_outstanding',
     "mailbox_handle != ''",
     ONE_OUTSTANDING_INDEX_SQL
   )
-  recreateIndexMissingPredicate.call(
-    this,
+  recreateIndexMissingPredicate(
+    db,
     'idx_messages_pending_pointer_enter',
     'pointer_enter_pending > 0',
     PENDING_POINTER_ENTER_INDEX_SQL
   )
-  dropUnreadDispatchIdentityColumns.call(this)
+  dropUnreadDispatchIdentityColumns(db)
 }
 
-function rebuildDeliveriesWithMailboxDefault(this: OrchestrationDb): void {
-  const mailboxColumn = (
-    this.db.pragma('table_info(deliveries)') as { name: string; dflt_value: unknown }[]
-  ).find((column) => column.name === 'mailbox_handle')
+function rebuildDeliveriesWithMailboxDefault(db: Database.Database): void {
+  const mailboxColumn = tableColumns(db, 'deliveries').find(
+    (column) => column.name === 'mailbox_handle'
+  )
   if (!mailboxColumn || mailboxColumn.dflt_value !== null) {
     return
   }
-  this.db.exec(`
+  db.exec(`
     CREATE TABLE deliveries_v35 (
       id                    TEXT PRIMARY KEY,
       run_id                TEXT NOT NULL,
@@ -86,29 +87,29 @@ function rebuildDeliveriesWithMailboxDefault(this: OrchestrationDb): void {
 }
 
 function recreateIndexMissingPredicate(
-  this: OrchestrationDb,
+  db: Database.Database,
   index: string,
   predicate: string,
   createSql: string
 ): void {
-  const stored = this.db
+  const stored = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-    .get(index) as { sql: string | null } | undefined
-  if (stored?.sql?.includes(predicate)) {
+    .get(index)
+  if (typeof stored?.sql === 'string' && stored.sql.includes(predicate)) {
     return
   }
-  this.db.exec(`DROP INDEX IF EXISTS ${index};\n${createSql}`)
+  db.exec(`DROP INDEX IF EXISTS ${index};\n${createSql}`)
 }
 
-function dropUnreadDispatchIdentityColumns(this: OrchestrationDb): void {
+function dropUnreadDispatchIdentityColumns(db: Database.Database): void {
   // SQLite refuses DROP COLUMN while an index still references the column.
-  this.db.exec(`
+  db.exec(`
     DROP INDEX IF EXISTS idx_dispatch_retry_of;
     DROP INDEX IF EXISTS idx_dispatch_resource;
   `)
   for (const column of DROPPED_DISPATCH_IDENTITY_COLUMNS) {
-    if (this.hasColumn('dispatch_contexts', column)) {
-      this.db.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
+    if (hasColumn(db, 'dispatch_contexts', column)) {
+      db.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
     }
   }
 }

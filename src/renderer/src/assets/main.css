@@ -72,7 +72,6 @@
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
   --color-chat-pane: var(--chat-pane);
-  --color-chat-sheet: var(--chat-sheet);
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
@@ -146,6 +145,9 @@
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
+  --color-question-answer-surface: var(--question-answer-surface);
+  --color-question-answer-border: var(--question-answer-border);
+  --color-question-answer-placeholder: var(--question-answer-placeholder);
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
@@ -717,7 +719,8 @@
 .native-chat-appearance[data-native-chat-scheme='light'] {
   /* Native scrollbars and form controls follow the scheme instead of Chromium's light default. */
   color-scheme: light;
-  --chat-sheet-mix: 0%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --destructive: #e40014;
   --destructive-foreground: #fff;
   --status-success: #147638;
@@ -762,7 +765,8 @@
 .dark,
 .native-chat-appearance[data-native-chat-scheme='dark'] {
   color-scheme: dark;
-  --chat-sheet-mix: 3%;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
   --destructive: #ff6568;
   /* Dark --destructive is a light red, so its label needs dark ink to clear AA. */
   --destructive-foreground: #450a0a;
@@ -1184,11 +1188,6 @@ body[data-modal-overlay-open]
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
   --chat-pane: var(--chat-canvas);
-  /* Lifted over the pane so a subagent sheet's edge reads on a near-black canvas. */
-  --chat-sheet: rgb(
-    from color-mix(in srgb, var(--chat-source-foreground) var(--chat-sheet-mix), var(--chat-canvas))
-      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
-  );
   --chat-foreground: color-mix(
     in srgb,
     var(--chat-source-foreground) var(--chat-foreground-mix),
@@ -1276,6 +1275,17 @@ body[data-modal-overlay-open]
     var(--chat-source-foreground) var(--question-option-border-mix),
     transparent
   );
+  --question-answer-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-surface-mix),
+    transparent
+  );
+  --question-answer-border: color-mix(in srgb, var(--chat-source-foreground) 16%, transparent);
+  --question-answer-placeholder: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-placeholder-mix),
+    var(--chat-canvas)
+  );
   /* Mixed toward the foreground so each clears text contrast on the canvas in either scheme. */
   --chat-focus-ring: color-mix(in srgb, var(--chat-source-foreground) 50%, var(--chat-canvas));
   --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--chat-source-foreground));
@@ -1324,6 +1334,12 @@ body[data-modal-overlay-open]
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
+  :root:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   /* macOS opt-in: native smoothing draws heavier code glyphs than the app-wide grayscale. */
@@ -2299,8 +2315,8 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-tab-group-strip-id]
-  [data-tab-strip-slot]:not([data-active-tab-dock], :hover):has(
-    + [data-tab-strip-slot]:not([data-active-tab-dock], :hover)
+  [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover):has(
+    + [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover)
   )::after,
 /* The pinned Home sits outside the scroller, so its neighbour is the strip's first slot (none while a scroll chevron
    sits between them); the scroller's inset equals the gap, so the shared offset centers it. */
@@ -2308,7 +2324,11 @@ body[data-modal-overlay-open]
   [data-tab-group-strip-id]
   [data-pinned-home-slot]:has(+ * > [data-tab-strip-scroller] > [data-tab-strip-slot]):not(
     :has(
-      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is([data-active-tab-dock], :hover)
+      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is(
+          [data-active-tab-dock],
+          [data-agent-driving],
+          :hover
+        )
     )
   )
   > [data-tab-strip-slot]:not([data-active-tab-dock], :hover)::after {
@@ -3341,15 +3361,12 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
       [data-worktree-card-slot='offline']
-    ),
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-end]
-    > :last-child:not(
-      [data-worktree-title-inline-rename],
-      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-      :focus-visible
     ) {
     visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:hover [data-worktree-card-delete-covers-end] {
+    --worktree-card-end-visibility: hidden;
   }
 
   [data-worktree-card-hover-trigger]:hover
@@ -3366,15 +3383,23 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
     [data-worktree-card-slot='offline']
-  ),
-[data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-end]
+  ) {
+  visibility: hidden;
+}
+
+[data-worktree-card-hover-trigger]:focus-within [data-worktree-card-delete-covers-end] {
+  --worktree-card-end-visibility: hidden;
+}
+
+/* Why: a bare :last-child under the card's :hover restyles the whole sidebar when the pointer enters or leaves it.
+   revert-layer: at rest a badge's own `invisible` still applies. */
+[data-worktree-card-delete-covers-end]
   > :last-child:not(
     [data-worktree-title-inline-rename],
     [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
     :focus-visible
   ) {
-  visibility: hidden;
+  visibility: var(--worktree-card-end-visibility, revert-layer);
 }
 
 [data-worktree-card-hover-trigger]:focus-within
@@ -3951,6 +3976,13 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* Chromium assumes a rotating layer covers its whole clip area; without this tight clip, content painted after a ring gets extra pane-size layers (#73861).
+   3px keeps a small ring's turned corners whole; a wider margin reaches nearby text and brings the layers back. */
+.spinner-layer-bounds {
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
 /* Working badge dots step at 6 steps/s (every 2nd ring frame) on the shared clock so they add zero extra window redraws. */
 @keyframes agent-working-pulse {
   0%,
@@ -4071,7 +4103,8 @@ html.native-shell body > .status-bar-change-notice-card {
 
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
-[data-animation-offscreen] * {
+[data-animation-offscreen] *,
+[data-animation-offscreen] .palette-skeleton-bar::after {
   animation-play-state: paused;
 }
 
@@ -5567,6 +5600,9 @@ details[open]::details-content {
 .cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > span {
   height: 6px;
   width: 6px;
+}
+
+.cli-tip-orchestration-frame .feature-wall-agent-status .agent-working-spinner {
   border-width: 1.5px;
 }
 
@@ -6101,7 +6137,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   line-height: 1.5;
   color: var(--foreground);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   margin-top: 2px;
 }
 

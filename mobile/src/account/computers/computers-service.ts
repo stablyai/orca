@@ -1,5 +1,5 @@
 import type * as z from 'zod'
-import { openComputerCode } from '../../../../src/shared/bots/bot-team-share-seal'
+import { openComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   ComputerOpenAskedSchema,
   computerOpenPath,

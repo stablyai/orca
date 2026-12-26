@@ -1,7 +1,7 @@
 import type { Hono } from 'hono'
 import type { RelayAssignmentStore } from '../assignment/assignment-store.js'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
 
 const REGION_CATALOG_CACHE_MS = 30_000

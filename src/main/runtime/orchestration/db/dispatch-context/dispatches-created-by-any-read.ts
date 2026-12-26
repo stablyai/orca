@@ -40,14 +40,14 @@ export const DISPATCHES_CREATED_BY_ANY_SQL = `
 
 /** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status, newest first. */
 export function listDispatchesCreatedByAny(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] },
   recentLimit: number
 ): CreatedDispatch[] {
   if (creators.orcaSessionIds.length === 0 && creators.paneKeys.length === 0) {
     return []
   }
-  const rows = this.db
+  const rows = connection.db
     .prepare(DISPATCHES_CREATED_BY_ANY_SQL)
     .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys), recentLimit)
   return rows.flatMap((row) =>

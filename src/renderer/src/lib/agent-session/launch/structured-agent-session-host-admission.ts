@@ -16,6 +16,7 @@ import {
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { sleep } from '#shared/timers/sleep'
 
 /** The host answers a worktree selector it cannot resolve yet with this rather than a verdict. */
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
@@ -26,10 +27,6 @@ const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
  * delays cover it with margin and bound the wait when the selector is genuinely absent.
  */
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 function runtimeErrorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
@@ -129,7 +126,7 @@ export async function askHostCreateSupport(
         if (retryDelayMs === undefined) {
           return { kind: 'workspace-unresolved' }
         }
-        await waitForPromiseWithSignal(delay(retryDelayMs), signal)
+        await waitForPromiseWithSignal(sleep(retryDelayMs), signal)
         continue
       }
       const refusal = readAgentSessionErrorRefusal(error)

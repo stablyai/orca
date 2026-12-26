@@ -15,7 +15,7 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import { findExactRepoOwner } from './worktree-host-ownership'
+import { findExactRepoOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
   listFolderRepoWorktrees
@@ -137,7 +137,7 @@ export function registerHostCatalogHandlers(
         forgottenWorktreeIds.push(worktreeId)
       }
       if (targetsToRemove.length > 0) {
-        store.removeWorktreeMetaBatch(targetsToRemove)
+        store.parts.metadata.removeWorktreeMetaBatch(targetsToRemove)
         for (const worktreeId of forgottenWorktreeIds) {
           // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
           agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)

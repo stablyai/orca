@@ -158,7 +158,7 @@ orca automations run <automationId> --json
 orca automations runs --id <automationId> --json
 ```
 
-If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to retry that run. The retry keeps the original scheduled time, timezone and event, and tells the agent about them, so “yesterday” in a daily report still means the day before the failed run. A prompt that is a slash command, such as `/goal clear`, is sent as saved, without that note. **Run now** and `orca automations run` always start a new run for the current time.
+If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to retry that run. The retry keeps the original scheduled time, timezone and event, and tells the agent about them, so “yesterday” in a daily report still means the day before the failed run. A prompt that is a slash command, such as `/goal clear`, is sent as saved, without that note, unless the run has an event, including one replayed by **Run now**. In that case, the event details and the note follow the command. **Run now** and `orca automations run` always start a new run for the current time.
 
 ## Next steps
 

@@ -142,7 +142,9 @@ function epochMs(timestamp: string | null): number | null {
 /** Keeps terminal status rows and only the structured-chat status rows owned by `workerRows`. */
 export function filterDispatchFleetStatusRows(
   allRows: AgentStatusIpcPayload[],
-  workerRows: ReturnType<OrchestrationDb['listWorkerTerminalResources']> | undefined
+  workerRows:
+    | ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
+    | undefined
 ): AgentStatusIpcPayload[] {
   if (!workerRows) {
     return allRows
@@ -152,7 +154,7 @@ export function filterDispatchFleetStatusRows(
 }
 
 function relevantChatPanesForWorkers(
-  workerRows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  workerRows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): ReadonlySet<string> | null {
   const panes = new Set<string>()
   const records = readAgentSessionRecordStore()

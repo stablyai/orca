@@ -11,6 +11,7 @@ import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
@@ -33,7 +34,7 @@ import {
 import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
-import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
+import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -45,10 +46,7 @@ import {
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
 import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
-import {
-  forgetPortForwardsOfRemovedEnvironments,
-  registerRuntimeEnvironmentPortForwardHandlers
-} from './port-forwarding/runtime-environment-port-forward-handlers'
+import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
@@ -156,17 +154,6 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
     return
   }
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
-}
-
-/** The known hosts prove which are gone; their sessions and port forwards go with them. */
-async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readKnownRuntimeHostIds(getUserDataPath())
-  try {
-    reconcileOrphanedRuntimeSessions(store, known)
-  } catch (error) {
-    console.warn('[runtime-environments] orphaned session reconcile failed:', error)
-  }
-  await forgetPortForwardsOfRemovedEnvironments(known)
 }
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
@@ -294,14 +281,21 @@ export async function registerRuntimeEnvironmentHandlers(
   })
   registerRuntimeEnvironmentPortForwardHandlers({
     getUserDataPath,
-    store,
+    savedForwards: store.parts.pairedPortForwards,
     getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
   })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
-    (environment, method, response) =>
-      recordHostRepoCatalogAnswer(store, environment, method, response),
+    (environment, method, response) => {
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      )
+      noteWslHostWorktreeListing(environment, method, response)
+    },
     store
   )
   registerLazyRuntimeEnvironmentHandlers({
@@ -320,7 +314,7 @@ export async function registerRuntimeEnvironmentHandlers(
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store, environmentId, method, response)
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
   await startSavedRuntimeEnvironments(store, hostInitialization)

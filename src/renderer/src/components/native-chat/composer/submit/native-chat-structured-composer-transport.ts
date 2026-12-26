@@ -1,9 +1,11 @@
+import { useMemo } from 'react'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
-import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import type { NativeChatSendFollowUp } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type {
@@ -94,4 +96,23 @@ export type NativeChatStructuredComposerTransport = {
   /** The host has not confirmed this chat: session uploads wait for publication. */
   sessionPending?: boolean
   sessionPendingNotice?: string
+}
+
+/** A live composer's transport, without the running session's interaction mode while a switch to another agent is staged. */
+export function useNativeChatComposerStructuredTransport(
+  transport: NativeChatStructuredComposerTransport | undefined,
+  live: boolean
+): NativeChatStructuredComposerTransport | undefined {
+  return useMemo(() => {
+    if (!transport) {
+      return undefined
+    }
+    const optionSnapshot = structuredAgentSessionComposerSnapshot(
+      transport.optionSnapshot,
+      live && transport.harnessSwitch?.pickedTargetSelection !== undefined
+    )
+    return optionSnapshot === transport.optionSnapshot
+      ? transport
+      : { ...transport, optionSnapshot }
+  }, [live, transport])
 }

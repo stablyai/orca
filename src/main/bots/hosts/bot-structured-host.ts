@@ -2,7 +2,7 @@
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { StructuredAgentSessionHostRequest } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 
 type HostRuntime = Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>

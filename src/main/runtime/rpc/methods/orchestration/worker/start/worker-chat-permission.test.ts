@@ -10,7 +10,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/access/bot-acts-for'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
@@ -292,7 +292,7 @@ it.each<Case>([
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
   if (scenario.actsFor) {
-    db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
   const agent = scenario.worker ?? 'antigravity'
   const record = {
@@ -318,15 +318,17 @@ it.each<Case>([
     )
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
       nativeChatProviders: { [agent]: true }
     })
   } as never)
-  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
+  vi.spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    supported: true
+  })
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(runtime.parts.chatHost, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
     async ({ envelope, agent: provider }) => ({
       envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
       provider,
@@ -365,7 +367,7 @@ it.each<Case>([
   setStructuredAgentSessionHost(host as never)
   const peer = scenario.caller?.startsWith('peer')
     ? peerCoordinatorCaller(
-        db.admitPeerRun({
+        db.peerRuns.admitPeerRun({
           peerFingerprint: 'peer_fp_1',
           peerRun: { runId: 'remote-run-1', conversationId: 'remote-chat-1', label: 'remote' }
         })

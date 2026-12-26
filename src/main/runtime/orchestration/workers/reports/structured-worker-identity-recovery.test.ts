@@ -21,11 +21,11 @@ describe('structured worker follow-up report', () => {
 
   function setupFollowUp() {
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    const first = db.createTask({ spec: 'first assignment' })
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
+    const first = db.tasks.createTask({ spec: 'first assignment' })
     const firstDispatch = createRootDispatch(db, first.id, HANDLE, PANE_KEY, undefined, INCARNATION)
-    db.completeDispatch(firstDispatch.id)
-    const followUp = db.createTask({ spec: 'follow-up assignment' })
+    db.dispatchCompletion.completeDispatch(firstDispatch.id)
+    const followUp = db.tasks.createTask({ spec: 'follow-up assignment' })
     const followUpDispatch = createRootDispatch(
       db,
       followUp.id,
@@ -63,7 +63,7 @@ describe('structured worker follow-up report', () => {
 
   it('refuses a verified session whose report names a Task outside its follow-up chain', async () => {
     const { db, followUpDispatch, send } = setupFollowUp()
-    const unrelated = db.createTask({ spec: 'unrelated assignment' })
+    const unrelated = db.tasks.createTask({ spec: 'unrelated assignment' })
 
     const report = await send({
       type: 'worker_done',
@@ -78,7 +78,7 @@ describe('structured worker follow-up report', () => {
     expect(report).toMatchObject({
       lifecycle: { action: 'rejected', code: 'task_dispatch_mismatch' }
     })
-    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
   })
 
   it('refuses a report from a session that is not the process its Dispatch started', async () => {
@@ -98,6 +98,6 @@ describe('structured worker follow-up report', () => {
     )
 
     expect(report).toMatchObject({ lifecycle: { action: 'rejected' } })
-    expect(db.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(followUpDispatch.id)?.status).toBe('dispatched')
   })
 })

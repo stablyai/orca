@@ -6,10 +6,7 @@ import type {
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  buildNotificationOptions,
-  notificationNeedsSlackReplyCheck
-} from '../ipc/notifications/notification-options'
+import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'

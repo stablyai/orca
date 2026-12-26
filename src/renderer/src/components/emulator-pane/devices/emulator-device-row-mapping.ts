@@ -1,4 +1,4 @@
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 export type RawEmulatorDevice = {
   id: string

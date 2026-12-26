@@ -7,23 +7,28 @@ import {
   type WslMoveRequest,
   type WslMoveResult,
   type WslMoveUnfinished
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
-} from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
+import {
+  WSL_MOVE_STAYED_WORKSPACES_CHANNEL,
+  type WslMoveStayedWorkspace
+} from '#shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
+import type { WslBridgeDistroRegistration } from '#shared/wsl-move/wsl-bridge-distro-registration'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import {
   WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL,
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** A WSL move and the renderer half of its desktop rewrite; main gates every call. */
 export type WslMoveApi = {
@@ -32,6 +37,12 @@ export type WslMoveApi = {
   start: (request: WslMoveRequest) => Promise<WslMoveResult>
   /** Committed moves with host steps still pending (automations not back on yet). */
   listUnfinished: () => Promise<WslMoveUnfinished[]>
+  /** Unsaved texts older moves left only in this computer's saved session. */
+  listKeptEdits: () => Promise<WslMoveKeptEdit[]>
+  /** What of workspaces that stayed at a move their hosts don't show yet. */
+  listStayedWorkspaces: () => Promise<WslMoveStayedWorkspace[]>
+  /** Returns the unsubscribe. */
+  onStayedWorkspaces: (listener: (workspaces: WslMoveStayedWorkspace[]) => void) => () => void
   /** A move of any distro is running now; false while the gate is closed. */
   isRunning: () => Promise<boolean>
   /** True when a move of the distro was running and had not asked the host to commit yet. */
@@ -82,6 +93,15 @@ export const wslMoveApi: WslMoveApi = {
   cancel: (distro) => ipcRenderer.invoke('wslMove:cancel', distro),
   listUnfinished: () => ipcRenderer.invoke('wslMove:listUnfinished'),
   distroRegistrations: (request) => ipcRenderer.invoke('wslMove:distroRegistrations', request),
+  listKeptEdits: () => ipcRenderer.invoke('wslMove:listKeptEdits'),
+  listStayedWorkspaces: () => ipcRenderer.invoke('wslMove:listStayedWorkspaces'),
+  onStayedWorkspaces: (listener) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      workspaces: WslMoveStayedWorkspace[]
+    ): void => listener(workspaces)
+    return subscribeToIpc(WSL_MOVE_STAYED_WORKSPACES_CHANNEL, handler)
+  },
   isRunning: () => ipcRenderer.invoke('wslMove:isRunning'),
   onProgress: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: WslMoveProgressEvent): void =>

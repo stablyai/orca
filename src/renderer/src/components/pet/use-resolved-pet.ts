@@ -10,7 +10,7 @@ import {
   readCustomPetBlobUrl,
   retainCustomPetBlobCacheEntry,
   type DetectedSpriteCacheEntry
-} from './pet-blob-cache'
+} from '@/store/slices/ui/pet-blob-cache'
 
 export type ResolvedPet =
   | { url: string; ready: boolean; sprite: null; detected: null }

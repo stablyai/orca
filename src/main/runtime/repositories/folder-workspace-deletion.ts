@@ -1,5 +1,8 @@
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
-import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
+import {
+  holdsUnsavedTextExcept,
+  type ConfirmedDraft
+} from '#shared/workspace-session/confirmed-drafts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -7,7 +10,7 @@ import type {
   ArchiveHookSkipped
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
-import { botHomeFolder } from '../../bots/bot-home'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -28,6 +31,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   allowFailedArchiveHook?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
+  /** The texts the user confirmed discarding; any other text still refuses. */
+  confirmedDrafts?: readonly ConfirmedDraft[]
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   assertNoLiveChildWorker?: (targetId: string) => void
@@ -37,11 +42,16 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
 
 function hasUnsavedDraft(
   store: NonNullable<ReturnType<RuntimeProjectGroupDependencies['getStore']>>,
-  ownerKey: string
+  ownerKey: string,
+  confirmed: readonly ConfirmedDraft[] = []
 ): boolean {
-  return (store.getWorkspaceSessionHostIds?.() ?? []).some((hostId) =>
-    store.getWorkspaceSession?.(hostId)?.openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
-  )
+  return store
+    .getWorkspaceSessionHostIds()
+    .some((hostId) =>
+      store
+        .getWorkspaceSession(hostId)
+        .openFilesByWorktree?.[ownerKey]?.some((file) => holdsUnsavedTextExcept(file, confirmed))
+    )
 }
 
 /** For the bot delete, before it starts: refuses when its listed home's session holds unsaved editor text. */
@@ -100,7 +110,7 @@ export async function deleteFolderWorkspaceRow(
     if (
       workspace &&
       !options.discardUnsavedDrafts &&
-      hasUnsavedDraft(store, folderWorkspaceKey(folderWorkspaceId))
+      hasUnsavedDraft(store, folderWorkspaceKey(folderWorkspaceId), options.confirmedDrafts)
     ) {
       throw new Error(UNSAVED_DRAFTS_REMOVAL_REFUSAL)
     }

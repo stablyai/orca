@@ -12,6 +12,7 @@ import type {
   PullRequestFieldRevisions,
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import type { WorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 
 export type PullRequestGenerationOutcome = { result: PullRequestGenerationFields | null }
@@ -37,6 +38,8 @@ export type UseCreatePullRequestDialogFieldsOptions = {
   settings: SourceControlAiSettingsInput | null
   /** The worktree owner's transport. */
   target: RuntimeClientTarget | null
+  /** Holds the typed text while the form is closed or unmounted. */
+  operationStore: WorktreeOperationStore
   submitting: boolean
   prCreationDefaults?: SourceControlAiPrCreationDefaults
   sourceControlAiActionsVisible?: boolean

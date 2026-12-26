@@ -1,3 +1,4 @@
+import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -128,8 +129,8 @@ export function unwrapIpcErrorMessage(
       if (offline) {
         return t(
           'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
-          { distro: offline.distro }
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
+          { distro: offline.distro, command: wslSetVersion2Command(offline.distro) }
         )
       }
       return unwrapped || undefined

@@ -67,7 +67,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     setCreateNotice(null)
     try {
       if (createSource === 'github' || createSource === 'gitlab') {
-        const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
+        const repo = hostedRepos.find((entry) => entry.id === createRepoId)
         if (!repo) {
           throw new Error(
             `Add a Git repository before creating a ${createSource === 'github' ? 'GitHub' : 'GitLab'} issue.`
@@ -185,7 +185,9 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           ),
           unconfirmed: true
         })
-        readGitHubListsFresh(client)
+        if (createSource === 'github') {
+          readGitHubListsFresh(client)
+        }
         return
       }
       const reason =

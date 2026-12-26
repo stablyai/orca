@@ -27,7 +27,7 @@ import {
   consumeRelayCellInventoryHold,
   consumeRelayDatabasePoolPressure,
   readRelayDatabasePoolPressure
-} from './database/database.js'
+} from './database/relay-database-pressure.js'
 import { runAssignmentCleanup } from './assignment/assignment-cleanup-steps.js'
 import { runRelayBackgroundOperation } from './process-lifecycle/relay-background-operation.js'
 import { readPostgresLockWaitSample } from './database/postgres-lock-wait-sample.js'
@@ -108,7 +108,9 @@ const inventorySnapshotTimer = roleOwnsAssignmentMaintenance(config.role)
   ? setInterval(() => {
       void runRelayBackgroundOperation(async () => {
         const snapshot = await readAssignmentInventorySnapshot(database, Date.now())
-        for (const line of formatAssignmentInventorySnapshot(snapshot)) console.warn(line)
+        for (const line of formatAssignmentInventorySnapshot(snapshot)) {
+          console.warn(line)
+        }
       }, '[orca-relay] inventory snapshot failed')
     }, 60_000)
   : null
@@ -116,7 +118,9 @@ const migrationInventoryTimer = roleOwnsAssignmentMaintenance(config.role)
   ? setInterval(() => {
       void runRelayBackgroundOperation(async () => {
         const inventory = await readRegisteredMigrationInventory(database, Date.now())
-        for (const line of formatRegisteredMigrationInventory(inventory)) console.warn(line)
+        for (const line of formatRegisteredMigrationInventory(inventory)) {
+          console.warn(line)
+        }
         console.log(
           JSON.stringify({
             event: 'orca_relay_region_correction_outcomes',
@@ -132,7 +136,9 @@ const migrationInventoryTimer = roleOwnsAssignmentMaintenance(config.role)
 let lockWaitSampling = false
 const lockWaitSampleTimer = roleOwnsAssignmentMaintenance(config.role)
   ? setInterval(() => {
-      if (database.dialect !== 'postgres' || lockWaitSampling) return
+      if (database.dialect !== 'postgres' || lockWaitSampling) {
+        return
+      }
       lockWaitSampling = true
       void runRelayBackgroundOperation(async () => {
         observability.recordDatabaseLockWaitSample(await readPostgresLockWaitSample(database))
@@ -166,8 +172,7 @@ const heartbeat = startCellHeartbeat(config, {
     const counts = runtimeCounts()
     return {
       totalConnections: snapshot?.physicalConnections ?? counts.totalConnections,
-      inFlightConnections:
-        snapshot?.inFlightConnections ?? counts.inFlightConnections ?? 0,
+      inFlightConnections: snapshot?.inFlightConnections ?? counts.inFlightConnections ?? 0,
       reservedConnectionUnits:
         snapshot?.reservedConnectionUnits ?? counts.reservedConnectionUnits ?? 0,
       enforcedConnectionUnits:
@@ -222,11 +227,21 @@ const shutdown = (): void => {
       socket.destroy()
     }
   }, SHUTDOWN_SOCKET_GRACE_MS).unref()
-  if (cleanupTimer) clearInterval(cleanupTimer)
-  if (assignmentCleanupTimer) clearInterval(assignmentCleanupTimer)
-  if (inventorySnapshotTimer) clearInterval(inventorySnapshotTimer)
-  if (migrationInventoryTimer) clearInterval(migrationInventoryTimer)
-  if (lockWaitSampleTimer) clearInterval(lockWaitSampleTimer)
+  if (cleanupTimer) {
+    clearInterval(cleanupTimer)
+  }
+  if (assignmentCleanupTimer) {
+    clearInterval(assignmentCleanupTimer)
+  }
+  if (inventorySnapshotTimer) {
+    clearInterval(inventorySnapshotTimer)
+  }
+  if (migrationInventoryTimer) {
+    clearInterval(migrationInventoryTimer)
+  }
+  if (lockWaitSampleTimer) {
+    clearInterval(lockWaitSampleTimer)
+  }
   observability.stop()
   heartbeat?.stop()
   regionalRehomeWorker?.stop()

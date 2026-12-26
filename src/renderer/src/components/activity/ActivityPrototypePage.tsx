@@ -72,6 +72,7 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = useAgentPaneThreads({ query, readFilter, groupBy, selectedPaneKey, showChildAgents })
@@ -256,9 +257,12 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents,
@@ -350,6 +354,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           onMarkThreadUnread={markThreadUnread}
           onMarkThreadsRead={markThreadsRead}
           onMarkThreadsUnread={markThreadsUnread}
+          onClearThread={clearThread}
+          onClearThreads={clearThreads}
           canJumpToWorkspace={canJumpToWorkspace}
           isThreadListResizing={isThreadListResizing}
           onResizeStart={onResizeStart}

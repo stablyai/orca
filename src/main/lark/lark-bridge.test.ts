@@ -6,7 +6,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -14,6 +14,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { FakeLarkAppConfig } from './__tests__/fake-lark-http-types'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
@@ -25,14 +26,21 @@ const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 const APP_PIP = 'cli_a1b2c3d4e5f60002'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
-const dmMessage = (messageId: string, chatId: string, text: string, openId = 'ou_owner_ada') => ({
+const dmMessage = (
+  messageId: string,
+  chatId: string,
+  text: string,
+  openId = 'ou_owner_ada',
+  createTime?: string
+) => ({
   sender: { sender_id: { open_id: openId }, sender_type: 'user' },
   message: {
     message_id: messageId,
     chat_id: chatId,
     chat_type: 'p2p',
     message_type: 'text',
-    content: JSON.stringify({ text })
+    content: JSON.stringify({ text }),
+    ...(createTime ? { create_time: createTime } : {})
   }
 })
 
@@ -206,7 +214,12 @@ describe('LarkHostService + LarkBridge', () => {
   })
 
   async function createHarness(
-    options: { replyInThreadUnsupported?: boolean; recalledMessageIds?: string[] } = {}
+    options: Partial<
+      Pick<
+        FakeLarkAppConfig,
+        'replyInThreadUnsupported' | 'recalledMessageIds' | 'messagesById' | 'getMessageError'
+      >
+    > = {}
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-bridge-test-'))
     dirs.push(dir)
@@ -217,8 +230,7 @@ describe('LarkHostService + LarkBridge', () => {
       appSecret: 'sec_scout_1',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      replyInThreadUnsupported: options.replyInThreadUnsupported,
-      recalledMessageIds: options.recalledMessageIds
+      ...options
     })
     server.registerApp({
       appId: APP_PIP,
@@ -360,6 +372,62 @@ describe('LarkHostService + LarkBridge', () => {
     )
     await vi.waitFor(() => expect(fake.starts.some((s) => s.prompt === 'sentinel')).toBe(true))
     expect(fake.starts.some((s) => s.prompt === 'lunch at noon?')).toBe(false)
+  })
+
+  // The harness clock reads 1_700_000_000_000.
+  const SENT_65_MIN_AGO = '1699996100000'
+  const SENT_JUST_NOW = '1699999990000'
+  const lateItem = (fields: Record<string, unknown> = {}) => ({
+    om_first: [
+      { message_id: 'om_first', msg_type: 'text', create_time: SENT_65_MIN_AGO, ...fields }
+    ]
+  })
+  const pushFirstThenNext = async (
+    { server, fake }: Awaited<ReturnType<typeof createHarness>>,
+    createTime: string
+  ) => {
+    for (const [id, text, sentAt] of [
+      ['om_first', 'first', createTime],
+      ['om_next', 'next', SENT_JUST_NOW]
+    ] as const) {
+      await server.pushEvent(
+        APP_SCOUT,
+        'im.message.receive_v1',
+        dmMessage(id, 'oc_dm_ada', text, 'ou_owner_ada', sentAt)
+      )
+    }
+    const prompts = () => [...fake.starts.map((s) => s.prompt), ...fake.sends.map((s) => s.text)]
+    // One chat's messages keep their order, so the first is settled once the next arrived.
+    await vi.waitFor(() => expect(prompts()).toContain('next'))
+    return prompts()
+  }
+
+  it.each([
+    ['marked deleted', { messagesById: lateItem({ deleted: true }) }],
+    ['refused as deleted', { getMessageError: { httpStatus: 400, code: 230110, msg: 'deleted' } }],
+    ['refused as recalled', { getMessageError: { httpStatus: 400, code: 230011, msg: 'recalled' } }]
+  ])('drops a late redelivery of a message that is %s', async (_name, options) => {
+    const harness = await createHarness(options)
+    expect(await pushFirstThenNext(harness, SENT_65_MIN_AGO)).toEqual(['next'])
+    await vi.waitFor(() => expect(harness.server.reactions).toHaveLength(1))
+    expect(harness.server.reactions[0]?.messageId).toBe('om_next')
+    expect(harness.server.ops.filter((op) => op.targetId === 'om_first')).toEqual([])
+    expect(harness.server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
+  })
+
+  it.each([
+    ['still exists', { messagesById: lateItem() }],
+    ['cannot be looked up', { getMessageError: { httpStatus: 500, code: 1, msg: 'server error' } }]
+  ])('delivers a late message once when it %s', async (_name, options) => {
+    const harness = await createHarness(options)
+    expect(await pushFirstThenNext(harness, SENT_65_MIN_AGO)).toEqual(['first', 'next'])
+    expect(harness.server.getMessageRequests).toEqual([{ appId: APP_SCOUT, messageId: 'om_first' }])
+  })
+
+  it('delivers a fresh message without looking it up', async () => {
+    const harness = await createHarness({ messagesById: lateItem({ deleted: true }) })
+    expect(await pushFirstThenNext(harness, SENT_JUST_NOW)).toEqual(['first', 'next'])
+    expect(harness.server.getMessageRequests).toEqual([])
   })
 
   it('delivers answers from shared journal outbox across transient send failures and restarts', async () => {

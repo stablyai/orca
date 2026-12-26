@@ -1,7 +1,7 @@
 import type { Bot } from '../../../shared/bot-types'
-import type { BotController } from '../bot-controller'
-import type { BotLookAroundStore } from '../bot-look-around-store'
-import { botOfSession } from '../bot-session-tabs'
+import type { BotController } from '../core/bot-controller'
+import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
+import { botOfSession } from '../chats/bot-session-tabs'
 import { botToolRelay, type BotToolRelay } from '../tool-relay/bot-tool-relay'
 
 export type BotCallerRuntime = {

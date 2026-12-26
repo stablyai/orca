@@ -12,6 +12,7 @@ import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-man
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { PLUGIN_PANEL_CHECK_SCRIPT } from './plugin-panel-check-script'
+import { createPluginChildEnv } from './plugin-child-env'
 import { selectPluginTestNode } from './plugin-test-node'
 import { pluginTestingFiles } from './plugin-test-runner'
 
@@ -172,25 +173,29 @@ type CheckChildInput = {
 async function runCheckChild(dir: string, input: CheckChildInput, appRoot?: string) {
   const testing = pluginTestingFiles(appRoot)
   const node = await selectPluginTestNode()
-  return runProcess({
-    program: node.program,
-    args: [
-      '--enable-source-maps',
-      '--import',
-      pathToFileURL(testing.register).href,
-      '--input-type=module',
-      '--eval',
-      PLUGIN_PANEL_CHECK_SCRIPT
-    ],
-    cwd: dir,
-    env: {
-      ...process.env,
-      ...node.env,
-      ORCA_PLUGIN_TEST_ROOT: dir,
-      ORCA_PLUGIN_CHECK_PANELS: JSON.stringify(input)
-    },
-    timeoutMs: 60_000
-  })
+  const child = await createPluginChildEnv({ ...process.env, ...node.env })
+  try {
+    return await runProcess({
+      program: node.program,
+      args: [
+        '--enable-source-maps',
+        '--import',
+        pathToFileURL(testing.register).href,
+        '--input-type=module',
+        '--eval',
+        PLUGIN_PANEL_CHECK_SCRIPT
+      ],
+      cwd: dir,
+      env: {
+        ...child.env,
+        ORCA_PLUGIN_TEST_ROOT: dir,
+        ORCA_PLUGIN_CHECK_PANELS: JSON.stringify(input)
+      },
+      timeoutMs: 60_000
+    })
+  } finally {
+    await child.cleanup()
+  }
 }
 
 /**

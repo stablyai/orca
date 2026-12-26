@@ -9,10 +9,6 @@ import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
 } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import type {
-  RuntimeTerminalResolvePane,
-  RuntimeTerminalWait
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
@@ -64,7 +60,7 @@ export async function closeCliChatResumeTerminal(
   }
   const terminals = await Promise.all(
     leaves.map(async (leaf) => {
-      const { terminal } = await callRuntimeRpc<{ terminal: RuntimeTerminalResolvePane }>(
+      const { terminal } = await callRuntimeRpc(
         target,
         'terminal.resolvePane',
         {
@@ -136,7 +132,7 @@ export async function closeCliChatResumeTerminal(
         // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
         const exited = Promise.allSettled(
           terminals.map((terminal) =>
-            callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+            callRuntimeRpc(
               target,
               'terminal.wait',
               {

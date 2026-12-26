@@ -20,10 +20,10 @@ export function handleReviewerPickerKeyDown(
 ): void {
   if (event.key === 'ArrowDown' && rows.length > 0) {
     event.preventDefault()
-    setActiveReviewerIndex((current) => (current + 1) % rows.length)
+    setActiveReviewerIndex((current) => (current + 1) % rows.length, 'keyboard')
   } else if (event.key === 'ArrowUp' && rows.length > 0) {
     event.preventDefault()
-    setActiveReviewerIndex((current) => (current - 1 + rows.length) % rows.length)
+    setActiveReviewerIndex((current) => (current - 1 + rows.length) % rows.length, 'keyboard')
   } else if (event.key === 'Enter') {
     event.preventDefault()
     const activeReviewer = rows[activeReviewerIndex]

@@ -8,7 +8,8 @@ import {
   githubRepositoryWebHost
 } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
+import { parseGitHubRestResponse } from '../../api/github-rest-response'
+import { noteRepositoryRateLimitResponse, noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
 
 export type GitHubGraphQLResponse = { payload: unknown; failure?: { error: unknown } }
@@ -23,6 +24,7 @@ export async function readGitHubGraphQLResponse(
   const args = [
     'api',
     'graphql',
+    '--include',
     '-f',
     `query=${query}`,
     '-f',
@@ -39,6 +41,15 @@ export async function readGitHubGraphQLResponse(
   } catch (error) {
     failure = { error }
     stdout = extractExecError(error).stdout
+  }
+  const response = parseGitHubRestResponse(stdout)
+  if (response) {
+    noteRepositoryRateLimitResponse(repository, response, options)
+    stdout = response.body
+    if (failure && typeof failure.error === 'object' && failure.error) {
+      // Error classifiers read stdout as the JSON body.
+      Object.assign(failure.error, { stdout })
+    }
   }
   try {
     return { payload: JSON.parse(stdout), failure }

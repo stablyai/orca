@@ -539,12 +539,10 @@ export class ShadowSeatDirectory {
             at: change.at
           })
         }
-      } else if (change.kind === 'drain-only' || change.kind === 'active') {
+      } else if (seat && (change.kind === 'drain-only' || change.kind === 'active')) {
         // `active`: a token refresh lifted an auth-expiry drain-only.
-        if (seat) {
-          seat.state = change.kind
-          seat.observedAt = now
-        }
+        seat.state = change.kind
+        seat.observedAt = now
       }
     }
     return seq
@@ -652,7 +650,7 @@ export class ShadowSeatDirectory {
     this.recentlyLeft.set(key, entries)
     const cutoff = entry.at - SHADOW_SEAT_RECENTLY_LEFT_TTL_MS
     for (const [oldestKey, oldest] of this.recentlyLeft) {
-      const newest = oldest[oldest.length - 1]
+      const newest = oldest.at(-1)
       const withinBound = this.recentlyLeft.size <= SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS
       if (withinBound && newest && newest.at > cutoff) break
       this.recentlyLeft.delete(oldestKey)

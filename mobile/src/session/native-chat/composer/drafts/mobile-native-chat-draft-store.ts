@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
@@ -41,6 +42,7 @@ import {
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
+  moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
@@ -254,13 +256,20 @@ export function closeMobileNativeChatTabDraft(scope: string): void {
 export function pruneMobileNativeChatTabDrafts(
   hostId: string,
   worktreeId: string,
-  tabIds: readonly string[]
+  listedTabs: readonly MobileSessionTab[],
+  keptTabIds: readonly string[]
 ): void {
+  const chats = listedTabs.filter((tab) => tab.type === 'agent-session')
+  const retained = [
+    ...listedTabs.map((tab) => tab.id),
+    ...keptTabIds,
+    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, chats)
+  ]
   let changed = false
-  for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, tabIds)) {
+  for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, retained)) {
     changed = retireTabText(scope) || changed
   }
-  retainSavedMobileNativeChatDrafts(hostId, worktreeId, tabIds)
+  retainSavedMobileNativeChatDrafts(hostId, worktreeId, retained)
   if (changed) {
     notifyDrafts()
   }

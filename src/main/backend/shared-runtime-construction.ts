@@ -1,13 +1,15 @@
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
+import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
+import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
 import { getLocalPtyProvider } from '../providers/pty/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
@@ -23,7 +25,7 @@ import type {
   RuntimeDesktopHostPorts,
   RuntimePairedEnvironmentsHostPort,
   RuntimePtyHostPort
-} from './runtime-desktop-host-ports'
+} from '../host/runtime-desktop-host-ports'
 
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore
@@ -142,18 +144,26 @@ export function bindSharedRuntimeAgentHooks(
   agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+    runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
   const unsubscribeEnriched = agentHookServer.subscribeEnrichedStatus(recordResume)
   const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) =>
-    runtime.forgetHookStatusResume(clear)
+    runtime.parts.resume.forgetHookStatusResume(clear)
   )
   const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
-    runtime.forgetHookStatusResume({ paneKey })
+    runtime.parts.resume.forgetHookStatusResume({ paneKey })
   )
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
-    runtime.forgetHookStatusResume(clear)
+    runtime.parts.resume.forgetHookStatusResume(clear)
   )
+  const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
+  const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
+    getRepos: () => runtime.listRepos(),
+    repoScans: runtime.repoScans,
+    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+  })
   return () => {
+    stopAgentTurnActivity()
+    stopWorktreeChangeCheck()
     unsubscribeEnriched()
     unsubscribeClear()
     unsubscribeDrop()

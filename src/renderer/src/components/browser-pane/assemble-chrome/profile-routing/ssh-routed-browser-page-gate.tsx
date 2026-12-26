@@ -4,8 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
-import { webviewRegistry } from '../../host-guest/webview-registry'
-import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   useSshWorkspaceBrowserRoute,

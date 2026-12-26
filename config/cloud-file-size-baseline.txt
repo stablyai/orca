@@ -1,18 +1,10 @@
 # Cloud files over the size cap, with their code lines (not blank, not comment).
 # This is a RATCHET: sizes may only go DOWN. Split the file instead of raising one.
 # Prune after a fix: pnpm check:ratchets cloud-file-size --prune
-306 cloud/apps/relay-edge/src/host-relay-base.ts
 762 cloud/apps/relay-edge/src/splice-relay.ts
-9224 cloud/apps/relay/src/assignment/assignment-store.ts
-311 cloud/apps/relay/src/assignment/public-admission/public-assignment-admission.ts
-768 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
-321 cloud/apps/relay/src/cell/admission/cell-admission-migration-registration.ts
-509 cloud/apps/relay/src/cell/admission/cell-admission-selector.ts
-749 cloud/apps/relay/src/cell/seats/shadow-seat-directory.ts
-471 cloud/apps/relay/src/config.ts
-2576 cloud/apps/relay/src/connections/host-session-registry.ts
-889 cloud/apps/relay/src/credentials/credential-store.ts
-1424 cloud/apps/relay/src/database/database.ts
-336 cloud/apps/relay/src/edge-relay.ts
+653 cloud/apps/relay/src/assignment/assignment-store.ts
+767 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
+747 cloud/apps/relay/src/cell/seats/shadow-seat-directory.ts
+888 cloud/apps/relay/src/credentials/credential-store.ts
 815 cloud/apps/relay/src/observability/relay-observability.ts
 621 cloud/packages/cloud-database/src/cloud-database.ts

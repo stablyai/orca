@@ -100,7 +100,7 @@ export class OrchestrationMutationExecutor {
     const key = `${callerFingerprint}:${requestId}`
     const isPromptMutation = isTerminalPromptMutation(request.method, params)
     const existingPromptReceipt = isPromptMutation
-      ? db.getMutationReceipt(callerFingerprint, requestId)
+      ? db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
       : undefined
     let newPromptBindingHash: string | null = null
     if (isPromptMutation && !existingPromptReceipt) {
@@ -110,7 +110,10 @@ export class OrchestrationMutationExecutor {
           return await invoke()
         }
         // A slept agent resumes in place first, so the prompt binds to its woken process.
-        await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+        await this.runtime.parts.resume.wakeSleptAgentHandle(
+          (params as { terminal: string }).terminal,
+          {}
+        )
         newPromptBindingHash = hashCanonical(
           this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
         )
@@ -154,7 +157,7 @@ export class OrchestrationMutationExecutor {
         method !== 'orchestration.send' ||
         !readMutationReplayNudge(result)
       ) {
-        db.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
+        db.mutationReceipts.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
       }
       return { publicReceipt: stripMutationReplayNudge(receipted), storedReceipt: receipt }
     }
@@ -175,7 +178,7 @@ export class OrchestrationMutationExecutor {
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
         ? beginAtomicWorkerReceipt(db, identity, requireExisting)
-        : db.beginMutationReceipt(identity, { requireExisting })
+        : db.mutationReceipts.beginMutationReceipt(identity, { requireExisting })
     const pending = begun.disposition === 'pending'
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
@@ -262,20 +265,16 @@ export class OrchestrationMutationExecutor {
     }
     // A resumed checkpoint may already have been applied before the restart.
     let effectPossible = pendingCheckpoint !== undefined
+    const saveCheckpoint = (receipt: string): void => {
+      db.mutationReceipts.checkpointPendingMutationReceipt({ ...identity, receipt })
+    }
     const active = Promise.resolve().then(() =>
       invoke({
         identity,
         recordReceipt,
-        checkpointReceipt: (checkpoint) => {
-          db.checkpointPendingMutationReceipt({ ...identity, receipt: JSON.stringify(checkpoint) })
-        },
+        checkpointReceipt: (checkpoint) => saveCheckpoint(JSON.stringify(checkpoint)),
         ...(pendingCheckpoint !== undefined ? { pendingCheckpoint } : {}),
-        markWorkerDoneEffectFree: () => {
-          db.checkpointPendingMutationReceipt({
-            ...identity,
-            receipt: EFFECT_FREE_WORKER_DONE_CHECKPOINT
-          })
-        },
+        markWorkerDoneEffectFree: () => saveCheckpoint(EFFECT_FREE_WORKER_DONE_CHECKPOINT),
         markEffectPossible: () => {
           effectPossible = true
         }
@@ -294,7 +293,7 @@ export class OrchestrationMutationExecutor {
         (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
-        db.discardPendingMutationReceipt(callerFingerprint, requestId)
+        db.mutationReceipts.discardPendingMutationReceipt(callerFingerprint, requestId)
         // A prompt that kept no receipt was refused before any byte could reach its terminal.
         throw isPromptMutation ? markEffectFreeRefusal(error) : error
       }
@@ -307,7 +306,8 @@ export class OrchestrationMutationExecutor {
   }
 
   getLocalAuthenticatedCallerFingerprint(): string {
-    return this.runtime.getOrchestrationDbForReceipts().getOrCreateLocalMutationCallerFingerprint()
+    const { mutationReceipts } = this.runtime.getOrchestrationDbForReceipts()
+    return mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   }
 }
 

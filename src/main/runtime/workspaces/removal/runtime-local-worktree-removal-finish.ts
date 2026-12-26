@@ -22,7 +22,7 @@ import {
 import {
   runOrcaWorktreeMutation,
   WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
-} from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
+} from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError

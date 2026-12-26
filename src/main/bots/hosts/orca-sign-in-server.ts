@@ -1,5 +1,5 @@
 import { hostname } from 'node:os'
-import type { OrcaSignInServer } from '../../../shared/bots/host-orca-sign-in'
+import type { OrcaSignInServer } from '../../../shared/bots/hosts/host-orca-sign-in'
 
 /** This host's name for its signed-out copy when it is a headless Orca server (`orca serve`, orcad),
  *  as `orca auth login` names it; null on a computer with Orca's window. */

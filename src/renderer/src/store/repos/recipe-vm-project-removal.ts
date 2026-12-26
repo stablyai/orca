@@ -1,6 +1,7 @@
 import {
   isRuntimeOwnedSshTargetId,
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -31,6 +32,28 @@ export function getRecipeVmRemovalTargets(
     return null
   }
   return { knownServerTarget, directTarget }
+}
+
+/** False only when removal is known to leave every VM alone; a server not loaded yet can still turn out to be one. */
+export function projectRemovalMayDestroyRecipeVm(
+  state: Pick<AppState, 'runtimeEnvironments' | 'worktreesByRepo'>,
+  ownerRepo: Pick<Repo, 'id' | 'connectionId'>,
+  ownerHostId: ExecutionHostId
+): boolean {
+  if (getRecipeVmRemovalTargets(state, ownerRepo, ownerHostId)) {
+    return true
+  }
+  const host = parseExecutionHostId(ownerHostId)
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  // Every listing has the project's own checkout; rows restored from a saved session never do.
+  const worktreesLoaded = (selectWorktreesByRepo(state)[ownerRepo.id] ?? []).some(
+    (worktree) => worktree.hostId === ownerHostId && worktree.isMainWorktree
+  )
+  return (
+    !worktreesLoaded || !state.runtimeEnvironments.some((entry) => entry.id === host.environmentId)
+  )
 }
 
 /** Destroy backing recipe VM before project removal to prevent leaks. Return false synchronously without a VM; resolve true if VM destruction also removed the owning managed server/catalog. */

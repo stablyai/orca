@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
@@ -10,7 +11,6 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { UNCACHED_LINKED_PR_STATE } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ActivePanel } from '../session-panel-host'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 import { SIDEBAR_MARK_SIZE, SidebarRow } from './MobileSessionSidebarRow'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
@@ -29,17 +29,8 @@ type Place = {
 }
 
 export type MobileSessionSidebarPlacesController = Pick<
-  MobileSessionController,
-  | 'hostId'
-  | 'worktreeId'
-  | 'isFloatingWorkspaceRoute'
-  | 'itemsOnPhone'
-  | 'routeBot'
-  | 'openBotPanel'
-  | 'showChecksAction'
-  | 'canDockPanel'
-  | 'activePanel'
-  | 'handlePanelTap'
+  MobileSessionGroups,
+  'route' | 'screenLayout' | 'panelRoutes' | 'bot'
 >
 
 /** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
@@ -53,18 +44,10 @@ export function MobileSessionSidebarPlaces({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const {
-    hostId,
-    worktreeId,
-    isFloatingWorkspaceRoute,
-    itemsOnPhone,
-    routeBot,
-    openBotPanel,
-    showChecksAction,
-    canDockPanel,
-    activePanel,
-    handlePanelTap
-  } = controller
+  const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
+  const { itemsOnPhone, routeBot, openBotPanel } = controller.bot
+  const { showChecksAction, handlePanelTap } = controller.panelRoutes
+  const { canDockPanel, canDockItems, activePanel } = controller.screenLayout
   // The PR state from the host list's cached catalog, as the bar's source control button showed it.
   const worktrees = useCachedHostWorktrees(hostId)
   const pr = useMemo(
@@ -73,19 +56,24 @@ export function MobileSessionSidebarPlaces({
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
   // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
-  const go = (open: () => void) => () => {
-    if (!sidebar.docked && canDockPanel) {
+  const go = (canDock: boolean, open: () => void) => () => {
+    if (!sidebar.docked && canDock) {
       sidebar.close()
     }
     open()
   }
-  const panel = (key: Exclude<ActivePanel, null>, label: string, icon: Place['icon']) => ({
+  const panel = (
+    key: Exclude<ActivePanel, null>,
+    label: string,
+    icon: Place['icon'],
+    canDock = canDockPanel
+  ) => ({
     key,
     label,
     icon,
-    current: canDockPanel && activePanel === key,
-    opensPage: !canDockPanel,
-    onPress: go(() => handlePanelTap(key))
+    current: canDock && activePanel === key,
+    opensPage: !canDock,
+    onPress: go(canDock, () => handlePanelTap(key))
   })
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
   const botItems = itemsOnPhone && routeBot
@@ -93,11 +81,11 @@ export function MobileSessionSidebarPlaces({
     ...(botItems
       ? [
           {
-            ...panel('items', t('session.header.items', 'Items'), ListChecks),
+            ...panel('items', t('session.header.items', 'Items'), ListChecks, canDockItems),
             badge: routeBot.needsYou,
             // Its list, read afresh; a docked one closes again as Files does.
-            onPress: go(() =>
-              canDockPanel && activePanel === 'items'
+            onPress: go(canDockItems, () =>
+              canDockItems && activePanel === 'items'
                 ? handlePanelTap('items')
                 : openBotPanel({ tab: 'items' })
             )

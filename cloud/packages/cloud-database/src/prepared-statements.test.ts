@@ -29,7 +29,9 @@ describe.runIf(postgresUrl)('a table change under prepared statements', () => {
   beforeEach(async () => {
     newer = await open(false)
     await newer.query('DROP TABLE IF EXISTS prepared_fruit')
-    await newer.query('CREATE TABLE prepared_fruit (id INTEGER PRIMARY KEY, size INTEGER, note TEXT)')
+    await newer.query(
+      'CREATE TABLE prepared_fruit (id INTEGER PRIMARY KEY, size INTEGER, note TEXT)'
+    )
     await newer.query("INSERT INTO prepared_fruit VALUES (1, 10, 'ripe')")
   })
 

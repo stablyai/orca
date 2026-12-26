@@ -37,11 +37,6 @@ type TurnEndState = Pick<
   'items' | 'queuePauseMarks' | 'submissions' | 'aliases'
 >
 
-/** Accepted openers may precede their turn row; steers/folds into running turns open none. */
-export function latestAcceptedSendUnopened(state: JournalReducerState): boolean {
-  return state.queries.latestAcceptedUnopened(state)
-}
-
 export function memoryLatestAcceptedSendUnopened(state: JournalReducerState): boolean {
   let latest: { submission: AgentJournalSubmission; sequence: number } | undefined
   const owner = getJournalInputOrder(state)!

@@ -7,7 +7,7 @@ import {
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { AddRepoWslHostOffer } from './AddRepoWslHostOffer'
 import { AddRepoExistingWslHostOffer } from './AddRepoExistingWslHostOffer'
-import type { DroppedHostPath } from './add-repo-wsl-host-folder-picker'
+import type { DroppedHostPath } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import {
   existingWslHostOfferFor,
   readExistingWslHosts,
@@ -15,8 +15,8 @@ import {
   shouldOfferWslHost,
   wslHostOfferFor,
   type ExistingWslHostOffer
-} from './wsl-host-offer'
-import type { WslHostOffer } from './wsl-host-offer-actions'
+} from '@/runtime/hosts/wsl/wsl-host-offer'
+import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
 import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
 

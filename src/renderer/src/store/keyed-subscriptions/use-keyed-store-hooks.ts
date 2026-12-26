@@ -8,8 +8,8 @@ import {
   readLiveRuntimePaneTitlesRecord
 } from './live-tab-title-store'
 import type { AppState } from '../types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeNothing = (): (() => void) => () => {}
 const EMPTY_PANE_TITLES: Record<number, string> = Object.freeze({})
 
 export function useLiveRuntimePaneTitles(
@@ -19,7 +19,7 @@ export function useLiveRuntimePaneTitles(
   const store = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      store && tabId ? store.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+      store && tabId ? store.paneTitles.subscribeKey(tabId, listener) : subscribeToNothing(),
     [store, tabId]
   )
   return useAppViewExternalStore(
@@ -42,7 +42,7 @@ export function useLivePaneTitlesValue<T extends string | null | undefined>(
   const subscribe = useCallback(
     (listener: () => void) => {
       if (tabId === null) {
-        return subscribeNothing()
+        return subscribeToNothing()
       }
       const stopLayout = subscribeAppStoreEntry('terminalLayoutsByTabId', tabId, listener)
       // The live key also notifies on changes to the stored pane titles.
@@ -75,7 +75,7 @@ export function useLiveTerminalTabTitle(
   const store = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      store && tabId ? store.terminalTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+      store && tabId ? store.terminalTitles.subscribeKey(tabId, listener) : subscribeToNothing(),
     [store, tabId]
   )
   return useAppViewExternalStore(
@@ -89,7 +89,7 @@ export function useLiveTabLabel(tabId: string | null | undefined, baselineLabel:
   const store = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      store && tabId ? store.tabLabels.subscribeKey(tabId, listener) : subscribeNothing(),
+      store && tabId ? store.tabLabels.subscribeKey(tabId, listener) : subscribeToNothing(),
     [store, tabId]
   )
   return useAppViewExternalStore(
@@ -103,7 +103,7 @@ export function useLiveTabTitlesVersion(enabled = true): number {
   const store = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      enabled && store ? store.subscribeAny(() => listener()) : subscribeNothing(),
+      enabled && store ? store.subscribeAny(() => listener()) : subscribeToNothing(),
     [store, enabled]
   )
   return useSyncExternalStore(

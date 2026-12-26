@@ -21,10 +21,7 @@ import {
 } from './session-scanner-antigravity-summaries-cross-scan-cache'
 import type { AntigravitySummaryBatchReader } from './session-scanner-antigravity-summaries-lookup'
 
-export {
-  createAntigravitySummaryWorkspaceLookup,
-  type AntigravitySummaryBatchReader
-} from './session-scanner-antigravity-summaries-lookup'
+export { createAntigravitySummaryWorkspaceLookup } from './session-scanner-antigravity-summaries-lookup'
 
 const SUMMARY_IPC_CHUNK = 2_000
 // Worker caches at most 12 handles (GUEST_HANDLE_CACHE_LIMIT); cap close tracking so fleet scans send O(1) closes.

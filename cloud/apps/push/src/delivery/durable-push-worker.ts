@@ -14,7 +14,9 @@ export class DurablePushWorker {
   ) {}
 
   start(): void {
-    if (this.timer) return
+    if (this.timer) {
+      return
+    }
     this.stopped = false
     this.timer = setInterval(() => {
       void this.runDue().catch(warnWorkerFailed)
@@ -24,7 +26,9 @@ export class DurablePushWorker {
 
   // One drain per wake keeps claims O(sends + drains); the poll restores full concurrency.
   wake(): void {
-    if (!this.timer || this.stopped) return
+    if (!this.timer || this.stopped) {
+      return
+    }
     if (this.drains.size >= WORKER_DRAINS) {
       this.wakePending = true
       return
@@ -33,7 +37,9 @@ export class DurablePushWorker {
   }
 
   async runDue(): Promise<void> {
-    if (this.stopped) return
+    if (this.stopped) {
+      return
+    }
     const started = Array.from({ length: WORKER_DRAINS - this.drains.size }, () =>
       this.startDrain()
     )
@@ -42,7 +48,9 @@ export class DurablePushWorker {
       (result) => result.status === 'rejected'
     )
     await active
-    if (failure?.status === 'rejected') throw failure.reason
+    if (failure?.status === 'rejected') {
+      throw failure.reason
+    }
   }
 
   private startDrain(): Promise<void> {
@@ -61,7 +69,9 @@ export class DurablePushWorker {
   private async drain(): Promise<void> {
     for (let count = 0; count < 25 && !this.stopped; count++) {
       const queued = await this.store.claim(() => !this.stopped)
-      if (!queued) return
+      if (!queued) {
+        return
+      }
       if ((this.options.now ?? Date.now)() >= queued.expiresAt) {
         await this.store.finish(queued)
         continue
@@ -71,7 +81,9 @@ export class DurablePushWorker {
       }, 10_000)
       heartbeat.unref()
       try {
-        if (queued.attempts > 1) this.options.onRetry?.()
+        if (queued.attempts > 1) {
+          this.options.onRetry?.()
+        }
         const outcome = await this.dispatcher.sendOnce(queued, this.store)
         const retryAfterMs =
           outcome.status === 'error' && outcome.retryable
@@ -96,7 +108,9 @@ export class DurablePushWorker {
   async stop(): Promise<void> {
     this.stopped = true
     this.wakePending = false
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) {
+      clearInterval(this.timer)
+    }
     this.timer = undefined
     await Promise.allSettled(this.drains)
   }

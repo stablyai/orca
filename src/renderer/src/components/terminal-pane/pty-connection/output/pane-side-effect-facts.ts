@@ -62,6 +62,7 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
         // Pane policy owns Command Code settling against the live row; main supplies scrape facts only.
         onCommandCodeWorking: session.seedCommandCodeOutputWorkingStatus,
         onCommandCodeDone: session.scheduleCommandCodeOutputDoneStatus,
+        onMode2031Restored: session.restoreMode2031Subscription,
         ...(session.shouldOwnAgentStatusInRenderer
           ? { onAgentStatus: (payload) => session.handleRendererOwnedAgentStatus(payload) }
           : {}),

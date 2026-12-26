@@ -2,7 +2,7 @@
 // card's bot and the proposer's record of it are saved together; an install that follows (a template's
 // package) is part of the same step, so other callers wait for it, and a failed one reopens the card.
 import type { Bot } from '../../../shared/bot-types'
-import { withAcceptedOffer } from '../../../shared/bots/bot-proposal'
+import { withAcceptedOffer } from '../../../shared/bots/create/bot-proposal'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
 import { botOfferSourceKey } from '../../../shared/rpc-contract/bot-remote-offer-params'
 import {
@@ -11,8 +11,8 @@ import {
   type BotAllocationCheckpoint,
   type BotOfferStore,
   type BotStore
-} from '../bot-controller-store'
-import type { BotOrigin } from '../bot-controller'
+} from '../core/bot-controller-store'
+import type { BotOrigin } from '../core/bot-controller'
 import { botRemoteOfferCreation } from './bot-remote-offer-creation'
 
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>
@@ -71,7 +71,9 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
       if (!proposer) {
         throw new Error('bot_not_found')
       }
-      if (store.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))) {
+      if (
+        store.parts.bots?.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))
+      ) {
         throw new Error('This offer already has a reservation on another computer.')
       }
       const accepted = proposer.acceptedOffers?.find(

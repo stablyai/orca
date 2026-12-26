@@ -5,22 +5,28 @@ import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/termina
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../../pty-connection/reattach/pane-pty-layout-binding'
 import { useExpandCollapseActions } from '../expand/expanded-pane-layout'
 import { notifyQueuedRestartPaneBound } from '../../account-restart/pane-account-restart-readiness'
-import type { TerminalPaneLayoutController } from '../persistence/use-terminal-pane-layout-persistence'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
-export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutController) {
+export function useTerminalPaneLayoutBindings({
+  tabSurface,
+  paneHost,
+  expansion,
+  storeActions,
+  persistence
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'expansion' | 'storeActions' | 'persistence'
+>) {
+  const { tabId } = tabSurface
+  const { containerRef, managerRef, paneTransportsRef } = paneHost
   const {
-    containerRef,
     expandedPaneIdRef,
     expandedStyleSnapshotRef,
-    managerRef,
-    paneTransportsRef,
     pendingPaneSizeRefreshFrameIdsRef,
-    persistLayoutSnapshot,
-    setExpandedPaneId,
-    setTabLayout,
-    setTabPaneExpanded,
-    tabId
-  } = controller
+    setExpandedPaneId
+  } = expansion
+  const { setTabLayout, setTabPaneExpanded } = storeActions
+  const { persistLayoutSnapshot } = persistence
   const writePanePtyLayoutBindingForLeaf = useCallback(
     (
       leafId: string,
@@ -163,20 +169,19 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
   })
 
   return {
-    writePanePtyLayoutBindingForLeaf,
-    writePanePtyLayoutBinding,
-    syncPanePtyLayoutBinding,
-    syncPanePtyLayoutBindingForLeaf,
-    clearExitedPanePtyLayoutBindingForLeaf,
-    clearExitedPanePtyLayoutBinding,
-    setExpandedPane,
-    restoreExpandedLayout,
-    refreshPaneSizes,
-    syncExpandedLayout,
-    restructureWhileUnzoomed,
-    toggleExpandPane
+    ptyBindings: {
+      syncPanePtyLayoutBinding,
+      syncPanePtyLayoutBindingForLeaf,
+      clearExitedPanePtyLayoutBindingForLeaf,
+      clearExitedPanePtyLayoutBinding
+    },
+    expandActions: {
+      setExpandedPane,
+      restoreExpandedLayout,
+      refreshPaneSizes,
+      syncExpandedLayout,
+      restructureWhileUnzoomed,
+      toggleExpandPane
+    }
   }
 }
-
-export type TerminalPaneBindingController = TerminalPaneLayoutController &
-  ReturnType<typeof useTerminalPaneLayoutBindings>
