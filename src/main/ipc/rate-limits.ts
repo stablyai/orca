@@ -106,4 +106,5 @@ export function registerRateLimitHandlers(
     (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
       rateLimits.readAntigravityUsageForTarget(target, explicit === true)
   )
+  ipc.handle('rateLimits:refreshOllama', () => rateLimits.refreshOllama())
 }

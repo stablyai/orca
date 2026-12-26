@@ -161,6 +161,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'D'
     case 'mistral-vibe':
       return 'V'
+    case 'ollama':
+      return 'L'
     case 'codex':
       return 'X'
   }
@@ -177,6 +179,9 @@ function isExtraUsageActive(p: ProviderRateLimits): boolean {
       (p.extraUsage.balance === null || p.extraUsage.balance <= 0))
   ) {
     return false
+  }
+  if (p.provider === 'ollama') {
+    return true
   }
   return [p.session, p.weekly, p.monthly, p.fableWeekly].some(
     (w) => w != null && clampUsedPercent(w.usedPercent) >= CAP_THRESHOLD_PERCENT

@@ -28,8 +28,11 @@ export type FetchAllCyclePrepared = SiblingProviderFetches & {
   grokDisabled: boolean
   geminiDisabled: boolean
   cursorDisabled: boolean
+  ollamaDisabled: boolean
   zcodeConfigChanged: boolean
   zcodeGeneration: number
+  ollamaGeneration: number
+  ollamaResultPromise: Promise<SettledProviderResult>
   zcodeSkipped: boolean
   claudeFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>

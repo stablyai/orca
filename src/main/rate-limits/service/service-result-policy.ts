@@ -116,7 +116,9 @@ function mergeWithPrevious(
   }
 
   const current = withoutResetWindows(previous, now)
-  if (!hasUsageData(current)) {
+  const hasOllamaUsage =
+    current.provider === 'ollama' && Boolean(current.extraUsage || current.ollamaUsageTotals)
+  if (!hasUsageData(current) && !hasOllamaUsage) {
     return fresh
   }
 

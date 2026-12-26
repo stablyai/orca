@@ -149,7 +149,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     zcodeAvailable ? visibleUsage('zcode', rateLimits.zcode) : null,
     cliUsage('muse', rateLimits.muse),
     visibleUsage('deepseek', rateLimits.deepseek),
-    visibleUsage('mistral-vibe', rateLimits.mistralVibe)
+    visibleUsage('mistral-vibe', rateLimits.mistralVibe),
+    visibleUsage('ollama', rateLimits.ollama)
   ].filter((p): p is ProviderRateLimits => p !== null)
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
