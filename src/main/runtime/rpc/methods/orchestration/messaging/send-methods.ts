@@ -56,21 +56,15 @@ export const ORCHESTRATION_SEND_METHODS = [
     replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
     handler: withPeerMailSend(async (params, context) => {
-      const {
-        runtime,
-        revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
-        recordMutationReceipt,
-        orchestrationCaller,
-        orchestrationCompatibilityEvidence
-      } = context
+      const { runtime, revalidateLegacyCoordinator, recordMutationReceipt, orchestrationCaller } =
+        context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: orchestrationCompatibilityCallerAuthority,
+        authority: context.orchestrationCompatibilityCallerAuthority,
         sessionCaller: orchestrationCaller,
-        evidence: orchestrationCompatibilityEvidence
+        evidence: context.orchestrationCompatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
@@ -83,7 +77,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
+          evidence: context.orchestrationCompatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -144,6 +138,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
+      let redirectedDispatchId: string | undefined
       let messageRunId = routing.run?.id
       const { capture, planFollowUp } = sentSessionRequestRouting(
         runtime,
@@ -178,6 +173,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         to = recipient.to
         messageRunId = recipient.runId
+        redirectedDispatchId = recipient.redirectedDispatchId
         if (recipient.warning) {
           sendWarnings.push(recipient.warning)
         }
@@ -225,6 +221,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
+          redirectedDispatchId = to.startsWith('run:') ? addressedDispatchId : undefined
           messageRunId = deliverable.runId
           sendWarnings.push(...deliverable.warnings)
         }
@@ -275,6 +272,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
+          redirectedDispatchId,
           messageRunId,
           senderPaneKey,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,

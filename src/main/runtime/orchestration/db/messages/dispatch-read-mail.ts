@@ -70,9 +70,13 @@ function readCoordinatorMessages(
   const read = db.db
     .prepare(
       `SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at
-         FROM messages WHERE to_handle = ? AND read = 1 ORDER BY sequence ASC`
+         FROM messages WHERE to_handle = ? AND read = 1
+       UNION ALL
+       SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at
+         FROM messages WHERE taken_for_dispatch_id = ? AND to_handle = 'run:' || run_id AND read = 1
+       ORDER BY sequence ASC`
     )
-    .all(`dispatch:${dispatchId}`)
+    .all(`dispatch:${dispatchId}`, dispatchId)
   return read.flatMap((message) => {
     const id = text(message.id)
     const from = text(message.from_handle) ?? ''

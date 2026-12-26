@@ -216,6 +216,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
+        redirectedDispatchId: recipient.redirectedDispatchId,
         subject: replySubject(original.subject),
         body: params.body,
         threadId: original.thread_id ?? original.id,

@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 
 const WORKER_HANDLE = 'term_worker-lead'
 const REISSUED_HANDLE = 'term_worker-lead-reissued'
@@ -113,6 +114,49 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       paneKey: WORKER_PANE,
       launchToken: 'launch-token'
     }
+  })
+
+  it('reports a quiet finish after the lead takes redirected mail, but not after a successor takes it', async () => {
+    const { dispatchId, leadRunId } = setup()
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+    const send = (subject: string) =>
+      harness.call(
+        'orchestration.send',
+        { from: 'term_coord', to: `dispatch:${dispatchId}`, subject },
+        ctx
+      )
+    const finish = (fence: string) =>
+      observeWorker(
+        db,
+        { kind: 'local', dispatch },
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: { reason: 'finished', from: WORKER_HANDLE, lastOutput: undefined }
+        },
+        { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
+      )
+
+    await check(WORKER_HANDLE, ctx)
+    expect(finish('initial')).toBe(true)
+    await send('new instructions')
+    expect(finish('unread')).toBe(false)
+    await check(WORKER_HANDLE, ctx)
+    expect(finish('consumed')).toBe(true)
+    await send('more instructions')
+    const successor = db.runBindings.bindRun({
+      runId: leadRunId,
+      coordinatorHandle: SUCCESSOR_HANDLE,
+      coordinatorPaneKey: 'tab_next:55555555-5555-4555-8555-555555555555'
+    })!
+    const batch = db.runDeliveries.takeRunDelivery({
+      runId: leadRunId,
+      consumerGeneration: successor.consumer_generation,
+      taker: { kind: 'terminal', handle: SUCCESSOR_HANDLE }
+    })
+    expect(batch?.messages.map((message) => message.subject)).toEqual(['more instructions'])
+    expect(finish('after takeover')).toBe(false)
   })
 
   it.each([

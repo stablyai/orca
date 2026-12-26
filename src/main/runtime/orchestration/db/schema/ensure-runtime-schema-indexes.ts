@@ -10,7 +10,16 @@ import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reaso
 export function ensurePostMigrationColumns(db: Database.Database): void {
   for (const [table, columns] of [
     // reply_to: the message a reply answers, when its sender named one.
-    ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
+    [
+      'messages',
+      [
+        'answer_sender_snapshot',
+        'reply_to',
+        'whole_offer_operation_id',
+        'redirected_dispatch_id',
+        'taken_for_dispatch_id'
+      ]
+    ],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
     ['dispatch_contexts', ['creator_answer_delivery_id']]
@@ -94,6 +103,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_messages_native_direct_work
       ON messages(to_handle, type)
       WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';
+    CREATE INDEX IF NOT EXISTS idx_messages_taken_for_dispatch
+      ON messages(taken_for_dispatch_id, sequence) WHERE taken_for_dispatch_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports
       ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq
