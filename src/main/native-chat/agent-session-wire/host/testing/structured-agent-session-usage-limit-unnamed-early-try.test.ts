@@ -1,0 +1,573 @@
+import { afterEach, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  usageLimitFromBlockers,
+  type AgentSessionUsageLimit
+} from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  automaticAccountSwitchAfter,
+  type AutomaticAccountSwitchSettings
+} from '../../../../../shared/settings/host-owned-settings'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../../providers/accounts/automatic-switch-adapter'
+import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { accountHoldVerdict } from '../../recovery/structured-agent-session-usage-limit-account-verdict'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendFailedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  LIMITED,
+  publishedQueue
+} from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
+
+const HOUR_MS = 60 * 60_000
+let rig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  const current = rig
+  rig = undefined
+  await current?.dispose()
+})
+
+const sameAccountReading = (
+  updatedAt: number,
+  windows: Partial<Pick<ProviderRateLimits, 'session' | 'weekly' | 'monthly'>>,
+  provider: 'claude' | 'codex' = 'codex'
+): ProviderRateLimits => ({
+  provider,
+  session: null,
+  weekly: null,
+  updatedAt,
+  error: null,
+  status: 'ok',
+  ...windows
+})
+
+const rateWindow = (usedPercent: number, resetsAt: number, windowMinutes: number) => ({
+  usedPercent,
+  windowMinutes,
+  resetsAt,
+  resetDescription: null
+})
+
+function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
+  return {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
+    }
+  }
+}
+
+async function queuedBrief(current: QueuedMessageTestRig, dispatchId?: string): Promise<string> {
+  const sent = await current.send('follow up', 'queue-if-active', taskBrief(dispatchId)).result
+  if (!sent.ok || !('queued' in sent.value)) {
+    throw new Error('Expected the brief to queue behind the limited request')
+  }
+  return sent.value.queued.messageId
+}
+
+function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
+  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
+    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  })
+  const outcome = async (
+    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
+  ) => {
+    const settled = await result
+    return settled.ok ? 'done' : settled.refusal.message
+  }
+  return {
+    queue: async (text: string, { mail = false }: { mail?: boolean } = {}) => {
+      const messageId = hostTestOperationId()
+      const from = { kind: 'agent' as const, senders: [], orchestration: null }
+      const journal = (await current.host.conversation(SESSION)).journal
+      await journal.queuedMessages.insert({
+        messageId,
+        body: { ...hostTestMessage(text), ...(mail ? { from } : {}) },
+        unattended: mail,
+        deliveryMode: 'queue'
+      })
+      return messageId
+    },
+    send: (messageId: string) =>
+      outcome(
+        current.host.queuedMessageSend(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessageSend', { messageId }),
+          messageId
+        })
+      ),
+    sendAll: async () => {
+      const { older, olderCards } = await publishedQueue(current.host)
+      const messageIds = olderCards.map(({ messageId }) => messageId)
+      const batch = { revision: older[0]!.batchRevision!, messageIds }
+      return outcome(
+        current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesSendAll', { batch }),
+          batch
+        })
+      )
+    },
+    resume: () =>
+      outcome(
+        current.host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesResume')
+        })
+      )
+  }
+}
+
+async function sameAccountLimitedChat(opts: {
+  provider?: 'claude' | 'codex'
+  usageLimit: AgentSessionUsageLimit
+  settings?: AutomaticAccountSwitchSettings
+  enabled?: () => boolean
+}) {
+  const provider = opts.provider ?? 'codex'
+  let clock = NOW
+  const homePath = join(tmpdir(), 'orca-usage-fixture', `same-${provider}`)
+  const readingSource = { home: homePath, provenance: 'fixture' }
+  const settings: AutomaticAccountSwitchSettings = { ...opts.settings }
+  const accountSettings = {}
+  let limits: ProviderRateLimits | null = null
+  const accountHome = () =>
+    provider === 'claude'
+      ? ({ variable: 'CLAUDE_CONFIG_DIR', path: homePath } as const)
+      : ({ variable: 'CODEX_HOME', path: homePath } as const)
+  const sources = usageLimitAccountSources({
+    rateLimits: () => ({
+      usageReadingAccount: () => (limits ? readingSource : null),
+      usageReading: () => limits,
+      requestUsageReading: () => true
+    }),
+    settings: () => accountSettings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({}),
+    processEnvironment: {}
+  })
+  const adapters = opts.settings
+    ? new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+        [
+          provider,
+          {
+            provider,
+            label: provider === 'claude' ? 'Claude' : 'Codex',
+            after: () => automaticAccountSwitchAfter(settings, provider),
+            idle: () => true,
+            stateKey: () => '',
+            switch: async () => undefined
+          }
+        ]
+      ])
+    : undefined
+  const current = await createQueuedMessageTestRig({
+    ...(provider === 'claude' ? { agent: 'claude' as const } : {}),
+    now: () => clock,
+    restartable: true,
+    acquiredAccountHome: accountHome,
+    hostDeps: { launchAccountHome: async () => accountHome() },
+    usageLimitAutoContinue: {
+      isEnabled: opts.enabled ?? (() => true),
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      ...(opts.settings
+        ? {
+            isAutomaticAccountSwitchingOn: () => settings.automaticAccountSwitching === true,
+            automaticSwitchAdapters: adapters
+          }
+        : {}),
+      ...sources
+    }
+  })
+  rig = current
+  await eventually(() =>
+    expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await current.store.setSessionTabVisibility(SESSION, true)
+  const journal = (await current.host.conversation(SESSION)).journal
+  const fence = () => current.store.getRecord(SESSION)!.lease.runtimeFence
+  await appendFailedTurn(
+    journal,
+    { fence: fence(), name: 'usage-limited', at: NOW },
+    agentSessionFailureFact('usageLimitReached', { usageLimit: opts.usageLimit })
+  )
+  const pass = async (at: number, next: ProviderRateLimits | null) => {
+    clock = at
+    limits = next
+    await current.host.usageLimitContinue.tick()
+    const j = (await current.host.conversation(SESSION)).journal
+    return (await j.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+  }
+  return { current, fence, pass, actions: queuedGateActions(current, fence) }
+}
+
+it.each([
+  {
+    label: 'Claude date-only stop',
+    provider: 'claude' as const,
+    resetsAt: NOW + 2 * HOUR_MS,
+    usageLimit: { resetsAt: NOW + 2 * HOUR_MS },
+    blocked: [
+      sameAccountReading(
+        NOW + 10_000,
+        {
+          session: rateWindow(51, NOW + 2 * HOUR_MS, 300),
+          weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
+        },
+        'claude'
+      ),
+      sameAccountReading(
+        NOW + 10_000,
+        {
+          session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+          weekly: rateWindow(100, NOW + 24 * HOUR_MS, 10_080)
+        },
+        'claude'
+      )
+    ],
+    recovered: sameAccountReading(
+      NOW + 27_000,
+      {
+        session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+        weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
+      },
+      'claude'
+    )
+  },
+  {
+    label: 'Codex stop with two limits',
+    provider: 'codex' as const,
+    resetsAt: NOW + 24 * HOUR_MS,
+    usageLimit: usageLimitFromBlockers([
+      { provider: 'codex', scope: 'window', minutes: 300, resetsAt: NOW + 2 * HOUR_MS },
+      { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: NOW + 24 * HOUR_MS }
+    ])!,
+    blocked: [
+      sameAccountReading(NOW + 10_000, {
+        session: rateWindow(99, NOW + 2 * HOUR_MS, 300),
+        weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
+      }),
+      sameAccountReading(NOW + 10_000, {
+        session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+        weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
+      })
+    ],
+    recovered: sameAccountReading(NOW + 27_000, {
+      session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+      weekly: rateWindow(50, NOW + 24 * HOUR_MS, 10_080)
+    })
+  }
+])(
+  'tries a $label once early, holds queued sends and mail, stays held after refusal across restart, then continues at the date',
+  async ({ provider, resetsAt, usageLimit, blocked, recovered }) => {
+    const { current, fence, pass, actions } = await sameAccountLimitedChat({
+      provider,
+      usageLimit
+    })
+    const queuedFirst = await actions.queue('first')
+    const queuedSecond = await actions.queue('second')
+    const mailCard = await actions.queue('agent mail', { mail: true })
+    expect(await current.queuePause()).toBeNull()
+    expect((await publishedQueue(current.host)).shown).toEqual([
+      queuedFirst,
+      queuedSecond,
+      mailCard
+    ])
+
+    for (const sample of blocked) {
+      expect(await pass(NOW + 26_000, sample)).toEqual([])
+      expect(await actions.send(queuedFirst)).toBe(LIMITED)
+      expect(await actions.sendAll()).toBe(LIMITED)
+      expect(await actions.resume()).toBe(LIMITED)
+    }
+    // Fresh room during the grace wait still refuses queued sends and mail.
+    expect(await pass(NOW + 37_000, recovered)).toEqual([])
+    expect(await actions.send(queuedFirst)).toBe(LIMITED)
+    expect(await actions.sendAll()).toBe(LIMITED)
+    expect(await actions.resume()).toBe(LIMITED)
+    expect(await current.handoff(mailCard)).toBeUndefined()
+
+    const first = await pass(NOW + 43_000, recovered)
+    expect(first).toHaveLength(1)
+    const id = first[0]!.clientMessageId
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    expect(await current.handoff(queuedFirst)).toBeUndefined()
+    expect(await current.handoff(mailCard)).toBeUndefined()
+    await current.settleAccepted(id, 'early-try')
+    const journal = (await current.host.conversation(SESSION)).journal
+    await appendFailedTurn(
+      journal,
+      {
+        fence: fence(),
+        name: 'refused-early-try',
+        at: NOW + 50_000,
+        userItemId: agentJournalSubmissionKey(id)
+      },
+      agentSessionFailureFact('usageLimitReached', { usageLimit })
+    )
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 1 })
+
+    await current.crashRestartHostFromDisk()
+    await current.store.setSessionTabVisibility(SESSION, true)
+    const afterRefusal = sameAccountReading(
+      NOW + 60_000,
+      {
+        session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+        weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
+      },
+      provider
+    )
+    expect(await pass(NOW + 80_000, afterRefusal)).toEqual([])
+    expect(await actions.send(queuedFirst)).toBe(LIMITED)
+    expect(await actions.sendAll()).toBe(LIMITED)
+    expect(await actions.resume()).toBe(LIMITED)
+    expect(await pass(resetsAt - 5_000, afterRefusal)).toEqual([])
+    expect(await actions.send(queuedFirst)).toBe(LIMITED)
+    expect(await current.handoff(queuedFirst)).toBeUndefined()
+    expect(await current.handoff(mailCard)).toBeUndefined()
+
+    const atDate = sameAccountReading(
+      resetsAt + 5_000,
+      {
+        session: rateWindow(0, resetsAt + 5 * HOUR_MS, 300),
+        weekly: rateWindow(0, resetsAt + 24 * HOUR_MS, 10_080)
+      },
+      provider
+    )
+    const second = await pass(resetsAt + 20_000, atDate)
+    expect(second).toHaveLength(1)
+  }
+)
+
+it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex date-only stops', async () => {
+  const resetsAt = NOW + 2 * HOUR_MS
+  const freshRoom = (provider: 'claude' | 'codex') =>
+    sameAccountReading(
+      NOW + 10_000,
+      {
+        session: rateWindow(0, resetsAt, 300),
+        weekly: rateWindow(30, NOW + 24 * HOUR_MS, 10_080)
+      },
+      provider
+    )
+  const cases: {
+    label: string
+    provider: 'claude' | 'codex'
+    usageLimit: AgentSessionUsageLimit
+    settings?: AutomaticAccountSwitchSettings
+    sample?: ProviderRateLimits
+  }[] = [
+    {
+      label: 'pre-cutoff',
+      provider: 'claude',
+      usageLimit: { resetsAt },
+      settings: {
+        automaticAccountSwitching: true,
+        automaticAccountSwitchFloors: { claude: NOW + 1 }
+      }
+    },
+    { label: 'credits', provider: 'claude', usageLimit: { window: 'credits', resetsAt } },
+    { label: 'weeklyModel', provider: 'claude', usageLimit: { window: 'weeklyModel', resetsAt } },
+    {
+      label: '5h + ordinaryWeekly',
+      provider: 'claude',
+      usageLimit: usageLimitFromBlockers([
+        { provider: 'claude', scope: '5h', resetsAt },
+        { provider: 'claude', scope: 'ordinaryWeekly', resetsAt: NOW + 24 * HOUR_MS }
+      ])!
+    },
+    {
+      label: 'monthly-only',
+      provider: 'claude',
+      usageLimit: { resetsAt: NOW + 24 * HOUR_MS },
+      sample: sameAccountReading(
+        NOW + 10_000,
+        { monthly: rateWindow(0, NOW + 24 * HOUR_MS, 43_200) },
+        'claude'
+      )
+    },
+    { label: 'codex date-only', provider: 'codex', usageLimit: { resetsAt } }
+  ]
+  const unexpected: string[] = []
+  for (const c of cases) {
+    const chat = await sameAccountLimitedChat({
+      provider: c.provider,
+      usageLimit: c.usageLimit,
+      settings: c.settings
+    })
+    if ((await chat.pass(NOW + 30_000, c.sample ?? freshRoom(c.provider))).length > 0) {
+      unexpected.push(c.label)
+    }
+    await chat.current.dispose()
+    rig = undefined
+  }
+  expect(unexpected).toEqual([])
+  const postPick = await sameAccountLimitedChat({
+    provider: 'claude',
+    usageLimit: { resetsAt },
+    settings: { automaticAccountSwitching: true, automaticAccountSwitchFloors: { claude: NOW - 1 } }
+  })
+  expect(await postPick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
+})
+
+it('treats an empty blockers list as a date-only stop rather than recovered', () => {
+  const resetsAt = NOW + 2 * HOUR_MS
+  const verdict = (provider: 'claude' | 'codex', usedPercent: number) =>
+    accountHoldVerdict({
+      cut: { turnItemId: 't1', chain: 0, turnEndedAt: NOW, resetsAt, blockers: [] },
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: {
+        scope: 's',
+        account: {
+          key: 'a',
+          read: () =>
+            sameAccountReading(
+              NOW + 20_000,
+              {
+                session: rateWindow(usedPercent, resetsAt, 300),
+                weekly: rateWindow(usedPercent, NOW + 24 * HOUR_MS, 10_080)
+              },
+              provider
+            ),
+          refresh: () => false
+        }
+      },
+      hold: { cut: 't1' },
+      demand: { provider, scope: 'all' },
+      now: NOW + 40_000,
+      roomAt: () => undefined
+    })
+  expect(verdict('claude', 99).resetsAt).toBe(resetsAt)
+  expect(verdict('claude', 0).resetsAt).toBe(NOW + 20_000)
+  expect(verdict('codex', 0).resetsAt).toBe(resetsAt)
+})
+
+it('never hands over queued briefs early for an unnamed stop when automatic continue is off', async () => {
+  const resetsAt = NOW + 2 * HOUR_MS
+  const usageLimit = { resetsAt }
+  const { current, fence, pass } = await sameAccountLimitedChat({
+    provider: 'claude',
+    usageLimit,
+    enabled: () => false
+  })
+  const journal = (await current.host.conversation(SESSION)).journal
+  let handedOver = 0
+  let at = NOW
+  for (let i = 0; i < 4; i++) {
+    const card = await queuedBrief(current, `d${i}`)
+    at += 60_000
+    const fresh = sameAccountReading(
+      at - 1_000,
+      {
+        session: rateWindow(10, resetsAt, 300),
+        weekly: rateWindow(10, NOW + 24 * HOUR_MS, 10_080)
+      },
+      'claude'
+    )
+    await pass(at, fresh)
+    await pass(at + 20_000, fresh)
+    if (journal.queuedMessages.releasedMailTurn !== undefined) {
+      await eventually(async () =>
+        expect((await current.handoff(card))?.handedOverAt).toBeDefined()
+      )
+    }
+    const given = await current.handoff(card)
+    if (given?.handedOverAt !== undefined) {
+      handedOver++
+      const id = await current.handoffId(card)
+      await current.settleAccepted(id, `refused-${i}`)
+      await appendFailedTurn(
+        journal,
+        {
+          fence: fence(),
+          name: `refused-${i}`,
+          at: at + 25_000,
+          userItemId: agentJournalSubmissionKey(id)
+        },
+        agentSessionFailureFact('usageLimitReached', { usageLimit })
+      )
+    }
+  }
+  expect(handedOver).toBe(0)
+})
+
+it('keeps the stored reset date and holds queued sends for an unnamed stop when continue is off, cancelled, or scheduled', async () => {
+  const resetsAt = NOW + 24 * HOUR_MS
+  let enabled = false
+  const { current, pass, actions } = await sameAccountLimitedChat({
+    provider: 'claude',
+    usageLimit: { resetsAt },
+    enabled: () => enabled
+  })
+  const first = await actions.queue('first')
+  await actions.queue('second')
+  const fresh = sameAccountReading(
+    NOW + 10_000,
+    {
+      session: rateWindow(10, NOW + 2 * HOUR_MS, 300),
+      weekly: rateWindow(10, resetsAt, 10_080)
+    },
+    'claude'
+  )
+
+  expect(await pass(NOW + 30_000, fresh)).toEqual([])
+  const off = await current.host.readUsageLimitContinue(SESSION)
+  expect(off).toMatchObject({ state: 'off', resetsAt })
+  expect(off?.continueAt).toBeUndefined()
+  expect(await actions.send(first)).toBe(LIMITED)
+  expect(await actions.sendAll()).toBe(LIMITED)
+  expect(await actions.resume()).toBe(LIMITED)
+
+  enabled = true
+  const cut = (await (await current.host.conversation(SESSION)).journal.reads.usageLimitCut())!
+  await current.host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt
+  })
+  expect(await pass(NOW + 30_000, fresh)).toEqual([])
+  const cancelled = await current.host.readUsageLimitContinue(SESSION)
+  expect(cancelled).toMatchObject({ state: 'cancelled', resetsAt })
+  expect(cancelled?.continueAt).toBeUndefined()
+  expect(await actions.send(first)).toBe(LIMITED)
+  expect(await actions.sendAll()).toBe(LIMITED)
+  expect(await actions.resume()).toBe(LIMITED)
+
+  await current.host.usageLimitContinue.resume({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt
+  })
+  const scheduled = await current.host.readUsageLimitContinue(SESSION)
+  expect(scheduled).toMatchObject({ state: 'scheduled', resetsAt })
+  expect(scheduled?.continueAt).toBeUndefined()
+  expect(await actions.send(first)).toBe(LIMITED)
+  expect(await actions.sendAll()).toBe(LIMITED)
+  expect(await actions.resume()).toBe(LIMITED)
+  expect(await pass(NOW + 30_000, fresh)).toHaveLength(1)
+})
