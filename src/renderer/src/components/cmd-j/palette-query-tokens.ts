@@ -66,7 +66,11 @@ function isUnsegmentedScriptToken(token: string): boolean {
 }
 
 export function isCmdJPaletteSingleCharacterQuery(normalizedQuery: string): boolean {
-  return normalizedQuery.length < 2
+  return (
+    normalizedQuery.length < 2 ||
+    (normalizedQuery.length === 2 &&
+      normalizedQuery.codePointAt(0) !== normalizedQuery.charCodeAt(0))
+  )
 }
 
 // One Han/Kana/Hangul character carries about as much as two Latin letters; one Latin letter matches nearly every row.
