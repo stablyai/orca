@@ -177,10 +177,12 @@ const HOST_WINDOW_NONE = new Set([
     (method) => method.name
   )
 ])
-const isCondition = (name: string): name is HostWindowCondition => name in HOST_WINDOW_CONDITIONS
-const CONDITION_OF = new Map([
-  ...Object.entries(classes.hostWindow.conditional).flatMap(([condition, methods]) =>
-    isCondition(condition) ? methods.map((method) => [method, condition] as const) : []
+const LISTED_CONDITIONAL = classes.hostWindow.conditional
+// Typed by the JSON's own keys, so a condition no rule knows fails type checking.
+const LISTED_CONDITIONS = Object.keys(LISTED_CONDITIONAL) as (keyof typeof LISTED_CONDITIONAL)[]
+const CONDITION_OF = new Map<string, HostWindowCondition>([
+  ...LISTED_CONDITIONS.flatMap((condition) =>
+    LISTED_CONDITIONAL[condition].map((method) => [method, condition] as const)
   ),
   ...DECLARED_REACHABLE.flatMap(({ name, hostWindow }) =>
     hostWindow === 'none' ? [] : [[name, hostWindow] as const]

@@ -327,7 +327,7 @@ After changing code that runs in a page, run `pnpm build:mobile-web` from the re
 2. It wraps the read with [`defineHostQuery`](src/query/host-query.ts): a cache family, plus the desktop events that make it stale.
 3. The screen calls `useHostQuery` with the client from [`useHostClient`](src/transport/connection/host-client-hooks.ts). A write uses [`useHostMutation`](src/query/host-mutation.ts).
 4. In a page, that client is the [bridge](src/mobile-web-shell/bridge/bridge-rpc-client.ts). It hands the call to the [shell](src/mobile-web-shell/host-bridge/bridge-host.ts), which uses the app's own connection. Native screens use that connection directly.
-5. `src/transport/` sends it, encrypted, on the LAN or through the relay. The desktop refuses a method that has no [phone route](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts).
+5. `src/transport/` sends it, encrypted, on the LAN or through the relay. The desktop refuses a method that has no [phone route](../docs/ARCHITECTURE.md#phone-and-teammate-access-to-an-rpc-method).
 
 An older desktop may not have the method or field, so decide what the screen shows then.
 
