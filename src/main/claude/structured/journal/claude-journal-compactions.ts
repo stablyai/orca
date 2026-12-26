@@ -9,7 +9,7 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { providerContextFullFailure } from '../../../../shared/agent-session/failures/provider-context-full'
+import { providerContextFullFailure } from '#shared/agent-session/failures/provider-context-full'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'

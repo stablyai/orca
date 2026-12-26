@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 /** The red rows of one turn whose automatic compaction failed and that ended with `result`. */
