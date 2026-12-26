@@ -1,6 +1,6 @@
-import type { DaemonRestartResult } from '../../../shared/terminal/daemon/daemon-restart-result'
-import type { DaemonPtyCwdClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
-import type { DaemonAsyncIoStatus } from '../../../shared/terminal/daemon/daemon-async-io-health'
+import type { DaemonRestartResult } from '#shared/terminal/daemon/daemon-restart-result'
+import type { DaemonPtyCwdClass } from '#shared/telemetry/daemon-adoption-telemetry'
+import type { DaemonAsyncIoStatus } from '#shared/terminal/daemon/daemon-async-io-health'
 
 // Mirrors DaemonSessionInfo; preload cannot import main-only daemon protocol types.
 export type PtyManagementSession = {
