@@ -10,7 +10,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
@@ -89,7 +89,7 @@ export class StructuredAgentSessionClientDelivery {
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
-      onAgentStarted,
+      onAgentStarted: (id) => (this.turnCompletionFeed.reopened.askAgain(id), onAgentStarted(id)),
       onChildWorkChanged,
       readUsageLimitContinue: usageLimit?.read,
       switchHoldsEnd: usageLimit?.holdsEnd
@@ -148,17 +148,15 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
-    Promise.resolve(this.journalProjection(id)).then(
-      (p) => (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
-    )
-  reobserveTurnEnd = (id: string): void =>
+    this.statusFeed.journalProjection.usageLimitCut(id, sweep)
+  reobserveTurnEnd = (id: string): void | Promise<void> =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
   publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
     this.statusFeed.publishSavedGroup(visit)
-  publishStatus = (id: string): void => this.statusFeed.publish(id)
+  publishStatus = (id: string): void | Promise<void> => this.statusFeed.publish(id)
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
   publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
 
@@ -184,6 +182,8 @@ export class StructuredAgentSessionClientDelivery {
 
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.statusFeed.readChildWork(sessionId)
+
+  lastSendAt = (id: string): number | undefined => this.statusFeed.lastSendAt(id)
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 

@@ -51,6 +51,18 @@ export function frameDrawnServerWorkspaceIds(
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
 }
 
+/** Drawn from this server's frames now; tabs only this computer holds can keep its groups alone. */
+export function drawsServerWorkspaceFrames(
+  groupsByWorktree: Readonly<Record<string, unknown>> | undefined,
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  return (
+    groupsByWorktree?.[worktreeId] !== undefined &&
+    frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) === true
+  )
+}
+
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
   if (frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId)) {
     return true

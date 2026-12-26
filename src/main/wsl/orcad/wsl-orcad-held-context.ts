@@ -128,7 +128,7 @@ export async function holdWslDistroWithContext(
   }
   const pairedKeyChanged = refuseUnpairedHostAccount(name, facts, pairedOffer?.publicKeyB64)
   // Once the hold fails, stop the probes: after dispose they fall back to fresh wsl.exe execs,
-  // which would boot a distro that just went away (E9).
+  // which would boot a distro that just went away.
   const probes = new AbortController()
   if (signal?.aborted) {
     probes.abort(signal.reason)

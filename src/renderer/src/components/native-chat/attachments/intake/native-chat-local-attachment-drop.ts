@@ -14,19 +14,19 @@ import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
-import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
-} from '../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
+import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions
@@ -36,6 +36,10 @@ import {
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
+import {
+  recordRemoteUploadOutcome,
+  remoteUploadRefusalCategory
+} from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
 // Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
 const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
@@ -208,7 +212,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         readable.push(outcome.entry)
       } else if (outcome.kind === 'refused') {
         refused.push(outcome.refusal)
-        chips.drop(outcome.entry.chipId)
+        if (chips.drop(outcome.entry.chipId) && owner.kind === 'runtime-session') {
+          recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
+        }
         releaseBrowserAttachmentFiles([outcome.entry.path])
       } else {
         failedNames.push(outcome.name)

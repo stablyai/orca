@@ -19,9 +19,9 @@ import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runt
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
-import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
+import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -34,7 +34,7 @@ import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -206,6 +206,12 @@ export type RuntimePtySpawnArgs = {
   }
 }
 
+const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void =>
+  void runtimeWindowsFallbackSpawns.add(ctx)
+export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
+  runtimeWindowsFallbackSpawns.delete(ctx)
+
 export function createRuntimePtySpawnState(
   deps: PtyRuntimeControllerDeps,
   args: RuntimePtySpawnArgs
@@ -272,7 +278,7 @@ export function createRuntimePtySpawnState(
   }
 }
 
-/** Default-deny (E9): a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
+/** Default-deny: a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
 export function isRuntimeWslBackgroundStart(ctx: RuntimePtySpawnState): boolean {
   return !ctx.preAdoptedStablePane && ctx.args.wslUserAct !== true
 }

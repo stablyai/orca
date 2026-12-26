@@ -107,7 +107,7 @@ export function acpChildConfirmIdle(
     : undefined
 }
 
-/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+/** Settle wake-pinned tasks whose process exited or bounded hold elapsed while idle (no active turn). */
 export function acpChildReconcileStaleWork(
   session: AcpStructuredChild | undefined,
   now = Date.now()

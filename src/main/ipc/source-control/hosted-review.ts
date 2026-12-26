@@ -13,7 +13,7 @@ import type {
   CreateStackedHostedReviewArgs,
   HostedReviewCreationEligibilityArgs
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph
@@ -22,7 +22,7 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getInteractiveSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -89,7 +89,7 @@ export function registerHostedReviewHandlers(
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
       const repo = assertRegisteredRepoForBranch(args, store)
       const localGitOptions = getLocalProjectGhExecOptions(store, repo)
-      // Source Control asks on mount; only the user's Create PR may start a stopped distro (E9).
+      // Source Control asks on mount; only the user's Create PR may start a stopped distro.
       return guardWslUncPathAccess(
         repo.path,
         async () => {
@@ -126,14 +126,16 @@ export function registerHostedReviewHandlers(
     // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
     const sharedLinkPaths = getRepoSshConnectionId(repo)
       ? []
-      : await getWorktreeSharedLinkPathsAsync(repo)
+      : await getInteractiveSharedLinkPaths(repo, 'review')
     const executionOptions =
       Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
         ? {
             ...(Object.keys(localGitOptions).length > 0
               ? { localGitExecOptions: localGitOptions }
               : {}),
-            ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+            ...(sharedLinkPaths.length > 0
+              ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
+              : {})
           }
         : undefined
     const input = {
@@ -174,10 +176,12 @@ export function registerHostedReviewHandlers(
     }
     const sharedLinkPaths = getRepoSshConnectionId(repo)
       ? []
-      : await getWorktreeSharedLinkPathsAsync(repo)
+      : await getInteractiveSharedLinkPaths(repo, 'review')
     const executionOptions = {
       ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
-      ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+      ...(sharedLinkPaths.length > 0
+        ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
+        : {})
     }
     const input = {
       provider: args.provider,
