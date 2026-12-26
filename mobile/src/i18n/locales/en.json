@@ -5029,8 +5029,15 @@
         "done": "Done",
         "choice": {
           "gmail": "Gmail",
+          "gmailReadOnly": "Gmail (read only)",
           "calendar": "Calendar",
           "files": "Drive, Docs and Sheets"
+        },
+        "gmail": {
+          "readOnly": "Read only",
+          "readOnlyNote": "Search and read emails.",
+          "manage": "Read, send and manage",
+          "manageNote": "Read emails, create drafts, send messages, archive emails, and manage labels."
         },
         "notes": {
           "project": {

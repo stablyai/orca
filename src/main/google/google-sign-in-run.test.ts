@@ -3,6 +3,7 @@ import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({
@@ -33,9 +34,19 @@ function idToken(email: string): string {
 async function signIn(
   signedInAs: string,
   loginHint?: string,
-  { goneApps = [], currentApp = false }: { goneApps?: string[]; currentApp?: boolean } = {}
+  {
+    goneApps = [],
+    currentApp = false,
+    choices = [],
+    scope = 'openid email'
+  }: {
+    goneApps?: string[]
+    currentApp?: boolean
+    choices?: GoogleServiceChoice[]
+    scope?: string
+  } = {}
 ) {
-  const used: { authorize?: string; exchange?: string } = {}
+  const used: { authorize?: string; exchange?: string; url?: string } = {}
   const http: typeof fetch = async (input, init) => {
     const url = String(input)
     if (url.startsWith('https://oauth2.googleapis.com/token')) {
@@ -49,7 +60,7 @@ async function signIn(
         access_token: 'access',
         expires_in: 3600,
         refresh_token: 'refresh',
-        scope: 'openid email',
+        scope,
         id_token: idToken(signedInAs)
       })
     }
@@ -60,7 +71,7 @@ async function signIn(
     { http, now: () => 1_000, client: () => CURRENT },
     {
       callerLoopbackPort: 4567,
-      choices: [],
+      choices,
       openBrowser: false,
       ...(loginHint ? { loginHint } : {}),
       ...(currentApp ? { currentApp } : {})
@@ -71,6 +82,7 @@ async function signIn(
       onPrompt: (prompt) => {
         const url = new URL(prompt.authorizeUrl)
         used.authorize = url.searchParams.get('client_id') ?? undefined
+        used.url = url.toString()
         returned(`?state=${url.searchParams.get('state')}&code=the-code`)
       },
       nextCode: () => new Promise((resolve) => (returned = resolve))
@@ -106,7 +118,8 @@ describe('the Google app a sign-in goes through', () => {
   it('is the saved account’s own app when it signs in again', async () => {
     await saveAccount('me@gmail.com')
     const { record, used } = await signIn('me@gmail.com', 'me@gmail.com')
-    expect(used).toEqual({ authorize: 'own-id', exchange: 'own-id' })
+    expect(used.authorize).toBe('own-id')
+    expect(used.exchange).toBe('own-id')
     expect(record.client).toEqual(OWN)
     expect(record.projectId).toBe('own-project')
     // Its API links and admin requests name that app too, and the view never carries its secret.
@@ -124,5 +137,36 @@ describe('the Google app a sign-in goes through', () => {
     expect(record.email).toBe('other@gmail.com')
     expect((await readGoogleAccount('other@gmail.com'))?.client).toEqual(OWN)
     expect((await readGoogleAccount('me@gmail.com'))?.client).toEqual(OWN)
+  })
+})
+
+describe('read-only Gmail authorization', () => {
+  it('requests read-only Gmail without including previously granted scopes', async () => {
+    const { record, used } = await signIn('reader@gmail.com', undefined, {
+      choices: ['gmail-readonly'],
+      scope: 'openid email https://www.googleapis.com/auth/gmail.readonly'
+    })
+    const url = new URL(used.url!)
+    expect(
+      url.searchParams
+        .get('scope')
+        ?.split(' ')
+        .filter((scope) => scope.includes('gmail.'))
+    ).toEqual(['https://www.googleapis.com/auth/gmail.readonly'])
+    expect(url.searchParams.get('include_granted_scopes')).not.toBe('true')
+    expect(record.choices).toContain('gmail-readonly')
+    expect(record.services).toContainEqual({ service: 'gmail', state: 'ready' })
+  })
+
+  it('does not replace an account if Google grants write access to a read-only sign-in', async () => {
+    await saveAccount('reader@gmail.com')
+    const before = await readGoogleAccount('reader@gmail.com')
+    await expect(
+      signIn('reader@gmail.com', undefined, {
+        choices: ['gmail-readonly'],
+        scope: 'openid email https://www.googleapis.com/auth/gmail.modify'
+      })
+    ).rejects.toThrow('Google granted broader Gmail access than requested.')
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
   })
 })

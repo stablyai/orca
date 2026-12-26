@@ -77,6 +77,12 @@ export function readServices(value: string | undefined): GoogleServiceChoice[] |
       `--services takes ${GOOGLE_SERVICE_CHOICES.join(', ')} (comma-separated)${unknown.length > 0 ? `, not ${unknown.join(', ')}` : ''}.`
     )
   }
+  if (names.includes('gmail') && names.includes('gmail-readonly')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--services accepts either gmail or gmail-readonly, not both.'
+    )
+  }
   return GOOGLE_SERVICE_CHOICES.filter((choice) => names.includes(choice))
 }
 

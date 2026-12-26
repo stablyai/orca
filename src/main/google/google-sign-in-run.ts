@@ -3,12 +3,7 @@
 // host, to one the calling client owns (a paired desktop), or as an address pasted back.
 import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
-import {
-  googleChoices,
-  googleSignInScopes,
-  grantedGoogleChoices,
-  type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+import { googleSignInScopes, type GoogleServiceChoice } from '../../shared/google/google-scopes'
 import type { GoogleClientConfig } from '../../shared/google/google-client-config'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import {
@@ -17,6 +12,7 @@ import {
 } from '../orca-profiles/cloud-auth/loopback-callback'
 import { createOrcaCloudPkceSecrets } from '../orca-profiles/cloud-auth/profile-cloud-pkce'
 import { checkGoogleClientKey } from './google-client-check'
+import { googleSignInChoices } from './google-sign-in-grants'
 import { exchangeFailureCategory, signInFailure } from './google-sign-in-failures'
 import { checkGoogleServices } from './google-readiness'
 import {
@@ -64,6 +60,8 @@ export type GoogleSignInOptions = {
   loginHint?: string
   /** The services asked for; the base set (who signed in, name lookup) always comes too. */
   choices: readonly GoogleServiceChoice[]
+  /** Whether the caller explicitly picked a Gmail mode. */
+  gmailExplicit?: boolean
   /** The person is at this host, so its browser opens. */
   openBrowser: boolean
   /** Signs a saved account in through this computer's app too, as a setup that just made it does. */
@@ -110,8 +108,8 @@ function authorizeUrl(
   url.searchParams.set('redirect_uri', args.redirectUri)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('scope', googleSignInScopes(args.choices).join(' '))
-  // Keeps what the account already allowed, so adding a service asks for the union.
-  url.searchParams.set('include_granted_scopes', 'true')
+  // A read-only grant must not inherit previously granted Gmail write scopes.
+  url.searchParams.set('include_granted_scopes', String(!args.choices.includes('gmail-readonly')))
   url.searchParams.set('state', args.state)
   url.searchParams.set('code_challenge', args.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
@@ -242,7 +240,9 @@ export async function runGoogleSignIn(
       codeVerifier,
       redirectUri: expectation.redirectUri,
       signal: channel.signal,
-      stopped: channel.stopped
+      stopped: channel.stopped,
+      loginHint: options.loginHint,
+      gmailExplicit: options.gmailExplicit ?? true
     })
     tab.held?.answer(GOOGLE_RETURN_PAGES.signedIn)
     return record
@@ -262,6 +262,8 @@ async function finishGoogleSignIn(
     redirectUri: string
     signal: AbortSignal
     stopped: CallerOwnedSignInChannel<GoogleSignInPrompt, string>['stopped']
+    loginHint?: string
+    gmailExplicit: boolean
   }
 ): Promise<GoogleAccountRecord> {
   const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal).catch(
@@ -284,13 +286,17 @@ async function finishGoogleSignIn(
     throw signInFailure('account', 'no_refresh_token')
   }
   const grantedScopes = tokens.scope?.split(' ') ?? []
+  const previous = await readGoogleAccount(account.email)
+  const choices = googleSignInChoices({
+    asked,
+    grantedScopes,
+    scope: tokens.scope,
+    previous,
+    email: account.email,
+    loginHint: args.loginHint,
+    gmailExplicit: args.gmailExplicit
+  })
   const now = deps.now()
-  // A reconnect keeps what was picked before, whichever account the browser signed in to.
-  const choices = googleChoices([
-    ...asked,
-    ...((await readGoogleAccount(account.email))?.choices ?? []),
-    ...grantedGoogleChoices(grantedScopes)
-  ])
   const services = await checkGoogleServices({
     http: deps.http,
     accessToken: tokens.accessToken,

@@ -10,8 +10,8 @@ import type {
   GoogleSignInStatus
 } from '../../shared/google/google-connect-types'
 import {
-  GOOGLE_SERVICE_CHOICES,
-  googleChoices,
+  GOOGLE_DEFAULT_CHOICES,
+  googleChoicesForSignIn,
   grantedGoogleChoices,
   type GoogleServiceChoice
 } from '../../shared/google/google-scopes'
@@ -57,6 +57,7 @@ export function googleAccountView(record: GoogleAccountRecord): GoogleAccountVie
     ...(record.reason ? { reason: record.reason } : {}),
     ...(record.googleError ? { googleError: googleRefusalText(record.googleError) } : {}),
     services: record.services,
+    ...(record.choices?.includes('gmail-readonly') ? { choices: record.choices } : {}),
     ...(record.checkedAt ? { checkedAt: record.checkedAt } : {}),
     connectedAt: record.connectedAt,
     app: {
@@ -230,21 +231,25 @@ export class GoogleConnect {
    */
   async startSignIn(
     owner: string,
-    request: Omit<GoogleSignInOptions, 'choices'> & { services?: readonly GoogleServiceChoice[] }
+    request: Omit<GoogleSignInOptions, 'choices' | 'gmailExplicit'> & {
+      services?: readonly GoogleServiceChoice[]
+    }
   ): Promise<GoogleSignInStatus> {
     const { services, ...rest } = request
     const existing = rest.loginHint ? await readGoogleAccount(rest.loginHint) : null
     const had = existing ? (existing.choices ?? grantedGoogleChoices(existing.grantedScopes)) : []
-    const choices = googleChoices([
-      ...(services ?? (had.length > 0 ? had : GOOGLE_SERVICE_CHOICES)),
-      ...had
-    ])
-    const options: GoogleSignInOptions = { ...rest, choices }
+    const choices = googleChoicesForSignIn(
+      services ?? (had.length > 0 ? had : GOOGLE_DEFAULT_CHOICES),
+      had
+    )
+    const gmailExplicit =
+      services?.some((choice) => choice === 'gmail' || choice === 'gmail-readonly') ?? false
+    const options: GoogleSignInOptions = { ...rest, choices, gmailExplicit }
     const back =
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
     // The account and app pick the client, so a start for another one isn't this flow.
     const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${choices.join(',')}`
+    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 

@@ -5,10 +5,7 @@ import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-temp
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { ArrowUpRight, Ellipsis, Plus, Share } from 'lucide-react-native'
-import {
-  GOOGLE_CHOICE_SERVICES,
-  GOOGLE_SERVICE_CHOICES
-} from '../../../../src/shared/google/google-scopes'
+import { googleAccountServiceChoices } from '../../../../src/shared/google/google-scopes'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -38,11 +35,7 @@ import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 /** What a new account asks for: what this one has, as the desktop's Add another Google account. */
 function accountChoices(account: GoogleAccount) {
-  const choices = GOOGLE_SERVICE_CHOICES.filter((choice) =>
-    GOOGLE_CHOICE_SERVICES[choice].some((service) =>
-      account.services.some((entry) => entry.service === service)
-    )
-  )
+  const choices = googleAccountServiceChoices(account)
   return choices.length > 0 ? choices : undefined
 }
 

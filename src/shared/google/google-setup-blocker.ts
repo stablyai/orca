@@ -1,7 +1,7 @@
 // Where a bot's Google setup is stuck, and the one thing the owner can press to move it on. The setup
 // cards draw it and `orca bot google-setup show` prints it, so the bot names only buttons that exist.
 import type { GoogleAccountView, GoogleStatusView } from './google-connect-types'
-import { GOOGLE_CHOICE_SERVICES, type GoogleServiceChoice } from './google-scopes'
+import { googleChoicesInState, type GoogleServiceChoice } from './google-scopes'
 import {
   currentGoogleSetupStep,
   GOOGLE_SETUP_STEPS,
@@ -79,19 +79,6 @@ export function googleSetupAccount(
   )
 }
 
-/** The chosen services that have a service in this state. */
-function choicesIn(
-  run: GoogleSetupRun,
-  account: GoogleAccountView,
-  state: GoogleAccountView['services'][number]['state']
-): GoogleServiceChoice[] {
-  return (run.services ?? []).filter((choice) =>
-    GOOGLE_CHOICE_SERVICES[choice].some((service) =>
-      account.services.some((entry) => entry.service === service && entry.state === state)
-    )
-  )
-}
-
 function keyBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocker | null {
   if (!google.client || (run.newApp && google.client.savedAt < run.startedAt)) {
     return { kind: 'no-key', actions: [{ id: 'make-new-key' }, { id: 'import-key' }] }
@@ -139,7 +126,7 @@ function accountBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBl
       actions: [{ id: 'sign-in-again', email: account.email }]
     }
   }
-  const unallowed = choicesIn(run, account, 'needs-permission')
+  const unallowed = googleChoicesInState(run.services ?? [], account, 'needs-permission')
   if (unallowed.length > 0) {
     return {
       kind: 'needs-permission',
@@ -153,13 +140,13 @@ function accountBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBl
       ]
     }
   }
-  const off = choicesIn(run, account, 'api-disabled')
+  const off = googleChoicesInState(run.services ?? [], account, 'api-disabled')
   // Orca never hears Google's switch flip or an admin's approval, so each fix comes with Check again.
   const recheck = { id: 'check-again' } as const
   if (off.length > 0) {
     return { kind: 'api-off', services: off, actions: [{ id: 'turn-on', services: off }, recheck] }
   }
-  const blocked = choicesIn(run, account, 'blocked-by-admin')
+  const blocked = googleChoicesInState(run.services ?? [], account, 'blocked-by-admin')
   if (blocked.length > 0) {
     return {
       kind: 'admin-blocked',
@@ -167,7 +154,7 @@ function accountBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBl
       actions: [{ id: 'copy-for-admin' }, recheck]
     }
   }
-  const failed = choicesIn(run, account, 'error')
+  const failed = googleChoicesInState(run.services ?? [], account, 'error')
   if (failed.length > 0) {
     return { kind: 'check-failed', services: failed, actions: [{ id: 'check-again' }] }
   }
@@ -257,6 +244,7 @@ export function googleSetupDoneRefusal(
 // English words for the CLI; the cards translate their own with these as defaults.
 const CHOICE_WORDS: Record<GoogleServiceChoice, string> = {
   gmail: 'Gmail',
+  'gmail-readonly': 'Gmail',
   calendar: 'Calendar',
   files: 'Drive, Docs and Sheets'
 }

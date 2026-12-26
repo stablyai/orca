@@ -46,6 +46,29 @@ afterEach(() => {
 })
 
 describe('a Google account whose access ended', () => {
+  it('discards a refreshed token with broader Gmail access than the read-only connection', async () => {
+    await saveGoogleAccount({
+      ...OLD_RECORD,
+      choices: ['gmail-readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly']
+    })
+    await refresh(() =>
+      json(200, {
+        access_token: 'broader-access',
+        expires_in: 3600,
+        scope: 'https://www.googleapis.com/auth/gmail.modify',
+        token_type: 'Bearer'
+      })
+    )
+    expect(await readGoogleAccount(EMAIL)).toMatchObject({
+      status: 'reconnect',
+      refreshToken: null,
+      accessToken: null,
+      choices: ['gmail-readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly']
+    })
+  })
+
   it.each(['admin_policy_enforced', 'deleted_client', 'org_internal'])(
     'ends access on Google refusing with %s',
     async (error) => {

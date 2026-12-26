@@ -47,6 +47,7 @@ export type GoogleAccountView = {
   /** Google's own words for why it ended the sign-in. */
   googleError?: string
   services: GoogleServiceReadiness[]
+  choices?: readonly GoogleServiceChoice[]
   checkedAt?: number
   connectedAt: number
   /** The app it signed in through (never its secret); absent from an older host. */

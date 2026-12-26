@@ -32924,11 +32924,19 @@
       "openAgain": "Open again",
       "choice": {
         "gmail": "Gmail",
+        "gmailReadOnly": "Gmail (read only)",
         "calendar": "Calendar",
         "files": "Drive, Docs and Sheets",
         "gmailDescription": "Search and read mail, write drafts, send when you say so",
         "calendarDescription": "See, create and move events",
         "filesDescription": "Find, read and edit files"
+      },
+      "gmailAccess": {
+        "label": "Gmail access",
+        "readOnly": "Read only",
+        "readOnlyDescription": "Search and read emails.",
+        "manage": "Read, send and manage",
+        "manageDescription": "Search and read emails, create drafts, send messages, archive emails, and manage labels."
       },
       "service": {
         "contacts": "Find people by name",
