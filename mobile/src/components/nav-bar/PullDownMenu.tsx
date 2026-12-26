@@ -215,7 +215,7 @@ export function PullDownMenu({
                             ]}
                           >
                             <View style={styles.labelBlock}>
-                              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                              <Text style={[styles.label, { color: tint }]} numberOfLines={2}>
                                 {action.label}
                               </Text>
                               {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
@@ -356,7 +356,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xsm
   },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -366,7 +367,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     opacity: 0.4
   },
   labelBlock: {
-    flexShrink: 1,
+    flex: 1,
     gap: 2
   },
   label: {
