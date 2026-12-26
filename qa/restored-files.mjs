@@ -1,0 +1,31 @@
+// #83368: two files of a project on the WSL host open, one with unsaved text; Orca ended and started again: does each file show its content, when, and what does the log say meanwhile. No agent involved
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { hostProject } from './bridge-drop.mjs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
+const V = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`
+const look = () => js(`return {tab:g().activeFileId?decodeURIComponent(g().activeFileId).split('/').pop():null,text:${V}?.innerText?.replace(/\\u00a0/g,' ')??null,loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)}`).catch((e) => ({ error: String(e) }))
+const appLog = (tag) => { const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1); return readFileSync(join(q.out, f), 'utf8') }, pairing = (tag) => (appLog(tag).match(/Runtime environment pairing changed/g) ?? []).length
+const drafts = () => js(`return Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').pop(),v])`)
+const openFile = (p, n) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);await g().openFile({filePath:A.p+'/'+A.n,relativePath:A.n,worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(5000);return (g().openFiles||[]).map(f=>[f.filePath.split('/').pop(),f.isDirty])`, { p, n })
+const tab = (n) => q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&e.innerText.trim().split('\\n')[0].startsWith(${JSON.stringify(n)}))`))
+const WANT = { 'dirty.txt': WORD.trim(), 'clean.txt': 'content of clean' }
+/** ms until the file on screen shows its text, or null */
+async function until(tag, n, ms) { const t = Date.now(), p0 = pairing(tag); let last = null; while (Date.now() - t < ms) { last = await look(); if (last.text?.includes(WANT[n])) return { ms: Date.now() - t, pairingLines: pairing(tag) - p0 }; await sleep(250) } return { ms: null, last, pairingLines: pairing(tag) - p0 } }
+export async function run(starts) {
+  app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
+  try {
+    const made = await hostProject(tag, w); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && echo content of clean > clean.txt && echo content of dirty > dirty.txt && ls`)); await sleep(3000)
+    log('open ' + short([await openFile(p, 'clean.txt'), await look(), await openFile(p, 'dirty.txt'), await look()])); const X = (await q.win('main')) ?? (await q.win('*')), at = await X.ev(q.rect(V)); if (!Array.isArray(at)) throw new Error('SETUP: no editor before the first restart'); await X.clickAt(at); await X.press('End', 35, 2); for (const c of WORD) await X.char(c); X.close(); await sleep(8000); log('typed ' + short(await look()) + ' drafts ' + short(await drafts())); if (!JSON.stringify(await drafts()).includes(WORD.trim())) throw new Error('SETUP: the text is not kept as unsaved'); await q.shot('before')
+    for (let i = 1; i <= starts; i++) {
+      const first = i % 2 ? 'dirty.txt' : 'clean.txt', second = i % 2 ? 'clean.txt' : 'dirty.txt'; log(`${first} on screen before the end: ` + short([await tab(first), await sleep(4000), await look()])); await sleep(4000)
+      log('ended by force, the unsaved text is on disk ' + String(await q.killApp()).slice(0, 60)); await sleep(4000); q.hold('qarun'); await step(`start ${i}`, () => q.startApp(tag, OFF)); const before = pairing(tag), l0 = await look()
+      const a = await until(tag, l0.tab in WANT ? l0.tab : first, 60000); await q.shot(`start-${i}-first`); const d = await drafts(), kept = d.filter(([k, v]) => k === 'dirty.txt' && v.includes(WORD.trim())).length; let help = null
+      if (a.ms === null) { await js(`const o=Object.values(g().worktreesByRepo).flat().find(x=>x.id!==A.id);if(o)g().setActiveWorktree(o.id);await zz(4000);g().setActiveWorktree(A.id);await zz(1000);return 1`, { id: made.id }); help = await until(tag, l0.tab in WANT ? l0.tab : first, 20000); await q.shot(`start-${i}-after-switching`) }
+      const c = await tab(second), b = await until(tag, second, 30000); await q.shot(`start-${i}-second`); const r = { start: i, onScreen: l0.tab, first: a, afterSwitching: help, second: [second, c, b], unsavedKept: kept === 1, pairingBefore: before, pairingAll: pairing(tag) }; all.push(r); log(`RESULT start ${i}: ${short(r, 1500)}`)
+      if (pairing(tag)) log('LOG LINES ' + appLog(tag).split('\n').filter((l) => /pairing changed|Error occurred/.test(l)).slice(0, 12).join(' / ').slice(0, 1500))
+    }
+  } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log(`RESULT all ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingAll]), 3000)}`); try { await q.killApp() } catch {} process.exit(0) }
+}
