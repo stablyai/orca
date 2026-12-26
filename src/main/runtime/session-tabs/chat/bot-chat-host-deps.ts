@@ -1,13 +1,16 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
+import { installClaudeAccountPins } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { launchClaudeAccountOf } from '../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { listeningClients } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import type { StructuredChatHostDeps } from './structured-chat-host-contract'
 
@@ -58,6 +61,16 @@ function wireBotSessions(
   store: () => RuntimeStore,
   wire: BotWiring
 ): ReturnType<BotWiring> {
+  const homes = createBotLookupIndex(() => host.store?.getBots?.() ?? [])
+  // A chat started with `--account` runs on that account; every other chat in a bot's home (Home
+  // Chat, other chats, automation runs) runs on the bot's own account.
+  installClaudeAccountPins({
+    bot: (workspaceId) => homes.byHome(workspaceId)?.claudeAccountId ?? null,
+    // Opens an existing DB on demand: a chat restored at startup can launch before anything
+    // else has opened it, and a missed binding would start it on the host selection.
+    launch: (sessionId) =>
+      launchClaudeAccountOf(orchestration.getExistingOrchestrationDb(), sessionId)
+  })
   return wire({
     store,
     botsAtInstall: host.store?.getBots?.() ?? [],

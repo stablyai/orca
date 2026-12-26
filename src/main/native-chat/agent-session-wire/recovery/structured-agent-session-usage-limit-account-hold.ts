@@ -1,13 +1,11 @@
-import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
 } from '../../../providers/accounts/automatic-switch-onward'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   agentSessionAccountHomePath,
@@ -24,7 +22,9 @@ import {
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
+  usageLimitAttributionBinding,
   usageLimitAttributionBindingHolds,
+  type UsageLimitAccountHost,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
@@ -49,10 +49,6 @@ import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-type AttributionHost = Pick<
-  StructuredAgentSessionHostDeps,
-  'launchAccountHome' | 'usageLimitAutoContinue'
-> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -61,11 +57,13 @@ export class UsageLimitAccountHolds {
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
+  /** The pin the held move and hold were attributed under; outlives a dropped binding. */
+  private readonly holdPins = new Map<string, string | null>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
-  private auto?: AttributionHost['usageLimitAutoContinue']
+  private auto?: UsageLimitAccountHost['usageLimitAutoContinue']
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
@@ -84,7 +82,7 @@ export class UsageLimitAccountHolds {
    *  that launch. */
   async attribute(
     id: string,
-    host: AttributionHost,
+    host: UsageLimitAccountHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
   ): Promise<void> {
@@ -97,11 +95,7 @@ export class UsageLimitAccountHolds {
     const auto = host.usageLimitAutoContinue
     this.auto = auto
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
-    const binding = {
-      witness: record ? auto?.accountWitness?.(record.provider) : undefined,
-      launchFence: record?.launchedAccount?.fence,
-      runtimeFence: record?.lease?.runtimeFence
-    }
+    const binding = usageLimitAttributionBinding(id, host)
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
@@ -112,17 +106,12 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const group = this.savedAccounts.groupFor(id, record)
-    const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
-    const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
-      const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
-    }
+    this.savedAccounts.noteCut(record?.provider, hitAccountId, hit.route, limited, group, now)
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // Off WSL a launch home follows the provider's selection, or a bot's pinned account.
+        const target = JSON.stringify([binding.witness, record.provider, binding.pin])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -135,7 +124,7 @@ export class UsageLimitAccountHolds {
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
-        selected = auto?.launchAccountId?.(record)
+        selected = binding.pin ?? auto?.launchAccountId?.(record)
         savedMove = movedTo
           ? null
           : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
@@ -169,6 +158,14 @@ export class UsageLimitAccountHolds {
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
+    if (this.holdPins.has(id) && this.holdPins.get(id) !== binding.pin) {
+      // Pinned to another bot account since the last pass, even when a selection change already
+      // dropped the binding that named the old pin: the old move, hold and relaunch go too.
+      this.relaunched.forget(id)
+      this.movedSince.delete(id)
+      this.holds.delete(id)
+    }
+    this.holdPins.set(id, binding.pin)
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
     const demand = record ? recordQuotaDemand(record, group) : undefined
@@ -200,18 +197,25 @@ export class UsageLimitAccountHolds {
     (await this.cutAgentHasOpenWork(id, cut.signedOut?.fence ?? cut.fence))
   private cutAgentHasOpenWork = async (id: string, fence: number | undefined) =>
     fence !== undefined && (await this.agentHasOpenWork?.(id, fence).catch(() => true)) === true
-  bindingHolds(id: string, host: AttributionHost, binding?: UsageLimitAttributionBinding) {
+  bindingHolds(id: string, host: UsageLimitAccountHost, binding?: UsageLimitAttributionBinding) {
     const holds = usageLimitAttributionBindingHolds(id, host, binding)
     if (!holds) {
       this.scopes.delete(id)
       this.bindings.delete(id)
       this.relaunched.forget(id)
+      // A new pin reads another account: the old account's move and hold no longer apply. The
+      // hold's own pin decides, not the binding's: an abandoned pass may name a pin left since.
+      const pin = claudeChatPin(host.store.getRecord(id))
+      if (this.holdPins.has(id) && this.holdPins.get(id) !== pin) {
+        this.movedSince.delete(id)
+        this.holds.delete(id)
+      }
     }
     return holds
   }
   private caches(): Map<string, unknown>[] {
-    const { holds, scopes, bindings, providers, demands, movedSince } = this
-    return [holds, scopes, bindings, providers, demands, movedSince]
+    const { holds, scopes, bindings, providers, demands, movedSince, holdPins } = this
+    return [holds, scopes, bindings, providers, demands, movedSince, holdPins]
   }
   retain(shown: ReadonlySet<string>): void {
     this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))

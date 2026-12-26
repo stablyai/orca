@@ -10,8 +10,13 @@ import { readJournalDomainEntity } from '../../../../../native-chat/agent-sessio
 import { applyJournalDomainItem } from '../../../../../native-chat/agent-session-journal/items/journal-domain-item'
 import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { installClaudeAccountPins } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
 import Database from '../../../../../sqlite/sync-database'
-import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER,
+  type RpcCallerIdentity
+} from '../../../callers/rpc-caller-identity'
 import {
   call,
   clearStructuredHostStub,
@@ -100,6 +105,15 @@ beforeEach(() => {
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
       reads: { sessionAgent: () => 'claude' },
+      deps: {
+        store: {
+          getRecord: () => ({
+            sessionId: SESSION,
+            provider: 'claude',
+            location: { workspaceId: 'bot-home', wslDistro: null }
+          })
+        }
+      },
       historyItem: async (_session: string, itemId: string) => {
         const read = readJournalDomainEntity(scope, { kind: 'item-detail', itemId })
         return read.kind === 'item-detail' ? read.item : null
@@ -114,6 +128,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  installClaudeAccountPins(undefined)
   clearStructuredHostStub()
   db.close()
 })
@@ -137,4 +152,19 @@ it("never sends the account id past this computer's own window", async () => {
   ]) {
     expect(JSON.stringify(await read(line, caller))).not.toContain('acct-a')
   }
+})
+
+it("says when the chat is pinned, so its row names no next account, only to this computer's window", async () => {
+  launchedOn('acct-a', 1)
+  const line = signedOutTurn('turn-1', 1)
+  expect(await read(line, DESKTOP_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
+  installClaudeAccountPins({ bot: (workspaceId) => (workspaceId === 'bot-home' ? 'acct-a' : null) })
+  expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty('result.accountPinned', true)
+  expect(await read(line, LOCAL_CLI_RPC_CALLER)).not.toHaveProperty('result.accountPinned')
+  // A chat started with `--account`, as a pinned bot's worker is bound.
+  installClaudeAccountPins({
+    bot: () => null,
+    launch: (sessionId) => (sessionId === SESSION ? 'acct-a' : null)
+  })
+  expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty('result.accountPinned', true)
 })

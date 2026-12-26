@@ -164,7 +164,7 @@ export class BotController {
   private readonly specialties = new Map<string, BotSpecialty>()
 
   async roster() {
-    return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
+    return readBotRoster(this.list(), this.deps, this.specialties)
   }
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
@@ -262,6 +262,11 @@ export class BotController {
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
+      }
+      if (updates.claudeAccountId !== undefined) {
+        // A crash inside the save debounce would put its chats back on the account it was moved off.
+        // A retry after a failed write sets the same account, so flush even when nothing changed.
+        await persistBotStore(store)
       }
       return next
     })
