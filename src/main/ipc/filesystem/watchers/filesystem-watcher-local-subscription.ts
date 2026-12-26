@@ -130,6 +130,8 @@ async function rewatchIfRetargeted(rootKey: string): Promise<void> {
   }
   // Recorded before the size check, so further events for this target do not repeat it.
   root.resolvedPath = target
+  // Queued changes happened in the old folder.
+  root.batch.events = []
   // Too large: keep the old watch until its target is deleted, which reinstalls the root.
   if (
     (await canWatchLinkedFolder(root.rootPath, root.rootPath)) &&

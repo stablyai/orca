@@ -120,6 +120,11 @@ async function tryStatIsDirectory(
   }
 }
 
+/** The link was repointed, so events from the old folder would name paths that now lead elsewhere. */
+function watchesFormerTarget(root: WatchedRoot): boolean {
+  return root.resolvedPath !== root.watchedPath
+}
+
 function overflowPayload(root: WatchedRoot): FsChangedPayload {
   return {
     worktreePath: root.rootPath,
@@ -194,7 +199,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       }
     )
 
-    if (root.batch.cancelled || root.listeners.size === 0) {
+    if (root.batch.cancelled || root.listeners.size === 0 || watchesFormerTarget(root)) {
       return
     }
 
@@ -329,6 +334,9 @@ export async function createLocalWatcher(
         }
 
         notifyLocalWatcherEvents(root, events)
+        if (watchesFormerTarget(root)) {
+          return
+        }
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
       },
@@ -336,6 +344,7 @@ export async function createLocalWatcher(
       {
         delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
         onWatchRootResolved: (watchRoot) => {
+          root.watchedPath = watchRoot
           root.resolvedPath = watchRoot
         },
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
