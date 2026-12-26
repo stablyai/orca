@@ -22,7 +22,6 @@ import {
   maintainRepoPackIndex
 } from './repo-pack-index-maintenance'
 import { isGitAutoMaintenanceDisabled, withoutLegacyGitConfigEnv } from './repo-pack-repack-guards'
-export { isGitAutoMaintenanceDisabled } from './repo-pack-repack-guards'
 import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
 import {
   PACK_REPACK_THRESHOLD,
@@ -40,7 +39,7 @@ import { readRepoCommonDirFromGit } from '../../worktrees/catalog/worktree-list-
 
 // Maintain native/WSL repos locally; SSH maintenance belongs on its execution host.
 
-export type RepoMaintenanceActivityProbe = () => boolean
+type RepoMaintenanceActivityProbe = () => boolean
 export type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
 
 const REPO_BUSY_PROBE_MAX = 64
@@ -160,7 +159,7 @@ function gitCommonDirForMainProcess(commonDir: string, wslDistro: string | undef
   return (isWindowsAbsolutePathLike(refs) ? win32 : posix).dirname(refs)
 }
 
-export type LocalRepoRefMaintenanceTargetArgs = {
+type LocalRepoRefMaintenanceTargetArgs = {
   /** `${runtimeKey}::${gitCommonDir}` -- already scoped to the execution host. */
   readonly key: string
   readonly repoPath: string
@@ -175,7 +174,7 @@ export function armLocalRepoRefMaintenance(args: LocalRepoRefMaintenanceTargetAr
   getLocalRepoRefMaintenance().arm(createLocalRepoRefMaintenanceTarget(args))
 }
 
-export function createLocalRepoRefMaintenanceTarget(
+function createLocalRepoRefMaintenanceTarget(
   args: LocalRepoRefMaintenanceTargetArgs
 ): RepoRefMaintenanceTarget {
   // Match command routing priority: native UNC cwd > explicit hint > project runtime router.
@@ -251,7 +250,7 @@ export function createLocalRepoRefMaintenanceTarget(
       return resolved ? refsDirectoryForMainProcess(resolved, effectiveWslDistro) : undefined
     },
     async isOptedOut(signal: AbortSignal) {
-      // E9: require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
+      // Require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
       if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
         throw new Error('Mapped drive classification is not verified')
       }

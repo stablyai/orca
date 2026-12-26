@@ -1,13 +1,14 @@
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import {
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+import type { AppStoreSet } from '../../types'
 
 /** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
-export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {
+export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UISlice> {
   return {
     agentsVisibleHostIds: null,
     setAgentsVisibleHostIds: (ids) => {
@@ -51,8 +52,14 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
       window.api.ui.set({ agentsShowSearch: v }).catch(console.error)
     },
     agentsReadFilter: DEFAULT_AGENTS_READ_FILTER,
+    agentsReadFilterStartupState: 'pending',
     setAgentsReadFilter: (v) => {
-      set({ agentsReadFilter: v })
+      set((s) => ({
+        agentsReadFilter: v,
+        ...(s.agentsReadFilterStartupState === 'pending'
+          ? { agentsReadFilterStartupState: 'overridden' as const }
+          : {})
+      }))
       window.api.ui.set({ agentsReadFilter: v }).catch(console.error)
     },
     agentsGroupBy: DEFAULT_AGENTS_GROUP_BY,

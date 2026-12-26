@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -10,9 +10,9 @@ import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
-  resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { resumeStructuredAgentQueue } from './structured-agent-session-queued-resume'
 import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages
@@ -70,19 +70,18 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       return {
-        ...captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider),
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
-        ...(record ? { provider: record.provider } : {}),
-        ...(record?.providerSwitchedAtFence !== undefined
-          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
-          : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider } } : {})
       }
@@ -139,8 +138,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {
