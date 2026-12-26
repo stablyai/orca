@@ -224,13 +224,13 @@ export class BotItemsEdits {
       eventId = move(comment)
     }
     const asked = status === 'needs_you' && item.status !== 'needs_you'
-    // A comment that asks nothing can leave an earlier ask open.
     const plain = status === 'needs_you' && comment !== null && !changes.ask
-    const ask = plain ? this.transactions.waitingAsk(item) : null
-    const advice = ask !== null && {
-      codes: ['still_asks'],
-      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), ask)
-    }
+    // No command here: offered one, an assistant took back a question nobody had answered.
+    const advice = plain &&
+      this.transactions.waitingAsk(item) !== null && {
+        codes: ['still_asks'],
+        tip: 'Posted. Your earlier question is still open for your owner, so the item stays Needs you.'
+      }
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 

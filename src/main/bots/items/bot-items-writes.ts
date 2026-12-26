@@ -71,7 +71,10 @@ export class BotItemsWrites {
         return { uid, eventId }
       }
       const written = this.tables.requireItem(uid)
-      const tip = botItemStillAsks(this.tables, written, this.transactions.waitingAsk(item))
+      const tip = botItemStillAsks(this.tables, written, this.transactions.waitingAsk(item), {
+        answered: ' (`--status done` if nothing is left)',
+        open: 'leave it'
+      })
       return { uid, eventId, advice: { codes: ['still_asks'], tip } }
     })
   }

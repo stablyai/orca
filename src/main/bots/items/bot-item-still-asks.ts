@@ -8,7 +8,7 @@ export function botItemStillAsks(
   tables: Pick<BotItemsTables, 'events'>,
   item: BotItemRecord,
   waitingAsk: number | null,
-  next = { answered: ' (`--status done` if nothing is left)', open: 'leave it' }
+  next: { answered: string; open: string }
 ): string {
   const asked = [...new Set([waitingAsk, item.questionEvent])]
     .flatMap((id) => (id === null ? [] : tables.events(item.uid, id - 1, 1)))
