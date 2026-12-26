@@ -105,10 +105,14 @@ export function listCapableSharedControlSockets(capability: string): ReadyShared
 export function startDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps & {
     subscribePowerEvents: (handlers: { away: () => void; back: () => void }) => () => void
+    onSample: () => void
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(reporter.tick, SAMPLE_INTERVAL_MS)
+  const timer = setInterval(() => {
+    reporter.tick()
+    deps.onSample()
+  }, SAMPLE_INTERVAL_MS)
   timer.unref?.()
   const unsubscribe = deps.subscribePowerEvents({
     away: () => reporter.setForcedAway(true),
