@@ -1,3 +1,9 @@
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../../shared/repository/repo-host-identity'
+import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   WorktreeVisibilityDefaults,
@@ -40,15 +46,23 @@ export function buildImportedWorktreesCardCandidates(args: {
   visibilityDefaultsByHost?: Partial<Record<ExecutionHostId, WorktreeVisibilityDefaults | null>>
 }): Map<string, ImportedWorktreesCardCandidate> {
   const visibleRepoIds = args.visibleWorktrees
-    ? new Set(args.visibleWorktrees.map((worktree) => worktree.repoId))
+    ? new Set(
+        args.visibleWorktrees.map((worktree) =>
+          getRepoHostIdentityForParts(
+            worktree.repoId,
+            getWorktreeExecutionHostId(worktree, undefined)
+          )
+        )
+      )
     : null
   const filterRepoIds = args.filterRepoIds?.length ? new Set(args.filterRepoIds) : null
   const candidates = new Map<string, ImportedWorktreesCardCandidate>()
   for (const repo of args.repos) {
+    const repoKey = getRepoHostIdentity(repo)
     if (filterRepoIds && !filterRepoIds.has(repo.id)) {
       continue
     }
-    if (visibleRepoIds && !visibleRepoIds.has(repo.id)) {
+    if (visibleRepoIds && !visibleRepoIds.has(repoKey)) {
       continue
     }
     // A hidden project draws nothing in the sidebar, notices included.
@@ -67,12 +81,14 @@ export function buildImportedWorktreesCardCandidates(args: {
         args.visibilityDefaultsByHost ?? {}
       )
     )
-    if (visibility !== 'hide' && !args.forceVisibleRepoIds?.has(repo.id)) {
+    if (visibility !== 'hide' && !args.forceVisibleRepoIds?.has(repoKey)) {
       continue
     }
-    const hiddenWorktrees = getHiddenImportedWorktrees(args.detectedWorktreesByRepo[repo.id])
+    const hiddenWorktrees = getHiddenImportedWorktrees(
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo)
+    )
     if (hiddenWorktrees.length > 0) {
-      candidates.set(repo.id, { repo, hiddenWorktrees })
+      candidates.set(repoKey, { repo, hiddenWorktrees })
     }
   }
   return candidates
