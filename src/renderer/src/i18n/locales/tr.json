@@ -1078,7 +1078,8 @@
       "show": "Göster",
       "waitingTitle": "{{project}} projesindeki kaydedilmemiş metin {{host}} için bekliyor",
       "opensWhenBack": "{{host}} geri geldiğinde kendiliğinden açılır.",
-      "openHere": "Burada aç"
+      "openHere": "Burada aç",
+      "openHereFailed": "Bazı dosyalar burada açılamadı. Metin saklanmaya devam ediyor."
     },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",

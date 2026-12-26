@@ -179,7 +179,12 @@ async function openHere(key: string): Promise<void> {
     return
   }
   notice.opening = true
-  await reopenFromNotice(texts.files, reopenClosedUnsavedFiles)
+  await reopenFromNotice(texts.files, reopenClosedUnsavedFiles, () =>
+    translate(
+      'editor.recoveredText.openHereFailed',
+      "Some files couldn't be opened here. The text is still kept."
+    )
+  )
   notice.opening = false
   refreshNotices()
 }

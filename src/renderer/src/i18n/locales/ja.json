@@ -27265,7 +27265,8 @@
       "show": "表示",
       "waitingTitle": "{{project}} の未保存のテキストが {{host}} を待っています",
       "opensWhenBack": "{{host}} が復帰すると自動的に開きます。",
-      "openHere": "ここで開く"
+      "openHere": "ここで開く",
+      "openHereFailed": "一部のファイルをここで開けませんでした。テキストは保持されています。"
     },
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",

@@ -1075,7 +1075,8 @@
       "show": "顯示",
       "waitingTitle": "{{project}} 中未儲存的文字正在等待 {{host}}",
       "opensWhenBack": "{{host}} 恢復後會自動開啟。",
-      "openHere": "在這裡開啟"
+      "openHere": "在這裡開啟",
+      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。"
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",

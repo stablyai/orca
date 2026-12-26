@@ -27973,7 +27973,8 @@
       "show": "Afficher",
       "waitingTitle": "Du texte non enregistré de {{project}} attend {{host}}",
       "opensWhenBack": "Il s’ouvrira automatiquement dès que {{host}} sera de nouveau disponible.",
-      "openHere": "Ouvrir ici"
+      "openHere": "Ouvrir ici",
+      "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé."
     },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",

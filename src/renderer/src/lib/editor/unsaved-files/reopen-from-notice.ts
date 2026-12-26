@@ -65,10 +65,17 @@ function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
   )
 }
 
+const reopenFailedMessage = (): string =>
+  translate(
+    'components.workspace.delete.unsavedEdits.reopenFailed',
+    "Some files couldn't be reopened. Open a workspace and try Reopen again."
+  )
+
 /** Reopens a notice's texts; only those that are open let go of their saved copies. Returns the others. */
 export async function reopenFromNotice(
   asked: readonly ClosedUnsavedFile[],
-  reopen: Parameters<typeof reopenAndShow>[1]
+  reopen: Parameters<typeof reopenAndShow>[1],
+  failedMessage = reopenFailedMessage
 ): Promise<readonly ClosedUnsavedFile[]> {
   const release = holdTextsBeingReopened(asked.flatMap(({ draft }) => draft ?? []))
   const failed = await reopenAndShow(asked, reopen)
@@ -83,12 +90,7 @@ export async function reopenFromNotice(
     useAppStore.setState(({ strandedEditorDrafts }) => ({
       strandedEditorDrafts: { ...strandedEditorDrafts }
     }))
-    toast.error(
-      translate(
-        'components.workspace.delete.unsavedEdits.reopenFailed',
-        "Some files couldn't be reopened. Open a workspace and try Reopen again."
-      )
-    )
+    toast.error(failedMessage())
   }
   return failed
 }
