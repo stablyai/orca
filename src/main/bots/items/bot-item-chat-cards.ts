@@ -131,18 +131,11 @@ export class BotItemChatCards {
       return
     }
     const { origin, posted } = saved
-    const rows = await store.viewRows([uid], true)
-    const item = rows.items[0]
-    if (!item) {
+    const { item, waitingAsk, ask, link, unknown } = await this.shownNow(store, uid, origin)
+    if (!item || unknown) {
       return
     }
-    const waitingAsk = parseBotItemEventId(rows.waitingAsks[uid] ?? '')
-    const ask = await askToShow(store, item, origin, rows.questions[uid], waitingAsk)
-    const link = ask && (await this.deps.linkOfChat(origin.botId, origin.rootChatId))
-    if (link === 'unavailable') {
-      return
-    }
-    if (ask && link && this.showsThere(origin, link)) {
+    if (ask && link) {
       if (posted?.open && posted.ask === ask.id) {
         return
       }
@@ -152,21 +145,42 @@ export class BotItemChatCards {
       if (await this.deps.replyPending(link)) {
         return
       }
+      const card = questionCard(item, ask)
       const ref = posted?.open || posted?.ask === ask.id ? posted.ref : undefined
-      const shown = await this.deps.put(origin, questionCard(item, ask), ref)
+      const shown = await this.deps.put(origin, card, ref).catch((error: unknown) => {
+        if (!ref || posted?.ask === ask.id) {
+          throw error
+        }
+        // Lark refuses to edit an old message; a new question must still reach the chat.
+        return this.deps.put(origin, card)
+      })
       if (shown) {
-        this.waiting.get(origin.externalId)?.delete(uid)
         await store.setItemChatCard(uid, { ask: ask.id, ref: shown, open: true })
+        this.waiting.get(origin.externalId)?.delete(uid)
       }
     } else if (posted?.open) {
+      // Listed until it is closed, so a failed edit is tried again after the chat's next reply.
+      const waiting = this.waiting.get(origin.externalId) ?? new Set()
+      this.waiting.set(origin.externalId, waiting.add(uid))
       const [asked, ...later] = await store.events(uid, posted.ask - 1, 100)
       const unanswered = item.status === 'needs_you' || waitingAsk !== null
       const closed = unanswered ? ({ how: 'open_in_orca' } as const) : answerOf(asked, later)
       const card = asked && { ...questionCard(item, asked), options: [], closed }
       if (card && (await this.deps.put(origin, card, posted.ref))) {
         await store.setItemChatCard(uid, { ...posted, open: false })
+        this.waiting.get(origin.externalId)?.delete(uid)
       }
     }
+  }
+
+  private async shownNow(store: BotItemsRemote, uid: string, origin: BotItemChatOrigin) {
+    const rows = await store.viewRows([uid], true)
+    const item = rows.items[0]
+    const waitingAsk = parseBotItemEventId(rows.waitingAsks[uid] ?? '')
+    const asked = item && (await askToShow(store, item, origin, rows.questions[uid], waitingAsk))
+    const link = asked && (await this.deps.linkOfChat(origin.botId, origin.rootChatId))
+    const there = link && link !== 'unavailable' && this.showsThere(origin, link) ? link : null
+    return { item, waitingAsk, ask: there && asked, link: there, unknown: link === 'unavailable' }
   }
 
   private showsThere(origin: BotItemChatOrigin, link: Link): boolean {
@@ -191,11 +205,9 @@ export class BotItemChatCards {
     if (!store || origin?.botId !== tap.botId || this.deps.accountOf(origin) !== tap.account) {
       return null
     }
-    const [item, [asked]] = await Promise.all([
-      store.get(target.uid),
-      store.events(target.uid, target.ask - 1, 1)
-    ])
-    const { decisions } = botItemQuestionShape(asked?.id === target.ask ? asked.data : {})
+    // The card may outlive its chat or its item's owner, so a tap counts only where it would show now.
+    const { item, ask } = await this.shownNow(store, target.uid, origin)
+    const { decisions } = botItemQuestionShape(ask?.id === target.ask ? ask.data : {})
     const reply = decisions.length === 1 && !decisions[0]!.multi && decisions[0]!.replies[tap.index]
     if (!reply || !item) {
       return null
@@ -249,7 +261,12 @@ async function askToShow(
   const asks = waitingAsk === null || botItemQuestionShape(latest.data).decisions.length > 0
   const ask = asks ? latest : (await store.events(item.uid, waitingAsk - 1, 1))[0]
   const by = ask?.actor
-  return by?.kind === 'bot' && by.botId === botId && by.chatId === rootChatId ? ask! : null
+  return by?.kind === 'bot' &&
+    by.botId === botId &&
+    by.chatId === rootChatId &&
+    ask!.data.suppressSlackOriginCard !== true
+    ? ask!
+    : null
 }
 
 /** How a question was answered. Words typed in Orca stay there: only an option's label is repeated. */

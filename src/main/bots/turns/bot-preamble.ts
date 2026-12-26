@@ -184,7 +184,10 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
   return provider && isBotAgent(provider) ? provider : botAgent
 }
 
-export type BotRulesOwner = Pick<Bot, 'name'> & BotChatAppLinks & BotWakeConnectionOwner
+export type BotRulesOwner = Pick<Bot, 'name'> &
+  Partial<Pick<Bot, 'notifications'>> &
+  BotChatAppLinks &
+  BotWakeConnectionOwner
 
 export function buildBotPreamble(
   input: {
@@ -276,7 +279,8 @@ export function botRulesBlock(
       slackLine: WHO_YOU_ACT_AS_SLACK,
       afterSlackLines: WHO_YOU_ACT_AS_AFTER_SLACK,
       slackLeaveThreadRule: SLACK_LEAVE_THREAD_RULE,
-      slackGuideLine: SLACK_GUIDE_LINE
+      slackGuideLine: SLACK_GUIDE_LINE,
+      itemCards: bot?.notifications?.needsPermission !== false
     }
   )
 }

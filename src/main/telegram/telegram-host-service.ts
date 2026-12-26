@@ -96,7 +96,12 @@ export class TelegramHostService {
       stateStore: this.stateStore,
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
-      onStateChange: () => deps.onStateChanged?.(),
+      onStateChange: (_, state) => {
+        if (state === 'connected') {
+          botItemChatCards()?.refresh()
+        }
+        deps.onStateChanged?.()
+      },
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
@@ -159,7 +164,6 @@ export class TelegramHostService {
     }
     this.bridge.startWatching()
     void this.bridge.drainReplies()
-    botItemChatCards()?.refresh()
   }
 
   stop(): void {

@@ -133,7 +133,8 @@ export class BotItemsStore {
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
   itemChatCard = (uid: string) => readItemChatCard(this.db, uid)
-  setItemChatCard = (uid: string, card: BotItemPostedCard) => writeItemChatCard(this.db, uid, card)
+  setItemChatCard = (uid: string, card: BotItemPostedCard) =>
+    this.readOnly ? undefined : writeItemChatCard(this.db, uid, card)
   chatCardUids = () => readChatCardUids(this.db)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>

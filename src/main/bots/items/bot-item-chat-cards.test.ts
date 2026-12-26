@@ -56,8 +56,9 @@ function setUp() {
   const state: {
     pending: boolean
     puts: number
+    editable: boolean
     link: Awaited<ReturnType<BotItemChatCardsDeps['linkOfChat']>>
-  } = { pending: false, puts: 0, link: { ...LINK } }
+  } = { pending: false, puts: 0, editable: true, link: { ...LINK } }
   const start = () => {
     const cards: BotItemChatCards = new BotItemChatCards({
       store: async () => remote,
@@ -70,6 +71,9 @@ function setUp() {
       accountOf: () => 'telegram:900',
       put: async (origin, card, ref) => {
         state.puts += 1
+        if (ref !== undefined && !state.editable) {
+          throw new Error('This message is too old to edit.')
+        }
         const at = ref === undefined ? chat.length : Number(ref)
         chat[at] = { ...card, to: origin.externalId }
         return String(at)
@@ -249,6 +253,51 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     ask(uid, 'Which week?', 'First', 'Second')
     expect(await cards.answer(tap(key, 0))).toBeNull()
     expect(answers(uid)).toHaveLength(1)
+  })
+
+  it('refuses a tap once its chat is unlinked or the item has moved on', async () => {
+    const { store, chat, state, start, add, ask, answers } = setUp()
+    const cards = start()
+    const uid = add('Release notes', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    cards.sync([uid])
+    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    const { key } = chat[0]!
+    state.link = null
+    expect(await cards.answer(tap(key, 0))).toBeNull()
+    state.link = { ...LINK }
+    // The card still has its buttons: nothing has told the chat yet.
+    store.reassign(uid, { kind: 'bot', botId: 'other', name: 'Other' }, ASSISTANT)
+    expect(await cards.answer(tap(key, 0))).toBeNull()
+    expect(answers(uid)).toEqual([])
+  })
+
+  it('keeps a question asked in private out of the chat after a later comment', async () => {
+    const { store, chat, start, add } = setUp()
+    const uid = add('Release notes', CHAT)
+    const questions = [{ prompt: 'Which salary band?', options: [{ label: 'A' }, { label: 'B' }] }]
+    store.set(
+      uid,
+      { status: 'needs_you', ask: { questions }, suppressSlackOriginCard: true },
+      ASSISTANT
+    )
+    store.set(uid, { status: 'needs_you', comment: 'Still waiting for you.' }, ASSISTANT)
+    start().sync([uid])
+    await settle()
+    expect(chat).toEqual([])
+  })
+
+  it('posts a new question when the old message can no longer be edited', async () => {
+    const { chat, state, start, add, ask } = setUp()
+    const cards = start()
+    const uid = add('Release notes', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    cards.sync([uid])
+    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    state.editable = false
+    ask(uid, 'Which week?', 'First', 'Second')
+    cards.sync([uid])
+    await vi.waitFor(() => expect(chat[1]?.body).toBe('Which week?'))
   })
 
   it('waits until the running reply has gone out', async () => {

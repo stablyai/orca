@@ -25,7 +25,8 @@ const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
 /** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
 export function buildNonSlackChatAppLines(
   cli: string,
-  chatApps: readonly ChatAppSource[] | undefined
+  chatApps: readonly ChatAppSource[] | undefined,
+  itemCards = true
 ): string[] {
   if (!chatApps?.length) {
     return []
@@ -64,7 +65,7 @@ export function buildNonSlackChatAppLines(
       lines.push(tagLine)
     }
   }
-  if (seen.has('lark') || seen.has('telegram')) {
+  if (itemCards && (seen.has('lark') || seen.has('telegram'))) {
     lines.push(
       "- An item a person started in your Feishu / Lark or Telegram chat: Orca posts its Needs you question there itself as a card, so don't repeat it."
     )
@@ -89,6 +90,8 @@ export function renderBotBlockWithChatApps(
     afterSlackLines: readonly string[]
     slackLeaveThreadRule: string
     slackGuideLine: string
+    /** Off when the owner turned off Needs permission notifications, which item cards follow. */
+    itemCards: boolean
   }>
 ): string {
   if (!chatApps) {
@@ -96,7 +99,7 @@ export function renderBotBlockWithChatApps(
   }
   const hasSlack = chatApps.includes('slack')
   const leaveApps = leaveThreadAppsPhrase(chatApps)
-  const extraLines = buildNonSlackChatAppLines('orca', chatApps)
+  const extraLines = buildNonSlackChatAppLines('orca', chatApps, options.itemCards)
   if (hasSlack && extraLines.length === 0 && leaveApps === 'Slack') {
     return sections.block
   }
