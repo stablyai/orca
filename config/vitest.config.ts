@@ -249,51 +249,52 @@ export default defineConfig(() => {
   // re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
   // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
   // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
-  const runtimeProject = process.versions.bun ? bunProject : nodeProject
-  const sharedWorkerFiles =
-    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
-      ? []
-      : filesSafeToShareWorker(
-          process.cwd(),
-          scopedRuntimeFiles ??
-            globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
-              .map((file) => file.replaceAll('\\', '/'))
-              .filter((file) => !nodeRuntimeFiles.has(file)),
-          [
+  const sharesWorkers =
+    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE !== '1' && process.platform !== 'win32'
+  const splitSharedFiles = (project: typeof bunProject | typeof nodeProject, files: string[]) => {
+    const sharedPatterns = sharesWorkers
+      ? workerFilePatterns(
+          filesSafeToShareWorker(process.cwd(), files, [
             { find: '#shared', replacement: resolve('src/shared') },
             { find: '@renderer', replacement: resolve('src/renderer/src') },
             { find: '@', replacement: resolve('src/renderer/src') }
-          ]
+          ])
         )
-  const sharedPatterns = workerFilePatterns(sharedWorkerFiles)
-  const sharedProjects =
-    sharedPatterns.length > 0
-      ? [
-          {
-            ...runtimeProject,
-            test: {
-              ...runtimeProject.test,
-              name: `${runtimeProject.test.name}-shared`,
-              include: sharedPatterns,
-              isolate: false,
-              runner: resolve(
-                'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
-              ),
-              setupFiles: [
-                ...runtimeProject.test.setupFiles,
-                resolve(
-                  'config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs'
-                )
-              ]
-            }
-          }
-        ]
       : []
-  runtimeProject.test.exclude = [
-    ...(runtimeProject.test.exclude ?? testOptions.exclude),
-    ...sharedPatterns
-  ]
-  const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
+    if (sharedPatterns.length === 0) {
+      return [project]
+    }
+    const shared = {
+      ...project,
+      test: {
+        ...project.test,
+        name: `${project.test.name}-shared`,
+        include: sharedPatterns,
+        isolate: false,
+        runner: resolve(
+          'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
+        ),
+        setupFiles: [
+          ...project.test.setupFiles,
+          resolve('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
+        ]
+      }
+    }
+    const isolated = {
+      ...project,
+      test: { ...project.test, exclude: [...project.test.exclude, ...sharedPatterns] }
+    }
+    return [isolated, shared]
+  }
+  const runtimeFiles =
+    scopedRuntimeFiles ??
+    globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !nodeRuntimeFiles.has(file))
+  const nodeFiles = scopedFiles?.filter(isNodeRuntimeFile) ?? [...nodeRuntimeFiles]
+  const projects = process.versions.bun
+    ? [...splitSharedFiles(bunProject, runtimeFiles), ...splitSharedFiles(nodeProject, nodeFiles)]
+    : splitSharedFiles(nodeProject, runtimeFiles)
 
   return {
     ...vitestBaseConfig,

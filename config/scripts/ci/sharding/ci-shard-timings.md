@@ -7,6 +7,8 @@ zero, or invalid durations use the baseline's positive median (1 second when no
 positive evidence exists). Deleted files never enter discovery. Unit weights
 include measured environment startup, preparation, setup, imports and test execution;
 no uniform overhead is added.
+Node test files that share a worker are assigned in groups of 16, so each shard that
+gets any has enough of them to reuse loaded modules.
 
 Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions;
 Vitest's default sort, workers and isolation remain intact. It is enabled only by

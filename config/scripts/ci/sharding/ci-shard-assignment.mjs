@@ -18,7 +18,8 @@ export function rankFilesByDuration(files, timings, overheadMs = 0) {
   return { weighted, fallbackMs }
 }
 
-export function balanceFiles(files, count, timings, overheadMs = 0) {
+/** Each of `groups` lists files that must land on one shard. */
+export function balanceFiles(files, count, timings, overheadMs = 0, groups = []) {
   if (!Number.isInteger(count) || count < 1) {
     throw new Error('Invalid shard count')
   }
@@ -27,15 +28,22 @@ export function balanceFiles(files, count, timings, overheadMs = 0) {
   }
   const { weighted, fallbackMs } = rankFilesByDuration(files, timings, overheadMs)
   const shards = Array.from({ length: count }, () => ({ files: [], durationMs: 0 }))
-  for (const entry of weighted) {
+  const groupByFile = new Map(groups.flatMap((group) => group.map((file) => [file, group])))
+  const units = [...Map.groupBy(weighted, ({ file }) => groupByFile.get(file) ?? file).values()]
+    .map((entries) => ({
+      files: entries.map(({ file }) => file),
+      durationMs: entries.reduce((total, entry) => total + entry.durationMs, 0)
+    }))
+    .sort((a, b) => b.durationMs - a.durationMs || compareIds(a.files[0], b.files[0]))
+  for (const unit of units) {
     const target = shards.reduce((best, shard) =>
       shard.durationMs < best.durationMs ||
       (shard.durationMs === best.durationMs && shard.files.length < best.files.length)
         ? shard
         : best
     )
-    target.files.push(entry.file)
-    target.durationMs += entry.durationMs
+    target.files.push(...unit.files)
+    target.durationMs += unit.durationMs
   }
   for (const shard of shards) {
     shard.files.sort(compareIds)
