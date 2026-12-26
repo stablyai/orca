@@ -4,7 +4,26 @@ import { wakeFolderRepoGitUpgradeWatch } from './folder-repo-git-upgrade-wake'
 
 export type RemoteConfigStamp = { path: string; signature: string }
 
-export const missingRemoteConfigs = new Map<string, RemoteConfigStamp>()
+type WatchedConfig = RemoteConfigStamp & { retryAfter?: number }
+
+export const missingRemoteConfigs = new Map<string, WatchedConfig>()
+
+export function isConfigWatchPaused(config: WatchedConfig | undefined): boolean {
+  return config?.retryAfter !== undefined && config.retryAfter > Date.now()
+}
+
+export function pauseMissingRemoteConfig(key: string): ((retryAfter?: number) => void) | undefined {
+  const previous = missingRemoteConfigs.get(key)
+  if (!previous) {
+    return
+  }
+  // Replace the entry so a stat already in flight cannot restart this probe.
+  const pending = { ...previous, retryAfter: Infinity }
+  missingRemoteConfigs.set(key, pending)
+  return (retryAfter = 0) => {
+    pending.retryAfter = retryAfter
+  }
+}
 
 export function getRepoLocationKey(
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>

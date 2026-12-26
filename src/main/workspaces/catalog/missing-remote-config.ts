@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { Repo } from '#shared/repository/repo-types'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
@@ -21,6 +21,7 @@ import {
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   getRepoLocationKey,
+  isConfigWatchPaused,
   missingRemoteConfigs,
   type RemoteConfigStamp
 } from './missing-remote-config-cache'
@@ -28,6 +29,15 @@ import {
 async function readStamp(path: string): Promise<RemoteConfigStamp> {
   const info = await stat(path, { bigint: true })
   return { path, signature: fileStatSignature(info) }
+}
+
+function configSlot(repo: Repo, signal: AbortSignal) {
+  return {
+    priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+    scopeKey: repo.path,
+    boundStallReleases: true,
+    signal
+  }
 }
 
 export function needsRemoteConfigStamp(repo: Repo): boolean {
@@ -39,28 +49,36 @@ export function needsRemoteConfigStamp(repo: Repo): boolean {
 }
 
 // Capture before Git so a remote added before the first poll cannot become the baseline.
-export async function readConfigBeforeProbe(
+export function readConfigBeforeProbe(
   repo: Repo,
   signal: AbortSignal
 ): Promise<RemoteConfigStamp | undefined> {
-  const distro = wslDistroForPath(repo.path)
-  if (distro && (await blockedWslDistroForPath(repo.path))) {
-    return undefined
-  }
-  const beforeTouch = wslStopTripwireForPath(repo.path)
-  const read = resolveGitCommonDirectory(repo.path, {
-    signal,
-    beforeTouch,
-    wslDistro: distro ?? undefined
-  }).then((common) => {
-    if (!common || wslDistroForPath(common) !== distro) {
-      return undefined
-    }
-    signal.throwIfAborted()
-    beforeTouch()
-    return readStamp(join(common, 'config'))
-  })
-  return withTimeout(read, 2_000, undefined)
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_000)])
+  const read = withBackgroundWorktreeFsSlot(
+    async () => {
+      const distro = wslDistroForPath(repo.path)
+      if (distro && (await blockedWslDistroForPath(repo.path))) {
+        return undefined
+      }
+      const checkDistro = wslStopTripwireForPath(repo.path)
+      const beforeTouch = (): void => {
+        deadline.throwIfAborted()
+        checkDistro()
+      }
+      const common = await resolveGitCommonDirectory(repo.path, {
+        beforeTouch,
+        wslDistro: distro ?? undefined
+      })
+      if (!common || wslDistroForPath(common) !== distro) {
+        return undefined
+      }
+      beforeTouch()
+      return readStamp(join(common, 'config'))
+    },
+    configSlot(repo, deadline)
+  )
+  // Stop waiting at the deadline, but keep any native read charged to its slot until it settles.
+  return waitForPromiseWithSignal(read, deadline).catch(() => undefined)
 }
 
 const checking = new Set<string>()
@@ -118,7 +136,7 @@ export function pollMissingRemoteConfigs(
       continue
     }
     watching = true
-    if (checking.has(key) || isWslMoveRepoBlocked(repo)) {
+    if (checking.has(key) || isConfigWatchPaused(previous) || isWslMoveRepoBlocked(repo)) {
       continue
     }
     const distro = wslDistroForPath(previous.path)
@@ -129,11 +147,10 @@ export function pollMissingRemoteConfigs(
       nextWslCheck = start + WSL_UNC_RUNNING_LEASE_MS
     }
     checking.add(key)
-    void withBackgroundWorktreeFsSlot(() => configChanged(repo, previous, signal, start), {
-      priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-      scopeKey: repo.path,
-      signal
-    })
+    void withBackgroundWorktreeFsSlot(
+      () => configChanged(repo, previous, signal, start),
+      configSlot(repo, signal)
+    )
       .then((changed) => {
         if (changed && !signal.aborted && missingRemoteConfigs.get(key) === previous) {
           recheck(repo.id)
