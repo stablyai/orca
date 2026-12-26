@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { OwnerAccountsState } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
-import type { ClaudeManagedAccountSummary } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { remoteClaudeAccountsKey } from './native-chat-claude-account-remote-key'
 
 // The host reports a saved account's own folder whether or not it borrows System default's login.
