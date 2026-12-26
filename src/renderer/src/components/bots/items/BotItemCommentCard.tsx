@@ -6,17 +6,18 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CornerDownRight } from 'lucide-react'
+import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import { botItemCommentFiles } from '../../../../../shared/bots/items/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
   type BotItemPendingCommentNotice
-} from '../../../../../shared/bots/bot-item-pending-comment-row'
+} from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
@@ -26,13 +27,16 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
-import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
+import type { BotItemActivityEntry } from '../../../../../shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../../shared/bots/bot-item-actor-name'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
+} from '../../../../../shared/bots/items/bot-item-actor-name'
+import {
+  botItemQuestionLine,
+  botItemQuestionShape
+} from '../../../../../shared/bots/items/bot-item-ask'
+import { botItemAnswerWords } from '../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
@@ -61,10 +65,12 @@ export function BotItemCommentCard({
   onJump,
   liveAskId,
   notice,
+  offline = false,
   onRetry,
   onDiscard,
   quickReplies,
-  latest = false
+  latest = false,
+  grows = false
 }: {
   bot: Bot
   item: BotItem
@@ -74,12 +80,15 @@ export function BotItemCommentCard({
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
   notice?: BotItemPendingCommentNotice | null
+  offline?: boolean
   onRetry?: () => void
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
+  /** The answer a waiting card stood in for. */
+  grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -155,6 +164,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
+      grows={grows}
       tag={waiting ? <NeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
@@ -290,7 +300,12 @@ export function BotItemCommentCard({
                 'Waiting for upload to finish…'
               )}
             </span>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
+            <button
+              type="button"
+              disabled={offline}
+              className="hover:underline disabled:pointer-events-none disabled:opacity-50"
+              onClick={onDiscard}
+            >
               {t('bots.items.activity.discard', 'Discard')}
             </button>
           </div>
@@ -300,8 +315,9 @@ export function BotItemCommentCard({
         ) : null}
         {notice?.kind === 'failure' ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>
+          <div className="mt-2 space-y-1.5 text-xs">
+            <div role="alert" className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
+              <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-destructive" />
               {notice.uploadFailureReason === 'stalled'
                 ? t(
                     'components.native-chat.composer.uploadStalled',
@@ -310,17 +326,27 @@ export function BotItemCommentCard({
                 : notice.uploadFailed
                   ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
                   : t('bots.items.activity.notSent', 'Not sent.')}
-            </span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={onRetry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={offline}
+                onClick={onRetry}
+              >
+                {t('bots.items.activity.retry', 'Retry')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="xs"
+                disabled={offline}
+                onClick={onDiscard}
+              >
+                {t('bots.items.activity.discard', 'Discard')}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

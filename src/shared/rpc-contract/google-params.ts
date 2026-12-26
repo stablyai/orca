@@ -20,6 +20,9 @@ export const GoogleStatusParams = lazyZodSchema(() =>
 export const GoogleClientImportParams = lazyZodSchema(() =>
   z.object({
     ...Caller,
+    setup: z
+      .object({ botId: z.string().min(1).max(200), runId: z.string().min(1).max(80) })
+      .optional(),
     /** The client file's text, as downloaded from Google Cloud Console. */
     file: z.string().min(1).max(GOOGLE_CLIENT_FILE_MAX_BYTES)
   })

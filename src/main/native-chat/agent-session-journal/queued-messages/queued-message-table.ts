@@ -25,6 +25,19 @@ export function isUnsettledQueuedMessage(row: Pick<QueuedMessageRow, 'state'>): 
   return row.state === 'waiting' || row.state === 'returned'
 }
 
+type QueuedMessageAuthor = { unattended?: boolean; body?: AgentJournalMessageItem }
+
+/** Whether an attempt admitted from this selected current card counts as the person's own input. */
+export function journalDomainAdmittedPersonal(card: QueuedMessageAuthor): boolean {
+  return card.unattended !== true && card.body?.from === undefined
+}
+
+/** A person's own text from Orca, whose queue offers them Resume. Mail, internal cards, automation
+ *  runs and connector messages have nobody there to press it. */
+export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
+  return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -47,6 +60,10 @@ export type QueuedMessageRow = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
+  /** The sender chose no settings: only while joining a running turn does it take that turn's. */
+  steerWithRunningTurnOptions?: true
+  /** Nobody chose this message's model: it runs on the chat's at delivery, not the one in `options`. */
+  followsChatModel?: true
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

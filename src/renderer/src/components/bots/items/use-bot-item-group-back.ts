@@ -1,7 +1,7 @@
 // Back from an item, in the one group that held its row when the list mounted: the row is found by uid
 // (an update can move it first) near where it was among the shown rows, unfolding the group, and focused once.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { focusBotItemBackRow } from './bot-item-row-tab-stops'
 import { NEAR_ROWS } from './bot-item-row-picks'
 

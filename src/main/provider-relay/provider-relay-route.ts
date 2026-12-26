@@ -2,7 +2,7 @@ import {
   isDaemonRestartInFlight,
   settledDaemonRestart
 } from '../daemon/providers/lifecycle/daemon-restart-state'
-import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed } from '../host/host-shutdown-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { orcadProviderSpawnAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
@@ -87,16 +87,24 @@ export async function withRelaySpawnAdmission<T>(
 }
 
 export async function spawnWithProviderAdmission(
-  admit: () => Promise<() => void>,
-  spawn: () => ManagedProviderProcess
+  admit: (() => Promise<() => void>) | undefined,
+  spawn: () => ManagedProviderProcess,
+  beforeSpawn?: () => Promise<void>
 ): Promise<ManagedProviderProcess> {
-  const release = await admit()
+  const release = admit ? await admit() : undefined
   try {
+    if (beforeSpawn) {
+      await beforeSpawn()
+      assertProviderSpawnAllowed()
+    }
     const managed = spawn()
+    if (!release) {
+      return managed
+    }
     void awaitProviderChildSpawn(managed.child).then(release, release)
     return managed
   } catch (error) {
-    release()
+    release?.()
     throw error
   }
 }

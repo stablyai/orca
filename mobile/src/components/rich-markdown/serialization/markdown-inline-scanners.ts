@@ -1,8 +1,10 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
+import { SPELLED_ANGLE } from './markdown-spelled-angles'
 
 const BARE_URL_BODY = /[^\s<>]*/y
+const SPELLED_ANGLE_AT = new RegExp(SPELLED_ANGLE, 'iy')
 
 /** Monotonic search cursor tuple `[pos, noMatchFrom]` so failed image/link scans never rescan the same suffix. */
 export type SearchCursor = [number, number]
@@ -109,31 +111,39 @@ export function createParenCloseLookup(text: string): ParenCloseLookup {
   }
 }
 
-function nextCharPos(text: string, ch: string, from: number, cursor: SearchCursor): number {
+function skipBracketBackslash(text: string, i: number): number {
+  const next = text.charCodeAt(i + 1)
+  return next === 92 || next === 91 || next === 93 ? i + 2 : i + 1
+}
+
+// Monotonic next unescaped `]`: caches the verified unescaped position so repeated `![` openers stay O(n).
+function nextUnescapedCloseBracket(text: string, from: number, cursor: SearchCursor): number {
   if (from >= cursor[1]) {
     return -1
   }
-  if (cursor[0] < from) {
-    const found = text.indexOf(ch, from)
-    if (found === -1) {
-      if (from < cursor[1]) {
-        cursor[1] = from
-      }
-      return -1
-    }
-    cursor[0] = found
+  if (cursor[0] >= from) {
+    return cursor[0]
   }
-  return cursor[0]
+  for (let pos = text.indexOf(']', from); pos !== -1; pos = text.indexOf(']', pos + 1)) {
+    if (!oddBackslashesBefore(text, from, pos)) {
+      cursor[0] = pos
+      return pos
+    }
+  }
+  if (from < cursor[1]) {
+    cursor[1] = from
+  }
+  return -1
 }
 
-// Image scanner for `![alt](target)`: a monotonic `]` cursor, then the destination's own `)`.
+// Image scanner for `![alt](target)`: a monotonic unescaped `]` cursor, then the destination's own `)`.
 export function scanImg(
   text: string,
   start: number,
   bracketCursor: SearchCursor,
   closeParenFor: ParenCloseLookup
 ): ScannedBracket | null {
-  const altEnd = nextCharPos(text, ']', start + 2, bracketCursor)
+  const altEnd = nextUnescapedCloseBracket(text, start + 2, bracketCursor)
   if (altEnd === -1 || text.charCodeAt(altEnd + 1) !== 40 /* ( */) {
     return null
   }
@@ -157,8 +167,7 @@ export function scanLink(
   while (i < len) {
     const code = text.charCodeAt(i)
     if (code === 92 /* \ */) {
-      const next = text.charCodeAt(i + 1)
-      i += next === 92 || next === 91 ? 2 : 1
+      i = skipBracketBackslash(text, i)
     } else if (code === 96 /* ` */) {
       if (failedCodeSpans?.has(i)) {
         return [null, crossed]
@@ -176,8 +185,8 @@ export function scanLink(
       let altEnd = i + 2
       while (altEnd < len) {
         const c = text.charCodeAt(altEnd)
-        if (c === 92 && text.charCodeAt(altEnd + 1) === 91) {
-          altEnd += 2
+        if (c === 92 /* \ */) {
+          altEnd = skipBracketBackslash(text, altEnd)
         } else if (c === 93 || c === 91) {
           break
         } else {
@@ -269,6 +278,7 @@ export function bareUrlLinkEnd(url: string): number {
 }
 
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
+// A `<` or `>` ends the URL however it is spelled.
 export function scanUrl(
   text: string,
   schemeEnd: number,
@@ -277,12 +287,20 @@ export function scanUrl(
   if (!canCloseAt) {
     BARE_URL_BODY.lastIndex = schemeEnd
     BARE_URL_BODY.exec(text)
-    return BARE_URL_BODY.lastIndex
+    const end = BARE_URL_BODY.lastIndex
+    const angle = text.slice(schemeEnd, end).search(SPELLED_ANGLE)
+    return angle === -1 ? end : schemeEnd + angle
   }
   for (let i = schemeEnd; i < text.length;) {
     const code = text.charCodeAt(i)
     if (code === 60 || code === 62 || isSpaceCode(code)) {
       return i
+    }
+    if (code === 38 /* & */) {
+      SPELLED_ANGLE_AT.lastIndex = i
+      if (SPELLED_ANGLE_AT.test(text)) {
+        return i
+      }
     }
     if (code === 42 || code === 95 || code === 126) {
       if (code !== 126 && oddBackslashesBefore(text, schemeEnd, i)) {

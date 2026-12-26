@@ -8,7 +8,8 @@ import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut,
-  type SwitchReset
+  type SwitchReset,
+  type UsageLimitHoldCut
 } from './structured-agent-session-usage-limit-chain'
 import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -117,7 +118,7 @@ export function accountSwitchRoom(
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: UsageLimitHoldCut,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)
@@ -216,7 +217,7 @@ export function timedQuota(
   ) {
     return cut
   }
-  const failed = usageLimitCutLaunch(record.launchedAccount, failure.fence).accountId
+  const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
@@ -252,10 +253,7 @@ export function followMove(
   ) {
     return false
   }
-  const source = usageLimitCutLaunch(
-    record.launchedAccount,
-    cut.signedOut?.fence ?? cut.fence
-  ).accountId
+  const source = usageLimitCutLaunch(record, cut.signedOut?.fence ?? cut.fence).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (
     !!source &&

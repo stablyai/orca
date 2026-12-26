@@ -4,16 +4,40 @@ import type {
   RuntimeTerminalWaitBlockedReason,
   RuntimeTerminalWaitCondition
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  isDeliberateTerminalExit,
+  type TerminalExitCause
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 type ReadonlyTerminalStateRecord = {
   connected: boolean
   lastExitCode: number | null
   lastExitCause?: TerminalExitCause | null
+  lastExitUnasked?: boolean
+}
+
+/** The exit cause a readiness wait reports: a stop Orca made unasked names none. */
+function readinessExitCause(
+  pty: ReadonlyTerminalStateRecord
+): TerminalExitCause | null | undefined {
+  const cause = pty.lastExitCause
+  return cause && pty.lastExitUnasked && isDeliberateTerminalExit(cause) ? null : cause
 }
 
 export function buildPtyTerminalWaitExitError(pty: ReadonlyTerminalStateRecord): Error {
-  return Object.assign(new Error('terminal_exited'), { terminalExitCause: pty.lastExitCause })
+  return Object.assign(new Error('terminal_exited'), { terminalExitCause: readinessExitCause(pty) })
+}
+
+/** Whether the terminal a failed start waited on was closed by someone, which is no fault of its agent. */
+export function isOperatorClosedTerminalError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'terminalExitCause' in error &&
+    typeof error.terminalExitCause === 'object' &&
+    error.terminalExitCause !== null &&
+    'kind' in error.terminalExitCause &&
+    error.terminalExitCause.kind === 'operator_close'
+  )
 }
 
 /** The process exit a terminal wait error proves; operator closes and unreported causes prove nothing. */
@@ -47,7 +71,7 @@ export function buildPtyTerminalWaitResult(
     getPtyTerminalState(pty),
     pty.lastExitCode,
     undefined,
-    pty.lastExitCause
+    condition === 'exit' ? pty.lastExitCause : readinessExitCause(pty)
   )
 }
 
@@ -63,7 +87,7 @@ export function buildPtyTerminalWaitBlockedResult(
     getPtyTerminalState(pty),
     pty.lastExitCode,
     blockedReason,
-    pty.lastExitCause
+    condition === 'exit' ? pty.lastExitCause : readinessExitCause(pty)
   )
 }
 
@@ -80,7 +104,8 @@ export function buildTerminalWait(
     condition,
     satisfied: blockedReason === undefined,
     status,
-    exitCode,
+    // An unproven cause leaves the code unproven too: macOS login reports 0 whatever its shell returned.
+    exitCode: exitCause?.kind === 'unknown' ? null : exitCode,
     ...(exitCause ? { exitCause } : {}),
     ...(blockedReason ? { blockedReason } : {})
   }

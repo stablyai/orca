@@ -1,14 +1,34 @@
 import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
+import type {
+  BackendWindowTableRow,
+  BackendWindowVisibilityState
+} from '../../../shared/backend/backend-window-host-contract'
+import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
   fullAppWindows,
   isAppWindowRendererCrashed,
   onAppWindowsChanged,
   windowOfSender,
-  isFullAppWindowKind
+  isFullAppWindowKind,
+  type AppWindowEntry
 } from '../../window/app-window-registry'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+
+export function windowTableRowOf(entry: AppWindowEntry | null): BackendWindowTableRow | undefined {
+  if (!entry || !isFullAppWindowKind(entry.kind)) {
+    return undefined
+  }
+  return {
+    windowKey: entry.windowKey,
+    kind: entry.kind,
+    rendererId: entry.webContentsId,
+    windowId: typeof entry.window.id === 'number' ? entry.window.id : 0,
+    crashed: isAppWindowRendererCrashed(entry),
+    focused: typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false
+  }
+}
 
 export function worktreeSenderWindow(sender: WebContents) {
   const entry = windowOfSender(sender)
@@ -18,34 +38,89 @@ export function worktreeSenderWindow(sender: WebContents) {
   return { kind: entry.kind, windowKey: entry.windowKey }
 }
 
+function serializeAndMoreForms(forms: Readonly<Record<string, string>> | undefined): string {
+  if (!forms) {
+    return ''
+  }
+  return Object.entries(forms)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\x1f')
+}
+
+function buildLocalizedAndMoreForms(): Record<string, string> {
+  const sampleCounts = [
+    ['one', 1],
+    ['few', 2],
+    ['many', 5],
+    ['other', 10]
+  ] as const
+  const forms: Record<string, string> = {}
+  for (const [category, sample] of sampleCounts) {
+    forms[category] = translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+      count: sample,
+      defaultValue_one: 'and {{count}} more'
+    }).replace(String(sample), '{{count}}')
+  }
+  return forms
+}
+
+function serializeVisibilityState(state: BackendWindowVisibilityState): string {
+  const rows = state.windows
+    .map(
+      (r) =>
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}`
+    )
+    .join('|')
+  const labels = [
+    state.labels?.mainWindow ?? '',
+    state.labels?.floatingTerminal ?? '',
+    state.labels?.locale ?? '',
+    serializeAndMoreForms(state.labels?.andMoreForms)
+  ].join('\0')
+  return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
+}
+
 export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {
   const shown = new WeakSet<BrowserWindow>()
   const contents = new WeakMap<BrowserWindow, WebContents>()
   let connected = false
-  const publish = (focused = false, reconnected = false, closedKey?: string): void => {
+  let lastSerialized: string | null = null
+  const publish = (focusedEvent = false, reconnected = false): void => {
     if (!connected) {
       return
     }
-    const windows = fullAppWindows().filter((entry) => !isAppWindowRendererCrashed(entry))
+    const allFull = fullAppWindows()
+    const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
+    const rows = allFull
+      .map(windowTableRowOf)
+      .filter((row): row is BackendWindowTableRow => row !== undefined)
+      .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
     let battery = false
     try {
       battery = powerMonitor.isOnBatteryPower()
-    } catch {
-      // An unavailable power API does not imply battery power.
+    } catch {}
+    const state: BackendWindowVisibilityState = {
+      live: liveWindows.length > 0,
+      visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      focused: focusedEvent || rows.some((row) => row.focused),
+      battery,
+      ...(reconnected ? { reconnected: true } : {}),
+      labels: {
+        mainWindow: translateMain('menu.mainWindow', 'Main Window'),
+        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+        locale: mainI18n.language || 'en',
+        andMoreForms: buildLocalizedAndMoreForms()
+      },
+      windows: rows
     }
-    const state = {
-      live: windows.length > 0,
-      visible: windows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
-      workspaceKeys: windows
-        .filter((entry) => entry.kind === 'workspace')
-        .map((entry) => entry.windowKey),
-      unregisteredWorkspaceKey: closedKey,
-      reconnected,
-      focused,
-      battery
+    const serialized = serializeVisibilityState(state)
+    if (!reconnected && serialized === lastSerialized) {
+      return
     }
+    lastSerialized = serialized
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: 'window:visibility',
         senderId: 0,
         args: [state]
@@ -67,6 +142,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     window.on('hide', refresh)
     window.on('minimize', refresh)
     window.on('focus', focus)
+    window.on('blur', refresh)
     contents.set(window, window.webContents)
     window.webContents.on('render-process-gone', refresh)
     window.webContents.on('did-finish-load', refresh)
@@ -77,6 +153,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     window.off('hide', refresh)
     window.off('minimize', refresh)
     window.off('focus', focus)
+    window.off('blur', refresh)
     contents.get(window)?.off('render-process-gone', refresh)
     contents.get(window)?.off('did-finish-load', refresh)
   }
@@ -92,22 +169,28 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     } else {
       unwatch(entry.window)
     }
-    const closedKey =
-      type === 'unregistered' && entry.kind === 'workspace' ? entry.windowKey : undefined
-    publish(false, false, closedKey)
+    publish()
   })
   powerMonitor.on('on-battery', refresh)
   powerMonitor.on('on-ac', refresh)
+  mainI18n.on('languageChanged', refresh)
   return {
+    refresh,
     connectionChanged(next: boolean, reconnected = false) {
       connected = next
+      if (!next) {
+        lastSerialized = null
+        return
+      }
       publish(false, reconnected)
     },
     dispose() {
       connected = false
+      lastSerialized = null
       unsubscribe()
       powerMonitor.off('on-battery', refresh)
       powerMonitor.off('on-ac', refresh)
+      mainI18n.off('languageChanged', refresh)
       for (const { window } of fullAppWindows()) {
         unwatch(window)
       }

@@ -4,19 +4,23 @@ import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import { translateSmartWorkspaceEmptyHint } from './smart-workspace-empty-hint'
 import { RowIcon, RowLabel } from './smart-workspace-source-row-content'
-import type { RowEntry } from '../name-field/smart-workspace-name-field-model'
+import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { WorkItemSourceSearch } from './use-work-item-source-search'
 
 export function SmartWorkspaceSourceResultList({
   model,
+  listRef,
   onSelect,
   isLinked,
   beforeResults,
   emptyHint,
   isRowDisabled,
-  focusBehavior
+  focusBehavior,
+  retryButtonRef,
+  returnFocusRef
 }: {
   model: Pick<
     WorkItemSourceSearch,
@@ -35,13 +39,17 @@ export function SmartWorkspaceSourceResultList({
     | 'jiraConnectionStatus'
     | 'reserveLinearLoadingResults'
     | 'showLinearUrlLoadingFeedback'
+    | 'failedSources'
   >
+  listRef?: React.Ref<HTMLDivElement>
   onSelect: (row: RowEntry) => void
   isLinked?: (row: RowEntry) => boolean
   beforeResults?: React.ReactNode
   emptyHint?: string
   isRowDisabled?: (row: RowEntry) => boolean
   focusBehavior?: 'page'
+  retryButtonRef?: React.Ref<HTMLButtonElement>
+  returnFocusRef?: React.RefObject<HTMLInputElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -59,12 +67,20 @@ export function SmartWorkspaceSourceResultList({
     jiraConnectionStatus,
     reserveLinearLoadingResults,
     showLinearUrlLoadingFeedback,
-    linearReadError
+    linearReadError,
+    failedSources
   } = model
   // Why: only the Linear tab speaks for Linear; Smart lists what the other sources return.
   const visibleLinearReadError = mode === 'linear' ? linearReadError : null
   const credentialError =
     visibleLinearReadError && isIntegrationCredentialDecryptionError(visibleLinearReadError)
+  const failedSourceLabels = failedSources.length
+    ? getSmartWorkspaceNameModes(t)
+        .filter(({ id }) => failedSources.some((source) => source.mode === id))
+        .map(({ label }) => label)
+        .join(', ')
+    : ''
+  const focusInput = () => returnFocusRef?.current?.focus({ preventScroll: true })
   return (
     <>
       {mode === 'gitlab' ? (
@@ -85,7 +101,11 @@ export function SmartWorkspaceSourceResultList({
           ))}
         </div>
       ) : null}
-      <CommandList className="!max-h-none min-h-0 flex-1" data-focus-behavior={focusBehavior}>
+      <CommandList
+        ref={listRef}
+        className="!max-h-none min-h-0 flex-1"
+        data-focus-behavior={focusBehavior}
+      >
         {beforeResults}
         {typedTextActionRow ? (
           <div
@@ -132,6 +152,46 @@ export function SmartWorkspaceSourceResultList({
             )}
           </div>
         ) : null}
+        {failedSourceLabels ? (
+          <div
+            className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
+            role="status"
+          >
+            <span>
+              {t('workspace.sourceSearch.failed', 'Could not search {{value0}}.', {
+                value0: failedSourceLabels
+              })}
+            </span>
+            <Button
+              ref={retryButtonRef}
+              type="button"
+              variant="outline"
+              size="xs"
+              onMouseDown={(event) => event.preventDefault()}
+              onKeyDown={(event) => {
+                // cmdk must leave Enter to the button, and the popover must return focus to the input.
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+                if (event.key === 'Tab' && retryButtonRef) {
+                  event.stopPropagation()
+                  if (event.shiftKey) {
+                    event.preventDefault()
+                  }
+                  focusInput()
+                }
+              }}
+              onClick={() => {
+                focusInput()
+                for (const source of failedSources) {
+                  source.retry()
+                }
+              }}
+            >
+              {t('common.retry', 'Retry')}
+            </Button>
+          </div>
+        ) : null}
         {jiraSource.errorKind ? null : reserveLinearLoadingResults ? (
           <div
             aria-hidden="true"
@@ -147,13 +207,16 @@ export function SmartWorkspaceSourceResultList({
               />
             ))}
           </div>
-        ) : loading && searchResultRows.length === 0 ? (
+        ) : loading && searchResultRows.length === 0 && !failedSourceLabels ? (
           <div className="space-y-1 p-1">
             {[0, 1, 2].map((index) => (
               <div key={index} className="h-8 animate-pulse rounded bg-muted/40" />
             ))}
           </div>
-        ) : searchResultRows.length === 0 && !typedTextActionRow && !visibleLinearReadError ? (
+        ) : searchResultRows.length === 0 &&
+          !typedTextActionRow &&
+          !visibleLinearReadError &&
+          !failedSourceLabels ? (
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             {jiraSource.intent
               ? null

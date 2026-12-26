@@ -11,6 +11,7 @@ import {
   markAbandonedInstallLock
 } from '../activation/orcad-abandoned-install-locks'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
 import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
@@ -30,6 +31,8 @@ export type InstallOrcadBundleOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
+  /** Sends the slot packed instead of uploading the files of `localOrcadDir`. */
+  packed?: PackedSlotSource
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
@@ -86,6 +89,8 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
       options.host,
       {
         signal: options.signal,
+        // A slot GC is claiming falls through to the lock path, which waits out the claim.
+        checkGcClaim: true,
         onStages:
           options.isLocalSlot || options.host.os === 'win32'
             ? undefined
@@ -167,24 +172,21 @@ export async function acquireInstallLockOrReuse(options: {
     options.onLockState(false)
     return 'acquired-for-sweep'
   } catch (error) {
-    // A cleanup claim that outlived its wait means GC may be deleting this slot, so a
-    // complete-looking slot is not safe to reuse.
-    if (
-      options.signal?.aborted ||
-      isUnconfirmedSshCommandTermination(error) ||
-      error instanceof RemoteInstallLockGcClaimBusyError
-    ) {
+    if (options.signal?.aborted || isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
     options.onLockState(false)
+    // A cleanup claim means GC may be deleting this slot: never reuse it, and take the full
+    // wait below, which waits out or steals the claim, rather than failing the connect.
     if (
-      await isRemoteInstallComplete(
+      !(error instanceof RemoteInstallLockGcClaimBusyError) &&
+      (await isRemoteInstallComplete(
         options.probeConn,
         options.installModel,
         options.remoteDir,
         options.host,
-        { signal: options.signal }
-      )
+        { signal: options.signal, checkGcClaim: true }
+      ))
     ) {
       return 'reused'
     }

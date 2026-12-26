@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWindowClaim } from '../../../../../shared/window-ownership/window-claims'
+import type { ClaimCause } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { defineMethod, type RpcContext } from '../../core'
 
 function assertLocalCaller(ctx: Pick<RpcContext, 'pairedDeviceId'>): void {
@@ -15,11 +16,17 @@ function assertLocalCaller(ctx: Pick<RpcContext, 'pairedDeviceId'>): void {
   }
 }
 
+/** A window sends for its user; a caller without one is the CLI or an agent. */
+function causeOf(ctx: Pick<RpcContext, 'windowKey'>): ClaimCause {
+  return ctx.windowKey ? 'user' : 'agent'
+}
+
 export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.list',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) => {
       assertLocalCaller(ctx)
@@ -30,6 +37,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
     name: 'window.destinations',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WindowDestinationsParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
@@ -40,23 +48,22 @@ export const WINDOW_OWNERSHIP_METHODS = [
     name: 'window.claim',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WindowClaimParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
+      const cause = params.cause ?? causeOf(ctx)
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
         ...(params.select !== undefined ? { select: params.select } : {}),
-        ...(discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
+        ...(params.sourceWindowKey ? { sourceWindowKey: params.sourceWindowKey } : {})
       }
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
           .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-        if (parsedItems.length === 0) {
+        if (parsedItems.length !== params.items.length) {
           return { ok: false as const, code: 'item_not_found' as const }
         }
         return ctx.runtime.windowOwnership.claimBatch(parsedItems, params.target, opts)
@@ -82,6 +89,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
     name: 'window.moveTabs',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WindowMoveTabsParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
@@ -89,11 +97,9 @@ export const WINDOW_OWNERSHIP_METHODS = [
       if (!hostId) {
         return { ok: false as const, code: 'item_not_found' as const }
       }
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       return ctx.runtime.windowOwnership.groups.moveTabs(
-        { ...params, hostId, discardUnsavedBrowserPages },
-        { cause: ctx.windowKey ? 'user' : 'agent' }
+        { ...params, hostId },
+        { cause: causeOf(ctx) }
       )
     }
   }),
@@ -101,11 +107,16 @@ export const WINDOW_OWNERSHIP_METHODS = [
     name: 'window.release',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      const discardUnsavedBrowserPages =
-        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
+      const releaseOptions = {
+        cause: causeOf(ctx),
+        targetWindowKey: params.targetWindowKey,
+        sourceWindowKey: params.sourceWindowKey,
+        select: params.select
+      }
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
@@ -113,29 +124,24 @@ export const WINDOW_OWNERSHIP_METHODS = [
         if (parsedItems.length !== params.items.length) {
           throw new Error('Invalid window claim item')
         }
-        const ok = await ctx.runtime.windowOwnership.releaseItems(parsedItems, {
-          discardUnsavedBrowserPages
-        })
-        return { ok }
+        return ctx.runtime.windowOwnership.releaseItems(parsedItems, releaseOptions)
       }
       const parsedItem = params.item ? parseWindowClaim(params.item) : undefined
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')
       }
-      const ok = await ctx.runtime.windowOwnership.release(
+      return ctx.runtime.windowOwnership.release(
         params.windowKey,
         parsedItem ?? undefined,
-        {
-          discardUnsavedBrowserPages
-        }
+        releaseOptions
       )
-      return { ok }
     }
   }),
   defineMethod({
     name: 'window.focus',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WindowFocusParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)

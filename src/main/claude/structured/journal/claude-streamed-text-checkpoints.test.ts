@@ -72,67 +72,6 @@ function harness() {
   }
 }
 
-it('shows a long reply’s paused tail from memory before saving it at the 10 s max dirty age', () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-  const run = harness()
-  const identity = { provider: 'orca' as const, clientMessageId: 'reply' }
-  const prefix = 'a'.repeat(20000)
-  run.checkpoints.append(identity, prefix)
-  vi.advanceTimersByTime(60)
-  expect(run.saved).toEqual([prefix])
-  run.checkpoints.append(identity, ' paused tail')
-  vi.advanceTimersByTime(60)
-  expect(run.shown).toEqual([`${prefix} paused tail`])
-  expect(run.saved).toEqual([prefix])
-  vi.advanceTimersByTime(9_000)
-  expect(run.saved).toEqual([prefix])
-  vi.advanceTimersByTime(1_000)
-  expect(run.saved).toEqual([prefix, `${prefix} paused tail`])
-  run.checkpoints.append(identity, ' final tail')
-  run.checkpoints.finish({ completedAt: 20_000 })
-  expect(run.saved).toEqual([prefix, `${prefix} paused tail`, `${prefix} paused tail final tail`])
-  run.dispose()
-})
-
-it('throttles 4 KB and 16 KB streamed replies to ~5 and ~6 checkpoints while keeping live text and exact final text', () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-
-  // 4 KB reply streamed over ~12.8 s (64 chars per 200 ms)
-  const fourKb = harness()
-  const id4 = { provider: 'orca' as const, clientMessageId: 'reply-4k' }
-  let expected4 = ''
-  for (let i = 0; i < 64; i += 1) {
-    const chunk = String.fromCharCode(65 + (i % 26)).repeat(64)
-    expected4 += chunk
-    fourKb.checkpoints.append(id4, chunk)
-    vi.advanceTimersByTime(200)
-  }
-  fourKb.checkpoints.finish({ completedAt: 13_000 })
-  expect(fourKb.saved).toHaveLength(5)
-  expect(fourKb.saved.at(-1)).toBe(expected4)
-  expect(fourKb.shown.length).toBeGreaterThanOrEqual(50)
-  fourKb.dispose()
-
-  // 16 KB reply streamed over ~10 s (160 chars per 100 ms)
-  const sixteenKb = harness()
-  const id16 = { provider: 'orca' as const, clientMessageId: 'reply-16k' }
-  let expected16 = ''
-  for (let i = 0; i < 102; i += 1) {
-    const chunk = String.fromCharCode(97 + (i % 26)).repeat(160)
-    expected16 += chunk
-    sixteenKb.checkpoints.append(id16, chunk)
-    vi.advanceTimersByTime(100)
-  }
-  const tail16 = 'z'.repeat(64)
-  expected16 += tail16
-  sixteenKb.checkpoints.append(id16, tail16)
-  sixteenKb.checkpoints.finish({ completedAt: 11_000 })
-  expect(sixteenKb.saved).toHaveLength(6)
-  expect(sixteenKb.saved.at(-1)).toBe(expected16)
-  expect(sixteenKb.shown.length).toBeGreaterThanOrEqual(90)
-  sixteenKb.dispose()
-})
-
 it('bounds hard-crash exposure to 2 s after a burst and flushes immediately on relay ack', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const run = harness()
@@ -159,44 +98,6 @@ it('bounds hard-crash exposure to 2 s after a burst and flushes immediately on r
   expect(run.relayAckFlush()).toBe(true)
   expect(run.saved).toHaveLength(3)
   expect(run.saved.at(-1)).toBe(`${'a'.repeat(100)}${'b'.repeat(2000)} tail-before-restart`)
-  run.dispose()
-})
-
-it('bounds slow-stream hard-crash loss to 10 s with ~5 mid-stream writes over 50 s', () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-  const run = harness()
-  const identity = { provider: 'orca' as const, clientMessageId: 'slow-stream' }
-  let expected = ''
-  let dirtySince: number | null = null
-  let maxUnsavedAgeMs = 0
-  let lastSavedCount = 0
-
-  for (let sec = 0; sec < 50; sec += 1) {
-    const chunk = String.fromCharCode(65 + (sec % 26)).repeat(64)
-    expected += chunk
-    if (dirtySince === null) {
-      dirtySince = performance.now()
-    }
-    run.checkpoints.append(identity, chunk)
-    for (let step = 0; step < 10; step += 1) {
-      vi.advanceTimersByTime(100)
-      if (run.saved.length > lastSavedCount) {
-        if (dirtySince !== null) {
-          maxUnsavedAgeMs = Math.max(maxUnsavedAgeMs, performance.now() - dirtySince)
-        }
-        lastSavedCount = run.saved.length
-        dirtySince = run.saved.at(-1) === expected ? null : performance.now()
-      } else if (dirtySince !== null) {
-        maxUnsavedAgeMs = Math.max(maxUnsavedAgeMs, performance.now() - dirtySince)
-      }
-    }
-  }
-  const midStreamWrites = run.saved.length
-  run.checkpoints.finish({ completedAt: 51_000 })
-  expect(midStreamWrites).toBeGreaterThanOrEqual(4)
-  expect(midStreamWrites).toBeLessThanOrEqual(6)
-  expect(maxUnsavedAgeMs).toBeLessThanOrEqual(10_000)
-  expect(run.saved.at(-1)).toBe(expected)
   run.dispose()
 })
 

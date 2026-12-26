@@ -3,7 +3,7 @@
 import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentJournalMessageItem } from '../journal/agent-session-journal-types'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
-import type { BotItemOwner } from '../../bots/bot-item-owner'
+import type { BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
@@ -87,6 +87,12 @@ export type AgentSessionQueuedMessage = {
   batchBlock?: AgentSessionQueueBatchBlock
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true
+  /** Whether a queue pause blocks automatic delivery of this card. Older hosts omit it. */
+  queuePaused?: boolean
+  /** A usage limit, which `queuePause` leaves out, holds the queue. Older hosts omit it. */
+  limitHeld?: true
+  /** The host admitted this card as background work. */
+  unattended?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */
   pausedReason?: AgentSessionQueuedMessagePausedReason
   /** Only failed submissions return cards with reason/rejection; Stop/restart withdrawals wait again. Classify returnedRejection with returnedReason as the legacy fallback, exactly as submission rejection. */
