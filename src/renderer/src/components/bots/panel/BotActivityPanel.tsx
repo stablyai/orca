@@ -59,6 +59,7 @@ import {
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/BotItemsSection'
 import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
+import { beginItemChatFollow, useItemChatFollow } from '../items/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
@@ -213,7 +214,7 @@ function BotActivityTab({
     groups: list.groups,
     panelRef: scroll,
     enabled: canSearch,
-    onOpen: offline ? undefined : (item) => openItem(item.uid)
+    onOpen: offline ? undefined : (item) => openListed(item)
   })
   // Held, a person's own read is closed; the bot's stays open.
   const walkList: BotItemWalkList =
@@ -250,12 +251,15 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const openItem = (uid: string): void => {
+  const openItem = useItemChatFollow(openUid, (uid) => {
     setReturnTo(null)
     walk.open(uid)
+  })
+  const openListed = (item: BotItem): void => {
+    const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
+    openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
-  // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, openItem)
+  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow))
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
@@ -372,7 +376,7 @@ function BotActivityTab({
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
-          onOpen={(item) => openItem(item.uid)}
+          onOpen={openListed}
           botRead={shownRead}
           asks={asks}
           offline={offline}
