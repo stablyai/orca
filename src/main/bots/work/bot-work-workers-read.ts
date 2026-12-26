@@ -8,7 +8,7 @@ import type { BotWorkWorker } from './bot-work-types'
 import * as chat from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 // An item can be open before the bot's chat tree has indexed its workers.
-export const linkedWorkerCreators = new WeakMap<chat.StructuredWorkerIdentity, string | null>()
+export const linkedWorkerDispatches = new WeakMap<chat.StructuredWorkerIdentity, string>()
 
 /** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
@@ -43,11 +43,11 @@ export async function readWorkers(
     lostTerminalsEnded: true,
     prefetched
   })
-  function linkedTurnEnded(read: (typeof workerReads)[number], creator: string | null): boolean {
+  function linkedTurnEnded(read: (typeof workerReads)[number]): boolean {
     const id = read.chatSessionId
     const worker = id && chat.structuredWorkerIdentities.getBySessionId(id)
     if (worker) {
-      linkedWorkerCreators.set(worker, creator)
+      linkedWorkerDispatches.set(worker, read.dispatchId)
     }
     return (
       (!id || !!worker) && read.activity === 'done' && !read.pendingQuestion && !read.backgroundWait
@@ -75,10 +75,7 @@ export async function readWorkers(
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
-      turnEnded:
-        !!lineageOf &&
-        read?.state === 'working' &&
-        linkedTurnEnded(read, latest.creator_orca_session_id),
+      turnEnded: !!lineageOf && read?.state === 'working' && linkedTurnEnded(read),
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

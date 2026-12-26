@@ -21,6 +21,7 @@ import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pul
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
+import { LinkedWorkerPhases } from './bot-item-worker-links'
 import { LinkedWorkerStates, type LinkedWorkerState } from './bot-items-linked-worker-states'
 
 type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: number }>>
@@ -65,6 +66,7 @@ export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
 const MAX_STALE_RETRIES = 2
 
 export class BotItemLinkJoin {
+  readonly phases = new LinkedWorkerPhases()
   private readonly states: LinkedWorkerStates
 
   constructor(
@@ -112,6 +114,7 @@ export class BotItemLinkJoin {
           return
         }
         const state = states.get(ref) ?? null
+        this.phases.observe(ref, state?.worker)
         if (!state?.worker) {
           reads.set(ref, { worker: null, pr: null, report: null })
           return
