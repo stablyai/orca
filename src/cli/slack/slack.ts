@@ -1,7 +1,7 @@
 // `orca slack`: Slack registration on the shared chat-app CLI engine, keeping Slack extras local.
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
-import { CORE_CHAT_VERBS, refSourceOf } from '../../shared/connectors/chat-app-registry'
+import { CORE_CHAT_VERBS, refSourceOf } from '#shared/connectors/chat-app-registry'
 import {
   callChatAct,
   createChatAppHandlers,

@@ -1,6 +1,6 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The host refuses an ended terminal with only its wire code.
 const BARE_CODE_EXPLANATIONS: ReadonlyMap<string, string> = new Map([
