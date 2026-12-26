@@ -94,6 +94,8 @@ async function waitForLegacySleepConvergence(
   deadline: number
 ): Promise<void> {
   let lastFailure: unknown = null
+  // A later disconnect cannot erase an answered refusal or evidence of a running PTY.
+  let answered = false
   for (let attempt = 0; attempt < LEGACY_SLEEP_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       const delayMs = Math.min(LEGACY_SLEEP_VERIFY_INTERVAL_MS, deadline - Date.now())
@@ -115,6 +117,7 @@ async function waitForLegacySleepConvergence(
         },
         listTimeoutMs
       )
+      answered = true
       const hasLiveTerminal = hasLiveListedTerminal(result)
       if (hasLiveTerminal === false) {
         return
@@ -127,10 +130,11 @@ async function waitForLegacySleepConvergence(
         lastFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
+      answered ||= isPlainRecord(error) && 'code' in error
       lastFailure = error
     }
   }
-  const error = new Error('terminal_worktree_sleep_legacy_unverified')
+  const error = Object.assign(new Error('terminal_worktree_sleep_legacy_unverified'), { answered })
   throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
 }
 

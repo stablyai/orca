@@ -221,6 +221,10 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     terminalError: Error | null
     chatError?: Error | null
     localTerminalError?: Error | null
+    legacy?: 'live' | 'silent'
+    suspendError?: Error
+    skipSuspend?: boolean
+    listed?: () => void
   }) {
     vi.doUnmock('./workspace-sleep-execution')
     vi.resetModules()
@@ -228,6 +232,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const lifecycle = new WorkspaceLifecycleQueue()
     const events: string[] = []
     const notices: { phase: string; slept?: boolean }[] = []
+    let suspended = false
     const envTarget: WorkspaceSleepTarget = {
       worktreeId: ENV,
       terminalHost: { kind: 'environment', environmentId: 'env-1' },
@@ -236,6 +241,25 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const platform: WorkspaceSleepPlatform = {
       callEnvironment: async (_environmentId, method) => {
         events.push(`rpc:${method}`)
+        if (opts.legacy && method === 'terminal.sleep') {
+          throw Object.assign(new Error('older host'), { code: 'method_not_found' })
+        }
+        if (opts.legacy && method === 'terminal.list') {
+          opts.listed?.()
+          if (opts.legacy === 'silent') {
+            throw new Error('disconnect')
+          }
+          return {
+            id: 'rpc',
+            ok: true,
+            result: {
+              terminals: [{ connected: true, ptyId: 'live' }],
+              totalCount: 1,
+              truncated: false
+            },
+            _meta: { runtimeId: 'env-1' }
+          }
+        }
         if (method === 'terminal.sleep' && opts.terminalError) {
           throw opts.terminalError
         }
@@ -253,7 +277,12 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
         }
       },
       ownsVm: () => true,
+      readVm: () => ({ id: 'vm', status: suspended ? 'suspended' : 'running' }),
       suspendVm: async (worktreeId) => {
+        if (opts.suspendError) {
+          throw opts.suspendError
+        }
+        suspended = !opts.skipSuspend
         events.push(`suspend:${worktreeId}`)
       },
       acceptWake: () => ({ sshHeld: false, sshUserDisconnects: 0 }),
@@ -334,6 +363,91 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
       { phase: 'ended', slept: true }
     ])
     expect(lifecycle.pausedKeys()).toEqual([])
+  })
+
+  it('distinguishes legacy live work from lost contact when only the transport failure is waived', async () => {
+    for (const legacy of ['silent', 'live'] as const) {
+      const firstList = deferred()
+      const { sleeps, events, notices } = await envSleepCoordinator({
+        terminalError: null,
+        legacy,
+        listed: firstList.resolve
+      })
+      await import('./workspace-sleep-execution')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const result = sleeps.sleep({ targets: [target(ENV)], hostGone: true })
+        await firstList.promise
+        await vi.advanceTimersByTimeAsync(16000)
+        const [outcome] = await result
+        if (legacy === 'live') {
+          expect(outcome?.failure).toBe('terminal_worktree_sleep_legacy_unverified')
+          expect(events).not.toContain(`suspend:${ENV}`)
+        } else {
+          expect(outcome?.failure).toBeUndefined()
+          expect(events).toContain(`suspend:${ENV}`)
+        }
+        expect(notices.at(-1)).toEqual({ phase: 'ended', slept: legacy === 'silent' })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  })
+
+  it('keeps a skipped suspend and a reopened workspace from claiming recovery', async () => {
+    const { sleeps, envTarget, notices } = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      skipSuspend: true
+    })
+    const [skipped] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(skipped?.vmSuspendFailure).toBe('workspace_vm_suspend_unconfirmed')
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+    const pending = sleeps.sleep({ targets: [envTarget], hostGone: true })
+    sleeps.noteReopened(ENV)
+    expect((await pending)[0]?.failure).toBe('workspace_reopened')
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+  })
+
+  it.each([true, false])(
+    'keeps a coded refusal or another silent chat host blocking (coded=%s)',
+    async (coded) => {
+      const chatError = coded
+        ? Object.assign(new Error('busy'), { code: 'busy' })
+        : new Error('disconnect')
+      const { sleeps, events, notices, envTarget, lifecycle } = await envSleepCoordinator({
+        terminalError: new Error('disconnect'),
+        chatError
+      })
+      if (!coded) {
+        envTarget.chatHosts.push({ kind: 'environment', environmentId: 'env-2' })
+      }
+      const [result] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+      expect(result?.chatFailed).toBe(true)
+      expect(events).not.toContain(`suspend:${ENV}`)
+      expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+      if (!coded) {
+        expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
+      }
+    }
+  )
+
+  it('does not clear a previous sleep hold after a failed suspend', async () => {
+    const { sleeps, lifecycle, envTarget } = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      suspendError: new Error('busy')
+    })
+    await sleeps.sleep({ targets: [envTarget] })
+    const [result] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(result?.vmSuspendFailure).toBe('busy')
+    expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
+  })
+
+  it('refuses an ambiguous host-gone waiver before stopping multiple workspaces', async () => {
+    const { sleeps, events } = await envSleepCoordinator({ terminalError: new Error('disconnect') })
+    await expect(
+      sleeps.sleep({ targets: [target(A), target(ENV)], hostGone: true })
+    ).rejects.toThrow('host_gone_requires_one_workspace')
+    expect(events).toEqual([])
   })
 
   it('still refuses VM suspension under hostGone when the host answers with live terminals', async () => {

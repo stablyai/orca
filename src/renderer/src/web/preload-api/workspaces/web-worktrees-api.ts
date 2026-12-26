@@ -31,7 +31,7 @@ import { callRuntimeDetectedWorktrees } from './web-runtime-worktree-catalog'
 import { createWebWorktreeRemovalCalls } from './web-worktree-removal-calls'
 import { noopUnsubscribe } from '../web-storage'
 import { runApprovedSetupOnWebHost } from './web-approved-setup'
-import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
+import { startWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -166,32 +166,31 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.
-    sleep: async ({ targets, markChatsAsleep, hostGone }) =>
-      Promise.all(
+    sleep: async ({ targets, markChatsAsleep, hostGone }) => {
+      // Reject before fan-out. Separate worktree RPCs cannot detect an ambiguous batch.
+      if (hostGone === true && targets.length !== 1) {
+        throw new Error('host_gone_requires_one_workspace')
+      }
+      return Promise.all(
         targets.map(async ({ worktreeId }) => {
-          emitWebWorkspaceSleep({ worktreeId, phase: 'started' })
-          const ended = (slept: boolean): void =>
-            emitWebWorkspaceSleep({
-              worktreeId,
-              phase: 'ended',
-              slept,
-              stoppedPtyIds: null,
-              records: null
-            })
+          const ended = startWebWorkspaceSleep(worktreeId)
           try {
             const reply = await callRuntimeResult<Partial<WorkspaceSleepOutcome>>(
               'worktree.sleep',
               {
                 worktree: toRuntimeWorktreeSelector(worktreeId),
                 markChatsAsleep: markChatsAsleep === true,
-                ...(hostGone ? { hostGone: true } : {})
+                ...(hostGone === true ? { hostGone: true } : {})
               },
               // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WEB_WORKSPACE_SLEEP_TIMEOUT_MS
             )
-            ended(true)
+            ended(!(hostGone && (reply?.chatFailed || reply?.vmSuspendFailure !== undefined)))
             return {
               worktreeId,
+              ...(hostGone && reply?.vmSuspendFailure !== undefined
+                ? { vmSuspendFailure: reply.vmSuspendFailure }
+                : {}),
               chatFailed: reply?.chatFailed === true,
               receipts: Array.isArray(reply?.receipts) ? reply.receipts : []
             }
@@ -200,7 +199,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
             return { worktreeId, failure: errorMessage(error), chatFailed: false, receipts: [] }
           }
         })
-      ),
+      )
+    },
     // A web client runs no VM, so a reopen during a sleep changes nothing.
     sleepReopened: async () => {},
     resumeSleptPane: async () => false,

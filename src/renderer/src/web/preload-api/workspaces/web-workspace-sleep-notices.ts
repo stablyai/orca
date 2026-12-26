@@ -10,8 +10,20 @@ export function subscribeWebWorkspaceSleep(
   return () => listeners.delete(listener)
 }
 
-export function emitWebWorkspaceSleep(notice: WorkspaceSleepNotice): void {
+function emitWebWorkspaceSleep(notice: WorkspaceSleepNotice): void {
   for (const listener of listeners) {
     listener(notice)
   }
+}
+
+export function startWebWorkspaceSleep(worktreeId: string): (slept: boolean) => void {
+  emitWebWorkspaceSleep({ worktreeId, phase: 'started' })
+  return (slept: boolean): void =>
+    emitWebWorkspaceSleep({
+      worktreeId,
+      phase: 'ended',
+      slept,
+      stoppedPtyIds: null,
+      records: null
+    })
 }

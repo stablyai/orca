@@ -25,7 +25,7 @@ export function registerWorktreeSleepHandlers(
     context.runtime.sleepWorkspaces({
       targets: request.targets,
       markChatsAsleep: request.markChatsAsleep,
-      ...(request.hostGone ? { hostGone: true } : {})
+      ...(request.hostGone === true ? { hostGone: true } : {})
     })
   )
   // Reopening during sleep must preserve the running VM.

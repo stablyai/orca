@@ -4,7 +4,7 @@ import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/fee
 export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
 
 /** `unverifiable`: the execution host never confirmed the outcome, so the queue pauses. */
-export type LifecycleOutcome = 'settled' | 'unverifiable'
+export type LifecycleOutcome = 'settled' | 'unverifiable' | 'recovered'
 
 /** Equal non-null keys join; null never coalesces (e.g. per-caller early-reply callbacks). */
 export type LifecycleDeleteOptions = {
@@ -21,7 +21,9 @@ export type LifecycleCommand<T> = {
   /** Whether a thrown error means contact was lost mid-run rather than a definite failure. */
   lostContact?: (error: unknown) => boolean
   observe?: () => Promise<void>
-  /** Explicit host-gone recovery bypasses a paused queue instead of blocking on `observe`. */
+  /** Workspace sleep can recover only a sleep of the same terminal and chat hosts. */
+  sleepScope?: string
+  /** Permission to run during that pause. Only a recovered outcome can retire it. */
   bypassPause?: boolean
   delete?: LifecycleDeleteOptions
 }
