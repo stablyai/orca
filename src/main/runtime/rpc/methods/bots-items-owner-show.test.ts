@@ -254,6 +254,7 @@ describe('bots.items.owner.show', () => {
       name: 'bots.items.owner.show',
       permission: 'workspace',
       share: SHARE_BY_BOT,
+      callers: { phone: 'refused', teammate: 'refused' },
       params: z.object({}),
       handler: async () => {
         now += SLOW_RPC_THRESHOLD_MS + 100
