@@ -93,9 +93,14 @@ export function requireSingleAxMatch(tree: unknown, label: string): AxMatch {
   }
   if (matches.length > 1) {
     const centers = matches.map(({ x, y }) => `${x.toFixed(4)} ${y.toFixed(4)}`).join(', ')
+    // iOS landscape frames are not in the portrait space that coordinate taps use.
+    const hint =
+      axTreeOrientation(tree) === 'landscape'
+        ? '.'
+        : `, centered at: ${centers}. Tap one by its coordinates.`
     throw new RuntimeClientError(
       'emulator_element_ambiguous',
-      `${matches.length} elements are labelled "${label}", centered at: ${centers}. Tap one by its coordinates.`
+      `${matches.length} elements are labelled "${label}"${hint}`
     )
   }
   if (!match.enabled) {
