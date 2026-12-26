@@ -29979,8 +29979,8 @@
       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
       "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
       "triesFailed": "The last tries to move projects to the {{distro}} host didn't work.",
-      "workspaceMoveWhy": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive: in the project’s settings under “Project runtime”, choose “Use Git for Windows”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL).",
-      "moveToDrive": "Move to your Windows drive…"
+      "moveToDrive": "Move to your Windows drive…",
+      "workspaceMoveInSettings": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive in the project’s settings, under “Project runtime”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL)."
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
