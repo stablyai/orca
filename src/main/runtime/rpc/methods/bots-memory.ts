@@ -24,6 +24,7 @@ import type {
   BotMemoryHistoryView
 } from '../../../../shared/bots/soul-memory/bot-memory-history'
 import { botHomeFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -87,10 +88,12 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot, caller } = namedOrCallerBot(params, context)
+      const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+      const { lookAround } = context.runtime
       if (
-        caller &&
-        (context.runtime.lookAround.botOfLook(caller) ||
-          context.runtime.lookAround.botOfTidyUp(caller))
+        [verifiedSessionId, caller].some(
+          (id) => id && (lookAround.botOfLook(id) || lookAround.botOfTidyUp(id))
+        )
       ) {
         throw new InvalidArgumentError('Background memory upkeep cannot change the memory budget.')
       }
