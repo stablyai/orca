@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { findLostJobs, matchesPathFilter } from './check-moved-file-ci-jobs.mjs'
+import { findLostJobs, matchesPathFilter, pullRequestTrigger } from './check-moved-file-ci-jobs.mjs'
 
 const select =
   (job, ...patterns) =>
@@ -46,4 +46,14 @@ it('lets the last matching path pattern decide and sees dot folders, as GitHub d
   expect(matchesPathFilter(patterns, 'src/a/.fixtures/b.json')).toBe(true)
   expect(matchesPathFilter(patterns, 'src/a/.fixtures/b.test.ts')).toBe(false)
   expect(matchesPathFilter(patterns, '.github/.a.yml')).toBe(true)
+})
+
+it('accepts every form of the pull request trigger', () => {
+  expect(pullRequestTrigger({ on: 'pull_request' })).toEqual({})
+  expect(pullRequestTrigger({ on: ['push', 'pull_request'] })).toEqual({})
+  expect(pullRequestTrigger({ on: { pull_request: null } })).toEqual({})
+  expect(pullRequestTrigger({ on: { pull_request: { paths: ['src/**'] } } })).toEqual({
+    paths: ['src/**']
+  })
+  expect(pullRequestTrigger({ on: { push: { paths: ['src/**'] } } })).toBeNull()
 })

@@ -18,10 +18,16 @@ import {
   resolveComparisonBase,
   runGit
 } from '../../git/pr-diff-base/changed-sources.mjs'
+import {
+  classifyNodeServerChanges,
+  collectNodeServerInputs
+} from '../../node-server/qualification/node-server-change-scope.mjs'
 
 // CI picks jobs by path. A file that moves out of a listed folder would silently lose them.
 
 const ROUTING = 'config/scripts/workflow/source-routing'
+const NODE_SERVER_WORKFLOW = '.github/workflows/node-server-tests.yml'
+const PR_WORKFLOW = '.github/workflows/pr.yml'
 const RULE_PATHS = ['.github/workflows', ROUTING, 'package.json', '.oxfmtrc.json']
 const OVERRIDE_ENV = 'ORCA_ALLOW_LOST_CI_JOBS'
 const OVERRIDE_LABEL = 'allow-lost-ci-jobs'
@@ -37,6 +43,21 @@ export function matchesPathFilter(patterns, file) {
   return last !== undefined && !last.startsWith('!')
 }
 
+/** The classifier outputs that a job or step of `pr.yml` reads; one it only publishes starts nothing. */
+function readOutputs({ jobs }) {
+  const { outputs: _published, ...codePaths } = jobs.code_paths
+  const text = JSON.stringify({ ...jobs, code_paths: codePaths })
+  return new Set([...text.matchAll(/\.outputs\.([\w-]+)/g)].map(([, name]) => name))
+}
+
+/** The `pull_request` settings of a workflow, or null when it has no such trigger. */
+export function pullRequestTrigger({ on }) {
+  if (typeof on === 'string' || Array.isArray(on)) {
+    return [on].flat().includes('pull_request') ? {} : null
+  }
+  return Object.hasOwn(on, 'pull_request') ? (on.pull_request ?? {}) : null
+}
+
 /** A lookup of what CI starts when only `file` changes: `job -> the list that picks it`. */
 export async function loadJobSelector(root, routingRoot = root) {
   const load = (file) => import(pathToFileURL(path.join(routingRoot, ROUTING, file)).href)
@@ -45,13 +66,16 @@ export async function loadJobSelector(root, routingRoot = root) {
   const workflows = globSync('*.{yml,yaml}', { cwd: path.join(root, '.github/workflows') })
     .map((name) => {
       const file = `.github/workflows/${name}`
-      return { file, on: parse(readFileSync(path.join(root, file), 'utf8')).on }
+      const workflow = parse(readFileSync(path.join(root, file), 'utf8'))
+      return { file, workflow, trigger: pullRequestTrigger(workflow) }
     })
-    .filter(({ on }) => Object.hasOwn(on, 'pull_request'))
+    .filter(({ trigger }) => trigger)
+  const read = readOutputs(workflows.find(({ file }) => file === PR_WORKFLOW).workflow)
+  const prJobs = PR_CHECK_JOBS.filter((job) => read.has(job))
   return (file) => {
     const started = new Map()
     const classified = classifyPrJobs([file])
-    for (const job of PR_CHECK_JOBS.filter((name) => classified[name])) {
+    for (const job of prJobs.filter((name) => classified[name])) {
       const list = job.startsWith('package')
         ? 'pr-package-test-paths.mjs'
         : 'pr-code-change-scope.mjs'
@@ -61,9 +85,8 @@ export async function loadJobSelector(root, routingRoot = root) {
     for (const job of e2e) {
       started.set(job, `${ROUTING}/pr-e2e-source-routing.mjs`)
     }
-    for (const { file: workflow, on } of workflows) {
-      const patterns = on.pull_request?.paths
-      if (!patterns || matchesPathFilter(patterns, file)) {
+    for (const { file: workflow, trigger } of workflows) {
+      if (!trigger.paths || matchesPathFilter(trigger.paths, file)) {
         started.set(workflow, workflow)
       }
     }
@@ -82,6 +105,23 @@ export function findLostJobs(renames, before, after) {
       .map(([job, list]) => ({ basePath, file, job: current(job), list: current(list) }))
       .filter(({ job }) => !started.has(job))
   })
+}
+
+/** The server workflow starts for whole folders, then its own import check can skip every test. */
+export async function dropSkippedServerTests(lost, collect) {
+  const real = []
+  for (const loss of lost) {
+    const runs = async (file, options) =>
+      (await classifyNodeServerChanges([file], collect, options)).shouldRun
+    if (
+      loss.job !== NODE_SERVER_WORKFLOW ||
+      (await runs(loss.basePath, { deferGraph: true })) ||
+      (await runs(loss.file))
+    ) {
+      real.push(loss)
+    }
+  }
+  return real
 }
 
 /** The base's CI rules, written to a folder of their own so its real classifiers can run. */
@@ -131,10 +171,14 @@ export async function main(
   if (renames.length === 0) {
     return 0
   }
-  const lost = findLostJobs(
-    renames,
-    await loadBaseJobSelector(root, comparisonBase),
-    await loadJobSelector(root)
+  let serverInputs
+  const lost = await dropSkippedServerTests(
+    findLostJobs(
+      renames,
+      await loadBaseJobSelector(root, comparisonBase),
+      await loadJobSelector(root)
+    ),
+    () => (serverInputs ??= collectNodeServerInputs({ root }))
   )
   if (lost.length === 0) {
     return 0
