@@ -51,7 +51,7 @@ async function gitWindow(repo, w, H, state, brief) {
   const seen = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null; true').split('\n').filter(Boolean).map((x) => x.slice(0, 240))
   const now = (name) => js(`const vis=e=>e.getClientRects().length,b=document.body.innerText;return {window:(${DLG})?.innerText.replace(/\\n+/g,' | ').slice(0,700)??'closed',notices:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,700)),reason:[...new Set(b.split('\\n').filter(x=>/only on Windows|Couldn.t create|Couldn.t open|Install it inside/i.test(x)))],buttons:[...document.querySelectorAll('button')].filter(vis).map(b=>b.innerText.trim()).filter(t=>/^(Retry|Try again|Back|Dismiss|Edit)/.test(t)),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),known:Object.values(g().worktreesByRepo).flat().map(x=>x.path).filter(p=>p.includes(A.name)),tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label])}`, { name })
   const disk = (name) => user(`git -C ${H}/cw worktree list | grep -c ${name}; true`)
-  async function make(title, name, how) {
+  async function make(title, name, how, before) {
     log(`\n##### ${title}`); await js(`g().closeModal();await zz(800);g().openModal('new-workspace-composer',{initialRepoId:A.repo,telemetrySource:'sidebar'});await zz(7000);return 1`, { repo }); log('name ' + await q.click(q.rect(NAME))); await q.type(name); await sleep(1200)
     log('agent field ' + await js(`return (${FIELD})?.innerText??'NO FIELD'`) + ' ' + await q.click(q.rect(FIELD))); await sleep(5000)
     log('Claude ' + await q.click(q.rect(`${POP}.flatMap(e=>[...e.querySelectorAll('[role=tab],[role=menuitem],[role=menuitemradio],[role=option]')]).find(e=>/^Claude/.test((e.getAttribute('aria-label')||e.title||e.innerText).trim()))`))); await sleep(2000)
@@ -60,11 +60,24 @@ async function gitWindow(repo, w, H, state, brief) {
     for (let i = 0; i < 4 && (await chosen() !== how || await openList()); i++) { if (!await openList()) { await q.click(q.rect(FIELD)); await sleep(3000) } await q.shot(`git-${name}-picker-${i}`); log(`open in ${how}: ` + await q.click(q.rect(WAY))); await sleep(2000); if (await openList()) { await q.esc(); await sleep(1000) } }
     const surface = await chosen(), field = await js(`return [(${FIELD})?.innerText,(${NAME})?.value]`); await q.shot(`git-${name}-filled`); log(`opens as ${short(surface)}, field and name ${short(field)}`)
     if (!/Claude/.test(field?.[0] ?? '') || field[1] !== name || surface !== how) { log(`RESULT ${title}: NO RESULT, the window was not filled in as wanted`); await js(`g().closeModal();await zz(1000);return 1`); return false }
+    if (before && !await before(name)) { log(`RESULT ${title}: NO RESULT, see the line above`); await js(`g().closeModal();await zz(1000);return 1`); return false }
     const was = seen().length; log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
     const said = new Set(); for (let i = 0; i < 50; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.slice(0,700))`).catch(() => [])) said.add(m); await sleep(500) }
     await q.shot(`git-${name}-after`); log(`RESULT ${title}: on disk ${disk(name)}, notices ${short([...said], 2500)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}\n  processes ${short(await state(), 900)}`); return true
   }
   const install = () => { linuxAgent(); log('claude in the distro now: ' + user('command -v claude')) }, retry = async (name) => { const was = seen().length; log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`git-${name}-retried`); log(`RESULT ${name}, Retry with Claude in the distro: on disk ${disk(name)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}`) }
+  if (brief === 'real') {
+    // a click on a row that says "Not installed" installs Orca's own copy, and then the create is allowed on purpose
+    const copies = () => user(`find ~ -xdev -type f -iname '*claude*' -size +20M 2>/dev/null; true`).split('\n').filter(Boolean), loading = () => js(`return [...new Set(document.body.innerText.split('\\n').filter(x=>/Downloading|Installing/i.test(x)))]`)
+    const goes = async (name) => { root('rm -f /usr/local/bin/claude'); await sleep(35000); const f = await js(`return [(${FIELD})?.innerText,(${NAME})?.value,(${DLG})?.innerText.replace(/\\n+/g,' | ').slice(0,600)]`), c = copies(), d = await loading(), left = user('command -v claude; true'); await q.shot(`git-${name}-removed`); log(`before Create: field ${short(f)}, copies of Claude in the distro ${short(c)}, downloads ${short(d)}, claude in the distro "${left}"`); return /Claude/.test(f?.[0] ?? '') && !c.length && !d.length && !left.includes('/usr/local') }
+    const counts = () => user(`git -C ${H}/cw worktree list; true`).split('\n').map((x) => x.split(' ')[0])
+    for (const how of ['Terminal', 'Chat']) {
+      const name = `real${how[0].toLowerCase()}${w}`; install(); await sleep(6000); await js(`location.reload();return 1`).catch(() => 0); await sleep(12000); log('worktrees before ' + short(counts())); if (!await make(`only on Windows, ${how}`, name, how, goes)) continue
+      log(`worktrees after ${short(counts())}; VERDICT ${user(`git -C ${H}/cw worktree list | grep -c ${name}; true`) === '0' ? 'PASS' : 'FAIL'} ${how}: no workspace on disk`); log('panel buttons ' + short(await js(`return [...document.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(b=>b.innerText.trim()).filter(t=>/^(Retry|Dismiss)/.test(t))`)))
+      install(); await sleep(6000); await retry(name)
+    }
+    return
+  }
   if (brief) { await make('only on Windows, CLI', `gone${w}`, 'Terminal'); install(); await sleep(3000); return void await make('in the distro, CLI', `hcli${w}`, 'Terminal') }
   if (await make('1 only on Windows, CLI', `gone${w}`, 'Terminal')) { install(); await retry(`gone${w}`) } else install()
   root('rm -f /usr/local/bin/claude'); log(`claude taken away again: "${user('command -v claude')}"`); await sleep(3000); await make('3 only on Windows, Chat', `gchat${w}`, 'Chat')
@@ -84,7 +97,7 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
-  if (mode === 'gitwin' || mode === 'gitbrief') return gitWindow(repo, w, H, state, mode === 'gitbrief')
+  if (mode === 'gitwin' || mode === 'gitbrief' || mode === 'gitreal') return gitWindow(repo, w, H, state, mode === 'gitreal' ? 'real' : mode === 'gitbrief')
   if (mode === 'cli' || mode === 'leftover') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
     await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
