@@ -33,7 +33,12 @@ it.each([
   ['![a](/docs/a(b).png "hello)world")', ['/docs/a(b).png (hello)world)']],
   ['[a](/x/y and [b](/z/w.png))', ['/z/w.png']],
   ['[a](/x/y z.png "title") [b](foo bar) `[c](/x/y z.png)`', []],
-  ['[a](vscode://x/y z.png) [b](//host/y z.png) [c](file://host/y z.png)', []]
+  ['[a](vscode://x/y z.png) [b](//host/y z.png) [c](file://host/y z.png)', []],
+  ['[a.ts](/repo/src/a.ts line 42)', []],
+  ['[both](src/a.ts, src/b.ts)', []],
+  ['[1](see src/a.ts)', []],
+  ['arr[0](x / y.length)', []],
+  ['Logs (see [logs](C:\\Users\\Ann Lee\\)) are kept', ['C:\\Users\\Ann Lee\\']]
 ])('keeps the Markdown rules for %s', (markdown, urls) => {
   expect(destinations(markdown)).toEqual(urls)
 })
