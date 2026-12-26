@@ -29,6 +29,23 @@ describe('Move to a replaced distro’s host, through the real plan and registry
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('done')
   })
 
+  it('moves the projects still on Windows with the same click onto a copy that holds the rest', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
+    const { ports, orchestrator, planned } = start({
+      host: held,
+      rows: [rowOf('repo-1'), rowOf('repo-2')]
+    })
+    await moveToHost(orchestrator)
+    expect(chain()).toEqual(['m0'])
+    expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-2'] } })
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(orchestrator.list()[0]?.acceptedDistro).toEqual({
+      migrationId: 'm0',
+      distroGuid: NEW_GUID
+    })
+  })
+
   it('moves nothing however often Retry comes, also while the registry is unreadable', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
     const { ports, orchestrator } = start({

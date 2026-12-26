@@ -43,8 +43,12 @@ export async function releaseOldMovesForNewHost(
       return record
     }
     const { distroGuid, left } = release
-    commit(applyWslMoveNewHostAccepted(record, finished, distroGuid, left, ports.now()))
-    return null
+    const accepted = commit(
+      applyWslMoveNewHostAccepted(record, finished, distroGuid, left, ports.now())
+    )
+    // A copy with the old projects: the same click moves those still on Windows. A distro that
+    // lacks their folders may lack the others' too, so there each move is the user's own.
+    return left.some(({ folder }) => folder === 'missing') ? null : accepted
   }
   if (release.kind !== 'released') {
     commit(applyWslMoveNewHostRefused(record, newHostRefusal(release), ports.now()))
