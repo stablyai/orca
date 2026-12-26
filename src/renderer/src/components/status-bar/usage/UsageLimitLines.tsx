@@ -174,8 +174,10 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
               usedPercent={usedPercent}
               display={display}
               tone={plain || dimmed ? 'plain' : 'health'}
-              trackClassName={STRONG_USAGE_TRACK_CLASS}
+              // The first popover's grey bars match the status bar's.
+              trackClassName={plain ? 'bg-foreground/20' : STRONG_USAGE_TRACK_CLASS}
               className={cn(
+                plain && '*:bg-muted-foreground',
                 'h-1 w-[72px] shrink-0 @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
                 getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
               )}

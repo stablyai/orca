@@ -28550,7 +28550,8 @@
       "pause": "暂停将此账户用于自动切换",
       "resume": "恢复将此账户用于自动切换",
       "badge": "已暂停",
-      "badgeTooltip": "已暂停，不参与自动切换"
+      "badgeTooltip": "已暂停，不参与自动切换",
+      "inUseTooltip": "使用中，已暂停，不参与自动切换"
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {

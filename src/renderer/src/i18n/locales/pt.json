@@ -29146,7 +29146,8 @@
       "pause": "Pausar conta na troca automática",
       "resume": "Retomar conta na troca automática",
       "badge": "Pausada",
-      "badgeTooltip": "Pausada na troca automática"
+      "badgeTooltip": "Pausada na troca automática",
+      "inUseTooltip": "Em uso, pausada na troca automática"
     },
     "rowMenu": {
       "moreActions": "Mais ações",

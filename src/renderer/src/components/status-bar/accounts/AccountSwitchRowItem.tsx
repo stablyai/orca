@@ -1,12 +1,10 @@
-import { Check } from 'lucide-react'
-import React, { useContext, useState } from 'react'
+import React, { useContext, useRef, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { UsageListContext } from '../usage/UsageLimitLines'
 import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
-import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
+import { AccountStateMark } from '../../provider-accounts/AccountStateMark'
 
 // Check, name, then usage. Limits take the list's columns; a note keeps its own width; the rest goes below.
 const USAGE_LIST_CELLS_CLASS =
@@ -37,11 +35,11 @@ export function AccountSwitchRowItem({
   /** Account list only: under the row, for its own menu items such as Use reset. */
   footer?: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   const inSurface = useUsageReadingSurface()
   const inUsageList = useContext(UsageListContext) !== null
   const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
+  const keyboardFrame = useRef(0)
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
@@ -56,20 +54,23 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
         title={inSurface ? undefined : fullName}
+        // Why: typing a letter finds the account's name, not the spoken status before it.
+        textValue={label}
         {...props}
         onFocus={(event) => {
           onFocus?.(event)
-          if (paused) {
-            const byKeyboard = isKeyboardOrVirtualFocus()
-            if (byKeyboard) {
+          if (paused && isKeyboardOrVirtualFocus()) {
+            // Why a frame: focus may scroll the row into view, and a scroll closes an open tooltip.
+            keyboardFrame.current = requestAnimationFrame(() => {
               // Why: Radix closes other tooltips on this event, but not when a controlled one opens.
               document.dispatchEvent(new CustomEvent('tooltip.open'))
-            }
-            setKeyboardFocused(byKeyboard)
+              setKeyboardFocused(true)
+            })
           }
         }}
         onBlur={(event) => {
           onBlur?.(event)
+          cancelAnimationFrame(keyboardFrame.current)
           setKeyboardFocused(false)
         }}
         aria-current={active ? 'true' : undefined}
@@ -82,57 +83,26 @@ export function AccountSwitchRowItem({
           className
         )}
       >
-        <div
-          className={
-            inUsageList
-              ? cn(USAGE_LIST_CELLS_CLASS, paused && '[&>*:nth-child(n+3)]:opacity-60')
-              : 'contents'
-          }
-        >
-          <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
-            {active ? (
-              <>
-                <Check className="size-3.5" />
-                <span className="sr-only">
-                  {t('auto.components.status.bar.StatusBar.ff0fbe9311', 'Active')}
-                </span>
-              </>
-            ) : null}
+        <div className={inUsageList ? USAGE_LIST_CELLS_CLASS : 'contents'}>
+          <span className="flex w-4 shrink-0 justify-center">
+            <AccountStateMark active={active} paused={paused} keyboardOpen={keyboardFocused} />
           </span>
           <span className={cn('flex min-w-0 flex-1 flex-col', inUsageList && '@max-[240px]:pl-5')}>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                title={inSurface ? fullName : undefined}
-                className={cn(
-                  'min-w-0 truncate',
-                  inSurface && 'pointer-events-auto',
-                  paused && 'opacity-60'
-                )}
-              >
-                {label}
-              </span>
-              {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
+            <span
+              title={inSurface ? fullName : undefined}
+              className={cn('min-w-0 truncate', inSurface && 'pointer-events-auto')}
+            >
+              {label}
             </span>
             {detail ? (
-              <span
-                className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}
-              >
-                {detail}
-              </span>
+              <span className="truncate text-2xs text-muted-foreground">{detail}</span>
             ) : null}
           </span>
           {/* Why: a disabled (current) row drops hit testing, which would hide its meters' hover reasons. */}
           {inUsageList ? (
             children
           ) : children ? (
-            <div
-              className={cn(
-                'pointer-events-auto w-1/2 max-w-48 shrink-0 text-xs',
-                paused && 'opacity-60'
-              )}
-            >
-              {children}
-            </div>
+            <div className="pointer-events-auto w-1/2 max-w-48 shrink-0 text-xs">{children}</div>
           ) : null}
         </div>
       </DropdownMenuItem>

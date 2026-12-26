@@ -28513,7 +28513,8 @@
       "pause": "자동 전환에서 계정 일시 중지",
       "resume": "자동 전환에서 계정 재개",
       "badge": "일시 중지됨",
-      "badgeTooltip": "자동 전환 대상에서 일시 제외됨"
+      "badgeTooltip": "자동 전환 대상에서 일시 제외됨",
+      "inUseTooltip": "사용 중, 자동 전환 대상에서 일시 제외됨"
     },
     "rowMenu": {
       "moreActions": "추가 작업",

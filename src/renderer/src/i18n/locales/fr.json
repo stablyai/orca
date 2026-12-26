@@ -29035,7 +29035,8 @@
       "pause": "Mettre le compte en pause pour le basculement automatique",
       "resume": "Réactiver le compte pour le basculement automatique",
       "badge": "En pause",
-      "badgeTooltip": "En pause pour le basculement automatique"
+      "badgeTooltip": "En pause pour le basculement automatique",
+      "inUseTooltip": "En cours d’utilisation, en pause pour le basculement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",

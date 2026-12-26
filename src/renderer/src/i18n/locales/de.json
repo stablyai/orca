@@ -28761,7 +28761,8 @@
       "pause": "Konto für den automatischen Wechsel pausieren",
       "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
-      "badgeTooltip": "Für den automatischen Wechsel pausiert"
+      "badgeTooltip": "Für den automatischen Wechsel pausiert",
+      "inUseTooltip": "In Verwendung, für den automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",

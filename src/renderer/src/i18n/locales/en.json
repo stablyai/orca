@@ -28882,7 +28882,8 @@
       "pause": "Pause account from auto switching",
       "resume": "Resume account for auto switching",
       "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "badgeTooltip": "Paused from automatic switching",
+      "inUseTooltip": "In use, paused from automatic switching"
     },
     "rowMenu": {
       "moreActions": "More actions",

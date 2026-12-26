@@ -28808,7 +28808,8 @@
       "pause": "自動切換時略過此帳戶",
       "resume": "允許自動切換至此帳戶",
       "badge": "已暫停",
-      "badgeTooltip": "自動切換時會略過此帳戶"
+      "badgeTooltip": "自動切換時會略過此帳戶",
+      "inUseTooltip": "使用中，自動切換時會略過此帳戶"
     },
     "rowMenu": {
       "moreActions": "更多操作",
