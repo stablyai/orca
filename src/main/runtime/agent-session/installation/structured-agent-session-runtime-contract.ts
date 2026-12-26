@@ -205,6 +205,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     | 'onRequestFailure'
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'
+    | 'onLaunchEnded'
     | 'onProviderSwitched'
     | 'onContextCleared'
     | 'resolveDefaultTargetSelection'

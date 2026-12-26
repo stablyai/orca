@@ -1,7 +1,7 @@
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AdmittedMessage } from './structured-agent-session-admitted-message'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -293,6 +293,9 @@ export type StructuredAgentSessionHostDeps = {
   onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
+  /** The launch at `fence` is over: its start or attach failed, or its provider ended in any way
+   *  (while starting, at rest or mid-request, closed or stopped). Can repeat; must not throw. */
+  onLaunchEnded?: (ended: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
   onProviderSwitched?: ProviderSwitchedHook
   /** A /clear committed in the same session. Never awaited: bot writes can wait on work that closes chats. */
@@ -412,16 +415,6 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
 
-/** A message a session took, as its host admitted it. */
-export type AdmittedMessage = {
-  sessionId: string
-  workspaceId: string
-  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
-  clientMessageId: string
-  body: AgentJournalMessageItem
-  /** Sent into the running turn rather than opening one. */
-  joinsRunningTurn: boolean
-}
-
+export type { AdmittedMessage } from './structured-agent-session-admitted-message'
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
 export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
