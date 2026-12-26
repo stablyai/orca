@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_AVATAR_READ_SPEC } from './bot-avatar-read'
 import { BOT_REPLY_COMMAND_SPEC } from './bot-reply'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
 
@@ -41,10 +42,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
-    usage: 'orca bot list [--json]',
+    usage: 'orca bot list [--environment <server>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       ...BOT_NOTES,
+      '--json includes avatar (mascot, emoji, upload:<version>, or null), avatarColor, avatarOutfit, avatarRevision and avatarRevisionEpoch when provided by the host. Older hosts may omit these fields.',
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
@@ -63,6 +65,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
     ]
   },
+  BOT_AVATAR_READ_SPEC,
   {
     path: ['bot', 'chats'],
     summary:
