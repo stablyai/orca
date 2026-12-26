@@ -24,7 +24,7 @@ afterEach(async () => {
 export async function setup(
   options: Pick<
     NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>,
-    'now' | 'usageLimitAutoContinue' | 'beforeAttach'
+    'now' | 'usageLimitAutoContinue' | 'beforeAttach' | 'agent'
   > & { selected?: () => string } = {}
 ) {
   let root = ''
@@ -41,6 +41,9 @@ export async function setup(
       steeringMode: () => 'queue',
       acquire: async (request) => {
         const acquired = await adapter.acquire(request)
+        if (request.identity.agent !== 'codex') {
+          return acquired
+        }
         const accountId = request.targetAccount?.accountId ?? options.selected?.() ?? 'a'
         const path = join(root, accountId)
         return {
@@ -93,9 +96,7 @@ export async function setup(
     }
   }
 }
-export async function busy(waiting = true) {
-  const snapshot = await setup()
-  const work = await rig.workingSend()
+export async function startCodexTurn(work: string) {
   await rig.settleAccepted(work, 'work')
   await rig.journal().appendItem(
     { provider: 'codex', threadId, turnId: 'work', ordinal: 0 },
@@ -106,8 +107,16 @@ export async function busy(waiting = true) {
       userItemId: agentJournalSubmissionKey(work),
       state: 'running'
     },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    {
+      fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
   )
+}
+
+export async function busy(waiting = true) {
+  const snapshot = await setup()
+  await startCodexTurn(await rig.workingSend())
   if (!waiting) {
     return snapshot
   }
