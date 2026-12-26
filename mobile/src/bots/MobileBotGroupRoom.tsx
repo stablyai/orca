@@ -48,6 +48,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
+import { useMobileBotGroupTurnFileOpen } from './use-mobile-bot-group-turn-file-open'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -182,6 +183,14 @@ export function MobileBotGroupRoom({
       setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
+  const openTurnFile = useMobileBotGroupTurnFileOpen({
+    client,
+    place,
+    roomId,
+    bots,
+    visible,
+    onError: setError
+  })
   const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
@@ -271,6 +280,7 @@ export function MobileBotGroupRoom({
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
+                onOpenFile={openTurnFile}
               />
             ))
           }
