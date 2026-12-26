@@ -56,15 +56,21 @@ export const ORCHESTRATION_SEND_METHODS = [
     replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
     handler: withPeerMailSend(async (params, context) => {
-      const { runtime, revalidateLegacyCoordinator, recordMutationReceipt, orchestrationCaller } =
-        context
+      const {
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationCompatibilityCallerAuthority,
+        recordMutationReceipt,
+        orchestrationCaller,
+        orchestrationCompatibilityEvidence
+      } = context
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
-        authority: context.orchestrationCompatibilityCallerAuthority,
+        authority: orchestrationCompatibilityCallerAuthority,
         sessionCaller: orchestrationCaller,
-        evidence: context.orchestrationCompatibilityEvidence
+        evidence: orchestrationCompatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {
         handle: from,
@@ -77,7 +83,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
-          evidence: context.orchestrationCompatibilityEvidence
+          evidence: orchestrationCompatibilityEvidence
         })
       }
       const processIncarnation = () => reporter.processIncarnation() ?? undefined
@@ -171,9 +177,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             { effectsApplied: false }
           )
         }
-        to = recipient.to
-        messageRunId = recipient.runId
-        redirectedDispatchId = recipient.redirectedDispatchId
+        ;({ to, runId: messageRunId, redirectedDispatchId } = recipient)
         if (recipient.warning) {
           sendWarnings.push(recipient.warning)
         }

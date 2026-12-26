@@ -160,6 +160,45 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     expect(finish('after takeover')).toBe(false)
   })
 
+  it('holds a quiet finish while the lead waits on its own Run, until that wait ends empty', async () => {
+    const { dispatchId, leadRunId } = setup()
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+    const { messageWaiters } = runtime.parts.input
+    const reports = () =>
+      db.inbox.getUnreadMessages(`run:${dispatch.run_id}`).filter((m) => m.type === 'escalation')
+    const finish = (fence: string) =>
+      observeWorker(
+        db,
+        { kind: 'local', dispatch },
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: { reason: 'finished', from: WORKER_HANDLE, lastOutput: undefined }
+        },
+        runtime.parts.workers.workerTurnStopReportDeps
+      )
+
+    const finishWhileWaiting = async (subject: string, endWait: 'notify' | 'cancel') => {
+      await harness.call(
+        'orchestration.send',
+        { from: 'term_coord', to: `dispatch:${dispatchId}`, subject },
+        ctx
+      )
+      await check(WORKER_HANDLE, ctx, { run: leadRunId })
+      const wait = messageWaiters.wait(`run:${leadRunId}`)
+      expect(finish(subject)).toBe(false)
+      messageWaiters[endWait](`run:${leadRunId}`)
+      await wait
+    }
+
+    void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+    await finishWhileWaiting('first', 'notify')
+    expect(reports()).toHaveLength(0)
+    await finishWhileWaiting('second', 'cancel')
+    expect(reports()).toHaveLength(1)
+  })
+
   it.each([
     ['the same process with a new handle', REISSUED_HANDLE, INCARNATION, 1],
     ['a replacement with the original handle', WORKER_HANDLE, REPLACEMENT, 0],

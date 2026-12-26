@@ -14,6 +14,7 @@ import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-repor
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import type { RedirectedMailWaits } from './redirected-mail-waits'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
@@ -121,6 +122,8 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
+  /** The same wait on the worker's own Run, where its Dispatch's mail is redirected. */
+  redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
@@ -164,7 +167,7 @@ export function isDeliberateRest(
     | 'requestError'
     | 'backgroundWait'
   >,
-  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
+  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'redirectedMailWaits'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   if (stop.requestError && !stop.requestError.heldByWaits) {
@@ -176,7 +179,8 @@ export function isDeliberateRest(
   return (
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     (stop.reason === 'finished' &&
-      (db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
+      (deps.redirectedMailWaits?.hold(db, dispatchId) ||
+        db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
         rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
         hasOutboundCoordinatorReport(db, target, stop) ||
         (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))))
