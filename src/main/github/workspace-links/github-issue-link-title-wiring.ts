@@ -13,16 +13,37 @@ import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
 
 const GITHUB_ISSUE_PATH = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)$/
 
-function sameIssueUrl(left: string, right: string): boolean {
+function normalizeGitHubIssueHost(hostname: string): string {
+  const lower = hostname.toLowerCase()
+  return lower === 'www.github.com' ? 'github.com' : lower
+}
+
+export function sameIssueUrl(left: string, right: string): boolean {
   try {
     const a = new URL(left)
     const b = new URL(right)
     return (
-      a.hostname.toLowerCase() === b.hostname.toLowerCase() &&
+      normalizeGitHubIssueHost(a.hostname) === normalizeGitHubIssueHost(b.hostname) &&
       a.pathname.replace(/\/+$/, '').toLowerCase() === b.pathname.replace(/\/+$/, '').toLowerCase()
     )
   } catch {
     return false
+  }
+}
+
+export function parseGitHubIssueLinkUrl(
+  rawUrl: string
+): { owner: string; repo: string; number: number; host: string } | null {
+  const url = new URL(rawUrl)
+  const route = GITHUB_ISSUE_PATH.exec(url.pathname.replace(/\/+$/, ''))
+  if (!route) {
+    return null
+  }
+  return {
+    owner: route[1],
+    repo: route[2],
+    number: Number(route[3]),
+    host: normalizeGitHubIssueHost(url.hostname)
   }
 }
 
@@ -36,15 +57,14 @@ async function readGitHubIssueLinkTitle(
   const options = getLocalProjectGhExecOptions(store, repo)
   const { getGitHubIssueLinkMetadata } = await import('./github-issue-link-metadata')
   if (link.url) {
-    const url = new URL(link.url)
-    const route = GITHUB_ISSUE_PATH.exec(url.pathname)
-    if (!route || Number(route[3]) !== link.number) {
+    const parsed = parseGitHubIssueLinkUrl(link.url)
+    if (!parsed || parsed.number !== link.number) {
       return null
     }
     const issue = await getGitHubIssueLinkMetadata(repo.path, link.number, connectionId, options, {
-      owner: route[1],
-      repo: route[2],
-      host: url.hostname
+      owner: parsed.owner,
+      repo: parsed.repo,
+      host: parsed.host
     })
     return issue && sameIssueUrl(issue.url, link.url) ? issue.title : null
   }
