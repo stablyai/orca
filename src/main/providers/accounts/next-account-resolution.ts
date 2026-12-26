@@ -286,6 +286,7 @@ export async function resolveNextHostAccount(input: {
       const fallback = settings.accountFallbackCooldowns?.[provider]
       unread ||=
         !latest ||
+        now - latest.updatedAt > STALE_THRESHOLD_MS ||
         payers.some((payer) => {
           const marks = payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))
           return marks?.some(

@@ -1,4 +1,5 @@
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
@@ -18,7 +19,7 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
 vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
-  fetchCodexRateLimits: async () => null
+  fetchCodexRateLimits: vi.fn(async () => null)
 }))
 vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
   fetchInactiveClaudeAccountUsage: async () => {
@@ -49,6 +50,22 @@ afterEach(async () => {
   installClaudeProfileRouter(undefined)
   tracked.length = 0
   vi.restoreAllMocks()
+})
+
+it('continues after a full reading taken after the refusal goes stale', async () => {
+  const key = 'v1:m:b:all'
+  const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
+  t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+  t.readInactive('b', 100, NOW + 5 * DAY, NOW + 1)
+  t.setClock(NOW + 2 * DAY)
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(
+    makeReading('codex', 'b', { weekly: [10, NOW + 5 * DAY], updatedAt: t.now() })
+  )
+  await t.stop(SESSION, t.now() + HOUR, t.now() - 1)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  await eventually(() => expect(t.sends()).toBe(1))
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>

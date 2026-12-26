@@ -245,20 +245,23 @@ export async function switchAccountAfterLimit(
     let next = await search()
     let reread: AutomaticAccountSwitchResult['reread']
     const wait = Math.min(10_000, deadlineAt - deps.now())
-    const usage = onward ? null : deps.rateLimits
-    if ('reason' in next && next.unread && wait > 0 && usage?.readOtherAccounts) {
-      assertCurrent()
-      const pending = usage.readOtherAccounts(provider).catch(() => {})
-      const read = await withTimeoutResult(pending, wait)
+    assertCurrent()
+    const pending =
+      !onward &&
+      'reason' in next &&
+      next.unread &&
+      wait > 0 &&
+      deps.rateLimits?.readOtherAccounts?.(provider)
+    if (pending) {
+      const settled = pending.catch(() => {})
+      const read = await withTimeoutResult(settled, wait)
       // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
       const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
       settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
       assertCurrent()
       next = await search()
+      assertCurrent()
       reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
-    }
-    if (!preparing()) {
-      return stop?.('person_or_newer_work')
     }
     logNoAccountOnce(provider, next)
     const handledIds = affected.map((entry) =>
