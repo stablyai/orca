@@ -32,11 +32,12 @@ export type BotShareCandidateState = {
 
 type CandidateSource = 'last' | 'defaults' | 'local'
 
-type KeptEdits = { selection: BotShareSelection; note: string; noteEdited: boolean }
+/** Only what the owner changed, so the rest still comes from what the bot was last published with. */
+type KeptEdits = { picks: BotShareSelection; note?: string }
 // By bot, in memory only: a note not yet published never reaches the disk.
 const keptEdits = new Map<string, KeptEdits>()
 
-const hasPicks = (selection: BotShareSelection): boolean => Object.keys(selection).length > 0
+const hasPicks = (picks: BotShareSelection): boolean => Object.keys(picks).length > 0
 
 export function useBotShareCandidate(
   listed: BotRef,
@@ -53,12 +54,12 @@ export function useBotShareCandidate(
     selection: BotShareSelection
   } | null>(null)
   // Memory is off unless named; every other absent list shares all of that part.
-  const [selection, setSelection] = useState<BotShareSelection>(kept?.selection ?? {})
+  const [selection, setSelection] = useState<BotShareSelection>(kept?.picks ?? {})
   const [note, setNoteState] = useState(kept?.note ?? '')
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef(note)
-  const noteEdited = useRef(kept?.noteEdited ?? false)
-  const picksEdited = useRef(kept ? hasPicks(kept.selection) : false)
+  const noteEdited = useRef(kept?.note !== undefined)
+  const changedPicks = useRef<BotShareSelection>(kept?.picks ?? {})
   const [building, setBuilding] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
@@ -80,7 +81,7 @@ export function useBotShareCandidate(
       const current = ++generation.current
       setBuilding(true)
       setError(null)
-      const result = await settleBotShare(
+      let result = await settleBotShare(
         prepareBotShare(
           bot,
           next,
@@ -97,17 +98,32 @@ export function useBotShareCandidate(
       if (generation.current !== current) {
         return null
       }
+      let picked = next
+      if (result.ok && result.value.last) {
+        const { last } = result.value
+        picked = { ...last.selection, ...changedPicks.current }
+        setSelection(picked)
+        if (!noteEdited.current) {
+          setNote(last.setupNote)
+        }
+        if (hasPicks(changedPicks.current)) {
+          // The host built the published picks alone; only a candidate with the changes may be shown.
+          result = await settleBotShare(
+            prepareBotShare(bot, picked, {
+              setupNote: noteRef.current,
+              skillsSession,
+              reuseSkills: true
+            })
+          )
+          if (generation.current !== current) {
+            return null
+          }
+        }
+      }
       setBuilding(false)
       if (!result.ok) {
         setError(result.error)
         return null
-      }
-      const picked = result.value.last?.selection ?? next
-      if (result.value.last) {
-        setSelection(picked)
-        if (!noteEdited.current) {
-          setNote(result.value.last.setupNote)
-        }
       }
       setBuilt({ candidate: result.value.candidate, selection: picked })
       return result.value.candidate
@@ -115,13 +131,11 @@ export function useBotShareCandidate(
     [bot, setNote, skillsSession]
   )
 
-  const [begin, setBegin] = useState(
-    startFrom === 'last' && hasPicks(selection) ? 'defaults' : startFrom
-  )
+  const [begin, setBegin] = useState(startFrom)
   const [hasReadLink, setHasReadLink] = useState(startFrom !== 'local')
   if (!hasReadLink && startFrom !== 'local') {
     setHasReadLink(true)
-    if (startFrom === 'last' && !hasPicks(selection)) {
+    if (startFrom === 'last') {
       setBegin('last')
       setBuilt(null)
       setBuilding(true)
@@ -129,11 +143,11 @@ export function useBotShareCandidate(
     }
   }
   useEffect(() => {
-    void build(kept?.selection ?? {}, begin)
+    void build(changedPicks.current, begin)
     return () => {
       generation.current += 1
     }
-  }, [build, begin, kept])
+  }, [build, begin])
 
   const source = startFrom === 'local' ? 'local' : 'defaults'
   const select = (
@@ -141,7 +155,7 @@ export function useBotShareCandidate(
     fresh?: { setupNote: string }
   ): Promise<BotShareCandidateSummary | null> => {
     const next = { ...selection, ...change }
-    picksEdited.current ||= !fresh
+    changedPicks.current = { ...changedPicks.current, ...change }
     setSelection(next)
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
@@ -164,8 +178,11 @@ export function useBotShareCandidate(
     select,
     rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source),
     keepEdits: () => {
-      if (noteEdited.current || picksEdited.current) {
-        keptEdits.set(botKey, { selection, note, noteEdited: noteEdited.current })
+      if (noteEdited.current || hasPicks(changedPicks.current)) {
+        keptEdits.set(botKey, {
+          picks: changedPicks.current,
+          ...(noteEdited.current ? { note: noteRef.current } : {})
+        })
       }
     }
   }
