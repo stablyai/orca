@@ -1,10 +1,4 @@
-import { realpath, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import {
-  canWatchLinkedFolder,
-  findSymlinkBelowRoot
-} from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
-import { findCoveringLocalWatchRoot } from '../../../filesystem/local-watchers/local-watcher-event-observers'
+import { stat } from 'node:fs/promises'
 import {
   isUnavailablePathError,
   watchForPathAvailability
@@ -77,19 +71,6 @@ function waitAfterWatchLimit(rootKey: string): WaitForLocalWatcherRetry {
   return waitForLocalWatcherCooldown(crashFuseCooldownMs(attempts - 1))
 }
 
-/** A link inside a watched workspace can come back leading to another folder, whose size nobody checked. */
-async function canWatchReturnedRoot(rootPath: string, formerTarget?: string): Promise<boolean> {
-  const outer = findCoveringLocalWatchRoot(dirname(rootPath))
-  if (
-    !outer ||
-    (await realpath(rootPath)) === formerTarget ||
-    !(await findSymlinkBelowRoot(outer.rootPath, rootPath, 'first'))
-  ) {
-    return true
-  }
-  return canWatchLinkedFolder(rootPath, rootPath)
-}
-
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
@@ -104,19 +85,14 @@ export async function installLocalWatcher(
     (distro: string): WaitForLocalWatcherRetry =>
     (retry) =>
       deferUntilWslDistroRunning(distro, `fs-watch:${rootKey}`, () => void retry())
-  const waitForRoot: WaitForLocalWatcherRetry = (retry, resync) =>
+  const waitForRoot: WaitForLocalWatcherRetry = (retry) =>
     watchForPathAvailability(
       rootPath,
-      () =>
-        void canWatchReturnedRoot(rootPath, root?.watchedPath)
-          // Gone again: the retry waits for it anew.
-          .catch(() => true)
-          // Too large: the resync makes the Explorer check the link again and release this watch.
-          .then((canWatch) => (canWatch ? retry() : resync.run())),
+      () => void retry(),
       (stats) => stats.isDirectory()
     )
   const wslPath = isWslPath(worktreePath)
-  let root: WatchedRoot | undefined
+  let root: WatchedRoot
   try {
     // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher.
     // The gate is fixed for the run, so nothing waits to retry it. Inside the try: the finally
