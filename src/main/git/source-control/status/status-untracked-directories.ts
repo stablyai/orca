@@ -48,7 +48,7 @@ function isUntrackedCacheEnabled(values: ReadonlyMap<StampedGitConfigKey, string
   return isGitConfigTrue(values.get('feature.manyfiles'))
 }
 
-function isGitConfigTrue(value: string | undefined): boolean {
+export function isGitConfigTrue(value: string | undefined): boolean {
   if (value === undefined) {
     return false
   }
