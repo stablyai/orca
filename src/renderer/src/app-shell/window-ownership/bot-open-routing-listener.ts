@@ -47,16 +47,16 @@ import {
   moveFailedMessage
 } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
-import { openDecision, resolveTargetBot } from './bot-open-decision'
+import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
   if (request.reviewId) {
-    return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
+    return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
   }
   if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
-    await openDecision(request)
+    await openRequestedBotTarget(request)
     return
   }
   if (target.kind === 'file' || target.kind === 'web') {

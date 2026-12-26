@@ -27,7 +27,7 @@ export async function resolveTargetBot(request: BotOpenRequest) {
 }
 
 /** Opens the room, chat, item or question a request names; false if it is gone or the person moved on. */
-export async function openDecision(
+export async function openRequestedBotTarget(
   request: BotOpenRequest,
   signal?: AbortSignal
 ): Promise<boolean> {

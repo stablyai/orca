@@ -4,7 +4,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { CreatedWorktreeResult } from './worktree-create-payload'
 import type { AppState } from '@/store/types'
-import { showLocalBaseRefUpdateSuggestionToast } from '@/store/slices/worktrees/create/local-base-ref-suggestion-toast'
+import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/store/slices/worktrees/create/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
