@@ -8190,7 +8190,7 @@
           "closesTerminals_one": "터미널 {{count}}개가 닫힙니다.",
           "closesTerminals_other": "터미널 {{count}}개가 닫힙니다.",
           "vmMayDeleteFiles": "VM 레시피가 파일을 삭제할 수 있습니다.",
-          "discardAndRemove": "버리고 제거"
+          "discardAndRemove": "편집 내용 버리고 제거"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "사이드바에서 숨기기",

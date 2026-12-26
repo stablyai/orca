@@ -8166,9 +8166,9 @@
           "confirm": "スリープ"
         },
         "RemoveFolderDialog": {
-          "4dc5b5065b": "削除",
+          "4dc5b5065b": "外す",
           "d36883e046": "キャンセル",
-          "b79b39d865": "プロジェクトの削除",
+          "b79b39d865": "プロジェクトを外す",
           "removeDescriptionLocal": "この操作は {{name}} を Orca から削除するだけです。ファイルはディスクに残っています。",
           "linkedWorkspaceWarning_other": "このプロジェクトの {{count}} 個のワークスペースも Orca から削除されます。",
           "openTerminalWarning_other": "このプロジェクトで開いている {{count}} 個のターミナルが閉じられます。",
@@ -8179,7 +8179,7 @@
           "closesTerminals_one": "{{count}} 個のターミナルが閉じられます。",
           "closesTerminals_other": "{{count}} 個のターミナルが閉じられます。",
           "vmMayDeleteFiles": "VM レシピによってファイルが削除される場合があります。",
-          "discardAndRemove": "破棄して削除"
+          "discardAndRemove": "編集を破棄して外す"
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "サイドバーから非表示",
@@ -28040,7 +28040,7 @@
     "save": "保存",
     "undo": "元に戻す",
     "deleteNamed": "「{{name}}」を削除しますか？",
-    "removeNamed": "「{{name}}」を削除しますか？"
+    "removeNamed": "「{{name}}」を Orca から外しますか？"
   },
   "fileExplorer": {
     "root": {

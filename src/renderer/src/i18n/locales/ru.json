@@ -9807,7 +9807,7 @@
         "RemoveFolderDialog": {
           "4dc5b5065b": "Убрать",
           "d36883e046": "Отмена",
-          "b79b39d865": "Удалить проект",
+          "b79b39d865": "Убрать проект",
           "removeDescriptionLocal": "Это только уберёт {{name}} из Orca. Папка останется на диске.",
           "linkedWorkspaceWarning_one": "Из Orca также будет убрано {{count}} рабочее пространство этого проекта.",
           "linkedWorkspaceWarning_other": "Из Orca также будет убрано {{count}} рабочего пространства этого проекта.",

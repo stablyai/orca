@@ -19,6 +19,7 @@ import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from './removal-unsaved-files'
 import {
@@ -81,7 +82,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     [detectedWorktreesByRepo, hostId, repoId, worktreesByRepo]
   )
 
-  const unsavedCount = useRemovalUnsavedFiles(unsavedTargets, isOpen).length
+  const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
+  const unsavedCount = unsavedFiles.length
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
   const linkedWorkspaceCount = useMemo(
@@ -118,14 +120,20 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const handleConfirm = useCallback(() => {
     // Require the opener’s host so same-ID rows on other hosts cannot be removed.
     if (repoId && hostId) {
+      const state = useAppStore.getState()
+      // Only files counted on screen may be discarded; any other keeps its text and its recovery notice.
+      const countedViewIds = new Set(
+        unsavedFiles.flatMap(({ id }) => [id, ...editorBufferSiblingViewIds(state, id)])
+      )
+      const discards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
       void removeProject(repoId, {
         hostId,
         errorFeedback: 'toast',
-        confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+        confirmedDiscards: new Map([...discards].filter(([id]) => countedViewIds.has(id)))
       })
     }
     closeModal()
-  }, [closeModal, hostId, removeProject, repoId, unsavedTargets])
+  }, [closeModal, hostId, removeProject, repoId, unsavedFiles, unsavedTargets])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
