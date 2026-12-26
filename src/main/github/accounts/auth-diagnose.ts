@@ -45,7 +45,7 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
     }
     // Non-logged-in `X` entries (failed, timeout, expired, rejected refresh) still emit `Active account:`.
     if (
-      /^\s*[X✗]\s+(?!Token scopes:)/i.test(line) ||
+      /^\s*[X\u2717]\s+(?!Token scopes:)/i.test(line) ||
       /(?:Failed|Timeout trying) to log in\b/i.test(line)
     ) {
       flushCurrent()
