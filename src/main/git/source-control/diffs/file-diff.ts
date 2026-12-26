@@ -205,7 +205,8 @@ async function loadDiff(
             submoduleWorktreePath,
             innerPath,
             fromOid,
-            staged ? toOid : null,
+            toOid,
+            staged,
             options,
             compareAgainstHead
           )

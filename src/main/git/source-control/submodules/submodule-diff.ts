@@ -1,5 +1,10 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import {
+  type GitRuntimeOptions,
+  gitOptionsForWorktree
+} from '../../command-runner/git-runtime-options'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import {
   buildBlobDiffResult,
   buildDiffResult,
@@ -60,7 +65,8 @@ export async function buildSubmoduleInnerDiff(
   submoduleWorktreePath: string,
   innerPath: string,
   fromOid: string,
-  toOid: string | null,
+  toOid: string,
+  staged: boolean,
   options: GitDiffReadOptions,
   compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
@@ -69,19 +75,29 @@ export async function buildSubmoduleInnerDiff(
     innerPath,
     options,
     // The unstaged side is editable, so show the Git side as checkout would write it.
-    toOid === null ? 'checkout' : 'textconv'
+    staged ? 'textconv' : 'checkout'
   )
   const readCommit = (oid: string): Promise<GitBlobReadResult> =>
     readComparedBlobAtOidPath(submoduleWorktreePath, oid, innerPath, options, conversion)
   const left = await readCommit(fromOid)
-  if (toOid === null) {
-    return buildReadableBlobDiffResult(
+  if (!staged) {
+    const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
+    const isSparse =
+      !working.exists &&
+      !working.failed &&
+      !working.isDirectory &&
+      (await isSkipWorktreePath(submoduleWorktreePath, innerPath, options))
+    const result = await buildReadableBlobDiffResult(
       left,
-      await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options),
+      isSparse ? await readCommit(toOid) : working,
       innerPath,
       options.maxContentBytes,
       compareAgainstHead
     )
+    if (isSparse && result.kind === 'text') {
+      result.modifiedFromCommit = true
+    }
+    return result
   }
   const right = await readCommit(toOid)
   return buildBlobDiffResult(
@@ -91,6 +107,20 @@ export async function buildSubmoduleInnerDiff(
     options.maxContentBytes,
     !right.exists && !right.failed
   )
+}
+
+/** Sparse checkout leaves these tracked files off disk, so their absence is not a deletion. */
+async function isSkipWorktreePath(
+  submoduleWorktreePath: string,
+  innerPath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    ['ls-files', '-v', '-z', '--', literalPathspec(innerPath, submoduleWorktreePath, options)],
+    gitOptionsForWorktree(submoduleWorktreePath, options)
+  )
+  const expectedPath = gitReportedPath(innerPath, submoduleWorktreePath, options)
+  return /^s /i.test(stdout) && stdout.slice(2) === `${expectedPath}\0`
 }
 
 async function readSubmoduleWorkingSide(

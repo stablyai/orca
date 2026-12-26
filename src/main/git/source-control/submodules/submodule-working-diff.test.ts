@@ -90,6 +90,24 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
   })
 })
 
+it('shows the checked-out commit, not a deletion, for a changed file outside the sparse checkout', async () => {
+  await mkdir(join(child, 'keep'))
+  await writeFile(join(child, 'keep', 'k.txt'), 'k\n')
+  await git(child, ['add', '.'])
+  await commit(child, 'C')
+  await git(child, ['sparse-checkout', 'set', '--no-cone', '/keep/', '/deleted.txt'])
+  await rm(join(child, 'deleted.txt'))
+  expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+    originalContent: 'range A\n',
+    modifiedContent: 'range B\n',
+    modifiedFromCommit: true
+  })
+  expect(await getDiff(parent, 'vendor/deleted.txt', false)).toMatchObject({
+    originalContent: 'delete baseline\n',
+    modifiedContent: ''
+  })
+})
+
 it('keeps a staged parent gitlink diff at its recorded commit', async () => {
   await git(parent, ['add', '--', 'vendor'])
   await writeFile(join(child, 'range.txt'), 'range local edit\n')
