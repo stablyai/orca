@@ -26,7 +26,12 @@ function announce<T extends ClaudeRateLimitAccountsState | CodexRateLimitAccount
       activeId === getProviderAccountActiveIdForView(before, lane)
     )
   })
-  if (!unchanged) {
+  // System default without a distro clears every distro, and a mix of accounts there also reads as null.
+  const clearedDistros =
+    action === 'select:system' &&
+    lanes.some((lane) => lane.runtime === 'wsl' && !lane.wslDistro) &&
+    Object.values(before.activeAccountIdsByRuntime?.wsl ?? {}).some(Boolean)
+  if (!unchanged || clearedDistros) {
     return
   }
   const account = label(action === 'select:system' ? null : action.slice('select:'.length))
