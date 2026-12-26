@@ -236,7 +236,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        windowed.partialLine.length
+        trimTerminalLineRight(windowed.partialLine).length
       )
   return {
     lines: nextLines,
