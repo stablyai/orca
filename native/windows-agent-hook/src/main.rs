@@ -145,34 +145,40 @@ struct LateState {
 }
 
 #[derive(Clone)]
-struct Watchdog(Arc<Mutex<LateState>>);
+struct Watchdog {
+    deadline: Instant,
+    state: Arc<Mutex<LateState>>,
+}
 
 impl Watchdog {
-    fn new(source: &str) -> Self {
-        Self(Arc::new(Mutex::new(LateState {
-            source: source.to_string(),
-            port: var("ORCA_AGENT_HOOK_PORT"),
-            token: var("ORCA_AGENT_HOOK_TOKEN"),
-            stage: "files",
-            reported: false,
-        })))
+    fn new(source: &str, deadline: Instant) -> Self {
+        Self {
+            deadline,
+            state: Arc::new(Mutex::new(LateState {
+                source: source.to_string(),
+                port: var("ORCA_AGENT_HOOK_PORT"),
+                token: var("ORCA_AGENT_HOOK_TOKEN"),
+                stage: "files",
+                reported: false,
+            })),
+        }
     }
 
     fn set_coordinates(&self, port: &str, token: &str) {
-        if let Ok(mut s) = self.0.lock() {
+        if let Ok(mut s) = self.state.lock() {
             s.port = port.to_string();
             s.token = token.to_string();
         }
     }
 
     fn set_stage(&self, stage: &'static str) {
-        if let Ok(mut s) = self.0.lock() {
+        if let Ok(mut s) = self.state.lock() {
             s.stage = stage;
         }
     }
 
     fn report(&self, explicit_stage: Option<&'static str>) {
-        let target = self.0.lock().ok().and_then(|mut s| {
+        let target = self.state.lock().ok().and_then(|mut s| {
             if s.reported || s.source.is_empty() || s.port.is_empty() || s.token.is_empty() {
                 return None;
             }
@@ -186,11 +192,10 @@ impl Watchdog {
 }
 
 /// Bounds the whole process — stuck files, stdin, listener, or stdout — to limit plus at most 0.2 s
-/// (at the limit, connecting and writing the late report together get at most 200 ms before exit).
-fn exit_after(started_at: Instant, limit: Duration, code: i32, watchdog: Option<Watchdog>) {
-    let wake_at = started_at + limit;
+/// (at the limit, connecting and writing the late report together get a 200 ms budget before exit).
+fn exit_after(deadline: Instant, code: i32, watchdog: Option<Watchdog>) {
     thread::spawn(move || {
-        if let Some(wait) = wake_at.checked_duration_since(Instant::now()) {
+        if let Some(wait) = deadline.checked_duration_since(Instant::now()) {
             thread::sleep(wait);
         }
         if let Some(watchdog) = watchdog {
@@ -231,13 +236,13 @@ fn main() {
             std::process::exit(0);
         };
         let extra_args: Vec<String> = args.map(|v| v.to_string_lossy().into_owned()).collect();
-        let limit = Duration::from_millis(limit_ms);
-        let watchdog = Watchdog::new(source);
-        exit_after(started_at, limit, HANDLED_EXIT_CODE, Some(watchdog.clone()));
+        let deadline = started_at + Duration::from_millis(limit_ms);
+        let watchdog = Watchdog::new(source, deadline);
+        exit_after(deadline, HANDLED_EXIT_CODE, Some(watchdog.clone()));
         std::process::exit(run_post(source, limit_ms, &extra_args, started_at, &watchdog));
     }
     if command.as_deref().is_some_and(|name| name == "claude-statusline") {
-        exit_after(started_at, DEFAULT_PROCESS_LIMIT, HANDLED_EXIT_CODE, None);
+        exit_after(started_at + DEFAULT_PROCESS_LIMIT, HANDLED_EXIT_CODE, None);
         capture_claude_statusline(args.next());
         std::process::exit(HANDLED_EXIT_CODE);
     }
@@ -248,8 +253,9 @@ fn main() {
     let admitted = agent.filter(|a| {
         !vetoes_reporting(a, var) && !identity_value(PANE_KEY, a.restores_scrubbed_identity, var).is_empty()
     });
-    let watchdog = admitted.as_ref().map(|a| Watchdog::new(a.source));
-    exit_after(started_at, DEFAULT_PROCESS_LIMIT, exit_code, watchdog.clone());
+    let deadline = started_at + DEFAULT_PROCESS_LIMIT;
+    let watchdog = admitted.as_ref().map(|a| Watchdog::new(a.source, deadline));
+    exit_after(deadline, exit_code, watchdog.clone());
     if !reply.is_empty() {
         let mut stdout = io::stdout();
         let _ = stdout.write_all(reply);
@@ -321,7 +327,7 @@ fn run(agent: &Agent, watchdog: &Watchdog, started_unix_ms: Option<u64>) {
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
     let (identity, self_created) = agent_process::capture(&agent.images);
     watchdog.set_stage("listener");
-    let outcome = post(agent.source, &port, &token, &form, &payload, identity.as_deref());
+    let outcome = post(agent.source, &port, &token, &form, &payload, identity.as_deref(), watchdog.deadline);
     if input_cut_off {
         watchdog.report(Some("input"));
     } else if outcome == PostOutcome::TimedOut {
@@ -376,7 +382,7 @@ fn run_post(source: &str, limit_ms: u64, extra_args: &[String], started_at: Inst
     let mut form = common_form(var("ORCA_PANE_KEY"), var("ORCA_AGENT_LAUNCH_TOKEN"), &endpoint);
     form.extend(extra_fields);
     watchdog.set_stage("listener");
-    if post(source, &port, &token, &form, &payload, None) == PostOutcome::TimedOut {
+    if post(source, &port, &token, &form, &payload, None, watchdog.deadline) == PostOutcome::TimedOut {
         watchdog.report(Some("listener"));
     }
     HANDLED_EXIT_CODE
@@ -483,6 +489,7 @@ fn post(
     form: &[(&str, String)],
     payload: &[u8],
     identity: Option<&str>,
+    deadline: Instant,
 ) -> PostOutcome {
     let Some(port) = parse_endpoint(port, token) else {
         return PostOutcome::Failed;
@@ -509,6 +516,10 @@ fn post(
     }
     let request = http_request(&format!("/hook/{source}"), port, token, &body);
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    // Do not start a new request once the run's limit has passed (e.g. during the late report).
+    if Instant::now() >= deadline {
+        return PostOutcome::TimedOut;
+    }
     send_request(address, &request, CONNECT_TIMEOUT, TOTAL_TIMEOUT)
 }
 
