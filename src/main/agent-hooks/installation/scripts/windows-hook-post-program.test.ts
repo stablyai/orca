@@ -37,6 +37,7 @@ import {
   startDesktopAgentHooks
 } from '../managed-agent-hook-startup'
 import { clearManagedAgentHookOutcomes } from '../managed-agent-hook-status-report'
+import type * as PostProgramModule from './windows-hook-post-program'
 import {
   getWindowsHookPostProgramPath,
   placeWindowsHookPostProgram,
@@ -45,6 +46,7 @@ import {
 
 let runProcessOverride: (typeof ProcessHost)['runProcess'] | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
+const placementRequests = vi.hoisted((): Promise<void>[] => [])
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeOs>()
@@ -59,6 +61,17 @@ vi.mock('@orca/process-host', async (importOriginal) => {
     ...actual,
     runProcess: (options: Parameters<(typeof ProcessHost)['runProcess']>[0]) =>
       runProcessOverride ? runProcessOverride(options) : actual.runProcess(options)
+  }
+})
+vi.mock('./windows-hook-post-program', async (importOriginal) => {
+  const actual = await importOriginal<typeof PostProgramModule>()
+  return {
+    ...actual,
+    placeWindowsHookPostProgram: (isEnabled?: () => boolean) => {
+      const pending = actual.placeWindowsHookPostProgram(isEnabled)
+      placementRequests.push(pending)
+      return pending
+    }
   }
 })
 vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
@@ -89,12 +102,23 @@ const processOut = (
   ...overrides
 })
 
+async function flushPlacementRequests(): Promise<number> {
+  let seen = 0
+  while (seen < placementRequests.length) {
+    const batch = placementRequests.slice(seen)
+    seen = placementRequests.length
+    await Promise.all(batch)
+  }
+  return seen
+}
+
 describe('Windows hook post program placement', () => {
   let testHome = ''
 
   beforeEach(() => {
     clearManagedAgentHookOutcomes()
     hashes._internals.resetForTesting()
+    placementRequests.length = 0
     testHome = mkdtempSync(join(tmpdir(), 'orca-win-post-program-'))
     mockedHome.current = testHome
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
@@ -106,7 +130,9 @@ describe('Windows hook post program placement', () => {
     vi.stubEnv('ORCA_USER_DATA_DIR', join(testHome, 'orca-user-data'))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flushPlacementRequests()
+    placementRequests.length = 0
     hashes._internals.resetForTesting()
     reconciliation.resetForTesting()
     runProcessOverride = undefined
@@ -192,10 +218,8 @@ describe('Windows hook post program placement', () => {
     const { targetPath, restore } = withBundledWindowsPostProgram(Buffer.from('candidate-v1'))
     mkdirSync(dirname(dirname(targetPath)), { recursive: true })
     let probes = 0
-    const probed = Promise.withResolvers<void>()
     runProcessOverride = async () => {
       probes += 1
-      probed.resolve()
       return processOut({ code: 17 })
     }
     try {
@@ -203,46 +227,95 @@ describe('Windows hook post program placement', () => {
       mkdirSync(dirname(kimiCmd), { recursive: true })
       writeFileSync(kimiCmd, '@echo off\r\n')
 
-      // Refresh pass, hooks off, and no installed agent must neither copy nor probe.
-      await refreshManagedAgentHookScripts(
-        { resolveWindowsRuntimePath: false },
-        { agentStatusHooksEnabled: false }
-      )
-      await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false }, null)
-      await reconcileStartupManagedAgentHooks({
-        getSettings: () => ({
-          ...getDefaultSettings(testHome),
-          agentStatusHooksEnabled: false,
-          agentCmdOverrides: { kimi: kimiCmd }
-        }),
-        isQuitting: () => false,
-        shouldHydrateShellPath: false
-      })
-      await applyAgentStatusHooksEnabled(
-        false,
-        { ...allSelected, agentStatusHooksEnabled: false, agentCmdOverrides: { kimi: kimiCmd } },
-        { agents: ['kimi'] }
-      )
-      await installManagedAgentHooks(
-        {
-          ...allSelected,
-          agentStatusHooksEnabled: true,
-          agentCmdOverrides: { kimi: join(testHome, 'missing', 'kimi.cmd') }
-        },
-        { agents: ['kimi'] }
-      )
-      expect(probes).toBe(0)
-      expect(existsSync(targetPath)).toBe(false)
+      const negativeCases: readonly (readonly [string, () => Promise<unknown>])[] = [
+        [
+          'refresh pass with hooks off',
+          () =>
+            refreshManagedAgentHookScripts(
+              { resolveWindowsRuntimePath: false },
+              { agentStatusHooksEnabled: false }
+            )
+        ],
+        [
+          'refresh pass without settings',
+          () => refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false }, null)
+        ],
+        [
+          'startup reconcile with hooks off',
+          () =>
+            reconcileStartupManagedAgentHooks({
+              getSettings: () => ({
+                ...getDefaultSettings(testHome),
+                agentStatusHooksEnabled: false,
+                agentCmdOverrides: { kimi: kimiCmd }
+              }),
+              isQuitting: () => false,
+              shouldHydrateShellPath: false
+            })
+        ],
+        [
+          'apply hooks disabled',
+          () =>
+            applyAgentStatusHooksEnabled(
+              false,
+              {
+                ...allSelected,
+                agentStatusHooksEnabled: false,
+                agentCmdOverrides: { kimi: kimiCmd }
+              },
+              { agents: ['kimi'] }
+            )
+        ],
+        [
+          'install with missing CLI',
+          () =>
+            installManagedAgentHooks(
+              {
+                ...allSelected,
+                agentStatusHooksEnabled: true,
+                agentCmdOverrides: { kimi: join(testHome, 'missing', 'kimi.cmd') }
+              },
+              { agents: ['kimi'] }
+            )
+        ]
+      ]
+
+      for (const [label, runCase] of negativeCases) {
+        resetWindowsHookPostProgramForTesting()
+        placementRequests.length = 0
+        await runCase()
+        const requests = await flushPlacementRequests()
+        expect(requests, label).toBe(0)
+        expect(probes, label).toBe(0)
+        expect(existsSync(targetPath), label).toBe(false)
+      }
+    } finally {
+      restore()
+    }
+  })
+
+  it('places the Windows post helper once an eligible script agent installs with hooks on', async () => {
+    const candidate = Buffer.from('candidate-v1')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    mkdirSync(dirname(dirname(targetPath)), { recursive: true })
+    let probes = 0
+    runProcessOverride = async () => {
+      probes += 1
+      return processOut({ code: 17 })
+    }
+    try {
+      const kimiCmd = join(testHome, 'win-bin', 'kimi.cmd')
+      mkdirSync(dirname(kimiCmd), { recursive: true })
+      writeFileSync(kimiCmd, '@echo off\r\n')
 
       const [status] = await installManagedAgentHooks(
         { ...allSelected, agentStatusHooksEnabled: true, agentCmdOverrides: { kimi: kimiCmd } },
         { agents: ['kimi'] }
       )
       expect(status.state).toBe('installed')
-      await probed.promise
-      await placeWindowsHookPostProgram()
+      expect(await flushPlacementRequests()).toBe(1)
       expect(probes).toBe(1)
-      expect(readFileSync(targetPath).equals(Buffer.from('candidate-v1'))).toBe(true)
+      expect(readFileSync(targetPath).equals(candidate)).toBe(true)
     } finally {
       restore()
     }
@@ -412,7 +485,60 @@ describe('Windows hook post program placement', () => {
     }
   })
 
-  it('places nothing for a stopped WSL distro or missing Codex, and places for a found Codex with a managed account', async () => {
+  it('never places for a stopped WSL distro or missing Codex with a managed account', async () => {
+    const candidate = Buffer.from('codex-managed-candidate')
+    const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
+    const { runtimeHomePath } = codexHomes()
+    let probes = 0
+    runProcessOverride = async () => {
+      probes += 1
+      return processOut({ code: 17 })
+    }
+    try {
+      // Stopped WSL distro (null home) must never trigger host placement.
+      resetWindowsHookPostProgramForTesting()
+      placementRequests.length = 0
+      await codexHookService.prepareRuntimeHomeForLaunch(
+        null,
+        { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        () => true,
+        false
+      )
+      expect(await flushPlacementRequests()).toBe(0)
+      expect(probes).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+
+      // Missing Codex with a managed account must never trigger placement once lookup settles.
+      resetWindowsHookPostProgramForTesting()
+      placementRequests.length = 0
+      const answerChecked = Promise.withResolvers<void>()
+      const realReadKnown = hashes.readKnownCodexHookAnswerAsync
+      vi.spyOn(hashes, 'readKnownCodexHookAnswerAsync').mockImplementation((...args) =>
+        realReadKnown(...args).finally(() => answerChecked.resolve())
+      )
+      vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue({
+        kind: 'pending',
+        failure: 'codex missing',
+        codexMissing: true
+      })
+      vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
+        hashes.CODEX_ANSWER_AWAITED
+      )
+      vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
+      await startManagedAccount(runtimeHomePath)
+      await answerChecked.promise
+      // Let findCodexAnswer's continuation invoke placeIfFound before draining any placement.
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(await flushPlacementRequests()).toBe(0)
+      expect(probes).toBe(0)
+      expect(existsSync(targetPath)).toBe(false)
+    } finally {
+      restore()
+    }
+  })
+
+  it('places the Windows post helper for a found Codex with a managed account', async () => {
     const candidate = Buffer.from('codex-managed-candidate')
     const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
     const { runtimeHomePath } = codexHomes()
@@ -424,35 +550,14 @@ describe('Windows hook post program placement', () => {
       return processOut({ code: 17 })
     }
     try {
-      // Stopped WSL distro (null home) must never trigger host placement.
-      await codexHookService.prepareRuntimeHomeForLaunch(
-        null,
-        { runtime: 'wsl', wslDistro: 'Ubuntu' },
-        () => true,
-        false
-      )
-      expect(probes).toBe(0)
-      expect(existsSync(targetPath)).toBe(false)
-
-      // Missing Codex with a managed account must never trigger placement.
-      const answerSpy = vi
-        .spyOn(hashes, 'resolveCodexHookAnswer')
-        .mockResolvedValue({ kind: 'pending', failure: 'codex missing', codexMissing: true })
+      vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(FOUND_CODEX_HASHES)
       vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
         hashes.CODEX_ANSWER_AWAITED
       )
       vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
       await startManagedAccount(runtimeHomePath)
-      await Promise.resolve()
-      expect(probes).toBe(0)
-      expect(existsSync(targetPath)).toBe(false)
-
-      // Found Codex with a managed account places the helper on startup repair.
-      reconciliation.resetForTesting()
-      answerSpy.mockResolvedValue(FOUND_CODEX_HASHES)
-      await startManagedAccount(runtimeHomePath)
       await probed.promise
-      await placeWindowsHookPostProgram()
+      expect(await flushPlacementRequests()).toBe(1)
       expect(probes).toBe(1)
       expect(readFileSync(targetPath).equals(candidate)).toBe(true)
     } finally {
@@ -480,11 +585,12 @@ describe('Windows hook post program placement', () => {
     try {
       // Repair settles while both path lookup and Codex answer are still pending.
       await startManagedAccount(runtimeHomePath)
+      expect(placementRequests).toHaveLength(0)
       expect(existsSync(targetPath)).toBe(false)
       pathGate.resolve(join(testHome, 'bin', 'codex'))
       answerGate.resolve(FOUND_CODEX_HASHES)
       await probed.promise
-      await placeWindowsHookPostProgram()
+      expect(await flushPlacementRequests()).toBe(1)
       expect(readFileSync(targetPath).equals(candidate)).toBe(true)
     } finally {
       pathGate.resolve(join(testHome, 'bin', 'codex'))
