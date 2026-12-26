@@ -197,11 +197,14 @@ export function readRemoteWorkspaceTabOverview(
 }
 
 /** Translate desktop-ID group-transfer commands issued by windowOwnership into paired-server IDs. */
-export function translateOwnershipCommandForServer(
+function translateOwnershipCommandForServer(
   cache: RemoteServerLayoutCache,
-  command: GroupLayoutCommand
+  ws: WorkspaceIdentity,
+  desktopCommand: GroupLayoutCommand
 ): LayoutCommand | null {
-  const key = command.workspace
+  // The server knows its workspace by the bare key.
+  const key = getWorktreeIdFromHostIdentity(ws)
+  const command = { ...desktopCommand, workspace: key }
   const mapTab = (desktopTabId: string): string =>
     cache.serverTabId(key, desktopTabId) ?? serverTabIdOf(desktopTabId)
   if (command.type === 'splitGroup') {
@@ -255,7 +258,7 @@ export async function applyRemoteOwnershipCommand(
   command: GroupLayoutCommand,
   commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
 ): Promise<LayoutApplyReply> {
-  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  const serverCommand = translateOwnershipCommandForServer(session.cache, ws, command)
   if (!serverCommand) {
     return { ok: false, code: 'workspace_not_found' }
   }
@@ -302,7 +305,7 @@ export async function applyRemoteDirectCommand(
   ws: WorkspaceIdentity,
   command: GroupLayoutCommand
 ): Promise<LayoutApplyReply> {
-  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  const serverCommand = translateOwnershipCommandForServer(session.cache, ws, command)
   if (!serverCommand) {
     return { ok: false, code: 'workspace_not_found' }
   }
@@ -310,10 +313,7 @@ export async function applyRemoteDirectCommand(
   if (!reply || !reply.ok) {
     return reply ?? { ok: false, code: 'group_set_changed' }
   }
-  const result = translateServerResultForDesktop(
-    session.cache,
-    getWorktreeIdFromHostIdentity(ws),
-    reply.result
-  )
+  const { workspace } = serverCommand
+  const result = translateServerResultForDesktop(session.cache, workspace, reply.result)
   return tagUpstreamReplyFrameSeq({ ...reply, result })
 }

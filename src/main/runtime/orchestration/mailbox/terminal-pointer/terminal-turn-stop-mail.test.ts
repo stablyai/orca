@@ -107,8 +107,8 @@ async function startRuntime(
       }
     })
   })
-  const paneKeyOf = runtime.getTerminalPaneKey.bind(runtime)
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+  const paneKeyOf = runtime.parts.records.getTerminalPaneKey.bind(runtime.parts.records)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === COORDINATOR ? COORDINATOR_PANE : paneKeyOf(handle)
   )
   await runtime.listTerminals()
@@ -147,12 +147,12 @@ async function setUp(
     options.foregroundObservation,
     options.hookRows
   )
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Interrupt a terminal worker',
     coordinatorHandle: COORDINATOR,
     coordinatorPaneKey: COORDINATOR_PANE
   })
-  const task = db.createTask({ spec: 'long tool call', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'long tool call', runId: run.id })
   const dispatch = createRootDispatch(
     db,
     task.id,
@@ -218,7 +218,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
 
   it('presses Stop once for a burst of 12 interrupts in one turn, then types one pointer for all', async () => {
     const { db, title, send, typed } = await setUp('codex')
-    const reservationReads = vi.spyOn(db, 'hasPendingMailboxPointerForPty')
+    const reservationReads = vi.spyOn(db.mailboxPointers, 'hasPendingMailboxPointerForPty')
     try {
       for (let i = 0; i < 12; i += 1) {
         await send(true, `Pivot ${i}`)
@@ -271,9 +271,9 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const hookRows: AgentStatusIpcPayload[] = []
     const rig = await setUp('codex', { hookRows })
     let finishRead = () => {}
-    const read = rig.runtime.readLaunchedAgentForeground.bind(rig.runtime)
+    const read = rig.runtime.parts.agents.readLaunchedAgentForeground.bind(rig.runtime.parts.agents)
     // Only the Stop's own read waits; ordinary delivery's later probes answer at once.
-    vi.spyOn(rig.runtime, 'readLaunchedAgentForeground').mockImplementationOnce(
+    vi.spyOn(rig.runtime.parts.agents, 'readLaunchedAgentForeground').mockImplementationOnce(
       (...args) =>
         new Promise((resolve) => {
           finishRead = () => resolve(read(...args))

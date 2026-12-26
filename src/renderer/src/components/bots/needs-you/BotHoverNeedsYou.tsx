@@ -8,11 +8,11 @@ import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
-import { useBotNow, type BotNeedView } from '../use-bot-now'
+import { useBotNow, type BotNeedView } from './use-bot-now'
 import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 /** Asks listed by name; the rest are counted. */

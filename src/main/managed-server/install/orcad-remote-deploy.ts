@@ -28,6 +28,7 @@ import {
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
 import { activateInstalledOrcad } from '../activation/orcad-installed-activation'
+import type { OrcadLaunchBlockedError } from '../activation/orcad-launch-blocked'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
 
 export type OrcadDeployOptions = {
@@ -85,6 +86,8 @@ export type OrcadDeployResult =
       reason: string
       /** The candidate's own preflight or launch check failed; a deferral never sets this. */
       startCheckFailed?: true
+      /** The slot guard refused a first server's launch, so nothing runs. */
+      launchBlocked?: OrcadLaunchBlockedError
       /** This deploy uploaded the slot rather than finding it already installed. */
       freshlyInstalled?: true
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */

@@ -29,7 +29,7 @@ function withPRRepository<T>(
   }
   return withGitHubRepoExecution(candidate.repoPath, candidate.connectionId, localGitOptions, () =>
     read(
-      { owner: pr.owner, repo: pr.repo, ...(pr.host === 'github.com' ? {} : { host: pr.host }) },
+      { owner: pr.owner, repo: pr.repo, host: pr.host },
       ghRepoExecOptions(
         githubRepoContext(candidate.repoPath, candidate.connectionId, localGitOptions)
       )

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
@@ -105,10 +105,7 @@ function show(hostId: ExecutionHostId, listed: readonly HostAccessRequest[]): vo
 
 /** Reads one host's waiting requests, and toasts the ones this window has not listed before. */
 async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void> {
-  const result = await callRuntimeRpc<BotSlackResult<ConnectorAccessRequest[]>>(
-    botHostTarget(hostId),
-    'bots.access.list'
-  ).catch(() => null)
+  const result = await callRuntimeRpc(botHostTarget(hostId), 'bots.access.list').catch(() => null)
   if (!result) {
     return
   }
@@ -169,11 +166,10 @@ export async function decideAccessRequest(
     review = null
   }
   listeners.notify()
-  const result = await callRuntimeRpc<BotSlackResult<undefined>>(
-    botHostTarget(request.hostId),
-    'bots.access.decide',
-    { requestId: request.requestId, decision }
-  ).catch((): BotSlackResult<undefined> => ({
+  const result = await callRuntimeRpc(botHostTarget(request.hostId), 'bots.access.decide', {
+    requestId: request.requestId,
+    decision
+  }).catch((): BotSlackResult<undefined> => ({
     ok: false,
     error: BOT_SLACK_DESKTOP_ERRORS.unreachable
   }))
