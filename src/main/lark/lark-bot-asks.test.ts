@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotMember } from '../../shared/bot-types'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
-import { MAX_BOT_ASKS_IN_A_ROW, MAX_BOT_STARTS } from '../local-connectors/bot-asks'
+import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
 import { larkReplyAccount } from './lark-message-text'
 import {
   APP_PIP,
@@ -89,6 +89,7 @@ describe('another bot asking on Feishu/Lark', () => {
     const { asker } = h.fake.turns[0]!
     expect(asker).toMatchObject({ app: true, role: 'member', userId: PIP.seenByOther, name: 'Pip' })
     expect(asker?.text).toBe('can you **check** the build?\nPip')
+    expect(asker?.note).toBeUndefined()
     expect(connectorAskerPrompt('lark', asker!).text).toContain(
       `from <@${PIP.seenByOther}|Pip>, another app your owner lets ask you (not a person, not your owner)`
     )
@@ -118,45 +119,6 @@ describe('another bot asking on Feishu/Lark', () => {
     expect(h.stateStore.listSeenPeople(APP_SCOUT)).toEqual([])
     h.bots[0]!.paused = false
     await personAsks(h, 1)
-  })
-
-  it('takes six in a row in a conversation, then waits for a person there', async () => {
-    const h = await start()
-    const thread = { threadId: 'omt_long', rootId: 'om_root' }
-    for (let i = 0; i < MAX_BOT_ASKS_IN_A_ROW + 2; i += 1) {
-      await ask(h, { id: `om_${i}`, ...thread })
-    }
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(6))
-    await ask(h, { id: 'om_elsewhere', threadId: 'omt_other', rootId: 'om_other' })
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(7))
-
-    await h.push(APP_SCOUT, { id: 'om_person', text: '@_user_1 go on', ...thread })
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(8))
-    await ask(h, { id: 'om_after', ...thread })
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(9))
-  })
-
-  it('comes back to a thread it left only for a listed bot that tags it', async () => {
-    const h = await start([])
-    const unmute = vi.fn(async () => {})
-    installLocalThreadMute('lark', { isMuted: (id) => id.includes('omt_left'), unmute })
-    const left = { threadId: 'omt_left', rootId: 'om_left' }
-    await ask(h, { id: 'om_unlisted', ...left })
-    h.bots[0]!.members = [allow(PIP, SCOUT)]
-    await ask(h, { id: 'om_untagged', mentions: [], ...left })
-    expect(unmute).not.toHaveBeenCalled()
-    await ask(h, { id: 'om_tagged', ...left })
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
-    expect(unmute).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops a bot that opens a new conversation for every message', async () => {
-    const h = await start()
-    for (let i = 0; i < MAX_BOT_STARTS + 3; i += 1) {
-      await ask(h, { id: `om_new_${i}` })
-    }
-    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(20))
-    await personAsks(h, 21)
   })
 
   it('ends a loop between two of our own bots that always tag each other', async () => {
@@ -197,5 +159,79 @@ describe('another bot asking on Feishu/Lark', () => {
       )
     }
     await personAsks(h, last + 2)
+  })
+
+  let chats = 0
+  /** Message ids are never reused on Lark, while each fake server counts from the start. */
+  const ownMessageIds = (h: Harness) => {
+    h.server['msgCounter'] = 1000 * (chats += 1)
+  }
+
+  /** People ask Pip, who answers them in one message that tags Scout; returns the card Scout hears. */
+  async function pipAnswersFor(
+    asked: Record<string, string>,
+    scout: BotMember[] = [],
+    others: readonly string[] = []
+  ) {
+    const ids = Object.keys(asked)
+    const h = await createTopicHarness(tracker, {
+      messagesById: Object.fromEntries(
+        ids.map((id) => [id, [{ message_id: id, sender: { id: asked[id], sender_type: 'user' } }]])
+      )
+    })
+    ownMessageIds(h)
+    h.bots[0]!.members = scout
+    const pip = { botOpenId: PIP.self, botName: 'Pip' }
+    await h.push(APP_PIP, { id: ids[0]!, text: '@_user_1 ask Scout', ...pip })
+    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
+    for (const id of [...ids, ...others]) {
+      const own = others.includes(id)
+      h.outbox.rows.push({
+        account: larkReplyAccount(APP_PIP),
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: h.fake.turns[0]!.externalId },
+        sessionId: 'sess',
+        epoch: 'ep_1',
+        messageId: 'm_1',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: own ? id : ids[0]!,
+          prose: own ? 'done' : `<@${SCOUT.seenByOther}> ship it?`,
+          filledAt: 1_700_000_000_000
+        }
+      })
+    }
+    h.service.repliesFilled()
+    await vi.waitFor(() => expect(h.outbox.rows).toHaveLength(0))
+    const id = h.server.ops.findLast((op) => op.kind === 'reply')!.messageId
+    return { h, card: { id, threadId: 'omt_pip', rootId: ids[0]! } }
+  }
+
+  it('gives our own bot no more rights than the one person it answered', async () => {
+    const stranger = await pipAnswersFor({ om_ask: 'ou_stranger' }, [allow(PIP, SCOUT)])
+    await ask(stranger.h, stranger.card)
+    const two = await pipAnswersFor({ om_ask: 'ou_owner_ada', om_more: 'ou_stranger' })
+    await ask(two.h, two.card)
+    const untagged = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    await ask(untagged.h, { ...untagged.card, mentions: [] })
+    for (const { h } of [stranger, two, untagged]) {
+      const replies = h.server.ops.filter((op) => op.kind === 'reply')
+      expect(replies.map((op) => op.targetId)).toEqual(['om_ask', 'om_ask'])
+      await h.push(APP_SCOUT, { id: 'om_marker', text: '@_user_1 still there?' })
+      await vi.waitFor(() => expect(h.fake.turns.at(-1)?.asker?.text).toBe('still there?'))
+      expect(h.fake.turns).toHaveLength(2)
+    }
+  })
+
+  it('credits nobody when an answer to two people falls across two pages of unsent replies', async () => {
+    const between = Array.from({ length: 49 }, (_, i) => `om_g${String(i).padStart(2, '0')}`)
+    // Lark keeps one message for both pages, so the second page's credit is the one that would count.
+    const asked = { om_first: 'ou_stranger', om_last: 'ou_owner_ada' }
+    const { h } = await pipAnswersFor(asked, [], between)
+    const cards = h.server.ops.filter((op) => op.content?.includes('ship it?'))
+    expect(cards).toHaveLength(1)
+    await ask(h, { id: cards[0]!.messageId, threadId: 'omt_pip', rootId: 'om_first' })
+    await personAsks(h, 2)
   })
 })

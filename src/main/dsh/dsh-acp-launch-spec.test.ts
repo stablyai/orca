@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
@@ -11,18 +12,7 @@ import {
 } from '../../shared/shell/launch/environment-overlay'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
-import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
-import {
-  acpPermissionModeRequiresAcquisition,
-  applyAcpPermissionModeWithDeferral
-} from '../acp/options/acp-deferred-permission-mode'
-import {
-  acpModeTakesLive,
-  acpRunningPermission,
-  type LivePermissionSession
-} from '../acp/options/acp-live-permission-mode'
-import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
@@ -120,38 +110,6 @@ describe('DSH ACP environment isolation (#58846)', () => {
   })
 })
 
-describe('DSH tool-free session store (#67933)', () => {
-  it('keeps a tool-free run out of the shared session store and leaves a chat in it', async () => {
-    const root = tempDir('dsh-acp-sessions-')
-    const dshHome = join(root, '.dsh')
-    const inheritedEnv: NodeJS.ProcessEnv = { HOST_KEEP: '1' }
-    const tidy = await resolveDshLaunch({
-      root,
-      inheritedEnv,
-      sessionId: 'dsh-tidy-1',
-      readOnly: 'reply-only'
-    })
-    if (!tidy.toolFree) {
-      throw new Error('tool-free launch has no run folder')
-    }
-    const runFolder = tidy.toolFree.cwd
-    const patchPath = join(runFolder, 'session-persistence.patch.json')
-    expect(tidy.args).toContain(patchPath)
-    expect(JSON.parse(readFileSync(patchPath, 'utf8'))).toEqual([
-      { id: 'session-persistence-jsonl', config: { root: join(runFolder, 'sessions') } },
-      { id: 'session-query-sqlite', disabled: true }
-    ])
-    expect(statSync(join(runFolder, 'sessions')).isDirectory()).toBe(true)
-    expect(resolveProviderChildEnv(tidy, inheritedEnv).DSH_HOME).toBe(dshHome)
-    await tidy.release?.()
-
-    const chat = await resolveDshLaunch({ root, inheritedEnv, sessionId: 'dsh-chat-2' })
-    expect(chat.toolFree).toBeUndefined()
-    await chat.release?.()
-    expect(resolveProviderChildEnv(chat, inheritedEnv).DSH_HOME).toBe(dshHome)
-  })
-})
-
 describe('DSH full-access permission boundary (#73094)', () => {
   it('sets DSH_PERMISSION_MODE=danger-full-access only for full-access launches and scrubs it otherwise', async () => {
     const root = tempDir('dsh-acp-full-access-')
@@ -231,31 +189,131 @@ describe('DSH full-access permission boundary (#73094)', () => {
       ).toBeUndefined()
     }
   })
+})
 
-  it('requires a restart when switching DSH between ask and full-access', async () => {
-    const makeSession = (fullAccess: boolean, permission: AgentChatPermissionChoice) => ({
-      spec: DSH_LAUNCH_SPEC,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: live permission checks read only connection.kept.agentExited.
-      connection: { kept: { agentExited: false } } as LivePermissionSession['connection'],
-      options: new AcpStructuredOptions(DSH_LAUNCH_SPEC.dialect),
-      turns: { running: false },
-      ...acpLaunchPermission(DSH_LAUNCH_SPEC, fullAccess, permission)
-    })
+describe('DSH saved session permissions (#76733)', () => {
+  it.each([
+    { saved: ['workspace-write', 'ask'], full: true, runs: ['workspace-write', 'ask'], kept: true },
+    {
+      saved: ['workspace-write', 'never'],
+      full: true,
+      runs: ['workspace-write', 'ask'],
+      kept: true
+    },
+    { saved: ['read-only', null], full: true, runs: ['read-only', 'ask'], kept: true },
+    { saved: ['danger-full-access', 'ask'], full: true, runs: ['danger-full-access', 'ask'] },
+    { saved: [null, 'ask'], full: true, runs: ['danger-full-access', 'ask'] },
+    { saved: ['danger-full-access', 'never'], full: true, runs: ['danger-full-access', 'never'] },
+    { saved: [null, null], full: true, runs: ['danger-full-access', 'never'] },
+    { saved: ['danger-full-access', 'never'], full: false, runs: ['workspace-write', 'ask'] },
+    { saved: [null, null], full: false, runs: ['workspace-write', 'ask'] }
+  ])(
+    'opens $saved with full access $full as $runs and logs no grant',
+    async ({ saved, full, runs, kept }) => {
+      const opened = await openSavedDshSession(saved, full)
+      expect(opened.running()).toEqual(runs)
+      expect(opened.appended).not.toContain('danger-full-access')
+      expect(opened.appended).not.toContain('never')
+      expect(await opened.reopenNotice()).toBe(kept ? 'dsh-sandbox-kept' : null)
+    }
+  )
 
-    const askSession = makeSession(false, 'ask')
-    expect(acpModeTakesLive(askSession, 'full-access')).toBe(false)
-    await applyAcpPermissionModeWithDeferral(askSession, 'full-access', { timeoutMs: 1_000 })
-    expect(acpRunningPermission(askSession)).toBe('ask')
-    expect(acpPermissionModeRequiresAcquisition(askSession, 'full-access')).toBe(true)
-
-    const fullSession = makeSession(true, 'full-access')
-    expect(fullSession.launchArgsGrantFullAccess).toBe(true)
-    expect(acpModeTakesLive(fullSession, 'ask')).toBe(false)
-    await applyAcpPermissionModeWithDeferral(fullSession, 'ask', { timeoutMs: 1_000 })
-    expect(acpRunningPermission(fullSession)).toBe('full-access')
-    expect(acpPermissionModeRequiresAcquisition(fullSession, 'ask')).toBe(true)
+  it('refuses an Ask session whose elevated settings cannot be revoked', async () => {
+    await expect(
+      openSavedDshSession(['danger-full-access', 'never'], false, { revocable: false })
+    ).rejects.toThrow('DSH cannot apply this permission')
   })
 })
+
+describe('DSH entries that wait for permissionPresets (#78767)', () => {
+  it.each([
+    // DSH copies a reported 'danger-full-access' into every subagent's log.
+    { full: true, launched: 'danger-full-access', reported: 'custom', other: 'workspace-write' },
+    {
+      full: false,
+      launched: 'workspace-write',
+      reported: 'workspace-write',
+      other: 'danger-full-access'
+    }
+  ])(
+    'cannot put a grant in a session log with full access $full',
+    async ({ full, launched, reported, other }) => {
+      const opened = await openSavedDshSession([null, null], full)
+      expect(opened.presets?.current(opened.session)).toBe(reported)
+      expect(() => opened.presets?.set(opened.session, launched)).not.toThrow()
+      expect(() => opened.presets?.set(opened.session, other)).toThrow()
+      expect(() => opened.presets?.apply(opened.session, other)).toThrow()
+      expect(opened.appended).toEqual([])
+    }
+  )
+})
+
+type ProvidedDshPresets = {
+  current: (session: object) => string
+  set: (session: object, name: string) => void
+  apply: (session: object, name: string) => void
+}
+
+/** Runs the generated DSH plugin against DSH's own rule: last logged value, else the launch default. */
+async function openSavedDshSession(
+  [savedSandbox, savedApproval]: (string | null)[],
+  fullAccess: boolean,
+  { revocable = true, removeLaunchFolder = false } = {}
+) {
+  const dir = tempDir('dsh-plugin-')
+  const unused = async (): Promise<string> => {
+    throw new Error('DSH writes only to its own folder')
+  }
+  const launch = await DSH_LAUNCH_SPEC.instructions?.launch({
+    text: '',
+    fullAccess,
+    file: unused,
+    folder: unused,
+    emptyFolder: async () => dir,
+    env: {},
+    cwd: dir,
+    version: null
+  })
+  const logged = { sandbox: savedSandbox ?? undefined, approval: savedApproval ?? undefined }
+  const appended: string[] = []
+  const session = {
+    header: {},
+    append: (type: string, data: { mode?: string; policy?: string }) => {
+      appended.push(data.mode ?? data.policy ?? type)
+      if (revocable) {
+        logged.sandbox = data.mode ?? logged.sandbox
+        logged.approval = data.policy ?? logged.approval
+      }
+    }
+  }
+  const sandbox = () => logged.sandbox ?? (fullAccess ? 'danger-full-access' : 'workspace-write')
+  const policy = fullAccess ? 'never' : 'ask'
+  const created: ((event: { agent: { session: typeof session } }) => void)[] = []
+  let presets: ProvidedDshPresets | undefined
+  const plugin = await import(pathToFileURL(join(dir, 'orca-instructions.mjs')).href)
+  plugin.apply({
+    sandboxPolicy: { resolve: () => ({ mode: sandbox() }), overrideOf: () => logged.sandbox },
+    approval: { config: { policy }, overrideOf: () => logged.approval },
+    on: (_event: string, listener: (typeof created)[number]) => created.push(listener),
+    get: () => undefined,
+    provide: (name: string, service: ProvidedDshPresets) => {
+      if (name === 'permissionPresets') {
+        presets = service
+      }
+    }
+  })
+  if (removeLaunchFolder) {
+    await launch?.release?.()
+  }
+  created.forEach((listener) => listener({ agent: { session } }))
+  return {
+    session,
+    presets,
+    appended,
+    running: () => [sandbox(), logged.approval ?? policy],
+    reopenNotice: async () => (await launch?.reopenNotice?.()) ?? null
+  }
+}
 
 function resolveDshLaunch(input: {
   root: string

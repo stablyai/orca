@@ -26,12 +26,15 @@ export type GitWorktreeExecOptions = {
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
+  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
 }
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
+  discardSubmoduleWork?: boolean
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */

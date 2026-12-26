@@ -4,6 +4,7 @@ import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { openAuthorizedDocPreviewTarget } from '../../../../shared/document-preview/doc-preview-file-access'
 import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { assertRasterImagePreviewWithinLimits } from '../../../../shared/file-preview/raster-image-preview-limits'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
@@ -14,8 +15,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { imagePath } from './codex-image-item-translation'
 import { readCodexThreadItem } from './codex-thread-item-identity'
 
-const MAX_CONCURRENT_SNAPSHOTS = 4
-let activeSnapshots = 0
+const snapshotReads = new PrioritySemaphore(4)
 
 /** View events name mutable files. Snapshot only Orca-owned storage for the same chat. */
 export function snapshotCodexViewedImage(
@@ -44,19 +44,14 @@ export function snapshotCodexViewedImage(
     ...record,
     item: { ...item, path: snapshotPath }
   })
-  if (activeSnapshots >= MAX_CONCURRENT_SNAPSHOTS) {
-    return Promise.resolve(withPath(null))
-  }
-
-  activeSnapshots += 1
-  return readViewedImage(stateDirectory, scope, targetPath, receivedAt)
-    .then(({ buffer, extension }) =>
-      withPath(store.storeContent(buffer, extension, viewedImageSourceName(targetPath)))
-    )
-    .catch(() => withPath(null))
-    .finally(() => {
-      activeSnapshots -= 1
-    })
+  return snapshotReads.acquire(0).then((release) =>
+    readViewedImage(stateDirectory, scope, targetPath, receivedAt)
+      .then(({ buffer, extension }) =>
+        withPath(store.storeContent(buffer, extension, viewedImageSourceName(targetPath)))
+      )
+      .catch(() => withPath(null))
+      .finally(release)
+  )
 }
 
 async function readViewedImage(

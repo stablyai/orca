@@ -2,18 +2,19 @@
 // and account (and, for a phone, the computer that asked for it), with a fresh Relay invite on it. An
 // invite lives ten minutes, so a repeat ask after it lapsed mints another on the same row, never a
 // second row.
-import type { BotTeamShareOffer } from '../../../../../shared/bots/bot-team-share-seal'
+import type { BotTeamShareOffer } from '../../../../../shared/bots/sharing/bot-team-share-seal'
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobileRelayPairingProvider } from '../runtime-rpc-pairing-types'
+import type { AccountPhone } from './device-entry'
 import type { BotShareDevice, BotShareDeviceStore, BotShareGrant } from './bot-share-device-store'
 
 /** `devicePublicKey`: the device's Ed25519 key, which it signs in to Relay and this host with.
- *  `chatOnly`: a phone's own sign-in accepted, with no computer of the teammate's behind it.
+ *  `accountPhone`: a phone's own sign-in accepted, as its pass proves it, with no computer behind it.
  *  `phone`: the teammate's computer that asked for a phone's key, and the share it is under. */
 export type BotShareOfferAsk = BotShareGrant & {
   devicePublicKey: string
-  chatOnly?: true
+  accountPhone?: AccountPhone
   phone?: { parentDeviceId: string; shareId: string }
 }
 
@@ -47,7 +48,7 @@ export async function bindBotShareDevice(
         return false
       }
       // One key never has two kinds of rights.
-      if (row.chatOnly !== ask.chatOnly) {
+      if ((row.accountPhone === undefined) !== (ask.accountPhone === undefined)) {
         throw new Error('device_key_in_use')
       }
       return (
@@ -59,8 +60,8 @@ export async function bindBotShareDevice(
     {
       botId: ask.botId,
       accountId: ask.accountId,
-      scope: ask.phone || ask.chatOnly ? 'mobile' : 'runtime',
-      ...(ask.chatOnly ? { chatOnly: true } : {}),
+      scope: ask.phone || ask.accountPhone ? 'mobile' : 'runtime',
+      ...(ask.accountPhone ? { accountPhone: ask.accountPhone } : {}),
       devicePublicKeyB64: ask.devicePublicKey,
       ...ask.phone
     }

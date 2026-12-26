@@ -119,7 +119,8 @@ function standingPrompts(listener: ConversationWatchListener): ConversationWatch
   const restated = new Map<string, string>()
   return (event) => {
     if (event.kind === 'prompt') {
-      const again = !event.answered && restated.get(event.paneKey) === event.prompt.promptId
+      const again =
+        !event.answered && !event.closed && restated.get(event.paneKey) === event.prompt.promptId
       restated.delete(event.paneKey)
       if (again) {
         return
@@ -127,10 +128,11 @@ function standingPrompts(listener: ConversationWatchListener): ConversationWatch
     }
     listener(event)
     if (event.kind === 'snapshot') {
-      for (const { conversation, worktreeId, paneKey, prompt } of event.conversations) {
-        if (prompt) {
+      for (const { trace, prompt, ...entry } of event.conversations) {
+        if (prompt && !trace?.waitsForAgent) {
+          const { conversation, worktreeId, paneKey, answers } = entry
           restated.set(paneKey, prompt.promptId)
-          listener({ kind: 'prompt', conversation, worktreeId, paneKey, prompt })
+          listener({ kind: 'prompt', conversation, worktreeId, paneKey, prompt, answers })
         }
       }
     }

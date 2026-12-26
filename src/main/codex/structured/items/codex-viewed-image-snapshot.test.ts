@@ -104,12 +104,32 @@ it('preserves each viewed image when a chat reuses and then removes the original
       observedAt: 0,
       body: codexImageItemBody({ ...observed, path: first })
     }
-    expect(constrainSavedHistoryItem(saved, observed, sessionId)?.path).toBe(first)
+    expect(constrainSavedHistoryItem(saved, observed, 'turn-1', sessionId)?.path).toBe(first)
     expect(
-      constrainSavedHistoryItem(saved, { ...observed, path: join(scope, 'other.png') }, sessionId)
+      constrainSavedHistoryItem(
+        saved,
+        { ...observed, path: join(scope, 'other.png') },
+        'turn-1',
+        sessionId
+      )
     ).toBeNull()
-    expect(constrainSavedHistoryItem(saved, observed, 'other-session')).toBeNull()
+    expect(constrainSavedHistoryItem(saved, observed, 'turn-1', 'other-session')).toBeNull()
+    const unavailable = { ...saved, body: codexImageItemBody({ id: 'first', type: 'imageView' }) }
+    expect(
+      constrainSavedHistoryItem(unavailable, observed, 'turn-1', sessionId)
+    ).not.toHaveProperty('path')
     expect(await capture('same-blue')).toBe(second)
+
+    // More views at once than are read at once.
+    translated.mockClear()
+    const views = Array.from({ length: 6 }, (_, index) => ({
+      item: { id: `burst-${index}`, type: 'imageView', path: original }
+    }))
+    views.forEach((view) => receive('item/completed', view))
+    await vi.waitFor(() => expect(translated).toHaveBeenCalledTimes(views.length))
+    expect(
+      translated.mock.calls.map(([, , , params]) => readRecord(readRecord(params).item).path)
+    ).toEqual(views.map(() => second))
     const replacement = join(scope, 'replacement.png')
     await writeFile(replacement, Buffer.from(RED_PNG, 'base64'))
     const newerThanOriginal = Math.ceil((await lstat(original)).ctimeMs / 1000) + 60

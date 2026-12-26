@@ -52,7 +52,8 @@ export function codexAcquisitionNotificationHandler(input: {
       }
     }
     const preparation =
-      observedAt === undefined
+      // A replayed view happened earlier, so its file may hold another picture by now.
+      observedAt === undefined || replayedAtReceipt
         ? null
         : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
     input.deliver(

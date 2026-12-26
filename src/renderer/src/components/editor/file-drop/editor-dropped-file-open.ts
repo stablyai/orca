@@ -4,7 +4,7 @@ import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/ter
 import { useAppStore } from '@/store/index'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { basename, joinPath } from '@/lib/path'
+import { joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -21,18 +21,12 @@ import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-dr
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { EditorFileDropDestination } from './editor-file-drop-destination'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-export function shouldUploadRemoteEditorFileDrop(
-  target: RuntimeClientTarget,
-  connectionId: string | null | undefined
-): boolean {
-  return target.kind === 'environment' || Boolean(connectionId?.trim())
-}
+import { showDroppedFileOpenFailed } from './editor-file-drop-failure-toast'
+import { openWslHostDropInPlace, shouldUploadRemoteEditorFileDrop } from './editor-file-drop-upload'
 
 export function getEditorFileDropOperationContext(
   store: WorktreeRuntimeOwnerState,
@@ -104,7 +98,9 @@ function showOwnerChangedError(): void {
     translate(
       'auto.hooks.useGlobalFileDrop.ownerChanged',
       "Couldn't verify which host owns this workspace. Try again after it reconnects."
-    )
+    ),
+    // One drop can find this out twice.
+    { id: 'editor-file-drop-owner-changed' }
   )
 }
 
@@ -185,7 +181,8 @@ async function openEditorFileDropPaths(
   context: EditorFileDropContext,
   destination: EditorFileDropDestination,
   paths: readonly string[],
-  clientLocalPaths: boolean
+  clientLocalPaths: boolean,
+  onFolder?: (path: string) => void
 ): Promise<void> {
   const { fileContext, worktreePath } = context
   const { connectionId } = fileContext
@@ -194,6 +191,15 @@ async function openEditorFileDropPaths(
   const groupOptions = groupId ? { targetGroupId: groupId } : null
   const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
   if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
+    const upload = await openWslHostDropInPlace(fileContext, paths, (hostPaths, onHostFolder) =>
+      openEditorFileDropPaths(context, destination, hostPaths, false, onHostFolder)
+    )
+    if (
+      upload.length === 0 ||
+      (upload.length < paths.length && !canOpenEditorFileDrop(context, destination))
+    ) {
+      return
+    }
     if (!worktreePath) {
       toast.error(
         translate(
@@ -206,12 +212,10 @@ async function openEditorFileDropPaths(
     try {
       // OS drops supply client paths; upload before opening them in remote/SSH workspaces.
       const destinationDir = joinPath(worktreePath, DROP_STAGING_RELATIVE_DIR)
-      const { results } = await importExternalPathsToRuntime(
-        fileContext,
-        [...paths],
-        destinationDir,
-        { ensureDestinationDir: true, nameExtensionlessImages: true }
-      )
+      const { results } = await importExternalPathsToRuntime(fileContext, upload, destinationDir, {
+        ensureDestinationDir: true,
+        nameExtensionlessImages: true
+      })
       // Rechecked per result, so it also covers the wait for the upload itself.
       for (const result of results) {
         if (!canOpenEditorFileDrop(context, destination)) {
@@ -263,6 +267,7 @@ async function openEditorFileDropPaths(
         return
       }
       if (stat.isDirectory) {
+        onFolder?.(filePath)
         continue
       }
       let relativePath = filePath
@@ -301,13 +306,8 @@ async function openEditorFileDropPaths(
       }
     } catch {
       if (!clientLocalPaths) {
-        toast.error(
-          translate(
-            'auto.hooks.useGlobalFileDrop.workspaceOpenFailed',
-            'Could not open {{fileName}}. Open it from its source workspace and try again.',
-            { fileName: basename(filePath) }
-          )
-        )
+        // Only a drop from the OS file manager hands folders back.
+        showDroppedFileOpenFailed(filePath, onFolder ? 'os' : 'workspace')
       }
     }
   }

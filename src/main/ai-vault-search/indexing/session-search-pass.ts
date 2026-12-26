@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -21,9 +22,12 @@ import {
 import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
 import {
   antigravityMetadataFingerprint,
-  backfillAntigravitySessionCwds,
   type AntigravityWorkspaceSearchCache
-} from './session-search-antigravity-cwd-backfill'
+} from './session-search-antigravity-workspace-cache'
+import {
+  backfillAntigravitySessionCwds,
+  backfillAntigravitySessionTitles
+} from './session-search-antigravity-backfill-columns'
 import {
   collectAdmittedAntigravityWindow,
   createAdmittedAntigravityPrefetchState
@@ -105,11 +109,17 @@ export async function runSessionSearchPass(
     const candidates = cohortAntigravityCandidatesByRoot(swept.candidates)
     const rows = new Map(store.files().map((row) => [row.path, row]))
     const overdue = args.readDeadline?.()
-    const recentPassCodexRoots = args.full
+    const recentPassCodexHomes = args.full
       ? undefined
-      : swept.discoveries.flatMap((discovery) =>
-          discovery.agent === 'codex' && !discovery.orcaJournal ? [discovery.rootDir] : []
-        )
+      : [
+          ...new Set(
+            swept.discoveries.flatMap((discovery) =>
+              discovery.agent === 'codex' && !discovery.orcaJournal
+                ? [dirname(discovery.rootDir)]
+                : []
+            )
+          )
+        ]
     let activeCandidateIndex = 0
     const createAdmittedPrefetchWindow = () => {
       const prefetchState = createAdmittedAntigravityPrefetchState()
@@ -139,12 +149,13 @@ export async function runSessionSearchPass(
           indexCache: args.antigravityWorkspaceCache?.indexCache,
           maxRetainedIndexBytes: ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
         },
-        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure }) => {
+        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure, titles }) => {
           const read = await withSessionParseCacheTrace('index', () =>
             runSessionSearchIndexPass(store, candidates, {
               signal,
               rows,
-              recentPassCodexRoots,
+              recentPassCodexHomes,
+              listings: args.listings,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index
@@ -158,22 +169,28 @@ export async function runSessionSearchPass(
           for (const path of read.retired) {
             rows.delete(path)
           }
+          const backfill = {
+            store,
+            candidates,
+            rows,
+            readPaths: read.readPaths,
+            retiredPaths,
+            full: args.full,
+            cache: args.antigravityWorkspaceCache,
+            overdue,
+            signal
+          }
           if (!outOfTime) {
-            const backfill = await backfillAntigravitySessionCwds({
-              store,
-              candidates,
-              rows,
-              readPaths: read.readPaths,
-              retiredPaths,
+            const cwds = await backfillAntigravitySessionCwds({
+              ...backfill,
               createResolver: createFreshResolver,
               sawTransientFailure,
-              sawSummaryFailure,
-              full: args.full,
-              cache: args.antigravityWorkspaceCache,
-              overdue,
-              signal
+              sawSummaryFailure
             })
-            outOfTime ||= backfill.outOfTime
+            outOfTime = cwds.outOfTime
+          }
+          if (!outOfTime) {
+            outOfTime = (await backfillAntigravitySessionTitles({ ...backfill, titles })).outOfTime
           }
         }
       )

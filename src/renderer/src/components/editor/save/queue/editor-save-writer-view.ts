@@ -12,7 +12,7 @@ import {
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { isCodeViewTab } from './editor-code-view-tab'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
-import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { captureEditorDiscardGeneration } from '../flush/editor-discard-epoch'
 
 export function sameEditorSaveResource(state: AppState, source: OpenFile, view: OpenFile): boolean {
@@ -86,12 +86,6 @@ export function liveEditorSaveWriter(
     (asked && isEditorWritableView(asked) ? asked : null) ??
     firstEditorSaveWriter(state, recordViewIds, trigger, entitled)
   )
-}
-
-/** The first open view of `viewIds`, writable first: only a writable view can mark the record clean. */
-export function liveEditorRecordView(state: AppState, viewIds: readonly string[]): OpenFile | null {
-  const open = viewIds.flatMap((id) => state.openFiles.find((file) => file.id === id) ?? [])
-  return open.find(isEditorWritableView) ?? open[0] ?? null
 }
 
 export function captureEditorSave(
