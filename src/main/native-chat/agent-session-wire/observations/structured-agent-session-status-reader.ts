@@ -107,17 +107,6 @@ export function createStructuredAgentSessionStatusReader(
     return (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
   }
 
-  /** Reads the journal only while the cached status ends at an unanswered message. */
-  const hiddenUsageLimitCut = async (id: string) => {
-    const journal = deps.sessions.get(id)?.journal
-    const status = await read(id, journal)
-    if (!journal || !status?.work?.unansweredRequest) {
-      return null
-    }
-    const { cut, unanswered } = await journal.reads.standingUsageLimitCut()
-    return unanswered && !journal.isClosed ? cut : null
-  }
-
   const capture = (sessionId: string, journal: SqlAgentSessionJournal) => () =>
     captureStructuredAgentSessionWorkAuthority(journal, sessionId, deps, {
       cursor: journal.cursor(),
@@ -164,5 +153,5 @@ export function createStructuredAgentSessionStatusReader(
       : null
   }
 
-  return Object.assign(read, { work, workFrame, usageLimitCut, hiddenUsageLimitCut })
+  return Object.assign(read, { work, workFrame, usageLimitCut })
 }

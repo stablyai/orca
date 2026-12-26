@@ -115,7 +115,6 @@ export function createStructuredAgentSessionHostMutationContext(
       joinClosingStructuredAgentSessionChild(input.attachContext(), sessionId),
     readStopping: input.clientDelivery.readStopping,
     readStatusSummary: input.clientDelivery.readStatusSummary,
-    usageLimit: input.clientDelivery.usageLimit,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),

@@ -1,9 +1,6 @@
-import { expect, it, vi } from 'vitest'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { expect, it } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -19,11 +16,7 @@ import {
   RESET,
   type Relaunched
 } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-import {
-  appendFailedTurn,
-  appendUsageLimitedTurn
-} from './structured-agent-session-usage-limited-turn.test-fixture'
-import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const limitedOnly = { send: LIMITED, resume: LIMITED }
 
@@ -74,26 +67,16 @@ const leftUnknown = ({ current }: Relaunched, id: string) =>
 
 const goneAgent = { probeOwner: async () => ({ outcome: 'pid-absent' as const }) }
 
-it('refuses queued sends behind a pending message until the time the status leaves out', async () => {
-  const chat = await relaunchedChat(null)
-  const { journal } = chat
-  const record = chat.current.store.getRecord(SESSION)!
-  const { turnItemId } = (await journal.reads.usageLimitCut())!
+it("refuses queued sends behind a pending message until the limit's own reset", async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  const mine = await actions.queue('mine')
   await typeUnanswered(chat)
-  const refusedAt = (now: number) =>
-    usageLimitRefusal(
-      {
-        now: () => now,
-        readStatusSummary: () => ({}),
-        usageLimit: {
-          read: () => ({ turnItemId, resetsAt: NOW, continueAt: RESET, state: 'off' })
-        }
-      },
-      { sessionId: SESSION, journal },
-      record
-    )
-  expect(await refusedAt(RESET - 1)).toMatchObject({ refusal: { message: LIMITED } })
-  expect(await refusedAt(RESET)).toBeNull()
+  chat.at(59_999, null)
+  expect(await tryLimited(actions, mine)).toEqual(limitedOnly)
+  chat.at(60_000, null)
+  expect(await actions.resume()).toBe('done')
 })
 
 it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
@@ -170,18 +153,26 @@ it.each([
 })
 
 it.each([
-  ['is spent past the reset', 65_000, 100, LIMITED],
-  ['has room before the reset', 20_000, 0, 'done']
+  ['the agent exits', afterExit],
+  ['the app restarts', afterCrash]
 ] as const)(
-  'after a restart behind an unanswered message, one pass learns that the account %s',
-  async (_account, at, used, answer) => {
+  'behind a message lost when %s, room on a switched account frees the queue only once a new message is answered',
+  async (_, end) => {
     const chat = await relaunchedChat(RESET, goneAgent)
+    const { current } = chat
     chat.setEnabled(false)
-    const id = await typeUnanswered(chat)
-    const later = await afterCrash(chat)
-    await leftUnknown(chat, id)
-    expect(await later.pass(at, reading(used, NOW + at, NOW + 200_000))).toEqual([])
-    expect(await queueActions(later).resume()).toBe(answer)
+    const mine = await queueActions(chat).queue('mine')
+    const lost = await typeUnanswered(chat)
+    const later = await end(chat)
+    await leftUnknown(chat, lost)
+    await later.pass(20_000, reading(0, NOW + 20_000))
+    await later.pass(35_000, reading(0, NOW + 35_000))
+    expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
+
+    const typed = await typeUnanswered(later, 'typed again')
+    expect(await current.handoff(mine)).toBeUndefined()
+    await completeContinue(later, typed, NOW + 35_000)
+    await eventually(async () => expect((await current.handoff(mine))?.handedOverAt).toBeDefined())
   }
 )
 
@@ -193,76 +184,11 @@ it('lets Resume through with no known reset while an ordinary message is pending
   expect(await queueActions(chat).resume()).toBe('done')
 })
 
-it('learns of an account switch behind an unanswered message, and sends nothing itself', async () => {
-  const chat = await relaunchedChat()
-  const { host, pass } = chat
-  const actions = queueActions(chat)
-  const switched = host.deps.launchAccountHome
-  const path = join(tmpdir(), 'orca-usage-fixture', 'a')
-  // Handed over first: an idle agent on another account than the chosen one is replaced.
-  await typeUnanswered(chat)
-  host.deps.launchAccountHome = async () => ({ variable: 'CODEX_HOME', path })
-  await pass(5_000, null)
-  host.deps.launchAccountHome = switched
-  chat.at(20_000, reading(0, NOW + 20_000))
-  expect(await actions.resume()).toBe(LIMITED)
-  // Automatic continue is on, and would send here if it saw the limit.
-  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
-  expect(await pass(45_000, reading(0, NOW + 45_000))).toEqual([])
-  expect(host.readStatusSummary(SESSION)?.usageLimitContinue).toBeUndefined()
-  expect(await actions.resume()).toBe('done')
-})
-
-it('looks for a hidden limit only while a message is unanswered', async () => {
-  const chat = await relaunchedChat()
-  const { fence, journal, pass } = chat
-  chat.setEnabled(false)
-  const hiddenRead = vi.spyOn(journal.reads, 'standingUsageLimitCut')
-  await pass(5_000, null)
-  const otherFailure = agentSessionFailureFact('providerUnavailable')
-  await appendFailedTurn(journal, { fence: fence(), name: 'other-failure' }, otherFailure)
-  await pass(25_000, null)
-  expect(hiddenRead).not.toHaveBeenCalled()
-  await typeUnanswered(chat)
-  await pass(35_000, null)
-  expect(hiddenRead).toHaveBeenCalledTimes(1)
-})
-
 it('lets Resume through a pending message once a later answer ended the limit', async () => {
   const chat = await relaunchedChat()
   chat.setEnabled(false)
   await completeContinue(chat, await typeUnanswered(chat, 'answered'), NOW)
   await typeUnanswered(chat, 'pending')
-  expect(await queueActions(chat).resume()).toBe('done')
-})
-
-it('keeps the account time a pending message hides from the status', async () => {
-  const chat = await relaunchedChat()
-  const { host, pass } = chat
-  const actions = queueActions(chat)
-  chat.setEnabled(false)
-  await actions.queue('mine')
-  const continueAt = () => host.readStatusSummary(SESSION)?.usageLimitContinue?.continueAt
-  // The chat's new account is spent past the reset the limit itself reported.
-  await pass(65_000, reading(100, NOW + 65_000, NOW + 200_000))
-  await eventually(() => expect(continueAt()).toBeGreaterThan(NOW + 65_000))
-  await typeUnanswered(chat)
-  await eventually(() => expect(continueAt()).toBeUndefined())
-  expect(await actions.resume()).toBe(LIMITED)
-})
-
-it('lets Resume through a pending message once the switched account has room', async () => {
-  const chat = await relaunchedChat()
-  const { host, pass } = chat
-  chat.setEnabled(false)
-  await pass(5_000, null)
-  await pass(20_000, reading(0, NOW + 20_000))
-  await eventually(() =>
-    expect(host.readStatusSummary(SESSION)?.usageLimitContinue?.continueAt).toBeLessThanOrEqual(
-      NOW + 20_000
-    )
-  )
-  await typeUnanswered(chat)
   expect(await queueActions(chat).resume()).toBe('done')
 })
 

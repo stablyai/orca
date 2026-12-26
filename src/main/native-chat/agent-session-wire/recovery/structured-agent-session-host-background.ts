@@ -47,8 +47,6 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
-  /** The limit an unanswered message hides in a loaded chat. */
-  readHiddenCut?: (id: string) => Promise<HostUsageLimitCut | null>
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
 }
@@ -75,8 +73,7 @@ export function start(
     clientDelivery: Pick<
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
-    > &
-      Partial<Pick<StructuredAgentSessionClientDelivery, 'readHiddenUsageLimitCut'>>
+    >
     conversationDelivery: {
       hasPendingWake(id: string): boolean
       pendingGoneRunRepairs?: {
@@ -112,8 +109,6 @@ export function start(
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,
-    readHiddenCut: async (id) =>
-      (await delivery.readHiddenUsageLimitCut?.(id).catch(() => null)) ?? null,
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),

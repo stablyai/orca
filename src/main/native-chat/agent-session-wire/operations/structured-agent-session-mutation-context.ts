@@ -11,7 +11,6 @@ import {
   type AgentSessionMutationSessionPreparation
 } from './structured-agent-session-mutation-admission'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
-import type { UsageLimitDeliveryHooks } from '../recovery/structured-agent-session-host-background'
 import type { StructuredAgentSessionStopEnding } from '../termination/structured-agent-session-host-stop-event'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
@@ -63,8 +62,6 @@ export type StructuredAgentSessionMutationContext = {
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
   readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
-  /** Answers for a limit the published status leaves out. */
-  usageLimit?: UsageLimitDeliveryHooks
   wakeDelivery: (sessionId: string) => void
   awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */

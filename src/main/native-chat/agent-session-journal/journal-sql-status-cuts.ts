@@ -46,13 +46,13 @@ export function latestRequestBoundary(
       lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
       verdict: ReturnType<typeof agentTurnVerdict>
     }
-  | { kind: 'none'; unanswered?: true }
+  | { kind: 'none' }
   | { kind: 'bounded' } {
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
   if (!standing && hasPendingJournalSubmission(state, floor)) {
-    return { kind: 'none', unanswered: true }
+    return { kind: 'none' }
   }
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
@@ -94,7 +94,7 @@ export function latestRequestBoundary(
 }
 
 /** A restart turns a handed-over message from pending into unknown. */
-export function isUnansweredRequestRow(
+function isUnansweredRequestRow(
   state: JournalSqlStatusContext,
   { itemId, body }: JournalStatusItem['item']
 ): boolean {
