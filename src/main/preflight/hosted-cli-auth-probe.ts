@@ -103,18 +103,6 @@ async function readGhToken(binary: string): Promise<boolean | undefined> {
   return extraEnv && !stored ? undefined : stored
 }
 
-// Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
-export async function isGhAuthenticated(
-  probe: HostedCliAuthProbeTarget,
-  previousAuthenticated?: boolean
-): Promise<boolean> {
-  const result = await probeGhAuthentication(
-    probe,
-    previousAuthenticated === undefined ? undefined : { authenticated: previousAuthenticated }
-  )
-  return typeof result === 'boolean' ? result : result.authenticated
-}
-
 /** Preserve the optimistic fallback separately from a verified sign-in. */
 export async function probeGhAuthentication(
   probe: HostedCliAuthProbeTarget,
@@ -147,6 +135,7 @@ export async function probeGhAuthentication(
     authUnconfirmed: true
   } as const
   const lockedRetry = !probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())
+  // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
   const binary = probe.binary ?? 'gh'
   try {
     if (probe.wslTarget) {
