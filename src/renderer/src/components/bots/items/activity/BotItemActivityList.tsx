@@ -173,6 +173,7 @@ export function BotItemActivityList({
   bot,
   item,
   events,
+  early = false,
   pending,
   quickReplies,
   onWindowDrawn
@@ -180,6 +181,8 @@ export function BotItemActivityList({
   bot: Bot
   item: BotItem
   events: readonly BotItemEvent[]
+  /** `events` is only the open question: the rest is not read yet. */
+  early?: boolean
   /** Comments sent from the box the host's read doesn't show yet: last, as they were sent. */
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
@@ -229,7 +232,11 @@ export function BotItemActivityList({
     [list]
   )
   const unanswered = pending?.shown.at(-1)?.event ?? botItemUnansweredComment(events)
-  const [openedOn] = useState(unanswered?.id)
+  // Null while the early question stands alone and nothing was sent: the read says what was there before.
+  const [openedOn, setOpenedOn] = useState(early && !unanswered ? null : unanswered?.id)
+  if (openedOn === null && (unanswered || !early)) {
+    setOpenedOn(pending?.shown.length ? undefined : unanswered?.id)
+  }
   // The comment a waiting card last stood under: its answer opens out of that card.
   const [waited, setWaited] = useState<{ on: string; shown: boolean } | null>(null)
   const grownId = waited === null ? undefined : botItemAnswerTo(events, waited.on)?.id
