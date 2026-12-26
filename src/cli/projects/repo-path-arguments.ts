@@ -1,3 +1,8 @@
+import {
+  getSshTargetIdForExecutionHost,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import type { HandlerContext } from '../dispatch/dispatch'
 import { resolveCallerLocalPath } from '../../shared/file-access/caller-local-path'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -15,7 +20,8 @@ export function resolveRepoPathArgument(
   inputPath: string,
   cwd: string,
   isRemote: boolean,
-  remotePathSubject = 'Remote repo path'
+  remotePathSubject = 'Remote repo path',
+  flagName = '--path'
 ): string {
   if (!isRemote) {
     return resolveCallerLocalPath(inputPath, cwd, getWslCallerDistro(cwd))
@@ -24,8 +30,20 @@ export function resolveRepoPathArgument(
   if (!isAbsoluteServerPath(inputPath)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `${remotePathSubject} requires --path to be an absolute path on the remote server.`
+      `${remotePathSubject} requires ${flagName} to be an absolute path on the remote server.`
     )
   }
   return inputPath
+}
+
+export function resolveSetupPathArgument(
+  rawPath: string,
+  cwd: string,
+  client: HandlerContext['client'],
+  hostId: ExecutionHostId | undefined,
+  subject: string
+): string {
+  // SSH paths belong to the target filesystem, even when the runtime connection itself is local.
+  const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
+  return resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, subject)
 }

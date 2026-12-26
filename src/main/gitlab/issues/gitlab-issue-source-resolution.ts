@@ -1,7 +1,7 @@
 import { listCachedRemoteNames, shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { getProjectRefForRemoteWithSignature } from '../projects/gitlab-project-ref-resolution'
+import { getProjectResolutionForRemoteWithSignature } from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -27,7 +27,7 @@ async function getIssueProjectRefWithSignature(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<ProjectRef | null> {
-  const originPromise = getProjectRefForRemoteWithSignature(
+  const originPromise = getProjectResolutionForRemoteWithSignature(
     initialSignature,
     repoPath,
     'origin',
@@ -36,7 +36,7 @@ async function getIssueProjectRefWithSignature(
     localGitOptions
   )
   if (await shouldProbeGitRemote(repoPath, 'upstream', connectionId, localGitOptions)) {
-    const upstream = await getProjectRefForRemoteWithSignature(
+    const upstream = await getProjectResolutionForRemoteWithSignature(
       initialSignature,
       repoPath,
       'upstream',
@@ -44,19 +44,20 @@ async function getIssueProjectRefWithSignature(
       connectionId,
       localGitOptions
     )
-    if (upstream) {
-      return upstream
+    if (upstream.project || !upstream.settled) {
+      return upstream.project
     }
   }
-  return (
-    (await originPromise) ??
-    getProjectRefForOtherRemote(
-      initialSignature,
-      repoPath,
-      knownHosts,
-      connectionId,
-      localGitOptions
-    )
+  const origin = await originPromise
+  if (origin.project || !origin.settled) {
+    return origin.project
+  }
+  return getProjectRefForOtherRemote(
+    initialSignature,
+    repoPath,
+    knownHosts,
+    connectionId,
+    localGitOptions
   )
 }
 
@@ -73,7 +74,7 @@ async function getProjectRefForOtherRemote(
   // glab prioritizes a remote named gitlab.
   otherRemotes.sort((a, b) => Number(b === 'gitlab') - Number(a === 'gitlab'))
   for (const remoteName of otherRemotes) {
-    const projectRef = await getProjectRefForRemoteWithSignature(
+    const { project, settled } = await getProjectResolutionForRemoteWithSignature(
       initialSignature,
       repoPath,
       remoteName,
@@ -81,8 +82,8 @@ async function getProjectRefForOtherRemote(
       connectionId,
       localGitOptions
     )
-    if (projectRef) {
-      return projectRef
+    if (project || !settled) {
+      return project
     }
   }
   return null
@@ -107,7 +108,7 @@ export async function resolveIssueSource(
     ...localGitOptions
   })
   if (preference === 'upstream') {
-    const upstream = await getProjectRefForRemoteWithSignature(
+    const upstream = await getProjectResolutionForRemoteWithSignature(
       initialSignature,
       repoPath,
       'upstream',
@@ -115,10 +116,10 @@ export async function resolveIssueSource(
       connectionId,
       localGitOptions
     )
-    if (upstream) {
-      return { source: upstream, fellBack: false }
+    if (upstream.project || !upstream.settled) {
+      return { source: upstream.project, fellBack: false }
     }
-    const origin = await getProjectRefForRemoteWithSignature(
+    const { project: origin } = await getProjectResolutionForRemoteWithSignature(
       initialSignature,
       repoPath,
       'origin',
@@ -129,17 +130,15 @@ export async function resolveIssueSource(
     return { source: origin, fellBack: origin !== null }
   }
   if (preference === 'origin') {
-    return {
-      source: await getProjectRefForRemoteWithSignature(
-        initialSignature,
-        repoPath,
-        'origin',
-        knownHosts,
-        connectionId,
-        localGitOptions
-      ),
-      fellBack: false
-    }
+    const { project } = await getProjectResolutionForRemoteWithSignature(
+      initialSignature,
+      repoPath,
+      'origin',
+      knownHosts,
+      connectionId,
+      localGitOptions
+    )
+    return { source: project, fellBack: false }
   }
   return {
     source: await getIssueProjectRefWithSignature(
