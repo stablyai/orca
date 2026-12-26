@@ -6,7 +6,7 @@ import {
 } from '../task-folder/project-worktree-companion-members'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
-import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
+import { taskFolderAnchorBases } from '../task-folder/task-folder-remote-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
@@ -133,19 +133,22 @@ async function performRuntimeLocalWorktreeCreate<T>(
     () => computeWorkspaceRoot(repo.path, pathSettings),
     gitExecOptions.wslDistro
   )
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
+  const chosenBasePromise = taskFolderAnchorBases(
+    repo.path,
     anchorMemberPlan?.anchor,
-    request.memberBaseBranches
+    request,
+    worktreeGitOptions
+  ).then(({ anchorOverrideBase, anchorDefaultBase }) =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
+      repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+      resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
+      explicitBaseHint: 'pass an explicit --base-branch',
+      gitOptions: worktreeGitOptions,
+      probes: args
+    })
   )
-  const chosenBasePromise = resolveLocalWorktreeCreateBase({
-    repoPath: repo.path,
-    requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
-    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-    explicitBaseHint: 'pass an explicit --base-branch',
-    gitOptions: worktreeGitOptions,
-    probes: args
-  })
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
     throw new Error(
