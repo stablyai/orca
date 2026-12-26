@@ -234,14 +234,19 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     aliases: [['terminal', 'focus']],
     summary: 'Ask Orca to show a terminal tab',
     rootHelp: { section: 'Terminals', order: 1 },
-    usage: 'orca terminal switch [--terminal <handle>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
+    usage: 'orca terminal switch [--terminal <handle>] [--here] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'here'],
+    booleanFlags: ['here'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "With --environment and no --here, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "--here shows a paired server's terminal only in this machine's Orca window. With --json, result.focus.revealedHere reports whether the window confirmed it.",
       'This is a request. With --json, result.focus.navigated: false means no window confirmed it, so do not tell the user their screen changed.'
     ],
-    examples: ['orca terminal switch --terminal term_abc123']
+    examples: [
+      'orca terminal switch --terminal term_abc123',
+      'orca terminal switch --environment my-server --terminal term_abc123 --here --json'
+    ]
   },
   TERMINAL_CLOSE_COMMAND_SPEC,
   {
