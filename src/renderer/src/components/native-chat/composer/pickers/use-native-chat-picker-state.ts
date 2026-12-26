@@ -75,7 +75,7 @@ export function useNativeChatPickerState(args: {
   /** A message recalled from history is resent or walked past, not completed, until it is edited. */
   recalledFromHistory: boolean
   disabled: boolean
-  /** Send gives this draft to the agent as its prompt; a bot comment goes out as mail instead. */
+  /** Send gives this draft to the agent as its prompt; a group post or bot comment is wrapped first. */
   chatPrompt?: boolean
   /** Set when Send takes this agent's `/plan` or `/default` off the prompt. */
   interactionModeAgent?: string

@@ -97,7 +97,7 @@ export function useNativeChatComposerCommandPicker(
     ...(mode === 'launch' ? { launchWorktreeId: structuredTransport?.worktreeId } : {}),
     ...editor,
     agentCommands,
-    chatPrompt: true,
+    chatPrompt: room === undefined,
     interactionModeAgent: hostSetsInteractionMode ? agent : undefined,
     commandAvailable,
     sessionSkills,
