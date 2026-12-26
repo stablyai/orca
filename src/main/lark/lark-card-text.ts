@@ -2,7 +2,9 @@
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 const MAX_CARD_WALK_DEPTH = 12
-const CARD_FONT = /<font\b[^>]*>|<\/font>/gi
+// Lark shows no column past this one.
+const MAX_TABLE_COLUMNS = 50
+const CARD_FONT = /<font\b[^<>]*>|<\/font>/gi
 const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
 
 /** `text` with the address its link hides: `label (href)`, or `text` alone when that already shows it. */
@@ -73,13 +75,15 @@ function collectTableLines(table: LarkRawRecord, lines: string[]): void {
   if (!Array.isArray(table.columns) || !Array.isArray(table.rows)) {
     return
   }
-  const columns = table.columns.flatMap((item) => {
+  const names = new Set<string>()
+  const columns = table.columns.slice(0, MAX_TABLE_COLUMNS).flatMap((item) => {
     const column = asLarkRecord(item)
     const name = asLarkString(column?.name)
     // Person cells contain account IDs, but the card shows names.
-    if (!name || column?.data_type === 'persons') {
+    if (!name || names.has(name) || column?.data_type === 'persons') {
       return []
     }
+    names.add(name)
     return [{ name, label: tableText(column?.display_name), type: column?.data_type }]
   })
   const start = lines.length
