@@ -4,6 +4,7 @@ import { observeElementOffset, useVirtualizer, type Virtualizer } from '@tanstac
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import { bindFileExplorerScrollHover } from '../../file-explorer-scroll-hover'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
 import { appStoreActions } from '@/store/actions'
@@ -151,6 +152,15 @@ export function useFileExplorerRowScrolling({
       virtualizer.scrollToIndex(editIndex, { align: 'auto' })
     }
   }, [editIndex, virtualizer])
+
+  // Why: the viewport ref is filled by the child ScrollArea before this effect.
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container) {
+      return
+    }
+    return bindFileExplorerScrollHover(container)
+  }, [scrollRef, worktreePath])
 
   const scrollToIndex = useCallback(
     (index: number) => {
