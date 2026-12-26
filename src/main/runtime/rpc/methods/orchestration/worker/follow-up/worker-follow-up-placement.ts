@@ -41,6 +41,8 @@ export type WorkerFollowUp = {
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
 }
