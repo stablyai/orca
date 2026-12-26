@@ -46,6 +46,8 @@ export function useServerSettingValue<T>(args: {
   updateFailedMessage: string
 }): {
   setting: HostSetting<T>
+  /** `setting` is an edit the host has not confirmed, or refused and not yet re-read. */
+  pending: boolean
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
@@ -166,6 +168,7 @@ export function useServerSettingValue<T>(args: {
       selected?.optimistic !== undefined
         ? { state: 'ready', value: selected.optimistic }
         : (selected?.confirmed ?? { state: 'loading' }),
+    pending: selected?.optimistic !== undefined,
     retry,
     update: async (updates, shown, onFailure) => {
       if (!environmentId || !ownerKey) {
@@ -233,7 +236,10 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  update: (value: HostOwnedSettings[K]) => Promise<void>
+  /** A server's value is an edit it has not confirmed, or refused and not yet re-read. */
+  pending?: boolean
+  /** `shown` is the whole value when `value` is only the part to merge on the host. */
+  update: (value: HostOwnedSettings[K], shown?: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -274,7 +280,9 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
     readOnly: reported.state === 'ready' && !reported.value.writable,
-    update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
+    pending: remote.pending,
+    update: (value, shown = value) =>
+      remote.update({ [settingKey]: value }, { value: shown, writable: true })
   }
 }
 

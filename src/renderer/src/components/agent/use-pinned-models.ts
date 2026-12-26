@@ -39,13 +39,17 @@ const lastServerPins = new Map<string, AgentPinnedModels>()
 function useAgentPins(
   agent: string | undefined,
   target: RuntimeClientTarget | null
-): { pinned: readonly string[]; save?: (pins: readonly string[]) => Promise<void> } {
+): {
+  pinned: readonly string[]
+  pending?: boolean
+  save?: (pins: readonly string[]) => Promise<void>
+} {
   const t = useTranslate()
   const localPins = useAppStoreKey('settings', (settings) => settings?.agentPinnedModels)
   const owner: RuntimeClientTarget = target ?? { kind: 'local' }
   // A browser's own settings are not those of a host that runs agents.
   const available = target !== null && (target.kind !== 'local' || !isWebClientLocation())
-  const { setting, readOnly, update } = useHostSetting({
+  const { setting, readOnly, pending, update } = useHostSetting({
     owner,
     available,
     settingKey: 'agentPinnedModels',
@@ -68,7 +72,11 @@ function useAgentPins(
     environmentId && setting.state !== 'unsupported' ? lastServerPins.get(environmentId) : undefined
   return {
     pinned: (read ?? last)?.[key] ?? NO_PINS,
-    save: read && !readOnly ? (pins) => update({ [key]: [...pins] }) : undefined
+    pending,
+    save:
+      read && !readOnly
+        ? (pins) => update({ [key]: [...pins] }, { ...read, [key]: [...pins] })
+        : undefined
   }
 }
 
@@ -89,8 +97,10 @@ export function usePinnedModels({
   searching: boolean
   list: RefObject<HTMLElement | null>
 }) {
-  const { pinned, save } = useAgentPins(agent, target)
-  const [saving, setSaving] = useState(false)
+  const { pinned, pending, save } = useAgentPins(agent, target)
+  const [sending, setSending] = useState(false)
+  // A refused pin stays listed until the server is read again; the next edit must not save it.
+  const saving = sending || pending
   const writable = save && !saving
   const [legacyExpanded, toggleLegacy, , expandLegacy] = useLegacyModelsExpanded(
     isCurrentModelFolded(models, current, pinned)
@@ -130,8 +140,8 @@ export function usePinnedModels({
     if (next.includes(id) !== pinned.includes(id)) {
       expandLegacy()
     }
-    setSaving(true)
-    void save(next).finally(() => setSaving(false))
+    setSending(true)
+    void save(next).finally(() => setSending(false))
   }
   const toggleFor = (id: string) => {
     const active = pinned.includes(id)
