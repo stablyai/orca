@@ -1885,8 +1885,8 @@
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
-1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
-1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration.ts
+1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
+1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration.ts
 1 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts
 1 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts

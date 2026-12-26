@@ -15,6 +15,7 @@ export function createCrewOrchestrationChanges(
     readLineageByPaneKey: () => bots.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => bots.announceBotWorkerProgress(dispatchId),
     workerStatusChanged: (dispatchId, change, workerSessionId) => {
+      getWorkerTerminalAutoReleaseScheduler(host.service).dispatchChanged(dispatchId)
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(host.service, () => orchestration.openedDb, dispatchId)
       tellBotsOfDispatch(deps, dispatchId, change, workerSessionId)

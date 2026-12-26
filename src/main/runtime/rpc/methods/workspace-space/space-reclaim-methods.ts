@@ -61,6 +61,7 @@ export const SPACE_RECLAIM_METHODS = [
     name: 'workspaceSpace.reclaimScan',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SpaceReclaimScanParams,
     handler: async (params, { runtime, signal }) =>
       scanSpaceReclaim(runtime.requireStore(), { idleDays: params.idleDays, signal })
@@ -69,6 +70,7 @@ export const SPACE_RECLAIM_METHODS = [
     name: 'workspaceSpace.reclaimApply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SpaceReclaimApplyParams,
     handler: async (params, ctx) => {
       // Deleting is a person's call, like raising a host's trust: never an agent, the CLI or another Orca's worker.
