@@ -3,7 +3,11 @@ import type {
   RemoteTrackingBase
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { GitHubPrStartPoint, GitPushTarget, Worktree } from '../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint,
+  Worktree
+} from '../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
 import { OrcaRuntimeWithActivateManagedWorktree } from './startup/workspace-activation'
 import { ManagedWorktreeCreation } from './creation/managed-worktree-creation'
@@ -114,9 +118,7 @@ export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateMa
 
   resolveManagedMrBase(
     args: RuntimeGitLabWorktreeBaseArgs
-  ): Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  > {
+  ): Promise<GitLabMrStartPoint | { error: string }> {
     return this.reviewBase.resolveForMergeRequest(args)
   }
 

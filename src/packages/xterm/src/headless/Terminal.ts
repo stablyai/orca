@@ -24,6 +24,7 @@
 import { DEFAULT_ATTR_DATA } from '../common/buffer/BufferLine';
 import { IBuffer, IMarker } from '../common/buffer/Types';
 import { CoreTerminal } from '../common/CoreTerminal';
+import { attachGroundRun } from '../common/fast/GroundRun';
 import { ITerminalOptions } from '../common/Types';
 import { Emitter, EventUtils } from '../common/Event';
 
@@ -45,6 +46,7 @@ export class Terminal extends CoreTerminal {
     super(options);
 
     this._setup();
+    attachGroundRun(this._inputHandler, this._bufferService, this._charsetService, this.coreService, this.optionsService, this.unicodeService);
 
     // Setup InputHandler listeners
     this._register(this._inputHandler.onRequestBell(() => this.bell()));

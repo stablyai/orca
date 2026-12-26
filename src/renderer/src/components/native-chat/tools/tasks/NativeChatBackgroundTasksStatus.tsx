@@ -20,7 +20,7 @@ import type { AgentChildWorkView } from '../../../../../../shared/agent-status/c
 import {
   agentChildRowName,
   agentChildRowDetailText
-} from '@/components/agent/status/agent-child-row-text'
+} from '@/lib/agent-status/presentation/agent-child-row-text'
 import { compareWorkerDockEntries } from '../../../../../../shared/orchestration/dock/worker-dock'
 import { structuredRunningChildWork } from '../../../../../../shared/agent-status/child-work/agent-child-work-listing'
 import { backgroundTaskRowStopId } from '../../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
