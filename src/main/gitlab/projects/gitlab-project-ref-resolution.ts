@@ -5,16 +5,17 @@ import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remot
 import { UNSIGNED_REMOTE_NAME_LISTING_TTL_MS } from '../../git/remotes/remote-name-listing'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { GitLabSshProjectProbeError, resolveSshProject } from './glab-ssh-project-ref'
+import { resolveSshProject } from './glab-ssh-project-ref'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
+  getGlabHostsForSshHost,
   getGlabHostWebLocation,
   getGlabPartialHosts,
   isGlabHostKnownUnauthenticated,
   parseGlabAuthStatusHosts,
   rememberGlabHostUnauthenticated,
   rememberGlabHostWebLocations,
-  rememberGlabKnownHost,
+  rememberGlabKnownHosts,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
 import {
@@ -154,19 +155,21 @@ async function resolveProjectRefForRemote(
       return publishProject(result)
     }
     const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
-    const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(stdout.trim())?.[1]?.toLowerCase()
-    if (remoteCandidate && (scheme === undefined || scheme === 'ssh' || scheme === 'git+ssh')) {
-      const resolution = await resolveSshProject(
+    const mappedHosts =
+      remoteCandidate && !/^(?:https?|git):\/\//i.test(stdout.trim())
+        ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
+        : []
+    if (remoteCandidate && mappedHosts.length > 0) {
+      const { project, settled } = await resolveSshProject(
         remoteCandidate,
-        [...knownHosts, ...getGlabPartialHosts(connectionId, localGitOptions)],
+        mappedHosts,
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      if (resolution) {
-        // An unreachable host could also serve the project, so re-verify on the next read.
-        if (resolution.complete) {
-          publish(resolution.project)
-        }
-        return resolution.project
+      if (project && settled) {
+        publish(project)
+      }
+      if (project || !settled) {
+        return project
       }
     }
     if (
@@ -178,7 +181,7 @@ async function resolveProjectRefForRemote(
         localGitOptions
       ))
     ) {
-      rememberGlabKnownHost(remoteCandidate.host, connectionId, localGitOptions)
+      rememberGlabKnownHosts([remoteCandidate.host], connectionId, localGitOptions)
       return publishProject(remoteCandidate)
     }
     const partial = parseGitLabProjectRef(
@@ -190,10 +193,6 @@ async function resolveProjectRefForRemote(
       return publishProject(partial)
     }
   } catch (error) {
-    // Uncached so the next read retries; callers report it instead of a missing project.
-    if (error instanceof GitLabSshProjectProbeError) {
-      throw error
-    }
     // Failed SSH and transient probes do not establish a stable non-GitLab remote.
     if (connectionId || isTransientGitProbeError(error)) {
       return null
@@ -266,7 +265,7 @@ export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null |
 /** Pins glab to the resolved API host: cwd inference can pick another host when ssh_host maps several. */
 export function glabProjectExecOptions(
   repoPath: string,
-  projectRef: Pick<ProjectRef, 'host'>,
+  projectRef: Pick<ProjectRef, 'host'> | null | undefined,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): ReturnType<typeof glabRepoExecOptions> & { env?: NodeJS.ProcessEnv } {

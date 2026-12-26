@@ -63,17 +63,13 @@ export async function listMergeRequests(
   const listQuery = `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${gitLabSearchParam(query, '!')}`
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
-  const resolved = await resolveIssueSource(
+  const { source: projectRef } = await resolveIssueSource(
     repoPath,
     preference,
     knownHosts,
     connectionId,
     localGitOptions
-  ).catch((err: unknown) => ({ error: classifyListFetchError(err) }))
-  if ('error' in resolved) {
-    return { items: [], page, perPage, totalCount: 0, totalPages: 0, error: resolved.error }
-  }
-  const projectRef = resolved.source
+  )
   if (!projectRef) {
     if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {
       return { items: [], page, perPage, totalCount: 0, totalPages: 0 }

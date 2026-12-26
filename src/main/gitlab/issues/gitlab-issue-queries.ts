@@ -41,12 +41,9 @@ export async function getIssue(
   explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  // A failed SSH host probe is a failed read; caught here, outside the admission slot its probes need.
   const projectRef =
     explicitProject ??
-    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions).catch(
-      () => null
-    ))
+    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions))
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null
@@ -89,17 +86,13 @@ export async function listIssues(
   const currentPage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const perPage = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 20
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const resolved = await resolveIssueSource(
+  const { source: projectRef } = await resolveIssueSource(
     repoPath,
     preference,
     knownHosts,
     connectionId,
     localGitOptions
-  ).catch((err: unknown) => ({ error: classifyListFetchError(err) }))
-  if ('error' in resolved) {
-    return { items: [], totalPages: 0, error: resolved.error }
-  }
-  const projectRef = resolved.source
+  )
   // Isolate unresolved projects instead of letting cwd inference fail the cross-project aggregate.
   if (!projectRef) {
     if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {

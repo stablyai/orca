@@ -110,14 +110,6 @@ export function rememberGlabHostUnauthenticated(
   }
 }
 
-export function rememberGlabKnownHost(
-  host: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): void {
-  rememberGlabKnownHosts([host], connectionId, localGitOptions)
-}
-
 /** SSH remotes carry neither the scheme, port nor mount of the host's web UI; glab does. */
 export function getGlabHostWebLocation(
   host: string,
@@ -127,6 +119,18 @@ export function getGlabHostWebLocation(
   return hostWebLocationsByExecutionContext
     .get(knownHostsExecutionKey(connectionId, localGitOptions))
     ?.get(normalizeGitLabHost(host))
+}
+
+/** API hosts whose glab `ssh_host` serves remotes on this SSH host. */
+export function getGlabHostsForSshHost(
+  sshHost: string,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): string[] {
+  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  return [...(hostWebLocationsByExecutionContext.get(key) ?? [])]
+    .filter(([, location]) => location.sshHost === normalizeGitLabHost(sshHost))
+    .map(([host]) => host)
 }
 
 export function rememberGlabHostWebLocations(

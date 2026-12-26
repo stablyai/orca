@@ -7,7 +7,11 @@ import {
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
 import { consumeGitLabPages } from '../requests/gitlab-paginated-list'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import {
+  glabHostEnvOptions,
+  glabHostnameArgs,
+  glabRepoExecOptions
+} from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
@@ -93,10 +97,10 @@ export async function mrCommitsIncludeHead(args: MRCommitMembershipArgs): Promis
     digest([args.project.host.toLowerCase(), scope]),
     async () => {
       try {
-        const data = await readGlabViewer(
-          glabHostnameArgs(args.project, args.connectionId),
-          options
-        )
+        const data = await readGlabViewer(glabHostnameArgs(args.project, args.connectionId), {
+          ...options,
+          ...glabHostEnvOptions(args.project)
+        })
         return typeof data.id === 'number' && Number.isSafeInteger(data.id) && data.id > 0
           ? data.id
           : null
