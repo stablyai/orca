@@ -42,6 +42,7 @@
 1 src/main/runtime/terminal/lifecycle/inventory/absent-pty-settlement.ts # census: every record against the daemon's inventory
 1 src/main/runtime/terminal/lifecycle/pty-host-part.ts # census: every local agent launch, teammates' included, before updating the host's shared CLI
 1 src/main/runtime/terminal/lifecycle/pty-pruning-part.ts # liveness: pruning disconnected records
+1 src/main/runtime/terminal/output/tail/ended-terminal-output.ts # removal: forgets the last output of every ended terminal in the removed workspace
 1 src/main/runtime/terminal/output/terminal-output-part.ts # census: output generations of every live terminal
 1 src/main/runtime/terminal/query/pty-pane-record.ts # lookup by pane: the PTY recorded for a pane key
 2 src/main/runtime/terminal/query/runtime-terminal-list.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
