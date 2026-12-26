@@ -1,7 +1,9 @@
-import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { markFreshPtyDuringShutdown } from '../shutdown/pty-shutdown-data-suspension'
+import { admitTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
@@ -94,6 +96,10 @@ export async function connectIpcPty(
     // Fence before spawning: redeployed relays recycle IDs, so earlier buffered state belongs to a previous PTY lifetime.
     const priorIncarnationFence = currentPreHandlerPtySequence()
     const spawnResult = await spawnIpcPty(transportOptions, options, admittedSessionId)
+    // A remount can attach before the original transport publishes its lifetime.
+    if (!spawnResult.isReattach) {
+      markFreshPtyDuringShutdown(spawnResult.id)
+    }
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, spawnResult.id)
     // Any resolved spawn or cold restore is live under this id, even if this transport was destroyed meanwhile.
     markTerminalProviderSessionLive(spawnResult.id)
@@ -145,6 +151,17 @@ export async function connectIpcPty(
     }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
+      // Older hosts and late or changed measurements still need a resize.
+      if (!isWindows && !transportOptions.connectionId && options.cols && options.rows) {
+        const cell = transportOptions.getCellSize?.()
+        if (
+          cell &&
+          (spawnResult.appliedCell?.width !== cell.width ||
+            spawnResult.appliedCell.height !== cell.height)
+        ) {
+          window.api.pty.resize(spawnResult.id, options.cols, options.rows, cell)
+        }
+      }
       onPtySpawn?.(spawnResult.id)
       if (context.isDestroyed()) {
         return
@@ -157,6 +174,10 @@ export async function connectIpcPty(
     if (!hasPreHandlerPtyExit(spawnResult.id, spawnResult.incarnationId)) {
       admitTerminalNoticeLifetime(spawnResult.id, {
         incarnationId: spawnResult.incarnationId,
+        reattached:
+          admittedSessionId === spawnResult.id &&
+          spawnResult.isReattach === true &&
+          !spawnResult.coldRestore,
         fresh: !admittedSessionId && !spawnResult.isReattach && !spawnResult.coldRestore
       })
     }
@@ -199,8 +220,7 @@ export async function connectIpcPty(
     if (error instanceof PaneAttachMissError) {
       return
     }
-    const message =
-      readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+    const message = readIpcErrorDetail(error) ?? errorMessage(error)
     // The previous PTY was never stopped, so the restart caller must reconnect it instead of
     // treating this as a terminal error.
     if (isWindowsCodexRestartKeptRunning(message)) {
@@ -220,8 +240,7 @@ function handleConnectError(
 ): PtyConnectResult | undefined {
   const { connectionId } = context.transportOptions
   // Unclamped: host diagnoses put the remedy on later lines, and the pane toast renders them all.
-  const message =
-    readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+  const message = readIpcErrorDetail(error) ?? errorMessage(error)
   if (connectionId && options.sessionId && isSshSessionGoneError(message)) {
     return { id: options.sessionId, sessionExpired: true }
   }
@@ -238,7 +257,7 @@ function handleConnectError(
     return undefined
   }
   if (connectionId && options.sessionId && message.includes(SSH_PTY_CONNECTION_MISMATCH_MARKER)) {
-    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/reference/ssh-execution-boundary.md).
+    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/agents-md-refs/ssh-execution-boundary.md).
     return undefined
   }
   if (connectionId && message.includes('No PTY provider for connection')) {

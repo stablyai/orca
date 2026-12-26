@@ -1,10 +1,10 @@
 // `worker-start --item`: the start names the item as its origin, honored from any agent's own chat on this
 // computer (never a worker or background run), on an open item; the worker is the caller's own. The Dispatch then keeps
 // `bot-item:<uid>`, and the items host links it from orchestration's own record.
-import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { assertBotItemLinkRoom } from '../../../bots/bot-items-input'
-import { lineageAncestors } from '../../../bots/bot-item-dispatch-facts'
+import { isOpenBotItemStatus } from '../../../../shared/bots/items/bot-items'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { assertBotItemLinkRoom } from '../../../bots/items/bot-items-input'
+import { lineageAncestors } from '../../../bots/items/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter } from './bots-items-caller'
@@ -56,5 +56,23 @@ export async function checkedWorkerOrigin(
       title: item.title,
       chatTitle: context.runtime.botItems.owningChat(item).title
     }
+  }
+}
+
+/** Stamps the checked origin onto worker-start params and defaults a new task's title to the item's title. */
+export function withCheckedWorkerOrigin<
+  T extends { task?: string; retryOf?: string; taskTitle?: string; origin?: string }
+>(params: T, checked: { origin: string; linkedItem: LinkedBotItem } | undefined): T {
+  if (!checked) {
+    return params
+  }
+  const itemTaskTitle =
+    !params.task && !params.retryOf && !params.taskTitle?.trim()
+      ? checked.linkedItem.title.trim() || undefined
+      : undefined
+  return {
+    ...params,
+    origin: checked.origin,
+    ...(itemTaskTitle ? { taskTitle: itemTaskTitle } : {})
   }
 }

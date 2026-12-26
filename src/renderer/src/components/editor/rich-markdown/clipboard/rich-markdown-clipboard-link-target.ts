@@ -7,8 +7,7 @@ import {
   fileUriToFilesystemPath,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
-import { projectMarkdownHrefForClipboard } from '../../markdown/link-routing/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import { projectMarkdownHrefForClipboard } from '@/lib/editor/markdown/markdown-internal-links'
 
 export function isRelativeClipboardLink(href: string): boolean {
   const projected = projectMarkdownHrefForClipboard(href)
@@ -19,10 +18,15 @@ export function resolveRelativeClipboardLink(href: string, filePath: string): st
   if (!isRelativeClipboardLink(href)) {
     return null
   }
-  const target = resolveMarkdownPreviewHref(href, filePath)
-  return target?.protocol === 'file:' && fileUriToFilesystemPath(target) !== null
-    ? target.toString()
-    : null
+  try {
+    // Why: moving a link must keep its text, so a `#` here is never reinterpreted as part of the path.
+    const target = new URL(href, filesystemPathToFileUri(filePath))
+    return target.protocol === 'file:' && fileUriToFilesystemPath(target) !== null
+      ? target.toString()
+      : null
+  } catch {
+    return null
+  }
 }
 
 /** Rewrites a relative href so it keeps its target from another note in the same workspace root;

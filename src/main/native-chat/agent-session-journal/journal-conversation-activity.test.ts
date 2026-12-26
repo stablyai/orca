@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './database/journal-domain-schema-001'
 import { ensureJournalTextTailTable } from './database/journal-text-tail-schema'
-import { readJournalSqlDatabase } from './journal-sql-database-read'
+import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 
 describe('metadata-only conversation activity', () => {
   it('isolates replies by native ID and excludes hidden rows, subagents, tools, old epochs and context clears', () => {

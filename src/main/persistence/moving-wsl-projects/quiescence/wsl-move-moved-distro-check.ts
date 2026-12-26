@@ -1,5 +1,5 @@
 /**
- * R38: whether a finished move's distro is still registered. A rename keeps the GUID, so it is the
+ * Whether a finished move's distro is still registered. A rename keeps the GUID, so it is the
  * same distro. A new GUID under the old name is either a reinstall or a re-import of the same
  * files, which the registry cannot tell apart.
  */

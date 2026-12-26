@@ -12,29 +12,33 @@ import {
   reuseOrRecomputeGitStatusLineStats
 } from '../../../../shared/git/status/git-status-line-stats-cache'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
+import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
-import {
-  findExistingWorktreeSymlinkPaths,
-  getSafeRelativePath
-} from '../../worktrees/content-paths/worktree-symlink-detection'
+import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import { readBranchNamedDetached } from '../resolve-git-dir'
 import {
   readOperationRunIdentity,
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
 import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
 import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
   getShortBranchName,
   readOrProbeEffectiveUpstreamStatus,
   shouldProbeEffectiveUpstreamStatus
 } from '../upstream/effective-upstream-status-probe'
+import { readPushTargetStatusForGitStatus } from '../upstream/upstream'
 import { attachLineStats } from './status-line-stats'
 import {
   createBranchLineTotalInput,
@@ -67,50 +71,24 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
     options.admissionTier ?? 'status',
     options.includeIgnored === true,
     options.includeLineStats !== false,
+    options.includeUpstreamStatus !== false,
     options.reuseLineStats === true,
     // Totals for different fork points or opt-in states cannot share a lease.
     options.branchLineTotalMergeBase ?? '',
     options.bypassEffectiveUpstreamNegativeCache === true,
+    options.pushTarget
+      ? [
+          options.pushTarget.remoteName,
+          options.pushTarget.branchName,
+          options.pushTarget.remoteUrl ?? null,
+          options.pushTarget.remoteCreated ?? null,
+          options.pushTarget.localBranchName ?? null
+        ]
+      : null,
     limit,
     // Filtering options affect which rows survive and must participate in the cache key.
     options.sharedLinkPaths ?? []
   ])}`
-}
-
-/** Hide only configured, real, untracked shared symlinks; directory-only Git ignore rules cannot hide them. */
-async function dropSharedSymlinkUntrackedEntries(
-  worktreePath: string,
-  entries: GitStatusEntry[],
-  options: GetStatusOptions
-): Promise<void> {
-  const sharedLinkPaths = options.sharedLinkPaths ?? []
-  if (sharedLinkPaths.length === 0 || !entries.some((entry) => entry.area === 'untracked')) {
-    return
-  }
-  const untrackedPaths = new Set(
-    entries.filter((entry) => entry.area === 'untracked').map((entry) => entry.path)
-  )
-  const candidatePaths = sharedLinkPaths.filter((rawPath) => {
-    const path = getSafeRelativePath(rawPath)
-    return path.safe && untrackedPaths.has(path.rel)
-  })
-  if (candidatePaths.length === 0) {
-    return
-  }
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, candidatePaths, {
-      wslDistro: options.wslDistro
-    })
-  )
-  if (sharedLinks.size === 0) {
-    return
-  }
-  for (let index = entries.length - 1; index >= 0; index--) {
-    const entry = entries[index]
-    if (entry.area === 'untracked' && sharedLinks.has(entry.path)) {
-      entries.splice(index, 1)
-    }
-  }
 }
 
 // Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
@@ -118,8 +96,8 @@ const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
 function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
-  const text = stderr || (error instanceof Error ? error.message : String(error))
-  return text.slice(0, STATUS_READ_ERROR_MAX_LENGTH)
+  const text = stderr || errorMessage(error)
+  return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
 }
 
 async function runGetStatus(
@@ -129,14 +107,21 @@ async function runGetStatus(
   const lineStatsCacheKey = getStatusLineStatsCacheKey(worktreePath, options)
   const lineStatsWriteToken =
     options.includeLineStats === false ? null : beginGitStatusLineStatsCacheWrite(lineStatsCacheKey)
-  let effectiveUpstreamStatus: GitUpstreamStatus | undefined
+  let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
   const limit = resolveGitStatusLimit(options.limit)
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
-  const conflictOperation = await detectConflictOperation(worktreePath, options)
+  // Verified before the read so a link's rows (a junction's whole tree on Windows) never use up the cap;
+  // directory-only Git ignore rules cannot hide a link.
+  const [sharedLinks, conflictOperation] = await Promise.all([
+    findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths ?? [], {
+      wslDistro: options.wslDistro
+    }),
+    detectConflictOperation(worktreePath, options)
+  ])
   // The paused run's identity is read before the porcelain snapshot starts and again after it ends
   // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
   // unless two runs read identically (a best-effort identity; see readOperationRunIdentity).
@@ -149,8 +134,9 @@ async function runGetStatus(
   const {
     parser,
     stoppedEarly,
-    error: statusError
-  } = await readStatusPorcelain(worktreePath, options, limit)
+    error: statusError,
+    stampedConfig: porcelainStampedConfig
+  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -164,7 +150,11 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
+  const { head, upstreamName, upstreamAheadBehind } = parser.branch
+  let { branch } = parser.branch
+  if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
+    branch = 'refs/heads/(detached)'
+  }
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -197,9 +187,36 @@ async function runGetStatus(
   if (statusSucceeded) {
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
-  await dropSharedSymlinkUntrackedEntries(worktreePath, entries, options)
 
-  if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
+  let isOwnedPushTarget = false
+  let isTargetedPushTarget = false
+  if (
+    statusSucceeded &&
+    options.includeUpstreamStatus !== false &&
+    options.pushTarget &&
+    doesBranchOwnPushTargetSync({
+      currentBranch: branch,
+      upstreamName,
+      pushTarget: options.pushTarget
+    })
+  ) {
+    isOwnedPushTarget = true
+    const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
+    if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
+      isTargetedPushTarget = true
+      upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
+        wslDistro: options.wslDistro,
+        admissionTier: options.admissionTier,
+        divergedProbeMode: 'fast',
+        bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
+      }).catch(() => undefined)
+    }
+  } else if (
+    statusSucceeded &&
+    !didHitLimit &&
+    options.includeUpstreamStatus !== false &&
+    (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
+  ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
       const cacheKey = getEffectiveUpstreamStatusCacheKey(
@@ -208,21 +225,25 @@ async function runGetStatus(
         upstreamName,
         options
       )
-      try {
-        // Shared probes outlive individual callers; one abort must not reject other readers.
-        const { signal: _requestSignal, ...sharedProbeOptions } = options
-        effectiveUpstreamStatus = await readOrProbeEffectiveUpstreamStatus(
-          cacheKey,
-          worktreePath,
-          branchName,
-          sharedProbeOptions,
-          options.bypassEffectiveUpstreamNegativeCache === true
-        )
-      } catch {
-        // Polling tolerates upstream probe failures; explicit upstream actions surface them.
-      }
+      // Shared probes outlive individual callers and can run alongside line counts.
+      const { signal: _requestSignal, ...sharedProbeOptions } = options
+      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
+        cacheKey,
+        worktreePath,
+        branchName,
+        sharedProbeOptions,
+        options.bypassEffectiveUpstreamNegativeCache === true
+      ).catch(() => undefined)
     }
   }
+
+  // Reuse the stamped config read during porcelain scanning; otherwise read alongside follow-up probes.
+  const ignoreCasePromise = readIgnoreCaseForStatus(
+    worktreePath,
+    options,
+    statusSucceeded,
+    porcelainStampedConfig
+  )
 
   // Count only populated areas and skip truncated scans to avoid unbounded numstat work.
   let branchLineTotal: GitBranchLineTotal | undefined
@@ -250,6 +271,10 @@ async function runGetStatus(
     clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
   }
 
+  const [effectiveUpstreamStatus, ignoreCase] = await Promise.all([
+    upstreamProbe ?? Promise.resolve(undefined),
+    ignoreCasePromise
+  ])
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
     const error = new Error('The operation was aborted.')
@@ -265,6 +290,23 @@ async function runGetStatus(
     statusSucceeded && conflictOperation === 'rebase'
       ? await readRebaseIndexObservation(worktreePath, options)
       : null
+  const fallbackUpstreamStatus =
+    effectiveUpstreamStatus ??
+    (upstreamName && upstreamAheadBehind
+      ? {
+          hasUpstream: true,
+          upstreamName,
+          ahead: upstreamAheadBehind.ahead,
+          behind: upstreamAheadBehind.behind
+        }
+      : { hasUpstream: false, ahead: 0, behind: 0 })
+  const resolvedUpstreamStatus = isTargetedPushTarget
+    ? effectiveUpstreamStatus
+      ? { ...effectiveUpstreamStatus, hasConfiguredPushTarget: true }
+      : undefined
+    : isOwnedPushTarget
+      ? { ...fallbackUpstreamStatus, hasConfiguredPushTarget: true }
+      : fallbackUpstreamStatus
   return {
     entries,
     conflictOperation,
@@ -273,24 +315,14 @@ async function runGetStatus(
     ...(conflictOperation !== 'unknown' ? { operationRunIdentity } : {}),
     head,
     branch,
+    ...(ignoreCase ? { ignoreCase: true } : {}),
     ...(readError !== undefined ? { readError } : {}),
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded
-      ? {
-          upstreamStatus:
-            effectiveUpstreamStatus ??
-            (upstreamName
-              ? {
-                  hasUpstream: true,
-                  upstreamName,
-                  ahead: upstreamAheadBehind?.ahead ?? 0,
-                  behind: upstreamAheadBehind?.behind ?? 0
-                }
-              : { hasUpstream: false, ahead: 0, behind: 0 })
-        }
+    ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
+      ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
   }
 }

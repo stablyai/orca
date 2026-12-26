@@ -4,9 +4,9 @@ import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
-} from '../bots/bot-items'
-import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
-import { BotItemAskSchema } from '../bots/bot-item-ask'
+} from '../bots/items/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
+import { BotItemAskSchema } from '../bots/items/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
   MAX_SKILL_REFS,
@@ -177,6 +177,8 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     summary: OptionalBoolean,
     /** With `closedCursor`: only that Closed page, not the open items again. */
     closedOnly: OptionalBoolean,
+    /** Only Needs you items, without counts, closed items, or linked-work joins. */
+    needsYouOnly: OptionalBoolean,
     /** How many Closed items this read returns (default one page): a list's loaded depth in one read. */
     closedLimit: z.number().int().min(1).max(BOT_ITEM_LIMITS.listPage).optional(),
     /** Only these items (those still in scope), with the counts: what a notice named as changed. */
@@ -296,9 +298,21 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
     prune: z
       .array(z.string().min(1).max(200))
       .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
-      .optional()
+      .optional(),
+    /** Clears every item of the bot through this event (`e41`), never lowering the caller's own; hosts
+     *  advertising BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY. */
+    clearedThrough: OptionalString
   })
 )
 
+export const BotItemChatOpenTarget = lazyZodSchema(() =>
+  z.object({ item: Item, answerForBot: z.string().min(1).optional() })
+)
+export type BotItemChatOpenTargetResult = {
+  sessionId?: string
+  /** The live session the owner's answer goes to; absent while the host can't tell, and from older hosts. */
+  answerSessionId?: string
+}
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
+export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

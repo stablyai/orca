@@ -1,10 +1,25 @@
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 
 type JournalObserver = (journal: AgentSessionJournal) => void
 
 /** Observers of a session's journal publications, row-free wakes included, outside any client stream. */
 export class StructuredAgentSessionJournalObservers {
   private readonly invalidations = new Set<(sessionId: string) => void>()
+
+  publications(read: (id: string) => AgentSessionJournal | undefined) {
+    return Object.assign(
+      (
+        sessionId: string,
+        observer: (journal: AgentSessionJournal) => void,
+        seed?: (journal: AgentSessionJournal | undefined) => void
+      ): (() => void) => {
+        const unsubscribe = this.add(sessionId, observer)
+        seed?.(read(sessionId))
+        return unsubscribe
+      },
+      { onAnySession: (notify: (id: string) => void) => this.onPublished(notify) }
+    )
+  }
 
   onPublished(observer: (sessionId: string) => void): () => void {
     this.invalidations.add(observer)

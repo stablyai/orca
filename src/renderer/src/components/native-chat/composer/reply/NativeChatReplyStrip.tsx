@@ -10,13 +10,15 @@ import {
   nativeChatReplyWasCancelled,
   useNativeChatReplyTarget,
   type NativeChatReplyTarget
-} from './native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   NATIVE_CHAT_MESSAGES_CHANGED_EVENT,
   requestNativeChatMessageReveal
 } from './native-chat-reply-context'
 
 const ANNOUNCE_DELAY_MS = 100
+const EXCERPT_CLASS =
+  'min-w-0 truncate @max-[16em]/reply:line-clamp-2 @max-[16em]/reply:whitespace-normal [overflow-wrap:anywhere]'
 
 /** "Replying to …" at the top of the message box: names the message the next send answers. */
 export function NativeChatReplyStrip({
@@ -40,6 +42,7 @@ export function NativeChatReplyStrip({
     ? null
     : target.author === 'user'
       ? {
+          short: t('bots.groups.you', 'You'),
           label: t('components.native-chat.reply.replyingToYouLabel', 'Replying to your message'),
           heading: t(
             'components.native-chat.reply.replyingToYouName',
@@ -47,6 +50,7 @@ export function NativeChatReplyStrip({
           )
         }
       : {
+          short: agentName,
           label: t('components.native-chat.reply.replyingToLabel', 'Replying to {{name}}', {
             name: agentName
           }),
@@ -102,7 +106,7 @@ function ReplyStripRow({
   onCancel,
   onDone
 }: {
-  words: { label: string; heading: string }
+  words: { label: string; heading: string; short: string }
   target: NativeChatReplyTarget
   onCancel: () => void
   onDone: () => void
@@ -135,58 +139,82 @@ function ReplyStripRow({
       ref={ref}
       role="group"
       aria-label={words.label}
-      className="mb-1.5 flex min-w-0 items-center gap-1.5 rounded-lg bg-muted/70 py-1 pr-1 pl-2 text-xs text-muted-foreground"
+      className="@container/reply mb-1.5 grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-lg bg-muted/70 py-1 pr-1 pl-2 text-xs text-muted-foreground"
     >
-      <Reply aria-hidden className="size-3.5 shrink-0" />
-      {/* One sentence, so each language orders "Replying to" and the name its own way. */}
-      <span className="shrink-0">
-        <Trans
-          i18n={i18n}
-          defaults={words.heading}
-          components={{ name: <span className="font-medium text-foreground" /> }}
-        />
-      </span>
-      {!linked ? (
-        <span className="min-w-0 flex-1 truncate" title={snippet}>
-          {snippet}
+      <Reply aria-hidden className="size-3.5 @max-[16em]/reply:size-3" />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 @max-[16em]/reply:contents">
+        {/* One sentence, so each language orders "Replying to" and the name its own way. */}
+        <span className="truncate @max-[16em]/reply:hidden" title={words.label}>
+          <Trans
+            i18n={i18n}
+            defaults={words.heading}
+            components={{ name: <span className="font-medium text-foreground" /> }}
+          />
         </span>
-      ) : available ? (
-        <button
-          type="button"
-          title={showOriginal}
-          aria-label={`${showOriginal}: ${snippet}`}
-          onClick={(event) => {
-            // detail 0: activated from the keyboard (Enter or Space), not a pointer click.
-            const fromKeyboard = event.detail === 0
-            if (
-              !requestNativeChatMessageReveal(ref.current, target, {
-                probe: false,
-                focus: fromKeyboard
-              })
-            ) {
-              setAvailable(false)
-            }
-          }}
-          className={cn(
-            'group/snip flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left text-muted-foreground',
-            'hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          )}
+        <span
+          className="-mx-0.5 hidden truncate text-2xs font-medium text-foreground @max-[16em]/reply:block"
+          title={words.label}
         >
-          <span className="truncate group-hover/snip:underline group-focus-visible/snip:underline">
+          {words.short}
+        </span>
+        {!linked ? (
+          <span
+            className={cn(EXCERPT_CLASS, 'flex-[1_1_10em] @max-[16em]/reply:col-span-full')}
+            title={snippet}
+          >
             {snippet}
           </span>
-          <ArrowUpRight aria-hidden className="size-3 shrink-0 opacity-70" />
-        </button>
-      ) : (
-        // The cue never truncates; only the snippet after it does, and its words stay in the title.
-        <span
-          className="flex min-w-0 flex-1 items-center gap-1"
-          title={snippet ? `${unavailable}: ${snippet}` : unavailable}
-        >
-          <span className="shrink-0 italic">{unavailable}</span>
-          {snippet ? <span className="min-w-0 truncate">· {snippet}</span> : null}
-        </span>
-      )}
+        ) : available ? (
+          <button
+            type="button"
+            title={showOriginal}
+            aria-label={`${showOriginal}: ${snippet}`}
+            onClick={(event) => {
+              // detail 0: activated from the keyboard (Enter or Space), not a pointer click.
+              const fromKeyboard = event.detail === 0
+              if (
+                !requestNativeChatMessageReveal(ref.current, target, {
+                  probe: false,
+                  focus: fromKeyboard
+                })
+              ) {
+                setAvailable(false)
+              }
+            }}
+            className={cn(
+              '@max-[16em]/reply:col-span-full @max-[16em]/reply:min-h-5 @max-[16em]/reply:justify-between @max-[16em]/reply:pr-1.5',
+              'group/snip flex min-w-0 flex-[1_1_10em] items-center gap-1 rounded-sm text-left text-muted-foreground',
+              'hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            <span
+              className={cn(
+                EXCERPT_CLASS,
+                'group-hover/snip:underline group-focus-visible/snip:underline'
+              )}
+            >
+              {snippet}
+            </span>
+            <ArrowUpRight aria-hidden className="size-3 shrink-0 opacity-70" />
+          </button>
+        ) : (
+          // The cue never truncates; only the snippet after it does, and its words stay in the title.
+          <span
+            className="flex min-w-0 flex-[1_1_14em] items-center gap-1 @max-[16em]/reply:col-span-full @max-[16em]/reply:block"
+            title={snippet ? `${unavailable}: ${snippet}` : unavailable}
+          >
+            <span className="max-w-full shrink-0 italic [overflow-wrap:anywhere]">
+              {unavailable}
+            </span>
+            {snippet ? (
+              <span className={EXCERPT_CLASS}>
+                <span className="@max-[16em]/reply:hidden">· </span>
+                {snippet}
+              </span>
+            ) : null}
+          </span>
+        )}
+      </div>
       <button
         type="button"
         aria-label={cancelLabel}
@@ -195,7 +223,7 @@ function ReplyStripRow({
           onCancel()
           onDone()
         }}
-        className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="col-start-3 row-start-1 flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="size-3.5" />
       </button>

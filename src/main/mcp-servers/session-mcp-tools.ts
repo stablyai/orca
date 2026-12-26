@@ -2,7 +2,7 @@
 // A server with saved headers or Orca's own sign-in becomes Orca's relay address plus a token, so no
 // saved value reaches the CLI's argv, env or config, and so does a command server Orca runs once for
 // every session. A bot's token also names the bot to the runtime.
-import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../shared/bots/core/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   BOT_TOOLS_TOKEN_ENV,
@@ -143,7 +143,8 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
-    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    // Antigravity rejects array tool parameters without `items` and regexes Go can't compile; relayed
+    // servers normalize them.
     const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>

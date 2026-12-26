@@ -1,3 +1,5 @@
+import { hasChatGptCredential } from './codex-credential-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +13,7 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/ho
 
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
-function resolveStoredAuthMode(parsed: unknown): string | null {
+export function resolveStoredAuthMode(parsed: unknown): string | null {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
@@ -101,6 +103,12 @@ export class CodexAccountIdentity {
         workspaceLabel: null,
         workspaceAccountId: null
       }
+    }
+    if (
+      identity.chatgptUserId &&
+      (!isPlainRecord(parsed) || !hasChatGptCredential(parsed.tokens))
+    ) {
+      return { ...identity, chatgptUserId: null }
     }
     return identity
   }

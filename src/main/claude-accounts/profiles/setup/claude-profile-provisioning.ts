@@ -1,11 +1,10 @@
+import { markerName } from '../../../claude/agent-view/agent-view-binding-plan'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  resolveClaudeGlobalConfigFile,
-  updateClaudeGlobalConfig
-} from '../../../claude/configuration/claude-folder-trust-file'
+import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
 import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
@@ -18,18 +17,30 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
+import { personalKeybindings } from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
+import {
+  nextCopiedServers,
+  readCopiedServers,
+  saveCopiedServers
+} from './claude-profile-copied-servers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
-import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
+import {
+  copyClaudeProfileFile,
+  isFilledDirectory,
+  linkClaudeProfileDirectory,
+  linkClaudeProfileSkills,
+  privateProfileFiles,
+  PRIVATE_FILES,
+  SETTINGS_FILES,
+  type ClaudeProfileCopyRecord
+} from './claude-profile-sharing'
 
 const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
 // Match runtime exclusions in Claude's self-hosted host-config snapshot.
 const CLAUDE_RUNTIME_STATE_ENTRIES = [
-  '.claude.json',
-  '.claude.json.backup',
-  '.credentials.json',
-  '.session_ingress_token',
+  ...PRIVATE_FILES,
   'active-time.json',
   'antproto.json',
   'api-dumps',
@@ -49,7 +60,6 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
   'file-history',
   'file-transfers',
   'gh-pr-status-cache.json',
-  'hfi-auth.json',
   'history.jsonl',
   'ide',
   'image-cache',
@@ -95,7 +105,7 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
 // Settings and history have dedicated sharing paths; runtime state stays private.
 const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_RUNTIME_STATE_ENTRIES,
-  'settings.json',
+  ...SETTINGS_FILES,
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
@@ -111,9 +121,6 @@ const DATA_COPY = new RegExp(` (- )?copy( \\d+| \\(\\d+\\))?\\.${DATA_EXT}$`)
 
 /** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
 function isUnsharedFile(lower: string): boolean {
-  if (lower === 'settings.local.json') {
-    return false
-  }
   return (
     UNSHARED_ENTRIES.has(lower) ||
     SAVED_COPY_SUFFIX.test(lower) ||
@@ -128,13 +135,18 @@ function isSharedEntry(name: string): boolean {
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(name) &&
+    !SETTINGS_FILES.includes(name.toLowerCase()) &&
     !name.startsWith('.') &&
     !name.startsWith('daemon') &&
     !name.startsWith('agent-memory')
   )
 }
 
-async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
+async function copyState(
+  source: string,
+  target: string,
+  record: string
+): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
   }
@@ -146,15 +158,16 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
     return 'absent'
   }
   const shared = selectSharedClaudeProfileState(input.value)
+  const copiedServers = await readCopiedServers(record)
+  const nextCopied = nextCopiedServers(copiedServers, input.value, shared)
   if (!lstatIfPresent(target)) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      writeFileSync(staged, `${JSON.stringify(mergeClaudeProfileState({}, shared), null, 2)}\n`, {
-        flag: 'wx',
-        mode: 0o600
-      })
+      const config = mergeClaudeProfileState({}, shared, copiedServers, nextCopied)
+      writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
+        await saveCopiedServers(record, copiedServers, nextCopied)
         return 'synced'
       }
     } finally {
@@ -163,7 +176,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   }
   // Preserve keys Claude added only in this account folder.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared)
+    const config = mergeClaudeProfileState(current, shared, copiedServers, nextCopied)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -174,6 +187,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       `Profile Claude state is ${outcome}`
     )
   }
+  await saveCopiedServers(record, copiedServers, nextCopied)
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
@@ -186,6 +200,7 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  skipManagedHooks?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -194,19 +209,54 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome).filter(isSharedEntry)
+    names = readdirSync(defaultHome)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
     }
   }
+  const privatePaths = [join(args.userHome, '.claude.json')]
+  const settingsPaths: string[] = []
   for (const name of names) {
+    const lower = name.toLowerCase()
+    if (SETTINGS_FILES.includes(lower)) {
+      settingsPaths.push(join(defaultHome, name))
+    } else if (!(args.skipManagedHooks && lower === 'keybindings.json') && isUnsharedFile(lower)) {
+      privatePaths.push(join(defaultHome, name))
+    }
+  }
+  const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
+  // Always visit skills: links in the account folder can outlive the personal folder.
+  const entries = new Set([...names.filter(isSharedEntry), 'skills'])
+  // The marker describes the keybindings.json beside it: visit it last, once that file is settled.
+  if (entries.delete(markerName)) {
+    entries.add(markerName)
+  }
+  for (const name of entries) {
+    const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
+    // A kept keybindings.json keeps its own marker.
+    if (
+      heldName === markerName ||
+      (name === markerName && report.surfaces['keybindings.json'] === 'user-owned')
+    ) {
+      continue
+    }
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
-    await runClaudeProfileSurface(report, name, () => {
+    await runClaudeProfileSurface(report, name, async () => {
+      // First setup merges the folder, and an empty one becomes a single link, like any directory.
+      if (name === 'skills' && !args.firstSetup && (await isFilledDirectory(target))) {
+        return linkClaudeProfileSkills({
+          source,
+          target,
+          platform,
+          onWarning: (error) => warnClaudeProfile(report, name, error)
+        })
+      }
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
-      if (entry?.isDirectory()) {
+      const personalOnly = heldName === 'keybindings.json'
+      if (!personalOnly && entry?.isDirectory()) {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
@@ -214,31 +264,61 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
+      if (
+        !entry?.isFile() ||
+        (!personalOnly && isUnsharedFile(name.toLowerCase())) ||
+        (await isPrivateFile(source, 'shared'))
+      ) {
         return 'absent'
       }
-      return name === 'CLAUDE.md' && imported
-        ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
-        : copyClaudeProfileFile(source, target)
+      const memoryImport = name === 'CLAUDE.md' && imported
+      const withoutShortcut = (raw: Buffer, home: string): Buffer =>
+        personalKeybindings(raw, readClaudeProfileObject(join(home, markerName)))
+      let render: ((raw: Buffer) => Buffer) | undefined
+      if (personalOnly) {
+        render = (raw) => withoutShortcut(raw, defaultHome)
+      } else if (memoryImport) {
+        render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
+      }
+      const record: ClaudeProfileCopyRecord = {
+        path: join(dirname(args.profileHome), `${name}.copied`),
+        // Orca only ever wrote the import line, so any other memory is the user's.
+        missing: memoryImport ? 'edited' : args.firstSetup ? 'copy' : 'compare-times'
+      }
+      if (name.toLowerCase() === 'keybindings.json') {
+        // Adding and removing Orca's shortcut can leave other whitespace behind.
+        record.userText = (raw, home) =>
+          withoutShortcut(raw, home).toString('utf8').replace(/\s/g, '')
+      }
+      // The marker is Orca's own state, so it holds no edits to keep.
+      return copyClaudeProfileFile(source, target, render, name === markerName ? undefined : record)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
-    )
-  )
-  const statePath = (configDir: string | undefined): string =>
-    resolveClaudeGlobalConfigFile({
+  for (const name of SETTINGS_FILES) {
+    await runClaudeProfileSurface(report, name, () => {
+      const source = join(defaultHome, name)
+      // Keep separate sync records beside the setup marker, outside the folder Claude reads.
+      return syncClaudeProfileSettings(
+        source,
+        join(args.profileHome, name),
+        join(dirname(args.profileHome), name.replace('.json', '-sync.json')),
+        args.skipManagedHooks ? 'defer' : 'normal',
+        isPrivateFile
+      )
+    })
+  }
+  const statePath = (configDir: string | undefined): Promise<string> =>
+    resolveClaudeGlobalConfigFileAsync({
       env: { CLAUDE_CONFIG_DIR: configDir },
       homeDir: args.userHome,
-      style: platform === 'win32' ? 'win32' : 'posix',
-      exists: existsSync
+      style: platform === 'win32' ? 'win32' : 'posix'
     })
-  await runClaudeProfileSurface(report, '.claude.json', () =>
-    copyState(statePath(args.userConfigDir), statePath(args.profileHome))
+  await runClaudeProfileSurface(report, '.claude.json', async () =>
+    copyState(
+      await statePath(args.userConfigDir),
+      await statePath(args.profileHome),
+      join(dirname(args.profileHome), 'claude-state-sync.json')
+    )
   )
   return report
 }

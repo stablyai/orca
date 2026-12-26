@@ -56,6 +56,9 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
  *  bot that left the thread; without it no bot leaves a thread on that cloud. */
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
+/** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
+export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'
@@ -71,6 +74,11 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
 /** The cloud takes a reply's `choices` and routes a press of one as its presser's message. Its own
  *  constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
+
+/** The cloud attaches `choice: { postId, index }` on routed choice-button presses and honours
+ *  `clearChoices: true` on `edit` to drop kept buttons. Its own constant, as the cloud's contract
+ *  keeps it. */
+export const CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE = 'reply.choices.ref'
 
 /** The cloud takes a reply's `card` and posts it to Slack. Its own constant, as the cloud's
  *  contract keeps it. */
@@ -97,8 +105,13 @@ export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
  *  contract keeps it. */
 export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
 
-/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
- *  (design item 125). Its own constant, as the cloud's contract keeps it. */
+/** Listed by an Orca that keeps a phone's own share_accept to chat, and connected only while its signed
+ *  pass counts; the cloud takes such an accept only for a machine that lists it. Its own constant, as
+ *  the cloud's contract keeps it. */
+export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
+
+/** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events.
+ *  Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 
 /** The cloud shows a usage-limit pause this Orca will resume (turn-ended `resumes`) as paused. Its
@@ -113,3 +126,18 @@ export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+
+/** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
+ *  Kept unadvertised until activation. */
+export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+/** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
+export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
+
+/** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
+export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
+
+/** Cloud feature flag required to leave threads on Slack or Discord. */
+export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>
+  source === 'discord'
+    ? CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE
+    : CONNECTOR_CLOUD_MENTIONED_FEATURE

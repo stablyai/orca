@@ -19,6 +19,8 @@ export type AgentFinishDropCause =
   | 'restored-unconfirmed'
   | 'host-replay-skipped'
   | 'resume-restatement'
+  | 'hook-completion-refused'
+  | 'hook-attention-refused'
 
 /** High-frequency routine finish-drop causes safe to coalesce per cause; rare anomaly/race causes
  *  (e.g. pane-not-live, pane-pruned-before-quiet-window, unknown-surface) stay uncoalesced in traces. */

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { createBatchStructure } from './file-explorer-watcher-reconcile'
 import {
@@ -9,7 +9,7 @@ import {
   normalizeExplorerAbsolutePath,
   parentDirForWatchPath,
   resolveCachedDirPath
-} from './file-explorer-watch-path'
+} from '@/lib/files/explorer/file-explorer-watch-path'
 
 import {
   reconcileFileExplorerWatchSubtrees,
@@ -93,6 +93,8 @@ export function processFileExplorerFsPayload(
   }
 
   const dirsToRefresh = new Set<string>()
+  // A folder recreated without a delete event keeps its cached row (and any read error) until reread.
+  const createdCachedDirs = new Set<string>()
   let hasLinkedCache: boolean | undefined
   let cachedDirKeys: string[] | undefined
   let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
@@ -151,6 +153,17 @@ export function processFileExplorerFsPayload(
         dirsToRefresh.add(cachedParent)
       }
       if (evt.kind === 'create') {
+        if (evt.isDirectory !== false) {
+          const cachedCreatedDir = resolveCachedDirPath(
+            cache,
+            normalizedPath,
+            currentWorktreePath,
+            cachePathIndex
+          )
+          if (cachedCreatedDir) {
+            createdCachedDirs.add(cachedCreatedDir)
+          }
+        }
         batch.create(normalizedPath, evt.isDirectory)
       } else {
         const oldPath = evt.oldAbsolutePath
@@ -207,6 +220,13 @@ export function processFileExplorerFsPayload(
   if (needsFullRefresh) {
     refreshTree()
     return purged
+  }
+
+  // A delete+create pair already rereads the recreated tree; a bare create must reread the folder it names.
+  for (const dirPath of createdCachedDirs) {
+    if (batch.fateOf(dirPath) === 'untouched') {
+      dirsToRefresh.add(dirPath)
+    }
   }
 
   const rootPath = normalizeExplorerAbsolutePath(currentWorktreePath)

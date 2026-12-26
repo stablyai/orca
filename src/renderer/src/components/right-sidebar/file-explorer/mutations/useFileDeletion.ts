@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { appStoreActions } from '@/store/actions'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-deletion'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
   settleDeletionEditors,
@@ -21,7 +21,11 @@ import {
   mixedBatchDeleteDescription,
   needsRemoteDeleteConfirmation
 } from './file-explorer-delete-classification'
-import { commitFileExplorerOp } from './fileExplorerUndoRedo'
+import {
+  commitFileExplorerOp,
+  dropFileExplorerHistoryThrough,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
   writeRuntimeFile
@@ -30,6 +34,10 @@ import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
 } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import {
+  awaitUndoAfterFileOperation,
+  useFileOperationConfirmation
+} from './undo-after-file-operation'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import {
   assertRestoredFileUnchanged,
@@ -41,11 +49,17 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  openFiles: FileExplorerDeletionEditor[]
+  openFiles?: FileExplorerDeletionEditor[]
   closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
+}
+
+type RunDeleteOptions = {
+  historyMark: number
+  skipConfirmation?: boolean
+  editors: FileExplorerDeletionEditor[]
 }
 
 type UseFileDeletionResult = {
@@ -62,21 +76,20 @@ export function useFileDeletion({
   setSelectedPaths,
   isWindows
 }: UseFileDeletionParams): UseFileDeletionResult {
-  const confirm = useConfirmationDialog()
+  const confirm = useFileOperationConfirmation()
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
   // Deduplicate in-flight deletes per path without rerendering.
   const inFlightRef = useRef<Set<string>>(new Set())
 
   const runDelete = useCallback(
-    async (node: TreeNode, options?: { skipConfirmation?: boolean }): Promise<boolean> => {
+    async (node: TreeNode, options: RunDeleteOptions): Promise<boolean> => {
       if (inFlightRef.current.has(node.path)) {
         return false
       }
       inFlightRef.current.add(node.path)
 
-      const operationOwner = node.operationOwner ?? { kind: 'unresolved' as const }
       // Unresolved owners use remote copy and fail closed below; they must never reach local filesystem authorization.
-      const isRemote = operationOwner.kind !== 'local'
+      const isRemote = node.operationOwner?.kind !== 'local'
 
       return runWithFinally(
         async () => {
@@ -86,7 +99,7 @@ export function useFileDeletion({
               node.operationOwner
             )
             // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
-            if (isRemote && !options?.skipConfirmation) {
+            if (isRemote && !options.skipConfirmation) {
               const confirmed = await confirmRemoteDelete(confirm, node)
               if (!confirmed) {
                 return false
@@ -96,7 +109,7 @@ export function useFileDeletion({
             const operationRoute = operationGuard.assertCurrent()
             const filesToClose = getFileExplorerDeletionEditors(
               useAppStore.getState(),
-              openFiles,
+              options.editors,
               node.path,
               operationRoute
             )
@@ -149,7 +162,7 @@ export function useFileDeletion({
                   connectionId: currentRoute.connectionId
                 }
               }
-              commitFileExplorerOp({
+              commitFileExplorerOp(options.historyMark, {
                 undo: async () => {
                   // Undo must not overwrite a path recreated since deletion.
                   assertFileWriteApplied(
@@ -182,6 +195,8 @@ export function useFileDeletion({
                   await refreshDir(parentDir)
                 }
               })
+            } else {
+              dropFileExplorerHistoryThrough(options.historyMark)
             }
 
             for (const file of filesToClose) {
@@ -189,25 +204,7 @@ export function useFileDeletion({
             }
 
             if (activeWorktreeId) {
-              useAppStore.setState((state) => {
-                const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()
-                const nextExpanded = new Set(
-                  Array.from(currentExpanded).filter(
-                    (dirPath) => !isPathEqualOrDescendant(dirPath, node.path)
-                  )
-                )
-
-                if (nextExpanded.size === currentExpanded.size) {
-                  return state
-                }
-
-                return {
-                  expandedDirs: {
-                    ...state.expandedDirs,
-                    [activeWorktreeId]: nextExpanded
-                  }
-                }
-              })
+              appStoreActions.collapseDirSubtree(activeWorktreeId, node.path)
             }
 
             // Refresh only the parent to preserve scroll position and avoid redundant full-tree reloads.
@@ -227,19 +224,22 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, openFiles, refreshDir]
+    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
   )
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
+      const historyMark = getFileExplorerHistoryMark()
+      const editors = openFiles ?? useAppStore.getState().openFiles
+      awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node).then((deleted) => {
+      void runDelete(node, { historyMark, editors }).then((deleted) => {
         if (deleted) {
           setSelectedPaths(new Set())
         }
       })
     },
-    [runDelete, setSelectedPaths]
+    [openFiles, runDelete, setSelectedPaths]
   )
 
   const requestDeleteAll = useCallback(
@@ -251,9 +251,12 @@ export function useFileDeletion({
         requestDelete(nodes[0])
         return
       }
+      const editors = openFiles ?? useAppStore.getState().openFiles
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
+      const historyMark = getFileExplorerHistoryMark()
+      awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({
@@ -292,7 +295,7 @@ export function useFileDeletion({
               ),
               confirmVariant: 'destructive'
             }),
-          deleteNode: (node) => runDelete(node, { skipConfirmation: true })
+          deleteNode: (node) => runDelete(node, { historyMark, editors, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
@@ -309,7 +312,7 @@ export function useFileDeletion({
         )
       })()
     },
-    [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]
+    [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
   )
 
   return useMemo(

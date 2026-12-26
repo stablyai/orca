@@ -64,12 +64,18 @@ export function resolveSelectedProjectRowRepo(input: {
   return { status: 'ambiguous_selected_match', selectedMatches, globalMatches }
 }
 
+export type VisibleProjectTable = GitHubProjectTable & {
+  /** Rows the repository scope hid, by reason; absent when it hid none. */
+  hiddenRows?: { unmatched: number; unselected: number }
+}
+
 export function filterProjectTableRowsBySelectedRepos(
   table: GitHubProjectTable,
   lookupSlugMatches: ProjectRowSlugMatchLookup,
   slugIndexReady: boolean,
   selectedRepoIds: ReadonlySet<string>
-): GitHubProjectTable {
+): VisibleProjectTable {
+  const hiddenRows = { unmatched: 0, unselected: 0 }
   const rows = table.rows.filter((row) => {
     // Drafts and restricted items belong to the Project, not a repository.
     // Keyed on kind so an older host's content-less Issue/PR rows stay hidden.
@@ -83,6 +89,11 @@ export function filterProjectTableRowsBySelectedRepos(
       slugIndexReady,
       selectedRepoIds
     })
+    if (resolution.status === 'no_global_match' || resolution.status === 'invalid_slug') {
+      hiddenRows.unmatched += 1
+    } else if (resolution.status === 'unselected_match') {
+      hiddenRows.unselected += 1
+    }
     return (
       resolution.status === 'selected_match' || resolution.status === 'ambiguous_selected_match'
     )
@@ -90,5 +101,10 @@ export function filterProjectTableRowsBySelectedRepos(
   if (rows.length === table.rows.length && table.totalCount === rows.length) {
     return table
   }
-  return { ...table, rows, totalCount: rows.length }
+  return {
+    ...table,
+    rows,
+    totalCount: rows.length,
+    ...(hiddenRows.unmatched + hiddenRows.unselected > 0 ? { hiddenRows } : {})
+  }
 }

@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { AgentStateDot, agentStateLabel, type AgentDotState } from './AgentStateDot'
+import { AgentStateDot, type AgentDotState } from './AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 
 const ALL_STATES: AgentDotState[] = [
   'working',
@@ -43,7 +44,7 @@ export const withProgress = defineFixture({
   render: () => <StateGrid size="md" progress={42} />
 })
 
-// Unread only changes the label; every glyph, including the done check, stays as-is.
+// Unread highlights `done` with the emerald CircleCheck; other states stay unchanged.
 export const unread = defineFixture({
   width: 420,
   render: () => (

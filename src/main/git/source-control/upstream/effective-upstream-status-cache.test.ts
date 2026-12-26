@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
+import { getUpstreamStatus } from './upstream'
+import { clearEffectiveUpstreamStatusCaches } from './effective-upstream-status-cache'
 
 let root = ''
 let work = ''
@@ -76,32 +78,13 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  clearEffectiveUpstreamStatusCaches()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
 
 describe('no-upstream status cache after Fetch', () => {
-  it('keeps the upstream Fetch found for a branch pushed without -u', async () => {
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
-
-    git(pusher, ['push', '-q', 'origin', 'main:refs/heads/feat'])
-    await gitFetch(work)
-
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
-  })
-
-  it('switches a branch that tracks origin/main to the origin/<branch> Fetch created', async () => {
-    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
-
-    git(pusher, ['push', '-q', 'origin', 'main:refs/heads/feat'])
-    await gitFetch(work)
-
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
-  })
-
   async function pollAcrossFetch(): Promise<void> {
     const held = holdFirstOriginProbe()
     const slowPoll = poll(sibling)
@@ -113,14 +96,6 @@ describe('no-upstream status cache after Fetch', () => {
   }
 
   it('does not cache the no-upstream answer of a poll that read origin during Fetch', async () => {
-    await pollAcrossFetch()
-
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
-  })
-
-  it('does not cache the resolved upstream name of a poll that read origin during Fetch', async () => {
-    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
-
     await pollAcrossFetch()
 
     expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
@@ -141,13 +116,26 @@ describe('no-upstream status cache after Fetch', () => {
   })
 })
 
-describe('no-upstream status cache after Pull', () => {
-  it('keeps the upstream a Pull fetched for a branch pushed without -u', async () => {
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+describe('tracked branch deleted on another remote', () => {
+  beforeEach(() => {
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
+    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
+  })
 
-    git(pusher, ['push', '-q', 'origin', 'main:refs/heads/feat'])
-    await gitPull(work)
+  it('does not follow or pull an unrelated origin/<branch>', async () => {
+    git(sibling, ['push', '-q', '-u', 'fork', 'feat'])
+    git(sibling, ['push', '-q', 'fork', '--delete', 'feat'])
+    git(pusher, ['checkout', '-qb', 'feat'])
+    await commitFile(pusher, 'theirs.txt')
+    git(pusher, ['push', '-q', 'origin', 'feat'])
+    git(sibling, ['fetch', '-q', 'origin'])
+    const head = git(sibling, ['rev-parse', 'HEAD'])
 
-    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
+    const expected = { hasUpstream: false, ahead: 0, behind: 0, hasConfiguredPushTarget: true }
+    expect(await poll(sibling)).toEqual(expected)
+    expect(await getUpstreamStatus(sibling)).toEqual(expected)
+    await expect(gitPull(sibling)).rejects.toThrow('no such ref was fetched')
+
+    expect(git(sibling, ['rev-parse', 'HEAD'])).toBe(head)
   })
 })

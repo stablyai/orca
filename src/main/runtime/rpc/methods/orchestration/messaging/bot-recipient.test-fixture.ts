@@ -1,6 +1,6 @@
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
-import type { BotHomeOf } from '../../../../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,19 +10,25 @@ import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
+import type { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import {
   BOT_ITEMS_OPS,
   callBotItemsOp,
   type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
+} from '../../../../../bots/items/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { botChat } from '../federation/sending-bot-turn.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export const RANGER_THREAD = '11111111-1111-4111-8111-111111111111'
 export const DOCS_CHAT = '22222222-2222-4222-8222-222222222222'
 export const DOCS_THREAD = '33333333-3333-4333-8333-333333333333'
 export const RANGER_CHAT = '44444444-4444-4444-8444-444444444444'
+export const WORKER = '55555555-5555-4555-8555-555555555555'
 /** The conversation a teammate's request to Docs runs in. */
 export const DOCS_REQUEST = '77777777-7777-4777-8777-777777777777'
 
@@ -73,7 +79,9 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+      runtime
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
     return sessionId
   },
@@ -205,6 +213,41 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
     publishTab,
     conversationTurn: seam.conversationTurn
   }
+}
+
+/** The host's session records, so routing reads Ranger's thread, Docs's chat and the worker as the
+ *  live chats they are. Clear with `setStructuredAgentSessionHost(null)`. */
+export function serveLiveChats(): void {
+  const records = new Map(
+    [RANGER_THREAD, DOCS_CHAT, WORKER].map((id) => [id, botChat('Chat', id).record])
+  )
+  const host = {
+    deps: {
+      store: {
+        getConversation: (id: string) => records.get(id) ?? null,
+        listConversations: () => [...records.values()]
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing reads only the host's record store.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+}
+
+/** WORKER dispatched on a Run that Ranger's thread coordinates. */
+export function dispatchWorker(db: OrchestrationDb) {
+  const run = db.runs.createRun({
+    objective: 'Ranger run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
+  })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'ask Docs' })
+  return db.dispatches.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: `orca_session_id:${WORKER}`,
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
 }
 
 /** `items` answered as the DB worker answers it: one async call per op. */

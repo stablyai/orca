@@ -12,7 +12,9 @@ let stop: (() => void) | undefined
 
 export function installPluginConversationActivityEvents(
   service: Pick<PluginService, 'wantsEvent' | 'emitEvent'>,
-  runtime: Pick<OrcaRuntimeService, 'onAgentListChanged' | 'chatTabPersonOf'>
+  runtime: Pick<OrcaRuntimeService, 'chatTabPersonOf'> & {
+    agentList: Pick<OrcaRuntimeService['agentList'], 'subscribe'>
+  }
 ) {
   stop?.()
   const event = 'agent.conversationActivity.changed'
@@ -56,7 +58,7 @@ export function installPluginConversationActivityEvents(
   }
   const stopHost = onStructuredAgentSessionHostChanged(bind)
   bind()
-  const stopUnread = runtime.onAgentListChanged((keys) => {
+  const stopUnread = runtime.agentList.subscribe((keys) => {
     if (!service.wantsEvent(event)) {
       return
     }

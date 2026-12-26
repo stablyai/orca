@@ -4,12 +4,9 @@ import {
   type AgentSessionFailureRowWords
 } from '../../../agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../native-chat-types'
+import { isRecord } from '../../../validation/record'
 
-const CLAUDE_SUCCESS_RESULT_FRAME_KIND = 'message:result:success'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+export const CLAUDE_SUCCESS_RESULT_FRAME_KIND = 'message:result:success'
 
 /** Claude fails a finished reply when auto mode could not check some of its calls: `result` keeps
  *  the reply, `errors` says why, and `permission_denials` marks the calls with `auto_mode_unchecked`. */

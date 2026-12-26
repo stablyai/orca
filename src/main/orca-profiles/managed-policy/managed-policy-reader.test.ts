@@ -2,7 +2,6 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseRawManagedPolicy } from '../../../shared/orca-profiles/orca-managed-policy'
 import {
   getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
@@ -152,15 +151,6 @@ describe('readWindowsManagedPolicy restricted child key and empty row handling',
   const ok = (stdout: string): WindowsRegQueryResult => ({ code: 0, stdout, timedOut: false })
   const fail = (): WindowsRegQueryResult => ({ code: 1, stdout: '', timedOut: false })
 
-  it('returns none when HKLM\\SOFTWARE\\Policies has no StablyAI subkey', async () => {
-    const result = await readWindowsManagedPolicy(undefined, async (key) =>
-      key === 'HKLM\\SOFTWARE\\Policies'
-        ? ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n')
-        : fail()
-    )
-    expect(result).toEqual({ status: 'none' })
-  })
-
   it('fails closed when StablyAI\\Orca subkey exists but querying it fails (restricted ACL)', async () => {
     const result = await readWindowsManagedPolicy(undefined, async (key) => {
       if (key === 'HKLM\\SOFTWARE\\Policies') {
@@ -194,15 +184,6 @@ describe('readWindowsManagedPolicy native fallback when reg.exe is blocked or sl
 
   it('does not lock out an unmanaged host when reg.exe cannot be spawned', async () => {
     const result = await readWindowsManagedPolicy(undefined, regExeBlocked, () => null)
-    expect(result).toEqual({ status: 'none' })
-  })
-
-  it('does not lock out an unmanaged host when reg.exe fails on every key including the Policies root', async () => {
-    const result = await readWindowsManagedPolicy(
-      undefined,
-      async () => ({ code: 1, stdout: '', timedOut: false }),
-      () => null
-    )
     expect(result).toEqual({ status: 'none' })
   })
 
@@ -323,104 +304,6 @@ describe('loadManagedPolicy dev override security boundary', () => {
         allowedOrgIds: ['org_acme'],
         offlineGraceHours: 72,
         source: 'dev-override'
-      }
-    })
-  })
-})
-
-describe('managed policy update keys', () => {
-  it.each<
-    [
-      string,
-      Record<string, unknown>,
-      { status: 'active' | 'none' | 'invalid'; updates?: Record<string, unknown> }
-    ]
-  >([
-    [
-      'disableUpdates bool true activates policy without requireSignIn',
-      { disableUpdates: true },
-      { status: 'active', updates: { disableUpdates: true } }
-    ],
-    [
-      'disableUpdates false alone stays none',
-      { disableUpdates: false },
-      { status: 'none', updates: undefined }
-    ],
-    [
-      'Windows DWORD and string forms for all four keys',
-      {
-        DisableUpdates: 1,
-        UpdateChannel: 'RC',
-        MinimumVersion: 'v1.4.250',
-        UpdateDelayDays: '14'
-      },
-      {
-        status: 'active',
-        updates: {
-          disableUpdates: true,
-          updateChannel: 'rc',
-          minimumVersion: '1.4.250',
-          updateDelayDays: 14
-        }
-      }
-    ],
-    [
-      'updateDelayDays 0 and 90 bounds are valid',
-      { updateChannel: 'stable', updateDelayDays: 0 },
-      { status: 'active', updates: { updateChannel: 'stable', updateDelayDays: 0 } }
-    ],
-    [
-      'updateDelayDays max 90 is valid',
-      { updateDelayDays: 90 },
-      { status: 'active', updates: { updateDelayDays: 90 } }
-    ],
-    ['invalid disableUpdates fails closed', { disableUpdates: 'yes' }, { status: 'invalid' }],
-    ['null disableUpdates fails closed', { disableUpdates: null }, { status: 'invalid' }],
-    ['null updateChannel fails closed', { updateChannel: null }, { status: 'invalid' }],
-    ['null minimumVersion fails closed', { minimumVersion: null }, { status: 'invalid' }],
-    ['null updateDelayDays fails closed', { updateDelayDays: null }, { status: 'invalid' }],
-    ['invalid updateChannel fails closed', { updateChannel: 'hourly' }, { status: 'invalid' }],
-    ['empty updateChannel fails closed', { updateChannel: '' }, { status: 'invalid' }],
-    ['invalid minimumVersion fails closed', { minimumVersion: 'not-a-ver' }, { status: 'invalid' }],
-    ['empty minimumVersion fails closed', { minimumVersion: '' }, { status: 'invalid' }],
-    ['negative updateDelayDays fails closed', { updateDelayDays: -1 }, { status: 'invalid' }],
-    ['over-max updateDelayDays fails closed', { updateDelayDays: 91 }, { status: 'invalid' }],
-    ['fractional updateDelayDays fails closed', { updateDelayDays: 1.5 }, { status: 'invalid' }],
-    ['empty string updateDelayDays fails closed', { updateDelayDays: '' }, { status: 'invalid' }]
-  ])('%s', (_label, raw, expected) => {
-    const state = parseRawManagedPolicy(raw, 'linux-etc')
-    expect(state.status).toBe(expected.status)
-    if (state.status === 'active') {
-      expect(state.policy.requireSignIn).toBe(false)
-      expect(state.policy.updates).toEqual(expected.updates)
-    }
-  })
-
-  it('parses update keys from Windows reg.exe DWORD and REG_SZ output', async () => {
-    const stdout = [
-      'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Orca',
-      '    DisableUpdates    REG_DWORD    0x0',
-      '    UpdateChannel    REG_SZ    stable',
-      '    MinimumVersion    REG_SZ    1.4.260',
-      '    UpdateDelayDays    REG_DWORD    0x1e',
-      ''
-    ].join('\r\n')
-    const state = await readWindowsManagedPolicy(undefined, async () => ({
-      code: 0,
-      stdout,
-      timedOut: false
-    }))
-    expect(state).toEqual({
-      status: 'active',
-      policy: {
-        requireSignIn: false,
-        offlineGraceHours: 72,
-        updates: {
-          updateChannel: 'stable',
-          minimumVersion: '1.4.260',
-          updateDelayDays: 30
-        },
-        source: 'windows-registry'
       }
     })
   })

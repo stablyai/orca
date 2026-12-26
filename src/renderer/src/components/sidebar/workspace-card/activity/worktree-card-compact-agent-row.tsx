@@ -1,20 +1,16 @@
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
-import {
-  AgentStateDot,
-  agentStateLabel,
-  type AgentDotState
-} from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
-import './worktree-card-agent-summary'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
@@ -22,6 +18,8 @@ import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
+import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
@@ -29,6 +27,7 @@ import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-ord
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -54,7 +53,8 @@ export function getCompactAgentStatus(
     now,
     labels: {
       stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
-      monitoring: agentStateLabel('monitoring', tr)
+      monitoring: agentStateLabel('monitoring', tr),
+      noUpdate: (entry, at) => agentNoUpdateText(entry, at, tr)
     },
     ...(lastAssistantMessageOverride !== undefined
       ? { lastAssistantMessage: lastAssistantMessageOverride }
@@ -65,6 +65,7 @@ export function getCompactAgentStatus(
 export function getCompactAgentSecondary(
   agent: DashboardAgentRowData,
   now: number,
+  hideIcon: boolean,
   lastAssistantMessageOverride?: string,
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
   t?: Translate
@@ -72,6 +73,10 @@ export function getCompactAgentSecondary(
   const status = getCompactAgentStatus(agent, now, lastAssistantMessageOverride, presentation, t)
   if (status) {
     return status
+  }
+  // The provider icon already names the agent.
+  if (!hideIcon) {
+    return ''
   }
   // Why: child rows without descriptions use their role as primary text; repeating its formatted label adds no information.
   if (agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()) {
@@ -90,19 +95,37 @@ export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number |
   return startedAt > 0 ? startedAt : null
 }
 
-function getCompactAgentTime(
-  agent: DashboardAgentRowData,
-  now: number,
-  intlLocale: string
-): string | null {
-  const at = getCompactAgentTimestamp(agent)
-  return at === null ? null : formatUiShortTimeAgo(at, intlLocale, now)
+function CompactAgentTime({
+  at,
+  highlighted,
+  now
+}: {
+  at: number
+  highlighted: boolean
+  now?: number
+}): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const shortTime = useNowSnapshot(
+    30_000,
+    (tick) => formatUiShortTimeAgo(at, intlLocale, now ?? tick),
+    now === undefined
+  )
+  return (
+    <span
+      className={cn(
+        'min-w-6 shrink-0 text-right text-3xs tabular-nums',
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
+      )}
+    >
+      {shortTime}
+    </span>
+  )
 }
 
 type CompactAgentRowProps = {
   showModel?: boolean
   agent: DashboardAgentRowData
-  now: number
+  now?: number
   parentConversationDescription?: string
   onActivate: (tabId: string, paneKey: string) => void
   // Send-target mode temporarily turns compact rows into the picker, matching full agent rows.
@@ -123,7 +146,7 @@ type CompactAgentRowProps = {
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
   showModel = true,
-  now,
+  now: fixedNow,
   parentConversationDescription,
   onActivate,
   sendTargetStatus,
@@ -138,7 +161,6 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   cacheTimerActive = true,
   isUnvisited = false
 }: CompactAgentRowProps) {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
@@ -169,7 +191,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
-  const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+  const needsTime = agent.state === 'unverifiable' || agent.childRow?.detail?.kind === 'no-update'
+  const clock = useNow(30_000, fixedNow === undefined && needsTime)
+  const now = fixedNow ?? clock
+  const secondary = getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t)
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
@@ -177,29 +202,22 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
   const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
   const model = agent.entry.model?.trim() ?? ''
-  const shortTime = getCompactAgentTime(agent, now, intlLocale)
+  const at = getCompactAgentTimestamp(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
       // Child agents activate their spawning parent pane because they have no pane of their own.
       onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
       void viewClaudeAgentFromRow(agent)
     },
     [agent, onActivate]
   )
+  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
-  const timestamp = shortTime ? (
-    <span
-      className={cn(
-        'min-w-6 shrink-0 text-right text-3xs tabular-nums',
-        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
-      )}
-    >
-      {shortTime}
-    </span>
-  ) : null
+  const timestamp =
+    at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
@@ -338,6 +356,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       onPointerDown={(e) => e.stopPropagation()}
       onDragStart={(e) => e.stopPropagation()}
       data-workspace-agent-row=""
+      {...menuTrigger}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}

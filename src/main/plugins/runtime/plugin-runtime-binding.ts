@@ -3,6 +3,7 @@ import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
@@ -40,6 +41,7 @@ type RuntimeDelegateSource = Omit<
   'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  requireStore(): { getSettings(): { notifications?: NotificationSettings } }
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -89,7 +91,11 @@ export function pluginRuntimeDelegate(
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
-    dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
+    // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
+    dispatchPluginNotification: async (input) =>
+      runtime.requireStore().getSettings().notifications?.enabled === false
+        ? { delivered: false }
+        : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
   }
@@ -116,7 +122,8 @@ export function bindPluginRuntime(
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
-  lazyGroups?: DispatcherOptions['lazyGroups']
+  lazyGroups?: DispatcherOptions['lazyGroups'],
+  registerCleanup?: (cleanup: () => void) => void
 ): PluginRuntimeDelegate {
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
@@ -128,18 +135,21 @@ export function bindPluginRuntime(
   )
   delegate.ownsConversation = (id) => runtime.chatTabPersonOf(id) === 'owner'
   delegate.readConversationUnread = (id) => {
-    const verdict = runtime.readAgentListPublication()?.verdicts[chatPaneKey(id)]
+    const verdict = runtime.agentList.read()?.verdicts[chatPaneKey(id)]
     return typeof verdict?.unread === 'boolean' ? verdict.unread : null
   }
   service.setRuntimeDelegate(delegate)
   installPluginConversationActivityEvents(service, runtime)
   installPluginHookRunner(service, runtime)
-  installPluginOpenedTerminalPruning(service)
-  installPluginAutomationOwnershipEnd(service, runtime)
-  installPluginMcpServerSync(service, () => {
+  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
+  registerCleanup?.(stopOpenedTerminalPruning)
+  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
+  registerCleanup?.(stopAutomationOwnershipEnd)
+  const stopMcpServerSync = installPluginMcpServerSync(service, () => {
     runtime.notifyMcpServersChanged()
     void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
   })
+  registerCleanup?.(stopMcpServerSync)
   installPluginResidentWorkerWarmer(service)
   return delegate
 }

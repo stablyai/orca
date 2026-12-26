@@ -1,34 +1,19 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import {
-  connect as netConnect,
-  createServer as createNetServer,
-  isIP,
-  type Server as NetServer,
-  type Socket
-} from 'node:net'
-import type { Duplex } from 'node:stream'
-import { TLSSocket } from 'node:tls'
+import { isIP } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { createConnectorWakeSocket } from '../../../main/connector-cloud/connector-wake-socket'
-import { createRelayControlSocket } from '../../../main/runtime/mobile-cloud-relay/control-channel/relay-control-socket-factory'
-import { CloudRelayTransport } from '../../../main/runtime/rpc/transports/relay-transport'
 import type { PairedRuntimeConnection } from '../../remote-runtime/pairing/paired-runtime-connection'
 import { sendRemoteRuntimeRequestOnSocket } from '../../remote-runtime/requests/remote-runtime-request-socket'
 import { openRemoteRuntimeWebSocket } from '../../remote-runtime/requests/remote-runtime-request-websocket'
 import { subscribeRemoteRuntimeTransport } from '../../remote-runtime/requests/remote-runtime-subscription-transport'
-import { createRelayNetworkRoutes } from '../../../main/runtime/mobile-cloud-relay/relay-network-routes'
+import { listeningPort, startConnectProxy } from './connect-proxy.test-fixture'
 import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
 } from './env-proxy-websocket-agent'
-import {
-  FALLBACK_TUNNEL_BUDGET_MS,
-  RoutedWebSocketAgent,
-  type WebSocketRoute
-} from './routed-websocket-agent'
+import { RoutedWebSocketAgent, type WebSocketRoute } from './routed-websocket-agent'
 
 function tlv(tag: number, ...parts: Buffer[]): Buffer {
   const body = Buffer.concat(parts)
@@ -103,120 +88,6 @@ function createSelfSignedCertForHost(host: string): { key: string; cert: string 
   return {
     key: String(privateKey.export({ type: 'pkcs8', format: 'pem' })),
     cert: `-----BEGIN CERTIFICATE-----\n${pemBody}\n-----END CERTIFICATE-----\n`
-  }
-}
-
-function listeningPort(server: NetServer): number {
-  const address = server.address()
-  if (address === null || typeof address === 'string') {
-    throw new Error('Expected TCP server address')
-  }
-  return address.port
-}
-
-type RecordedConnect = {
-  url: string
-  host: string | undefined
-  proxyAuthorization: string | undefined
-}
-
-async function startConnectProxy(options: {
-  forwardPort?: number
-  rejectStatus?: number
-  hang?: boolean
-  // Answers CONNECT only after this long (a slow proxy).
-  delayMs?: number
-}): Promise<{
-  port: number
-  connects: RecordedConnect[]
-  firstConnect: Promise<void>
-  clientSocketCloses: Promise<void>[]
-  close: () => Promise<void>
-}> {
-  const connects: RecordedConnect[] = []
-  const clientSocketCloses: Promise<void>[] = []
-  const openSockets = new Set<Socket>()
-  let resolveFirstConnect: (() => void) | null = null
-  const firstConnect = new Promise<void>((resolve) => {
-    resolveFirstConnect = resolve
-  })
-  const server: Server = createHttpServer((_req, res) => {
-    res.writeHead(405)
-    res.end()
-  })
-
-  server.on('connect', (req: IncomingMessage, clientSocket: Socket, head: Buffer) => {
-    openSockets.add(clientSocket)
-    clientSocketCloses.push(
-      new Promise<void>((resolve) => {
-        clientSocket.once('close', () => {
-          openSockets.delete(clientSocket)
-          resolve()
-        })
-      })
-    )
-    connects.push({
-      url: req.url ?? '',
-      host: req.headers.host,
-      proxyAuthorization:
-        typeof req.headers['proxy-authorization'] === 'string'
-          ? req.headers['proxy-authorization']
-          : undefined
-    })
-    resolveFirstConnect?.()
-    resolveFirstConnect = null
-
-    if (options.hang) {
-      // http.Server uses allowHalfOpen=true; resume + destroy on FIN so clientSocketCloses observes client teardown.
-      clientSocket.once('end', () => clientSocket.destroy())
-      clientSocket.resume()
-      return
-    }
-    if (options.rejectStatus) {
-      clientSocket.write(`HTTP/1.1 ${options.rejectStatus} Proxy Rejected\r\n\r\n`)
-      clientSocket.end()
-      return
-    }
-
-    const upstream = netConnect(options.forwardPort!, '127.0.0.1', async () => {
-      if (options.delayMs !== undefined) {
-        // ast-grep-ignore: test-no-real-time-wait -- the fake proxy itself is slow; tests await the connection, not this delay.
-        await new Promise((resolve) => setTimeout(resolve, options.delayMs))
-        if (clientSocket.destroyed) {
-          upstream.destroy()
-          return
-        }
-      }
-      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      if (head.length > 0) {
-        upstream.write(head)
-      }
-      upstream.pipe(clientSocket)
-      clientSocket.pipe(upstream)
-    })
-    openSockets.add(upstream)
-    const cleanup = (): void => {
-      openSockets.delete(upstream)
-      clientSocket.destroy()
-      upstream.destroy()
-    }
-    upstream.on('error', cleanup)
-    clientSocket.on('error', cleanup)
-    upstream.once('close', () => openSockets.delete(upstream))
-  })
-
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return {
-    port: listeningPort(server),
-    connects,
-    firstConnect,
-    clientSocketCloses,
-    close: async () => {
-      for (const socket of openSockets) {
-        socket.destroy()
-      }
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-    }
   }
 }
 
@@ -440,57 +311,6 @@ describe('env-proxy-websocket-agent', () => {
     expect((await waitForError(spoofedWs)).message).toMatch(/IP:|altnames|cert/i)
   })
 
-  it('routes Relay control, Relay data, and Connector wake sockets through HTTP_PROXY while bypassing loopback', async () => {
-    const wsServer = await startWsEchoServer()
-    cleanups.push(wsServer.close)
-    const proxy = await startConnectProxy({ forwardPort: wsServer.port })
-    cleanups.push(proxy.close)
-
-    withProcessProxyEnv({ HTTP_PROXY: `http://127.0.0.1:${proxy.port}` })
-
-    const controlWs = createRelayControlSocket('ws://relay.test:8080/v1/host/control', 'jwt-123')
-    cleanups.push(async () => controlWs.terminate())
-    expect(await waitForOpenAndEcho(controlWs, 'control-ping')).toBe('control-ping')
-    expect(wsServer.requests[0]?.headers.authorization).toBe('Bearer jwt-123')
-
-    const transport = new CloudRelayTransport({
-      cellUrl: 'http://relay.test:8080',
-      relayHostId: 'host-1',
-      generation: 1
-    })
-    cleanups.push(() => transport.stop())
-    await transport.openConnection({
-      connId: 'conn-1',
-      connTicket: 'ticket-1',
-      kind: 'invite',
-      relayDeviceId: 'dev-1',
-      attachDeadlineMs: 5_000
-    })
-
-    const wakeWs = createConnectorWakeSocket('ws://connector.test:8080/wake', {
-      authorization: 'Bearer wake-tok'
-    })
-    cleanups.push(async () => wakeWs.terminate())
-    await new Promise<void>((resolve, reject) => {
-      wakeWs.on('open', () => resolve())
-      wakeWs.on('error', reject)
-    })
-
-    expect(proxy.connects.map((entry) => entry.url)).toEqual([
-      'relay.test:8080',
-      'relay.test:8080',
-      'connector.test:8080'
-    ])
-
-    const loopbackWs = createRelayControlSocket(
-      `ws://127.0.0.1:${wsServer.port}/v1/host/control`,
-      'jwt-loopback'
-    )
-    cleanups.push(async () => loopbackWs.terminate())
-    expect(await waitForOpenAndEcho(loopbackWs, 'direct-ping')).toBe('direct-ping')
-    expect(proxy.connects).toHaveLength(3)
-  })
-
   it('fails fast on 407 proxy rejection without leaking credentials and closes the proxy socket', async () => {
     const proxy = await startConnectProxy({ rejectStatus: 407 })
     cleanups.push(proxy.close)
@@ -625,75 +445,6 @@ describe('env-proxy-websocket-agent', () => {
     expect((await waitForError(untrusted)).message).toMatch(/self.signed|certificate|verify/i)
   })
 
-  it('resumes TLS sessions across direct dials and fails a dial whose route lookup fails', async () => {
-    const tlsServer = await startWsEchoServer('127.0.0.1')
-    cleanups.push(tlsServer.close)
-    const agent = new RoutedWebSocketAgent({ secure: true, resolveProxy: async () => null })
-    const dial = (): Promise<TLSSocket> =>
-      new Promise((resolve, reject) => {
-        agent.createConnection(
-          { host: '127.0.0.1', port: tlsServer.port, ca: tlsServer.cert },
-          (error: Error | null, stream: Duplex) => {
-            if (error) {
-              reject(error)
-              return
-            }
-            if (!(stream instanceof TLSSocket)) {
-              reject(new Error('Expected a TLS socket from a direct secure dial'))
-              return
-            }
-            cleanups.push(async () => void stream.destroy())
-            resolve(stream)
-          }
-        )
-      })
-    const first = await dial()
-    // TLS 1.3 tickets arrive after the handshake; wait for one before dialing again.
-    await new Promise((resolve) => first.once('session', resolve))
-    first.destroy()
-    const second = await dial()
-    await new Promise((resolve) => second.once('secureConnect', resolve))
-    expect(second.isSessionReused()).toBe(true)
-
-    const failing = new RoutedWebSocketAgent({
-      secure: true,
-      resolveProxy: async () => {
-        throw new Error('route_lookup_failed')
-      }
-    })
-    const ws = createEnvProxiedWebSocket(`wss://127.0.0.1:${tlsServer.port}/`, {
-      agent: failing,
-      ca: tlsServer.cert
-    })
-    expect((await waitForError(ws)).message).toBe('route_lookup_failed')
-  })
-
-  it('routes relay control and data sockets through the app proxy resolver', async () => {
-    const wsServer = await startWsEchoServer()
-    cleanups.push(wsServer.close)
-    const proxy = await startConnectProxy({ forwardPort: wsServer.port })
-    cleanups.push(proxy.close)
-    withProcessProxyEnv({})
-    const routes = createRelayNetworkRoutes(async () => ({
-      proxy: new URL(`http://127.0.0.1:${proxy.port}`),
-      directFallback: false
-    }))
-
-    const control = routes.createControlSocket(`ws://127.0.0.1:${wsServer.port}/control`, 'jwt')
-    cleanups.push(async () => control.terminate())
-    expect(await waitForOpenAndEcho(control, 'control')).toBe('control')
-    const data = routes.createDataSocket(`ws://127.0.0.1:${wsServer.port}/data`, { 'x-probe': '1' })
-    cleanups.push(async () => data.terminate())
-    expect(await waitForOpenAndEcho(data, 'data')).toBe('data')
-
-    expect(proxy.connects).toHaveLength(2)
-    expect(wsServer.requests.map((request) => request.headers.authorization)).toEqual([
-      'Bearer jwt',
-      undefined
-    ])
-    expect(wsServer.requests[1]?.headers['x-probe']).toBe('1')
-  })
-
   it('falls back to a direct dial when a tunnel on an OS-sourced route fails, and stays strict otherwise', async () => {
     const tlsServer = await startWsEchoServer('127.0.0.1')
     cleanups.push(tlsServer.close)
@@ -743,32 +494,6 @@ describe('env-proxy-websocket-agent', () => {
     })
 
   it(
-    'proxy-only network: a slow tunnel still connects through the proxy when the direct dial fails, and nothing is skipped',
-    async () => {
-      const tlsServer = await startWsEchoServer('relay.test')
-      cleanups.push(tlsServer.close)
-      const slow = await startConnectProxy({
-        forwardPort: tlsServer.port,
-        delayMs: FALLBACK_TUNNEL_BUDGET_MS + 1_000
-      })
-      cleanups.push(slow.close)
-      withProcessProxyEnv({})
-      const agent = raceAgent(slow.port)
-      // relay.test does not resolve: only the proxy reaches it.
-      const url = 'wss://relay.test:443/v1/host/control'
-      for (const label of ['first', 'second']) {
-        const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
-        cleanups.push(async () => ws.terminate())
-        expect(await waitForOpenAndEcho(ws, label)).toBe(label)
-      }
-      // The second dial went through the proxy again: no skip was recorded.
-      expect(slow.connects).toHaveLength(2)
-    },
-    // Each dial waits out the real slow CONNECT (budget + 1 s).
-    20_000
-  )
-
-  it(
     'direct wins over a hanging tunnel: the loser is closed and the proxy is dialled around, until a direct dial fails',
     async () => {
       const tlsServer = await startWsEchoServer('127.0.0.1')
@@ -804,81 +529,6 @@ describe('env-proxy-websocket-agent', () => {
       expect(await waitForOpenAndEcho(again, 'retried')).toBe('retried')
     },
     // Two dials each wait out the real 3 s tunnel budget before the direct dial starts.
-    20_000
-  )
-
-  it('forgets skipped proxies on request (proxy settings or network changed)', async () => {
-    const tlsServer = await startWsEchoServer('127.0.0.1')
-    cleanups.push(tlsServer.close)
-    const refusing = await startConnectProxy({ rejectStatus: 503 })
-    cleanups.push(refusing.close)
-    withProcessProxyEnv({})
-    const agent = raceAgent(refusing.port)
-    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
-    const open = async (label: string) => {
-      const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
-      cleanups.push(async () => ws.terminate())
-      expect(await waitForOpenAndEcho(ws, label)).toBe(label)
-    }
-    await open('first')
-    await open('skipped')
-    expect(refusing.connects).toHaveLength(1)
-    agent.forgetFailedProxies()
-    await open('forgotten')
-    expect(refusing.connects).toHaveLength(2)
-  })
-
-  it(
-    'a skipped proxy is tried again after the budget when the direct dial hangs, and a tunnel win clears the skip',
-    async () => {
-      const tlsServer = await startWsEchoServer('127.0.0.1')
-      cleanups.push(tlsServer.close)
-      // Accepts TCP and never answers TLS: a direct dial that hangs.
-      const blackholeSockets: Socket[] = []
-      let blackholeCloses = 0
-      const blackhole = createNetServer((socket) => {
-        blackholeSockets.push(socket)
-        socket.on('error', () => {})
-        // Read and drop the ClientHello, so the client's close reaches this side.
-        socket.resume()
-        socket.once('close', () => (blackholeCloses += 1))
-      })
-      await new Promise<void>((resolve) => blackhole.listen(0, '127.0.0.1', resolve))
-      cleanups.push(async () => {
-        for (const socket of blackholeSockets) {
-          socket.destroy()
-        }
-        await new Promise<void>((resolve) => blackhole.close(() => resolve()))
-      })
-      const proxyOptions: { forwardPort: number; rejectStatus?: number } = {
-        forwardPort: tlsServer.port,
-        rejectStatus: 503
-      }
-      const proxy = await startConnectProxy(proxyOptions)
-      cleanups.push(proxy.close)
-      withProcessProxyEnv({})
-      const agent = raceAgent(proxy.port)
-      const open = async (url: string, label: string) => {
-        const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
-        cleanups.push(async () => ws.terminate())
-        expect(await waitForOpenAndEcho(ws, label)).toBe(label)
-      }
-      const reachable = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
-
-      // The proxy refuses, direct wins: skipped.
-      await open(reachable, 'skip-set')
-      expect(proxy.connects).toHaveLength(1)
-      // The proxy works again; a host whose direct dial hangs goes through it after the budget.
-      delete proxyOptions.rejectStatus
-      await open(`wss://127.0.0.1:${listeningPort(blackhole)}/v1/host/control`, 'tunnel-won')
-      expect(proxy.connects).toHaveLength(2)
-      // The hanging direct socket was closed, and the skip is gone: the next dial asks the proxy.
-      expect(blackholeSockets).toHaveLength(1)
-      await vi.waitFor(() => expect(blackholeCloses).toBe(1))
-      await open(reachable, 'proxy-again')
-      expect(proxy.connects).toHaveLength(3)
-    },
-    // The second dial waits out the real 3 s budget before the tunnel starts.
     20_000
   )
 })

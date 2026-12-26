@@ -7,7 +7,7 @@ import {
 } from './relay-host-reachability'
 
 // A single failure is a blip; the same verdict twice in a row is a state.
-const RELAY_HOST_REACHABILITY_STREAK = 2
+export const RELAY_HOST_REACHABILITY_STREAK = 2
 
 // A director 401 explicitly refuses the credential before the cell is reached.
 export function relayHostReachabilityForFailure(error: Error | null): RelayHostReachability {
