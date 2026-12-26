@@ -37,14 +37,23 @@ const OP_STATE: Readonly<Record<string, BundledSkillLocationState>> = {
   leave: 'leave'
 }
 
+function isWindowsHome(homeDirectory: string): boolean {
+  return /^[a-z]:[\\/]|^\\\\/iu.test(homeDirectory)
+}
+
+/** A backslash is a legal character in POSIX folder names, so only Windows homes treat it as a separator. */
+function trimHomeSeparators(homeDirectory: string): string {
+  return homeDirectory.replace(isWindowsHome(homeDirectory) ? /[\\/]+$/u : /\/+$/u, '')
+}
+
 /** Windows homes compare case-insensitively and may use either separator. */
 export function collapseHomePath(path: string, homeDirectory: string): string {
-  const windows = /^[a-z]:[\\/]|^\\\\/iu.test(homeDirectory)
+  const windows = isWindowsHome(homeDirectory)
   const fold = (value: string) => (windows ? value.replace(/\//gu, '\\').toLowerCase() : value)
-  const home = homeDirectory.replace(/[\\/]+$/u, '')
+  const home = trimHomeSeparators(homeDirectory)
   const head = fold(path.slice(0, home.length))
   const separator = path.charAt(home.length)
-  if (home && head === fold(home) && (separator === '/' || separator === '\\')) {
+  if (home && head === fold(home) && (separator === '/' || (windows && separator === '\\'))) {
     return `~${path.slice(home.length)}`
   }
   return path
@@ -52,9 +61,8 @@ export function collapseHomePath(path: string, homeDirectory: string): string {
 
 /** The host-side folder where Replace and the executor move old copies, in the home's own separator. */
 export function skillBackupDirectory(homeDirectory: string): string {
-  const separator = /^[a-z]:[\\/]|^\\\\/iu.test(homeDirectory) ? '\\' : '/'
-  const home = homeDirectory.replace(/[\\/]+$/u, '')
-  return [home, '.agents', '.orca-skill-backups'].join(separator)
+  const separator = isWindowsHome(homeDirectory) ? '\\' : '/'
+  return [trimHomeSeparators(homeDirectory), '.agents', '.orca-skill-backups'].join(separator)
 }
 
 function agentNames(agents: readonly string[]): string[] {
