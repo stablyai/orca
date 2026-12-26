@@ -330,6 +330,7 @@ it('names each model once, whatever limits it has, and keeps a limit without a m
       pool('Claude and GPT models', 10_080, 'b'),
       pool('Gemini models', 300, 'c'),
       pool('Gemini models', 1_440, 'd'),
+      { ...pool('Gemini models', 0, 'e'), windowName: 'Requests per rolling month' },
       pool(undefined, 0, 'Tab completion')
     ]
   })
@@ -338,11 +339,38 @@ it('names each model once, whatever limits it has, and keeps a limit without a m
     'Gemini5h',
     '1d',
     'wk',
+    'Requests per rolling month',
     'Claude/GPTwk',
     'Tab completion'
   ])
   expect(lines[2].getAttribute('aria-label')).toMatch(/Gemini/)
 })
+
+it.each([
+  ['sign-in-hold', 0],
+  ['failed', 1]
+] as const)(
+  'drops old Antigravity numbers only for a proven sign-out (%s)',
+  async (status, bars) => {
+    const account = { accountId: 'b', email: 'spare@example.test', active: false }
+    const ownerUsage = pairedHost(
+      {},
+      {
+        antigravityAccounts: [
+          ...(savedAntigravity.rateLimits.antigravityAccounts ?? []),
+          { ...account, rateLimits: reading('antigravity', 37) }
+        ],
+        inactiveAntigravityReads: [{ accountId: 'b', status }]
+      }
+    )
+    await openMenu(
+      <AntigravitySwitcherMenu antigravity={reading('antigravity', 12)} ownerUsage={ownerUsage} />
+    )
+    const row = within(accountRow(/spare@example/))
+    expect(row.queryAllByRole('img', percent(37))).toHaveLength(bars)
+    expect(row.queryAllByText('Signed out')).toHaveLength(1 - bars)
+  }
+)
 
 it('says on hover, not in the row, that a reset cannot be used here', async () => {
   await openMenu(

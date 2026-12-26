@@ -264,6 +264,9 @@ function AntigravitySwitcherForOwner({
       : ownerUsage.rateLimits.inactiveAntigravityReads
   )
   const { launchesUse, changed } = antigravityDriftNotes(state)
+  // Why: a signed-out login's last numbers would read as an account that still works.
+  const readingOf = (id: string): ProviderRateLimits | null =>
+    unreadStatusFor(id) === 'sign-in-hold' ? null : (cachedById.get(id)?.rateLimits ?? null)
 
   const sourceAccounts = state
     ? state.accounts.map((account) => ({
@@ -291,7 +294,7 @@ function AntigravitySwitcherForOwner({
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
     const active = activeAccountId === account.id
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
-    const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
+    const cachedUsage = readingOf(account.id)
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
     const drift =

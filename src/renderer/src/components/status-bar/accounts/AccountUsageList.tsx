@@ -27,7 +27,7 @@ const LIST_COLUMNS = 'grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max
 
 // The same with a column for the model name in front of each limit.
 const GROUPED_LIST_COLUMNS =
-  'grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content_max-content_max-content] @max-[320px]:grid-cols-[26px_minmax(0,max-content)_1fr_max-content_max-content]'
+  'grid-cols-[26px_minmax(80px,1fr)_fit-content(110px)_max-content_max-content_max-content] @max-[320px]:grid-cols-[26px_fit-content(110px)_1fr_max-content_max-content] @max-[215px]:grid-cols-[26px_fit-content(110px)_1fr_max-content]'
 
 const FULL_COLUMNS = 'grid-cols-[minmax(0,1fr)_max-content]'
 const GROUPED_FULL_COLUMNS = 'grid-cols-[minmax(0,max-content)_max-content_1fr_max-content]'

@@ -115,16 +115,19 @@ export function UsageLimitLines({
         const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, !summary)
         const group = grouped ? groupOf(section) : null
         const startsGroup = index === 0 || group !== groupOf(shown[index - 1])
+        // A window the agent only names, such as "Requests per month", is too long for the short column.
+        const isNamed = group !== null && !(section.window.windowMinutes > 0)
+        const model = group !== null && startsGroup ? formatPoolGroupLabel(group, poolLabels) : ''
         return (
           <UsageLimitLine
             key={section.label}
-            label={labels[index]}
+            label={isNamed ? `${model} ${labels[index]}`.trim() : labels[index]}
             widest={widest}
             reading={formatUsageReading(limits, section, display, t, reason)}
             caption={caption}
             resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
-            model={group !== null && startsGroup ? formatPoolGroupLabel(group, poolLabels) : ''}
-            place={!grouped ? 'plain' : group === null ? 'ungrouped' : 'grouped'}
+            model={isNamed ? '' : model}
+            place={!grouped ? 'plain' : group === null || isNamed ? 'spanning' : 'short'}
             spaced={grouped && startsGroup && index > 0}
             usedPercent={usedPercent}
             display={display}
@@ -160,8 +163,8 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   resetsIn: string | null
   /** The model's name on its first limit, else empty. */
   model: string
-  /** Whether the list has a model column, and whether this limit belongs to a model. */
-  place: 'plain' | 'grouped' | 'ungrouped'
+  /** Whether the list has a model column, and whether the label fits beside it or takes its place too. */
+  place: 'plain' | 'short' | 'spanning'
   /** The first limit of a further model. */
   spaced: boolean
   usedPercent: number
@@ -183,7 +186,10 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         'h-1 shrink-0',
         summary && 'w-[72px] *:bg-muted-foreground',
         inColumns
-          ? cn('mt-px w-11 @max-[320px]:w-[45px]', dimmed && 'opacity-50')
+          ? cn(
+              'mt-px w-11 @max-[320px]:w-[45px] @max-[215px]:col-span-full @max-[215px]:row-start-2 @max-[215px]:w-full!',
+              dimmed && 'opacity-50'
+            )
           : '@max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
         !summary && !inColumns && 'w-12',
         getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
@@ -205,7 +211,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
           summary
             ? 'min-h-5 py-0.5'
             : inColumns
-              ? 'min-h-[15px] leading-[15px]'
+              ? 'min-h-[15px] leading-[15px] @max-[215px]:pb-[3px]'
               : 'min-h-4 @max-[240px]:pb-[3px]',
           spaced && 'mt-2',
           dimmed && !inColumns && 'opacity-50'
@@ -213,15 +219,15 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
       >
         {inColumns ? (
           <>
-            {place === 'grouped' ? (
+            {place === 'short' ? (
               <span className="text-right wrap-anywhere @max-[320px]:text-left">{model}</span>
             ) : null}
             <span
               data-usage-label
               className={cn(
                 '-ml-0.5 @max-[320px]:ml-0.5',
-                place === 'ungrouped' &&
-                  'col-span-2 w-0 min-w-full text-right wrap-anywhere @max-[320px]:ml-0 @max-[320px]:text-left'
+                place === 'spanning' &&
+                  'col-span-2 w-20 min-w-full text-right wrap-anywhere @max-[320px]:ml-0 @max-[320px]:w-0 @max-[320px]:text-left'
               )}
             >
               {label}

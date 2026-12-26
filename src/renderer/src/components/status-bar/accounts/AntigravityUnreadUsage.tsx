@@ -5,10 +5,9 @@ import type {
   InactiveAntigravityReadStatus,
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { getProviderUsageErrorMessage } from '#shared/agent-usage/status-copy/usage-error-copy'
-import { isConfirmedSignedOut } from '../usage/usage-roster-row-state'
 import { UsageReadingTooltip } from '../usage/UsageReadingTooltip'
 import { AccountUsageReading, AccountUsageUnavailable } from './AccountUsageGauge'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
@@ -45,10 +44,11 @@ export function antigravityUnreadStatusResolver(
 /** Whether the login in use is proven signed out, not merely unread or failing to refresh. */
 export function isAntigravitySignedOut(limits: ProviderRateLimits): boolean {
   return (
-    (limits.status === 'error' || limits.status === 'unavailable') &&
-    !hasUsageData(limits) &&
+    limits.status !== 'ok' &&
+    // Why: while accounts switch, the pending reading carries the previous login's sign-out.
+    (limits.status !== 'fetching' || limits.usageMetadata?.account !== undefined) &&
     !limits.usageMetadata?.unverifiableOwner &&
-    isConfirmedSignedOut(limits)
+    readingNeedsSignIn(limits)
   )
 }
 
