@@ -177,7 +177,7 @@ async function stopChat(
     const { sessionId } = record
     if (
       host.hasSession(sessionId) ||
-      host.isSessionTabVisible(sessionId) ||
+      host.tabs.isSessionTabVisible(sessionId) ||
       runtime.chatTabPeople(sessionId).length > 1
     ) {
       if (record.provider === 'codex') {
