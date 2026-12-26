@@ -20,6 +20,7 @@ import { moveExitProved } from './structured-agent-session-account-move-exit'
 import {
   type AccountMove,
   type WorkerMove,
+  owesOutsideAnswer,
   stopWriter,
   type Result,
   verifiedSuccessor,
@@ -101,6 +102,16 @@ export async function moveAccount(
     const refusal = admitMove(input, deps, session, worker)
     if (refusal) {
       return refusal
+    }
+    if (child && (await owesOutsideAnswer(store, id))) {
+      // Stopping it could lose that answer; delivery replaces the agent before its next turn.
+      const check = () => {
+        if (!current() || !same(authority(read()), authority(record))) {
+          throw new RestartContinuationSupersededError()
+        }
+      }
+      await commitAccountMove(store, record, { accountId }, check, true)
+      return { outcome: 'assigned' }
     }
     if (!quiet()) {
       return { outcome: 'refused', reason: 'send-in-progress' }

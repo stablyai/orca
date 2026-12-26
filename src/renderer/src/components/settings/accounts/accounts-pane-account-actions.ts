@@ -281,6 +281,7 @@ export function createClaudeAccountActionRunner(
       if (switched || runningSessions || manualSwitchId) {
         void handleRunningClaudeSessionsAfterSwitch({
           owner: accountOwner,
+          target: actionRuntime,
           before: { state: before, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId },
           manualSwitchId,
