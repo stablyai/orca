@@ -1,6 +1,6 @@
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -83,8 +83,7 @@ export function AntigravityAccountsSection({
   const [selectingId, setSelectingId] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
-  const mounted = useRef(true)
-  const { busy, run } = useAntigravityAccountRun(perform, mounted)
+  const { busy, mounted, run } = useAntigravityAccountRun(perform, label)
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
@@ -97,6 +96,7 @@ export function AntigravityAccountsSection({
     shown,
     refresh,
     apply,
+    getSnapshot,
     captureSequence
   } = useAgyAccountList(owner, target, {
     follow: true,
@@ -145,13 +145,6 @@ export function AntigravityAccountsSection({
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
   const google = signInControls && !state?.agyAdcAuth
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
   const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
     void runAntigravityAccountRename({
       owner,
@@ -184,7 +177,7 @@ export function AntigravityAccountsSection({
           const startedAt = captureSequence()
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
-            const previous = state
+            const previous = getSnapshot().state ?? state
             const next = await selectAntigravityAccount(
               owner,
               target,
