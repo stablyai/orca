@@ -282,6 +282,51 @@ it('takes the text along that was typed last before the first settle', async () 
   expect(read(partitions)).toEqual([[HOST_FILE, 'v2']])
 })
 
+it.each([
+  ['is undone', 'undo', [[HOST_FILE, 'on host']]],
+  ['commits', 'commit', [[HOST_FILE, 'on host', 'moved']]]
+])("keeps the host's own text of a file when the move under way %s", async (_, end, expected) => {
+  const before = await launch(false)
+  savedOnHost = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [HOST_ID]: [{ ...draft('on host', HOST_FILE), worktreeId: HOST_ID }]
+    }
+  }
+  keepEdits(before, 'move-1', [draft('moved')])
+  before.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  if (end === 'undo') {
+    putBack.add('move-1')
+  } else {
+    committed.add('move-1')
+  }
+  expect(read(before)).toEqual(expected)
+})
+
+it.each([
+  ['typed on here', [draft('v2')], [[HOST_FILE, 'v2']]],
+  ['discarded here', [], []],
+  ['unchanged', [draft('v1')], [[HOST_FILE, 'v1']]]
+])("never shows the move's own seeded copy as the host's text: %s", async (_, latest, expected) => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  const { dirtyDraftContent: _saved, ...clean } = draft('v1')
+  localFiles = latest.length > 0 ? latest : [clean]
+  committed.add('move-1')
+  expect(read(partitions)).toEqual(expected)
+})
+
+it('leaves no seeded copy on the host when the move under way is undone', async () => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  putBack.add('move-1')
+  expect(read(partitions)).toEqual([])
+})
+
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])
@@ -289,6 +334,23 @@ it('puts the hand-over on disk at once, so a crash cannot repeat it', async () =
   read(partitions)
   const released = readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
   expect(released).toContain('__moved__:move-1')
+})
+
+it('counts edits as handed over from the moment they are kept, for good once windows read them', async () => {
+  const partitions = await launch()
+  const isHandedOver = (id: string): boolean => partitions.overlay.isMoveHandedOver(ENV, id)
+  expect(isHandedOver('move-1')).toBe(false)
+  keepEdits(partitions, 'move-1', [draft('one')])
+  expect(isHandedOver('move-1')).toBe(true)
+  commit(partitions, 'move-1')
+  read(partitions)
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(isHandedOver('move-1')).toBe(true)
+
+  keepEdits(partitions, 'move-2', [draft('two')])
+  putBack.add('move-2')
+  read(partitions)
+  expect(isHandedOver('move-2')).toBe(false)
 })
 
 it('throws when the edits cannot reach the disk', async () => {
@@ -372,4 +434,34 @@ it('takes up text first typed during the commit when another workspace was remov
   localFiles = [draft('late')]
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
+})
+
+it("hands over a folder workspace's unsaved text, whose key is the same on the host", () => {
+  const folder = 'folder:notes'
+  const cutover = wslMoveCutoverFixture(
+    'move-1',
+    'destination-committed',
+    { rewrittenStores: ['ui-routing', 'host-session-seed'] },
+    { repoIds: [], folderWorkspaceIds: ['notes'] }
+  )
+  seedWslMoveCutover(profileDir, cutover)
+  const text = {
+    ...draft('typed', '\\\\wsl.localhost\\Ubuntu\\srv\\notes\\a.txt'),
+    worktreeId: folder
+  }
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [folder]: [text], 'folder:other': [text] }
+  }
+  const handed = readKeptWslMoveUnsavedEdits(
+    { getWorkspaceSession: () => session },
+    profileDir,
+    'move-1'
+  )
+  expect(handed).toMatchObject({
+    [folder]: [
+      { filePath: '/srv/notes/a.txt', dirtyDraftContent: 'typed', runtimeEnvironmentId: ENV }
+    ]
+  })
+  expect(handed).not.toHaveProperty(['folder:other'])
 })

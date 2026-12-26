@@ -136,18 +136,3 @@ export function pushTaskFolderMember(
     { timeoutMs: 120_000 }
   )
 }
-
-export function getTaskFolderMemberDiff(
-  route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; filePath: string; untracked: boolean; wakeWslDistro: boolean }
-): Promise<{ diff: string }> {
-  if (route.target.kind === 'local') {
-    return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })
-  }
-  return callRuntimeRpc(
-    route.target,
-    'git.taskFolderMemberDiff',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
-    { timeoutMs: 30_000 }
-  )
-}

@@ -3,7 +3,7 @@ import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost,
   type RelayedWslHostTarget
-} from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** `--environment relayed-wsl:<serverId>:<hostId>`: the host, and the machine it is reached through. */
 export type RelayedWslRoute = RelayedWslHostTarget & {

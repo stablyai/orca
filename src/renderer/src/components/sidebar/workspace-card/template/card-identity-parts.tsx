@@ -353,7 +353,11 @@ export const CARD_IDENTITY_PARTS = {
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   WslBridgeOffline: part([], (_props, _children, card) => (
-    <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
+    <WorktreeCardWslBridgeOfflineBadge
+      repo={card.repo}
+      worktree={card.worktree}
+      markInHeader={card.offlineMarkInHeader === true}
+    />
   )),
   ChatSplit: part([], (_props, _children, { worktree, repo }) => (
     <WorkspaceChatSplitBadge

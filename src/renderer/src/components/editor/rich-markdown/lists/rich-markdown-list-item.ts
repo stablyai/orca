@@ -1,10 +1,9 @@
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
+import { separateFromTextAbove } from './rich-markdown-list-item-child'
 
 const baseParseMarkdown = ListItem.config.parseMarkdown
 const baseRenderMarkdown = ListItem.config.renderMarkdown
-
-const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 
 export const RichMarkdownListItem = ListItem.extend({
   parseMarkdown: (token, helpers) => {
@@ -39,18 +38,18 @@ export const RichMarkdownListItem = ListItem.extend({
     // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
     const encodeEdges = (markdown: string): string =>
       context?.parentType === 'orderedList' ? encodeEdgeSpaces(markdown) : markdown
-    const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
-      encodeEdges(helpers.renderChildren(nodes, separator))
-    const renderItemChild: typeof renderChild = (child, index) => {
-      const markdown = encodeEdges(renderChild(child, index))
-      const previous = node.content?.[index - 1]
-      // Why: directly under text, an empty bullet's `- ` or a `---` rule is a setext underline that makes the text a heading.
-      return previous?.type === 'paragraph' &&
-        previous.content?.length &&
-        DASH_ONLY_FIRST_LINE.test(markdown)
-        ? `\n${markdown}`
+    const renderChildren: typeof helpers.renderChildren = (nodes, separator) => {
+      const markdown = encodeEdges(helpers.renderChildren(nodes, separator))
+      const markerLineBlock = Array.isArray(nodes) && nodes.length === 1 ? nodes[0] : undefined
+      return context?.parentType === 'bulletList' &&
+        markerLineBlock === node.content?.[0] &&
+        markerLineBlock?.type !== 'paragraph'
+        ? markdown.replaceAll('\n', `\n${helpers.indent('')}`)
         : markdown
     }
+    const renderItemChild = separateFromTextAbove(node, (child, index) =>
+      encodeEdges(renderChild(child, index))
+    )
     return baseRenderMarkdown(
       node,
       { ...helpers, renderChildren, renderChild: renderItemChild },

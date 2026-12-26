@@ -1,3 +1,4 @@
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -22,14 +23,12 @@ type AuthoritativeLocalMetadataPruneStore = Pick<
   Store,
   'getRepos' | 'pruneSessionlessMissingLocalWorktreeMetadataForRepo' | 'getProfileStorageDirectory'
 > &
-  Partial<
-    Pick<
-      Store,
-      | 'selectProbeableLocalWorktreeMetadataCandidates'
+  OptionalStorePartsPick<{
+    metadata: 'selectProbeableLocalWorktreeMetadataCandidates'
+    sessions:
       | 'selectRemovableLocalWorktreeSessionOwnersForRepo'
       | 'pruneMissingLocalWorktreeSessionsForRepo'
-    >
-  >
+  }>
 
 export function canPruneAuthoritativeLocalMetadata<
   T extends Partial<AuthoritativeLocalMetadataPruneStore>
@@ -104,6 +103,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     !generationCurrent() ||
     !isCallerCurrent() ||
     gitWorktrees.length === 0 ||
+    gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) ||
     repoOwners.length !== 1 ||
     repo.id !== scan.repo.id ||
     repo.path !== scan.repo.path ||
@@ -118,10 +118,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
 
   // Advisory eligibility shrinks stat fan-out; deletion still rechecks authoritatively (#17775).
   const removableCandidates =
-    store.selectProbeableLocalWorktreeMetadataCandidates?.(scan) ?? scan.metadata
+    store.parts?.metadata?.selectProbeableLocalWorktreeMetadataCandidates?.(scan) ?? scan.metadata
   // Saved session state of a deleted worktree outlives its metadata; probe those owners too.
   const rawSessionCandidates =
-    store.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
+    store.parts?.sessions?.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
   if (removableCandidates.length === 0 && rawSessionCandidates.length === 0) {
     return result([], generationCurrent())
   }
@@ -209,7 +209,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   }
   const releasedIds = new Set(
     missingSessionIds.length > 0
-      ? (store.pruneMissingLocalWorktreeSessionsForRepo?.(scan, missingSessionIds) ?? [])
+      ? (store.parts?.sessions?.pruneMissingLocalWorktreeSessionsForRepo?.(
+          scan,
+          missingSessionIds
+        ) ?? [])
       : []
   )
   if (releasedIds.size > 0) {

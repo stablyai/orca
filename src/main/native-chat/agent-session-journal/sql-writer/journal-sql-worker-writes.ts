@@ -123,6 +123,8 @@ export async function runJournalSqlWorkerWrites(
     }
     const apply = (request: JournalSqlWriteRequest) => applyJournalSqlWriteRequest(context, request)
     const database = context.database
+    // Only step writes can share a batch. Control writes keep their own busy timeout.
+    const first = list[0]?.command
     const result = await writer.run(
       list,
       database instanceof JournalSqlWriteVolumeDatabase
@@ -131,7 +133,8 @@ export async function runJournalSqlWorkerWrites(
             return volume ? { ...value, writeVolume: volume } : value
           }
         : apply,
-      journalSqlWriteDurability(list)
+      journalSqlWriteDurability(list),
+      first?.type === 'write' && first.command.operation.kind === 'steps' ? 'retry' : 'fail'
     )
     context.forks.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.

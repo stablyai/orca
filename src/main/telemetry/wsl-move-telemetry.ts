@@ -90,6 +90,11 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
     : {}
 }
 
+/** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
+export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
+  return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
+}
+
 /** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
 export function wslMoveLeftOutReasonProps(
   refused: readonly WslMoveRefusedProject[] | undefined
@@ -123,7 +128,9 @@ export function wslMoveOutcomeProps(
         refusal: pick(WSL_MOVE_REFUSAL_VALUES, result.code.replace(/^wsl_move_/u, ''), 'other'),
         phase: phaseValue(observed.phase),
         // A pause refusal after a reset carries the reason in its detail.
-        reset_reason: result.detail ? wslMoveResetReason(result.detail) : 'none',
+        reset_reason: result.detail
+          ? wslMoveResetReason(result.detail)
+          : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base

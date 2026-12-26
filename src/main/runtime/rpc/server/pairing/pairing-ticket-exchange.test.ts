@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import { isHeldByOneClient } from './device-entry'
 import { DeviceRegistry } from './device-registry'
 import { devicePrincipalOf, fingerprintAuthenticatedPairingCredential } from './device-principal'
 import { hashPairingToken } from './device-token-hash'
@@ -73,6 +74,17 @@ describe('pairing ticket exchange', () => {
     expect(reloaded.validateToken(offer.token)).toBeNull()
   })
 
+  it('treats a pairing code as shared until its exchanged token signs in', () => {
+    const registry = new DeviceRegistry(dir)
+    const offer = pairedOffer(registry)
+    registry.exchangePairingTicket(offer.deviceId, offer.token, REPLACEMENT)
+    const onCode = registry.validateToken(offer.token)
+    expect(onCode && isHeldByOneClient(onCode)).toBe(false)
+
+    const exchanged = registry.validateToken(REPLACEMENT)
+    expect(exchanged && isHeldByOneClient(exchanged)).toBe(true)
+  })
+
   it('persists the proposal before replying; a resend is idempotent and a second client cannot take over', () => {
     const registry = new DeviceRegistry(dir)
     const offer = pairedOffer(registry)
@@ -95,8 +107,8 @@ describe('pairing ticket exchange', () => {
     const registry = new DeviceRegistry(dir)
     const offer = pairedOffer(registry)
     registry.exchangePairingTicket(offer.deviceId, offer.token, REPLACEMENT)
-    const save = registry['save'].bind(registry)
-    registry['save'] = vi.fn(() => {
+    const save = registry['store'].save.bind(registry['store'])
+    registry['store'].save = vi.fn(() => {
       throw new Error('disk full')
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -116,7 +128,7 @@ describe('pairing ticket exchange', () => {
     ).not.toBeNull()
     expect(registry.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
 
-    registry['save'] = save
+    registry['store'].save = save
     registry.validateToken(REPLACEMENT)
     expect(registry.validateToken(offer.token)).toBeNull()
   })

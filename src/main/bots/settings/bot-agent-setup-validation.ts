@@ -18,7 +18,7 @@ import { keptSetupCatalog } from '../../../shared/agent-launch/picker/agent-laun
 import { getAgentSessionOptionLaunchCatalog } from '../../../shared/agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { readAgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import {
   hostBotAgentChoices,
   type HostBotAgentChoices
@@ -29,7 +29,7 @@ import {
   type RpcCallerIdentity
 } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botHomeFolder } from '../bot-home'
+import { botHomeFolder } from '../workspaces/bot-home'
 import {
   reconcileCarriedOptions,
   validateBotLaunch,

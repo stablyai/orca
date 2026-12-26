@@ -71,21 +71,21 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     if (!activeRunId) {
       throw new Error('expected a bound coordinator run')
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_worker'
         ? WORKER_PANE_KEY
         : handle === 'term_coord'
           ? harness.coordinatorPaneKey
           : null
     )
-    const task = db.createTask({ spec: 'Report once' })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'Report once' })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: started.dispatch.id,
       handle: 'term_worker',
       paneKey: WORKER_PANE_KEY,
@@ -94,7 +94,7 @@ describe('worker_done retry after a possibly delivered timeout', () => {
       effects: [],
       setupState: 'not_applicable'
     })
-    db.markWorkerDispatchReady(started.dispatch.id)
+    db.workerDispatches.markWorkerDispatchReady(started.dispatch.id)
     const workerDone: RpcRequest = {
       id: 'rpc_worker_done',
       authToken: 'test-token',
@@ -151,8 +151,8 @@ describe('worker_done retry after a possibly delivered timeout', () => {
       }
     })
     expect(workerMessages()).toHaveLength(1)
-    expect(db.getTask(taskId)?.status).toBe('completed')
-    expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
+    expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('completed')
   })
 
   it('refuses, without writing again, a retry whose receipt was evicted at capacity', async () => {
@@ -197,8 +197,8 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     const messages = workerMessages()
     expect(messages).toHaveLength(1)
     expect(messages[0]).toMatchObject({ id: originalMessageId, type: 'worker_done' })
-    expect(db.getTask(taskId)?.status).toBe('completed')
-    expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
+    expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('completed')
     expect(
       db.mutationReceipts.getMutationReceipt(callerFingerprint, 'mutation_worker_done')
     ).toBeUndefined()
