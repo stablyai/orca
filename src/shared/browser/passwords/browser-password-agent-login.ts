@@ -68,6 +68,15 @@ export type BrowserPasswordAgentLoginResult = {
 
 // ── Main ↔ guest preload ──────────────────────────────────────────────────────
 
+/** What main asks the preload to do for an agent login. The preload picks the form itself. */
+export type BrowserPasswordAgentFillRequest = {
+  requestId: string
+  /** Null when the saved login has no username. */
+  username: string | null
+  password: string
+  submit: boolean
+}
+
 /**
  * The preload's answer. `filled-username` means only a username step was on the page.
  * `challenge` means a one-time-code, CAPTCHA or passkey screen is showing instead of a login form.
@@ -81,3 +90,10 @@ export type BrowserPasswordAgentFillOutcome =
   | 'not-visible'
   | 'not-editable'
   | 'username-mismatch'
+
+export type BrowserPasswordAgentFillResult = {
+  requestId: string
+  outcome: BrowserPasswordAgentFillOutcome
+  /** True when the preload submitted the form after filling. */
+  submitted: boolean
+}
