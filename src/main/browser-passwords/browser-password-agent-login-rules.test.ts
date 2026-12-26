@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
-import { BROWSER_PASSWORD_AGENT_LOGIN_STATUSES } from '../../shared/browser/passwords/browser-password-agent-login'
+import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
+import { BROWSER_PASSWORD_AGENT_LOGIN_STATUSES } from '#shared/browser/passwords/browser-password-agent-login'
 import {
   browserPasswordAgentResultForFill,
   browserPasswordAgentResultForVerdict,

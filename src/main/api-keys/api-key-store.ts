@@ -16,9 +16,9 @@ import type {
   ApiKeyStoreFailure,
   ApiKeyStoreResult,
   ApiKeyUpdateInput
-} from '../../shared/api-keys/api-keys-types'
-import { apiKeyValueProblem, checkApiKeyFields } from '../../shared/api-keys/api-key-validation'
-import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
+} from '#shared/api-keys/api-keys-types'
+import { apiKeyValueProblem, checkApiKeyFields } from '#shared/api-keys/api-key-validation'
+import { apiKeyLocalDay, apiKeyUsesToday } from '#shared/api-keys/api-key-use-limits'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {

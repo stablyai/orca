@@ -5,14 +5,14 @@
  * allow env use qualify; the grant is approved once, by the key's rule, when it is made. Each grant's
  * `started` line is on disk before the grant exists; when one can't be written the key isn't granted.
  */
-import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyAuditRecord, ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import type {
   ApiKeyRunLeaseResult,
   ApiKeyRunStartResult
-} from '../../shared/api-keys/api-key-call-types'
-import { apiKeyEnvVariables } from '../../shared/api-keys/api-key-validation'
-import { apiKeyPlaceholder } from '../../shared/api-keys/api-key-gateway-env'
-import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/api-keys/api-key-call-types'
+import { apiKeyEnvVariables } from '#shared/api-keys/api-key-validation'
+import { apiKeyPlaceholder } from '#shared/api-keys/api-key-gateway-env'
+import type { BrowserPasswordAgentAuditCaller } from '#shared/browser/passwords/browser-password-agent-access'
 import {
   browserPasswordAgentAuditCaller,
   decideBrowserPasswordAgentAccess

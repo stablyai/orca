@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFile, mkdir, open, readFile, rename, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 
 export const SEALED_AUDIT_MAX_BYTES = 1024 * 1024
 export const SEALED_AUDIT_READ_MAX = 500

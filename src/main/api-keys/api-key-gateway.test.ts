@@ -1,6 +1,6 @@
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import type { ApiKeyAgentDeps } from './api-key-agent'
 import { ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
 import {

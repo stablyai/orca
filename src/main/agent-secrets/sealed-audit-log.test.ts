@@ -3,7 +3,7 @@ import {
   _resetSecretStoreForTests,
   setSecretStore,
   type SecretStore
-} from '../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { secretStoreAuditSeal } from './sealed-audit-log'
 
 // Reversible but not plain text, so a test can tell a sealed line from a raw one.
