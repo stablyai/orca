@@ -294,6 +294,7 @@ export function createAccountSwitchVerdicts(
   }
 
   return {
+    retry: (id: string) => hooks.onHold(id),
     bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),

@@ -1,3 +1,4 @@
+import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
@@ -179,6 +180,36 @@ it('lists again when the selected home no longer overrides the login', async () 
     expect(await list(pick.manualSwitchId!)).toEqual({ action: 'none' })
     writeFileSync(join(home, '.env'), '')
     expect(await list(pick.manualSwitchId!)).toMatchObject({ action: 'offer', count: 1 })
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('lets a handed-over limit recovery resolve its target inside the move', async () => {
+  const { home, queue, runtime } = await fixture(false, 'b')
+  try {
+    const record = rig.store.getRecord(id)!
+    const target = selectedMoveTarget({
+      ...rig.host.deps,
+      usageLimitAutoContinue: Object.assign({}, rig.host.deps.usageLimitAutoContinue, {
+        automaticSwitchAdapters: runtime.getAutomaticSwitchRuntime().adapters,
+        accountWitness: () => 'same'
+      })
+    })
+    await queue.runMoves(async () => {
+      const result = target({
+        record,
+        provider: 'codex',
+        cut: { turnItemId: 'stopped', chain: 0, resetsAt: 2, turnEndedAt: 1 },
+        binding: {
+          witness: 'same',
+          runtimeFence: record.lease?.runtimeFence,
+          launchFence: record.launchedAccount?.fence
+        }
+      })
+      assert(result.kind === 'move')
+      expect(result.target.current()).toBe(true)
+    })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
