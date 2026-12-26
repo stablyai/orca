@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -26,13 +26,15 @@ import {
 } from '../ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-export { getStatsPaneSearchEntries } from './stats-search'
 
-function formatDuration(ms: number): string {
+function formatDuration(ms: number, intlLocale: string): string {
+  const narrow = (value: number, unit: 'day' | 'hour' | 'minute'): string =>
+    formatUiNarrowDuration(value, unit, intlLocale)
   if (ms <= 0) {
-    return '0m'
+    return narrow(0, 'minute')
   }
 
   const totalMinutes = Math.floor(ms / 60_000)
@@ -42,12 +44,12 @@ function formatDuration(ms: number): string {
   const remainingMinutes = totalMinutes % 60
 
   if (totalDays > 0) {
-    return `${totalDays}d ${remainingHours}h`
+    return `${narrow(totalDays, 'day')} ${narrow(remainingHours, 'hour')}`
   }
   if (totalHours > 0) {
-    return `${totalHours}h ${remainingMinutes}m`
+    return `${narrow(totalHours, 'hour')} ${narrow(remainingMinutes, 'minute')}`
   }
-  return `${totalMinutes}m`
+  return narrow(totalMinutes, 'minute')
 }
 
 function formatTrackingSince(
@@ -146,7 +148,7 @@ function StatsPaneContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const summary = useAppStore((s) => s.statsSummary)
+  const summary = useAppStoreKey('statsSummary')
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
@@ -187,7 +189,7 @@ function StatsPaneContent({
                 />
                 <StatCard
                   label={t('auto.components.stats.StatsPane.1c96f433e2', 'Time agents worked')}
-                  value={formatDuration(summary.totalAgentTimeMs)}
+                  value={formatDuration(summary.totalAgentTimeMs, intlLocale)}
                   icon={<Clock className="size-4" />}
                 />
                 <StatCard

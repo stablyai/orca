@@ -1,4 +1,5 @@
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type RustPtyHostLaunchReason =
   | 'ok'
@@ -15,9 +16,56 @@ export type RustPtyHostLaunchStatus = {
   detail?: RustNativeDaemonLaunchDetail
 }
 
+const FAILED_BINARY_CACHE_MS = 60_000
+// Engage the 60s negative cache only after repeated consecutive startup timeouts so a single cold scan recovers immediately.
+const CONSECUTIVE_TIMEOUT_CACHE_THRESHOLD = 2
+
 let launchAttemptId = 0
 let lastLaunchStatus: RustPtyHostLaunchStatus | null = null
 let launchObserver: ((status: RustPtyHostLaunchStatus) => void) | null = null
+let failedBinaryUntil = 0
+let consecutiveTimeoutFailures = 0
+let lastTimeoutFailureAt: number | null = null
+
+export function isRustPtyHostFailureCached(nowMs = performance.now()): boolean {
+  if (failedBinaryUntil > 0 && nowMs < failedBinaryUntil) {
+    return true
+  }
+  if (failedBinaryUntil > 0) {
+    resetRustPtyHostFailureCache()
+  }
+  return false
+}
+
+export function resetRustPtyHostFailureCache(): void {
+  failedBinaryUntil = 0
+  consecutiveTimeoutFailures = 0
+  lastTimeoutFailureAt = null
+}
+
+export function recordRustPtyHostFailureBackoff(
+  hasStartupTimeout: boolean,
+  nowMs = performance.now()
+): void {
+  if (failedBinaryUntil > 0 && nowMs >= failedBinaryUntil) {
+    resetRustPtyHostFailureCache()
+  }
+  if (hasStartupTimeout) {
+    // Decay isolated timeouts separated by at least the cache window so hours-apart spikes never trip lockout.
+    if (lastTimeoutFailureAt !== null && nowMs - lastTimeoutFailureAt >= FAILED_BINARY_CACHE_MS) {
+      consecutiveTimeoutFailures = 0
+    }
+    consecutiveTimeoutFailures += 1
+    lastTimeoutFailureAt = nowMs
+    if (consecutiveTimeoutFailures >= CONSECUTIVE_TIMEOUT_CACHE_THRESHOLD) {
+      failedBinaryUntil = nowMs + FAILED_BINARY_CACHE_MS
+    }
+    return
+  }
+  consecutiveTimeoutFailures = 0
+  lastTimeoutFailureAt = null
+  failedBinaryUntil = nowMs + FAILED_BINARY_CACHE_MS
+}
 
 export function getLastRustPtyHostLaunchStatus(): RustPtyHostLaunchStatus | null {
   return lastLaunchStatus
@@ -64,7 +112,7 @@ export function resetRustPtyHostLaunchStatus(): void {
 
 function safeErrorMessage(error: unknown): string {
   try {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessage(error)
   } catch {
     return ''
   }

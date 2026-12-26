@@ -3,6 +3,7 @@
  * routing, the local session's focus, then the host partition's seed. Each re-reads the profile,
  * so a run after a crash before its ledger entry finds its own earlier write and changes nothing.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type {
   WslMoveCutover,
@@ -14,7 +15,10 @@ import type {
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../../loading-store/store'
 import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
-import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
+import {
+  registerWslMoveDesktopRewriteStore,
+  WSL_MOVE_HOST_SESSION_SEED_STORE_ID
+} from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
 import {
@@ -26,13 +30,9 @@ import { holdWslMoveWindowWrites } from '../quiescence/wsl-move-window-write-hol
 
 export type WslMoveMainRewriteProfile = Pick<
   Store,
-  | 'getUI'
-  | 'updateUI'
-  | 'getWorkspaceSession'
-  | 'patchWorkspaceSession'
-  | 'setWorkspaceSession'
-  | 'flushPendingOrThrowAsync'
->
+  'getUI' | 'updateUI' | 'getWorkspaceSession' | 'flushPendingOrThrowAsync'
+> &
+  StorePartsPick<{ sessionSnapshots: 'patchWorkspaceSession' | 'setWorkspaceSession' }>
 
 /**
  * Each of these rewrites state an open window also saves, so it first holds that window's saves;
@@ -41,9 +41,11 @@ export type WslMoveMainRewriteProfile = Pick<
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
   const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -64,6 +66,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       applyWslMoveSessionFocus(
@@ -76,8 +79,9 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
     flush
   })
   registerWslMoveDesktopRewriteStore({
-    id: 'host-session-seed',
+    id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(
@@ -87,7 +91,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         new Set(context.cutover.seededHostWorkspaceIds)
       )
       if (seeded.length > 0) {
-        // Recorded before the flush: a crash may then lose the seed, but never revives a closed tab.
+        // After a commit this is on disk before the flush: a crash may lose the seed, but never
+        // revives a closed tab. A late pass records it after the flush.
         context.recordSeededHostWorkspaceIds(seeded)
       }
     },
@@ -102,7 +107,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
  * which cleared it; used only while the focus is still clear, so a later choice of the user's wins.
  */
 export function applyWslMoveSessionFocus(
-  profile: Pick<Store, 'getWorkspaceSession' | 'patchWorkspaceSession'>,
+  profile: Pick<Store, 'getWorkspaceSession'> &
+    StorePartsPick<{ sessionSnapshots: 'patchWorkspaceSession' }>,
   scope: WslMoveRewriteScope,
   focusPatch: (
     session: WorkspaceSessionState,
@@ -120,13 +126,14 @@ export function applyWslMoveSessionFocus(
     return false
   }
   // A move's (or its undo's) one-shot rewrite of focus; no LayoutCommand owns focus.
-  profile.patchWorkspaceSession(patch, LOCAL_EXECUTION_HOST_ID)
+  profile.parts.sessionSnapshots.patchWorkspaceSession(patch, LOCAL_EXECUTION_HOST_ID)
   return true
 }
 
 /** Seeds the host partition with the carried rows of moved workspaces it lacks; returns their ids. */
 export function applyWslMoveHostSessionSeed(
-  profile: Pick<Store, 'getWorkspaceSession' | 'setWorkspaceSession'>,
+  profile: Pick<Store, 'getWorkspaceSession'> &
+    StorePartsPick<{ sessionSnapshots: 'setWorkspaceSession' }>,
   cutover: Pick<WslMoveCutover, 'manifest' | 'destinationEnvironmentId'>,
   scope: WslMoveRewriteScope,
   alreadySeeded: ReadonlySet<string>
@@ -150,6 +157,6 @@ export function applyWslMoveHostSessionSeed(
       seededIds
     ) ?? seed.session
   // A move's one-shot seed; layout commands refuse runtime hosts.
-  profile.setWorkspaceSession(next, hostId)
+  profile.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
   return [...seededIds]
 }

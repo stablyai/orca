@@ -1,4 +1,5 @@
 import type { ProviderRelayOpenWork } from './provider-relay-attached-agents'
+import { createListenerSet } from '../../shared/collections/listener-set'
 
 /** A chat whose agent is one part of a shared relayed agent (a pooled app-server's thread). */
 export type PooledProviderRelayChat = {
@@ -12,7 +13,7 @@ export type PooledProviderRelayChat = {
 
 /** By chat; one entry per pooled chat open in this app. */
 const pooled = new Map<string, PooledProviderRelayChat>()
-const quitListeners = new Set<() => void>()
+const quitListeners = createListenerSet()
 /** Hand-offs and stops quit started that the daemon must hear before the app disconnects. */
 const quitWork = new Set<Promise<unknown>>()
 
@@ -39,15 +40,10 @@ export function pooledProviderRelayChatsPresent(): boolean {
 }
 
 /** Runs once quit begins, before chats are evicted. */
-export function onProviderRelayQuit(listener: () => void): () => void {
-  quitListeners.add(listener)
-  return () => quitListeners.delete(listener)
-}
+export const onProviderRelayQuit = quitListeners.subscribe
 
 export function runProviderRelayQuitListeners(): void {
-  for (const listener of quitListeners) {
-    listener()
-  }
+  quitListeners.notify()
 }
 
 export function trackProviderRelayQuitWork(work: Promise<unknown>): void {

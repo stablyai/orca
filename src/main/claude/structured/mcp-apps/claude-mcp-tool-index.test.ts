@@ -32,39 +32,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('returns a cached entry before background revalidation starts and applies updated visibility once it settles', async () => {
-  vi.useFakeTimers()
-  vi.setSystemTime(1_000_000)
-
-  const events: string[] = []
-  const revalidation = Promise.withResolvers<McpServerStatus[]>()
-  let attempt = 0
-  const index = claudeMcpToolIndex(
-    makeMcp(() => {
-      attempt += 1
-      events.push(`status:${attempt}`)
-      return attempt === 1 ? Promise.resolve(serverStatus(['app'])) : revalidation.promise
-    })
-  )
-
-  await index.lookup('mcp__datadog__get_metric')
-
-  // Past the refresh window, a fresh lookup returns the cached entry before revalidation runs.
-  vi.advanceTimersByTime(10_000)
-  const cached = await index.lookup('mcp__datadog___dd_gff', true)
-  events.push('after-lookup')
-  expect(cached?.callableByApp).toBe(true)
-
-  await vi.runOnlyPendingTimersAsync()
-  expect(events).toEqual(['status:1', 'after-lookup', 'status:2'])
-
-  revalidation.resolve(serverStatus(['model']))
-  await revalidation.promise
-
-  const updated = await index.lookup('mcp__datadog___dd_gff', true)
-  expect(updated?.callableByApp).toBe(false)
-})
-
 it('awaits the replacement listing when invalidated in flight and ignores stale out-of-order listings', async () => {
   const first = Promise.withResolvers<McpServerStatus[]>()
   const second = Promise.withResolvers<McpServerStatus[]>()

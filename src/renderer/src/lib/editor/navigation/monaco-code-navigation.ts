@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
@@ -14,7 +15,6 @@ import {
   registerNavigationModelContext,
   rememberCrossFileTarget,
   resolveModelNavContext,
-  type NavigationModelContext,
   type PendingCrossFileTarget
 } from './monaco-navigation-context'
 import {
@@ -38,7 +38,7 @@ import {
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+export { getNavigationModelContext, registerNavigationModelContext }
 
 function cachedDefinitionPreview(
   model: Monaco.editor.ITextModel,
@@ -74,7 +74,7 @@ function openCrossFileDefinition(
   })
 
   const language = detectLanguage(target.relativePath)
-  const fileId = state.openFile(
+  const opened = state.openFile(
     {
       filePath: target.filePath,
       relativePath: target.relativePath,
@@ -85,21 +85,32 @@ function openCrossFileDefinition(
     },
     {
       focusEditor: true,
-      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
-  }
+  const finishReveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(target.filePath, language)) {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
 
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: target.filePath,
-    line,
-    column,
-    matchLength,
-    lfPosition: true
-  })
+    state.setPendingEditorReveal({
+      fileId,
+      filePath: target.filePath,
+      line,
+      column,
+      matchLength,
+      lfPosition: true
+    })
+  }
+  if (typeof opened === 'string') {
+    finishReveal(opened)
+  } else {
+    void opened.then(finishReveal)
+  }
   return true
 }
 

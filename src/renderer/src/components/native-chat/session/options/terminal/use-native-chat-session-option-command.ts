@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
+import {
+  captureRemotePtyOwner,
+  type RemotePtyOwner
+} from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
@@ -20,6 +24,8 @@ import {
 } from './claude-model-switch-confirmation'
 import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import { translate } from '@/i18n/i18n'
+
+const OUTPUT_LOST = Symbol('terminal output lost')
 
 export function useNativeChatSessionOptionCommand(args: {
   agent: AgentType
@@ -65,8 +71,14 @@ export function useNativeChatSessionOptionCommand(args: {
           )
         )
       }
-      onSubmitted?.()
       const sendController = new AbortController()
+      const owner = captureRemotePtyOwner(target.ptyId, () => {
+        // Cancellation can race the compatibility check before terminal.send.
+        if (sendController.signal.aborted) {
+          throw commandRejected()
+        }
+      })
+      onSubmitted?.()
       activeSendsRef.current.add(sendController)
       setIsDispatching(true)
       let observer: ClaudeModelSwitchConfirmationObserver | null = null
@@ -87,11 +99,13 @@ export function useNativeChatSessionOptionCommand(args: {
         if (detectClaudeConfirmation) {
           observer = createClaudeModelSwitchConfirmationObserver({
             ptyId: target.ptyId,
+            owner,
+            onUnavailable: () => sendController.abort(OUTPUT_LOST),
             expectedModelLabel: options?.expectedChoiceLabel ?? null
           })
           activeObserversRef.current.add(observer)
-          await observer.ready
-          if (!mountedRef.current || sendController.signal.aborted) {
+          const ready = await observer.ready
+          if (!mountedRef.current) {
             throw new Error(
               translate(
                 'components.native-chat.sessionOption.commandCanceled',
@@ -99,25 +113,23 @@ export function useNativeChatSessionOptionCommand(args: {
               )
             )
           }
-          // Arm at the live tail immediately before submitting so historical output cannot confirm the switch.
-          observer.arm()
+          if (!ready || sendController.signal.aborted) {
+            throw commandRejected()
+          }
         }
         const accepted =
           agent === 'codex'
-            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal)
+            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal, owner)
             : await sendNativeChatCommandAsMessage(
                 target.ptyId,
                 command,
                 sendController.signal,
-                readTerminalDraft
+                readTerminalDraft,
+                owner,
+                observer?.arm
               )
         if (!accepted) {
-          throw new Error(
-            translate(
-              'components.native-chat.sessionOption.commandRejected',
-              'The terminal did not accept the command.'
-            )
-          )
+          throw commandRejected()
         }
         // Start detection after acceptance so remote send latency cannot consume the response window.
         observer?.startDetection()
@@ -129,6 +141,7 @@ export function useNativeChatSessionOptionCommand(args: {
         const outcome = observer ? await observer.result : undefined
         return { outcome }
       } finally {
+        sendController.abort()
         activeSendsRef.current.delete(sendController)
         setIsDispatching(activeSendsRef.current.size > 0)
         if (observer) {
@@ -143,20 +156,41 @@ export function useNativeChatSessionOptionCommand(args: {
   return { dispatch, isDispatching }
 }
 
+function commandRejected(): Error {
+  return new Error(
+    translate(
+      'components.native-chat.sessionOption.commandRejected',
+      'The terminal did not accept the command.'
+    )
+  )
+}
+
 /** The chat message path, so the command clears unsent terminal text instead of joining it. */
 async function sendNativeChatCommandAsMessage(
   ptyId: string,
   command: string,
   signal: AbortSignal,
-  readTerminalDraft: (() => string | null) | undefined
+  readTerminalDraft: (() => string | null) | undefined,
+  owner?: RemotePtyOwner,
+  onSubmit?: () => void
 ): Promise<boolean> {
+  const input = resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null)
+  if (signal.aborted) {
+    return false
+  }
   const handle = sendNativeChatMessage(ptyId, command, {
-    ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
+    owner,
+    onSubmit,
+    ...input,
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
     onWriteRejected: () => {}
   })
-  const abort = (): void => handle.cancel()
-  signal.addEventListener('abort', abort, { once: true })
+  const abort = (): void => handle.cancel(signal.reason === OUTPUT_LOST)
+  if (signal.aborted) {
+    abort()
+  } else {
+    signal.addEventListener('abort', abort, { once: true })
+  }
   try {
     return (await handle.outcome) === 'submitted'
   } finally {

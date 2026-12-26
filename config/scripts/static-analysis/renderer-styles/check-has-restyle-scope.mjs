@@ -25,7 +25,6 @@ const PLAIN_CSS = ['src/renderer/*.css', 'src/shared/*.css']
 const VENDOR_CSS = [
   '@xterm/xterm/css/xterm.css',
   'katex/dist/katex.min.css',
-  'monaco-editor/min/vs/editor/editor.main.css',
   'pdfjs-dist/web/pdf_viewer.css'
 ]
 // Accepted baseline findings. pdf.js's sheet stays loaded once the lazy ImageViewer first opens,

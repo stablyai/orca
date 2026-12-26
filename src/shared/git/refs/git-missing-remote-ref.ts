@@ -1,5 +1,7 @@
+import { errorMessage } from '../../errors/error-message'
+
 export function isMissingRemoteRefGitError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const normalized = message.toLowerCase()
   return (
     normalized.includes('could not find remote ref') ||
