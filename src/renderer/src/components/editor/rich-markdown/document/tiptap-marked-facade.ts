@@ -72,6 +72,19 @@ const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
 type ParagraphEnd = { fromTail: number; headingFromTail?: number }
 
+const { gfm: gfmBlockRules } = Lexer.rules.block
+const LIST_INTERRUPTER = String.raw`(?:[*+-]|1[.)])[ \t]`
+const requireListText = (rule: RegExp): RegExp =>
+  new RegExp(rule.source.replace(LIST_INTERRUPTER, String.raw`${LIST_INTERRUPTER}+[^ \t\n]`))
+
+// CommonMark: a bullet with only spaces after it starts a list, but cannot interrupt a paragraph.
+const RICH_MARKDOWN_BLOCK_RULES = {
+  ...gfmBlockRules,
+  list: new RegExp(gfmBlockRules.list.source.replace(String.raw`[^\n]+?`, String.raw`[^\n]*?`)),
+  paragraph: requireListText(gfmBlockRules.paragraph),
+  blockquote: requireListText(gfmBlockRules.blockquote)
+}
+
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
 
@@ -195,6 +208,10 @@ export function createTiptapMarkedFacade(): typeof marked {
         tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
         extensions: registry.defaults.extensions
       })
+      const { tokenizer, gfm } = this.options
+      if (gfm && tokenizer) {
+        tokenizer.rules = { ...tokenizer.rules, block: RICH_MARKDOWN_BLOCK_RULES }
+      }
     }
   }
 

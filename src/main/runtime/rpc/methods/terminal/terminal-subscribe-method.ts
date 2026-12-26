@@ -76,7 +76,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
         if (isMobile && leaf?.ptyId) {
           // Opening a terminal counts as workspace use for cleanup.
-          runtime.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
+          runtime.parts.sidebar.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
         }
         if (!leaf?.ptyId) {
           const read = await runtime.readTerminal(params.terminal)
