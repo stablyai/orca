@@ -75,10 +75,11 @@ export async function resolveWorktreeAddBaseRef(
     return baseRef
   }
 
-  // Qualify base-picker revisions so tags cannot shadow branches: prefer remote refs for slash-containing names, local refs otherwise.
-  const candidates = baseRef.includes('/')
-    ? [`refs/remotes/${baseRef}`, `refs/heads/${baseRef}`]
-    : [`refs/heads/${baseRef}`]
+  // Match Git's short-name resolution, then fall back to remote-display names.
+  const candidates = [`refs/heads/${baseRef}`]
+  if (baseRef.includes('/')) {
+    candidates.push(`refs/remotes/${baseRef}`)
+  }
 
   for (const candidate of candidates) {
     if (await refExists(candidate)) {
