@@ -5,7 +5,8 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   carryOverUnconfirmedWslSessions,
-  resetAiVaultWslSessionCarryover
+  resetAiVaultWslSessionCarryover,
+  startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
@@ -38,6 +39,7 @@ import {
   truncateAiVaultListResult,
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -49,7 +51,7 @@ export class AiVaultLocalScanError extends Error {
     readonly scanId: string,
     readonly original: unknown
   ) {
-    super(original instanceof Error ? original.message : String(original))
+    super(errorMessage(original))
   }
 }
 
@@ -91,6 +93,7 @@ export async function listAiVaultSessions(
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -126,6 +129,7 @@ export async function listAiVaultSessions(
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
+          includeArchived: args?.includeArchived,
           limit: args?.limit,
           unlimited: args?.unlimited,
           scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
@@ -137,44 +141,43 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgressWithAliases
       )
-      const snapshot = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
-      // An old waiter can receive its snapshot, but cannot restore a deleted row's wake permission.
-      if (
-        scanSignal.aborted ||
-        startGeneration !== cacheGeneration ||
-        startForcedRefresh !== forcedRefreshEpoch
-      ) {
-        return snapshot
-      }
       const result = carryOverUnconfirmedWslSessions(
         key,
-        snapshot,
+        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
         wslConfirmed,
+        wslScan,
         roots.wslHomeDirs ?? []
       )
+      // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
         result.wslReaderPreparing === true ||
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-      const current = cachedLists.get(key)
       if (
-        args?.force === true ||
-        !current ||
-        current.expiresAt <= Date.now() ||
-        !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
+        !scanSignal.aborted &&
+        startGeneration === cacheGeneration &&
+        startForcedRefresh === forcedRefreshEpoch
       ) {
-        // A forced refresh supersedes every list: an older one for another scope (the
-        // scope-only view a full list also serves) must not be served after it.
-        if (args?.force === true) {
-          forgetAllCachedLists()
-          forcedRefreshEpoch++
-        }
-        if (!preparingWslReader) {
-          rememberCachedList({
-            key,
-            depth,
-            result,
-            expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-          })
+        const current = cachedLists.get(key)
+        if (
+          args?.force === true ||
+          !current ||
+          current.expiresAt <= Date.now() ||
+          !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
+        ) {
+          // A forced refresh supersedes every list: an older one for another scope (the
+          // scope-only view a full list also serves) must not be served after it.
+          if (args?.force === true) {
+            forgetAllCachedLists()
+            forcedRefreshEpoch++
+          }
+          if (!preparingWslReader) {
+            rememberCachedList({
+              key,
+              depth,
+              result,
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+            })
+          }
         }
       }
       return result

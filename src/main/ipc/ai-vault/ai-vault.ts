@@ -57,6 +57,7 @@ import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { aiVaultListKeyFlags } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import {
   resolveAiVaultSessionTitlesByHost,
   type RuntimeAiVaultSessionTitleResolver
@@ -126,8 +127,7 @@ async function listAiVaultSessions(
         ? [...new Set(scopePaths)].sort()
         : scopePaths,
     executionHostScope,
-    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
+    ...aiVaultListKeyFlags(args)
   })
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined

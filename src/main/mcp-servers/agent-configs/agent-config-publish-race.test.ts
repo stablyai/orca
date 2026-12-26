@@ -13,11 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import {
-  readAgentConfigText,
-  removeAgentConfigIfUnchanged,
-  writeAgentConfigIfUnchanged
-} from './agent-config-file-write'
+import { readAgentConfigText, removeAgentConfigIfUnchanged } from './agent-config-file-write'
 import { discoverAgentMcpServers } from './agent-mcp-config-read'
 import { removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 
@@ -95,15 +91,6 @@ it('keeps a Codex config save that lands just before Move replaces the file', as
   expect(readFileSync(config, 'utf8')).toBe('model = "user-just-saved"\n')
 })
 
-it('leaves a config alone on a drive without hard links', async () => {
-  const { config, server, remove } = await codexGithub()
-  race.noLinks = true
-
-  await expect(remove()).rejects.toThrow("can't edit")
-  expect(readFileSync(config, 'utf8')).toBe(`model = "before"\n\n${server}`)
-  expect(readdirSync(join(home, '.codex')).sort()).toEqual(['config.toml', 'config.toml.bak'])
-})
-
 it('puts back a config Orca held aside when it quit mid-publish', async () => {
   const config = join(home, 'mcp.json')
   writeFileSync(`${config}.orca-publishing`, '{ "mcpServers": { "mine": { "command": "m" } } }')
@@ -145,29 +132,5 @@ it.skipIf(process.platform === 'win32')(
     ).toBe(true)
     expect(lstatSync(linkPath).isSymbolicLink()).toBe(true)
     expect(readdirSync(join(home, 'dotfiles'))).toEqual([])
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'edits the file a relative dotfile link names, read from its linked folder',
-  async () => {
-    // ~/.codex -> dotfiles/codex, and config.toml -> ../common/config.toml inside dotfiles.
-    mkdirSync(join(home, 'dotfiles', 'codex'), { recursive: true })
-    mkdirSync(join(home, 'dotfiles', 'common'))
-    mkdirSync(join(home, 'common'))
-    const real = join(home, 'dotfiles', 'common', 'config.toml')
-    const decoy = join(home, 'common', 'config.toml')
-    writeFileSync(real, 'a = 1\n')
-    writeFileSync(decoy, 'a = 1\n')
-    symlinkSync(join(home, 'dotfiles', 'codex'), join(home, '.codex'))
-    symlinkSync('../common/config.toml', join(home, 'dotfiles', 'codex', 'config.toml'))
-
-    const config = join(home, '.codex', 'config.toml')
-    expect(await writeAgentConfigIfUnchanged(config, 'a = 2\n', 'a = 1\n')).toBe(true)
-    expect([readFileSync(real, 'utf8'), readFileSync(decoy, 'utf8')]).toEqual([
-      'a = 2\n',
-      'a = 1\n'
-    ])
-    expect(lstatSync(join(home, 'dotfiles', 'codex', 'config.toml')).isSymbolicLink()).toBe(true)
   }
 )

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import SyncDatabase from '../../sqlite/sync-database'
+import { readCodexGoneRunRollout } from '../../foreign-sqlite-readers/readers/codex-gone-run-rollout'
 import { basename, join } from 'node:path'
 import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
 import { handleOpenCodeSqliteRequest } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
@@ -86,6 +88,7 @@ vi.mock('../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 
 afterEach(async () => {
   resetAiVaultSessionListCacheForTests()
+  vi.mocked(readCodexGoneRunRolloutFromWorker).mockReset()
   vi.useRealTimers()
   finishScan = undefined
   running = true
@@ -136,6 +139,76 @@ it('refuses an indexed Codex export when the native thread moves during the read
     'The full conversation is unavailable.'
   )
 })
+
+it('refuses to guess a local thread page if its index is unreadable or missing', async () => {
+  account = await mkdtemp(join(tmpdir(), 'orca-md-local-'))
+  const sessions = join(account, 'sessions')
+  await mkdir(sessions)
+  const sessionId = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
+  const { filePath } = await writeCodexHistoryFixture(sessions, sessionId, ['original'])
+  const row = {
+    ...aiVaultSessionAt('/repo'),
+    agent: 'codex' as const,
+    codexHome: account,
+    filePath,
+    sessionId
+  }
+  pages = [row]
+  vi.mocked(readCodexGoneRunRolloutFromWorker).mockResolvedValue({ status: 'unsupported' })
+  await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('unavailable')
+  await writeCodexHistoryFixture(
+    sessions,
+    '01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb',
+    ['another branch'],
+    undefined,
+    sessionId
+  )
+  vi.mocked(readCodexGoneRunRolloutFromWorker).mockResolvedValue({ status: 'absent' })
+  await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('ambiguous')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'only exports the indexed archived rollout in the owning guest account',
+  async () => {
+    account = await mkdtemp(join(tmpdir(), 'orca-md-archive-'))
+    guestHome = toWindowsWslUncPath(account, 'Ubuntu')
+    const codexHome = join(account, '.codex')
+    const archive = join(codexHome, 'archived_sessions')
+    await mkdir(archive, { recursive: true })
+    await mkdir(join(codexHome, 'sessions'))
+    const sessionId = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
+    const { filePath } = await writeCodexHistoryFixture(archive, sessionId, ['archived'])
+    const row = {
+      ...aiVaultSessionAt('/repo'),
+      agent: 'codex' as const,
+      sessionId,
+      filePath: toWindowsWslUncPath(filePath, 'Ubuntu'),
+      codexHome: toWindowsWslUncPath(codexHome, 'Ubuntu')
+    }
+    pages = [row]
+    const db = new SyncDatabase(join(codexHome, 'state_5.sqlite'))
+    try {
+      db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT)')
+      db.prepare('INSERT INTO threads VALUES (?, ?)').run(sessionId, filePath)
+      // Recovery still accepts only plain dated session rollouts.
+      expect(
+        await readCodexGoneRunRollout({
+          codexHomePath: codexHome,
+          sqliteHomeEnv: null,
+          threadId: sessionId
+        })
+      ).toEqual({ status: 'unsupported' })
+      expect(await exportHistoryConversationMarkdown(row)).toBe(
+        '## User\n\narchived\n\n## Assistant\n\narchived answer'
+      )
+      const foreign = join(account, 'other', 'archived_sessions', basename(filePath))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(foreign)
+      await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('unavailable')
+    } finally {
+      db.close()
+    }
+  }
+)
 
 it('keeps WSL stopped when deletion invalidates a scan an export is waiting on', async () => {
   const row = { ...aiVaultSessionAt('/repo'), filePath: `${home}\\deleted.jsonl` }

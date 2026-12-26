@@ -62,9 +62,15 @@ export function readCodexStateThreadInfoFromWorker(
 export function readCodexGoneRunRolloutFromWorker(
   codexHomePath: string,
   sqliteHomeEnv: string | null,
-  threadId: string
+  threadId: string,
+  options?: { includeArchived?: boolean }
 ): Promise<CodexGoneRunRolloutRead> {
-  return sharedClient.readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
+  return sharedClient.readCodexGoneRunRollout({
+    codexHomePath,
+    sqliteHomeEnv,
+    threadId,
+    ...options
+  })
 }
 
 export function readCodexThreadGoalStatusFromWorker(

@@ -22,6 +22,7 @@ import { runWslProcess, type WslSpec } from '../../../../wsl/execution/wsl-runne
 import { describeWslProcessFailure } from '../../../../wsl/execution/wsl-process-failure'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { AI_VAULT_SCAN_ISSUE_COPY } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 
 type WslPreparationEntry = {
@@ -42,7 +43,7 @@ async function finishPreparation(distro: string, entry: WslPreparationEntry): Pr
     const runtime: OpenCodeWslRuntime = await prepare(distro, [...entry.extraPaths]).catch(
       (error: unknown) => ({
         distro,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     )
     if (runtime.executable || !entry.pendingExtraPaths?.size) {

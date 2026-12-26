@@ -184,20 +184,19 @@ export async function recoverImportedMarkdown(
     if (at === undefined || (!summary && at <= last) || !body) {
       return incompleteConversation()
     }
-    if (!isDeepStrictEqual(item.body, body)) {
-      // Older OMP decoders trimmed text blocks before storing the imported presentation.
-      if (
-        (agent !== 'omp' && agent !== 'pi') ||
+    // Older OMP decoders trimmed text blocks before storing the imported presentation.
+    if (
+      !isDeepStrictEqual(item.body, body) &&
+      ((agent !== 'omp' && agent !== 'pi') ||
         body.kind !== 'message' ||
         !isDeepStrictEqual(item.body, {
           ...body,
           blocks: body.blocks.map((block) =>
             block.type === 'text' ? { ...block, text: block.text.trim() } : block
           )
-        })
-      ) {
-        return incompleteConversation()
-      }
+        }))
+    ) {
+      return incompleteConversation()
     }
     if (!summary) {
       last = at

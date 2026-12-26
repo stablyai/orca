@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import { formatConversationMarkdown } from '../../../shared/native-chat/transcript/conversation-markdown'
 import { physicalLocalCodexGoneRunPath } from '../../codex/structured/threads/codex-gone-run-rollout'
 import type { CodexGoneRunRolloutRead } from '../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
@@ -56,8 +56,12 @@ export async function readCodexConversationMarkdown(
     }
     path = await sources.resolve(id)
     // Resolve only the account root. The index suffix is a name to compare, never a path to probe.
-    const root = await physicalLocalCodexGoneRunPath(index.sessionsRoot)
-    if (!matchesIndexedCodexRollout(root, before.suffix, path)) {
+    const archived = before.suffix.startsWith('archived_sessions/')
+    const root = await physicalLocalCodexGoneRunPath(
+      archived ? join(dirname(index.sessionsRoot), 'archived_sessions') : index.sessionsRoot
+    )
+    const suffix = archived ? before.suffix.slice('archived_sessions/'.length) : before.suffix
+    if (!matchesIndexedCodexRollout(root, suffix, path)) {
       return incompleteConversation()
     }
   }

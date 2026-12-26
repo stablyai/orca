@@ -204,7 +204,8 @@ export class ForeignSqliteReaderClient {
   }
 
   readCodexGoneRunRollout(query: CodexGoneRunRolloutQuery): Promise<CodexGoneRunRolloutRead> {
-    const key = JSON.stringify([query.codexHomePath, query.sqliteHomeEnv, query.threadId])
+    const { codexHomePath, sqliteHomeEnv, threadId, includeArchived } = query
+    const key = JSON.stringify([codexHomePath, sqliteHomeEnv, threadId, !!includeArchived])
     return this.codexGoneRunRollout.read(key, (id) => ({
       id,
       kind: 'codexGoneRunRollout',

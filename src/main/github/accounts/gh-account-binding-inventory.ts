@@ -39,9 +39,20 @@ export async function listGhAccountBindingInventory(
       wslDistro: target.wslDistro
     })
   ])
-  const accounts = requiredHost
+  const hostAccounts = requiredHost
     ? diagnostic.accounts.filter((entry) => entry.host.trim().toLowerCase() === requiredHost)
     : diagnostic.accounts
+  // gh lists an env-token login beside the same user's keyring login; only the keyring one binds.
+  const accounts = hostAccounts.filter(
+    (entry) =>
+      entry.source === 'keyring' ||
+      !hostAccounts.some(
+        (other) =>
+          other.source === 'keyring' &&
+          other.host.trim().toLowerCase() === entry.host.trim().toLowerCase() &&
+          other.user.toLowerCase() === entry.user.toLowerCase()
+      )
+  )
   return {
     capability,
     accounts

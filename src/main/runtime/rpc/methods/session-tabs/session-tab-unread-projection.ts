@@ -1,6 +1,5 @@
 import type { ActivityMarks } from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentListPublication } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import {
   agentAttentionTurnAt,
   isWindowlessAgentCleared,
@@ -8,14 +7,13 @@ import {
 } from '../../../../../shared/agent-status/presentation/agent-turn-unread'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { sessionTabPaneKey } from '../../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
-import type { AgentListFallbackMarks } from '../../../client/agent-list-verdict-mirror'
+import type { AgentListVerdictMirror } from '../../../client/agent-list-verdict-mirror'
 import { withFallbackActivity } from '../../../workspaces/process-listing/runtime-worktree-agent-rows'
 
 type SessionTab = RuntimeMobileSessionTabsResult['tabs'][number]
 
 export type SessionTabUnreadRuntime = {
-  readAgentListPublication?: () => AgentListPublication | null
-  readAgentListFallbacks?: () => ReadonlyMap<string, AgentListFallbackMarks>
+  agentList?: Pick<AgentListVerdictMirror, 'read' | 'readFallbacks'>
   readWindowlessMarks?: () => ActivityMarks | null
   readAgentStatusOfPanes?: (paneKeys: readonly string[]) => AgentStatusIpcPayload[]
 }
@@ -32,9 +30,9 @@ function unreadSortAtResolver(
   if (clientKind !== 'mobile') {
     return null
   }
-  const publication = runtime.readAgentListPublication?.() ?? null
+  const publication = runtime.agentList?.read() ?? null
   if (publication) {
-    const fallbacks = runtime.readAgentListFallbacks?.()
+    const fallbacks = runtime.agentList?.readFallbacks()
     let fallbackStatuses: Map<string, AgentStatusIpcPayload> | undefined
     return (tab) => {
       const paneKey = sessionTabPaneKey(tab)

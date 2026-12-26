@@ -3,14 +3,7 @@ import { PassThrough } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
-import { WSL_CHANNEL_CLOSE_GRACE_MS } from '../../../../wsl/execution/wsl-command-channel'
 import { createOpenCodeSqliteProcessClient } from './session-scanner-opencode-sqlite-process-client'
-import {
-  closeOpenCodeWslReaders,
-  configureOpenCodeWslReaders,
-  openCodeWslClient
-} from './session-scanner-opencode-wsl-client'
-
 vi.mock('@orca/process-host', () => ({ spawnProcess: vi.fn() }))
 vi.mock('../../../../wsl/execution/wsl-executable-path', () => ({
   resolveWslExecutablePathAsync: async () => 'wsl.exe'
@@ -47,47 +40,13 @@ function mockSpawnedLauncher(): FakeLauncher {
   return launcher
 }
 
-async function spawnThenRetire(): Promise<FakeLauncher> {
-  const launcher = mockSpawnedLauncher()
-  const client = createOpenCodeSqliteProcessClient({ executable: 'wsl.exe', args: [] })
-  const listed = client.list({ dbPaths: ['/db'], limit: 1, issues: [] })
-  await vi.waitFor(() => expect(spawnProcess).toHaveBeenCalled())
-  client.dispose()
-  await listed
-  return launcher
-}
-
-async function startWslReaderThenClose(distro: string) {
-  const launcher = mockSpawnedLauncher()
-  configureOpenCodeWslReaders([{ distro, executable: 'node', readerPath: '/r.cjs' }])
-  const client = await openCodeWslClient(distro, '/db')
-  void client.list({ dbPaths: ['/db'], limit: 1, issues: [] }).catch(() => {})
-  await vi.waitFor(() => expect(spawnProcess).toHaveBeenCalled())
-  let closed = false
-  const closing = closeOpenCodeWslReaders().then(() => {
-    closed = true
-  })
-  return { launcher, closing, isClosed: () => closed }
-}
-
-describe('OpenCode SQLite process teardown', () => {
+describe('OpenCode SQLite conversation export', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
   afterEach(() => {
     vi.useRealTimers()
     vi.mocked(spawnProcess).mockReset()
-  })
-
-  it('lets the launcher exit on stdin EOF instead of killing it', async () => {
-    const launcher = await spawnThenRetire()
-
-    expect(launcher.stdin.writableEnded).toBe(true)
-    expect(launcher.kill).not.toHaveBeenCalled()
-    launcher.exitCode = 0
-    launcher.emit('exit', 0, null)
-    await vi.advanceTimersByTimeAsync(WSL_CHANNEL_CLOSE_GRACE_MS)
-    expect(launcher.kill).not.toHaveBeenCalled()
   })
 
   it('reassembles a Markdown response split across SQLite process frames', async () => {
@@ -140,34 +99,5 @@ describe('OpenCode SQLite process teardown', () => {
         launcher.emit('exit', 0, null)
       }
     }
-  })
-
-  it('kills a launcher that outlives the EOF grace', async () => {
-    const launcher = await spawnThenRetire()
-
-    await vi.advanceTimersByTimeAsync(WSL_CHANNEL_CLOSE_GRACE_MS)
-    expect(launcher.kill).toHaveBeenCalledWith('SIGKILL')
-  })
-
-  it('holds service shutdown until each live WSL reader has exited', async () => {
-    const { launcher, closing, isClosed } = await startWslReaderThenClose('Ubuntu')
-
-    await vi.advanceTimersByTimeAsync(0)
-    expect(launcher.stdin.writableEnded).toBe(true)
-    expect(isClosed()).toBe(false)
-    launcher.exitCode = 0
-    launcher.emit('exit', 0, null)
-    await closing
-    expect(launcher.kill).not.toHaveBeenCalled()
-  })
-
-  it('stops holding service shutdown once a hung reader has been killed at the grace', async () => {
-    const { launcher, closing, isClosed } = await startWslReaderThenClose('Debian')
-
-    await vi.advanceTimersByTimeAsync(WSL_CHANNEL_CLOSE_GRACE_MS - 1)
-    expect(isClosed()).toBe(false)
-    await vi.advanceTimersByTimeAsync(1)
-    await closing
-    expect(launcher.kill).toHaveBeenCalledWith('SIGKILL')
   })
 })

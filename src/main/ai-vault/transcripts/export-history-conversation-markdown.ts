@@ -5,7 +5,10 @@ import {
   findLocalHistorySession
 } from '../listing/cached-session-list'
 import { isConfirmedWslHistoryRow } from '../listing/ai-vault-wsl-session-carryover'
-import { AI_VAULT_AGENT_SOURCES } from '../discovery/session-scanner-agent-sources'
+import {
+  AI_VAULT_AGENT_SOURCES,
+  DEFAULT_CODEX_HOME_DIR
+} from '../discovery/session-scanner-agent-sources'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import { readSessionConversationMarkdown } from './session-conversation-markdown'
 import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-discovery/native-chat-open-wake'
@@ -30,7 +33,8 @@ export async function exportHistoryConversationMarkdown(
   const distro = wslDistroForPath(source.filePath)
   const wakeBeforeScan = distro && isConfirmedWslHistoryRow(source)
   if (wakeBeforeScan) {
-    await wakeNativeChatTranscriptDistro(distro)
+    await wakeNativeChatTranscriptDistro(distro, signal)
+    signal?.throwIfAborted()
   }
   const row = await findLocalHistorySession(source, Boolean(wakeBeforeScan))
   signal?.throwIfAborted()
@@ -41,10 +45,12 @@ export async function exportHistoryConversationMarkdown(
     throw new Error('The provider transcript is unavailable.')
   }
   if (!wakeBeforeScan) {
-    await wakeNativeChatTranscriptDistro(wslDistroForPath(row.filePath))
+    await wakeNativeChatTranscriptDistro(wslDistroForPath(row.filePath), signal)
+    signal?.throwIfAborted()
   }
   if (row.agent === 'codex') {
     const options = await localAiVaultScanRoots()
+    signal?.throwIfAborted()
     const roots = AI_VAULT_AGENT_SOURCES.codex?.rootDirs(options, options.wslHomeDirs)
     if (!roots?.length) {
       throw new Error('The Codex session store is unavailable.')
@@ -82,18 +88,23 @@ export async function exportHistoryConversationMarkdown(
         signal
       )
     }
-    if (home) {
-      return readCodexConversationMarkdown(row.filePath, roots, {
-        sessionsRoot: join(home, 'sessions'),
-        read: () =>
-          readCodexGoneRunRolloutFromWorker(
-            home,
-            process.env.CODEX_SQLITE_HOME ?? null,
-            row.sessionId
-          )
-      })
+    // The scanner stores null for the default account, whose index is still authoritative.
+    const localHome = home ?? DEFAULT_CODEX_HOME_DIR
+    const sessionsRoot = join(localHome, 'sessions')
+    if (!roots.includes(sessionsRoot)) {
+      return incompleteConversation()
     }
-    return readSessionConversationMarkdown(row, roots)
+    return readCodexConversationMarkdown(row.filePath, [sessionsRoot], {
+      sessionsRoot,
+      unindexedThreadId: row.sessionId,
+      read: () =>
+        readCodexGoneRunRolloutFromWorker(
+          localHome,
+          process.env.CODEX_SQLITE_HOME ?? null,
+          row.sessionId,
+          { includeArchived: true }
+        )
+    })
   }
   return readSessionConversationMarkdown(row)
 }

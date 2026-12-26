@@ -1,5 +1,6 @@
 // What the host adds ahead of a person's words in a turn, beside the conversation's own ride-along.
 
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOpenerRows } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type {
   AgentJournalMessageItem,
@@ -9,7 +10,7 @@ import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/l
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
-import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journal-turn-opener-rows'
 
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
@@ -26,6 +27,12 @@ export type StructuredAgentSessionTurnContextPlan = {
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void
+}
+
+/** Receipts to overwrite after a send that wrote them never ran. */
+export type StructuredAgentSessionUnrunContext = {
+  keys: AgentSessionBotContextKeys
+  instructionsKey?: string
 }
 
 /** The session record's instructions receipt when the turn was planned (null: none, after a reset
@@ -46,17 +53,22 @@ export type StructuredAgentSessionTurnContext = {
   launchUpdate?: (
     sessionId: string,
     message: AgentJournalMessageItem,
-    held?: HeldInstructions
+    held?: HeldInstructions,
+    clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** A provider proved this input never ran after admitting it on write. */
-  unrun?: (sessionId: string, clientMessageId: string) => AgentSessionBotContextKeys | undefined
+  unrun?: (
+    sessionId: string,
+    clientMessageId: string
+  ) => StructuredAgentSessionUnrunContext | undefined
   /** An interrupted provider may have lost input already accepted on write. */
   providerDisconnected?: (sessionId: string) => void
-  /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
-  compacted?: (sessionId: string) => void
+  /** The provider compacted this conversation; earlier turn updates may have been summarized away.
+   *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
+  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with
@@ -85,18 +97,21 @@ export type StructuredAgentSessionTurnContext = {
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
-   *  `readItems` reads its journal as `turnEnded`'s does. */
+   *  `readItems` reads its journal as `turnEnded`'s does. `placed`, when a sent message still waited
+   *  then, resolves once that message can no longer join the turn: which message it answers is
+   *  unknown until then. */
   turnReplied?: (
     sessionId: string,
     turnId: string,
-    readItems: (since: number | null) => Promise<TurnEndedRows>
+    readItems: (since: number | null) => Promise<TurnEndedRows>,
+    placed?: Promise<void>
   ) => void
 }
 
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
-export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }
+export type TurnEndedRows = AgentJournalTurnOpenerRows & { cursor?: AgentJournalCursor }
 
 /** `turnEnded`'s `readItems`: a bounded window even on a chat's first end, whatever the chat holds. */
 export async function readTurnEndedItems(
@@ -113,6 +128,6 @@ export async function readTurnEndedItems(
   })
   return {
     ...(await readJournalTurnOpenerRows(reads, snapshot.items)),
-    head: snapshot.cursor.sequence
+    cursor: snapshot.cursor
   }
 }

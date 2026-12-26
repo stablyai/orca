@@ -34,22 +34,30 @@ export function nativeChatTranscriptDistro(
 
 /**
  * Opening or paging a chat is a user act: start its stopped distro so the gated transcript reads
- * that follow can run (E9). Later watch and poll reads stay background and never start it.
+ * that follow can run. Later watch and poll reads stay background and never start it.
  */
-export async function wakeNativeChatTranscriptDistro(distro: string | null): Promise<void> {
-  if (
-    !distro ||
-    !(await blockedWslDistroForPath('', distro, {
-      leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
-      fresh: true
-    }))
-  ) {
+export async function wakeNativeChatTranscriptDistro(
+  distro: string | null,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted()
+  if (!distro) {
+    return
+  }
+  const blocked = await blockedWslDistroForPath('', distro, {
+    leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+    fresh: true
+  })
+  // A cancelled export no longer authorizes a user-initiated start.
+  signal?.throwIfAborted()
+  if (!blocked) {
     return
   }
   // The read that follows reports any failure; this touch only has to start the distro.
-  await runAsWslUserAct(distro, () => wslGatedAccess(toWindowsWslPath('/', distro), 'exact')).catch(
-    () => {}
-  )
+  await runAsWslUserAct(distro, () =>
+    wslGatedAccess(toWindowsWslPath('/', distro), 'exact', signal)
+  ).catch(() => {})
+  signal?.throwIfAborted()
 }
 
 /**

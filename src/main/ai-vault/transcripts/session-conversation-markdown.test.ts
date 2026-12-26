@@ -10,7 +10,6 @@ import { afterEach, it, expect } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { writeOpenCodeSqliteDatabase } from '../scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
 import { readSqliteConversationMarkdown } from './sqlite-conversation-markdown'
-import { writeOpenCode2SqliteFixture } from '../scanner-fixtures/session-scanner-test-fixtures'
 import { readSessionConversationMarkdown } from './session-conversation-markdown'
 import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
 
@@ -87,7 +86,7 @@ it.each(['cursor', 'codebuddy', 'qoder', 'gemini'] as const)(
 it('uses OpenCode2 sequence order through a revert and refuses corrupt active messages', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-markdown-opencode2-'))
   directories.push(dir)
-  const dbPath = await writeOpenCode2SqliteFixture(dir)
+  const dbPath = join(dir, 'opencode-next.db')
   const sessionId = 'opencode2-session'
   const read = () =>
     readSqliteConversationMarkdown({
@@ -98,7 +97,15 @@ it('uses OpenCode2 sequence order through a revert and refuses corrupt active me
     })
   const db = new SyncDatabase(dbPath)
   try {
-    db.exec(`ALTER TABLE session_v2 ADD COLUMN revert TEXT;
+    db.exec(`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, project_id TEXT, parent_id TEXT,
+        slug TEXT, directory TEXT, title TEXT, version TEXT, time_created INTEGER,
+        time_updated INTEGER, time_archived INTEGER, revert TEXT);
+      CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER,
+        time_created INTEGER, time_updated INTEGER, data TEXT);
+      INSERT INTO session_v2 VALUES ('opencode2-session','proj-1',NULL,'slug','/tmp/opencode2',
+        'OpenCode 2 title','0.0.0-next-1',1777634000000,1777634001000,NULL,NULL);
+      INSERT INTO session_message VALUES ('msg_opencode2_1','opencode2-session','user',1,
+        1777634000500,1777634000500,'{"id":"msg_opencode2_1","type":"user","text":"OpenCode 2 title","time":{"created":1777634000500}}');
       INSERT INTO session_message VALUES ('end','opencode2-session','assistant',2,1,1,'{"text":"answer"}');
       INSERT INTO session_message VALUES ('undo','opencode2-session','user',3,2,2,'{');
       UPDATE session_v2 SET revert = '{"messageID":"undo"}'`)

@@ -2,6 +2,7 @@ import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript
 import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
+import { decodeMuseTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-muse'
 import { decodeOmpChatTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 import { createReadStream } from 'node:fs'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
@@ -93,5 +94,6 @@ export const TRANSCRIPT_DECODERS = {
     decodeCodexTranscriptLine(line, fallbackId, { historyImport: true }),
   copilot: decodeCopilotTranscriptLine,
   grok: decodeGrokTranscriptLine,
+  muse: decodeMuseTranscriptLine,
   omp: decodeOmpChatTranscriptLine
 } as const

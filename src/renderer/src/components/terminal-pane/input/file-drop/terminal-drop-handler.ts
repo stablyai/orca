@@ -22,7 +22,6 @@ import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-int
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { useAppStore } from '@/store/index'
 import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
-import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
 type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {

@@ -1,3 +1,4 @@
+import type { WorkflowRunView } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import {
@@ -10,15 +11,45 @@ export type LiveRailWorker = WorkerDockEntry & { question?: string }
 /** A background task's row and the id its Stop names, or null when it can't be stopped. */
 export type LiveRailTask = { row: AgentChildRowModel; stopId: string | null }
 
+/** A workflow run with a progress snapshot, running or ended. */
+export type LiveRailWorkflow = {
+  id: string
+  title: string
+  run: WorkflowRunView
+  /** Why a failed run failed, as the provider said it. */
+  error: string | null
+  startedAt: number
+  /** What its running row says of itself when it waits on something. */
+  waiting: boolean
+  /** Its running row, which keeps the Stop it has as a task; null once it ended. */
+  task: LiveRailTask | null
+  /** The run is over; one that only lost contact is not. */
+  ended: boolean
+  /** Agents it finished, counted once it ended. */
+  done: number
+  /** Failures still worth a mark on the rail: an old run's are its row's to tell. */
+  failures: number
+}
+
 export type LiveRailWork = {
+  workflows: readonly LiveRailWorkflow[]
   tasks: readonly LiveRailTask[]
+  /** Agents that ended well, until the next send. */
+  finished: readonly LiveRailTask[]
   /** The host says work runs that it doesn't list. */
   unlisted: boolean
   workers: readonly LiveRailWorker[]
   plan: NativeChatTaskList | null
 }
 
-export type LiveRailPillKind = 'failed' | 'needs-you' | 'plan' | 'tasks' | 'workers'
+export type LiveRailPillKind =
+  | 'failed'
+  | 'needs-you'
+  | 'plan'
+  | 'workflows'
+  | 'tasks'
+  | 'workers'
+  | 'finished'
 
 /** What a pill says beside its glyph: the one thing's name, its kind and count, a bare count, or nothing. */
 export type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
@@ -35,6 +66,8 @@ export type LiveRailPill = {
   worker: LiveRailWorker | null
   /** The workers its logos show. */
   agents: readonly LiveRailWorker[]
+  /** Failed workflow agents, at least one when a run itself failed: a workflows pill reads red. */
+  failures: number
 }
 
 /** Failed for good: an unexpected exit whose dispatch is still open has not settled yet. */
@@ -63,8 +96,25 @@ function pill(kind: LiveRailPillKind, count: number, fields: Partial<LiveRailPil
     task: null,
     worker: null,
     agents: [],
+    failures: 0,
     ...fields
   }
+}
+
+function agentCount(rows: readonly AgentChildRowModel[]): number {
+  return rows.reduce((sum, row) => sum + 1 + agentCount(row.owned), 0)
+}
+
+/** Whether everything listed is over: only finished work is left to read. */
+export function liveRailOnlyFinished(work: LiveRailWork): boolean {
+  return (
+    work.workflows.length + work.finished.length > 0 &&
+    work.workflows.every((workflow) => workflow.ended) &&
+    !work.plan?.tasks.some((task) => task.status !== 'completed') &&
+    !work.tasks.length &&
+    !work.unlisted &&
+    !work.workers.length
+  )
 }
 
 /** One pill per kind of live work, what needs you first. Three or more drop their times and the
@@ -89,6 +139,27 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   }
   if (work.plan && work.plan.tasks.length) {
     pills.push(pill('plan', work.plan.tasks.length, { words: 'name' }))
+  }
+  // Finished work speaks only once nothing of its kind runs; ended runs' failures always do.
+  const failures = work.workflows.reduce((sum, workflow) => sum + workflow.failures, 0)
+  const open = work.workflows.filter((workflow) => !workflow.ended)
+  const settled = !open.length && (failures > 0 || (!work.tasks.length && !work.unlisted))
+  const done =
+    work.workflows.reduce((sum, workflow) => sum + workflow.done, 0) +
+    agentCount(work.finished.map((task) => task.row))
+  if (settled && done) {
+    pills.push(pill('finished', done, { words: 'kind', failures }))
+  } else if (open.length || (settled && work.workflows.length)) {
+    const running = open.filter((workflow) => workflow.run.state === 'running')
+    const shown = open.length ? open : work.workflows
+    pills.push(
+      pill('workflows', shown.length, {
+        words: 'kind',
+        task: shown.length === 1 ? shown[0].task : null,
+        startedAt: oldest(running.map((workflow) => workflow.startedAt)),
+        failures
+      })
+    )
   }
   if (work.tasks.length || work.unlisted) {
     const only = work.tasks.length === 1 && !work.unlisted ? work.tasks[0] : null
@@ -120,7 +191,7 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   }
   if (pills.length >= 4) {
     for (const each of pills) {
-      if (each.kind === 'tasks' || each.kind === 'workers') {
+      if (['workflows', 'tasks', 'workers', 'finished'].includes(each.kind)) {
         each.words = 'count'
       }
     }
@@ -134,5 +205,6 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
 /** The lone pill's Stop target, if it stands for exactly one task that can stop. Workers stop on
  *  the desktop: the host doesn't take a worker's Stop from a phone. */
 export function liveRailLoneStop(only: LiveRailPill): { task: LiveRailTask } | null {
-  return only.lone && only.kind === 'tasks' && only.task?.stopId ? { task: only.task } : null
+  const stoppable = only.kind === 'tasks' || only.kind === 'workflows'
+  return only.lone && stoppable && only.task?.stopId ? { task: only.task } : null
 }
