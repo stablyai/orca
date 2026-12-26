@@ -1,6 +1,7 @@
 import { createAgentCliSchedule } from './agent-cli-schedule'
 import { ReceiptHistory } from './agent-cli-receipt-history'
-import { agentCliAutoUpdateOffer, cachedTarget } from './agent-cli-auto-update-offer'
+import { admitLocal } from './agent-cli-local-update'
+import { agentCliAutoUpdateOffer, cachedTarget, localOffer } from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -33,7 +34,7 @@ type Fence = ReturnType<typeof captureAgentCliPolicy>
 
 export function createAgentCliAutoUpdate(
   store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
-  busy: () => boolean,
+  busy: (agent?: AgentCliAutoUpdateState['agent']) => boolean,
   notify: (state: AgentCliAutoUpdateState) => void
 ) {
   let controller: AbortController | undefined
@@ -48,7 +49,17 @@ export function createAgentCliAutoUpdate(
     effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
     allowed(fence)
   const queued = () => (started ? undefined : controller)
-  const schedule = createAgentCliSchedule(store, automatic, busy, evaluate, queued, notify, recover)
+  let active: AgentCliAutoUpdateState['agent'] = 'claude'
+  const schedule = createAgentCliSchedule(
+    store,
+    automatic,
+    busy,
+    evaluate,
+    queued,
+    notify,
+    recover,
+    () => active
+  )
 
   async function autoPlan(fence = captureAgentCliPolicy()) {
     const valid = () => !disposed && automatic(fence) && !busy()
@@ -76,6 +87,9 @@ export function createAgentCliAutoUpdate(
     request: AutoRunRequest,
     fence = captureAgentCliPolicy()
   ): Promise<Receipt> {
+    if (request.agent !== 'claude') {
+      throw new Error('Unsupported automatic update')
+    }
     const flight = flights.get(request.requestId)
     if (flight) {
       checkRequest(flight.request, request)
@@ -122,20 +136,28 @@ export function createAgentCliAutoUpdate(
     return history.resume?.() ?? recovery
   }
 
-  async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
+  async function evaluate(
+    fence: Fence,
+    row?: Receipt,
+    agent: AgentCliAutoUpdateState['agent'] = 'claude'
+  ): Promise<Receipt | undefined> {
     const changed = row ? undefined : notify
     const authorized = () => !disposed && automatic(fence)
     if (!row && (!authorized() || controller)) {
       return
     }
     controller ??= new AbortController()
+    active = agent
     const { signal } = controller
     try {
       await recover()
-      if (signal.aborted || busy() || !authorized() || (row && row.agent !== 'claude')) {
+      if (signal.aborted || busy(agent) || !authorized() || (row && row.agent !== 'claude')) {
         return
       }
-      const eligible = await agentCliAutoUpdateOffer(store.getSettings(), !!row)
+      const eligible =
+        agent === 'claude'
+          ? await agentCliAutoUpdateOffer(store.getSettings(), !!row)
+          : await localOffer(store.getSettings(), agent)
       if (
         !eligible ||
         signal.aborted ||
@@ -144,14 +166,15 @@ export function createAgentCliAutoUpdate(
       ) {
         return
       }
-      const { candidate, cli, targetVersion, channel } = eligible
+      const { cli, targetVersion, channel } = eligible
+      const local = 'local' in eligible ? eligible.local : undefined
       const install = { root: history.root, program: cli.program, channel }
       const valid = () =>
         !signal.aborted &&
         authorized() &&
-        !busy() &&
+        !busy(agent) &&
         store.getSettings() === eligible.settings &&
-        cachedTarget(channel) === targetVersion
+        (!!local || cachedTarget(channel) === targetVersion)
       const attempt = {
         outcome: 'pending' as const,
         highestTargetVersion: targetVersion,
@@ -169,7 +192,7 @@ export function createAgentCliAutoUpdate(
       if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
         return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
       }
-      row ??= history.scheduled(targetVersion)
+      row ??= history.scheduled(targetVersion, agent)
       if (row.outcome === 'deferred') {
         row.installKey = installKey(install)
         row.attemptedAt = attempt.attemptedAt
@@ -183,7 +206,8 @@ export function createAgentCliAutoUpdate(
         return
       }
       let reserved = false
-      const result = await runAgentCliUpdate('claude', eligible.settings, {
+      const result = await runAgentCliUpdate(agent, eligible.settings, {
+        local,
         valid,
         cli,
         targetVersion,
@@ -191,12 +215,14 @@ export function createAgentCliAutoUpdate(
         admit: async (current, installedVersion) => {
           if (
             !valid() ||
-            (await claudeUpdateChannel(current.env)) !== install.channel ||
-            !(await isAgentCliAutoUpdateEligible({
-              ...candidate,
-              cli: current,
-              installedVersion
-            })) ||
+            !('candidate' in eligible
+              ? (await claudeUpdateChannel(current.env)) === install.channel &&
+                (await isAgentCliAutoUpdateEligible({
+                  ...eligible.candidate,
+                  cli: current,
+                  installedVersion
+                }))
+              : await admitLocal(eligible.local, installedVersion, targetVersion)) ||
             !valid()
           ) {
             return false
@@ -206,7 +232,7 @@ export function createAgentCliAutoUpdate(
         },
         onStart: () => {
           started = true
-          changed?.({ agent: 'claude', status: 'running', targetVersion })
+          changed?.({ agent, status: 'running', targetVersion })
         }
       }).catch(() => ({ ok: false as const, output: 'Update failed' }))
       if (reserved && !started) {
@@ -215,7 +241,7 @@ export function createAgentCliAutoUpdate(
         const outcome = result.ok ? 'succeeded' : 'failed'
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'
-        const update = { agent: 'claude' as const, targetVersion }
+        const update = { agent, targetVersion }
         let recorded = false
         const terminal: Receipt = { ...row, outcome }
         const code = detail === 'Update failed' ? 'install' : 'verification'
@@ -237,7 +263,7 @@ export function createAgentCliAutoUpdate(
         throw error
       }
       if (started && !disposed) {
-        changed({ agent: 'claude', status: 'idle' })
+        changed({ agent, status: 'idle' })
       }
       if (!signal.aborted) {
         console.warn('[agent-cli-update] Automatic update deferred', error)
@@ -246,7 +272,7 @@ export function createAgentCliAutoUpdate(
       try {
         if (changed && !started && row?.outcome === 'pending') {
           // A check asked while it held the CLI may have had no read to answer with.
-          await saveReceipt(row, false, undefined, history, 'remove').then(() => announce('claude'))
+          await saveReceipt(row, false, undefined, history, 'remove').then(() => announce(agent))
         }
       } finally {
         if (changed) {

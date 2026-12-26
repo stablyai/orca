@@ -12,10 +12,15 @@ export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
   busy: () => boolean,
-  evaluate: (fence: Fence) => Promise<unknown>,
+  evaluate: (
+    fence: Fence,
+    row?: undefined,
+    agent?: AgentCliAutoUpdateState['agent']
+  ) => Promise<unknown>,
   queued: () => AbortController | undefined,
   notify: (state: AgentCliAutoUpdateState) => void,
-  start: () => Promise<void>
+  start: () => Promise<void>,
+  active: () => AgentCliAutoUpdateState['agent']
 ) {
   let current = captureAgentCliPolicy()
   let timer: NodeJS.Timeout | undefined
@@ -29,7 +34,7 @@ export function createAgentCliSchedule(
     if (current !== captureAgentCliPolicy()) {
       current = captureAgentCliPolicy()
       cancel()
-      notify({ agent: 'claude', status: 'idle' })
+      notify({ agent: active(), status: 'idle' })
     }
     schedule()
   })
@@ -60,6 +65,11 @@ export function createAgentCliSchedule(
           }
           if (due === timer) {
             await evaluate(fence)
+          }
+        }
+        for (const agent of ['codex', 'opencode2'] as const) {
+          if (due === timer && automatic(fence)) {
+            await evaluate(fence, undefined, agent)
           }
         }
       } catch (error) {

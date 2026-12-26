@@ -1,3 +1,8 @@
+import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
+import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { hasLocalVersion, installedVersion as readVersion } from './agent-cli-installed-version'
+import { bindLocal, localTarget, stable, type LocalAgent } from './agent-cli-local-update'
 import { basename } from 'node:path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
@@ -50,4 +55,40 @@ export async function agentCliAutoUpdateOffer(
   return cachedTarget(channel) === targetVersion
     ? { candidate, cli, targetVersion, settings, installedVersion, channel }
     : undefined
+}
+
+export async function localOffer(
+  settings: ReturnType<RuntimeStore['getSettings']>,
+  agent: LocalAgent
+) {
+  if (
+    settings.agentCliUpdateMode !== 'auto' ||
+    settings.checkAgentCliUpdates === false ||
+    settings.agentCliAutoUpdateDefault === 'on' ||
+    effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) !== 'auto' ||
+    !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
+    hasExplicitTuiLaunchCommand(settings, agent) ||
+    (agent === 'codex' && (process.platform !== 'darwin' || process.arch !== 'arm64')) ||
+    !hasLocalVersion(agent)
+  ) {
+    return
+  }
+  const env = await hostShellEnvironment()
+  const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
+  if (env[optOut] || settings.agentDefaultEnv?.[agent]?.[optOut]) {
+    return
+  }
+  const cli = await findOwnAgentCli(agent, settings)
+  const installedVersion = cli && (await readVersion(agent, cli, 'cached'))
+  if (!cli || !installedVersion || !stable(agent, installedVersion)) {
+    return
+  }
+  const local = await bindLocal(agent, cli).catch(() => null)
+  if (!local || (local.version && local.version !== installedVersion)) {
+    return
+  }
+  const targetVersion = await localTarget(agent)
+  if (targetVersion && compareAppVersions(targetVersion, installedVersion) > 0) {
+    return { local, cli, installedVersion, targetVersion, settings, channel: 'latest' as const }
+  }
 }
