@@ -33,6 +33,7 @@ import { createWorkspaceSpaceSlice } from './slices/workspace-cleanup/workspace-
 import {
   createClaudeUsageSlice,
   createCodexUsageSlice,
+  createMistralVibeUsageSlice,
   createMuseUsageSlice,
   createOpenCodeUsageSlice
 } from './slices/usage/usage-provider-slices'
@@ -135,6 +136,7 @@ export const useAppStore = createChunkedStore<AppState>()(
               ...createClaudeUsageSlice(...a),
               ...createCodexUsageSlice(...a),
               ...createOpenCodeUsageSlice(...a),
+              ...createMistralVibeUsageSlice(...a),
               ...createMuseUsageSlice(...a),
               ...createBrowserSlice(...a),
               ...createRateLimitSlice(...a),

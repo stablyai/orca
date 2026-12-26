@@ -36,7 +36,9 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null | undefined
+    ? K
+    : never
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
@@ -262,11 +264,11 @@ function addNotSetUpPlaceholders(
     ...remote,
     ...mapProviders((key) => {
       if (rawRemote[key] === undefined) {
-        return remote[key]
+        return remote[key] ?? null
       }
       const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
       if (!ownerNotSetUp) {
-        return remote[key]
+        return remote[key] ?? null
       }
       return ownerPlaceholderSnapshot(key, describeOwnerNotSetUp(ownerNotSetUp, translate), {
         ownerNotSetUp
@@ -320,7 +322,7 @@ export function resolveOwnerUsageRateLimits(
           !isProviderConfigured(provider) &&
           !hasUsageData(provider))
       ) {
-        return provider
+        return provider ?? null
       }
       return stamp(key)
     })

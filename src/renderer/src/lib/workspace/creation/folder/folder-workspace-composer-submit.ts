@@ -1,11 +1,11 @@
+import { useUnsentFolderPrompts } from '@/components/sidebar/workspace-creation/folder/unsent-folder-prompts'
+import { revealFolderAfterStartupRefusal } from '@/components/sidebar/workspace-creation/folder/reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
   buildFolderWorkspaceHostStartupPayload
 } from './folder-workspace-startup-payload'
-import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
-import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { reviewFolderSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
 import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -21,7 +21,7 @@ import { openCreatedFolderWorkspace } from './folder-workspace-opening'
 
 export async function submitFolderWorkspaceCreate(
   params: SubmitFolderWorkspaceCreateParams
-): Promise<boolean> {
+): Promise<'created' | 'created-not-revealed' | 'creation-failed'> {
   const {
     projectGroup,
     setupSupported = false,
@@ -72,24 +72,29 @@ export async function submitFolderWorkspaceCreate(
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {
-    return false
+    return 'creation-failed'
   }
-  const workspace = result.folderWorkspace
+  reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
   if (isSecondarySidebarWindow()) {
     await claimCreatedWorkspaceInCurrentWindow({
       hostId: getRepoExecutionHostId(projectGroup),
-      workspaceKey: folderWorkspaceKey(workspace.id)
+      workspaceKey: folderWorkspaceKey(
+        'createdFolderWorkspaceId' in result
+          ? result.createdFolderWorkspaceId
+          : result.folderWorkspace.id
+      )
     })
   }
-  reviewSetupTrustMismatch(
-    useAppStore.getState,
-    projectGroupHookTrustKey(projectGroup),
-    getRepoExecutionHostId(projectGroup),
-    { ...result, worktree: folderWorkspaceToWorktree(workspace) },
-    runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-  )
+  if ('createdFolderWorkspaceId' in result) {
+    if (note.trim()) {
+      useUnsentFolderPrompts.getState().retain(note)
+    }
+    const outcome = revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+    if (!params.isCancelled?.()) {
+      params.onOpenChange(false, { preserveDraft: true })
+    }
+    return outcome
+  }
   const cancelled = params.isCancelled?.() ?? false
 
   const startup = buildFolderWorkspaceStartupPayload({
@@ -118,5 +123,5 @@ export async function submitFolderWorkspaceCreate(
     // Creation succeeded; a transient activation failure must not keep its completed modal open.
     console.error('Failed to activate folder workspace after create:', error)
   }
-  return true
+  return 'created'
 }

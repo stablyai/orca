@@ -69,6 +69,8 @@ export type AgentSessionOptionCatalog = {
   modelApply: CatalogOptionApply
   /** Opts this agent into structured per-worker launch overrides. */
   supportsWorkerLaunchPreferences?: true
+  /** Named effort levels come from each installed model and are validated on the execution host. */
+  validatesWorkerEffortFromListing?: true
   /** Launch-safe options for opaque model ids that are absent from the static catalog. */
   unknownModelOptions?: CatalogOption[]
   /** Show the model-independent options even when the agent lists no models and none is tracked. */

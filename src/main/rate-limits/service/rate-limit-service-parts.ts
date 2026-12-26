@@ -1,3 +1,4 @@
+import { MistralVibeUsage } from './service-mistral-vibe-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { AccountUsageRequests } from './account-usage-requests'
@@ -119,7 +120,11 @@ export function createRateLimitServiceParts(host: {
     siblings,
     requeueFull: (...args) => queue.requeueFull(...args)
   })
-  const fullCycle = new FullUsageCycle({ ...shared, siblings }, preparation)
+  const vibe: MistralVibeUsage = new MistralVibeUsage({
+    ...shared,
+    fetchAll: () => polling.fetchAll({ force: true })
+  })
+  const fullCycle = new FullUsageCycle({ ...shared, siblings }, preparation, vibe)
   const queue: SharedFetchQueue = new SharedFetchQueue({
     ...shared,
     runners: {
@@ -167,6 +172,7 @@ export function createRateLimitServiceParts(host: {
   })
 
   const parts = {
+    vibe,
     ...shared,
     siblings,
     antigravity,

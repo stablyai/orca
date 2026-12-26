@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -26,83 +26,65 @@ export function wslTranscriptFsProcessForkEnv(
   return nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, baseEnv, platform))
 }
 
-export function resolveWslTranscriptFsAotLaunch(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): {
-  program: string
-  args: string[]
-  env: NodeJS.ProcessEnv
-  serialization: 'json' | 'advanced'
-} | null {
-  const bunCompiledHost = isBunCompiledHostProcess()
-  const desktopAotRuntime = bunCompiledHost ? null : resolveDesktopBunAotRuntimePath()
-  const program = bunCompiledHost ? process.execPath : desktopAotRuntime
-  if (!program) {
-    return null
+type AotTarget = { program: string; serialization: 'json' | 'advanced' }
+export type WslTranscriptFsLaunch = AotTarget | string
+
+export function resolveWslTranscriptFsAotTarget(): AotTarget | null {
+  if (isBunCompiledHostProcess()) {
+    return { program: process.execPath, serialization: 'advanced' }
   }
-  const serialization = desktopAotRuntime ? 'json' : 'advanced'
+  const program = resolveDesktopBunAotRuntimePath()
+  return program ? { program, serialization: 'json' } : null
+}
+
+function forkAotProcess({ program, serialization }: AotTarget): ChildProcess {
   const env: NodeJS.ProcessEnv = {
-    ...wslTranscriptFsProcessForkEnv(baseEnv, platform),
+    ...wslTranscriptFsProcessForkEnv(),
     ...desktopAppResourcesPathEnv(),
     ...(serialization === 'json' ? { [WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV]: '1' } : {})
   }
   deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
   env.BUN_OPTIONS = '--smol'
-  return {
+  const child = spawnProcess({
     program,
     args: buildOrcaInternalChildArgs('wsl-transcript-fs-process-entry'),
+    cwd: dirname(program),
     env,
-    // Node↔Bun IPC uses structured JSON serialization; Bun↔Bun keeps advanced serialization.
-    serialization
+    serialization,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc']
+  })
+  if (serialization === 'json') {
+    markStructuredJsonWslTranscriptFsChild(child)
   }
+  return child
 }
 
-export function resolveWslTranscriptFsProcessEntryPath(
-  moduleDir: string,
-  resourcesPath: string | undefined = process.resourcesPath,
-  pathExists: (path: string) => boolean = existsSync
-): string {
-  // Probe out/main and chunks; scanner Node children lack resourcesPath and need unpacked __dirname paths.
-  const toUnpackedDir = (dir: string): string =>
-    dir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
-  for (const baseDir of [moduleDir, join(moduleDir, '..')].map(toUnpackedDir)) {
-    const candidate = join(baseDir, PROCESS_ENTRY_FILENAME)
-    if (pathExists(candidate)) {
+export async function resolveWslTranscriptFsProcessEntryPath(
+  moduleDir = __dirname,
+  resourcesPath: string | undefined = process.resourcesPath
+): Promise<string> {
+  const unpacked = moduleDir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
+  // Only probe the application bundle and its unpacked copy; cwd may belong to a cloned repository.
+  const candidates = [
+    join(unpacked, PROCESS_ENTRY_FILENAME),
+    join(unpacked, '..', PROCESS_ENTRY_FILENAME)
+  ]
+  if (resourcesPath) {
+    candidates.push(join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME))
+  }
+  for (const candidate of candidates) {
+    if ((await stat(candidate).catch(() => undefined))?.isFile()) {
       return candidate
     }
   }
-  if (resourcesPath) {
-    const packaged = join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME)
-    if (pathExists(packaged)) {
-      return packaged
-    }
-  }
-  // Fail closed beside this bundle. Never fork from process.cwd(): a cloned repo could plant out/main/<entry>.js.
-  return join(toUnpackedDir(moduleDir), PROCESS_ENTRY_FILENAME)
+  throw new Error(`WSL transcript filesystem process entry not found: ${candidates[0]}`)
 }
 
-export function forkWslTranscriptFsProcess(): ChildProcess {
-  const aotLaunch = resolveWslTranscriptFsAotLaunch()
-  if (aotLaunch) {
-    const child = spawnProcess({
-      program: aotLaunch.program,
-      args: aotLaunch.args,
-      cwd: dirname(aotLaunch.program),
-      env: aotLaunch.env,
-      serialization: aotLaunch.serialization,
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc']
-    })
-    if (aotLaunch.serialization === 'json') {
-      markStructuredJsonWslTranscriptFsChild(child)
-    }
-    return child
+export function forkWslTranscriptFsProcess(launch: WslTranscriptFsLaunch): ChildProcess {
+  if (typeof launch !== 'string') {
+    return forkAotProcess(launch)
   }
-  const entryPath = resolveWslTranscriptFsProcessEntryPath(__dirname)
-  if (!existsSync(entryPath)) {
-    throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
-  }
-  return fork(entryPath, [], {
+  return fork(launch, [], {
     env: wslTranscriptFsProcessForkEnv(),
     execArgv: [],
     serialization: 'advanced',

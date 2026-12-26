@@ -29,3 +29,8 @@ export function settleSiblingProviderResult(
     status: 'error'
   }
 }
+
+export function settleOpenCodeUsageResult(settled: SettledProviderResult): ProviderRateLimits {
+  const reading = settleSiblingProviderResult('opencode-go', settled)
+  return settled.status === 'fulfilled' ? reading : { ...reading, monthly: null }
+}

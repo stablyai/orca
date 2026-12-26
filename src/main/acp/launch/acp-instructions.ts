@@ -24,6 +24,8 @@ import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-s
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
+  /** Private instruction folders opened alongside the workspace by supporting agents. */
+  additionalDirectories?: string[]
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>

@@ -1,3 +1,4 @@
+import { guardVibeRetryInput } from './vibe-held-paste'
 import {
   AGENT_PROMPT_SUBMIT,
   agentPromptSubmitJoinsPasteFrame,
@@ -42,6 +43,7 @@ export class AgentPromptAttempt {
   /** OMP needs the paste and its Enter in one write. */
   readonly joinsPasteFrame: boolean
   readonly dueEdgeBeforeWrite: DueEdge | undefined
+  private readonly input: ReturnType<typeof guardVibeRetryInput>
   private readonly writeHostPlatform: NodeJS.Platform
   private readonly baselineBeforePaste: AgentPromptActivity | undefined
   private readonly guard: ReturnType<AgentPromptControls['writability']['createGuard']>
@@ -62,6 +64,12 @@ export class AgentPromptAttempt {
     const { handle, ptyId, generation } = target
     const pty = deps.records.ptysById.get(ptyId)
     this.writeHostPlatform = resolvePtyWriteHostPlatform(pty)
+    this.input = guardVibeRetryInput(
+      (bytes) => this.send(bytes),
+      this.writeHostPlatform === 'win32' && deps.agents.getPtyAgent(ptyId) === 'mistral-vibe'
+        ? () => deps.records.terminalRunFacts.readTypedInputRevision(ptyId)
+        : undefined
+    )
     // The program in front reads the bytes; what was launched stands in for it only during startup.
     this.joinsPasteFrame = agentPromptSubmitJoinsPasteFrame(
       pty?.foregroundAgent ?? pty?.launchAgent
@@ -127,7 +135,9 @@ export class AgentPromptAttempt {
     const { pastePayload, filePath } = this.write
     this.armRenderGate()
     this.assertInputAdmitted()
-    if (!this.send(this.joinsPasteFrame ? pastePayload + AGENT_PROMPT_SUBMIT : pastePayload)) {
+    if (
+      !this.input.write(this.joinsPasteFrame ? pastePayload + AGENT_PROMPT_SUBMIT : pastePayload)
+    ) {
       throw new Error('terminal_not_writable')
     }
     this.pastedAt = Date.now()
@@ -191,9 +201,9 @@ export class AgentPromptAttempt {
       rearmRenderGate: () => this.armRenderGate(),
       writePaste: () => {
         this.assertInputAdmitted()
-        return this.send(write.pastePayload)
+        return this.input.write(write.pastePayload)
       },
-      writeSubmit: (bytes) => this.send(bytes),
+      writeSubmit: this.input.write,
       onSubmitWritten: options.onSubmitWritten
     })
   }
@@ -219,6 +229,7 @@ export class AgentPromptAttempt {
           options.assertContinuation?.()
         },
         prompt: write.prompt,
+        inputStillCurrent: this.input.isCurrent,
         heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
           this.writeHostPlatform,
           agent,

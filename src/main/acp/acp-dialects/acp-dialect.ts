@@ -1,9 +1,6 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type {
-  AgentSessionContextUsage,
-  AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type * as usage from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -171,12 +168,12 @@ export type AcpDialectNotification =
       /** A held provisional failure fails the turn only when the prompt fails; any other end
        *  flushes it as text. */
       commitOnlyOnFailure?: true
-      usage?: AgentSessionContextUsage
+      usage?: usage.AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
       /** Used count from a completed response's billing; applies only while the session has never
        *  reported `usage.used`. */
-      billedUsed?: AgentSessionContextUsed
+      billedUsed?: usage.AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -236,6 +233,8 @@ type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateNormaliz
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {
+  /** Named message chunks carry complete text, including provider revisions. */
+  messageSnapshots?: true
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -390,7 +389,7 @@ export type AcpDialect = AcpDialectBase & {
   keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
-  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
+  promptUsage?(meta: unknown, at: number): usage.AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */

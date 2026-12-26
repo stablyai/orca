@@ -1,3 +1,4 @@
+import type * as AcpConnectionModule from '../../acp/process/acp-agent-connection'
 import {
   existsSync,
   mkdirSync,
@@ -115,7 +116,10 @@ function connect(launch: ProviderProcessLaunch) {
   return child
 }
 
-vi.mock('../../acp/process/acp-agent-connection', () => ({ createAcpAgentConnection: connect }))
+vi.mock('../../acp/process/acp-agent-connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof AcpConnectionModule>()),
+  createAcpAgentConnection: connect
+}))
 
 it('checks compatibility and the current login without recovering an unrelated live turn', async () => {
   const host = fakeHost()

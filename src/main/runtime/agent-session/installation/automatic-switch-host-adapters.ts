@@ -31,11 +31,7 @@ import type { RecoveryContextCache } from '../lifecycle/structured-session-recov
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
-import {
-  createAntigravityAutomaticTerminalAdapter,
-  createClaudeAutomaticTerminalAdapter,
-  type AutomaticTerminalRuntime
-} from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import * as terminalAdapters from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
@@ -81,7 +77,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAntigravityAccountSwitched: (
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
-  terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
+  terminalRuntime: terminalAdapters.AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -113,13 +109,13 @@ export function createHostAutomaticSwitchAdapters(
       : (k: string, s: number, now: number) =>
           roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s, now) !==
           undefined
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(
+  const claudeTerminal = terminalAdapters.createClaudeAutomaticTerminalAdapter(
     terminalRuntime,
     () => revision,
     rec('claude')
   )
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, rec('codex'))
-  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
+  const agyTerminal = terminalAdapters.createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
@@ -273,7 +269,10 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+  const dataAdapter = (
+    provider: Exclude<ManagedDataAccountProvider, 'mistral-vibe'>,
+    label: string
+  ) =>
     createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),

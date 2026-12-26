@@ -109,6 +109,7 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
+  const { filePredicate, directoryPredicate } = source
   // Shared by every root, so a live copy in one outweighs an archived copy in another.
   const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
@@ -127,10 +128,13 @@ async function agentDiscoveries(
       agent,
       issues,
       extensions: [...source.extensions],
-      filePredicate: source.filePredicate,
+      filePredicate: filePredicate && ((path, rootDir) => filePredicate(path, rootDir, options)),
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
-      directoryPredicate: source.directoryPredicate,
+      contentRevision: source.contentRevision,
+      directoryPredicate:
+        directoryPredicate &&
+        ((name, depth, parent) => directoryPredicate(name, depth, parent, options)),
       excludeFile: archives?.excludeFile,
       onDirectoryEntries: archives?.onDirectoryEntries,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),

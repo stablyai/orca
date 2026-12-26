@@ -79,6 +79,10 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     if (!home) {
       throw new Error(translate('threads.homeError', 'Could not open Home.'))
     }
+    if ('createdFolderWorkspaceId' in home) {
+      toast.warning(home.warning)
+      return
+    }
     worktreeId = folderWorkspaceKey(home.folderWorkspace.id)
   }
   if (cancelled() || !worktreeId) {

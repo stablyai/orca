@@ -25,6 +25,7 @@ export type UsageProviderSettings = Pick<
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
+  mistralVibeAuthConfigured?: boolean
   deepseekApiKeyConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
@@ -43,8 +44,8 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
-  deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
+  deepseek?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -96,6 +97,7 @@ export function hasUsageProviderSettings(
     settings?.cursorAuthConfigured === true ||
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
+    settings?.mistralVibeAuthConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
     settings?.antigravityConfigured === true
   )
@@ -137,6 +139,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
+  }
+  if (providerId === 'mistral-vibe') {
+    return settings.mistralVibeAuthConfigured === true
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
@@ -222,6 +227,7 @@ export function buildStatusBarUsageSettings(options: {
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
+    mistralVibeAuthConfigured: rateLimits.mistralVibeAuthConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,
       isWslOwner: options.isWslOwner,

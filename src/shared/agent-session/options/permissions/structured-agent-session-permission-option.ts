@@ -2,7 +2,10 @@
 import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-full-access-policy'
 import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  vibeAutoPermissionOffered
+} from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
 import type { StructuredAgentSessionOptionRecord } from '../reconciliation/structured-agent-session-option-state'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
@@ -69,6 +72,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   launchPermissionMode?: string
   runningPermissionMode?: string
   reportedPermissionMode?: string | null
+  autoPermissionOffered?: boolean
 }): SessionOptionDescriptor | null {
   const support = agentChatPermissionModes(state.record.agent)
   const saved = state.permissionMode
@@ -99,9 +103,12 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   const running =
     state.runningPermissionMode ??
     (state.record.agent === 'claude' ? state.launchPermissionMode : undefined)
-  const activeValue = running !== undefined && running !== current ? running : undefined
+  const vibe = state.record.agent === 'mistral-vibe'
+  const unconfirmed = vibe && !state.reportedPermissionMode
+  const effective = vibe && !own ? state.reportedPermissionMode : running
+  const activeValue = effective && effective !== current ? effective : undefined
   return {
-    description: label,
+    description: unconfirmed ? 'Vibe has not confirmed the effective tool permissions' : label,
     id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
     label: 'Permissions',
     category: 'mode',
@@ -110,12 +117,19 @@ export function structuredAgentSessionPermissionDescriptor(state: {
       currentValue: current,
       ...(reportedValue !== undefined ? { reportedValue } : {}),
       settingsAgent: state.record.agent,
-      choices: support.modes.map((value) => ({
-        value,
-        ...agentChatPermissionModeCopy(state.record.agent, value)
-      }))
+      choices: support.modes
+        .filter(
+          (mode) =>
+            !vibe ||
+            mode !== 'auto' ||
+            vibeAutoPermissionOffered(state.autoPermissionOffered, state.reportedPermissionMode)
+        )
+        .map((value) => ({
+          value,
+          ...agentChatPermissionModeCopy(state.record.agent, value)
+        }))
     },
-    valueSource: activeValue === undefined ? 'applied' : 'dispatched',
+    valueSource: unconfirmed ? 'unknown' : activeValue === undefined ? 'applied' : 'dispatched',
     ...(activeValue === undefined ? {} : { activeValue }),
     transport: 'agent-session',
     settable: state.permissionOwnSupported !== null

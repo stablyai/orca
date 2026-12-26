@@ -22,7 +22,7 @@ const ADMITTED: StructuredAgentSessionSinkAdmission = { accepted: true }
 
 export function applyProviderTimelineTextDelta(
   host: ProviderTimelineTextHost,
-  event: Extract<ProviderTimelineEvent, { type: 'text.delta' }>
+  event: Extract<ProviderTimelineEvent, { type: 'text.delta' | 'text.snapshot' }>
 ): ProviderTimelineApplyResult {
   const { streams, state } = host
   if (state.ended) {
@@ -30,7 +30,8 @@ export function applyProviderTimelineTextDelta(
   }
   const plan = new ProviderTimelinePlan()
   const key = streams.key(event.item, event.join)
-  let stream = streams.get(key)
+  const previous = streams.get(key)
+  let stream = previous
   if (stream && !streams.continues(stream, event.channel, event.producer)) {
     if (stream.named) {
       return { admission: ADMITTED, dropped: 'stream-mismatch' }
@@ -41,16 +42,28 @@ export function applyProviderTimelineTextDelta(
     streams.planRelease(plan, (each) => each === ended)
     stream = undefined
   }
+  if (
+    stream &&
+    event.type === 'text.snapshot' &&
+    (stream.snapshot === undefined || !event.text.startsWith(stream.snapshot))
+  ) {
+    const superseded = stream
+    streams.planRelease(plan, (each) => each === superseded)
+    stream = undefined
+  }
   if (!stream) {
     if (streams.stoppedFor(key, event.join)) {
       return { admission: ADMITTED, dropped: 'turn-settled' }
     }
     // The writer refuses text for a settled turn; this producer's own closes need no journal read.
-    if ('id' in event.item && state.closedItems.has(key)) {
+    if (event.type === 'text.delta' && 'id' in event.item && state.closedItems.has(key)) {
       return { admission: ADMITTED, dropped: 'item-settled' }
     }
+    if (event.type === 'text.snapshot') {
+      streams.planFlush(plan, previous)
+    }
     const serials = state.serials()
-    stream = streams.start({
+    stream = streams.start(plan, {
       item: event.item,
       join: event.join,
       channel: event.channel,
@@ -60,7 +73,11 @@ export function applyProviderTimelineTextDelta(
     })
     plan.onAdmitted(serials.commit)
   }
-  streams.planAppend(plan, stream, event.text)
+  if (event.type === 'text.snapshot') {
+    streams.snapshots.plan(plan, stream, event.text)
+  } else {
+    streams.planAppend(plan, stream, event.text)
+  }
   return { admission: plan.submit(host.sink) }
 }
 

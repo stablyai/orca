@@ -29,10 +29,10 @@ export function getUsageProviderAccountsSectionId(
       return null
     case 'zcode':
       return 'accounts-zcode'
+    case 'mistral-vibe':
+      return 'accounts-mistral-vibe-usage'
     case 'deepseek':
       return 'accounts-deepseek'
-    case 'mistral-vibe':
-      return 'accounts-mistral-vibe'
   }
 }
 

@@ -7,29 +7,17 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
-import {
-  getAccountsCodexSearchEntries,
-  getAccountsGrokSearchEntries,
-  getAccountsAntigravitySearchEntries,
-  getAccountsLocationSearchEntries,
-  getAccountsOpencodeSearchEntries
-} from './accounts-search'
+import * as search from './accounts-search'
 import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { AccountDirectory } from './account-directory'
-import { matchesSettingsSearch } from '../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
-import type {
-  AccountsPaneProps,
-  AccountsPaneSectionModel,
-  ProviderAccountAction,
-  RemoveAccountTarget,
-  RenameAccountTarget
-} from './accounts-pane-types'
+import type * as Pane from './accounts-pane-types'
 import { EMPTY_WSL_DISTROS, getSelectedAccountRuntime } from './scope/accounts-pane-runtime'
 import { getRuntimeSentenceLabel } from '../../../lib/provider-accounts/account-runtime-label'
 import { createAccountsPaneRunners, createRetryTarget } from './accounts-pane-account-actions'
@@ -64,7 +52,7 @@ export function AccountsPane({
   wslCapabilitiesLoading = false,
   accountOwnerPlatform = null,
   wslHostDistro = null
-}: AccountsPaneProps): React.JSX.Element {
+}: Pane.AccountsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
@@ -115,8 +103,8 @@ export function AccountsPane({
       ? roster.ownerUsage.rateLimits
       : null
   const usage = useProviderSummaryUsage(accountRuntime, isRemoteAccountScope, remoteRateLimits)
-  const [codexAction, setCodexAction] = useState<ProviderAccountAction>('idle')
-  const [claudeAction, setClaudeAction] = useState<ProviderAccountAction>('idle')
+  const [codexAction, setCodexAction] = useState<Pane.ProviderAccountAction>('idle')
+  const [claudeAction, setClaudeAction] = useState<Pane.ProviderAccountAction>('idle')
   const accountOrder = useAccountsPaneOrder(
     scopeEnvironmentId,
     settings,
@@ -131,7 +119,10 @@ export function AccountsPane({
     updateSettingsOrThrow
   })
   const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
-  const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
+  const codexSectionShown = matchesSettingsSearch(
+    searchQuery,
+    search.getAccountsCodexSearchEntries()
+  )
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
     ownerUsage: remoteRateLimits,
@@ -150,17 +141,19 @@ export function AccountsPane({
     [roster.ownerClaudeAccounts, localNames]
   )
   // Capture runtime slots at dialog opening; roster updates could remove the slot needed for restart diffs.
-  const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
-  const [removeClaudeTarget, setRemoveClaudeTarget] = useState<RemoveAccountTarget | null>(null)
+  const [removeCodexTarget, setRemoveCodexTarget] = useState<Pane.RemoveAccountTarget | null>(null)
+  const [removeClaudeTarget, setRemoveClaudeTarget] = useState<Pane.RemoveAccountTarget | null>(
+    null
+  )
   const [renameSession, setRenameSession] = useState<{
     ownerKey: string
-    target: RenameAccountTarget
+    target: Pane.RenameAccountTarget
   } | null>(null)
   const [renamingAccountKeys, setRenamingAccountKeys] = useState<ReadonlySet<string>>(
     () => new Set()
   )
   const renameTarget = renameSession?.ownerKey === accountOwnerKey ? renameSession.target : null
-  const setRenameTarget = (next: SetStateAction<RenameAccountTarget | null>): void =>
+  const setRenameTarget = (next: SetStateAction<Pane.RenameAccountTarget | null>): void =>
     setRenameSession((current) => {
       const active = current?.ownerKey === accountOwnerKey ? current.target : null
       const resolved = typeof next === 'function' ? next(active) : next
@@ -230,7 +223,7 @@ export function AccountsPane({
     currentAccountOwnerKeyRef.current = accountOwnerKey
     return register({ codex: runCodexAccountAction, claude: runClaudeAccountAction }, roster)
   })
-  const baseModel: AccountsPaneSectionModel = {
+  const baseModel: Pane.AccountsPaneSectionModel = {
     settings,
     accountOrder: accountOrder && {
       ...accountOrder,
@@ -301,31 +294,31 @@ export function AccountsPane({
     wslHostDistro,
     roster
   })
-  const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
+  const model: Pane.AccountsPaneSectionModel = { ...baseModel, usageActions }
   const managedData = { target: accountOwner, pausedAccounts: model.pausedAccounts }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
-  const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
+  const matches = (entries: SettingsSearchEntry[]): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
-    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
+    entries: SettingsSearchEntry[],
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const location =
     wslSupportedPlatform &&
     !isRemoteAccountScope &&
     !wslHostDistro &&
-    matches(getAccountsLocationSearchEntries())
+    matches(search.getAccountsLocationSearchEntries())
       ? renderAccountsLocationSection(model, t)
       : null
   const providerSections = [
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
-    matches(getAccountsAntigravitySearchEntries()) ? (
+    matches(search.getAccountsAntigravitySearchEntries()) ? (
       <SettingsSearchScope
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-        entries={getAccountsAntigravitySearchEntries()}
+        entries={search.getAccountsAntigravitySearchEntries()}
       >
         <AntigravityAccountsSection
           owner={accountOwner}
@@ -344,9 +337,9 @@ export function AccountsPane({
     !isWebClientLocation()
       ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
       : null,
-    matches(getAccountsGrokSearchEntries()) ? (
+    matches(search.getAccountsGrokSearchEntries()) ? (
       readsOwnerLocalAccounts ? (
-        <SettingsSearchScope key="grok" entries={getAccountsGrokSearchEntries()}>
+        <SettingsSearchScope key="grok" entries={search.getAccountsGrokSearchEntries()}>
           <GrokAccountsSection />
         </SettingsSearchScope>
       ) : scopeEnvironmentId ? (
@@ -365,9 +358,14 @@ export function AccountsPane({
     managedDataShown ? (
       <ManagedDataAccountsSection key="opencode" provider="opencode" {...managedData} />
     ) : null,
-    matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
+    matches(search.getAccountsOpencodeSearchEntries())
+      ? renderOpenCodeAccountsSection(model, t)
+      : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key="devin" provider="devin" {...managedData} />
+    ) : null,
+    matches(search.getAccountsMistralVibeManagedSearchEntries()) ? (
+      <ManagedDataAccountsSection key="vibe" provider="mistral-vibe" target={accountOwner} />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,

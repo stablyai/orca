@@ -140,6 +140,7 @@ export class RuntimeAgentSessionResumption {
     const namespace = this.getExecutionNamespace(workspace, request.agent)
     if (
       !namespace ||
+      (request.agent === 'mistral-vibe' && namespace.container !== 'native') ||
       !(await executionOwnerSupportsAgentSessionOperation(
         workspace,
         'resume',
@@ -151,7 +152,13 @@ export class RuntimeAgentSessionResumption {
       throw new Error('agent_session_legacy_required')
     }
     // Choose SSH compatibility before canonicalizing paths that belong to the execution owner.
-    const identity = canonicalizeAgentSessionIdentity(request.agent, request.providerSession)
+    const providerSession =
+      request.agent === 'mistral-vibe'
+        ? await (
+            await import('../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
+          ).resolveVibeTerminalSession(request.providerSession, workspace.path)
+        : request.providerSession
+    const identity = canonicalizeAgentSessionIdentity(request.agent, providerSession)
     const claim = this.host.createClaim({
       namespace,
       identity,

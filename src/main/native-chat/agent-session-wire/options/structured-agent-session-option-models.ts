@@ -14,9 +14,24 @@ export type StructuredAgentSessionOptionProjection = {
 export type StructuredAgentSessionLiveOptions = AgentSessionOptionsResult & {
   /** Child/request-scoped actual or raw future intent; never serialized as a callback. */
   projectCurrent?: (saved: Readonly<Record<string, string>>) => AgentSessionOptionsResult['current']
+  /** Recheck child-owned permission evidence after the host's asynchronous journal reads. */
+  readPermissions?: () => Pick<
+    AgentSessionOptionsResult['current'],
+    'reportedPermissionMode' | 'autoPermissionOffered'
+  >
   catalogListing?: AgentModelCatalogLiveListing
   /** The running CLI cannot change effort mid-chat, whatever its catalog lists. */
   effortFixed?: true
+}
+
+export function liveOptionsWireResult({
+  catalogListing: _catalog,
+  effortFixed: _fixed,
+  projectCurrent: _project,
+  readPermissions: _permissions,
+  ...result
+}: StructuredAgentSessionLiveOptions): AgentSessionOptionsResult {
+  return result
 }
 
 export type StructuredAgentSessionRestingOptions = Pick<

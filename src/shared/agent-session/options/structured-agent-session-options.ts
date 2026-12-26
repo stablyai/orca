@@ -64,6 +64,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   permissionMode: string | null
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
+  autoPermissionOffered?: boolean
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
   /** The answering child's provider fallback; the model pill names it while `model` stays the selection. */
@@ -237,6 +238,7 @@ export function applyStructuredAgentSessionOptions(
         ? result.listedModelIds
         : undefined,
     permissionMode: result.current.permissionMode ?? null,
+    autoPermissionOffered: result.current.autoPermissionOffered,
     reportedPermissionMode: result.current.reportedPermissionMode
   }
 }

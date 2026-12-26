@@ -188,6 +188,7 @@ export const AI_VAULT_METHODS = [
       const args: AiVaultPrepareSessionResumeArgs = {
         agent: params.agent,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
+        ...(params.vibeCopyCwd !== undefined ? { vibeCopyCwd: params.vibeCopyCwd } : {}),
         ...(params.fork ? { fork: true } : {}),
         ...(params.followSelectedAccount ? { followSelectedAccount: true } : {}),
         filePath: params.filePath,
@@ -204,6 +205,16 @@ export const AI_VAULT_METHODS = [
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
           : ensureHost())
         assertLegacyAiVaultResumeAllowed(args)
+      }
+      if (
+        args.agent === 'mistral-vibe' &&
+        args.vibeCopyCwd !== undefined &&
+        !args.fork &&
+        !isWslUncPath(args.filePath)
+      ) {
+        const { prepareVibeCopyAccount } =
+          await import('../../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
+        return prepareVibeCopyAccount(args.filePath, args.vibeCopyCwd, args.sessionId)
       }
       const copied = await copyStructuredChatConversation(args)
       if (copied) {

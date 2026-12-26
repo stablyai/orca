@@ -55,7 +55,12 @@ export type BackendConnectionListener = (
   detail?: BackendConnectionDetail
 ) => void
 
-export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
+export type UsageProviderKey =
+  | 'claudeUsage'
+  | 'codexUsage'
+  | 'openCodeUsage'
+  | 'museUsage'
+  | 'mistralVibeUsage'
 export type UsageCall = {
   method: string
   params?: unknown

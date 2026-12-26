@@ -111,7 +111,7 @@ async function admitInStoreOrSlot(store: string, transcriptPath: string): Promis
     if (
       admitted &&
       realRoot &&
-      isDiscoverableSessionFile(ANTIGRAVITY_SESSION_SLOT_SOURCE, realRoot, admitted)
+      isDiscoverableSessionFile(ANTIGRAVITY_SESSION_SLOT_SOURCE, realRoot, admitted, {})
     ) {
       return admitted
     }

@@ -123,7 +123,7 @@ export function configureLocalPtyProvider(args: {
         runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
-    const env = buildPtyHostEnv(id, baseEnv, {
+    const env = await buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),

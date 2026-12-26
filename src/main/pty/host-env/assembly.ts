@@ -1,9 +1,7 @@
+import { enableVibeTerminalHooks } from '../../agent-hooks/installation/vibe-terminal-hook-plugin'
 import * as claude from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import {
-  detectExplicitPiAgentKindFromCommand,
-  isPiCompatibleAgentType
-} from '../../../shared/agent-launch/catalog/pi-agent-kind'
+import * as piKind from '../../../shared/agent-launch/catalog/pi-agent-kind'
 import { applyTerminalGitCredentialPromptGuard } from '../../../shared/shell/launch/terminal-git-credential-guard'
 import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../mimo/hook-service'
@@ -11,10 +9,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
-import {
-  prependOrcaCliDirToChildPath,
-  recordWindowsPtyCliPathPrefix
-} from '../../cli/launchers/orca-cli-child-path'
+import * as cliPath from '../../cli/launchers/orca-cli-child-path'
 import { appendAgentFallbackDirsToChildPath } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
@@ -27,14 +22,7 @@ import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agen
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
-import {
-  clearPiAgentShadowEnv,
-  exposePiManagedExtensionEnv,
-  isMimoLaunchCommand,
-  resolveMimocodeSourceConfigDir,
-  resolvePiAgentSourceDir,
-  resolveScopedPiAgentSourceDir
-} from './pi-agent'
+import * as pi from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
@@ -47,7 +35,7 @@ export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions & PtyHookSelection
-): Record<string, string> {
+): Record<string, string> | Promise<Record<string, string>> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
@@ -58,10 +46,10 @@ export function buildPtyHostEnv(
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
-  const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
+  const explicitPiAgentKind = piKind.isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent
     : opts.launchAgent === undefined
-      ? detectExplicitPiAgentKindFromCommand(command)
+      ? piKind.detectExplicitPiAgentKindFromCommand(command)
       : null
   const piAgentKind = explicitPiAgentKind ?? 'pi'
   const hasLaunchCommand = Boolean(command?.trim())
@@ -75,15 +63,15 @@ export function buildPtyHostEnv(
 
   const shouldPrepareOmpShadow = piAgentKind === 'omp' || !hasLaunchCommand
   // Pi/OMP source shadows are agent-scoped to avoid cross-agent extension state.
-  const preexistingPiAgentDir = resolvePiAgentSourceDir(baseEnv, 'pi')
+  const preexistingPiAgentDir = pi.resolvePiAgentSourceDir(baseEnv, 'pi')
   const preexistingOmpAgentDir =
     piAgentKind === 'omp'
-      ? resolvePiAgentSourceDir(baseEnv, 'omp')
-      : resolveScopedPiAgentSourceDir(baseEnv, 'omp')
+      ? pi.resolvePiAgentSourceDir(baseEnv, 'omp')
+      : pi.resolveScopedPiAgentSourceDir(baseEnv, 'omp')
   const preexistingPrimeAgentDir =
     piAgentKind === 'prime-agent'
-      ? resolvePiAgentSourceDir(baseEnv, 'prime-agent')
-      : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
+      ? pi.resolvePiAgentSourceDir(baseEnv, 'prime-agent')
+      : pi.resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
   const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts, command)
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
@@ -98,8 +86,8 @@ export function buildPtyHostEnv(
     source: 'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
     preserveExplicitPrimary: true
   })
-  const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
-  if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(command)) {
+  const mimoSourceConfigDir = pi.resolveMimocodeSourceConfigDir(baseEnv)
+  if (opts.agentStatusHooksEnabled && pi.isMimoLaunchCommand(command)) {
     mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
     const overlay =
       (allowLocalHook?.('mimo-code') ?? true)
@@ -125,6 +113,9 @@ export function buildPtyHostEnv(
       : null
   if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
+    if (opts.agentStatusHooksEnabled) {
+      agentHookServer.recordPaneLaunchToken(baseEnv.ORCA_PANE_KEY, baseEnv.ORCA_AGENT_LAUNCH_TOKEN)
+    }
     if (claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
@@ -162,9 +153,9 @@ export function buildPtyHostEnv(
   // Preserve the user's Pi config/session root; install only Orca-owned extension files.
   const locate = (agent: 'pi' | 'omp') => opts.awaitingHookDecision && !allowLocalHook?.(agent)
   if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
-    clearPiAgentShadowEnv(baseEnv, 'pi')
-    clearPiAgentShadowEnv(baseEnv, 'omp')
-    clearPiAgentShadowEnv(baseEnv, 'prime-agent')
+    pi.clearPiAgentShadowEnv(baseEnv, 'pi')
+    pi.clearPiAgentShadowEnv(baseEnv, 'omp')
+    pi.clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
     if (piAgentKind === 'pi' && isTuiAgentEnabled('pi', disabledTuiAgents)) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
@@ -174,7 +165,7 @@ export function buildPtyHostEnv(
         cliOnPath: opts.pendingPlugins || opts.agentsOnPath?.has('pi') === true
       })
       Object.assign(baseEnv, piEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
+      pi.exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
     if (shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
@@ -192,7 +183,7 @@ export function buildPtyHostEnv(
             : {})
       })
       Object.assign(baseEnv, ompEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
+      pi.exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
     } else if (shouldPrepareOmpShadow) {
       // Keep guarded OMP launches supplied with a fresh config even when its
       // managed status extension is disabled.
@@ -212,7 +203,7 @@ export function buildPtyHostEnv(
         { materializeDefaultHome: explicitPiAgentKind === 'prime-agent' }
       )
       Object.assign(baseEnv, primeEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
+      pi.exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
     }
   } else {
     for (const name of ['PI', 'OMP']) {
@@ -299,12 +290,12 @@ export function buildPtyHostEnv(
     }
     delete baseEnv.ORCA_CLI_COMMAND
   }
-  const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, {
+  const cliLauncher = cliPath.prependOrcaCliDirToChildPath(baseEnv, {
     isPackaged: opts.isPackaged,
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
-  recordWindowsPtyCliPathPrefix(baseEnv, opts.isWsl ? null : cliLauncher)
+  cliPath.recordWindowsPtyCliPathPrefix(baseEnv, opts.isWsl ? null : cliLauncher)
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl
   })
@@ -332,6 +323,13 @@ export function buildPtyHostEnv(
 
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
+  }
+  if (
+    opts.agentStatusHooksEnabled &&
+    opts.launchAgent === 'mistral-vibe' &&
+    allowLocalHook?.('mistral-vibe') !== false
+  ) {
+    return enableVibeTerminalHooks(baseEnv, opts).then(() => baseEnv)
   }
   return baseEnv
 }

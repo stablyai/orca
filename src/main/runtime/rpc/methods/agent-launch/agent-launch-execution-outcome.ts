@@ -10,6 +10,8 @@ import type { RpcContext } from '../../core'
 import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { CreatedWorkspaceModelRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
 
 export class AgentLaunchExecutionError extends Error {
@@ -28,8 +30,14 @@ export class AgentLaunchExecutionError extends Error {
 
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
+  if (refusal.code === CREATED_WORKSPACE_MODEL_REFUSAL) {
+    return Object.assign(new Error(refusal.message), {
+      code: 'agent_session_operation_unknown',
+      data: { effectsApplied: true, launchOutcome: CREATED_WORKSPACE_MODEL_REFUSAL }
+    })
+  }
   const error = Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
-  // Words are recorded only for a launch that failed without effects.
+  // Other recorded messages come from launches that failed without effects.
   if (refusal.said !== undefined) {
     markEffectFreeRefusal(error)
   }
@@ -70,6 +78,9 @@ export function agentLaunchTabClosedAnswer(context: RpcContext): Error {
 export function agentLaunchReplayAnswer(error: unknown, context: RpcContext): unknown {
   if (!(error instanceof AgentLaunchExecutionError)) {
     return error
+  }
+  if (error.cause instanceof CreatedWorkspaceModelRefusal) {
+    return error.cause
   }
   if (error.cause instanceof WorktreeCreateCollisionError) {
     return Object.assign(new Error(error.cause.message, { cause: error.cause }), {

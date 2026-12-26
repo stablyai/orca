@@ -5,6 +5,7 @@ import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
 import { AcpPromptRequest, type AcpPromptRequestObserver } from './acp-prompt-request'
 import {
   callAcpSession,
+  ForkSessionResponseSchema,
   dispatchAcpSessionNotification,
   handleAcpSessionRequest,
   type AcpSessionCallOptions
@@ -12,18 +13,9 @@ import {
 export type { AcpSessionCallOptions }
 import { AcpJsonRpcPeer, type AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSessionEvent } from './acp-session-events'
-import {
-  setupAcpSession,
-  type AcpSessionStarted,
-  type AcpSessionStartOptions
-} from './acp-session-setup'
+import * as setup from './acp-session-setup'
 
 import * as Acp from '../generated/acp-protocol.generated'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-
-const ForkSessionResponseSchema = lazyZodSchema(() =>
-  z.looseObject({ sessionId: Acp.SessionIdSchema })
-)
 
 type Meta = Acp.PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
@@ -33,8 +25,8 @@ export class AcpSessionRuntime {
   protected readonly peer: AcpJsonRpcPeer
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
   private initialized?: Promise<Acp.InitializeResponse>
-  private starting?: Promise<AcpSessionStarted>
-  private started?: AcpSessionStarted
+  private starting?: Promise<setup.AcpSessionStarted>
+  private started?: setup.AcpSessionStarted
   private readonly prompts: AcpPromptRequest
   private reportedUpdateAnomaly = false
 
@@ -115,7 +107,10 @@ export class AcpSessionRuntime {
   }
 
   /** Fork without starting a session here; requires advertised fork support. */
-  async forkSession(sessionId: string, cwd: string): Promise<string> {
+  async forkSession(sessionId: string, cwd: string, throughTurnId?: string): Promise<string> {
+    if (throughTurnId !== undefined) {
+      throw new Error('This ACP agent cannot fork at a checkpoint')
+    }
     const params = { sessionId, cwd, mcpServers: [] }
     return (await this.call('session/fork', params, ForkSessionResponseSchema)).sessionId
   }
@@ -133,15 +128,15 @@ export class AcpSessionRuntime {
   }
 
   start(
-    options: AcpSessionStartOptions,
-    received?: (started: AcpSessionStarted) => void
-  ): Promise<AcpSessionStarted> {
+    options: setup.AcpSessionStartOptions,
+    received?: (started: setup.AcpSessionStarted) => void
+  ): Promise<setup.AcpSessionStarted> {
     if (this.started) {
       return Promise.resolve(this.started)
     }
     this.starting ??= this.initialize()
       .then((initialized) =>
-        setupAcpSession(
+        setup.setupAcpSession(
           initialized,
           options,
           (method, params, schema, accepted) => this.call(method, params, schema, accepted),
@@ -217,7 +212,9 @@ export class AcpSessionRuntime {
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */
-  cancel(options: { meta?: Acp.CancelNotification['_meta'] } = {}): Promise<void> {
+  cancel(
+    options: { meta?: Acp.CancelNotification['_meta']; endsSession?: boolean } = {}
+  ): Promise<void> {
     if (!this.started) {
       return Promise.reject(new Error('ACP session has not started'))
     }

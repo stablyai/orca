@@ -1,8 +1,5 @@
-import {
-  tokenizeCustomCommandTemplate,
-  type CommandTokenSpan
-} from '../../source-control/ai/generation/commit-message-prompt'
-import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import * as commandTokens from '../../source-control/ai/generation/commit-message-prompt'
+import * as ps from '../../shell/launch/powershell-native-argument'
 import { tokenizeWindowsStartupCommand } from './windows-startup-command-tokenizer'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
@@ -15,22 +12,20 @@ export function isPosixStartupShell(shell: AgentStartupShell): boolean {
   return shell === 'posix'
 }
 
-function isWindowsStartupShell(shell: AgentStartupShell): shell is WindowsStartupShell {
-  return shell === 'powershell' || shell === 'cmd'
-}
-
 export type StartupCommandTokens =
-  | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
+  | { ok: true; tokens: string[]; spans: commandTokens.CommandTokenSpan[] }
   | { ok: false; error: string }
 
 export function tokenizeStartupCommand(
   value: string,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  options?: { rejectExpansions: boolean }
 ): StartupCommandTokens {
+  const rejectExpansions = options?.rejectExpansions === true
   // Unix settings text is tokenized once then re-quoted, so workspace shells must not change its meaning. Windows shells reparse the built line separately.
-  return isWindowsStartupShell(shell)
-    ? tokenizeWindowsStartupCommand(value, shell)
-    : tokenizeCustomCommandTemplate(value)
+  return shell === 'posix'
+    ? commandTokens.tokenizeCustomCommandTemplate(value, 'escape', rejectExpansions)
+    : tokenizeWindowsStartupCommand(value, shell, rejectExpansions)
 }
 
 export function resolveStartupShell(
@@ -89,7 +84,7 @@ function quoteCmdStartupArg(value: string): string {
 
 export function quoteStartupArg(value: string, shell: AgentStartupShell): string {
   if (shell === 'powershell') {
-    return quotePowerShellLiteral(value)
+    return ps.quotePowerShellLiteral(value)
   }
   if (shell === 'cmd') {
     return quoteCmdStartupArg(value)
@@ -151,7 +146,7 @@ export function withoutEnvCommand(
   if (names.length === 0) {
     return command
   }
-  if (isWindowsStartupShell(shell)) {
+  if (shell !== 'posix') {
     // Windows has no env -u; clear in place without a nounset mode that could abort the line.
     return `${clearEnvCommand(names, shell)}${commandSeparator(shell)}${command}`
   }

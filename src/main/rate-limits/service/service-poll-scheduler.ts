@@ -1,6 +1,7 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
+  activeProviderReadings,
   ACTIVE_FAILURE_REFETCH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   MAX_ACTIVE_FAILURE_REFETCH_MS,
@@ -22,23 +23,7 @@ export function collectActiveProviderStates(
   isProviderActive: (provider: ActiveRateLimitProvider) => boolean,
   claudeOAuthEnabled: boolean
 ): ActiveProviderState[] {
-  const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
-    claude: state.claude,
-    codex: state.codex,
-    gemini: state.gemini,
-    'opencode-go': state.opencodeGo,
-    kimi: state.kimi,
-    minimax: state.minimax,
-    grok: state.grok,
-    antigravity: state.antigravity,
-    cursor: state.cursor,
-    copilot: state.copilot,
-    zcode: state.zcode,
-    muse: state.muse,
-    deepseek: state.deepseek,
-    'mistral-vibe': state.mistralVibe
-  }
-  return Object.entries(byProvider)
+  return Object.entries(activeProviderReadings(state))
     .filter(([provider]) => isProviderActive(provider as ActiveRateLimitProvider))
     .filter(([provider]) => provider !== 'claude' || claudeOAuthEnabled)
     .map(([provider, limits]) => ({ provider: provider as ActiveRateLimitProvider, limits }))

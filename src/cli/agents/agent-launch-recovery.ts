@@ -1,6 +1,9 @@
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { hasNoEffects, isRequestUnsent } from '../runtime/connection/client-error-recovery'
-import { classifyAgentLaunchReplayRefusal } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
+import {
+  CREATED_WORKSPACE_MODEL_REFUSAL,
+  classifyAgentLaunchReplayRefusal
+} from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -19,6 +22,19 @@ export async function withCliAgentLaunchRecovery<T>(
   try {
     return await launch
   } catch (error) {
+    if (
+      error instanceof RuntimeRpcFailureError &&
+      error.code === 'agent_session_operation_unknown' &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'launchOutcome' in error.data &&
+      error.data.launchOutcome === CREATED_WORKSPACE_MODEL_REFUSAL
+    ) {
+      throw new RuntimeClientError(error.code, error.message, {
+        ...error.data,
+        ...(recovery.operationId ? { operationId: recovery.operationId } : {})
+      })
+    }
     // A fresh launch can already have a generated operation ID when dispatch refuses it.
     if (
       !recovery.replayed &&

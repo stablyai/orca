@@ -143,24 +143,27 @@ describe('local plugin selection', () => {
   const plugin = (dir: string, agent = 'opencode') =>
     join(dir, 'plugins', `orca-${agent}-status.js`)
 
-  it('installs only selected status files in explicit and bare shells, retaining fresh OMP config', () => {
+  it('installs only selected status files in explicit and bare shells, retaining fresh OMP config', async () => {
     const status = (dir: string) => existsSync(join(dir, 'extensions', 'orca-agent-status.ts'))
     for (const dir of [piDir, ompDir, primeDir]) {
       mkdirSync(dir)
     }
-    const bare = launch(selected('pi'), { agentsOnPath: new Set(['pi', 'omp']) })
+    const bare = await launch(selected('pi'), { agentsOnPath: new Set(['pi', 'omp']) })
     expect([status(piDir), status(ompDir)]).toEqual([true, false])
     expect(bare.ORCA_OMP_STATUS_EXTENSION).toBe(join(ompDir, 'extensions', 'orca-agent-status.ts'))
-    const omp = launch(selected('pi'), { launchAgent: 'omp', launchCommand: 'omp' })
+    const omp = await launch(selected('pi'), { launchAgent: 'omp', launchCommand: 'omp' })
     expect(status(ompDir)).toBe(false)
     expect(existsSync(join(ompDir, 'extensions', 'orca-prefill.ts'))).toBe(false)
     expect(existsSync(join(ompDir, 'extensions', 'orca-titlebar-spinner.ts'))).toBe(false)
     assertInsideRoot(omp.ORCA_OMP_FRESH_CONFIG)
-    launch(selected('omp'), { launchAgent: 'omp', launchCommand: 'omp' })
+    await launch(selected('omp'), { launchAgent: 'omp', launchCommand: 'omp' })
     expect(status(ompDir)).toBe(true)
-    launch(selected('pi'), { launchAgent: 'prime-agent', launchCommand: 'prime-agent' })
+    await launch(selected('pi'), { launchAgent: 'prime-agent', launchCommand: 'prime-agent' })
     expect(status(primeDir)).toBe(false)
-    launch(selected('prime-agent'), { launchAgent: 'prime-agent', launchCommand: 'prime-agent' })
+    await launch(selected('prime-agent'), {
+      launchAgent: 'prime-agent',
+      launchCommand: 'prime-agent'
+    })
     expect(status(primeDir)).toBe(true)
   })
 
@@ -169,7 +172,7 @@ describe('local plugin selection', () => {
     const source = join(root, 'custom')
     const name = '.orca-opencode-overlay-manifest.json'
     const saved = writeFixture(join(source, name), '{"user":"mine"}')
-    const env = launch(
+    const env = await launch(
       settings,
       { agentsOnPath: new Set(['opencode', 'opencode2']) },
       { OPENCODE_CONFIG_DIR: source }
@@ -231,7 +234,7 @@ describe('local plugin selection', () => {
           )
         }
       }
-      const env = launch(waitingSettings(), { agentsOnPath: new Set(['pi', 'omp']) })
+      const env = await launch(waitingSettings(), { agentsOnPath: new Set(['pi', 'omp']) })
       if (!old) {
         expect(env.ORCA_OMP_STATUS_EXTENSION).not.toBe(files[1])
       }
@@ -254,7 +257,7 @@ describe('local plugin selection', () => {
       verify()
       refreshInstalledOpenCodeStatusPlugins(settings)
       for (const launchAgent of ['opencode', 'opencode2'] as const) {
-        launch(settings, { launchAgent })
+        await launch(settings, { launchAgent })
       }
       verify()
     }

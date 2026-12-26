@@ -86,7 +86,11 @@ export class JournalForkCapture {
           identity.threadId === this.input.sourceThreadId &&
           this.input.childThreadId
           ? { ...identity, threadId: this.input.childThreadId }
-          : identity
+          : this.input.vibeMapping &&
+              identity.provider === 'legacy' &&
+              identity.agent === 'mistral-vibe'
+            ? { ...identity, sessionId: this.input.vibeMapping.target }
+            : identity
       )
       const bodyBytes =
         Buffer.byteLength(payload) - Buffer.byteLength(JSON.stringify({ ...item, body: null })) + 4

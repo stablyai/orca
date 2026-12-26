@@ -1,3 +1,6 @@
+import type { AcpNativeProtocolOptions } from './acp-native-protocol-options'
+import type { AcpOwnMcpServersLoader } from './acp-mcp-server'
+export type { AcpOwnMcpServersLoader } from './acp-mcp-server'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -131,234 +134,233 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = AcpToolFreeStore & {
-  agent: TuiAgent
-  command: string
-  /** The terminal agent's Command setting may name a different program than this chat server. */
-  ignoreAgentCommandSetting?: true
-  /** Drops Command setting arguments only the terminal agent takes. */
-  commandSettingArgs?(prefixArgs: readonly string[]): string[]
-  /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
-   *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
-  args(input: {
-    fullAccess: boolean
-    pluginDirs: readonly string[]
-    additionalDirs?: readonly string[]
-    model?: string
-  }): string[]
-  /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
-  userLaunchArgs?(
-    tokens: readonly string[],
-    env: Readonly<Record<string, string>>,
-    cwd?: string
-  ): string[]
-  /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
-  ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
-  /** The model (name or id) the agent's own settings start it on, which its ACP server does not
-   *  apply to a new session. */
-  configuredModel?(
-    env: Readonly<Record<string, string>>,
-    antigravityChatAuth?: AntigravityChatAuthConfig
-  ): Promise<string | undefined>
-  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
-  configuredModelNamesEffort?: true
-  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
-  launchesWithModel?: true
-  /** Applied after the account and user environment. */
-  env: Readonly<Record<string, string>>
-  /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
-  fullAccessEnv?: Readonly<Record<string, string>>
-  /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
-  processCwd?(input: {
-    cwd: string
-    env: Readonly<Record<string, string | undefined>>
-  }): Promise<string> | string
-  /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
-   *  Antigravity account type keeps the credentials it reads. `launchEnv` is what the user set for
-   *  this agent, already laid into `env`. */
-  scrubEnvironment?(
-    env: Record<string, string>,
-    inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig,
-    launchEnv?: Readonly<Record<string, string>>
-  ): string[]
-  dialect: AcpDialect
-  /** Dialect override when a host-home launch runs under a saved auth method. */
-  dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
-  /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
-  clientInfo?: acpProtocol.Implementation
-  loginCommand: readonly string[]
-  /** Selects authentication from the execution host's resolved launch inputs. */
-  authMethod?(input: {
-    advertised: readonly string[]
-    antigravityChatAuth?: AntigravityChatAuthConfig
+export type AcpLaunchSpec = AcpNativeProtocolOptions &
+  AcpToolFreeStore & {
+    agent: TuiAgent
+    command: string
+    /** The terminal agent's Command setting may name a different program than this chat server. */
+    ignoreAgentCommandSetting?: true
+    /** Drops Command setting arguments only the terminal agent takes. */
+    commandSettingArgs?(prefixArgs: readonly string[]): string[]
+    /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
+     *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
+    args(input: {
+      fullAccess: boolean
+      pluginDirs: readonly string[]
+      additionalDirs?: readonly string[]
+      model?: string
+    }): string[]
+    /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
+    userLaunchArgs?(
+      tokens: readonly string[],
+      env: Readonly<Record<string, string>>,
+      cwd?: string
+    ): string[]
+    /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
+    ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
+    /** The model (name or id) the agent's own settings start it on, which its ACP server does not
+     *  apply to a new session. */
+    configuredModel?(
+      env: Readonly<Record<string, string>>,
+      antigravityChatAuth?: AntigravityChatAuthConfig
+    ): Promise<string | undefined>
+    /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+    configuredModelNamesEffort?: true
+    /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
+    launchesWithModel?: true
+    /** Applied after the account and user environment. */
     env: Readonly<Record<string, string>>
-  }): string | undefined
-  /** Authenticate before opening or resuming a session instead of waiting for -32000. */
-  authMethodBeforeSession?: true
-  authMethodUnavailableMessage?: string
-  /** A valid sign-in output line closes the chat signed out. */
-  signIn?: Omit<AcpSignInWatch, 'link'>
-  /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
-   *  vouch for a config edited while the probe or handshake was in flight. */
-  captureAuthSnapshot?(launch: AcpAuthObservedLaunch): Promise<string> | undefined
-  /** Called when a session handshake or catalog probe proves this launch is signed in, or when
-   *  opening a session fails with `notSignedIn`. */
-  onAuthObserved?(
-    signedIn: boolean,
-    launch: AcpAuthObservedLaunch & { authSnapshot?: Promise<string> }
-  ): void
-  classifyAuthError?: AcpAuthErrorClassifier
-  /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
-   *  like the managed server's; set for a host program run on Orca's own home for it. */
-  readsAntigravityChatAuth?: boolean
-  account: AcpAccountBinding
-  /** Release floors or a family selector, checked before creation and at every launch. */
-  minimumVersions?: AgentCliMinimumVersionPolicy
-  /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
-  versionArgs?: readonly string[]
-  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
-  refusedVersionIsAnotherProgram?: true
-  /** Searched after PATH. */
-  installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
-  /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
-   *  PATH and excludes `minimumVersions`. */
-  managedRuntime?: ManagedRuntime
-  /** Agent-enforced modes; Orca does not answer its permission requests. */
-  permissionModeConfig?: {
-    /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
-     *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
-    minimumVersion?: string
-    values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
-    /** `args` grants full access; its session mode can equal another mode's. */
-    fullAccessAtLaunch?: true
-    /** The modes govern only some requests; under full access Orca answers the rest itself. */
-    fullAccessAnswersRequests?: true
-    /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
-    reopenReportsEnforcedMode?: true
-    /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
-    checkAutoOffered?: true
+    /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
+    fullAccessEnv?: Readonly<Record<string, string>>
+    /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
+    processCwd?(input: {
+      cwd: string
+      env: Readonly<Record<string, string | undefined>>
+    }): Promise<string> | string
+    /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
+     *  Antigravity account type keeps the credentials it reads. */
+    scrubEnvironment?(
+      env: Record<string, string>,
+      inherited: NodeJS.ProcessEnv,
+      antigravityChatAuth?: AntigravityChatAuthConfig,
+      launchEnv?: Readonly<Record<string, string>>
+    ): string[]
+    dialect: AcpDialect
+    /** Dialect override when a host-home launch runs under a saved auth method. */
+    dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
+    /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
+    clientInfo?: acpProtocol.Implementation
+    loginCommand: readonly string[]
+    /** Selects authentication from the execution host's resolved launch inputs. */
+    authMethod?(input: {
+      advertised: readonly string[]
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      env: Readonly<Record<string, string>>
+    }): string | undefined
+    /** Authenticate before opening or resuming a session instead of waiting for -32000. */
+    authMethodBeforeSession?: true
+    authMethodUnavailableMessage?: string
+    /** A valid sign-in output line closes the chat signed out. */
+    signIn?: Omit<AcpSignInWatch, 'link'>
+    /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
+     *  vouch for a config edited while the probe or handshake was in flight. */
+    captureAuthSnapshot?(launch: AcpAuthObservedLaunch): Promise<string> | undefined
+    /** Called when a session handshake or catalog probe proves this launch is signed in, or when
+     *  opening a session fails with `notSignedIn`. */
+    onAuthObserved?(
+      signedIn: boolean,
+      launch: AcpAuthObservedLaunch & { authSnapshot?: Promise<string> }
+    ): void
+    classifyAuthError?: AcpAuthErrorClassifier
+    /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
+     *  like the managed server's; set for a host program run on Orca's own home for it. */
+    readsAntigravityChatAuth?: boolean
+    account: AcpAccountBinding
+    /** Release floors or a family selector, checked before creation and at every launch. */
+    minimumVersions?: AgentCliMinimumVersionPolicy
+    /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
+    versionArgs?: readonly string[]
+    refusedVersionIsAnotherProgram?: true
+    /** Searched after PATH. */
+    installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
+    /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
+     *  PATH and excludes `minimumVersions`. */
+    managedRuntime?: ManagedRuntime
+    /** Agent-enforced modes; Orca does not answer its permission requests. */
+    permissionModeConfig?: {
+      /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
+       *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
+      minimumVersion?: string
+      values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
+      /** `args` grants full access; its session mode can equal another mode's. */
+      fullAccessAtLaunch?: true
+      /** The modes govern only some requests; under full access Orca answers the rest itself. */
+      fullAccessAnswersRequests?: true
+      /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
+      reopenReportsEnforcedMode?: true
+      /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
+      checkAutoOffered?: true
+    }
+    /** Enables /compact as a prompt command. */
+    compaction?: true
+    /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
+    compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
+    /** The agent's `/compact` honours text after the command; others would silently drop it. */
+    compactionInstructions?: true
+    /** Rejects copy arguments that route the CLI away from the copy's store. */
+    assertCopyLaunchArgs?: (args: readonly string[], prefixArgs?: readonly string[]) => void
+    /** How the agent names each turn its reopen replays, when a reopened chat catches up on the
+     *  turns made outside it; absent, the replay is only dropped. */
+    historyCatchUp?: AcpHistoryTurnIdentity
+    /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
+    reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
+    forgetAtRestHistory?: (sessionId: string) => void
+    modelDiscovery: discoveryPolicy.AcpModelDiscovery
+    /** Config files whose edits can change what a listing in `directory` returns; read only when
+     *  the model catalog resolves. */
+    modelConfigFiles?: discoveryPolicy.AcpModelConfigFiles
+    /** Per-model efforts declared in the agent's config files, filling unobserved models without probing. */
+    modelConfigEfforts?: discoveryPolicy.AcpModelConfigEfforts
+    /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
+    skillRoots?: AcpSkillRootsLoader
+    /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
+    ownMcpServers?: AcpOwnMcpServersLoader
+    /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+    directBridgedMcp?: true
+    /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
+     *  its chats start without them and are told so, and its Tools rows show them off. */
+    botToolsOff?: string
+    /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
+     *  Orca sends the path it finds and leaves out a server whose command it can't find. */
+    absoluteMcpCommands?: true
+    /** How a session's standing instructions reach the agent's system prompt; absent, a session
+     *  with any cannot start. */
+    instructions?: AcpInstructionsDelivery
+    /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
+    instructionsInWorkspace?: true
+    transcriptImport: cliConversations.StructuredAgentTranscriptImport | null
+    sessionHistory: cliConversations.StructuredAgentSessionHistory
+    /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
+     *  overlapping processes against the same conversation store. */
+    sharedServer?:
+      | true
+      | {
+          readonly stripArgs?: readonly string[]
+          readonly resolveArgs?: AcpSharedServerArgsResolver
+          /** Spawn the shared server in a dedicated empty subfolder of its private temp dir instead of `$HOME`. */
+          readonly isolatedCwd?: true
+        }
+    /** Tools run in a process other chats share, which keeps the environment of the chat that
+     *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
+     *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
+    sharedToolProcess?: SharedToolProcessConfig
+    /** Isolate processes whose agent temp files collide. */
+    privateTempDirectory?: true
+    /** Prefer session/resume even when loading is supported. */
+    resumePreference?: 'resume'
+    conversationBackend?: AcpConversationBackend
+    /** Extra ACP session metadata required by this provider's protocol implementation. */
+    sessionMeta?: Readonly<Record<string, unknown>>
+    /** Conversation-only configuration, resolved on open (`antigravity.systemPrompt` is sent on new only). */
+    resolveSessionMeta?(input: {
+      initialized: acpProtocol.InitializeResponse
+      cwd: string
+      env: Readonly<Record<string, string>>
+      signal?: AbortSignal
+    }): Promise<Readonly<Record<string, unknown>> | undefined>
+    launchGate?: AcpLaunchGate
+    /** For an agent whose saved accounts swap one login inside one home, so the home can't tell
+     *  which account a child launched on. */
+    launchAccount?: AcpLaunchAccount
+    /** Writes sessions it cannot delete into the user's own history, so it runs no naming tasks. */
+    keepsEverySession?: true
+    /** Lets an agent that keeps every session run naming tasks anyway, each on a home of its own in
+     *  `folder`, which Orca removes with everything the agent kept there once the task's process
+     *  exits. Null runs none for this chat. */
+    textTaskHome?(chatHome: AgentSessionAccountHome, folder: string): AcpTextTaskHome | null
+    /** A program on the host preferred for new chats; chats whose account home it pins keep it. */
+    hostBackend?: AcpHostBackend
+    /** Whether Orca may bring an installed `managedRuntime` up to its pin by itself; absent means it may. */
+    managedRuntimeUpdatesAllowed?(settings: ManagedCopySettings): boolean
+    /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
+     *  emits extension notifications into the session lane; absent for protocol-only agents. */
+    observeChildSessions?: AcpChildSessionObserverFactory
+    /** Optional live retry observer for agents that retry internally without ACP status updates. */
+    observeTurnRetries?: AcpTurnRetryObserverFactory
+    /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
+     *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
+    prepareSessionStore?(input: {
+      sessionId: string
+      dataDirectory: string
+      accountHome?: AgentSessionAccountHome
+      env: Readonly<Record<string, string>>
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      resumeNativeId?: string
+      assertCurrent: () => void
+    }): Promise<
+      | {
+          args?: readonly string[]
+          commitMigration?: () => Promise<void>
+          discardMigration?: () => Promise<void>
+        }
+      | undefined
+    >
+    /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
+    prepareCopyStore?(input: {
+      dataDirectory: string
+      sourceSessionId: string
+      targetSessionId?: string
+      providerSessionId: string
+      accountHome?: AgentSessionAccountHome
+      env: Readonly<Record<string, string>>
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      assertCurrent: () => void
+    }): Promise<{
+      args: readonly string[]
+      finalize: (copiedSessionId: string) => Promise<void>
+      cleanup: () => Promise<void>
+    }>
   }
-  /** Enables /compact as a prompt command. */
-  compaction?: true
-  /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
-  compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
-  /** The agent's `/compact` honours text after the command; others would silently drop it. */
-  compactionInstructions?: true
-  /** Rejects copy arguments that route the CLI away from the copy's store. */
-  assertCopyLaunchArgs?: (args: readonly string[], prefixArgs?: readonly string[]) => void
-  /** How the agent names each turn its reopen replays, when a reopened chat catches up on the
-   *  turns made outside it; absent, the replay is only dropped. */
-  historyCatchUp?: AcpHistoryTurnIdentity
-  /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
-  reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
-  forgetAtRestHistory?: (sessionId: string) => void
-  modelDiscovery: discoveryPolicy.AcpModelDiscovery
-  /** Config files whose edits can change what a listing in `directory` returns; read only when
-   *  the model catalog resolves. */
-  modelConfigFiles?: discoveryPolicy.AcpModelConfigFiles
-  /** Per-model efforts declared in the agent's config files, filling unobserved models without probing. */
-  modelConfigEfforts?: discoveryPolicy.AcpModelConfigEfforts
-  /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
-  skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
-  ownMcpServers?: AcpOwnMcpServersLoader
-  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
-  directBridgedMcp?: true
-  /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
-   *  its chats start without them and are told so, and its Tools rows show them off. */
-  botToolsOff?: string
-  /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
-   *  Orca sends the path it finds and leaves out a server whose command it can't find. */
-  absoluteMcpCommands?: true
-  /** How a session's standing instructions reach the agent's system prompt; absent, a session
-   *  with any cannot start. */
-  instructions?: AcpInstructionsDelivery
-  /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
-  instructionsInWorkspace?: true
-  transcriptImport: cliConversations.StructuredAgentTranscriptImport | null
-  sessionHistory: cliConversations.StructuredAgentSessionHistory
-  /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
-   *  overlapping processes against the same conversation store. */
-  sharedServer?:
-    | true
-    | {
-        readonly stripArgs?: readonly string[]
-        readonly resolveArgs?: AcpSharedServerArgsResolver
-        /** Spawn the shared server in a dedicated empty subfolder of its private temp dir instead of `$HOME`. */
-        readonly isolatedCwd?: true
-      }
-  /** Tools run in a process other chats share, which keeps the environment of the chat that
-   *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
-   *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
-  sharedToolProcess?: SharedToolProcessConfig
-  /** Isolate processes whose agent temp files collide. */
-  privateTempDirectory?: true
-  /** Prefer session/resume even when loading is supported. */
-  resumePreference?: 'resume'
-  conversationBackend?: AcpConversationBackend
-  /** Extra ACP session metadata required by this provider's protocol implementation. */
-  sessionMeta?: Readonly<Record<string, unknown>>
-  /** Conversation-only configuration, resolved on open (`antigravity.systemPrompt` is sent on new only). */
-  resolveSessionMeta?(input: {
-    initialized: acpProtocol.InitializeResponse
-    cwd: string
-    env: Readonly<Record<string, string>>
-    signal?: AbortSignal
-  }): Promise<Readonly<Record<string, unknown>> | undefined>
-  launchGate?: AcpLaunchGate
-  /** For an agent whose saved accounts swap one login inside one home, so the home can't tell
-   *  which account a child launched on. */
-  launchAccount?: AcpLaunchAccount
-  /** Writes sessions it cannot delete into the user's own history, so it runs no naming tasks. */
-  keepsEverySession?: true
-  /** Lets an agent that keeps every session run naming tasks anyway, each on a home of its own in
-   *  `folder`, which Orca removes with everything the agent kept there once the task's process
-   *  exits. Null runs none for this chat. */
-  textTaskHome?(chatHome: AgentSessionAccountHome, folder: string): AcpTextTaskHome | null
-  /** A program on the host preferred for new chats; chats whose account home it pins keep it. */
-  hostBackend?: AcpHostBackend
-  /** Whether Orca may bring an installed `managedRuntime` up to its pin by itself; absent means it may. */
-  managedRuntimeUpdatesAllowed?(settings: ManagedCopySettings): boolean
-  /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
-   *  emits extension notifications into the session lane; absent for protocol-only agents. */
-  observeChildSessions?: AcpChildSessionObserverFactory
-  /** Optional live retry observer for agents that retry internally without ACP status updates. */
-  observeTurnRetries?: AcpTurnRetryObserverFactory
-  /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
-   *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
-  prepareSessionStore?(input: {
-    sessionId: string
-    dataDirectory: string
-    accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    resumeNativeId?: string
-    assertCurrent: () => void
-  }): Promise<
-    | {
-        args?: readonly string[]
-        commitMigration?: () => Promise<void>
-        discardMigration?: () => Promise<void>
-      }
-    | undefined
-  >
-  /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
-  prepareCopyStore?(input: {
-    dataDirectory: string
-    sourceSessionId: string
-    targetSessionId?: string
-    providerSessionId: string
-    accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    assertCurrent: () => void
-  }): Promise<{
-    args: readonly string[]
-    finalize: (copiedSessionId: string) => Promise<void>
-    cleanup: () => Promise<void>
-  }>
-}
 
 export type {
   AcpChildSessionObserver,
@@ -366,13 +368,6 @@ export type {
   AcpTurnRetryObserver,
   AcpTurnRetryObserverFactory
 } from './acp-launch-observers'
-
-/** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
-export type AcpOwnMcpServersLoader = (input: {
-  cwd: string
-  env: Readonly<Record<string, string>>
-  version: string | null
-}) => Promise<acpProtocol.McpServer[]>
 
 export type ManagedCopySettings = { antigravityServerAutoUpdateEnabled?: boolean }
 

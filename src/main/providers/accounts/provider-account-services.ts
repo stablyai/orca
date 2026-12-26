@@ -1,10 +1,8 @@
+import { installMistralVibeUsageSource } from '../../rate-limits/providers/mistral-vibe/provider-mistral-vibe-usage'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import {
-  ensureAgentHookBirthProof,
-  pendingAgentHookBirthProof
-} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import * as hookProof from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -55,8 +53,9 @@ export function createProviderAccountServices(
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
-  reconcileAgentView(ensureAgentHookBirthProof(store))
+  reconcileAgentView(hookProof.ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
+  installMistralVibeUsageSource(rateLimits)
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
   }
@@ -161,7 +160,7 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    reconcileAgentView(pendingAgentHookBirthProof(), settings)
+    reconcileAgentView(hookProof.pendingAgentHookBirthProof(), settings)
     if (
       'agentHookAdmission' in updates ||
       'agentStatusHooksEnabled' in updates ||

@@ -74,6 +74,10 @@ export function analyzeAgentChoiceArgs(
   }
 }
 
+export function singleSourceModelFromArgs(agent: TuiAgent, rawArgs: string): string | undefined {
+  return uniqueSourceArgValue(agent, rawArgs, 'model')
+}
+
 /** The value raw args give `key` when their source text names it exactly once. */
 export function uniqueSourceArgValue(
   agent: TuiAgent,

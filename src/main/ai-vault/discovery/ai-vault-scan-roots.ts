@@ -1,5 +1,6 @@
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -18,7 +19,16 @@ import { journalDomainDatabasePath } from '../../native-chat/agent-session-journ
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
-import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
+import {
+  aiVaultKnownWorkspaceStore,
+  getAiVaultSessionSources
+} from './ai-vault-session-sources-registry'
+import { knownLocalWorkspacePaths } from './known-workspace-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import {
+  resolveVibeHistoryStores,
+  vibeLegacyPrefixesByRoot
+} from '../../native-chat/transcript-history/mistral-vibe/vibe-history-stores'
 
 export {
   configureAiVaultSessionSources,
@@ -36,6 +46,8 @@ type LocalAiVaultScanRoots = Required<
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
+    | 'mistralVibeSessionDirs'
+    | 'mistralVibeLegacyPrefixes'
     | 'antigravityChatBrainDir'
     | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
@@ -60,8 +72,10 @@ export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoo
 
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
 export async function resolveLocalAiVaultScanRoots(options?: {
+  scopePaths?: readonly string[]
   includeAntigravitySummaryReaders?: boolean
   includeAntigravityIdeSessions?: boolean
+  signal?: AbortSignal
 }): Promise<{
   roots: LocalAiVaultScanRoots
   wslConfirmed: boolean
@@ -74,6 +88,17 @@ export async function resolveLocalAiVaultScanRoots(options?: {
     scanWslHomeDirs()
   ])
   const devinAccountCliDirs = managedDevinCliDirectories()
+  const folderWorkspacePathsById = getAiVaultSessionSources().getFolderWorkspacePathsById?.()
+  const knownWorkspaceStore = aiVaultKnownWorkspaceStore()
+  // A relative Vibe save_dir lives in each launch folder: resolve it for every folder known here.
+  const vibeStores = await resolveVibeHistoryStores(
+    [
+      ...(options?.scopePaths ?? []),
+      ...Object.values(folderWorkspacePathsById ?? {}),
+      ...(knownWorkspaceStore ? knownLocalWorkspacePaths(knownWorkspaceStore) : [])
+    ].filter((path) => isAbsolute(path) && !isWslBackedPath(path)),
+    options?.signal
+  )
   const antigravityOrigins =
     options?.includeAntigravitySummaryReaders === true
       ? options.includeAntigravityIdeSessions === true
@@ -94,13 +119,16 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
+      mistralVibeSessionDirs: vibeStores.map((store) => store.rootDir),
+      mistralVibeLegacyPrefixes: await waitForPromiseWithSignal(
+        vibeLegacyPrefixesByRoot(vibeStores),
+        options?.signal
+      ),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
-      ...(getAiVaultSessionSources().getFolderWorkspacePathsById
-        ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
-        : {}),
+      ...(folderWorkspacePathsById ? { folderWorkspacePathsById } : {}),
       ...(getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId
         ? {
             taskFolderRootsByWorkspaceId:

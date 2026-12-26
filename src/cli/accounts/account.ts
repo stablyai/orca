@@ -48,6 +48,7 @@ import {
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
+import { normalizeAccountProvider } from './account-provider'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -55,6 +56,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   antigravity?: AntigravityAccountState
@@ -246,19 +248,25 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent mistral-vibe` (`mistral` is an alias).'
       )
     }
-    const agent = agentFlag ?? 'claude'
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'opencode' && agent !== 'devin') {
+    const agent = normalizeAccountProvider(agentFlag ?? 'claude')
+    if (
+      agent !== 'claude' &&
+      agent !== 'codex' &&
+      agent !== 'opencode' &&
+      agent !== 'devin' &&
+      agent !== 'mistral-vibe'
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", or "devin".`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "mistral-vibe" ("mistral" is an alias).`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
-    if (agent === 'opencode' || agent === 'devin') {
+    if (agent === 'opencode' || agent === 'devin' || agent === 'mistral-vibe') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
@@ -290,6 +298,9 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
         formatAccountsBlock('Codex', snapshot.codex),
         ...(snapshot.opencode ? [formatDataAccounts('OpenCode', snapshot.opencode)] : []),
         ...(snapshot.devin ? [formatDataAccounts('Devin', snapshot.devin)] : []),
+        ...(snapshot['mistral-vibe']
+          ? [formatDataAccounts('Mistral Vibe', snapshot['mistral-vibe'])]
+          : []),
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )

@@ -44,6 +44,7 @@ import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vau
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
   z.object({
     useRealCodexHome: z.boolean(),
+    vibeCopyAccount: z.object({ home: z.string().min(1), managed: z.boolean() }).optional(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),
     installedAgentCommand: z.string().optional(),

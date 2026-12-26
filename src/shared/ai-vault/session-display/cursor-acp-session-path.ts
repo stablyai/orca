@@ -10,7 +10,11 @@ export function isCursorAcpSessionRow(row: { agent: string; filePath: string }):
   return row.agent === 'cursor' && isCursorAcpSessionStorePath(row.filePath)
 }
 
-/** History cannot count a Cursor ACP conversation, so its row shows no count rather than 0. */
-export function aiVaultSessionMessageCountKnown(row: { agent: string; filePath: string }): boolean {
-  return !isCursorAcpSessionRow(row)
+/** A Cursor ACP conversation cannot be counted and an estimate is not a count, so neither row shows one. */
+export function aiVaultSessionMessageCountKnown(row: {
+  agent: string
+  filePath: string
+  messageCountEstimated?: boolean
+}): boolean {
+  return !isCursorAcpSessionRow(row) && row.messageCountEstimated !== true
 }

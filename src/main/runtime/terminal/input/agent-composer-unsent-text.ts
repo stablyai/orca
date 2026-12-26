@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
+import { vibeComposerHasDraft } from './vibe-held-paste'
 
 /** Whether the composer holds text the person has not sent. A placeholder or dim suggestion is not theirs. */
 export function agentComposerHoldsUnsentText(
@@ -33,6 +34,13 @@ export function agentComposerHoldsUnsentText(
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
+  }
+  if (
+    context &&
+    agent === 'mistral-vibe' &&
+    vibeComposerHasDraft([...context.rows, ...context.rowsBelow])
+  ) {
+    return true
   }
   const agentDraft =
     agent === 'omp'
@@ -83,6 +91,9 @@ export function providerScreenHoldsUnsentText(
   }
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
+  }
+  if (agent === 'mistral-vibe' && vibeComposerHasDraft(screen.lines)) {
+    return true
   }
   const holds =
     agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)

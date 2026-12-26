@@ -1,3 +1,5 @@
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { vibeEntryRangeKey } from '../../native-chat/agent-session-journal/forks/vibe-fork-mapping'
 import { OrderedAvailability } from './acp-history-ordered-availability'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -14,6 +16,7 @@ import { AcpUnansweredPrompts } from './acp-history-unanswered-prompts'
 
 export type AcpHistoryCandidate = { source: AcpIdentifiedHistoryTurn; items: AcpHistoryItem[] }
 export type AcpHistoryReadJournal = {
+  copiedVibeTurns?: ReadonlySet<string>
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
   /** What was sent while a turn ran, by that turn. */
@@ -51,6 +54,23 @@ type SavedTurn = {
   /** Earliest output of it filed under a turn the agent opened itself. */
   selfOpenedSequence: number | undefined
   heldTurn: AgentJournalRenderItem | undefined
+}
+
+function matchesVibeForkCheckpoint(
+  sessionId: string,
+  copied: ReadonlySet<string> | undefined,
+  source: AcpIdentifiedHistoryTurn
+) {
+  if (!copied?.size || !source.vibeTurnId) {
+    return false
+  }
+  const matches = (value: string) =>
+    copied.has(spellProviderTimelineKey(sessionId, { source: 'provider', value }))
+  if (matches(source.vibeTurnId)) {
+    return true
+  }
+  const steer = source.observations.findLast((item) => 'boundary' in item)
+  return !!source.user && matches(vibeEntryRangeKey(source.turn, steer?.eventId ?? source.turn))
 }
 
 function readSavedTurn(
@@ -240,7 +260,10 @@ export function matchAcpHistoryTurns(
   for (const { source, items } of candidates) {
     check()
     const { turn } = source
-    if (covered?.has(turn)) {
+    if (
+      covered?.has(turn) ||
+      matchesVibeForkCheckpoint(scope.providerSessionId, journal.copiedVibeTurns, source)
+    ) {
       kind.set(turn, 'adopted')
       continue
     }
@@ -261,7 +284,10 @@ export function matchAcpHistoryTurns(
       matched.set(turn, native)
     } else if (byPromptId && requests.has(turn)) {
       kind.set(turn, 'native')
-    } else if (selfOpenedSequence !== undefined) {
+    } else if (
+      selfOpenedSequence !== undefined &&
+      !(scope.agent === 'mistral-vibe' && historical)
+    ) {
       kind.set(turn, 'native')
       boundaries.set(turn, Math.min(selfOpenedSequence, historical?.sequence ?? Infinity))
     } else if (historical) {

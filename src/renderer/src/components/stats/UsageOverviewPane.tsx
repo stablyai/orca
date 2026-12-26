@@ -1,3 +1,4 @@
+import type { UsageProviderId } from './usage-overview-types'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
@@ -8,8 +9,8 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
+import { buildUsageOverview } from './usage-overview-model'
+import { formatCostWithCoverage, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -40,23 +41,31 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
+  const mistralVibeFailure = useAppStoreKey('mistralVibeUsageFailure')
+  const mistralVibeScanState = useAppStoreKey('mistralVibeUsageScanState')
+  const mistralVibeSummary = useAppStoreKey('mistralVibeUsageSummary')
+  const mistralVibeDaily = useAppStoreKey('mistralVibeUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const observeMistralVibeUsage = appStoreActions.observeMistralVibeUsage
   const observeMuseUsage = appStoreActions.observeMuseUsage
   const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const refreshMistralVibeUsage = appStoreActions.refreshMistralVibeUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
   const enableClaudeUsage = appStoreActions.enableClaudeUsage
   const enableCodexUsage = appStoreActions.enableCodexUsage
   const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
+  const enableMistralVibeUsage = appStoreActions.enableMistralVibeUsage
   const enableMuseUsage = appStoreActions.enableMuseUsage
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
+  useUsageObservation(observeMistralVibeUsage)
   useUsageObservation(observeMuseUsage)
 
   const overview = useMemo(
@@ -77,6 +86,11 @@ export function UsageOverviewPane(): React.JSX.Element {
           summary: openCodeSummary,
           daily: openCodeDaily
         },
+        mistralVibe: {
+          scanState: mistralVibeScanState,
+          summary: mistralVibeSummary,
+          daily: mistralVibeDaily
+        },
         muse: {
           scanState: museScanState,
           summary: museSummary,
@@ -90,8 +104,11 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      mistralVibeDaily,
       museDaily,
+      mistralVibeScanState,
       museScanState,
+      mistralVibeSummary,
       museSummary,
       openCodeDaily,
       openCodeScanState,
@@ -105,6 +122,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
+    { name: 'Mistral Vibe', message: usageFailureMessage(mistralVibeFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
@@ -117,6 +135,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
+    'mistral-vibe': mistralVibeScanState,
     muse: museScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
@@ -125,8 +144,22 @@ export function UsageOverviewPane(): React.JSX.Element {
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
+  const handleEnable = (provider: UsageProviderId): void => {
+    recordFeatureInteraction('usage-tracking')
+    const enable = {
+      claude: enableClaudeUsage,
+      codex: enableCodexUsage,
+      opencode: enableOpenCodeUsage,
+      'mistral-vibe': enableMistralVibeUsage,
+      muse: enableMuseUsage
+    }
+    void enable[provider]()
+  }
   const handleRefresh = (): void => {
     void Promise.all([
+      mistralVibeScanState?.enabled || mistralVibeFailure || !mistralVibeScanState
+        ? refreshMistralVibeUsage()
+        : Promise.resolve(),
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
         : Promise.resolve(),
@@ -201,49 +234,25 @@ export function UsageOverviewPane(): React.JSX.Element {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
-                  }}
-                  disabled={!claudeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
-                  }}
-                  disabled={!codexScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
-                  }}
-                  disabled={!openCodeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
-                  }}
-                  disabled={!museScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
-                </Button>
+                {overview.providers.map((provider) => (
+                  <Button
+                    key={provider.id}
+                    size="sm"
+                    variant={
+                      provider.id === 'claude'
+                        ? 'default'
+                        : provider.id === 'codex'
+                          ? 'secondary'
+                          : 'outline'
+                    }
+                    onClick={() => handleEnable(provider.id)}
+                    disabled={!knownProviders[provider.id]}
+                  >
+                    {t('stats.overview.enableProvider', 'Enable {{provider}}', {
+                      provider: provider.label
+                    })}
+                  </Button>
+                ))}
               </div>
             </div>
           </div>
@@ -257,7 +266,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
-                value={formatUsageCost(overview.estimatedCostUsd)}
+                value={formatCostWithCoverage(overview, overview.hasPartialCost, t)}
                 icon={<Coins className="size-4" />}
               />
               <StatCard
@@ -275,8 +284,8 @@ export function UsageOverviewPane(): React.JSX.Element {
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'stats.overview.noUsage',
+                  'No local token usage yet. The overview updates after an enabled provider records usage.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -329,6 +338,8 @@ export function UsageOverviewPane(): React.JSX.Element {
                   void enableCodexUsage()
                 } else if (provider.id === 'opencode') {
                   void enableOpenCodeUsage()
+                } else if (provider.id === 'mistral-vibe') {
+                  void enableMistralVibeUsage()
                 } else {
                   void enableMuseUsage()
                 }

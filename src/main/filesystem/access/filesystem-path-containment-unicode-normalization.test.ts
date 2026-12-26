@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '#shared/repository/repo-types'
+import { isDescendantOrEqualAsync } from '../local-file-io/filesystem-path-containment'
 import {
   UNICODE_TEST_FOLDER,
   makeDistinctSiblings,
@@ -56,6 +57,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
     const store = makeStore(registered)
     // Await realpath first so assertion rejections stay handled.
     const expected = await realpath(file)
+    await expect(isDescendantOrEqualAsync(file, registered)).resolves.toBe(true)
 
     await expect(
       resolveAuthorizedPath(file, store),
@@ -74,6 +76,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
 
     const store = makeStore(siblings.registered)
 
+    await expect(isDescendantOrEqualAsync(file, siblings.registered)).resolves.toBe(false)
     await expect(resolveAuthorizedPath(file, store)).rejects.toThrow(PATH_ACCESS_DENIED_MESSAGE)
   })
 
@@ -85,6 +88,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
 
     const store = makeStore(join(scratch, NFC_FOLDER))
 
+    await expect(isDescendantOrEqualAsync(outside, join(scratch, NFC_FOLDER))).resolves.toBe(false)
     await expect(resolveAuthorizedPath(outside, store)).rejects.toThrow(PATH_ACCESS_DENIED_MESSAGE)
   })
 })

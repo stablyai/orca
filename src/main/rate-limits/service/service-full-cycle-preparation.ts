@@ -48,7 +48,7 @@ export class FullCyclePreparation {
 
   async prepare(
     signal: AbortSignal,
-    options?: FullFetchOptions
+    options?: FullFetchOptions & { managedMistralVibe?: boolean }
   ): Promise<FetchAllCyclePrepared | null> {
     const { gate, readings, siblings, codex, requeueFull, backoff, credentialWatcher } = this.deps
     if (signal.aborted) {
@@ -150,6 +150,7 @@ export class FullCyclePreparation {
       cursorDisabled: isBlocked('cursor'),
       zcodeSkipped,
       mistralVibeSkipped:
+        options?.managedMistralVibe === true ||
         isBlocked('mistral-vibe') ||
         (!force && shouldSkipAutomatedFetch('mistral-vibe', readings.current.mistralVibe))
     }

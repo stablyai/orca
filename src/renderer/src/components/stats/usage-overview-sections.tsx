@@ -1,8 +1,8 @@
+import { AgentIcon } from '../agent/icons/AgentIcon'
 import { AlertCircle } from 'lucide-react'
+import { formatCostWithCoverage, formatTokens } from './usage-formatters'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
 import type {
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
@@ -187,10 +187,7 @@ export function DailyIntensityGrid({
             {t('auto.components.stats.usage.overview.sections.69e2b50427', 'Daily intensity')}
           </h4>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
-            )}
+            {t('stats.overview.dailyActivity', 'Recent token activity across enabled providers.')}
           </p>
         </div>
         {bestDay && bestDay.totalTokens > 0 ? (
@@ -269,6 +266,7 @@ export function ProviderUsageRow({
       ? t('auto.components.stats.usage.overview.sections.statusScanning', 'Scanning')
       : t('auto.components.stats.usage.overview.sections.statusEnabled', 'Enabled')
     : t('auto.components.stats.usage.overview.sections.statusOff', 'Off')
+  const cost = formatCostWithCoverage(provider, provider.hasPartialCost, t)
   const statusVariant = provider.enabled ? 'secondary' : 'outline'
 
   return (
@@ -276,7 +274,12 @@ export function ProviderUsageRow({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <h5 className="truncate text-sm font-semibold text-foreground">{provider.label}</h5>
+            <h5 className="truncate text-sm font-semibold text-foreground">
+              {provider.id === 'mistral-vibe' ? (
+                <AgentIcon agent="mistral-vibe" size={16} className="mr-1 inline-block" />
+              ) : null}
+              {provider.label}
+            </h5>
             <Badge variant={statusVariant}>{stateKnown ? status : '—'}</Badge>
           </div>
           <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -299,7 +302,11 @@ export function ProviderUsageRow({
           })}
         </span>
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
-        <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
+        <span>
+          {provider.id === 'mistral-vibe' && provider.estimatedCostUsd !== null
+            ? t('stats.vibeCost.row', '{{cost}} API-equivalent', { cost })
+            : cost}
+        </span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
         <div

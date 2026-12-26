@@ -1,3 +1,4 @@
+import type { MistralVibeUsage } from './service-mistral-vibe-usage'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -12,6 +13,7 @@ import type { AccountStreamUsage, UsageStatePublisher } from './usage-state-publ
 
 /** Everything clients see, gathered from its owners. */
 export async function readUsageState(parts: {
+  vibe: MistralVibeUsage
   readings: ActiveReadings
   publisher: UsageStatePublisher
   claude: ClaudeUsageAccount
@@ -33,6 +35,7 @@ export async function readUsageState(parts: {
       muse: withoutExpiredMuseWeekly(readings.current.muse),
       antigravity: billing.published(),
       ...persisted,
+      ...parts.vibe.mistralVibeSnapshot(),
       opencodeGoApiKeyConfigured: siblings.openCodeGo.apiKeyConfigured,
       grokAuthConfigured: siblings.grok.authConfigured,
       cursorAuthConfigured: siblings.cursor.authConfigured,

@@ -78,6 +78,7 @@ export function createAgentPromptControls(
       blocksMail: (ptyId) => inputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId),
       assertForegroundBeforeEnter: (ptyId) => mail().mailForeground.assertBeforeEnter(ptyId),
+      screens: screens.terminalScreens,
       getController: () => ptyHost.ptyController
     },
     writability,

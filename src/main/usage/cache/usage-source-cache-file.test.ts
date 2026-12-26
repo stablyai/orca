@@ -41,6 +41,7 @@ describe('usage source cache file', () => {
     })
     expect(JSON.parse(readFileSync(usageSourceCachePath(cacheFile), 'utf-8'))).toEqual({
       schemaVersion: 6,
+      attributionVersion: 1,
       worktreeFingerprint: '[]',
       sources: [{ path: 'a.jsonl' }]
     })

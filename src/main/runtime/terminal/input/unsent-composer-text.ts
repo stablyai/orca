@@ -30,8 +30,12 @@ export class UnsentComposerText {
       return false
     }
     const isAntigravity = this.mailGuard.isTarget(ptyId, agent)
+    const screen = this.screens.currentProviderFrame(ptyId)
+    if (agent === 'mistral-vibe' && providerScreenHoldsUnsentText(screen, agent, isAntigravity)) {
+      return true
+    }
     return providerVisibleScreenHasComposerDraft(
-      this.screens.currentProviderFrame(ptyId),
+      screen,
       agent,
       isAntigravity,
       isAntigravity || this.host.getLastDrivingInputAt(ptyId) !== null

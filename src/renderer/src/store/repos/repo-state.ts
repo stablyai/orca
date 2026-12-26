@@ -1,7 +1,4 @@
-import type {
-  FolderWorkspaceCreateInput,
-  FolderWorkspaceCreateResult
-} from '../../../../shared/folder-workspaces/folder-workspace-create'
+import type * as folderCreate from '../../../../shared/folder-workspaces/folder-workspace-create'
 import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
@@ -49,6 +46,17 @@ export type FolderWorkspaceDeleteOptions = {
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }
 export const ERROR_TOAST_DURATION = 60_000
+
+export type FolderWorkspaceStartupRefusal = {
+  createdFolderWorkspaceId: string
+  setupTrustMismatch?: folderCreate.FolderWorkspaceCreateResult['setupTrustMismatch']
+  executionHostId: ExecutionHostId
+  warning: string
+}
+
+export type FolderWorkspaceCreationOutcome =
+  | folderCreate.FolderWorkspaceCreateResult
+  | FolderWorkspaceStartupRefusal
 
 export type RepoUpdate = Partial<
   Pick<
@@ -260,9 +268,9 @@ export type RepoSlice = {
   /** `hostId` is the host of the project that seeds the group. */
   createProjectGroup: (name: string, hostId: ExecutionHostId) => Promise<ProjectGroup | null>
   createFolderWorkspace: (
-    args: FolderWorkspaceCreateInput,
+    args: folderCreate.FolderWorkspaceCreateInput,
     options: FolderWorkspacePathStatusRouteOptions & { signal?: AbortSignal }
-  ) => Promise<FolderWorkspaceCreateResult | null>
+  ) => Promise<FolderWorkspaceCreationOutcome | null>
   getFolderWorkspacePathStatusCacheKey: (
     request: FolderWorkspacePathStatusRequest,
     options: FolderWorkspacePathStatusRouteOptions

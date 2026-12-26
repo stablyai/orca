@@ -115,6 +115,10 @@ export class RateLimitService {
     return this.getState()
   }
 
+  readonly setMistralVibeUsageSource = this.parts.vibe.setSource
+  readonly invalidateMistralVibeUsage = this.parts.vibe.invalidate
+  refreshMistralVibe = () => this.refreshAndRead(this.parts.vibe.refresh())
+
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
   refreshKimi = (): Promise<RateLimitState> =>

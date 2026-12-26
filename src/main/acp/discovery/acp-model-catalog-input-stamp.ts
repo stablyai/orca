@@ -19,7 +19,11 @@ export async function acpModelCatalogInputStamp(
     homePath,
     ...(spec.modelDiscovery.kind === 'command' && workspace ? [workspace] : [])
   ])
-  const configFiles = spec.modelConfigFiles?.({ env, homePath, directory: workspace || homePath })
+  const configFiles = await spec.modelConfigFiles?.({
+    env,
+    homePath,
+    directory: workspace || homePath
+  })
   return JSON.stringify(
     await Promise.all(
       [...directories].map((directory) =>

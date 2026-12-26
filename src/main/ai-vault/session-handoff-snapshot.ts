@@ -88,17 +88,15 @@ async function historySessionPath(
   const path = resolve(filePath)
   const source = AI_VAULT_AGENT_SOURCES[agent]
   const wslHome = distro ? await wslHomeUnlessStopped(distro) : null
-  const roots = source?.rootDirs(
-    {
-      additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
-        join(home, 'sessions')
-      ),
-      includeArchivedCodex: true
-    },
-    wslHome ? [wslHome] : []
-  )
+  const options = {
+    additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
+      join(home, 'sessions')
+    ),
+    includeArchivedCodex: true
+  }
+  const roots = source?.rootDirs(options, wslHome ? [wslHome] : [])
   const root = roots?.find((dir) => dir.trim() && isPathInsideOrEqual(resolve(dir), path))
-  if (!source || !root || !isDiscoverableSessionFile(source, resolve(root), path)) {
+  if (!source || !root || !isDiscoverableSessionFile(source, resolve(root), path, options)) {
     throw new Error('Path is not a session of this agent')
   }
   return path

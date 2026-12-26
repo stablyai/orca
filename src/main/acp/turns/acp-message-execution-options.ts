@@ -110,7 +110,7 @@ export async function prepareAcpMessageOptions(
       key === 'effort' &&
       value !== undefined &&
       confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
+      !session.options.offersEffort(value)
     ) {
       if (leavesOutRefusedEffort) {
         continue

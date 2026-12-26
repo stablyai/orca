@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { pathSegments } from './session-file-discovery'
+import { VIBE_HISTORY_SOURCE } from '../scanners/mistral-vibe/vibe-history-source'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
@@ -42,7 +43,7 @@ import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-t
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
-  normalizeAgentSessionsDir,
+  piSessionHistorySessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
 import type { AiVaultAgentSource } from './ai-vault-agent-source'
@@ -54,12 +55,6 @@ const COPILOT_SESSIONS_DIR = join(
   'session-state'
 )
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
-export function piSessionHistorySessionsDir(): string {
-  return normalizeAgentSessionsDir(
-    process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent', 'sessions'),
-    '.pi'
-  )
-}
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
 
 type AiVaultAgentSourceTable = Record<
@@ -70,6 +65,7 @@ type AiVaultAgentSourceTable = Record<
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
+  'mistral-vibe': VIBE_HISTORY_SOURCE,
   claude: {
     rootDirs: (options, wslHomeDirs) =>
       claudeProjectsRootDirs({

@@ -69,6 +69,9 @@ function planWindowStartup(
   result: CreatedWorktreeResult,
   backendSpawned: boolean
 ): { startup?: WorktreeStartupPayload; agent: TuiAgent | null } {
+  if (result.startupRefused) {
+    return { agent: null }
+  }
   if (result.hostPlannedStartup) {
     if (!backendSpawned) {
       // No reported terminal does not prove the host window started no agent.

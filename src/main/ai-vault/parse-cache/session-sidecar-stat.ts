@@ -4,6 +4,7 @@ import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type SessionSidecarStat = {
   path: string
+  revision?: string
   mtimeMs: number
   sizeBytes: number
 }
@@ -30,6 +31,7 @@ export function sidecarUnchanged(
   return (
     typeof entry === 'object' &&
     entry.path === observed.path &&
+    entry.revision === observed.revision &&
     entry.mtimeMs === observed.mtimeMs &&
     entry.sizeBytes === observed.sizeBytes
   )
@@ -48,6 +50,11 @@ export function parsePersistedSidecar(value: unknown): SessionSidecarObservation
   }
   const { path, mtimeMs, sizeBytes } = value
   return typeof path === 'string' && typeof mtimeMs === 'number' && typeof sizeBytes === 'number'
-    ? { path, mtimeMs, sizeBytes }
+    ? {
+        path,
+        mtimeMs,
+        sizeBytes,
+        ...(typeof value.revision === 'string' ? { revision: value.revision } : {})
+      }
     : undefined
 }

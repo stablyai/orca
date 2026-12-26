@@ -1,3 +1,4 @@
+import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -42,3 +43,15 @@ export type RuntimeAgentPromptWriteOptions = Omit<
 }
 
 export type AgentPromptExpectedBinding = { ptyId: string; processIncarnation: string }
+
+export type HeldAgentPrompt = {
+  baseline: AgentPromptActivity
+  readActivity: () => AgentPromptActivity
+  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
+  assertWritable?: () => void
+  prompt: string | undefined
+  inputStillCurrent?: () => boolean
+  heldBudgetMs: number
+  /** The retry runs on after its send, so it holds no receipt up. */
+  outlivesSend?: true
+}

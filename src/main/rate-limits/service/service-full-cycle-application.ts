@@ -1,17 +1,19 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { MistralVibeUsage } from './service-mistral-vibe-usage'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { codexUsageProvenance } from './codex-usage-account'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import type { FullCycleDeps, FullCyclePreparation } from './service-full-cycle-preparation'
-import { resolveMistralVibeCycleState } from './service-mistral-vibe-usage-fetch'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import {
   applyStalePolicy,
   hasKnownProvenanceChange,
   withFetchingStatus
 } from './service-result-policy'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  settleOpenCodeUsageResult,
+  settleSiblingProviderResult
+} from './service-sibling-provider-result'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 import { isSameZcodeAccount, zcodeAccountChangedReading } from './sibling-providers/zcode-usage'
 import { isSameUsageTarget } from './usage-reading-source'
@@ -20,11 +22,13 @@ import { isSameUsageTarget } from './usage-reading-source'
 export class FullUsageCycle {
   constructor(
     private readonly deps: Omit<FullCycleDeps, 'requeueFull'>,
-    private readonly preparation: FullCyclePreparation
+    private readonly preparation: FullCyclePreparation,
+    private readonly vibe: MistralVibeUsage
   ) {}
 
   async run(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
     const { readings, gate, siblings, backoff } = this.deps
+    const vibeCycle = this.vibe.startCycle(signal)
     const museBeforeFetch = readings.current.muse
     const museEnabled = gate.isEnabled('muse')
     const museProviderSignal = gate.signal('muse')
@@ -58,7 +62,10 @@ export class FullUsageCycle {
     const copilotTask = siblings.copilot.start(signal)
     let prepared
     try {
-      prepared = await this.preparation.prepare(signal, options)
+      prepared = await this.preparation.prepare(signal, {
+        ...options,
+        managedMistralVibe: vibeCycle.managed
+      })
     } finally {
       if (!prepared) {
         museCycle.abort()
@@ -92,9 +99,7 @@ export class FullUsageCycle {
 
     const freshClaude = settleSiblingProviderResult('claude', claudeResult)
     const freshCodex = settleSiblingProviderResult('codex', codexResult)
-    const settledGo = settleSiblingProviderResult('opencode-go', opencodeGoResult)
-    const opencodeGo: ProviderRateLimits =
-      opencodeGoResult.status === 'fulfilled' ? settledGo : { ...settledGo, monthly: null }
+    const opencodeGo = settleOpenCodeUsageResult(opencodeGoResult)
     const kimi = settleSiblingProviderResult('kimi', kimiResult)
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
@@ -291,14 +296,8 @@ export class FullUsageCycle {
       applyStalePolicy,
       onSettled: (reading) => backoff.track('deepseek', reading)
     })
-    const mistralVibe = resolveMistralVibeCycleState({
-      enabledNow: gate.isEnabled('mistral-vibe'),
-      aborted: providerSignals['mistral-vibe'].aborted,
-      settled: vibe,
-      beforeFetch: previousState.mistralVibe,
-      current: readings.current.mistralVibe,
-      onSettled: (reading) => backoff.track('mistral-vibe', reading)
-    })
+    const previous = previousState.mistralVibe
+    const mistralVibe = vibeCycle.resolve(vibe, previous, providerSignals['mistral-vibe'])
     const copilot = copilotTask.resolve(copilotSettled)
     readings.update({
       ...readings.current,
@@ -308,5 +307,6 @@ export class FullUsageCycle {
       copilot,
       mistralVibe
     })
+    await vibeCycle.task
   }
 }

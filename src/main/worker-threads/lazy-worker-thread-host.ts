@@ -14,7 +14,10 @@ export class LazyWorkerThreadHost<TResponse> {
   private cleanupListeners: (() => void) | null = null
   private reportedUnavailable = false
   private lastSpawnFailure: unknown
-  private retiring: { completion: Promise<void>; failure?: unknown } | null = null
+  private retiring: {
+    completion: Promise<void | { error: unknown }>
+    retry?: () => void
+  } | null = null
 
   constructor(
     private readonly options: {
@@ -89,6 +92,7 @@ export class LazyWorkerThreadHost<TResponse> {
     const worker = this.worker
     this.worker = null
     if (!worker) {
+      this.retryRetirement()
       return
     }
     this.cleanupListeners?.()
@@ -100,10 +104,6 @@ export class LazyWorkerThreadHost<TResponse> {
       void worker.terminate().catch(() => {})
       return
     }
-    const retirement: { completion: Promise<void>; failure?: unknown } = {
-      completion: Promise.resolve()
-    }
-    this.retiring = retirement
     let proveExit!: () => void
     const exitProof = new Promise<void>((resolve) => {
       proveExit = resolve
@@ -116,21 +116,32 @@ export class LazyWorkerThreadHost<TResponse> {
       proveExit()
     }
     worker.on('exit', onExit)
-    const terminated = worker.terminate().then(onExit, (error: unknown) => {
-      if (this.options.strictRetirement) {
-        retirement.failure = error
-      } else {
-        onExit()
-      }
-    })
-    retirement.completion = Promise.race([exitProof, terminated])
+    const retry = (): void => {
+      delete retirement.retry
+      const terminated = worker.terminate().then(onExit, (error: unknown) => {
+        if (this.options.strictRetirement) {
+          retirement.retry = retry
+          return { error }
+        }
+        return onExit()
+      })
+      retirement.completion = Promise.race([exitProof, terminated])
+    }
+    const retirement: NonNullable<typeof this.retiring> = { completion: Promise.resolve() }
+    this.retiring = retirement
+    retry()
+  }
+
+  /** Repeats a failed strict ownership check; a check still running or passed is left alone. */
+  retryRetirement(): void {
+    this.retiring?.retry?.()
   }
 
   async retired(): Promise<void> {
     const retirement = this.retiring
-    await retirement?.completion
-    if (this.retiring === retirement && retirement?.failure !== undefined) {
-      throw retirement.failure
+    const failure = await retirement?.completion
+    if (this.retiring === retirement && failure) {
+      throw failure.error
     }
   }
 

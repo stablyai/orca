@@ -41,8 +41,8 @@ it.skipIf(process.platform === 'win32')(
       })
     )
     const service = new ManagedDataAccountService(root)
-    // Its startup cleanup reads the list once per provider; count only after it settles.
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    // A guarded no-op selection waits for every queued startup cleanup before counting reads.
+    await service.select('devin', null, () => false)
     // Count on the instance itself, so the service's own internal reads are counted too.
     const counts = { list: 0, environmentForAccount: 0 }
     const list = service.list.bind(service)

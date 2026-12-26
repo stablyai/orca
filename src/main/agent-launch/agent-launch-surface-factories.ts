@@ -131,6 +131,7 @@ export type AgentLaunchWorkspaceFactory = {
     workspacePath?: string
     /** Null means local; absent means unresolved. */
     connectionId?: string | null
+    startupModelEnv?: Readonly<Record<string, string>>
     startupTerminalHandle: string | undefined
     startupTerminalCreation?: RuntimeTerminalCreate
     startupTerminalPaneKey?: string
@@ -182,7 +183,13 @@ export function assertTerminalLaunchAdmissible(
 
 /** What every route that builds a terminal agent passes on, so the startup terminal of a new
  *  workspace and the terminal of an existing one start the same agent. */
-export function terminalLaunchInputs(intent: AgentLaunchIntent) {
+export function terminalLaunchInputs(
+  intent: AgentLaunchIntent,
+  startupModelEnv?: Readonly<Record<string, string>>
+) {
+  const accountEnv = startupModelEnv
+    ? { ...intent.accountEnv, ...startupModelEnv }
+    : intent.accountEnv
   return {
     // Projected for this agent by each terminal builder, which keeps only what its terminal supports.
     options: terminalLaunchOptions(intent),
@@ -191,7 +198,7 @@ export function terminalLaunchInputs(intent: AgentLaunchIntent) {
     ...(intent.cwd ? { cwd: intent.cwd } : {}),
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
-    ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {}),
+    ...(accountEnv ? { accountEnv } : {}),
     ...(intent.listedEfforts ? { listedEfforts: intent.listedEfforts } : {})
   }
 }

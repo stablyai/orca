@@ -48,7 +48,7 @@ export function MistralVibeAccountsSection({
   const usage = useAppStoreKeyWhen(
     !remote,
     'rateLimits',
-    (limits) => limits.mistralVibe,
+    (limits) => limits.mistralVibe ?? null,
     remote?.rateLimits?.mistralVibe ?? null
   )
   const { limits: drawnUsage } = useUsageAfterReset(usage)

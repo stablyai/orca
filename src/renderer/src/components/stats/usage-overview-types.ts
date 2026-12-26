@@ -14,12 +14,17 @@ import type {
   OpenCodeUsageSummary
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  MistralVibeUsageDailyPoint,
+  MistralVibeUsageScanState,
+  MistralVibeUsageSummary
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type {
   MuseUsageDailyPoint,
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'mistral-vibe'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -52,12 +57,15 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  mistralVibeTokens?: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
 export type UsageHeatmapDay = UsageOverviewDailyPoint | { day: string; totalTokens: null }
 
-type UsageSummary = NonNullable<UsageOverviewInput[keyof UsageOverviewInput]['summary']>
+type UsageSummary = NonNullable<
+  NonNullable<UsageOverviewInput[keyof UsageOverviewInput]>['summary']
+>
 
 export type UsageOverviewModel = {
   providers: UsageProviderOverview[]
@@ -77,7 +85,7 @@ export type UsageOverviewModel = {
   hasPartialCost: boolean
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
-  loadedRanges: Pick<UsageSummary, 'range' | 'rangeStartDay'>[]
+  loadedRanges: { range: UsageSummary['range']; rangeStartDay?: string }[]
   bestDay: UsageOverviewDailyPoint | null
   lastUpdatedAt: number | null
 }
@@ -97,6 +105,11 @@ export type UsageOverviewInput = {
     scanState: OpenCodeUsageScanState | null
     summary: OpenCodeUsageSummary | null
     daily: OpenCodeUsageDailyPoint[]
+  }
+  mistralVibe?: {
+    scanState: MistralVibeUsageScanState | null
+    summary: MistralVibeUsageSummary | null
+    daily: MistralVibeUsageDailyPoint[]
   }
   muse: {
     scanState: MuseUsageScanState | null

@@ -1,3 +1,8 @@
+import {
+  VIBE_WORKTREE_MODEL_ENV,
+  verifyVibeWorktreeSpawn
+} from '../../../runtime/terminal/launch/mistral-vibe/vibe-worktree-startup'
+import { VIBE_RESUME_FILE_ENV } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -53,6 +58,25 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
+  let launchEnv =
+    args.env && Object.hasOwn(args.env, VIBE_WORKTREE_MODEL_ENV) && !args.preAdopted
+      ? await verifyVibeWorktreeSpawn(
+          args.env,
+          args.cwd,
+          Boolean(args.connectionId),
+          target.runtime === 'wsl',
+          args.signal
+        )
+      : args.env
+  if (launchEnv && Object.hasOwn(launchEnv, VIBE_RESUME_FILE_ENV)) {
+    const vibe =
+      await import('../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
+    launchEnv = await vibe.resolveVibeHistoryResumeEnv(
+      launchEnv,
+      !args.preAdopted && !args.connectionId && target.runtime !== 'wsl',
+      args.resumeProviderSession?.cwd ?? args.cwd
+    )
+  }
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const codexResumePreparation = skipResumePrep
@@ -62,7 +86,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         providerSession: args.resumeProviderSession,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
-        launchEnv: args.env,
+        launchEnv,
         ...(args.resumeOnSelectedAccount ? { useSelectedAccount: true } : {})
       })
   const codexResumeLaunch = codexResumePreparation
@@ -72,7 +96,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const baseEnv = deps.stripSequencedStartupResumeArgv(launchEnv, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
@@ -203,7 +227,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
-    buildPtyHostEnv(sessionId, env, {
+    await buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
       userDataPath,

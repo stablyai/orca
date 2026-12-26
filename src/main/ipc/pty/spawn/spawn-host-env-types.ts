@@ -43,6 +43,8 @@ export type PtySpawnHostEnv = {
 }
 
 export type PtySpawnHostEnvArgs = {
+  signal?: AbortSignal
+  connectionId?: string | null
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined

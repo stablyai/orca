@@ -1,3 +1,4 @@
+import { AGENT_SESSION_VIBE_RESUME_RUNTIME_CAPABILITY as VIBE_RESUME } from '#shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import type { RuntimeKey } from '../construction/runtime-key'
 import * as host from '../host-runtime-capabilities'
@@ -22,10 +23,7 @@ import {
   hasOrcaServerSignInInstalled,
   orcaAccountRuntimeCapabilities
 } from '../../orca-profiles/orca-server-sign-in-slot'
-import {
-  googleRuntimeCapabilities,
-  hasGoogleConnectInstalled
-} from '../../google/google-connect-slot'
+import * as google from '../../google/google-connect-slot'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
@@ -130,7 +128,7 @@ export class AdvertisedRuntimeCapabilities {
     const wslMovedPaneHistory =
       localWslSource || process.env[ORCA_E2E_WSL_MOVE_DESTINATION_ENV] === '1'
     const hasOrcaAccount = hasOrcaServerSignInInstalled()
-    const hasGoogleConnect = hasGoogleConnectInstalled()
+    const hasGoogleConnect = google.hasGoogleConnectInstalled()
     const hasManagedServer = Boolean(getManagedServerActions())
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
     const reconnectsWslHosts = getWslHostPhoneGate() !== null
@@ -185,6 +183,7 @@ export class AdvertisedRuntimeCapabilities {
     ) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
+          (capability !== VIBE_RESUME || process.platform === 'darwin') &&
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&
@@ -233,7 +232,7 @@ export class AdvertisedRuntimeCapabilities {
         ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),
         ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
-        ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
+        ...(hasGoogleConnect ? google.googleRuntimeCapabilities() : []),
         ...(hasManagedServer
           ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
           : []),

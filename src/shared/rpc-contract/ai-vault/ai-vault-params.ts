@@ -72,6 +72,7 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
       filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
       codexHome: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).nullable(),
       executionHostId: z.string().optional(),
+      vibeCopyCwd: z.string().max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).nullable().optional(),
       fork: z.boolean().optional(),
       followSelectedAccount: z.boolean().optional()
     })

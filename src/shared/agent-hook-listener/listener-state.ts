@@ -1,4 +1,5 @@
 import type { AgentMainAgentStatus } from '../agent-status/lifecycle/main-agent-status'
+import { moveVibeHostLaunchToken } from './providers/mistral-vibe/vibe-host-launch-tokens'
 import type { AgentChildWorkKind } from '../agent-status/child-work/agent-status-child-work'
 import type { ClaudeLeadTurnState, CodexLeadTurnState } from './main-agent-turn-state'
 
@@ -300,6 +301,7 @@ export function movePaneCacheState(
   retireCodexPaneTranscripts(state, fromPaneKey, toPaneKey)
   moveOpenCodeSessionBindings(state, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.lastLaunchTokenByPaneKey, fromPaneKey, toPaneKey)
+  moveVibeHostLaunchToken(state, fromPaneKey, toPaneKey)
   for (const map of paneMaps(state)) {
     movePaneScopedMapEntries(map, fromPaneKey, toPaneKey)
   }

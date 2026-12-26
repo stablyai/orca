@@ -1,4 +1,8 @@
-import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
+import {
+  getAccountsMistralVibeSearchEntries,
+  getAccountsMistralVibeManagedSearchEntries
+} from './providers/mistral-vibe-accounts-search'
+export { getAccountsMistralVibeManagedSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
@@ -33,6 +37,7 @@ export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
   zcode: ACCOUNTS_ZCODE_SECTION_ID,
   minimax: ACCOUNTS_MINIMAX_SECTION_ID,
+  mistralVibe: 'accounts-mistral-vibe',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
@@ -230,9 +235,10 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsGrokSearchEntries(),
     ...getAccountsAntigravitySearchEntries(),
     ...getAccountsGeminiSearchEntries(),
+    ...getAccountsMistralVibeSearchEntries(),
+    ...getAccountsMistralVibeManagedSearchEntries(),
     ...getAccountsCursorSearchEntries(),
     ...getAccountsCopilotSearchEntries(),
-    ...getAccountsMistralVibeSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
     ...getAccountsDeepSeekSearchEntries()
   ]

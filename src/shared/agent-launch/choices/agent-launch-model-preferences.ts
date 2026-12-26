@@ -85,7 +85,7 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
-  if (args.effort) {
+  if (args.effort && !catalog.validatesWorkerEffortFromListing) {
     const supported = args.listedEfforts
       ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
       : ''

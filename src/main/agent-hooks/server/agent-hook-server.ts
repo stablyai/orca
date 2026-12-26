@@ -253,6 +253,8 @@ export class AgentHookServer {
     this.parts.relayedHooks.ingest(envelope, connectionId)
   }
 
+  readonly recordPaneLaunchToken = this.parts.recordPaneLaunchToken
+
   /** Issue pane-root bindings for a relay's request on the link generation current when it
    *  asked; a link restart during the read issues nothing. */
   relayPaneRootIssuer(

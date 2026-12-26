@@ -2,6 +2,7 @@
 
 import { isArchivedCodexRolloutPath } from '../../codex/history/resume/codex-rollout-layout'
 import { chatAgentsShareConversations } from '../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { findReadableTranscriptCandidate } from '../transcript-discovery/readable-transcript-candidate'
 import { agentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOperationRow } from '../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import type {
@@ -124,24 +125,28 @@ export async function resolveStructuredAgentSessionAdoption(input: {
 }): Promise<StructuredAgentSessionAdoption> {
   const seen: AgentSessionAccountHome[] = []
   let archived: StructuredAgentSessionAdoption | undefined
-  for (const accountHome of input.candidateAccountHomes) {
-    if (seen.some((home) => agentSessionAccountHomesEqual(home, accountHome))) {
-      continue
+  const found = await findReadableTranscriptCandidate(
+    input.candidateAccountHomes,
+    async (accountHome) => {
+      if (seen.some((home) => agentSessionAccountHomesEqual(home, accountHome))) {
+        return null
+      }
+      seen.push(accountHome)
+      const transcriptPath = await input.resolveTranscript({
+        providerSessionId: input.providerSessionId,
+        accountHome,
+        launchEnv: input.launchEnv,
+        workspaceCwd: input.workspaceCwd
+      })
+      if (transcriptPath && isArchivedCodexRolloutPath(transcriptPath)) {
+        archived ??= { accountHome, transcriptPath }
+        return null
+      }
+      return transcriptPath ? { accountHome, transcriptPath } : null
     }
-    seen.push(accountHome)
-    const transcriptPath = await input.resolveTranscript({
-      providerSessionId: input.providerSessionId,
-      accountHome,
-      launchEnv: input.launchEnv,
-      workspaceCwd: input.workspaceCwd
-    })
-    if (!transcriptPath) {
-      continue
-    }
-    if (!isArchivedCodexRolloutPath(transcriptPath)) {
-      return { accountHome, transcriptPath }
-    }
-    archived ??= { accountHome, transcriptPath }
+  )
+  if (found) {
+    return found
   }
   if (archived) {
     return archived

@@ -1,4 +1,9 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  findVibeTranscript,
+  vibeHistoryHomes
+} from './transcript-history/mistral-vibe/vibe-transcript'
+import { findReadableTranscriptCandidate } from './transcript-discovery/readable-transcript-candidate'
 import { join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -96,6 +101,13 @@ export async function resolveSessionFilePath(
   signal?: AbortSignal
 ): Promise<string | null> {
   signal?.throwIfAborted()
+  if (agent === 'mistral-vibe') {
+    return findReadableTranscriptCandidate(vibeHistoryHomes(), async (home) => {
+      const found = await findVibeTranscript(home, sessionId, options.cwd, signal)
+      signal?.throwIfAborted()
+      return found
+    })
+  }
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
   if (!transcriptAgent || transcriptAgent === 'opencode') {
     return null

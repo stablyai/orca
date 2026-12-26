@@ -1,5 +1,11 @@
 import type { AcpPendingResponse, AcpRequestOptions, AcpResponse } from './acp-response-settlement'
 
+export class AcpPendingRequestCapacityError extends Error {
+  constructor() {
+    super('ACP pending request capacity exceeded')
+  }
+}
+
 /**
  * A peer's outstanding calls by id. An agent kept running across an app restart already saw the
  * earlier app's ids, so this app's start above them and can wait on an earlier app's call.

@@ -15,16 +15,14 @@ import type { AgentJournalSubmission } from '../../../../../../shared/agent-sess
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { checkStructuredWorkerModel } from './structured-worker-model-validation'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
-import {
-  sendAgentTurn,
-  type StructuredAgentTurnHost
-} from '../../../../orchestration/turn-delivery/send-agent-turn'
+import * as turns from '../../../../orchestration/turn-delivery/send-agent-turn'
 import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
@@ -197,6 +195,12 @@ export async function createStructuredWorkerSession(args: {
         'A structured worker must run on the local execution host outside WSL.'
       )
     }
+    await checkStructuredWorkerModel(
+      host.reads.readModelCatalog,
+      args.agent,
+      sessionId,
+      args.options
+    )
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
     return { identity, host, fence: created.value.fence, options }
@@ -246,7 +250,7 @@ function reasonClause(reason: string | null | undefined): string {
 }
 
 /** What a preamble send reads of the host. */
-type StructuredWorkerPreambleHost = StructuredAgentTurnHost & {
+type StructuredWorkerPreambleHost = turns.StructuredAgentTurnHost & {
   reads: Pick<StructuredAgentSessionHost['reads'], 'agentStarting'>
   deps: {
     store: Pick<
@@ -273,7 +277,7 @@ export async function sendStructuredWorkerPreamble(args: {
     throw new Error('The structured worker session has no durable record to dispatch into.')
   }
   const fence = args.host.deps.store.requireWritableRecord(args.sessionId).lease.runtimeFence
-  const outcome = await sendAgentTurn({
+  const outcome = await turns.sendAgentTurn({
     kind: 'structured-session',
     host: args.host,
     sessionId: args.sessionId,

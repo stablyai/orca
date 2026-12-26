@@ -1,11 +1,5 @@
+import * as childState from './provider-child'
 import { readProviderDetachedJobs, type ProviderDetachedJobs } from './provider-detached-jobs'
-import {
-  awaitProviderChildSpawn,
-  directOwnerUnreaped,
-  ignoreProviderTransportError,
-  type ProviderChild,
-  type ProviderInputAtExit
-} from './provider-child'
 import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
 import { providerWriterExitObserved } from './provider-writer-exit-proof'
@@ -15,28 +9,12 @@ import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-pr
 import { RetryableProcessExitProof } from '@orca/process-host/retryable-process-exit-proof'
 import type { ProviderProcessLaunch } from './provider-process-launch'
 import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
-import {
-  PROVIDER_BRIEF_SIGTERM_GRACE_MS,
-  PROVIDER_SUPERVISOR_MAX_STOP_MS,
-  createProviderSpawnSpec,
-  type ProviderSupervisorLifetime
-} from './provider-process-supervisor'
-import {
-  terminateProviderProcessTree,
-  type ProviderProcessTeardownVerdict
-} from './provider-process-teardown'
+import * as supervisor from './provider-process-supervisor'
+import * as teardown from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
 import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
-import {
-  acceptProviderWriterClose,
-  closeProviderProcess,
-  rootOnlyProviderClosePolicy,
-  type ProviderProcessCloseOptions,
-  type ProviderProcessClosePolicy,
-  type ProviderProcessCloseResult,
-  type ProviderProcessTree
-} from './provider-process-close'
+import * as closing from './provider-process-close'
 
 export { STDERR_TAIL_MAX_CHARS }
 
@@ -55,7 +33,7 @@ export type ProviderProcessExit = {
   /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
   ownerLost?: true
   /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
-  inputAtExit?: ProviderInputAtExit
+  inputAtExit?: childState.ProviderInputAtExit
   /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
   relayStop?: ProviderRelayStopReason
 }
@@ -63,7 +41,7 @@ export type ProviderProcessExit = {
 type ManagedProviderProcessOptions = {
   site: string
   /** Defaults to the root-only policy; only a provider with its own reaper overrides it. */
-  policy?: (supervised: boolean) => ProviderProcessClosePolicy
+  policy?: (supervised: boolean) => closing.ProviderProcessClosePolicy
   spawnImpl?: ProviderProcessSpawner
   /** False keeps the launch in this app even where the agent host is available. */
   allowHost?: boolean
@@ -72,9 +50,9 @@ type ManagedProviderProcessOptions = {
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
   /** Defaults to accepting root exit or delivered writer termination without descendant proof. */
-  acceptClose?: (result: ProviderProcessCloseResult) => boolean
+  acceptClose?: (result: closing.ProviderProcessCloseResult) => boolean
   /** Defaults to `session`; a one-shot's stdin end completes its request instead of stopping it. */
-  lifetime?: ProviderSupervisorLifetime
+  lifetime?: supervisor.ProviderSupervisorLifetime
   onOutput?: () => void
   /** Each stderr line, `cut` past `stderrLineMaxChars`; true withholds it from the tail. */
   onStderrLine?: (line: string, cut: boolean) => boolean
@@ -83,7 +61,7 @@ type ManagedProviderProcessOptions = {
 }
 
 export type ManagedProviderProcess = {
-  child: ProviderChild
+  child: childState.ProviderChild
   supervised: boolean
   /** The spawn failed before a process existed: absence is proven, but no exit was observed. */
   readonly processless: boolean
@@ -92,7 +70,7 @@ export type ManagedProviderProcess = {
   /** A real CLI exit status was observed; absence or a processless spawn is not an outcome. */
   readonly rootExitObserved: boolean
   /** Retained close evidence on this handle; a late root event keeps its earlier diagnostic. */
-  readonly lastCloseResult: ProviderProcessCloseResult | null
+  readonly lastCloseResult: closing.ProviderProcessCloseResult | null
   /** First exit observation, including processless spawn failure; null before either is observed. */
   readonly exitStatus: ProviderProcessExit | null
   readonly exitPromise: Promise<void>
@@ -107,26 +85,43 @@ export type ManagedProviderProcess = {
   /** Jobs the agent's tools left running on their own, which a close would end. */
   detachedJobs?: () => Promise<ProviderDetachedJobs>
   onExit(listener: (exit: ProviderProcessExit) => void): void
-  terminateTree(): Promise<ProviderProcessTeardownVerdict>
+  terminateTree(): Promise<teardown.ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
   close(
-    tree?: ProviderProcessTree,
-    options?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult>
+    tree?: closing.ProviderProcessTree,
+    options?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult>
   /** Writer retirement can finish while explicitly stricter tree cleanup remains retryable. */
   closeWriter(
-    tree: ProviderProcessTree,
-    options?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult>
+    tree: closing.ProviderProcessTree,
+    options?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult>
 }
 
 export function spawnManagedProviderProcess(
   launch: ProviderProcessLaunch,
   options: ManagedProviderProcessOptions
 ): ManagedProviderProcess {
+  return manageProviderProcess(launch, options, providerSpawnAbsence)
+}
+
+/** Callers that need only pipes and teardown do not probe the filesystem for spawn diagnostics. */
+export function spawnManagedProviderTransport(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions
+): Pick<ManagedProviderProcess, 'child' | 'close'> {
+  const { child, close } = manageProviderProcess(launch, options)
+  return { child, close }
+}
+
+function manageProviderProcess(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions,
+  classifySpawnFailure?: typeof providerSpawnAbsence
+): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
-  const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
-  const spec = createProviderSpawnSpec(
+  const closePolicy = options.policy ?? closing.rootOnlyProviderClosePolicy
+  const spec = supervisor.createProviderSpawnSpec(
     launch,
     options.inheritedEnv ?? processEnvWithoutAgentSession(platform),
     platform,
@@ -140,9 +135,9 @@ export function spawnManagedProviderProcess(
     }
   )
   const policy = closePolicy(spec.supervised)
-  if (spec.supervised && !(policy.gracefulExitMs >= PROVIDER_SUPERVISOR_MAX_STOP_MS)) {
+  if (spec.supervised && !(policy.gracefulExitMs >= supervisor.PROVIDER_SUPERVISOR_MAX_STOP_MS)) {
     throw new RangeError(
-      `Supervised provider graceful exit must wait at least ${PROVIDER_SUPERVISOR_MAX_STOP_MS} ms; received ${policy.gracefulExitMs} ms`
+      `Supervised provider graceful exit must wait at least ${supervisor.PROVIDER_SUPERVISOR_MAX_STOP_MS} ms; received ${policy.gracefulExitMs} ms`
     )
   }
   const child = spawnProviderProcess(spec, options.spawnImpl, options.allowHost)
@@ -150,8 +145,10 @@ export function spawnManagedProviderProcess(
   let observed: ProviderProcessExit | null = null
   let spawnFailed = false
   let spawnError: unknown = null
-  let lastCloseResult: ProviderProcessCloseResult | null = null
-  const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
+  let lastCloseResult: closing.ProviderProcessCloseResult | null = null
+  const exitProof = new RetryableProcessExitProof(
+    options.acceptClose ?? closing.acceptProviderWriterClose
+  )
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
   const { promise: exitPromise, resolve: resolveExit } = Promise.withResolvers<void>()
@@ -184,8 +181,8 @@ export function spawnManagedProviderProcess(
   }
   const releaseChildErrorListener = (): void => {
     child.off('error', onChildError)
-    child.off('error', ignoreProviderTransportError)
-    child.on('error', ignoreProviderTransportError)
+    child.off('error', childState.ignoreProviderTransportError)
+    child.on('error', childState.ignoreProviderTransportError)
   }
   const observeExit = (exit: ProviderProcessExit): void => {
     if (observed) {
@@ -213,7 +210,7 @@ export function spawnManagedProviderProcess(
   }
   child.on('exit', onChildExit).on('error', onChildError).on('close', onChildClose)
   // Hosted launches publish their pid only once the agent host starts them.
-  void awaitProviderChildSpawn(child).then(() => {
+  void childState.awaitProviderChildSpawn(child).then(() => {
     // A chat running Orca's copy holds that release until it exits.
     void noteRuntimeReleaseUser([spec.command, ...spec.args], child.pid)
     if (child.pid !== undefined && !agentMemoryRetired && !child.numericIdentityRetired) {
@@ -224,7 +221,9 @@ export function spawnManagedProviderProcess(
         (child instanceof DirectProviderChild ? child.raw.pid : undefined) ?? child.pid,
         child.pid,
         () =>
-          (child instanceof DirectProviderChild ? directOwnerUnreaped(child.raw) : undefined) ??
+          (child instanceof DirectProviderChild
+            ? childState.directOwnerUnreaped(child.raw)
+            : undefined) ??
           (child.leaderExited !== true && child.numericIdentityRetired !== true)
       )
     }
@@ -237,20 +236,22 @@ export function spawnManagedProviderProcess(
     if (absence !== undefined) {
       return absence
     }
-    if (spawnError) {
-      absence = providerSpawnAbsence(spawnError, launch.command, launch.cwd)
+    if (spawnError && classifySpawnFailure) {
+      absence = classifySpawnFailure(spawnError, launch.command, launch.cwd)
       return absence
     }
     return null
   }
-  const terminateTree = (): Promise<ProviderProcessTeardownVerdict> =>
-    terminateProviderProcessTree(child, {
+  const terminateTree = (): Promise<teardown.ProviderProcessTeardownVerdict> =>
+    teardown.terminateProviderProcessTree(child, {
       site: options.site,
       platform,
       supervised: spec.supervised
     })
 
-  const knownWriterClose = (tree?: ProviderProcessTree): ProviderProcessCloseResult | null => {
+  const knownWriterClose = (
+    tree?: closing.ProviderProcessTree
+  ): closing.ProviderProcessCloseResult | null => {
     if (!lastCloseResult?.killDelivered && tree?.killDelivered) {
       lastCloseResult = { root: rootVerdict(), tree: tree.treeVerdict, killDelivered: true }
     }
@@ -258,20 +259,20 @@ export function spawnManagedProviderProcess(
   }
 
   const close = (
-    tree?: ProviderProcessTree,
-    closeOptions?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult> =>
+    tree?: closing.ProviderProcessTree,
+    closeOptions?: closing.ProviderProcessCloseOptions
+  ): Promise<closing.ProviderProcessCloseResult> =>
     exitProof.run(async () => {
       const known = knownWriterClose(tree)
       if (known && !options.acceptClose) {
         return known
       }
       if (observed && !tree) {
-        const result: ProviderProcessCloseResult = { root: 'exited', tree: null }
+        const result: closing.ProviderProcessCloseResult = { root: 'exited', tree: null }
         lastCloseResult ??= result
         return result
       }
-      const result = await closeProviderProcess({
+      const result = await closing.closeProviderProcess({
         child,
         exitPromise,
         rootVerdict,
@@ -280,7 +281,7 @@ export function spawnManagedProviderProcess(
         tree,
         terminateTree,
         ...(closeOptions?.grace === 'brief'
-          ? { briefGraceMs: PROVIDER_BRIEF_SIGTERM_GRACE_MS }
+          ? { briefGraceMs: supervisor.PROVIDER_BRIEF_SIGTERM_GRACE_MS }
           : {})
       })
       if (result.root !== 'exited' && (await providerWriterExitObserved(child, platform))) {

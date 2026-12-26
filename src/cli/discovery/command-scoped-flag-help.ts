@@ -240,7 +240,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'account add': {
     agent:
-      '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+      '--agent <id>           Account provider: claude, codex, opencode, devin, or mistral-vibe (alias mistral; default claude)'
   },
   'agent models': {
     agent:

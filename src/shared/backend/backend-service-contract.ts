@@ -49,7 +49,7 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
 )
 
 export const UsageProviderSchema = lazyZodSchema(() =>
-  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage'])
+  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage', 'mistralVibeUsage'])
 )
 export const UsageActionSchema = lazyZodSchema(() =>
   z.enum([

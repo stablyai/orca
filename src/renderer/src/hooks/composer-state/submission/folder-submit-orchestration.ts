@@ -151,7 +151,7 @@ export function useFolderSubmitOrchestration(
         if (isSubmissionCancelled()) {
           return
         }
-        const folderWorkspaceCreated = await submitFolderWorkspaceCreate({
+        const folderOutcome = await submitFolderWorkspaceCreate({
           projectGroup: selectedProjectGroup,
           setupSupported,
           setupApproval,
@@ -176,16 +176,16 @@ export function useFolderSubmitOrchestration(
             createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
             }),
-          onOpenChange: (open) => {
+          onOpenChange: (open, closeOptions) => {
             if (!open) {
-              if (persistDraft) {
+              if (persistDraft && !closeOptions?.preserveDraft) {
                 clearNewWorkspaceDraft()
               }
               onCreated?.()
             }
           }
         })
-        if (!folderWorkspaceCreated) {
+        if (folderOutcome === 'creation-failed') {
           setCreateError({
             title: translate(
               'auto.hooks.useComposerState.folderWorkspaceCreateFailedTitle',

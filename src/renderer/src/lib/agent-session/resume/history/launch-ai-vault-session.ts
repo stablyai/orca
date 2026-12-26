@@ -125,7 +125,8 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
       command: args.command,
       ...(args.env ? { env: args.env } : {}),
       ...(args.envToDelete ? { envToDelete: args.envToDelete } : {}),
-      ...(args.launchConfig ? { launchConfig: args.launchConfig, launchAgent: args.agent } : {}),
+      ...(args.launchConfig ? { launchConfig: args.launchConfig } : {}),
+      ...(args.launchConfig || args.agent === 'mistral-vibe' ? { launchAgent: args.agent } : {}),
       ...(args.providerSession ? { resumeProviderSession: args.providerSession } : {}),
       telemetry: {
         agent_kind: tuiAgentToAgentKind(args.agent),

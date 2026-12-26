@@ -14,11 +14,7 @@ import type {
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
-import type {
-  HostAccountSignInChannel,
-  HostAccountSignInProvider,
-  HostAccountSignInStatus
-} from '../../../../shared/agent-accounts/host-account-sign-in-types'
+import type * as hostSignIn from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
   RuntimeTargetUsageProvider
@@ -141,12 +137,16 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, ManagedDataAccountProvider> {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      'mistral-vibe': service.list('mistral-vibe')
+    }
   }
 
   addDataFromHome(
@@ -285,10 +285,10 @@ export class RuntimeAccountController {
 
   /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
   async runHostSignIn(
-    provider: HostAccountSignInProvider,
-    channel: HostAccountSignInChannel,
+    provider: hostSignIn.HostAccountSignInProvider,
+    channel: hostSignIn.HostAccountSignInChannel,
     accountId?: string
-  ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
+  ): Promise<Pick<hostSignIn.HostAccountSignInStatus, 'claude' | 'codex'>> {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'
       ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }

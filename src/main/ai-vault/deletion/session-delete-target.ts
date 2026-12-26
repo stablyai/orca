@@ -132,7 +132,7 @@ export function validateAiVaultSessionDeleteTarget(
     return rejected(agent, 'path-outside-known-roots')
   }
   // Deletion must accept only paths the scanner could discover.
-  if (!isDiscoverableSessionFile(deleteSource, matchedRoot, resolvedPath)) {
+  if (!isDiscoverableSessionFile(deleteSource, matchedRoot, resolvedPath, rootOptions)) {
     return rejected(agent, 'undiscoverable-path')
   }
 

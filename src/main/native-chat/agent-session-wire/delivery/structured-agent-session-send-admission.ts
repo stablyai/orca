@@ -3,10 +3,7 @@ import { assertUpdateAllowsSend } from '../termination/structured-agent-session-
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import {
-  USER_MESSAGE_SOURCE,
-  AGENT_MESSAGE_SOURCE
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
+import * as sources from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -27,6 +24,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { permissionModeOfferedOnSwitch } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { codexSteerDelivery } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
@@ -156,11 +154,14 @@ export async function admitStructuredAgentSessionSend(
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
   if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    const { agent, permissionMode, options } = targetSelection
+    const asksOnSwitch =
+      switchesAgent &&
+      !permissionModeOfferedOnSwitch(agent, permissionMode ?? record?.permissionMode)
     targetSelection = {
       ...targetSelection,
-      options:
-        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
-        {}
+      ...(asksOnSwitch ? { permissionMode: 'ask' } : {}),
+      options: filterSupportedSwitchOptions(ctx.agents, agent, options) ?? {}
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
@@ -172,9 +173,9 @@ export async function admitStructuredAgentSessionSend(
     return { ok: false as const, refusal: captured.refusal }
   }
   const source = fromPerson
-    ? USER_MESSAGE_SOURCE
+    ? sources.USER_MESSAGE_SOURCE
     : params.body.from
-      ? AGENT_MESSAGE_SOURCE
+      ? sources.AGENT_MESSAGE_SOURCE
       : undefined
   // A senderless host opener means Continue in a room. A room post or Send again starts new work.
   const roomOpener =

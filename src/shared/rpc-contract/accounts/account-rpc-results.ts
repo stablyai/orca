@@ -26,6 +26,7 @@ type AccountsSnapshot = {
   codex: CodexRateLimitAccountsState
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  'mistral-vibe'?: ManagedDataAccountsState
   rateLimits: RateLimitState
 }
 
@@ -45,7 +46,7 @@ export type AccountRpcResults = {
     status?: 'rejectedBeforeProvider'
   }
   'accounts.list': AccountsSnapshot
-  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'mistral-vibe'>
   'accounts.removeClaude': ClaudeRateLimitAccountsState
   'accounts.removeCodex': CodexRateLimitAccountsState
   'accounts.removeData': ManagedDataAccountsState
