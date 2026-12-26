@@ -24,11 +24,10 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
 const useBotItemCommentWaitHold = createBotItemCommentWaitHoldHook({ useEffect, useState })
-const noSubscription = (): (() => void) => () => {}
-
 function useCommentWait(
   client: RpcClient | null,
   item: BotItem,
@@ -45,7 +44,7 @@ function useCommentWait(
   const mail = botItemCommentMailOf(item, comment)
   const feed = client && statusFeed && mail ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = (): string | null =>

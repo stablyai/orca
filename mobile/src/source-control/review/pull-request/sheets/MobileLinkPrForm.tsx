@@ -18,6 +18,7 @@ import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryBu
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { isPositiveSafeInteger } from '../../../../../../src/shared/validation/positive-safe-integer'
 
 type Props = {
   client: RpcClient | null
@@ -28,26 +29,22 @@ type Props = {
   onSubmittingChange?: (submitting: boolean) => void
 }
 
-function isPositiveSafeInt(value: number | null): value is number {
-  return value !== null && Number.isSafeInteger(value) && value > 0
-}
-
 // Desktop's parser accepts any GitHub/GitLab host (GHES and self-managed included).
 function parseReviewReference(input: string, provider: PrSidebarProvider): number | null {
   if (provider === 'gitlab') {
     const link = parseGitLabIssueOrMRLink(input)
     if (link) {
-      return link.type === 'mr' && isPositiveSafeInt(link.number) ? link.number : null
+      return link.type === 'mr' && isPositiveSafeInteger(link.number) ? link.number : null
     }
     const number = parseGitLabIssueOrMRNumber(input)
-    return isPositiveSafeInt(number) ? number : null
+    return isPositiveSafeInteger(number) ? number : null
   }
   const link = parseGitHubIssueOrPRLink(input)
   if (link) {
-    return link.type === 'pr' && isPositiveSafeInt(link.number) ? link.number : null
+    return link.type === 'pr' && isPositiveSafeInteger(link.number) ? link.number : null
   }
   const number = parseGitHubIssueOrPRNumber(input)
-  return isPositiveSafeInt(number) ? number : null
+  return isPositiveSafeInteger(number) ? number : null
 }
 
 // The PR tab's Link sheet: one field and its commit, as every sheet's.
