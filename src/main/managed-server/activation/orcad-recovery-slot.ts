@@ -27,6 +27,7 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
+import { canPairBunServer } from '../host-state/bun-server-host-support'
 import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   initialOrcadActivationAdmissionCommand,
@@ -154,7 +155,7 @@ export async function quiesceInterruptedOrcadSlot(
     remoteDir === null ? 'already-exited' : await stopOrcadSlot(options, remoteDir, false)
   if (
     remoteDir !== null &&
-    options.host.os === 'linux' &&
+    canPairBunServer(options.host) &&
     (stopped === 'unknown' || stopped === 'still-running') &&
     (await slotLiveness(options, remoteDir)) === 'LIVE'
   ) {

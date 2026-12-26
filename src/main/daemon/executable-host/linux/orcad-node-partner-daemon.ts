@@ -21,7 +21,7 @@ export type NodePartnerDaemonHost = { entryPath: string; execPath: string }
 export async function resolveNodePartnerDaemonHost(
   entryFileName = 'daemon-entry.js'
 ): Promise<NodePartnerDaemonHost | null> {
-  return process.platform === 'linux' && isBunCompiledExecutable()
+  return process.platform !== 'win32' && isBunCompiledExecutable()
     ? readNodePartner(dirname(process.execPath), entryFileName)
     : null
 }

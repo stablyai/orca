@@ -16,28 +16,33 @@ import {
 import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
 
 /**
- * Whether this install runs its SSH and WSL 2 Linux servers on Bun. `leave` also returns hosts to Node;
+ * Whether this install runs its SSH and WSL 2 servers on Bun, Mac hosts included. `leave` also returns hosts to Node;
  * `off` does not, or two desktops in different rollout groups would keep restarting a shared host.
  */
 export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
-type LinuxServerSwitch = 'linux-server' | 'linux-server-arm64'
+type LinuxServerSwitch = 'linux-server' | 'linux-server-arm64' | 'mac-server'
 
 let select: ((helper: LinuxServerSwitch) => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
 let selectGuestHelpers: ((name: GuestHelpersSwitch) => LinuxServerSelection) | null = null
 
-const isArm64 = (target: NodeRuntimeTarget): boolean => target.startsWith('linux-arm64')
+const switchFor = (target: NodeRuntimeTarget): LinuxServerSwitch =>
+  target.startsWith('darwin-')
+    ? 'mac-server'
+    : target.startsWith('linux-arm64')
+      ? 'linux-server-arm64'
+      : 'linux-server'
 
 export function linuxServerSelection(target: NodeRuntimeTarget): LinuxServerSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
     ? 'leave'
-    : (select?.(isArm64(target) ? 'linux-server-arm64' : 'linux-server') ?? 'off')
+    : (select?.(switchFor(target)) ?? 'off')
 }
 
-/** The same choice for the terminals of a Bun server; only `leave` takes a host off it. Arm64 keeps them on Node. */
+/** The same choice for the terminals of a Bun server; only `leave` takes a host off it. Arm64 and Macs keep them on Node. */
 export function linuxServerTerminalSelection(target: NodeRuntimeTarget): LinuxServerSelection {
-  return isArm64(target) ? 'off' : (selectTerminals?.() ?? 'off')
+  return switchFor(target) === 'linux-server' ? (selectTerminals?.() ?? 'off') : 'off'
 }
 
 /** The same choice for a helper that Orca runs inside WSL distros. */

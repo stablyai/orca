@@ -1,4 +1,4 @@
-/** Keeps this app version's Bun servers for Linux hosts on the desktop, packed as they were downloaded. */
+/** Keeps this app version's Bun servers for Linux and Mac hosts on the desktop, packed as they were downloaded. */
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -14,6 +14,7 @@ import {
   type DownloadedReleaseFile
 } from '../../bun-runtime/release-file-store'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
+import type { BunLinuxServerTarget } from './bun-linux-server-target'
 import { inspectAndExtractTar } from '../updates/orcad-release-tar'
 
 const PACKED = 'server.tar.zst'
@@ -61,7 +62,7 @@ const storeFor = (
     describe: (file) => describe(target, file)
   })
 
-const STORES = {
+const STORES: Record<BunLinuxServerTarget, ReturnType<typeof storeFor>> = {
   'linux-x64-glibc': storeFor('linux-x64-glibc', {
     dirName: 'bun-linux-server',
     asset: 'orca-server-bun-linux-x64.tar.zst',
@@ -71,14 +72,18 @@ const STORES = {
     dirName: 'bun-linux-server-arm64',
     asset: 'orca-server-bun-linux-arm64.tar.zst',
     urlEnv: 'ORCA_BUN_LINUX_SERVER_ARM64_URL'
+  }),
+  'darwin-arm64': storeFor('darwin-arm64', {
+    dirName: 'bun-mac-server-arm64',
+    asset: 'orca-server-bun-darwin-arm64.tar.zst',
+    urlEnv: 'ORCA_BUN_MAC_SERVER_ARM64_URL'
+  }),
+  'darwin-x64': storeFor('darwin-x64', {
+    dirName: 'bun-mac-server',
+    asset: 'orca-server-bun-darwin-x64.tar.zst',
+    urlEnv: 'ORCA_BUN_MAC_SERVER_URL'
   })
 }
-
-/** The hosts a Bun server is published for. */
-export type BunLinuxServerTarget = keyof typeof STORES
-
-export const isBunLinuxServerTarget = (target: NodeRuntimeTarget): target is BunLinuxServerTarget =>
-  target in STORES
 
 export async function findBunLinuxServer(
   target: BunLinuxServerTarget

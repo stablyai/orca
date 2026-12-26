@@ -36,7 +36,9 @@ export const BUN_AOT_STAGED_HELPERS = [
   'linux-server',
   // The same server on arm64 hosts, which ramp apart.
   'linux-server-arm64',
-  // That server's terminals, once it runs on Bun itself.
+  // The same server on SSH Mac hosts.
+  'mac-server',
+  // The Linux server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
   // The program that runs hook and browser relays in WSL distros.
   'guest-helpers',
@@ -59,6 +61,7 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'windows-daemon-v3',
   'linux-server',
   'linux-server-arm64',
+  'mac-server',
   'linux-server-daemon',
   'guest-helpers',
   'guest-data-helpers',
