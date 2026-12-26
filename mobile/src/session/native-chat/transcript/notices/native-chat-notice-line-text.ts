@@ -6,8 +6,8 @@ import {
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
-import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-look-around-off-note'
+import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
+import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
@@ -15,7 +15,7 @@ import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+import type { BotContextChange } from '../../../../../../src/shared/bots/turns/bot-context-note'
 import type { NativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import {
   harnessSwitchModelLabel,
@@ -23,9 +23,14 @@ import {
 } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 
-const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
-  soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
-  memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+/** What a turn carried to a bot: its edited soul, its edited memory, or both, in one phrase. */
+export function botContextWords(changed: readonly BotContextChange[], t: Translate): string {
+  if (!changed.includes('memory')) {
+    return t('chat.botContext.soulUpdated', 'Soul updated')
+  }
+  return changed.includes('soul')
+    ? t('chat.botContext.bothUpdated', 'Soul and memory updated')
+    : t('chat.botContext.memoryUpdated', 'Memory updated')
 }
 
 /** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
@@ -43,7 +48,7 @@ export function noticeLineText(
   t: Translate
 ): string {
   if (notice.botContext) {
-    return notice.botContext.changed.map((change) => BOT_CONTEXT_WORDS[change](t)).join(' · ')
+    return botContextWords(notice.botContext.changed, t)
   }
   if (notice.tidyUp) {
     const changes = t('chat.tidyUp.changes', '{{count}} changes', {
@@ -99,6 +104,7 @@ export function noticeLineText(
       'providerSafetyStopped',
       'providerResponseFailed',
       'permissionCheckUnavailable',
+      'hostDiskFull',
       'compactionFailed',
       'compactionUnconfirmed',
       'sessionRestoredWithHistory',

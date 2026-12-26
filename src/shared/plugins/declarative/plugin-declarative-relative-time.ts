@@ -19,8 +19,6 @@ export const pluginRelativeTimeCellSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginRelativeTimeCell = z.infer<typeof pluginRelativeTimeCellSchema>
-
 export type PluginRelativeTimeUnit = 'second' | 'minute' | 'hour' | 'day'
 const UNIT_MS: [PluginRelativeTimeUnit, number][] = [
   ['day', 86_400_000],

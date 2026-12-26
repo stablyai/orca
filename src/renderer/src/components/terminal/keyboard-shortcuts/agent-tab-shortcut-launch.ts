@@ -4,11 +4,11 @@ import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isBotAgent } from '../../../../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../../../../shared/bots/bot-launch'
+import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
@@ -25,7 +25,8 @@ import {
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
-function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+/** A bot home's saved model, effort and access for a new chat with `agent` there. */
+export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
   const state = useAppStore.getState()
   if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state) || !isBotAgent(agent)) {
     return undefined

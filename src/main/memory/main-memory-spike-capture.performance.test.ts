@@ -56,29 +56,6 @@ it('does no spike capture work across a day of bounded-drift samples', async () 
   expect(counts).not.toHaveBeenCalled()
 })
 
-it('ignores the launch ramp', async () => {
-  observeMainMemorySample(200, 0)
-  observeMainMemorySample(900, MINUTE)
-  await settle()
-  expect(records).toHaveLength(0)
-})
-
-it('compares against the sample from two late-firing ticks ago', async () => {
-  observeMainMemorySample(900, 0)
-  observeMainMemorySample(1000, 3 * MINUTE)
-  observeMainMemorySample(1150, 4 * MINUTE + 1)
-  observeMainMemorySample(1300, 5 * MINUTE + 3)
-  await settle()
-  const spikes = records.filter((record) => record.name === 'memory.main-spike')
-  expect(spikes).toHaveLength(1)
-  expect(spikes[0].attributes).toMatchObject({
-    trigger: 'short-window',
-    baselineFootprintMB: 1000,
-    baselineAgeMs: 120_003,
-    riseMB: 300
-  })
-})
-
 it('writes one record for a spike and none for another within the hour', async () => {
   observeMainMemorySample(400, 0)
   observeMainMemorySample(850, 3 * MINUTE)

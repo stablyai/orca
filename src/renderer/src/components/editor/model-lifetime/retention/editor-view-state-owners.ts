@@ -6,7 +6,10 @@ import {
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import { forgetDiffViewerTab } from '../../diff/monaco-view/diff-monaco-model-disposal'
-import { unpinEditorViewStateOwner, type EditorViewStateOwner } from './editor-view-state-cache'
+import {
+  unpinEditorViewStateOwner,
+  type EditorViewStateOwner
+} from '@/lib/editor/view-state/editor-view-state-cache'
 
 export type ViewStateStore = Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree'>
 

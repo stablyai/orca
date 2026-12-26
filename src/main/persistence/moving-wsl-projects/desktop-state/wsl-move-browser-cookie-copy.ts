@@ -1,5 +1,5 @@
 /**
- * The `browser-cookies` rewrite store (owner decision 3): a committed WSL move copies the
+ * The `browser-cookies` rewrite store: a committed WSL move copies the
  * desktop's in-app browser cookies once into the WSL host's route partition, or records why the
  * host starts on a fresh partition instead. Browser profiles are global, not per project, so each
  * profile's whole jar is copied, once per host partition, by the first move into that host.
@@ -68,7 +68,7 @@ export function previewWslMoveBrowserCookieCopy(
 }
 
 /**
- * Before a move commits (R44): a WSL host without its deployment link has no stable partition, so
+ * Before a move commits: a WSL host without its deployment link has no stable partition, so
  * the live connection is re-saved once to restore the link. If logins still cannot carry, the
  * preview says so; the move is never blocked for it.
  */

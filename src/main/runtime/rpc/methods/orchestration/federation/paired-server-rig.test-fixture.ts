@@ -13,6 +13,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
@@ -21,7 +22,7 @@ import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { DOCS_CHAT, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
 
 const PullParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
@@ -48,6 +49,7 @@ export function sessionCaller(address: string): OrchestrationSessionCaller {
  *  (unreachable), whether the server can send asks and a ready connection exists, and the pulls. */
 type RigState = {
   pairing: string
+  deviceId: string
   statusFailures: number
   offline: boolean
   refused: number
@@ -64,6 +66,7 @@ type RigState = {
 function freshState(): RigState {
   return {
     pairing: 'fingerprint_a',
+    deviceId: 'device_a',
     statusFailures: 0,
     offline: false,
     refused: 0,
@@ -92,11 +95,13 @@ export function usePairedServerRig() {
     const runtime = new OrcaRuntimeService(null, undefined, {
       orchestrationEnvironmentTransport: transport
     })
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
     runtime.setOrchestrationDb(db)
     return {
@@ -185,7 +190,7 @@ export function usePairedServerRig() {
         },
         {
           authenticatedCallerFingerprint: state.pairing,
-          pairedDeviceId: 'device_a',
+          pairedDeviceId: state.deviceId,
           clientKind: 'runtime'
         }
       )
@@ -197,7 +202,7 @@ export function usePairedServerRig() {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     Object.assign(state, freshState())
     readyOnlyPulls.length = 0
     verified.clear()
@@ -212,6 +217,8 @@ export function usePairedServerRig() {
       [makeTestBot({ id: 'docs', name: 'Docs' }), makeTestBot({ id: 'notes', name: 'Notes' })],
       transport
     )
+    // A pull holds its items while its first read starts the reader thread, for longer than a test waits.
+    await orchestrationReader().read(server.db, 'peerWorkerReportPage', { peer: '', limit: 1 })
   })
 
   afterEach(() => {
@@ -241,7 +248,10 @@ export function usePairedServerRig() {
 
   async function listening(): Promise<void> {
     computer.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1))
+    // The first pull loads its handlers, which can outlast the default second on a busy runner.
+    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1), {
+      timeout: 10_000
+    })
   }
 
   async function setAccess(allowed: boolean): Promise<void> {
@@ -296,7 +306,7 @@ export function usePairedServerRig() {
       ?.awaiting
 
   const access = () => getPairedServerAccess(computer.db, 'fingerprint_s')?.state ?? null
-  const askerMail = () => server.db.getUnreadMessages(ASKER).map((mail) => mail.body)
+  const askerMail = () => server.db.inbox.getUnreadMessages(ASKER).map((mail) => mail.body)
 
   return {
     state,

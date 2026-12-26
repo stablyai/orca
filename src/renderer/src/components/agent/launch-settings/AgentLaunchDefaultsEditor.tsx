@@ -3,6 +3,7 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import {
   parseAgentDefaultEnvDraft,
   stringifyAgentDefaultEnvDraft,
@@ -11,95 +12,6 @@ import {
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
-
-export function AgentCommandOverrideInput({
-  defaultCmd,
-  cmdOverride,
-  onSaveOverride,
-  disabled = false,
-  note
-}: {
-  defaultCmd: string
-  cmdOverride: string | undefined
-  onSaveOverride: (value: string) => void | Promise<void>
-  disabled?: boolean
-  note?: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  const draftSeed = cmdOverride ?? defaultCmd
-  const [cmdDraft, setCmdDraft] = useState(draftSeed)
-  const { pending, write } = useAgentLaunchFieldWrite()
-  const noteId = useId()
-  const resetCmd = (): void =>
-    write(
-      '',
-      () => onSaveOverride(''),
-      () => setCmdDraft(defaultCmd)
-    )
-  const commitCmd = (): void => {
-    if (disabled || pending) {
-      return
-    }
-    const trimmed = cmdDraft.trim()
-    if (!trimmed || trimmed === defaultCmd) {
-      resetCmd()
-    } else {
-      write(trimmed, () => onSaveOverride(trimmed))
-    }
-  }
-
-  const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
-
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{commandLabel}</span>
-      <div className="flex items-center gap-2">
-        <Input
-          aria-label={commandLabel}
-          value={cmdDraft}
-          disabled={disabled}
-          readOnly={pending}
-          onChange={(event) => setCmdDraft(event.target.value)}
-          onBlur={commitCmd}
-          onKeyDown={(event) => {
-            if (disabled || pending) {
-              return
-            }
-            if (event.key === 'Enter') {
-              commitCmd()
-              event.currentTarget.blur()
-            }
-            if (event.key === 'Escape') {
-              setCmdDraft(draftSeed)
-              event.currentTarget.blur()
-            }
-          }}
-          placeholder={defaultCmd}
-          spellCheck={false}
-          aria-describedby={note ? noteId : undefined}
-          variant="code"
-          className="h-7 flex-1"
-        />
-        {cmdOverride && !disabled && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={resetCmd}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
-      </div>
-      {note ? (
-        <p id={noteId} className="text-2xs text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
-    </div>
-  )
-}
 
 export function AgentDefaultArgsInput({
   defaultArgs,
@@ -111,13 +23,17 @@ export function AgentDefaultArgsInput({
   onDraftChange,
   placeholder,
   onResetArgs,
+  undoField,
   hideLabel = false,
   onDiscardArgs,
   containsFocus
 }: {
   defaultArgs: string
   placeholder?: string
-  onResetArgs?: () => void | Promise<void>
+  /** Replaces the plain reset, including its Undo. */
+  onResetArgs?: () => void
+  /** Offers Undo after a reset; absent where the caller has none. */
+  undoField?: string
   containsFocus?: (target: EventTarget | null) => boolean
   onDiscardArgs?: () => void
   argsOverride: string
@@ -136,6 +52,12 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
+  const argumentsLabel = t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')
+  const offerUndo = useResetUndo({
+    field: undoField,
+    label: argumentsLabel,
+    atDefault: argsDraft === defaultArgs
+  })
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -174,11 +96,7 @@ export function AgentDefaultArgsInput({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {hideLabel ? null : (
-        <span className="text-xs text-muted-foreground">
-          {t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
-        </span>
-      )}
+      {hideLabel ? null : <span className="text-xs text-muted-foreground">{argumentsLabel}</span>}
       <div className="flex min-w-0 items-center gap-2">
         <div
           className="scrollbar-sleek relative max-h-42 min-h-7 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.75 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
@@ -223,7 +141,7 @@ export function AgentDefaultArgsInput({
             value={argsDraft}
             disabled={disabled}
             readOnly={pending}
-            aria-label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            aria-label={argumentsLabel}
             onChange={(event) =>
               (onDraftChange ?? setDraft)(event.target.value.replace(/[\r\n]/g, ''))
             }
@@ -265,22 +183,30 @@ export function AgentDefaultArgsInput({
             className="block min-h-5 max-w-full [field-sizing:content] [overflow-wrap:anywhere]"
           />
         </div>
-        {(argsOverride !== defaultArgs ||
-          argsDraft !== defaultArgs ||
-          Boolean(onResetArgs && choiceChips?.length)) && (
+        {(argsOverride !== defaultArgs || argsDraft !== defaultArgs) && (
           <Button
             type="button"
             variant="ghost"
             size="xs"
             disabled={disabled}
             onClick={() => {
+              if (onResetArgs) {
+                onResetArgs()
+                return
+              }
               if (!onDraftChange) {
                 setDraft(argsDraft)
               }
               write(
                 defaultArgs,
-                () => (onResetArgs ? onResetArgs() : onSaveArgs?.(defaultArgs)),
-                () => setDraft((current) => (current === argsDraft ? null : current))
+                () => onSaveArgs?.(defaultArgs),
+                () => {
+                  setDraft((current) => (current === argsDraft ? null : current))
+                  const previous = argsDraft.trim()
+                  if (undoField && previous !== defaultArgs) {
+                    offerUndo(() => write(previous, () => onSaveArgs?.(previous)))
+                  }
+                }
               )
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
@@ -297,11 +223,13 @@ export function AgentDefaultArgsInput({
 export function AgentDefaultEnvInput({
   defaultEnv,
   envOverride,
-  onSaveEnv
+  onSaveEnv,
+  undoField
 }: {
   defaultEnv: Record<string, string>
   envOverride: Record<string, string>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
+  undoField: string
 }): React.JSX.Element {
   const t = useTranslate()
   const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
@@ -332,6 +260,11 @@ export function AgentDefaultEnvInput({
   }
 
   const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
+  const offerUndo = useResetUndo({
+    field: undoField,
+    label: environmentLabel,
+    atDefault: envDraft === defaultEnvText
+  })
 
   return (
     <div className="flex flex-col gap-1">
@@ -381,6 +314,13 @@ export function AgentDefaultEnvInput({
                 () => {
                   setDraft((current) => (current === envDraft ? null : current))
                   setEnvDraftError(null)
+                  // Text that never parsed was never saved, so Undo goes back to the saved environment.
+                  const parsed = parseAgentDefaultEnvDraft(envDraft)
+                  const previous = parsed.invalidReason ? envOverride : parsed.env
+                  const previousText = stringifyAgentDefaultEnvDraft(previous)
+                  if (previousText !== defaultEnvText) {
+                    offerUndo(() => write(previousText, () => onSaveEnv(previous)))
+                  }
                 }
               )
             }}

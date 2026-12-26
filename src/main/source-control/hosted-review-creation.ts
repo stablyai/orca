@@ -30,7 +30,7 @@ import {
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
-  getHostedReviewLocalGitOptions,
+  hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
 
@@ -44,12 +44,12 @@ type HostedReviewCreationEligibilityInput = Omit<
   enforceBaseOnRemote?: boolean
 } & HostedReviewExecutionOptions
 
-async function prepareHostedReviewBase(
+async function prepareHostedReview(
   repoPath: string,
   executionHostId: ExecutionHostId,
   input: CreateHostedReviewInput,
   options: HostedReviewExecutionOptions = {}
-): Promise<CreateHostedReviewResult | string> {
+): Promise<CreateHostedReviewResult | { base: string; headOid: string | null }> {
   const requestedHead = input.head ? stripRefPrefix(input.head).trim() : ''
   const { branch: currentBranch, headOid } = await getCurrentBranchAndHead(
     repoPath,
@@ -96,7 +96,7 @@ async function prepareHostedReviewBase(
     if (blocked && !blocked.ok && blocked.code === 'auth_required') {
       return blocked
     }
-    // Unavailable lookup can hide a real review; refuse duplicate creation (invariant 8).
+    // Unavailable lookup can hide a real review; refuse duplicate creation.
     if (eligibility.reviewLookupOutcome === 'unavailable') {
       return {
         ok: false,
@@ -105,7 +105,7 @@ async function prepareHostedReviewBase(
         reason: 'review_lookup_unavailable'
       }
     }
-    return blocked ?? baseProbe.ref
+    return blocked ?? { base: baseProbe.ref, headOid }
   } catch (error) {
     console.warn('Hosted review creation preflight failed:', error)
     return {
@@ -127,6 +127,11 @@ export async function getHostedReviewCreationEligibility(
     executionHostId: args.executionHostId,
     ...hostedReviewExecutionContext(args)
   })
+  // Read before the lookup, so credentials that arrive during it still count as new.
+  const pendingCredentials =
+    provider === 'gitea'
+      ? await (await import('../gitea/first-credentials')).pendingFirstGiteaCredentials()
+      : null
   // Preview may replace a local-only parent candidate with a remotely resolvable default.
   const requestedBase = args.base?.trim()
   const baseProbe = requestedBase
@@ -228,6 +233,10 @@ export async function getHostedReviewCreationEligibility(
   if ((args.behind ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_sync', nextAction: 'sync' }
   }
+  // Every answer below needs the token, and new credentials can also turn the lookup above around.
+  if (await pendingCredentials?.changed) {
+    return getHostedReviewCreationEligibility(args, baseProbe ?? undefined)
+  }
   const authenticated = await isProviderAuthenticated(
     provider,
     args.repoPath,
@@ -294,16 +303,19 @@ export async function createHostedReview(
       reason: 'unsupported_provider'
     }
   }
-  const base = await prepareHostedReviewBase(repoPath, executionHostId, input, options)
-  if (typeof base !== 'string') {
-    return base
+  const prepared = await prepareHostedReview(repoPath, executionHostId, input, options)
+  if ('ok' in prepared) {
+    return prepared
   }
-  const resolvedInput = { ...input, base }
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const result =
-    Object.keys(localGitOptions).length > 0
-      ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
-      : await provider.createReview(repoPath, resolvedInput, executionHostId)
+  const resolvedInput = { ...input, base: prepared.base }
+  const executionOptions = hasHostedReviewLocalGitOptions(options) ? options : null
+  const creationOptions =
+    provider.id === 'gitea'
+      ? { ...executionOptions, currentHeadOid: prepared.headOid }
+      : executionOptions
+  const result = creationOptions
+    ? await provider.createReview(repoPath, resolvedInput, executionHostId, creationOptions)
+    : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)

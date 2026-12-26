@@ -19,11 +19,19 @@ import {
   onMainWindowHidden
 } from '../window/visibility/main-window-visibility'
 
+function isWindowlessBackendLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.ORCA_BACKGROUND_LAUNCH === '1' || env.ORCA_ORCAD_SIDECAR === '1') {
+    return true
+  }
+  return (
+    env.ORCA_E2E_FOREGROUND !== '1' && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'
+  )
+}
+
 export function installBackendWorktreeWatchers(
   store: Store,
   reconcile: () => Promise<void>,
-  registrar: AgentHookIpcRegistrar,
-  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
+  registrar: AgentHookIpcRegistrar
 ) {
   let live = false
   let visible = false
@@ -31,6 +39,13 @@ export function installBackendWorktreeWatchers(
   let closing = Promise.resolve()
   let disposed = false
   let postpone: (() => void) | undefined
+  const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
+      .then(({ rewatchLocalRootAfterRemount }) =>
+        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+      )
+      .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
+  }
   const lease = new AgentAwakeStatusLease(Date.now, () => {})
   const stopAgentActivity = bindAgentAwakeToHookStatus(agentHookServer, {
     updateStatus(key, status) {
@@ -55,7 +70,8 @@ export function installBackendWorktreeWatchers(
     },
     getWorkingAgentCount: () => lease.countEligible(),
     getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
-    getRepoPathById: (id) => store.getRepo(id)?.path
+    getRepoPathById: (id) => store.getRepo(id)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   const onVisibility = (_event: unknown, payload: unknown): void => {
     if (disposed) {
@@ -99,9 +115,11 @@ export function installBackendWorktreeWatchers(
   registrar.on('window:visibility', onVisibility)
   return {
     hasLiveWindow: () => live,
+    anyWindowVisible: () => !live || visible || isWindowlessBackendLaunch(),
     async dispose() {
       disposed = true
       live = false
+      visible = false
       registrar.removeListener?.('window:visibility', onVisibility)
       stopAgentActivity()
       lease.dispose()
