@@ -35606,7 +35606,6 @@
       "saveFailed": "Could not save pins on this device.",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
-      "also": "Also pinned:",
       "last": "Last pending decision"
     },
     "folders": {
