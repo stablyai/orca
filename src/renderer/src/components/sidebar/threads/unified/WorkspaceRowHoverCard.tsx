@@ -5,6 +5,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { useWorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
 import { useTitleEditingHold } from '../../workspace-card/details/use-title-editing-hold'
+import { useTranslate } from '@/i18n/use-translate'
 import { identityHoverContent } from '../../workspace-card/details/worktree-card-details-items'
 import {
   useWorktreeCardDetailsHoverControl,
@@ -77,6 +78,7 @@ function WorkspaceDetails({
   control: WorktreeCardDetailsHoverControl
   onTitleEditingChange: (editing: boolean) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const card = useWorktreeCardController({
     worktree,
     repo,
@@ -104,7 +106,8 @@ function WorkspaceDetails({
   const branch = branchDisplayName(worktree.branch) || undefined
   const content = identityHoverContent(card, {
     branchName: branch,
-    workspaceTitle: title.trim() || branch
+    workspaceTitle: title.trim() || branch,
+    t
   })
   return contentMounted ? (
     <Suspense fallback={null}>
