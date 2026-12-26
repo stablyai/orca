@@ -191,7 +191,7 @@
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
         "peerCheckFailed": "Orca konnte den WSL-Host nicht fragen, ob eine andere Orca-Instanz auf diesem Computer ihn noch nutzt: {{detail}}",
         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
-        "serverIdentityReset": "Dort läuft ein zurückgesetzter oder neu installierter Server, nicht der, mit dem dieser Computer gekoppelt wurde. Füge den Host erneut hinzu, um ihn zu koppeln.",
+        "serverIdentityReset": "Dort läuft ein zurückgesetzter oder neu installierter Server, nicht der, mit dem dieser Computer gekoppelt wurde. Füge den Host erneut hinzu, um diesen Computer mit diesem Server zu koppeln.",
         "runsAsOtherUser": "Läuft als {{user}}. Um {{defaultUser}} zu verwenden, entferne den Host und füge ihn erneut hinzu.",
         "installLockWait_one": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minute.",
         "installLockWait_other": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minuten.",
@@ -3814,7 +3814,7 @@
           "remoteCookieImportUnavailable": "Der manuelle Import von Cookie-Dateien ist bei aktiver entfernter Laufzeitumgebung nicht verfügbar."
         },
         "editor": {
-          "dcb521ed29": "Diese Datei weist einen Konflikt auf, aber es ist keine Worktree-Datei zum Bearbeiten verfügbar.",
+          "dcb521ed29": "Diese Datei weist einen Konflikt auf, aber im Arbeitsverzeichnis ist keine Datei zum Bearbeiten verfügbar.",
           "conflictPlaceholderGuidance": "Den Konflikt in Git lösen oder eine Seite wiederherstellen, bevor die Datei erneut geöffnet wird.",
           "51f15c37d3": "Verzeichnis kann nicht geöffnet werden: {{value0}}",
           "f2e00db373": "Datei nicht gefunden: {{value0}}",
@@ -6938,7 +6938,7 @@
             "wslStartRetryHint": "WSL hat zu lange nicht geantwortet. Sobald WSL bereit ist, startet „Erneut versuchen“ dieses Terminal erneut und führt einen noch wartenden Befehl aus.",
             "retryUnavailable": "Die Verbindung konnte noch nicht wiederhergestellt werden. In Kürze erneut versuchen.",
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
-            "retryStillHeld": "Weiterhin zurückgehalten. Orca beenden und erneut öffnen.",
+            "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
             "openNewTerminal": "Neues Terminal öffnen",
             "a7e2fd2699": "ein Issue erstellen",
@@ -7137,7 +7137,7 @@
             "connectFailed": "SSH-Verbindung fehlgeschlagen",
             "title": "SSH-Verbindung erforderlich",
             "removedTitle": "SSH-Host entfernt",
-            "removedBody": "Der SSH-Host dieses Arbeitsbereichs wurde entfernt. Daher kann keine Verbindung mehr hergestellt werden. Den Arbeitsbereich entfernen, um ihn zu bereinigen — entfernte Dateien bleiben unverändert.",
+            "removedBody": "Der SSH-Host dieses Arbeitsbereichs wurde entfernt. Daher kann keine Verbindung mehr hergestellt werden. Entferne den Arbeitsbereich aus Orca — die Dateien auf dem Host bleiben unverändert.",
             "removeWorkspaceButton": "Arbeitsbereich entfernen"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
@@ -7164,7 +7164,7 @@
             "connectionLostBody": "Die Verbindung zum Server wurde unterbrochen. Orca versucht automatisch, sie wiederherzustellen. Sobald die Verbindung wieder besteht, werden die Terminals fortgesetzt.",
             "reattachingBody": "Orca stellt die Verbindung dieses Terminals zu {{server}} automatisch wieder her.",
             "serverReplacedTitle": "Auf diesem Host läuft ein anderer Orca-Server",
-            "serverReplacedBody": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Daher kann dieses Terminal nicht durch erneutes Verbinden wiederhergestellt werden. Entferne diesen Server in den Einstellungen und verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
+            "serverReplacedBody": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Daher kann dieses Terminal nicht durch erneutes Verbinden wiederhergestellt werden. Wähle in den Einstellungen für diesen Server „Vergessen…“ und verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln.",
             "serverReplacedButton": "Servereinstellungen öffnen",
             "terminalNotFoundTitle": "Terminal auf {{server}} nicht gefunden",
             "terminalNotFoundBody": "Orca verbindet es erneut, sobald es wieder verfügbar ist. Erneut verbinden, um es jetzt zu versuchen."
@@ -8053,7 +8053,7 @@
             "open_settings": "Einstellungen öffnen…",
             "server_replaced": "Anderer Server",
             "server_replaced_summary": "Auf diesem Host läuft jetzt ein anderer Orca-Server als der, mit dem dieser Computer gekoppelt wurde",
-            "server_replaced_explanation": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne unter Einstellungen › Entfernte Orca-Server das Menü ⋯ dieses Servers und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln."
+            "server_replaced_explanation": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne unter Einstellungen › Entfernte Orca-Server das Menü ⋯ dieses Servers und wähle „Vergessen…“. Verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln."
           },
           "NativeChatResumeStatusSegment": {
             "resumingProgressLabel": "Agenten werden fortgesetzt: {{value0}}/{{value1}}",
@@ -11649,7 +11649,7 @@
           "c1d817e027": "Hinzugefügt",
           "e4064916aa": "App hinzufügen",
           "9d0413817d": "Apps für das Menü „Öffnen in“ des Arbeitsbereichs auswählen.",
-          "eb55b87570": "Befehl zum Öffnen dieser App im Terminal.",
+          "eb55b87570": "Befehl, mit dem sich diese App aus dem Terminal öffnen lässt.",
           "ba1422ee07": "Terminal-Befehl",
           "e1fc0085c6": "Menübeschriftung",
           "a261931d29": "App entfernen",
@@ -12022,7 +12022,7 @@
           "repair": "Erneut koppeln…",
           "serverAccessRevoked": "Zugriff widerrufen",
           "pairedTwice": "Derselbe Server wie {{value0}}, zweimal gekoppelt. Einen Eintrag entfernen, damit seine Projekte bearbeitet werden können.",
-          "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
+          "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen",
           "removeDefaultServerRowMenuDescription": "Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Entfernen über das ⋯-Menü eines Servers. Bestehende Host-Sitzungen bleiben unverändert.",
@@ -19900,7 +19900,7 @@
           "6e459867ad": "Sitzungslokaler Zustand zur nahtlosen Fortsetzung. Git meldet diese Datei nicht mehr als ungemergt.",
           "9c2901ef8a": "Nächster Konflikt",
           "41d9af2e7a": "Vorheriger Konflikt",
-          "da539359b6": "Für diesen Konflikt steht keine bearbeitbare Worktree-Datei zur Verfügung.",
+          "da539359b6": "Für diesen Konflikt ist im Arbeitsverzeichnis keine bearbeitbare Datei verfügbar.",
           "unresolvedConflicts_one": "{{count}} ungelöster Konflikt",
           "unresolvedConflicts_other": "{{count}} ungelöste Konflikte"
         },
