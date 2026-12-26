@@ -483,6 +483,7 @@
     "bots.avatar.upload",
     "bots.chats.adoptContinuedHome",
     "bots.chats.close",
+    "bots.chats.closeIdle",
     "bots.chats.open",
     "bots.chats.seen",
     "bots.chats.unseen",

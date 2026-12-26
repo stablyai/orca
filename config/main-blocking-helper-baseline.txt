@@ -87,6 +87,7 @@
 2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
+2 src/main/bots/chats/bot-idle-chats-close.ts # only on the owner's Close idle chats click: the quiet close's own guards, as bot-finished-chat-sweeps.ts calls them
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
