@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
-import type { PromptCacheBreakdown } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 
 const bucket = (runs: number) => ({
   runs,

@@ -1,12 +1,12 @@
 import {
   mergePromptCacheSummaries,
   type PromptCacheSummary
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import {
   PROMPT_CACHE_SOURCES,
   type PromptCacheBreakdown,
   type PromptCacheSource
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 
 /** Providers Orca reads cache numbers for, always listed so a missing one reads as no runs. */
 export const LISTED_PROVIDERS = ['claude', 'codex', 'grok', 'antigravity']

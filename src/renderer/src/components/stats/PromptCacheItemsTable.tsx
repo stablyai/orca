@@ -1,14 +1,14 @@
 import React from 'react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   hasPromptCacheRuns,
   mergePromptCacheSummaries,
   promptCacheTokensSaved,
   type PromptCacheSummary
-} from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
-import type { PromptCacheItem } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-breakdown'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
+import type { PromptCacheItem } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 import { formatPromptCacheRate, formatPromptCacheSaved } from './prompt-cache-format'
 
 function itemLabel(item: PromptCacheItem, t: Translate): string {
