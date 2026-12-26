@@ -84,11 +84,17 @@ async function followBranch(
     writeDistroWorktreeMove(deps.userDataPath, move)
   }
   if (move.phase === 'checked-out') {
+    let { stayed } = move
     try {
       commitSavedStateRekey(
         deps,
-        (saved) => rekeyDistroWorktree(saved, move),
-        (ids) => update({ worktreeIds: [...new Map([...move.worktreeIds, ...ids])] })
+        (saved) => {
+          const rekeyed = rekeyDistroWorktree(saved, move)
+          stayed = rekeyed.stayed
+          return rekeyed
+        },
+        // The window's stores follow later, by the same folders.
+        (ids) => update({ stayed, worktreeIds: [...new Map([...move.worktreeIds, ...ids])] })
       )
     } catch (error) {
       if (error instanceof WslDriveUncKeyCollisionError) {

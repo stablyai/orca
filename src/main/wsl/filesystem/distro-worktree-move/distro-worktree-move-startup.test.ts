@@ -153,6 +153,43 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
   expect(journal()).toBeUndefined()
 })
 
+it('leaves files of every checkout inside the old folder where they are', async () => {
+  const inside = (name: string): string => `${OLD_SHARE}\\${name}`
+  const state = before()
+  state.repos = [
+    {
+      ...repo('r', 'C:\\app'),
+      forgottenWorktreePaths: [inside('forgotten')],
+      importedExternalWorktreePaths: [inside('imported')]
+    },
+    repo('other', inside('other repo'))
+  ]
+  state.workspaceSession.tabsByWorktree[`r::${inside('only tabs')}`] = []
+  const stay = ['forgotten', 'imported', 'other repo', 'only tabs'].map(inside)
+  state.workspaceSession.openFilesByWorktree = {
+    [oldId]: [...stay, inside('src')].map((folder) => openFile(oldId, `${folder}\\a.ts`))
+  }
+  profile.saved = state
+  writeDistroWorktreeMove(userDataPath, move)
+  await nextStart()
+  const files = saved().workspaceSession.openFilesByWorktree?.[newId]
+  expect(files?.map(({ filePath }) => filePath)).toEqual([
+    ...stay.map((folder) => `${folder}\\a.ts`),
+    `${TARGET}\\src\\a.ts`
+  ])
+  // The window's own stores go by the same list.
+  const [pending] = listPendingDistroWorktreeWindowStores(userDataPath)
+  expect(pending?.movedFolders?.stayed).toEqual(
+    expect.arrayContaining([
+      '/home/dev/feat/inner',
+      '/home/dev/feat/forgotten',
+      '/home/dev/feat/imported',
+      '/home/dev/feat/other repo',
+      '/home/dev/feat/only tabs'
+    ])
+  )
+})
+
 it('shows the new folder also after a crash right behind the commit', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   profile.failAfterCommit = true

@@ -6,6 +6,7 @@ import {
 import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { MovedFolders } from '../../../../shared/wsl-move/moved-folder-path'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { forgottenPathUpdate } from '../../../persistence/tracking-repos/forgotten-path-update'
@@ -30,18 +31,22 @@ export function movedFoldersOf(move: MovedDistroWorktree, stayed: readonly strin
 export function rekeyDistroWorktree(
   saved: PersistedState,
   move: MovedDistroWorktree
-): SavedStateRekey {
+): SavedStateRekey & { stayed: string[] } {
   const { distro, repoId, oldPath, targetPath } = move
   const oldFolder = toWindowsWslUncPath(oldPath, distro)
   // Out before the re-key, which would else hide the new folder in the old one's place.
   const visible = withForgottenPaths(saved, repoId, [oldFolder, targetPath], 'release')
-  const stayed = new Set([...move.stayed, ...savedFolders(saved, repoId, distro)])
+  const stayed = new Set([...move.stayed, ...savedCheckouts(saved, distro)])
   stayed.delete(oldPath)
   const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
     repoIds: [repoId],
     folders: movedFoldersOf(move, [...stayed])
   })
-  return { state: withForgottenPaths(state, repoId, [oldFolder], 'forget'), worktreeIds }
+  return {
+    state: withForgottenPaths(state, repoId, [oldFolder], 'forget'),
+    worktreeIds,
+    stayed: [...stayed]
+  }
 }
 
 /**
@@ -64,13 +69,31 @@ export function holdsResumableAgent(
   )
 }
 
-function savedFolders(saved: PersistedState, repoId: string, distro: string): string[] {
-  return Object.keys(saved.worktreeMeta).flatMap((id) => {
-    const worktree = splitWorktreeId(id)
-    return worktree?.repoId === repoId
-      ? (wslUncPathToLinux(worktree.worktreePath, distro) ?? [])
-      : []
-  })
+/**
+ * Every checkout saved state names in the distro, also hidden or forgotten ones Git no longer
+ * lists: one inside the old folder stays there with its files.
+ */
+function savedCheckouts(saved: PersistedState, distro: string): string[] {
+  const { tabsByWorktree, unifiedTabs, openFilesByWorktree } = saved.workspaceSession
+  const ids = [
+    ...Object.keys(saved.worktreeMeta),
+    ...[tabsByWorktree, unifiedTabs, openFilesByWorktree]
+      .flatMap((byOwner) => Object.keys(byOwner ?? {}))
+      .map(normalizeWorkspaceSessionKeyToWorkspaceId)
+  ]
+  const folders = [
+    ...ids.flatMap((id) => splitWorktreeId(id)?.worktreePath ?? []),
+    ...saved.repos.flatMap((repo) =>
+      isFolderRepo(repo)
+        ? []
+        : [
+            repo.path,
+            ...(repo.forgottenWorktreePaths ?? []),
+            ...(repo.importedExternalWorktreePaths ?? [])
+          ]
+    )
+  ]
+  return folders.flatMap((folder) => wslUncPathToLinux(folder, distro) ?? [])
 }
 
 function withForgottenPaths(
