@@ -5,7 +5,7 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 // substitution it can't read plainly never matches, so that command stays as written.
 const QUOTED = /"(?:[^"\\`$]|\\[^"\\`$])*"|'[^']*'/.source
 // A backslash before a name is a Windows separator; before anything else it may be an escape.
-const BARE = /(?:[^\s;&|<>"'`(){}$\\]|\\[\w.-])/.source
+const BARE = /(?:[^\s;&|<>#"'`(){}$\\]|\\[\w.-])/.source
 const SHELL_SETUP = new RegExp(
   `^(?:(?:cd\\s+(?:${QUOTED}|${BARE}+)|[A-Za-z_]\\w*=(?:${QUOTED}|${BARE}*))\\s*(?:&&|;)\\s*)+`
 )
@@ -33,8 +33,11 @@ export function workerDockActivityInput(
     // A command that is only setup stays as written.
     return line.replace(SHELL_SETUP, '') || line
   }
-  // A path cut at the host's limit has lost its end, so its start is all it can say.
-  if (!FILE_TOOL.test(toolName ?? '') || line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH) {
+  // A path cut at the host's limit (which then trims it) has lost its end, so it stays whole.
+  if (
+    !FILE_TOOL.test(toolName ?? '') ||
+    line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH - 1
+  ) {
     return line
   }
   return WINDOWS_PATH.test(line)

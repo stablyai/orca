@@ -56,17 +56,16 @@ export function WorkerDockWorkflowAgentRow({
         )
       : ''
   const tool = state === 'running' ? agentToolDisplayName(agent.toolName) : ''
-  const input =
+  const open =
+    agentId && onOpen
+      ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
+      : undefined
+  const fullInput =
     state === 'running'
-      ? workerDockActivityInput(
-          agent.toolName,
-          agentToolPreviewInput(
-            { toolName: agent.toolName, toolInput: agent.activity },
-            false,
-            true
-          )
-        )
+      ? agentToolPreviewInput({ toolName: agent.toolName, toolInput: agent.activity }, false, true)
       : ''
+  // Without a hover card nothing else says it whole.
+  const input = open ? workerDockActivityInput(agent.toolName, fullInput) : fullInput
   const tokens =
     agent.tokens && state !== 'queued'
       ? sayNativeChatSubagentGroupWith(t)('tokens', {
@@ -80,10 +79,6 @@ export function WorkerDockWorkflowAgentRow({
       : ''
   // The mark and a time say running, done or failed; every other state needs its word.
   const plain = time !== null && (state === 'running' || state === 'done' || state === 'failed')
-  const open =
-    agentId && onOpen
-      ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
-      : undefined
   return (
     <WorkerDockGrow as="li" data-worker-dock-workflow-agent={state}>
       <WorkerDockRowHoverCard
