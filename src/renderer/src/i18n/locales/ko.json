@@ -23259,6 +23259,7 @@
         "startFailed": "{{distro}}을(를) 시작할 수 없습니다. 설정 → 원격 Orca 서버에서 확인하세요.",
         "unverifiable": "Orca가 {{distro}}이(가) 실행 중인지 확인하지 못했습니다",
         "startToSend": "보내려면 {{distro}}을(를) 시작하세요.",
+        "startToLoad": "{{distro}} 시작하여 불러오기",
         "startDistro": "{{distro}} 시작"
       },
       "interruptedContinue": {
@@ -30622,7 +30623,8 @@
       "sharedAutomationBlocked": "다른 프로젝트와 자동화를 공유하고 있으며 Orca가 아직 두 프로젝트의 저장된 데이터 일부를 이동할 수 없어 두 프로젝트 모두 이 컴퓨터에 남습니다.",
       "savedStateClash": "저장된 데이터가 이번 이동에 포함된 다른 프로젝트와 충돌하여 이 컴퓨터에 남습니다.",
       "outsideWorkspaceTabsMore": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}} 외 {{more}}개). WSL에서 해당 드라이브를 마운트하거나 해당 워크스페이스의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다.",
-      "outsideWorkspaceTabs": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}}). WSL에서 해당 드라이브를 마운트하거나 그곳의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다."
+      "outsideWorkspaceTabs": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}}). WSL에서 해당 드라이브를 마운트하거나 그곳의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다.",
+      "folderNotInDistro": "폴더가 이 배포판에 없어 이 컴퓨터에 남습니다."
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
