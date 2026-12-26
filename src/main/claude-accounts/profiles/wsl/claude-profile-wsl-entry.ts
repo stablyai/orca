@@ -13,7 +13,8 @@ async function main(): Promise<void> {
     try {
       const defaults = JSON.parse(await text(process.stdin))
       const capture = async () => {
-        const result = await captureLoginShellEnvironment()
+        // The Windows side gives this whole helper 15 s.
+        const result = await captureLoginShellEnvironment({ timeoutMs: 5000 })
         return result.status === 'captured' ? result.env : null
       }
       process.stdout.write(await checkCopiedAddress(profile, dataRoot, userHome, capture, defaults))
