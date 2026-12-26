@@ -23,6 +23,7 @@ const METHODS = [
     name: 'test.watch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, { signal }, emit) =>
       new Promise<void>((resolve) => {
@@ -39,14 +40,17 @@ afterEach(async () => {
   }
 })
 
-function expectHostKeyMismatch(error: unknown): void {
+function expectHostKeyMismatch(
+  error: unknown,
+  expectedData: Record<string, unknown> = { reason: HOST_KEY_MISMATCH_REASON }
+): void {
   expect(error).toBeInstanceOf(RemoteRuntimeClientError)
   if (!(error instanceof RemoteRuntimeClientError)) {
     throw new Error('Expected RemoteRuntimeClientError')
   }
   expect(error.code).toBe('invalid_runtime_response')
   expect(error.pairingStage).toBe('host-identity')
-  expect(error.data).toEqual({ reason: HOST_KEY_MISMATCH_REASON })
+  expect(error.data).toEqual(expectedData)
 }
 
 it('classifies a rotated host key as host_key_mismatch across direct transports while keeping unauthorized distinct', async () => {
@@ -109,7 +113,8 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
       'status.get',
       null,
       5_000
-    ).catch((error: unknown) => error)
+    ).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 2. Latched client dialing rotated server via shared control channel.
@@ -147,7 +152,8 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
       'status.get',
       null,
       5_000
-    ).catch((error: unknown) => error)
+    ).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 6. Current host key + wrong device token still classifies as unauthorized.

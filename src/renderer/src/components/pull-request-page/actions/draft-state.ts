@@ -28,6 +28,7 @@ export async function changePullRequestDraftState(args: {
   mergeTarget: RuntimeClientTarget
   setDraftStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   const toDraft = args.nextState === 'draft'
@@ -84,7 +85,7 @@ export async function changePullRequestDraftState(args: {
         { local: false }
       )
     }
-    toast.success(
+    args.announce(
       toDraft
         ? translate(
             'auto.components.PullRequestPage.convertedToDraft',

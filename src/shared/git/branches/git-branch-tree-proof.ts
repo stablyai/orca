@@ -2,6 +2,7 @@ import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { isUnsupportedMergeTreeWriteTreeError } from './git-merge-tree-capability'
 import { readOptionalGitStdout } from './git-optional-stdout'
+import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
 const RAW_DIFF_ENTRY = /^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$/
 const LS_TREE_ENTRY = /^\d{6} (\w+) ([0-9a-f]{40,64})\t(.*)$/s
@@ -151,12 +152,18 @@ export async function readParentsOfNoOpMerge(
   branchRef: string,
   capabilities: GitCapabilityCache
 ): Promise<string[] | null> {
-  const args = ['merge-tree', '--write-tree', targetOid, branchRef]
   const readMergedTree = async (): Promise<string | null> => {
     try {
       return await capabilities.runWithFallback(
         'merge-tree-write-tree',
         async () => {
+          const args = [
+            ...(await readTextMergeDriverArgs(runGit)),
+            'merge-tree',
+            '--write-tree',
+            targetOid,
+            branchRef
+          ]
           // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
           const discardWrittenObjects = capabilities.isKnownSupported('merge-tree-write-tree')
           try {

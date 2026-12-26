@@ -3,8 +3,8 @@
 // ask for keys of their own (bots-share-phone.ts).
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
-import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
-import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
+import { BotShareIdSchema } from '../../shared/bots/sharing/bot-team-shares'
+import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
@@ -18,7 +18,7 @@ import {
   reportingSharedBotsCloud,
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
-import { setSharedHostsOwner } from './runtime-environments/requests/runtime-environment-shared-hosts'
+import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
 import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'

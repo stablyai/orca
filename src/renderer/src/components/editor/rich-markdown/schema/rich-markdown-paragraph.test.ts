@@ -132,6 +132,13 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
     })
   })
 
+  it('keeps a numbered line after a hard break inside a list item as text', () => {
+    // Why: `15\\. März` lost its escape on save and reopened as a new list item.
+    const source = '1. Anreise:  \n15\\. März 2027\n2. Hotel buchen'
+    expect(roundTrip(source)).toBe(source)
+    expect(readDocJson(roundTrip(source))).toEqual(readDocJson(source))
+  })
+
   it('saves indented text as the text it shows and leaves the rest of the file alone', () => {
     const source = 'Title\n=====\n\n* one\n\nend\n'
     withEditor(source, (editor) => {
@@ -153,7 +160,7 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
         content: indented.slice(0, 1)
       })
       expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-        'Title\n=====\n\n- one\n- total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+        'Title\n=====\n\n* one\n* total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
       )
     })
   })

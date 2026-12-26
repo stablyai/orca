@@ -4,7 +4,7 @@ import {
   GIT_COMMIT_ACTIONS_CAPABILITY,
   GIT_BLAME_CAPABILITY
 } from './git-graph-capabilities'
-export const GITHUB_IDLE_PREVIEW_CAPABILITY = 'github.idle-preview.v1' as const
+export const GITHUB_IDLE_PREVIEW_CAPABILITY = 'github.idle-preview.v2' as const
 export const GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY =
   'github.complete-pr-check-observation.v1' as const
 export const GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY = 'github.markPRReadyForReview' as const

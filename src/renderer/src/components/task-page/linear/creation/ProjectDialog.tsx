@@ -1,4 +1,4 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import {
   Dialog,
   DialogContent,
@@ -14,21 +14,24 @@ import { ChevronDown, Check, X, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { TaskPageLinearProjectFields } from './ProjectFields'
 export function TaskPageLinearProjectDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'linearTeams' | 'newLinearProject' | 'linearProjectActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { availableTeams } = groups.linearTeams
   const {
-    availableTeams,
     newLinearProjectOpen,
     setNewLinearProjectOpen,
     newLinearProjectName,
     setNewLinearProjectTeamId,
     newLinearProjectSubmitting,
-    newLinearProjectTargetTeam,
-    handleCreateNewLinearProject
-  } = model
+    newLinearProjectTargetTeam
+  } = groups.newLinearProject
+  const { handleCreateNewLinearProject } = groups.linearProjectActions
   return (
     <Dialog
       open={newLinearProjectOpen}
@@ -126,7 +129,7 @@ export function TaskPageLinearProjectDialog({
           </button>
         </div>
 
-        <TaskPageLinearProjectFields model={model} />
+        <TaskPageLinearProjectFields groups={groups} />
 
         <DialogFooter className="border-t border-border/60 bg-muted/10 px-5 py-3">
           <Button

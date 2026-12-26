@@ -169,6 +169,7 @@ export function ConnectorSetupDialog({
       {/* It ends on who signed in and who gets access: a trust decision. */}
       <DialogContent
         surface="security"
+        scrollable
         className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
         onOpenAutoFocus={onOpenAutoFocus}
       >

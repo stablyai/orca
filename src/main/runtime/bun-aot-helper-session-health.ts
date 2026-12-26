@@ -9,7 +9,7 @@ import {
   type BUN_AOT_HELPER_UPTIME_BUCKETS
 } from '../../shared/telemetry/schemas/telemetry-bun-aot-event-schemas'
 import { onHostMemorySample } from '../memory/host-memory-sample-tick'
-import { isHostQuitPending, isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostQuitPending, isHostShuttingDown } from '../host/host-shutdown-state'
 import { readHelperMemory } from './bun-aot-helper-memory'
 
 export type BunAotRuntimeHealthPayload = EventProps<'bun_aot_runtime_health'>
@@ -24,10 +24,11 @@ export type BunAotHelper = {
   child_role: BunAotRuntimeHealthPayload['child_role']
   daemon_kind?: BunAotRuntimeHealthPayload['daemon_kind']
   daemon_build?: BunAotRuntimeHealthPayload['daemon_build']
+  xterm_fast_path?: BunAotRuntimeHealthPayload['xterm_fast_path']
   enrollment?: BunAotRolloutEnrollment
 }
 
-/** `jit_daemon` has its own switch and failures; only the Mac one has a JIT, the others run on `orca-runtime`. */
+/** `jit_daemon` has its own switch and failures; the name is historical, nothing in it has a JIT. */
 export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
 
 export function telemetryRole(

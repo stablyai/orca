@@ -1,3 +1,4 @@
+import type { GitHubPreviewRefused } from '../../../shared/github/work-items/work-item-preview-refusal'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   GetProjectViewTableResult,
@@ -44,7 +45,8 @@ import type {
 import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
-  GitHubIssueUpdate
+  GitHubIssueUpdate,
+  GitHubIssueUpdateResult
 } from '../../../shared/work-items/issue-mutation-types'
 
 export type GitHubRepoSelectorArgs = {
@@ -82,8 +84,9 @@ export type GithubWorkItemApi = {
     type: 'issue' | 'pr'
     preview?: boolean
     speculative?: boolean
+    omitMergeSettings?: boolean
     wakeWslDistro?: boolean
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
       expectedGhAccount?: GhAccountBinding | null
@@ -132,7 +135,7 @@ export type GithubWorkItemApi = {
       updates: GitHubIssueUpdate
       ownerRepo?: GitHubOwnerRepo
     }
-  ) => Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }>
+  ) => Promise<GitHubIssueUpdateResult>
   addIssueComment: (
     args: GitHubRepoSelectorArgs & {
       number: number

@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { WslDriveUncConversionResult } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -15,8 +14,8 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
@@ -29,9 +28,8 @@ import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../../wsl/filesystem/wsl-drive-unc
 import type { WslDriveUncPendingRendererRewrite } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
+import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
-
-export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -53,6 +51,8 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      let restarting = false
       return startWslDriveUncConversion(
         {
           userDataPath,
@@ -62,26 +62,23 @@ export function registerWslDriveUncConversionHandlers(
             await store.flushPendingOrThrowAsync()
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
-          pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user', 'pause-only'), scope),
+          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
           restart: () => {
-            if (!event.sender.isDestroyed()) {
-              event.sender.send('app:restart-committed')
-            }
-            // Quit, not exit: the window and the store flush the slept panes on the way out.
-            setTimeout(() => {
-              relaunchAppIfPossible('wsl-drive-conversion')
-              quitProcess()
-            }, 150)
+            restarting = true
+            restartToFinishMove(event, 'wsl-drive-conversion')
           },
           newMigrationId: () => randomUUID(),
           now: () => new Date()
         },
         request
-      )
+      ).finally(async () => {
+        if (!restarting) {
+          pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
+        }
+      })
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.

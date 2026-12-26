@@ -100,10 +100,11 @@ export function ReviewersPanelPicker({
           hasReviewerMetadata={panel.hasReviewerMetadata}
           selectedReviewerLogins={panel.selectedReviewerLogins}
           emptyNoteClassName="wrap-anywhere"
-          renderRow={(reviewer, { suggested, selected, active, index }) => (
+          renderRow={(reviewer, { suggested, selected, active, index, highlightProps }) => (
             <button
               id={surface.comboboxSemantics ? rowId(index) : undefined}
               type="button"
+              {...highlightProps}
               disabled={surface.disableRowsWhileSubmitting && disabled}
               aria-label={
                 selected
@@ -116,7 +117,6 @@ export function ReviewersPanelPicker({
                 active && 'bg-accent text-accent-foreground',
                 selected && 'font-medium'
               )}
-              onMouseEnter={() => rows.setActiveReviewerIndex(index)}
               onMouseDown={(event) => {
                 event.preventDefault()
               }}

@@ -6,7 +6,7 @@ import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
-import { readBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { readBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
 import { botToolSignInState, refreshBotToolAccessToken } from './bot-tool-oauth-tokens'
