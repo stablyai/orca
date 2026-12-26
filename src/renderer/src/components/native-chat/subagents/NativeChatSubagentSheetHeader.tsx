@@ -209,7 +209,7 @@ export function NativeChatSubagentReadOnlyBar({
             </span>
           </span>
           {facts.length > 0 ? (
-            <span className="min-w-0 shrink-0 truncate tabular-nums @max-[30rem]/subagent-sheet:hidden">
+            <span className="min-w-0 max-w-1/2 truncate tabular-nums @max-[30rem]/subagent-sheet:hidden">
               {facts.join(' · ')}
             </span>
           ) : null}

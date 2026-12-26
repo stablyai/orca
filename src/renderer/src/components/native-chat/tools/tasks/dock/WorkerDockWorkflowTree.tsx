@@ -27,7 +27,7 @@ export function workerDockWorkflowSummary(
   t: Translate,
   run: WorkflowRunView,
   rowState = ''
-): { visible: string; failed: string; spoken: string } {
+): { visible: string; status: string; failed: string; spoken: string } {
   const ending: Partial<Record<WorkflowRunState, string>> = {
     failed: t('components.native-chat.workflowRun.runFailed', 'Run failed'),
     stopped: workflowStateWord(t, 'stopped'),
@@ -45,6 +45,8 @@ export function workerDockWorkflowSummary(
   const visible = [rowState, position, current?.title, ending[run.state]]
     .filter(Boolean)
     .join(' · ')
+  // What the open tree does not say: how the run itself stands when it is not plainly running.
+  const status = [rowState, ending[run.state]].filter(Boolean).join(' · ')
   const failed = run.failed > 0 ? failedCountText(t, run.failed) : ''
   const spoken = [
     rowState,
@@ -60,7 +62,7 @@ export function workerDockWorkflowSummary(
   ]
     .filter(Boolean)
     .join(' · ')
-  return { visible, failed, spoken }
+  return { visible, status, failed, spoken }
 }
 
 // Through the middle of the phase marks' column.
