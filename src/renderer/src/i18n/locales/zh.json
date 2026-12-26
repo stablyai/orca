@@ -9017,7 +9017,9 @@
           "hostKeepsWorkspaces_other": "从此电脑移除 {{host}} 及其凭据。其 {{count}} 个工作区会保留在 Orca 中，远程文件不会受到影响",
           "alsoRemoveWorkspaces_other": "同时从 Orca 移除这 {{count}} 个工作区",
           "hostKeepsWorkspaces_one": "将从此电脑中移除 {{host}} 及其凭据。其 {{count}} 个工作区仍保留在 Orca 中，不会触碰远程文件。",
-          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区"
+          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区",
+          "automationsStop_one": "{{count}} 个自动化将停止运行。",
+          "automationsStop_other": "{{count}} 个自动化将停止运行。"
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "重命名主机",
@@ -30675,7 +30677,9 @@
       "move": "移到 {{distro}} 主机…",
       "openOnDrive": "在 {{drivePath}} 打开…",
       "remove": "从 Orca 中移除…",
-      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "noLongerOpens": "Orca 不再从 Windows 打开 WSL 项目。你的文件会保留在原处。",
+      "finishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，然后移动此项目。",
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先转换：{{command}}",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "driveProjectRefusal": "此工作区位于 {{distro}} 内，Orca 不再从 Windows 打开它。请将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
       "hostRefusal": "{{distro}} 在主机电脑上离线时，那里的 Orca 无法打开此工作区。请在那台电脑上将其从 Orca 中移除。",
@@ -30783,7 +30787,7 @@
       "agentInterrupted": "智能体在完成此次运行前被中断",
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
-      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先转换：{{command}}",
       "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
