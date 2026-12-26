@@ -7,6 +7,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  useFileExplorerAppMenuPaste,
+  useFileExplorerFocusInExplorer
+} from './use-file-explorer-app-menu-paste'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -23,9 +27,9 @@ import {
   createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
+import { shouldIgnoreFileExplorerKeyTarget } from './file-explorer-key-target'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { translate } from '@/i18n/i18n'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
 import {
@@ -33,14 +37,6 @@ import {
   tryHandleFileExplorerSearchShortcut,
   type OpenExplorerSearchOptions
 } from './file-explorer-search-shortcut'
-
-export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
-  return (
-    isEditableTarget(target) ||
-    (target instanceof Element &&
-      target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
-  )
-}
 
 /** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
 export function useFileExplorerKeys(opts: {
@@ -57,6 +53,7 @@ export function useFileExplorerKeys(opts: {
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
+  onPasteShortcut: () => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
@@ -81,10 +78,12 @@ export function useFileExplorerKeys(opts: {
   selectedNodeRef.current = opts.selectedNode
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
+  const onPasteShortcutRef = useRef(opts.onPasteShortcut)
   useLayoutEffect(() => {
     pathOwnerRef.current = opts.pathOwner
     onOpenSearchRef.current = opts.onOpenSearch
-  }, [opts.pathOwner, opts.onOpenSearch])
+    onPasteShortcutRef.current = opts.onPasteShortcut
+  }, [opts.pathOwner, opts.onOpenSearch, opts.onPasteShortcut])
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -101,6 +100,17 @@ export function useFileExplorerKeys(opts: {
   scrollToIndexRef.current = opts.scrollToIndex
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
+
+  const explorerActive = rightSidebarOpen && rightSidebarTab === 'explorer'
+  const filesActive = explorerActive && rightSidebarExplorerView === 'files'
+  const focusInExplorer = useFileExplorerFocusInExplorer(opts.containerRef)
+  // mac ⌘V arrives as an app-menu event; claim it only while the explorer owns focus.
+  useFileExplorerAppMenuPaste({
+    enabled: filesActive,
+    focusInExplorer,
+    inlineInputRef,
+    onPasteShortcutRef
+  })
 
   useEffect(() => {
     // Use virtual-row data-index; inline rename has no TreeNode and falls back to the row above.
@@ -124,21 +134,6 @@ export function useFileExplorerKeys(opts: {
       return idx
     }
 
-    const focusInExplorer = (): boolean => {
-      const el = document.activeElement
-      if (!el || !opts.containerRef.current) {
-        return false
-      }
-      if (opts.containerRef.current.contains(el)) {
-        return true
-      }
-      // Fallback: Radix portaled nodes or timing quirks — shell is marked explicitly.
-      return (
-        el instanceof Element &&
-        el.closest('[data-orca-explorer-shell]') === opts.containerRef.current
-      )
-    }
-
     const rowFocus = createFileExplorerRowFocusController(
       () => opts.containerRef.current,
       focusInExplorer
@@ -147,7 +142,7 @@ export function useFileExplorerKeys(opts: {
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
+      if (!explorerActive || inlineInputRef.current) {
         return
       }
       const platform = getShortcutPlatform()
@@ -162,7 +157,7 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      if (rightSidebarExplorerView !== 'files' || shouldIgnoreFileExplorerKeyTarget(e.target)) {
+      if (!filesActive || shouldIgnoreFileExplorerKeyTarget(e.target)) {
         return
       }
 
@@ -199,6 +194,13 @@ export function useFileExplorerKeys(opts: {
               )
           )
         })
+        return
+      }
+
+      // Paste follows the same whole-shell scoping as undo/redo; the web no-op lives in the paste hook.
+      if (keybindingMatchesAction('fileExplorer.paste', e, platform, keybindings)) {
+        e.preventDefault()
+        onPasteShortcutRef.current()
         return
       }
 
@@ -312,5 +314,5 @@ export function useFileExplorerKeys(opts: {
       rowFocus.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [keybindings, explorerActive, filesActive, focusInExplorer, opts.containerRef])
 }
