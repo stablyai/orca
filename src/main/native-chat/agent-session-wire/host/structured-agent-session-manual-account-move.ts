@@ -95,6 +95,15 @@ export async function moveAccount(
     !session?.child?.close &&
     !session?.child?.outcomeLost
   const vacant = () => quiet() && !session?.child && same(authority(read()), authority(released))
+  const saveForNextStart = async (): Promise<Result> => {
+    const check = () => {
+      if (!current() || !same(authority(read()), authority(record))) {
+        throw new RestartContinuationSupersededError()
+      }
+    }
+    await commitAccountMove(store, record, { accountId }, check, true)
+    return { outcome: 'assigned' }
+  }
   const prepare = async (): Promise<Result | undefined> => {
     if (signal.aborted) {
       return stale
@@ -103,15 +112,9 @@ export async function moveAccount(
     if (refusal) {
       return refusal
     }
+    // Stopping it could lose that answer; delivery replaces the agent before its next turn.
     if (child && (await owesOutsideAnswer(store, id))) {
-      // Stopping it could lose that answer; delivery replaces the agent before its next turn.
-      const check = () => {
-        if (!current() || !same(authority(read()), authority(record))) {
-          throw new RestartContinuationSupersededError()
-        }
-      }
-      await commitAccountMove(store, record, { accountId }, check, true)
-      return { outcome: 'assigned' }
+      return saveForNextStart()
     }
     if (!quiet()) {
       return { outcome: 'refused', reason: 'send-in-progress' }
@@ -146,10 +149,13 @@ export async function moveAccount(
       session?.lastEndedChild?.outcomeLost ||
       !same(record.providerHandleChain, released.providerHandleChain) ||
       !same(record.launchedAccount, released.launchedAccount) ||
-      !same(record.pendingAccountMove, released.pendingAccountMove) ||
-      !(await moveExitProved(released, remaining(), record))
+      !same(record.pendingAccountMove, released.pendingAccountMove)
     ) {
       return refused
+    }
+    if (!(await moveExitProved(released, remaining(), record))) {
+      // A failed start leaves no proof of the run before it. Any start proves that itself.
+      return child ? refused : saveForNextStart()
     }
     exitProven = true
     if (!vacant()) {

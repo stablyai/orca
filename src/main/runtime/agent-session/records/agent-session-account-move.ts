@@ -54,7 +54,7 @@ export type AccountMoveCommand = {
   launchFence: number
   expected: Move | undefined
   destination: { accountId: string | null } | null
-  /** Saved while the agent runs on; its next start takes the move. */
+  /** Nothing is stopped for it: the chat's next start takes the move. */
   live?: true
 }
 

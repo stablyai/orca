@@ -140,6 +140,16 @@ it('saves the move and lets a chat that owes an answer outside finish it', async
   expect(await rig.journal().stopMarks.latest()).toBeNull()
   expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
 })
+it('saves the move of a stopped chat whose failed start hid how its last run ended', async () => {
+  const snapshot = await setup()
+  const h = rig.host.collaboratorsForTests()
+  await h.serialize(id, () => h.lifetime.stopAgent(id, { cause: 'host-stop' }))
+  const input = await snapshot()
+  input.record.lease.deathEvidence!.ownerFence! += 5
+  expect(await rig.host.moveAccount(input)).toEqual({ outcome: 'assigned' })
+  expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
+  expect(rig.starts).toHaveBeenCalledTimes(1)
+})
 it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()
