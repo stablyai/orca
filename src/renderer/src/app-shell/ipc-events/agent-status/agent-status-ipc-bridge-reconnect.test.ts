@@ -308,6 +308,53 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
+  // A window that reloads inside the hold sees the row again only as a silent replay.
+  it('holds a permission alert for a second unless a request joins it or the window goes', () => {
+    const env = setupBridge()
+    const page = new EventTarget()
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page)
+    })
+    const pane = (i: number) => makePaneKey(`ask-${i}`, leaf(i))
+    const [answered, unanswered, joined, open] = [pane(0), pane(1), pane(2), pane(3)]
+    const ask = (paneKey: string, tool: string) =>
+      env.push({
+        ...makeRow(paneKey, 'waiting', T + 1),
+        interactivePrompt: JSON.stringify({ approval: { tool } })
+      })
+    const alerted = () => dispatched.splice(0).map((alert) => alert.paneKey)
+    try {
+      setTabs(['ask-0', 'ask-1', 'ask-2', 'ask-3'])
+      for (const key of [answered, unanswered, joined, open]) {
+        env.push(makeRow(key, 'working'))
+      }
+      for (const key of [answered, unanswered, joined]) {
+        ask(key, 'Read')
+      }
+      vi.advanceTimersByTime(400)
+      expect(alerted()).toEqual([])
+      expect(useAppStore.getState().agentStatusByPaneKey.get(answered)?.state).toBe('waiting')
+
+      env.push(makeRow(answered, 'working', T + 400))
+      ask(joined, 'Bash')
+      vi.advanceTimersByTime(300)
+      expect(alerted()).toEqual([joined])
+
+      ask(open, 'Read')
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([])
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([unanswered])
+      page.dispatchEvent(new Event('pagehide'))
+      expect(alerted()).toEqual([open])
+      vi.advanceTimersByTime(5_000)
+      expect(alerted()).toEqual([])
+    } finally {
+      env.done()
+    }
+  })
+
   it('waits 1.5s before reading loaded missed panes, honors wait changes, and batches 1,000 panes', async () => {
     const env = setupBridge()
     try {

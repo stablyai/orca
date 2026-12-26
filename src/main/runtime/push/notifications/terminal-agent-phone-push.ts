@@ -75,6 +75,7 @@ export type TerminalAgentPhonePushDeps = {
   /** Title edges and bells reach a window as facts; without one, this lane tells the phones. */
   onClientEvent: RuntimeClientEventBus['on']
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
+  onHostStop: (deliverNow: () => void) => () => void
   now: () => number
 }
 
@@ -107,7 +108,8 @@ export class TerminalAgentPhonePush {
           !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
         this.send(replied ? { ...news, row } : news)
       },
-      setTimer: (run, delayMs) => deps.setTimer(run, delayMs)
+      setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
+      onHostStop: (deliverNow) => deps.onHostStop(deliverNow)
     })
     this.hooklessNews = new TerminalHooklessNews({
       hasHookRow: (paneKey) => deps.readHookRow(paneKey) !== null,

@@ -5,8 +5,8 @@ import { agentTurnEndedOnPurpose } from '../../../../shared/agent-status/lifecyc
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   AGENT_DONE_QUIET_MS,
-  createAuthBlockQuietGate,
-  isTransientAuthBlockStatus
+  attentionQuietMs,
+  createAttentionQuietGate
 } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -24,6 +24,8 @@ export type TerminalAgentTurnNewsDeps<Prepared> = {
    *  Stop decided the news, and only the row, never what `prepare` read, takes it. */
   deliver: (prepared: Prepared, row: AgentStatusIpcPayload) => void
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
+  /** Opt-in: a permission request still held when the host stops is news then. */
+  onHostStop?: (deliverNow: () => void) => () => void
   /** Opt-in: a turn began (a prompt went in), told at once. */
   started?: (news: TerminalAgentTurnNewsItem) => void
   /** Opt-in: a turn its user stopped or a newer request replaced, which is otherwise no news. */
@@ -42,9 +44,9 @@ type PendingFinish = {
 export class TerminalAgentTurnNews<Prepared> {
   // A pane's pending finish, until it is sent or the pane moves on.
   private readonly pendingByPane = new Map<string, PendingFinish>()
-  private readonly authQuietByPane = new Map<
+  private readonly quietAttentionByPane = new Map<
     string,
-    ReturnType<typeof createAuthBlockQuietGate<AgentStatusIpcPayload>>
+    ReturnType<typeof createAttentionQuietGate<AgentStatusIpcPayload>>
   >()
   // Per pane, the `turnCompletedAt` of the turn last announced (or restored), until the next turn.
   private readonly finishedTurnByPane = new Map<string, number>()
@@ -57,7 +59,7 @@ export class TerminalAgentTurnNews<Prepared> {
   observe(change: AgentPaneChange): void {
     const { paneKey } = change
     if (change.kind === 'seeded') {
-      this.clearAuthQuiet(paneKey)
+      this.clearQuietAttention(paneKey)
       if (change.phase !== 'rest') {
         this.seed(paneKey)
       }
@@ -67,11 +69,11 @@ export class TerminalAgentTurnNews<Prepared> {
       if (change.phase === 'working') {
         this.observeWorking(paneKey, change.workspace?.worktreeId)
       } else if (change.phase === 'needs-you') {
-        this.authQuietByPane.get(paneKey)?.sync()
+        this.quietAttentionByPane.get(paneKey)?.sync()
       }
       return
     }
-    this.clearAuthQuiet(paneKey)
+    this.clearQuietAttention(paneKey)
     const { transition } = change
     this.tellOptIn(change)
     const finished = transition === 'turn-finished' || transition === 'errored'
@@ -99,8 +101,8 @@ export class TerminalAgentTurnNews<Prepared> {
       return
     }
     if (transition === 'needs-input') {
-      if (isTransientAuthBlockStatus(row)) {
-        this.deferAuthBlock(paneKey, change.workspace.worktreeId, row)
+      if (attentionQuietMs(row) > 0) {
+        this.deferAttention(paneKey, change.workspace.worktreeId, row)
       } else {
         this.announce(paneKey, change.workspace.worktreeId, row, false)
       }
@@ -121,10 +123,10 @@ export class TerminalAgentTurnNews<Prepared> {
     for (const paneKey of this.pendingByPane.keys()) {
       this.cancelPending(paneKey)
     }
-    for (const gate of this.authQuietByPane.values()) {
+    for (const gate of this.quietAttentionByPane.values()) {
       gate.clear()
     }
-    this.authQuietByPane.clear()
+    this.quietAttentionByPane.clear()
     this.finishedTurnByPane.clear()
     this.workingSeen.clear()
   }
@@ -219,27 +221,28 @@ export class TerminalAgentTurnNews<Prepared> {
     }, AGENT_DONE_QUIET_MS)
   }
 
-  private deferAuthBlock(paneKey: string, worktreeId: string, row: AgentStatusIpcPayload): void {
+  private deferAttention(paneKey: string, worktreeId: string, row: AgentStatusIpcPayload): void {
     if (row.structuredHost) {
       return
     }
-    const gate = createAuthBlockQuietGate<AgentStatusIpcPayload>({
+    const gate = createAttentionQuietGate<AgentStatusIpcPayload>({
       readCurrent: () => this.deps.readHookRow(paneKey),
       setTimer: this.deps.setTimer,
+      onHostStop: this.deps.onHostStop,
       deliver: (latest) => this.announce(paneKey, worktreeId, latest, false),
       onClear: () => {
-        if (this.authQuietByPane.get(paneKey) === gate) {
-          this.authQuietByPane.delete(paneKey)
+        if (this.quietAttentionByPane.get(paneKey) === gate) {
+          this.quietAttentionByPane.delete(paneKey)
         }
       }
     })
-    this.authQuietByPane.set(paneKey, gate)
+    this.quietAttentionByPane.set(paneKey, gate)
     gate.submit(row)
   }
 
-  private clearAuthQuiet(paneKey: string): void {
-    this.authQuietByPane.get(paneKey)?.clear()
-    this.authQuietByPane.delete(paneKey)
+  private clearQuietAttention(paneKey: string): void {
+    this.quietAttentionByPane.get(paneKey)?.clear()
+    this.quietAttentionByPane.delete(paneKey)
   }
 
   private cancelPending(paneKey: string): void {

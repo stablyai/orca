@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TerminalAgentTurnNews } from '../../../../../runtime/push/notifications/terminal-agent-turn-news'
+import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
 import { AgentHookServer } from '../../../agent-hook-server'
 import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
 
@@ -23,6 +25,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   server.stop()
+  vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -129,4 +132,57 @@ it('keeps a later permission wait after an earlier queued dialog is approved', a
   await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
   activity('working')
   expect(row()?.state).toBe('waiting')
+})
+
+// The user's own PermissionRequest hook can answer first, but a prompt that still waits must alert once.
+it.each([
+  { order: 'a hook answers it', settleAt: 400, alertedAt: [] },
+  { order: 'nobody answers it', alertedAt: [1000] },
+  { order: 'a second request joins it', joinAt: 300, settleAt: 400, alertedAt: [300] },
+  { order: 'the host stops', stopAt: 300, alertedAt: [300] }
+])('alerts for a held permission request when $order', async (step) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: Date.now
+  })
+  let now = 0
+  let stopHost = () => {}
+  const alertedAt: number[] = []
+  const news = new TerminalAgentTurnNews({
+    readHookRow: (paneKey) => detector.latestRow(paneKey),
+    prepare: () => null,
+    deliver: () => alertedAt.push(now),
+    setTimer: (run, delayMs) => {
+      const timer = setTimeout(run, delayMs)
+      return { cancel: () => clearTimeout(timer) }
+    },
+    onHostStop: (deliverNow) => ((stopHost = deliverNow), () => {})
+  })
+  detector.subscribe((change) => news.observe(change))
+  detector.attach(server)
+
+  await waitOnPermission()
+  while (now < 2000) {
+    now += 100
+    await vi.advanceTimersByTimeAsync(100)
+    if (now === step.joinAt) {
+      const other = { tool_name: 'Bash', tool_input: { command: 'ls /tmp' } }
+      await hook({ hook_event_name: 'PreToolUse', ...other, tool_use_id: 'toolu_ls' })
+      await hook({ hook_event_name: 'PermissionRequest', ...other })
+    }
+    if (now === step.settleAt) {
+      await hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: COMMAND,
+        tool_use_id: 'toolu_rm'
+      })
+    }
+    if (now === step.stopAt) {
+      stopHost()
+    }
+  }
+  expect(alertedAt).toEqual(step.alertedAt)
 })
