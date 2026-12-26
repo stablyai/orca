@@ -7539,7 +7539,7 @@
           "connectHost": "SSH 호스트 연결 필요"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca 사본으로 교체(백업 보관)"
+          "replaceWithOrca": "이 Orca 버전의 사본으로 교체(백업 보관)"
         },
         "host": {
           "local": "이 컴퓨터",
@@ -8144,10 +8144,7 @@
           "0e0e6764af": "포함된 프로젝트",
           "55f75628c0": "디스크의 프로젝트 폴더는 삭제되지 않습니다.",
           "removeContainedProjects_one": "포함된 프로젝트 {{count}}개 제거",
-          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거",
-          "deleteGroupDescription": "<name>{{name}}</name> 그룹을 삭제합니다.",
-          "moreProjects_one": "+{{count}}개 더",
-          "moreProjects_other": "+{{count}}개 더"
+          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "취소",
@@ -14692,8 +14689,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "정리를 중지하시겠습니까?",
-          "description": "VM은 계속 실행될 수 있으며 요금이 부과될 수 있습니다. 나중에 정리를 다시 시도할 수 있습니다.",
+          "title": "{{name}} 정리를 중지할까요?",
+          "description": "VM이 계속 실행되어 요금이 부과될 수 있습니다. 나중에 다시 시도할 수 있습니다.",
           "cancel": "정리 계속",
           "stopping": "중지 중…",
           "confirm": "정리 중지"
@@ -15000,6 +14997,7 @@
           "setupContactLost": "서버를 설정하는 동안 Orca와 이 호스트의 연결이 끊겼습니다. 호스트의 어떤 프로세스도 중지되지 않았습니다. 계속하려면 다시 연결하세요.",
           "automationsLeftDisabled_one": "이 호스트의 Orca 서버가 자동화 {{count}}개를 인계받았지만 다시 켜지 못했습니다. 자동화에서 켜세요.",
           "automationsLeftDisabled_other": "이 호스트의 Orca 서버가 자동화 {{count}}개를 인계받았지만 다시 켜지 못했습니다. 자동화에서 켜세요.",
+          "unsavedEditsAfterRestart": "이동한 프로젝트의 저장하지 않은 변경 사항은 Orca를 다시 시작하면 표시됩니다.",
           "windowsBuildUnsupported": "이 호스트는 Windows 10 및 Windows Server 2016보다 오래된 Windows 버전을 실행하므로 Orca 서버를 실행할 수 없습니다. 더 최신 버전의 Windows를 실행하는 호스트나 Linux 또는 macOS 호스트를 사용하세요.",
           "windowsNoExtractor": "이 Windows 호스트에는 tar.exe와 PowerShell의 Expand-Archive가 모두 없어 Orca가 서버의 압축을 풀 수 없습니다. 호스트에 Windows PowerShell 5.1을 설치한 다음 다시 연결하세요.",
           "linkedProjects": "이 호스트의 Orca 서버에 {{paths}}이(가) 이미 있어 이 데스크톱은 이제 서버의 사본을 사용합니다. 이 데스크톱의 탭과 자동화 {{count}}개는 이동되지 않았으며, 여기서 만든 워크트리는 외부 워크트리로 표시됩니다.",
@@ -15176,7 +15174,10 @@
           "title": "제거한 호스트를 복원할까요?",
           "description": "제거한 ~/.ssh/config 호스트를 설정과 모든 호스트 선택 목록에 복원합니다.",
           "none": "~/.ssh/config에서 제거한 호스트가 없습니다.",
-          "confirm": "복원"
+          "confirm": "복원",
+          "showHosts": "호스트 표시",
+          "titleCount_one": "제거한 호스트 {{count}}개를 복원할까요?",
+          "titleCount_other": "제거한 호스트 {{count}}개를 복원할까요?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca에서 추가함",
@@ -17040,9 +17041,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}}줄이 추가되고 {{value1}}줄이 삭제되었습니다.",
                       "8a9b97b666": "{{value0}} 줄이 추가되었습니다",
                       "52c366d88d": "{{value0}} 줄이 삭제되었습니다.",
+                      "additions_one": "{{count}}줄 추가",
+                      "additions_other": "{{count}}줄 추가",
+                      "deletions_one": "{{count}}줄 삭제",
+                      "deletions_other": "{{count}}줄 삭제",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — 테스트 코드: {{value1}} 줄 추가, {{value2}} 줄 삭제",
                       "6b2d0f14a7": "테스트",
                       "9e4a3c5081": "비테스트",
