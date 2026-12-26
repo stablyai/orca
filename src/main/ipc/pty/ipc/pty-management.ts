@@ -97,7 +97,11 @@ async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
 
 export async function canStopAllSessions(): Promise<boolean> {
   const { provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
-  return !isHoldingForNewerProtocolDaemon() && (Boolean(getDaemonProvider()) || provenEmpty)
+  const provider = getDaemonProvider()
+  return (
+    !isHoldingForNewerProtocolDaemon() &&
+    (provider ? inventoriesCurrentDaemon(provider) : provenEmpty)
+  )
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
