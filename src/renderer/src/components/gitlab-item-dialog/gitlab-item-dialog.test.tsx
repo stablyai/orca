@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
@@ -13,6 +13,14 @@ const api = vi.hoisted(() => ({
   updateMRReviewers: vi.fn()
 }))
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({ gitLabApiFor: () => api }))
+vi.mock('@/lib/editor/monaco/monaco-ui-locale', () => ({
+  loadAfterMonacoUiLocale: (load: () => Promise<unknown>) => load()
+}))
+vi.mock('./gitlab-mr-diff-viewer', () => ({
+  GitLabMRDiffViewer: ({ files }: { files: readonly { path: string }[] }) => (
+    <div data-testid="gitlab-mr-diff-viewer">{files.map((file) => file.path).join(',')}</div>
+  )
+}))
 
 afterEach(() => {
   cleanup()
@@ -112,4 +120,65 @@ it('adds and removes a reviewer without touching the ones a teammate changed mea
   api.workItemDetails.mockResolvedValue(null)
   await click('Remove reviewer dan')
   expect(api.updateMRReviewers).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the manual inline comment form working beside the rich diff viewer', async () => {
+  api.workItemDetails.mockResolvedValue({
+    item: mergeRequest(1),
+    body: '',
+    comments: [],
+    headSha: 'head-sha',
+    baseSha: 'base-sha',
+    startSha: 'start-sha',
+    files: [
+      {
+        path: 'src/app.ts',
+        status: 'modified',
+        additions: 2,
+        deletions: 1,
+        isBinary: false,
+        diff: '@@ -4,3 +4,4 @@\n context\n-old\n+new\n+added\n last'
+      }
+    ]
+  })
+  api.addMRInlineComment.mockResolvedValue({
+    ok: true,
+    comment: {
+      id: 9,
+      author: 'me',
+      authorAvatarUrl: '',
+      body: 'nit',
+      createdAt: '',
+      url: '',
+      path: 'src/app.ts',
+      line: 4
+    }
+  })
+  render(dialog(mergeRequest(1)))
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: /Files/ }))
+  expect((await screen.findByTestId('gitlab-mr-diff-viewer')).textContent).toBe('src/app.ts')
+
+  fireEvent.change(screen.getByLabelText('File'), { target: { value: 'src/app.ts' } })
+  fireEvent.change(screen.getByLabelText('Line'), { target: { value: '4' } })
+  const body = screen.getByLabelText('Inline comment')
+  fireEvent.change(body, { target: { value: 'nit' } })
+  const form = body.parentElement
+  if (!form) {
+    throw new Error('inline comment form is missing')
+  }
+  await act(async () => fireEvent.click(within(form).getByRole('button', { name: 'Comment' })))
+
+  await waitFor(() => expect(api.addMRInlineComment).toHaveBeenCalledTimes(1))
+  expect(api.addMRInlineComment.mock.calls[0][0]).toMatchObject({
+    iid: 1,
+    input: {
+      body: 'nit',
+      path: 'src/app.ts',
+      line: 4,
+      oldLine: 4,
+      baseSha: 'base-sha',
+      startSha: 'start-sha',
+      headSha: 'head-sha'
+    }
+  })
 })
