@@ -182,6 +182,7 @@ export function sameAgentSessionFailureFact(
     a.failedMcpServer === b.failedMcpServer &&
     a.agentUpdate === b.agentUpdate &&
     structuralValuesEqualIgnoringUndefined(a.requestTimeout, b.requestTimeout) &&
+    structuralValuesEqualIgnoringUndefined(a.wslOffline, b.wslOffline) &&
     structuralValuesEqualIgnoringUndefined(a.argumentProblem, b.argumentProblem)
   )
 }

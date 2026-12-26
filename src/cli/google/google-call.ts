@@ -4,16 +4,13 @@
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '#shared/remote-runtime/paired-request-budget'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
-import type {
-  GoogleDownloadPart,
-  GoogleDownloadReply
-} from '../../shared/google/google-download-types'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import type { GoogleDownloadPart, GoogleDownloadReply } from '#shared/google/google-download-types'
 
 // Two hide some of a paired server's round trips; more would keep its main thread busy back to back.
 const DOWNLOAD_PARTS_AT_ONCE = 2

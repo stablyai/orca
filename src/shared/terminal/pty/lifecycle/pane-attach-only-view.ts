@@ -17,3 +17,13 @@ export function needsResumeCommand(message: string) {
     message.includes('terminal_resume_command_required')
   )
 }
+
+/** A start refused because the conversation's own account could not be used. */
+export function isResumeAccountFailure(reason: string | undefined): boolean {
+  return Object.values(resumeAccountErrors).some((sentence) => sentence === reason)
+}
+
+/** One of those the pane's title bar explains; the other keeps its ordinary notice. */
+export function isKeptResumeFailure(reason: string | undefined): boolean {
+  return isResumeAccountFailure(reason) && reason !== resumeAccountErrors.cannot_check
+}

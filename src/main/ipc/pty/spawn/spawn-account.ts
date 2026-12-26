@@ -1,3 +1,4 @@
+import { namedPaneStart } from '../../../runtime/terminal/launch/claude-kept-pane'
 import { needsResumeCommand } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { terminalStart } from '../../../telemetry/existing-session-start'
@@ -5,7 +6,7 @@ import { launchTokenHash } from '../../../../shared/agent-hook-listener/transpor
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { resolveLaunchedAgent } from '../../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import type { PtySpawnCommitState } from './spawn-commit-assembly'
 
@@ -39,7 +40,9 @@ export function publishSpawnAccount(
       ? resume.id
       : undefined
   if (resume && !args.connectionId) {
-    terminalStart(provider, resume.transcriptPath, launchToken, undefined, resume.id)
+    // Continued on the selected account by a person: the old account is no longer the one it wants.
+    const path = namedPaneStart(paneKey)?.selected ? undefined : resume.transcriptPath
+    terminalStart(provider, path, launchToken, undefined, resume.id)
   }
   let accountId: string | null | undefined
   if (
@@ -48,7 +51,11 @@ export function publishSpawnAccount(
     AGY_HOST_SELECTION.selectionRevision() === state.antigravityLaunchSelectionRevision
   ) {
     accountId = antigravityLaunchAccountId
-    state.deps.runtime?.noteAntigravityTerminalLaunched?.(result.id, accountId, sessionId ?? null)
+    state.deps.runtime?.parts.usageLimits.noteAntigravityTerminalLaunched(
+      result.id,
+      accountId,
+      sessionId ?? null
+    )
   } else if (provider === 'codex' && codexRoute?.selectionKey === 'host') {
     accountId = codexRoute.accountId
   }

@@ -107,6 +107,7 @@ import {
   HostAccountSignInFlowParams,
   HostAccountSignInStartParams,
   HostAccountSignInWaitParams,
+  KeptChatParams,
   ListAccountsParams,
   RemoveAccountParams,
   RemoveDataAccountParams,
@@ -116,6 +117,7 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
   UsageLimitedAgentsParams,
+  UseAccountParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
@@ -506,6 +508,7 @@ import {
   PermissionsParams,
   ReadCaptureParams,
   RotateParams,
+  ScreenshotParams,
   ShutdownParams,
   TapParams,
   TypeParams
@@ -1362,6 +1365,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.hostSignInStart': HostAccountSignInStartParams,
   'accounts.hostSignInSubmitCode': HostAccountSignInCodeParams,
   'accounts.hostSignInWait': HostAccountSignInWaitParams,
+  'accounts.keptChat': KeptChatParams,
   'accounts.list': ListAccountsParams,
   'accounts.listData': null,
   'accounts.minimaxClearApiKey': null,
@@ -1382,6 +1386,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
   'accounts.usageLimitedAgents': UsageLimitedAgentsParams,
+  'accounts.useAccount': UseAccountParams,
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
@@ -1918,7 +1923,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.readCapture': ReadCaptureParams,
   'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
-  'emulator.screenshot': AxParams,
+  'emulator.screenshot': ScreenshotParams,
   'emulator.shutdown': ShutdownParams,
   'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,

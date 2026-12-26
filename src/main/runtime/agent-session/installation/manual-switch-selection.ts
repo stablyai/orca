@@ -18,7 +18,7 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
   const store = runtime.requireStore()
   const settings = store.getSettings()
   const host = getStructuredAgentSessionHost()
-  const adapter = runtime.getAutomaticSwitchRuntime().adapters.get(provider)
+  const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get(provider)
   const terminal = adapter?.terminal
   const revision = terminal?.accountRevision?.()
   const route = terminal ? terminal.hostAccount() : accountId

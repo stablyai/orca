@@ -213,6 +213,30 @@ export const HostAccountSignInStartParams = lazyZodSchema(() =>
   ])
 )
 
+const ShownText = lazyZodSchema(() => z.string().min(1).max(512))
+const KeptPane = lazyZodSchema(() =>
+  z.object({ worktreeId: z.string().min(1).max(4096), paneKey: ShownText })
+)
+export const KeptChatParams = lazyZodSchema(() =>
+  z.union([z.object({ sessionId: SessionId, messageId: ShownText }), KeptPane])
+)
+const Account = lazyZodSchema(() => z.string().min(1).max(200).nullable())
+export const UseAccountParams = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      sessionId: SessionId,
+      accountId: Account,
+      /** The waiting messages as shown, in order; one that changed since is not sent. */
+      messages: z
+        .array(z.object({ messageId: ShownText, fingerprint: ShownText }))
+        .min(1)
+        .max(500)
+    }),
+    /** A terminal that did not start: runs its conversation on this account, or nothing. */
+    KeptPane.extend({ conversationId: ShownText, accountId: Account })
+  ])
+)
+
 export const HostAccountSignInWaitParams = lazyZodSchema(() =>
   z.object({
     flowId: z.string().min(1).max(64),

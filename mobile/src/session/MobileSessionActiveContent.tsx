@@ -30,8 +30,6 @@ import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
 import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
-import { useHostProfile } from '../host-catalog/use-host-profile'
-import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -41,9 +39,14 @@ import type { MobileSessionActiveContentController } from './mobile-session-acti
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionActiveContentController
+  /** The line above the keys says why this terminal has not started. */
+  accountLineShown: boolean
+  hostTitle: string
+  /** Null where the phone lacks the name of the server that runs this workspace. */
+  hostName: string | null
   onTerminalHeightChange: (height: number) => void
 }) {
-  const { controller, onTerminalHeightChange } = props
+  const { controller, accountLineShown, hostTitle, hostName, onTerminalHeightChange } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -119,8 +122,6 @@ export function MobileSessionActiveContent(props: {
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
-  const hostProfile = useHostProfile(hostId)
-  const hostTitle = useHostDisplay(hostProfile).title
   const nativeChatHostOutage = useMobileSessionNativeChatHostOutage(controller, hostTitle, t)
   const nativeChatImageSource = useMemo(
     () => (client ? { client, worktreeId } : undefined),
@@ -234,7 +235,9 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activePendingTerminalTab ? (
-      isPendingTerminalRecoveryParked ? (
+      accountLineShown ? (
+        <View style={styles.terminalFrame} />
+      ) : isPendingTerminalRecoveryParked ? (
         <MobileStateView
           icon={CircleAlert}
           title={t(
@@ -359,8 +362,7 @@ export function MobileSessionActiveContent(props: {
                     )}
                     getSendCompletionGeneration={controller.nativeChat.getSendCompletionGeneration}
                     keyboardInset={keyboardLift}
-                    // A workspace routed to another server stops with that server, whose name the phone lacks.
-                    hostName={executionHost === undefined && hostProfile ? hostTitle : null}
+                    hostName={hostName}
                     onOpenUrlInOrca={openUrlInOrca}
                     linkOpenMode={controller.terminalPreferences.linkOpenMode}
                     hostOutage={nativeChatHostOutage}

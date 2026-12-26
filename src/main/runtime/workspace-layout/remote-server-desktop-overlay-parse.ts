@@ -42,6 +42,8 @@ export type PersistedServerOverlay = {
   byWindow: Record<string, WindowOverlayBucket>
   /** Moves whose unsaved edits reached the windows, so a later recovery must not offer them again. */
   movesWithEditsHandled?: string[]
+  /** Windows saved to the session while the file with this server's texts was unreadable, so those are older. */
+  isSessionNewer?: true
 }
 
 export function emptyOverlayBucket(): WindowOverlayBucket {
@@ -64,6 +66,7 @@ export const newOverlayEntry = (): PersistedServerOverlay => ({
 export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   return (
     !entry.draftsInitialized &&
+    !entry.isSessionNewer &&
     Object.keys(entry.byWindow).length === 0 &&
     !entry.movesWithEditsHandled?.length
   )
@@ -165,7 +168,8 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
     const entry: PersistedServerOverlay = {
       draftsInitialized,
       byWindow: withoutWindowOwners(byWindow),
-      ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+      ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {}),
+      ...(serverRaw.isSessionNewer === true ? { isSessionNewer: true } : {})
     }
     if (!isOverlayEntryEmpty(entry)) {
       out.set(envId, entry)
