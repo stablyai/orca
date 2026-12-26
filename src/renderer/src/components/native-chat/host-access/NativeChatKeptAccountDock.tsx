@@ -34,9 +34,11 @@ function NamedText({
       <bdi
         key={part}
         className={cn(
-          'min-w-[8ch] shrink-[999]',
+          'min-w-[8ch]',
           // The title bar sizes the line by its shortest form, so this one may break anywhere.
-          place === 'chat' ? 'truncate' : 'line-clamp-1 break-all whitespace-normal'
+          place === 'chat'
+            ? 'shrink-[999] truncate'
+            : 'line-clamp-1 shrink-[99999] break-all whitespace-normal'
         )}
         title={names[part]}
       >
@@ -124,7 +126,8 @@ function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.
       <p
         data-kept-account-text=""
         className={cn(
-          'min-w-0 grow shrink-[0.01] truncate select-text whitespace-nowrap',
+          'min-w-0 grow truncate select-text whitespace-nowrap',
+          place === 'chat' && 'shrink-[0.01]',
           textClass(place)
         )}
       >
@@ -134,7 +137,8 @@ function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.
         type="button"
         size={buttonSize(place)}
         variant="outline-strong"
-        className="min-w-0 shrink"
+        // In the title bar never narrower than its words and a short address.
+        className={place === 'chat' ? 'min-w-0 shrink' : 'shrink-[99999]'}
         disabled={busy}
         onClick={onUse}
       >

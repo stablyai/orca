@@ -107,7 +107,12 @@ function AccountLine({
         setStarting(false)
         setAttempt((count) => count + 1)
       }
-    ).catch((error: unknown) => toast.error(errorMessage(error)))
+    ).catch((error: unknown) => {
+      // The terminal's own notice already says why its start was refused.
+      if (!isResumeAccountFailure(errorMessage(error))) {
+        toast.error(errorMessage(error))
+      }
+    })
   }
   const startRef = useRef(start)
   useEffect(() => {
