@@ -40,7 +40,13 @@ import {
   appliedOrchestrationRevision,
   applyOrchestrationReply
 } from './orchestration-graph-revision'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { selectedNativeSessionIds } from '../../../../shared/workspace-layout/selected-native-session-id'
 import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  activeChatFoldersByWorkspace,
+  activeChatHostsByWorkspace
+} from './active-chat-folder-publication'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -74,10 +80,23 @@ export async function syncRuntimeGraph(): Promise<void> {
   const senderWhole = state.agentSenderPublicationsByHost?.local?.['*']
   const senderBase = senderWhole && deliveredAgentSenderRevision(senderWhole)
   const orchestrationBase = appliedOrchestrationRevision(state)
+  graphState.publishedChatFolders = isMainWindow() ? activeChatFoldersByWorkspace(state) : {}
   const graph: RuntimeRendererSyncWindowGraph = {
     tabs: [],
     leaves: [],
     rendererGeneration: mobilePublicationEpoch,
+    // The focused workspace plugins read is the main window's, so only it publishes the selection.
+    ...(isMainWindow()
+      ? {
+          activeSessionIdsByWorkspace: selectedNativeSessionIds({
+            unifiedTabs: state.unifiedTabsByWorktree,
+            tabGroups: state.groupsByWorktree,
+            activeGroupIdByWorktree: state.activeGroupIdByWorktree
+          }),
+          activeSessionFoldersByWorkspace: graphState.publishedChatFolders,
+          activeSessionHostsByWorkspace: activeChatHostsByWorkspace(state)
+        }
+      : {}),
     mobileSessionTabs: publication.changed,
     unchangedMobileSessionWorktrees: publication.unchangedWorktrees,
     ...(gridSizes ? { terminalGroupGridSizes: gridSizes.groups } : {}),
@@ -211,6 +230,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       scheduleTrailingGraphSync()
     }
   } catch (error) {
+    graphState.publishedChatFolders = {}
     console.error('[runtime] Failed to sync renderer graph:', error)
   }
 }

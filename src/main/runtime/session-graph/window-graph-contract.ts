@@ -56,5 +56,8 @@ export const WINDOW_GRAPH_API = [
   'attachWindow',
   'graphLifecycle',
   'listPtyIdsForWorktree',
+  'onActiveSessionChanged',
+  'readActiveSessionFolder',
+  'readActiveSessionId',
   'syncWindowGraph'
 ] as const

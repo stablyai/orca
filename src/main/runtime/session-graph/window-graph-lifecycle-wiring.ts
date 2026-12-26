@@ -1,3 +1,4 @@
+import type { DesktopSessionFocusRuntime } from './desktop-session-focus-runtime'
 import type { WindowGraphDeps } from './window-graph-contract'
 import type {
   WindowGraphLifecycleHost,
@@ -8,7 +9,10 @@ import { windowStatusReplicaPool } from './window-status-replica-pool'
 import { saveWindowlessTerminals } from './windowless-terminal-handoff'
 
 /** What a window's graph takes from the other parts as it comes, reloads and goes. */
-export function windowGraphLifecycleHost(deps: WindowGraphDeps): WindowGraphLifecycleHost {
+export function windowGraphLifecycleHost(
+  deps: WindowGraphDeps,
+  focus: Pick<DesktopSessionFocusRuntime, 'notify' | 'afterChange'>
+): WindowGraphLifecycleHost {
   const { mainSurfaces, window, host, records, sessions, mail } = deps
   return {
     authority: window.graphAuthority,
@@ -24,7 +28,8 @@ export function windowGraphLifecycleHost(deps: WindowGraphDeps): WindowGraphLife
         sessionHostOf: (worktreeId) => sessions.sessionHostIdOf(worktreeId)
       }),
     graphReady: (wasReady) => mail.windowGraphReady(wasReady),
-    reloadCancelled: (...outcome) => mail.windowReloadCancelled(...outcome)
+    reloadCancelled: (...outcome) => mail.windowReloadCancelled(...outcome),
+    focus
   }
 }
 

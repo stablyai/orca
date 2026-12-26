@@ -5,6 +5,7 @@ import {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
 import { composedGraphDeltaOf } from '../terminal/surface/incremental-main-surface-composer'
+import type { DesktopSessionFocusRuntime } from './desktop-session-focus-runtime'
 import { FullGraphInstall } from './full-graph-install'
 import { GraphInstallSettlement } from './graph-install-settlement'
 import { GraphLeafTerminals } from './graph-leaf-terminals'
@@ -38,11 +39,12 @@ export class WindowGraphInstaller {
   constructor(
     private readonly deps: WindowGraphDeps,
     private readonly lifecycle: WindowGraphLifecycle,
-    private readonly replies: WindowGraphSyncReplies
+    private readonly replies: WindowGraphSyncReplies,
+    desktopSessionFocus: DesktopSessionFocusRuntime
   ) {
     this.installed = new InstalledWindowGraph(deps)
     const leafTerminals = new GraphLeafTerminals(deps)
-    const settlement = new GraphInstallSettlement(deps, lifecycle)
+    const settlement = new GraphInstallSettlement(deps, lifecycle, desktopSessionFocus)
     this.incremental = new IncrementalGraphInstall(deps, this.installed, leafTerminals, settlement)
     this.full = new FullGraphInstall(deps, this.installed, leafTerminals, settlement)
   }

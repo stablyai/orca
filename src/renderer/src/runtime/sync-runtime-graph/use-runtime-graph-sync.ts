@@ -4,7 +4,7 @@ import {
 } from '../agent-status/renderer-status-publication'
 import { useEffect } from 'react'
 import { getSystemPrefersDarkSnapshot } from '../../hooks/theme/use-system-prefers-dark'
-import { resetRuntimeGraphSyncForBackendRestart } from './graph-state'
+import { graphState, resetRuntimeGraphSyncForBackendRestart } from './graph-state'
 import { resetAppliedOrchestrationRevision } from './orchestration-graph-revision'
 import {
   canSkipRuntimeMobileSessionSyncKeyBuild,
@@ -16,9 +16,21 @@ import {
   setRuntimeGraphStoreStateGetter,
   setRuntimeGraphSyncEnabled
 } from './graph-sync-scheduler'
+import { activeChatFoldersByWorkspace } from './active-chat-folder-publication'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
 import { isPairedWebClientWindow } from '../../app-shell/chrome/desktop-window-chrome'
+
+/** What places a chat: the host's pin and the workspace row can land after the tab they describe. */
+const CHAT_FOLDER_FIELDS = [
+  'structuredSessionLaunchDirectoryByTabId',
+  'worktreesByRepo',
+  'detectedWorktreesByRepo',
+  'folderWorkspaces',
+  'floatingWorkspacePath'
+] as const
 
 /** Keeps the mobile runtime graph republished as the store's session-visible state changes. */
 export function useRuntimeGraphSync(): void {
@@ -77,6 +89,18 @@ export function useRuntimeGraphSync(): void {
       }),
     []
   )
+
+  useEffect(() => {
+    if (!isMainWindow()) {
+      return
+    }
+    return subscribeAppStoreKeys(CHAT_FOLDER_FIELDS, () => {
+      const folders = activeChatFoldersByWorkspace(useAppStore.getState())
+      if (!structuralValuesEqual(folders, graphState.publishedChatFolders)) {
+        scheduleRuntimeGraphSync()
+      }
+    })
+  }, [])
 
   useEffect(() => {
     // Why: a paired web client has no local main to publish status to.
