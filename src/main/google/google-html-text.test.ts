@@ -16,6 +16,12 @@ describe('htmlToText tag boundaries', () => {
       )
     ).toBe('Visible')
   })
+
+  it('reads accented letters a mail wrote as named entities', () => {
+    expect(htmlToText('<p>Freundliche Gr&uuml;&szlig;e, 5 m&sup2;</p>')).toBe(
+      'Freundliche Grüße, 5 m²'
+    )
+  })
 })
 
 describe('htmlToText links', () => {
