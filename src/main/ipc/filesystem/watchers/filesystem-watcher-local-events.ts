@@ -11,14 +11,14 @@ import {
   type WatcherEventBatchState
 } from './filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
@@ -26,7 +26,7 @@ import {
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import {
   noteLocalWatchErrored,
   setLocalWatcherDeliveryStalled

@@ -40,9 +40,15 @@ export function writeHooksJson(
   // Fallback serialization accepts provider-specific JSON shapes, including nested hooks.events.
   config: Record<string, unknown>,
   // JSONC callers supply edited text while retaining atomic writes and backups.
-  options?: { preserveMode?: boolean; defaultMode?: number; serialized?: string }
+  options?: {
+    preserveMode?: boolean
+    defaultMode?: number
+    serialized?: string
+    /** Replace a symlink with a file of its own instead of writing to its target. */
+    replaceLink?: boolean
+  }
 ): void {
-  const writePath = resolveHooksJsonWritePath(configPath)
+  const writePath = options?.replaceLink ? configPath : resolveHooksJsonWritePath(configPath)
   const dir = dirname(writePath)
   mkdirSync(dir, { recursive: true })
 

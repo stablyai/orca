@@ -6,7 +6,7 @@ import { openWslHostsSetting } from '../../../../runtime/hosts/wsl/use-wsl-hosts
 import {
   getWslHostsTurnedOffLabel,
   getWslHostsTurnOnLabel
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 

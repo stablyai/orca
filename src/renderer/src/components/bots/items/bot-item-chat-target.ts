@@ -1,5 +1,5 @@
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 
 export type BotItemChatTarget = {
   sessionId: string | null

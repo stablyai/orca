@@ -21,6 +21,7 @@ export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   request: (
     cmd: string,
     params?: Record<string, unknown>,
@@ -71,7 +72,6 @@ export type PiRpcConnection = Pick<
 > &
   Partial<Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix'>>
 export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
-  platform?: NodeJS.Platform
   openConnection?: (
     launch: ProviderProcessLaunch,
     handlers: JsonlRpcAgentConnectionOptions

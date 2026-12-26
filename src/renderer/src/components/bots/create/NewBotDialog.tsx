@@ -17,32 +17,31 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import { botCreateErrorMessage } from '../bot-presentation'
+import { botCreateErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
-import { BotRunsOnPicker } from '../BotRunsOnPicker'
+import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'
 import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from '../avatars/NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from '../avatars/use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bot-generate-face'
-import { useNewBotAgentMenu } from '../use-bot-agent-choices'
-import { useBotOfferHostChoice } from '../use-bot-offer-host-choice'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useBotAgentSetup } from '../use-bot-agent-setup'
-import { botAgentChoices } from '../../../../../shared/bots/bot-agent-choices'
-import { proposalCreateParams } from '../../../../../shared/bots/bot-proposal'
+import { useNewBotAgentMenu } from '../settings-view/use-bot-agent-choices'
+import { useBotOfferHostChoice } from '../requests/use-bot-offer-host-choice'
+import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
+import { botAgentChoices } from '../../../../../shared/bots/settings/bot-agent-choices'
+import { proposalCreateParams } from '../../../../../shared/bots/create/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/bot-avatar-color'
-import { botTemplate, type BotTemplateSkill } from '../../../../../shared/bots/bot-templates'
-import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
+import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/avatars/bot-avatar-color'
+import { botTemplate, type BotTemplateSkill } from '../../../../../shared/bots/create/bot-templates'
+import { botTemplateWord } from '../../../../../shared/bots/create/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
 import { openBotTemplates } from '../templates/bot-templates-open'
-import { pictureTintFor } from '../avatars/avatar-picture-tint'
+import { pictureTintFor } from '@/lib/bots/avatars/avatar-picture-tint'
 import {
   canonicalDraft,
   draftOf,
@@ -64,7 +63,7 @@ import {
   BotHostedAddProjectDialog,
   BotProjectPicker,
   useNewBotProjectField
-} from '../BotProjectPicker'
+} from '../workspaces/BotProjectPicker'
 import { useBotDialogNameRef, type BotDialogDismissRef } from './bot-dialog-layout'
 import { NewBotDialogShell, useNewBotFocusReturn } from './NewBotDialogShell'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
@@ -86,6 +85,7 @@ export function NewBotDialogBody({
   origin,
   returnFocusTo,
   onImport,
+  onTemplates = openBotTemplates,
   hosts,
   offerHostId,
   fromShare,
@@ -293,7 +293,7 @@ export function NewBotDialogBody({
         onKeyDown={handleScreenFormSubmitKey}
       >
         <div className="-mx-5 -mt-1 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-5 pt-1 scrollbar-sleek">
-          {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
+          {onImport && hostChoice.host.own ? (
             <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
           ) : null}
           <div className="space-y-3 pt-1">
@@ -380,7 +380,7 @@ export function NewBotDialogBody({
         </div>
         <NewBotDialogFooter
           onTemplateBack={fromTemplates ? () => handleOpenChange(false) : undefined}
-          onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
+          onTemplate={showTemplateLink ? () => leaveDialog(onTemplates) : undefined}
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}

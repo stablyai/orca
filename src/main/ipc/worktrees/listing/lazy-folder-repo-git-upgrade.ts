@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
+import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import type * as FolderRepoGitUpgradeModule from './folder-repo-git-upgrade'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 
@@ -70,7 +70,10 @@ function probeForCandidates(): void {
   if (isParkedOnClosedWindow(activeContext)) {
     return
   }
-  if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
+  const windowless = !hasLiveFullWindowOrFallback(null)
+  const needsWatch = (repo: Repo): boolean =>
+    isFolderRepoGitUpgradeCandidate(repo) || (windowless && repo.gitRemoteIdentity === null)
+  if (!activeContext.store.getRepos().some(needsWatch)) {
     scheduleProbe(IDLE_BACKSTOP_MS)
     return
   }

@@ -10,7 +10,9 @@ import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
 import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
 import { PiRpcTurns } from './rpc-turns'
-import { deliverPiExit, waitForPiExit } from './rpc-windows-exit'
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { mayBeWindowsSessionEnd } from './rpc-exit-classification'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
@@ -62,7 +64,8 @@ export class PiRpcSession {
   failure?: Error
   historyCatchUp?: AbortController
   private readonly startupFailure = Promise.withResolvers<never>()
-  private exitDelivery?: ReturnType<typeof deliverPiExit>
+  private exitDelivery: Promise<void> = Promise.resolve()
+  private releaseExitHold?: () => void
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
@@ -118,6 +121,7 @@ export class PiRpcSession {
       endedReplay: relayed?.agentExited === true,
       replaying: relayed?.reattached ? () => isPiRelayReplay(relayed) : undefined,
       send: (frame) => this.connection.send(frame),
+      rootExited: () => this.rootExited,
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
         this.optionObservations.prepareState((current) =>
@@ -162,11 +166,16 @@ export class PiRpcSession {
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) =>
         deps.logger.warn(message, { scope: 'pi-rpc', sessionId: input.identity.sessionId }),
-      onExit: (error, context) => {
-        this.exitDelivery = deliverPiExit(this, deps, error, context, (at, requested) =>
-          this.exit(error, at, requested)
-        )
-        void this.exitDelivery.delivery.then(() => this.releaseAfterExit?.())
+      onExit: (error, { expected, exit }) => {
+        this.exitDelivery = this.exit(error, expected ? undefined : exit)
+          .catch((cause: unknown) =>
+            deps.logger.error('Pi exit publication failed', {
+              scope: 'pi-exit',
+              sessionId: input.identity.sessionId,
+              error: cause
+            })
+          )
+          .finally(() => this.releaseAfterExit?.())
       }
     })
     if (relayed?.reattached && this.connection.requestIdPrefix) {
@@ -228,10 +237,10 @@ export class PiRpcSession {
 
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
-    this.exitDelivery?.release?.()
+    this.releaseExitHold?.()
     this.requestedClose ||= requested
     const bgDrain = this.backgroundCompaction.closeAndDrain()
-    if (!piSessionKeptForQuit(this)) {
+    if (!this.publishedExit && !piSessionKeptForQuit(this)) {
       this.dialogs.cancelAll('agentEnded')
     }
     const result = await this.connection.close()
@@ -251,15 +260,18 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (this.openedLink && !this.exitDelivery) {
+    if (this.openedLink && !this.releaseExitHold) {
       closeFailedPiSession(this, this.deps.logger)
     }
   }
 
+  get rootExited(): boolean {
+    return this.connection.rootVerdict === 'exited'
+  }
+
   drainObservedExit(): Promise<void> {
-    // Teardown drains before it closes sessions, within the update quit deadline.
-    this.exitDelivery?.release?.()
-    return waitForPiExit(this.exitDelivery)
+    this.releaseExitHold?.()
+    return this.exitDelivery
   }
 
   retire(): Promise<void> {
@@ -271,28 +283,52 @@ export class PiRpcSession {
           resolve()
         })
       }
-      if (this.exitDelivery || this.publishedExit) {
-        void waitForPiExit(this.exitDelivery).then(() => this.releaseAfterExit?.())
+      if (this.publishedExit) {
+        void this.drainObservedExit().then(() => this.releaseAfterExit?.())
       }
     })
   }
 
-  private async exit(
-    error: Error,
-    observedAt = Date.now(),
-    requestedClose?: boolean
-  ): Promise<void> {
+  private async exit(error: Error, exit?: ProviderProcessExit): Promise<void> {
     if (this.publishedExit) {
       return
     }
     this.historyCatchUp?.abort(error)
     this.publishedExit = true
+    const observedAt = Date.now()
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
-    this.dialogs.close()
+    const heldExit =
+      mayBeWindowsSessionEnd(exit) &&
+      !this.requestedClose &&
+      this.openedLink &&
+      this.turns.hasRecoverableTurn
+        ? piSessionEndedEvent(this, error, cause, observedAt)
+        : undefined
     this.backgroundCompaction.close()
     trackPiProbeFolder(this.probeDirectory, false)
     this.turns.end()
+    if (heldExit) {
+      // Windows can terminate Pi several seconds before session-end. Keep the running turn and lease for restart.
+      if (!isSystemSessionEnding()) {
+        this.lane.flush()
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 10_000)
+          timer.unref()
+          this.releaseExitHold = () => {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        this.releaseExitHold = undefined
+      }
+      if (isSystemSessionEnding()) {
+        this.lane.finalize()
+        this.unbindReadingControl?.()
+        return
+      }
+    }
+    this.dialogs.close(observedAt)
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({
       type: 'session.ended',
@@ -304,7 +340,7 @@ export class PiRpcSession {
       logger: this.deps.logger,
       sessionId: this.input.identity.sessionId
     })
-    this.deps.onLifecycle(piSessionEndedEvent(this, error, cause, observedAt, requestedClose))
+    this.deps.onLifecycle(heldExit ?? piSessionEndedEvent(this, error, cause, observedAt))
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {

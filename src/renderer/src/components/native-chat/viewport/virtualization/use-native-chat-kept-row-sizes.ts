@@ -49,17 +49,6 @@ function rowSizeTracker(instance: VirtualizerHandle): RowSizeTracker {
   return tracker
 }
 
-export function mermaidDiagramCountChanged(
-  instance: VirtualizerHandle,
-  key: VirtualItem['key']
-): boolean {
-  return rowSizeTrackers.get(instance)?.mermaid.diagramCountChanged(key) === true
-}
-
-export function rowWidthChanged(instance: VirtualizerHandle, key: VirtualItem['key']): boolean {
-  return rowSizeTrackers.get(instance)?.reflowedKey === key
-}
-
 export function retainMeasuredRowSizes(
   instance: VirtualizerHandle,
   keys: ReadonlySet<VirtualItem['key']>

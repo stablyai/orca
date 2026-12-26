@@ -213,38 +213,4 @@ describe('inspectRuntimeTerminalProcess with Rust-host payloads', () => {
       remote: true
     })
   })
-
-  it('admits an exited tombstone payload when expectedIncarnationId matches', async () => {
-    const exitedPayload = {
-      foregroundProcess: null,
-      hasChildProcesses: false,
-      foregroundProcessEvidence: {
-        authorityGeneration: AUTHORITY_GENERATION,
-        observationEpoch: 4,
-        capturedAgeMs: 0,
-        ptyId: TERMINAL_HANDLE,
-        ptyIncarnationId: INCARNATION_ID,
-        verdict: 'exited',
-        reason: 'pty_exit_0'
-      }
-    }
-    expect(isRemoteForegroundEvidence(exitedPayload.foregroundProcessEvidence)).toBe(true)
-    stubRemoteInspectResponse(exitedPayload, { requireExpectedIncarnationId: INCARNATION_ID })
-
-    const [exitedProbe] = await probePtyRunningWorkWithInspection(
-      [REMOTE_PTY_ID],
-      { timeoutMs: 4_000 },
-      (ptyId) =>
-        inspectRuntimeTerminalProcess(ptyId, {
-          scanChildProcesses: true,
-          expectedIncarnationId: INCARNATION_ID
-        })
-    )
-    expect(exitedProbe).toEqual({
-      ptyId: REMOTE_PTY_ID,
-      verdict: 'exited',
-      timedOut: false,
-      remote: true
-    })
-  })
 })

@@ -7,7 +7,10 @@ import { useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import {
+  botItemPicksText,
+  type BotItemQuickReply
+} from '../../../../../shared/bots/items/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 import { QUICK_REPLY_ROW, QuickReplyKey } from './BotItemQuickReplyKey'
 import { BotItemQuickReplyOption } from './BotItemQuickReplyOption'

@@ -1,13 +1,14 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { hasColumn } from './schema-column-probes'
 
 /** Who started a Dispatch, and a coordinator Run, stamped once when it is made. Skipped when present. */
-export function migrateV55(this: OrchestrationDb, current: number): void {
+export function migrateV55(db: Database.Database, current: number): void {
   if (current >= 55) {
     return
   }
   for (const table of ['dispatch_contexts', 'coordinator_runs']) {
-    if (!this.hasColumn(table, 'starter_person')) {
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN starter_person TEXT`)
+    if (!hasColumn(db, table, 'starter_person')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN starter_person TEXT`)
     }
   }
 }

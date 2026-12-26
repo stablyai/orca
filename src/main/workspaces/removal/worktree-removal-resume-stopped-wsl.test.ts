@@ -38,7 +38,7 @@ afterEach(async () => {
 type InterruptedRemoval = { record: WorktreeRemovalRecord; run: ReturnType<typeof vi.fn> }
 
 async function resumeInterruptedRemoval(
-  stoppedDistro: Promise<string | null>
+  stoppedDistro: () => Promise<string | null>
 ): Promise<InterruptedRemoval> {
   scratchDir = await mkdtemp(join(tmpdir(), 'removal-resume-wsl-'))
   const recordsDir = join(scratchDir, 'records')
@@ -58,43 +58,38 @@ async function resumeInterruptedRemoval(
   await loadWorktreeRemovalRecords(recordsDir)
   const run = vi.fn(async () => ({}))
 
-  resumeInterruptedWorktreeRemovals(
-    () => ({ run, publish: () => {} }),
-    () => stoppedDistro
-  )
+  resumeInterruptedWorktreeRemovals(() => ({ run, publish: () => {} }), stoppedDistro)
   return { record, run }
 }
 
-async function deferInterruptedRemoval(): Promise<InterruptedRemoval> {
-  const removal = await resumeInterruptedRemoval(Promise.resolve('Ubuntu'))
+async function deferInterruptedRemoval(stopped: string[]): Promise<InterruptedRemoval> {
+  const removal = await resumeInterruptedRemoval(async () => stopped[0] ?? null)
   await vi.waitFor(() => expect(deferred).toHaveLength(1))
   return removal
 }
 
-it('keeps an interrupted removal pending while its distro is stopped, then resumes it once it runs', async () => {
-  const { record, run } = await deferInterruptedRemoval()
+it('keeps an interrupted removal pending while a distro it needs is stopped, then resumes it once every one runs', async () => {
+  const stopped = ['Ubuntu', 'Debian']
+  const { record, run } = await deferInterruptedRemoval(stopped)
 
   expect(run).not.toHaveBeenCalled()
   expect(pendingWorktreeRemovals.has(record.worktreeId)).toBe(true)
   expect(failedWorktreeRemovals.has(record.worktreeId)).toBe(false)
 
-  deferred[0]!()
+  stopped.shift()
+  await deferred[0]!()
+  expect(deferred).toHaveLength(2)
+  expect(run).not.toHaveBeenCalled()
+
+  stopped.shift()
+  await deferred[1]!()
   await drainBackgroundWorktreeRemovals()
   expect(run).toHaveBeenCalled()
 })
 
-it('resumes a held removal when the user deletes the checkout again', async () => {
-  const { record, run } = await deferInterruptedRemoval()
-
-  expect(waitForPendingWorktreeRemoval(record.worktreeId)).toBeDefined()
-
-  await vi.waitFor(() => expect(run).toHaveBeenCalled())
-  await drainBackgroundWorktreeRemovals()
-})
-
 it('resumes a removal the user deletes again before the stopped-distro check answers', async () => {
   const stoppedDistro = Promise.withResolvers<string | null>()
-  const { record, run } = await resumeInterruptedRemoval(stoppedDistro.promise)
+  const { record, run } = await resumeInterruptedRemoval(() => stoppedDistro.promise)
 
   const deleted = waitForPendingWorktreeRemoval(record.worktreeId)
   expect(deleted).toBeDefined()

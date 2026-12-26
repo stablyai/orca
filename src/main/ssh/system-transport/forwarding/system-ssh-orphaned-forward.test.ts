@@ -16,11 +16,6 @@ const target: SshTarget = {
   username: 'dev'
 }
 
-const proxyTarget: SshTarget = {
-  ...target,
-  proxyCommand: 'ssh -o ServerAliveInterval=15 -W %h:%p jump.example.com'
-}
-
 // Historical fixtures: main's exact buildSystemSshPortForwardArgs output before forward keepalives.
 const PRE_KEEPALIVE_ARGS = [
   '-o',
@@ -30,24 +25,6 @@ const PRE_KEEPALIVE_ARGS = [
   '-T',
   '-S',
   'none',
-  '-N',
-  '-o',
-  'ExitOnForwardFailure=no',
-  '-L',
-  '127.0.0.1:4100:localhost:4100',
-  '--',
-  'dev@box.example.com'
-]
-const PRE_KEEPALIVE_PROXY_ARGS = [
-  '-o',
-  'BatchMode=no',
-  '-o',
-  'LogLevel=INFO',
-  '-T',
-  '-S',
-  'none',
-  '-o',
-  'ProxyCommand=ssh -o ServerAliveInterval=15 -W %h:%p jump.example.com',
   '-N',
   '-o',
   'ExitOnForwardFailure=no',
@@ -96,13 +73,16 @@ describe('findOrphanedOrcaSshForward', () => {
     }
   })
 
-  it('keeps a ProxyCommand keepalive when matching a pre-keepalive forward', () => {
+  it('recovers a managed tunnel started before its login stopped asking for credentials', () => {
+    const tunnelArgs = buildSystemSshPortForwardArgs(target, 4100, 'localhost', 4100, {
+      logChannelFailures: true,
+      nonInteractive: true,
+      skipSecurityKeys: true
+    })
     for (const platform of PLATFORMS) {
-      const preKeepAlive = parentlessSsh(PRE_KEEPALIVE_PROXY_ARGS, platform)
+      const askingTunnel = parentlessSsh(PRE_KEEPALIVE_ARGS, platform)
 
-      expect(findOrphanedOrcaSshForward([preKeepAlive], forwardArgs(proxyTarget), platform)).toBe(
-        preKeepAlive
-      )
+      expect(findOrphanedOrcaSshForward([askingTunnel], tunnelArgs, platform)).toBe(askingTunnel)
     }
   })
 })

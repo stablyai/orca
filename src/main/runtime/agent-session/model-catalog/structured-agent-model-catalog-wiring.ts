@@ -221,10 +221,12 @@ export async function stopStructuredAgentModelCatalogOwner(): Promise<void> {
 
 /** Capture the constructing runtime's host lazily; global installation is a separate lifetime. */
 export function structuredAgentModelCatalogAccountReads(
-  readHost: () => Pick<StructuredAgentSessionHost, 'childAccountHome'> | null
+  readHost: () => {
+    reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountHome'>
+  } | null
 ): Pick<AgentModelCatalogRunningAccountDeps, 'liveAccountHome'> {
   return {
-    liveAccountHome: (id) => readHost()?.childAccountHome(id)
+    liveAccountHome: (id) => readHost()?.reads.childAccountHome(id)
   }
 }
 
