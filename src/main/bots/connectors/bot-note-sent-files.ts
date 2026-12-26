@@ -1,4 +1,14 @@
-import { botSentFilesBody, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
+import {
+  BOT_SENT_FILES_FRAME_KIND,
+  botSentFilesText,
+  type BotSentFiles
+} from '#shared/bots/connectors/bot-sent-files'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
 import { writeInChatThrough, type ChatStatusLineHost } from '../chats/bot-chat-status-line'
@@ -26,6 +36,17 @@ export async function noteSentFiles(
       : undefined
     files.push({ name, ...(copy ? { path: copy } : {}) })
   }
-  const body = botSentFilesBody({ ...(sent.text ? { words: sent.text } : {}), files })
+  const words = sent.text ? { words: sent.text } : {}
+  // Older builds refuse a chat with a field they don't know, so the files ride in a frame they keep.
+  const body: AgentJournalPlainStatusItem = {
+    kind: 'status',
+    text: botSentFilesText({ ...words, files }),
+    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+    providerFrame: {
+      provider: 'orca',
+      kind: BOT_SENT_FILES_FRAME_KIND,
+      payload: boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+    }
+  }
   return writeInChatThrough(host, sessionId, body, 'sent-files:', sent.replyId)
 }

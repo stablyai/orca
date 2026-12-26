@@ -48,17 +48,13 @@ it('keeps the files an assistant sent once, as the chat’s own copies, across a
   await rig.crashRestartHostFromDisk()
 
   const history = await rig.host.history({ sessionId: CHAT, direction: 'tail' })
-  const rows = (history.ok ? history.page.items : []).filter(({ body }) => botSentFilesOf(body))
+  const rows = (history.ok ? history.page.items : []).flatMap(({ body }) =>
+    body.kind === 'status' && botSentFilesOf(body) ? [body] : []
+  )
   expect(rows).toHaveLength(1)
-  expect(rows[0]!.body).toMatchObject({
-    kind: 'status',
-    text: 'Both versions.\n\nSent harbor.html, tides.mov',
-    botSentFiles: {
-      words: 'Both versions.',
-      files: [{ name: 'harbor.html' }, { name: 'tides.mov' }]
-    }
-  })
-  const [kept, tooBig] = botSentFilesOf(rows[0]!.body)!.files
+  expect(rows[0]!).toMatchObject({ text: 'Both versions.\n\nSent harbor.html, tides.mov' })
+  expect(botSentFilesOf(rows[0]!)!.words).toBe('Both versions.')
+  const [kept, tooBig] = botSentFilesOf(rows[0]!)!.files
   expect(tooBig).toEqual({ name: 'tides.mov' })
   expect(await readFile(kept!.path!, 'utf8')).toBe('<p>Harbor map</p>')
   const db = new Database(join(rig.root, 'agent-session-domain.db'), { readonly: true })
