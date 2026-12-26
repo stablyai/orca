@@ -1,8 +1,6 @@
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import {
-  readHostAgentLaunchSettings,
-  hostAgentLaunchSettingsSource
-} from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { readHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { hostAgentLaunchSettingsSource } from '@/runtime/agent-launch-settings/host-agent-launch-settings-source'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {

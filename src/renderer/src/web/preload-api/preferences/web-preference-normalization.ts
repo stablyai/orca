@@ -27,10 +27,7 @@ import { hasTypedAgentPermission } from '../../../../../shared/agent-launch/perm
 import { migrateAgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
-import {
-  normalizeDefaultTuiAgent,
-  normalizeDisabledTuiAgents
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
@@ -91,7 +88,10 @@ export function stripBrowserLocalRuntimeSettings(
     'hostSettingOverrides',
     // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
     'hostSettingWrites',
-    // The host mixes its permission flags into these; web-host-agent-settings takes them apart.
+    // web-host-agent-settings keeps the host's agent settings for the pairing that reported them.
+    'defaultTuiAgent',
+    'disabledTuiAgents',
+    'agentCmdOverrides',
     'agentDefaultArgs',
     'agentDefaultEnv'
   ]) {
@@ -247,27 +247,22 @@ export function isStoredSettingsObject(raw: string | null): boolean {
   }
 }
 
-/** Workspace root, nesting, agent commands and choices owned by the paired serving host. */
-export function runtimeHostOwnedSettings(
+export function runtimeMinimaxSettings(
   settings: Partial<GlobalSettings>
-): Partial<
-  Pick<
-    GlobalSettings,
-    | 'workspaceDir'
-    | 'nestWorkspaces'
-    | 'defaultTuiAgent'
-    | 'disabledTuiAgents'
-    | 'agentCmdOverrides'
-  >
-> {
+): Partial<Pick<GlobalSettings, 'minimaxGroupId' | 'minimaxUsageModels' | 'minimaxEndpoint'>> {
+  const { minimaxGroupId, minimaxUsageModels, minimaxEndpoint } = settings
   return {
-    ...(settings.agentCmdOverrides ? { agentCmdOverrides: settings.agentCmdOverrides } : {}),
-    ...(settings.defaultTuiAgent !== undefined
-      ? { defaultTuiAgent: normalizeDefaultTuiAgent(settings.defaultTuiAgent) }
-      : {}),
-    ...(settings.disabledTuiAgents !== undefined
-      ? { disabledTuiAgents: settings.disabledTuiAgents }
-      : {}),
+    ...(typeof minimaxGroupId === 'string' ? { minimaxGroupId } : {}),
+    ...(typeof minimaxUsageModels === 'string' ? { minimaxUsageModels } : {}),
+    ...(minimaxEndpoint === 'overseas' || minimaxEndpoint === 'cn' ? { minimaxEndpoint } : {})
+  }
+}
+
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
     ...(typeof settings.nestWorkspaces === 'boolean'
       ? { nestWorkspaces: settings.nestWorkspaces }
@@ -304,7 +299,4 @@ export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSet
   delete settings.experimentalNewWorktreeCardStyle
   delete settings.workspaceDir
   delete settings.nestWorkspaces
-  delete settings.defaultTuiAgent
-  delete settings.disabledTuiAgents
-  delete settings.agentCmdOverrides
 }

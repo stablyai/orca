@@ -276,7 +276,7 @@ export function pinnedWebSubscriptionOptions(
       }
 }
 
-export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'] = ({
+export const callWebRuntimeEnvironment = <TResult = unknown>({
   selector,
   method,
   params,
@@ -284,8 +284,10 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
   responseTimeoutMs,
   expectedEnvironmentPairingRevision,
   expectedEnvironmentRuntimeId
-}) =>
-  callEnvironmentEnvelope(
+}: Parameters<PreloadApi['runtimeEnvironments']['call']>[0]): Promise<
+  RuntimeRpcResponse<TResult>
+> =>
+  callEnvironmentEnvelope<TResult>(
     selector,
     method,
     params,

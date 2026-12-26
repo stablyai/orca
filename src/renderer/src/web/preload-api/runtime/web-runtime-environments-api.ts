@@ -18,6 +18,7 @@ import {
   redactStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
+import * as hostAgents from '../preferences/web-host-agent-settings'
 import { translate } from '@/i18n/i18n'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
 import {
@@ -212,7 +213,10 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     },
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),
-    call: callWebRuntimeEnvironment,
+    call: (request) =>
+      request.method === 'settings.mutateAgentLaunch'
+        ? hostAgents.mutate(request)
+        : callWebRuntimeEnvironment(request),
     // Explicit undefined keeps the web fallback proxy from spoofing desktop-only sub-APIs.
     managedOrcad: undefined,
     portForwards: undefined,
