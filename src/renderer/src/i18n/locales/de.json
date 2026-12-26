@@ -32623,7 +32623,7 @@
       "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "rename": "Umbenennen",
-      "resume": "Bot reaktivieren",
+      "resume": "Bot fortsetzen",
       "pause": "Bot pausieren",
       "copyPath": "Pfad kopieren",
       "markRead": "Als gelesen markieren",
@@ -33419,7 +33419,7 @@
         "linearMentioned": "Wenn du in Linear erwähnt wirst",
         "linearIssueCreated": "Wenn ein Linear-Issue erstellt wird",
         "linearIssueMoved": "Wenn ein Linear-Issue verschoben wird",
-        "webhookCall": "Wenn sein Webhook aufgerufen wird",
+        "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
         "calendarStartingSoon": "Bevor ein Meeting beginnt"
       },
@@ -33677,7 +33677,7 @@
       "resultsToThread": "Ergebnisse an den Thread des Ereignisses",
       "resultsNowhere": "Ergebnisse werden nicht gesendet",
       "resultsToPlace": "Ergebnisse an {{place}}",
-      "hostOffline": "Der Computer von {{bot}} ist offline",
+      "hostOffline": "Der Computer, auf dem {{bot}} läuft, ist offline",
       "hostNeedsUpdate": "Dein Orca braucht ein Update, bevor {{bot}} das kann.",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
@@ -33754,7 +33754,7 @@
       "lookNow": "Jetzt umsehen",
       "start": "Starten",
       "dismiss": "Ausblenden",
-      "hostOffline": "Der Computer von {{bot}} ist offline",
+      "hostOffline": "Der Computer, auf dem {{bot}} läuft, ist offline",
       "title": "Vorschläge",
       "lookNowRunning": "Sieht sich bereits um.",
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
@@ -34182,7 +34182,7 @@
       "planLimitDetail": "Composio stoppt Aufrufe bis zum nächsten Monat oder bis du den Tarif wechselst.",
       "byHand": {
         "copy": "Kopiere die Adresse von {{bot}}.",
-        "paste": "Öffne in Composio die Einstellungen deines Projekts, dann Webhooks, und füge sie dort ein.",
+        "paste": "Öffne in Composio die Einstellungen deines Projekts, dann „Webhooks“, und füge die Adresse dort ein.",
         "open": "Composio öffnen",
         "done": "Fertig",
         "doneNote": "Orca aktiviert dann {{trigger}} und speichert das Signatur-Secret von Composio."
