@@ -19,8 +19,9 @@ const SERVICE_GROUPS = [
     exactNames: ['plugins.list']
   }),
   group(['plugins.'], async () => {
-    const [a, b, c, d, e] = await Promise.all([
+    const [a, b, c, d, e, f] = await Promise.all([
       import('./plugins/plugins'),
+      import('./plugins/plugin-settings'),
       import('./plugins/plugin-view'),
       import('./plugins/plugin-dev-emit'),
       import('./plugins/plugin-dev-request'),
@@ -28,10 +29,11 @@ const SERVICE_GROUPS = [
     ])
     return [
       ...a.PLUGIN_METHODS,
-      ...b.PLUGIN_VIEW_METHODS,
-      ...c.PLUGIN_DEV_EMIT_METHODS,
-      ...d.PLUGIN_DEV_REQUEST_METHODS,
-      ...e.PLUGIN_INSTALL_METHODS
+      ...b.PLUGIN_SETTINGS_METHODS,
+      ...c.PLUGIN_VIEW_METHODS,
+      ...d.PLUGIN_DEV_EMIT_METHODS,
+      ...e.PLUGIN_DEV_REQUEST_METHODS,
+      ...f.PLUGIN_INSTALL_METHODS
     ]
   }),
   group(

@@ -17,6 +17,11 @@ export const ROOT_HELP_GROUP_ROWS: LabeledRow[] = [
     summary: 'List, add (needs --approve) or remove plugin catalogs'
   },
   {
+    label: 'plugin settings get|set',
+    section: 'Plugins',
+    summary: 'Read or change declared plugin settings'
+  },
+  {
     label: 'plugin system on|off',
     section: 'Plugins',
     order: 1,
