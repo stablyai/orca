@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
 import { doesBotNoticeAffectPurposes } from '../../../../src/shared/bots/core/bot-change-scope'
 import { createPairedHostReadLimiter } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
 import {
@@ -10,7 +10,8 @@ import type { HostQueryParams, HostQueryTarget } from '../../query/host-query-ke
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botClientId } from '../core/host-bots-read'
+import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
+import { botClientId, botListEpoch, botRelayFeed } from '../core/host-bots-read'
 import { BOT_PURPOSES_FAMILY } from '../core/host-bot-store'
 import { botRoster } from '../bot-group-operations'
 
@@ -56,12 +57,9 @@ export const botPurposesQuery = defineHostQuery({
   staleTime: 60_000,
   retry: (failureCount, error) => failureCount < 1 && error instanceof ReadCrossedReconnectError,
   signal: {
-    events: ['botsChanged', 'relayHostsChanged'],
+    events: ['botsChanged'],
     floorMs: 3000,
-    matches: (event, target, key, source) => {
-      if (event.type === 'relayHostsChanged') {
-        return target.exec !== LOCAL_EXECUTION_HOST_ID
-      }
+    matches: (event, _target, key, source) => {
       if (source && key && key[4].clientId !== botClientId(source)) {
         return false
       }
@@ -69,6 +67,20 @@ export const botPurposesQuery = defineHostQuery({
     }
   }
 })
+
+// A server return also fires the host-wide connection watcher. Only its new epoch needs a read.
+const remotePurposesQuery = { ...botPurposesQuery, streamBacked: true }
+
+function purposeFeed(client: RpcClient) {
+  const paired = client.requestRoute?.(undefined)?.intermediary
+  return paired ? relayHostsFeed(paired) : botRelayFeed(client)
+}
+
+export function botPurposeEpoch(client: RpcClient | null, exec: ExecutionHostId): string | null {
+  return client && exec !== LOCAL_EXECUTION_HOST_ID
+    ? botListEpoch(client, exec, purposeFeed(client))
+    : null
+}
 
 export function useBotPurposes(
   client: RpcClient | null,
@@ -79,11 +91,29 @@ export function useBotPurposes(
   const enabled = active && client !== null && !!pairedHostId
   const key = enabled ? obsKey(pairedHostId, exec, botClientId(client)) : null
   useLayoutEffect(() => (key ? (bumpObs(key, 1), () => bumpObs(key, -1)) : undefined), [key])
+  const remote = exec !== LOCAL_EXECUTION_HOST_ID
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!enabled || !remote) {
+        return () => {}
+      }
+      const stopFeed = purposeFeed(client)?.observe(notify)
+      const paired = client.requestRoute?.(undefined)?.intermediary ?? client
+      const stopState = paired.onStateChange(notify)
+      return () => {
+        stopFeed?.()
+        stopState()
+      }
+    },
+    [client, enabled, remote]
+  )
+  const snapshot = () => botPurposeEpoch(client, exec)
+  const epoch = useSyncExternalStore(subscribe, snapshot, snapshot)
   const query = useHostQuery(
-    botPurposesQuery,
+    remote ? remotePurposesQuery : botPurposesQuery,
     { hostId: pairedHostId ?? '', client },
     { exec },
-    { clientId: client ? botClientId(client) : null },
+    { clientId: client ? botClientId(client) : null, epoch },
     { enabled, subscribed: enabled }
   )
   return query.data ?? NO_PURPOSES
