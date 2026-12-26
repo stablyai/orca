@@ -5,6 +5,8 @@ import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
+// Not lazy: Orca Web would load it from the server that just went down.
+import { RemoteServerOutageNotice } from '../../recovery/server-outage/RemoteServerOutageNotice'
 import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -28,11 +30,6 @@ import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-r
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
-const RemoteServerOutageNotice = lazy(() =>
-  import('../../recovery/server-outage/RemoteServerOutageNotice').then((module) => ({
-    default: module.RemoteServerOutageNotice
-  }))
-)
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
@@ -188,13 +185,11 @@ export function TerminalPaneRecoveryPortals({
   return (
     <>
       {noticeEnvironmentId ? (
-        <Suspense fallback={null}>
-          <RemoteServerOutageNotice
-            key={noticeEnvironmentId}
-            environmentId={noticeEnvironmentId}
-            reveal={noticeReveal}
-          />
-        </Suspense>
+        <RemoteServerOutageNotice
+          key={noticeEnvironmentId}
+          environmentId={noticeEnvironmentId}
+          reveal={noticeReveal}
+        />
       ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
