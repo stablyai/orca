@@ -13,6 +13,7 @@ import {
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
 import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -120,7 +121,7 @@ export class TerminalWorkerTurnStops {
       return
     }
     const { db, target } = resolved
-    if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
+    if (this.readPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
       observeWorker(db, target, { presence: 'working', newTurn: true }, this.deps)
     }
   }
@@ -135,6 +136,13 @@ export class TerminalWorkerTurnStops {
     if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {
       await this.reportRest(paneKey, row, skipLimitSwitch)
     }
+  }
+
+  private readonly readPresence = readWorkerPresence
+
+  pendingReportGeneration(db: OrchestrationDb, id: string, fence: string) {
+    const prior = this.readPresence(db, id)
+    return prior?.report && prior.fence === fence ? prior.generation : undefined
   }
 
   async reportFailedContinuation(row: AgentStatusIpcPayload, previous: DispatchContextRow) {

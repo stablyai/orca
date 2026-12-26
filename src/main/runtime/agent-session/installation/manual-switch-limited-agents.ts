@@ -1,6 +1,7 @@
-import { discoverChats } from './manual-switch-chats'
+import { paneFailure } from './manual-switch-progress'
+import { discoverSessions } from './manual-switch-panes'
+import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import { watchSelectionReceipts } from './manual-switch-offer'
-import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
@@ -22,21 +23,23 @@ import { isOwnerFiled } from '../../terminal/records/pty-audience'
 
 type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
-async function stoppedTerminals(
+export function stoppedTerminals(
   runtime: Runtime,
   provider: limited.SwitchProvider,
   switchedAt: number,
-  current: () => boolean
+  current: () => boolean,
+  inventory: Awaited<ReturnType<typeof scanAutomaticPaneHolders>>
 ) {
   const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
+  const { orchestration } = runtime.parts
   const transitions = runtime.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
-  const target = terminal.hostAccount()
-  const { panes, snapshot } = await paneMover.holders.scan(provider, terminal, target)
+  const { panes, snapshot } = inventory
+  const target = snapshot.target
   return (current() ? panes : []).flatMap((pane) => {
     const { paneKey, pty, session } = pane
     const row = readHookRow(paneKey)
@@ -61,7 +64,7 @@ async function stoppedTerminals(
     if (!worker.eligible()) {
       return []
     }
-    const db = runtime.parts.orchestration.openedDb
+    const db = orchestration.openedDb
     const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
@@ -76,6 +79,7 @@ async function stoppedTerminals(
     return [
       {
         id: paneKey,
+        dispatchId: worker.dispatchId,
         workspaceId: pty.worktreeId,
         title: row.prompt?.trim(),
         source: source ?? null,
@@ -91,55 +95,55 @@ async function stoppedTerminals(
           worker.dispatchId,
           dispatch && dispatch.consumer_generation
         ]),
-        run: async (selected: () => boolean) => {
+        run: async (selected: () => boolean, moveAll?: 'confirmed') => {
           const now = Date.now()
           const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider, now)
-          if (limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)) {
-            return
+          const spent = limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)
+          if (db?.isClosed || spent) {
+            return 'changed'
           }
-          if (db?.isClosed) {
-            return
-          }
-          const prior = dispatch && db ? readWorkerPresence(db, dispatch.id) : null
+          const stops = runtime.terminalWorkerTurnStops
+          const prior =
+            dispatch && db
+              ? stops.pendingReportGeneration(
+                  db,
+                  dispatch.id,
+                  `${dispatch.process_incarnation}:${row.stateStartedAt}`
+                )
+              : undefined
           const deps = { isSwitchingEnabled: selected, phaseOf, readHookRow }
           const move = await paneMover.movePane(provider, terminal, pane, {
             target,
             deadline,
             worker,
             selected: true,
+            discardUnsentText: moveAll === 'confirmed',
             canContinue: selected,
             isCurrent: () =>
               terminal.paneAccount(pane) === source &&
               limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
+          let failure = move.moved ? 'failed' : paneFailure(move.reason)
           if (move.moved && move.followupAccepted) {
             const until = rebound
               ? Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
               : deadline
             const accepted = await awaitWithinDeadline(move.followupAccepted, until, Date.now)
             if (accepted.ok && accepted.value) {
-              return
+              return undefined
             }
+            failure = accepted.ok ? 'failed' : 'unconfirmed'
           }
-          if (
-            dispatch &&
-            rebound &&
-            db &&
-            !db.isClosed &&
-            db === runtime.parts.orchestration.openedDb
-          ) {
+          if (dispatch && rebound && db && !db.isClosed && db === orchestration.openedDb) {
             // Rebinding can release this limit's pending report before the prompt settles.
-            if (
-              prior?.report &&
-              prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.inbox.getMessageById(presenceReportId(dispatch.id, prior.generation))
-            ) {
-              return
+            const report = prior === undefined ? null : presenceReportId(dispatch.id, prior)
+            if (!report || !db.inbox.getMessageById(report)) {
+              await stops.reportFailedContinuation(row, dispatch)
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
           }
+          return failure
         }
       }
     ]
@@ -231,13 +235,12 @@ export async function usageLimitedAgents(
     return result
   }
   const changed = choice ? new Set<string | null>() : undefined
-  const { changedPtys } = paneMover.holders
   const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
   try {
-    if (changed) {
-      changedPtys.set(provider, changed)
-    }
-    const panes = await stoppedTerminals(runtime, provider, switchedAt, current)
+    const terminal = adapter.terminal
+    const target = terminal.hostAccount()
+    const inventory = await paneMover.holders.scan(provider, terminal, target, changed)
+    const panes = stoppedTerminals(runtime, provider, switchedAt, current, inventory)
     if (!current()) {
       return result
     }
@@ -278,9 +281,6 @@ export async function usageLimitedAgents(
     return result
   } finally {
     off?.()
-    if (changed && changedPtys.get(provider) === changed) {
-      changedPtys.delete(provider)
-    }
     changed?.add(null)
   }
 }
@@ -289,7 +289,7 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   if (!store) {
     return
   }
-  watchSelectionReceipts(runtime, store, discoverChats)
+  watchSelectionReceipts(runtime, store, discoverSessions)
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]

@@ -90,13 +90,14 @@ async function execute(
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
       try {
+        await batch.prepare?.(id)
         let idleDeadline: number | undefined
         let retried = false
         while (!pick.signal.aborted) {
           const release = await slots.acquire(0, pick.signal)
           try {
             pick.signal.throwIfAborted()
-            const read = await withTimeoutResult(check(), 30_000)
+            const read = await withTimeoutResult(check(true), 30_000)
             const row = read.ok ? read.value : undefined
             if (!queue.idle()) {
               release()
@@ -181,7 +182,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     receipt.offer = { id: offerId, keys, running: liveCount ? undefined : batch.running }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
-    const counts = { count: keys.size, liveCount }
+    const counts = { count: keys.size, liveCount, ...batch.counts?.(keys) }
     return { action: 'offer', offerId, accountLabel: pick.accountLabel, ...counts } as const
   } finally {
     batch.release?.()
