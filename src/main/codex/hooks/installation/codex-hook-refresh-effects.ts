@@ -24,11 +24,12 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
 export function writeCodexRuntimeUserHookRefreshEffects(
-  runtimeHomePath: string
+  runtimeHomePath: string,
+  launchPromotion?: boolean
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
-  let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  let complete = launchPromotion ?? promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
   const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
@@ -66,11 +67,13 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
-    complete = mirrored && complete
+    if (launchPromotion === undefined) {
+      const mirrored = syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      })
+      complete = mirrored && complete
+    }
     // Write current user hashes before stale cleanup removes managed trust with status hooks unavailable.
     upsertHookTrustEntries(tomlPath, trustEntries)
     removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
