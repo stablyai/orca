@@ -1,5 +1,5 @@
 // Whether this computer is signed in to the tools a bot works as its owner with: gh, and a Linear key.
-import type { LocalSignIns } from '../../../shared/bots/bot-connectors-view'
+import type { LocalSignIns } from '../../../shared/bots/connectors/bot-connectors-view'
 import {
   GH_NOT_LOGGED_IN,
   isHostCommandMissing
@@ -21,7 +21,16 @@ async function askGhSignIn(): Promise<LocalSignIns['gh']> {
     if (isHostCommandMissing(error, 'gh')) {
       return 'missing'
     }
-    return GH_NOT_LOGGED_IN.test(extractExecError(error).stderr) ? 'signed-out' : undefined
+    const { stdout, stderr } = extractExecError(error)
+    // gh before 2.17 has no `auth token`; its `auth status` exits 0 only when signed in.
+    if (/unknown command "token" for "gh auth"/.test(`${stdout}\n${stderr}`)) {
+      return ghExecFileAsync(['auth', 'status'], { timeout: GH_TOKEN_TIMEOUT_MS }).then(
+        () => 'signed-in',
+        (statusError: unknown) =>
+          GH_NOT_LOGGED_IN.test(extractExecError(statusError).stderr) ? 'signed-out' : undefined
+      )
+    }
+    return GH_NOT_LOGGED_IN.test(stderr) ? 'signed-out' : undefined
   }
 }
 

@@ -67,14 +67,14 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     await vi.advanceTimersByTimeAsync(10_000)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
     expect(pointerCount(write)).toBe(0)
-    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
     // Clearing the draft lets the recheck flush the queued notice cleanly.
     runtime.onPtyData(PTY_ID, composer(), 3)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
-    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
   } finally {
     db.close()
   }
@@ -143,8 +143,86 @@ it('does not send Esc to dismiss an announcement banner over a composer draft', 
 
     expect(escWriteCount(write)).toBe(0)
     expect(pointerCount(write)).toBe(0)
-    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
   } finally {
     db.close()
   }
 })
+
+it('delivers queued mail to a statusless agy terminal with running background tasks and a replacing custom statusLine', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-mail-bg-custom-status-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    const rule = '─'.repeat(60)
+    const screen = [
+      'All done.',
+      rule,
+      '>',
+      rule,
+      '  ● [16:54:58] uv run seedv web --port 8088 running',
+      '  ● [16:54:58] pnpm --dir web/ui dev --port 5173 running',
+      rule,
+      'Neon · High | ctx: 120K/512K',
+      'quota: 20% left | resets: 1h 9m'
+    ].join('\r\n')
+    runtime.onPtyData(PTY_ID, `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[12;1H${screen}\x1b[14;2H`, 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Background tasks + custom statusLine agy')
+    const message = insertDirectRunMessage(db, run.id, 'Worker done with background daemons')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(pointerCount(write)).toBe(1)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it.each([
+  { above: ['┃ esc to dismiss', '╰──────────────╯'], delivered: 0 },
+  { above: ['╭──────╮', '│ done │', '╰──────╯'], delivered: 1 }
+])(
+  'holds statusless agy mail under a bordered dismiss card but not under a drawn box: $above',
+  async ({ above, delivered }) => {
+    vi.useFakeTimers()
+    const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-bordered-card-')
+    try {
+      const rule = '─'.repeat(60)
+      const screen = [
+        ...above,
+        rule,
+        '>',
+        rule,
+        '  ● [16:54:58] uv run seedv web --port 8088 running',
+        rule,
+        'Neon · High | ctx: 120K/512K'
+      ]
+      const promptRow = 10 + above.length + 1
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[10;1H${screen.join('\r\n')}\x1b[${promptRow};2H`,
+        1
+      )
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      const run = createBoundRun(db, 'Row above an idle agy composer')
+      insertDirectRunMessage(db, run.id, 'Queued for agy')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(pointerCount(write)).toBe(delivered)
+    } finally {
+      db.close()
+    }
+  }
+)

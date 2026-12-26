@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { botRulesBlock, botRulesSections, botSessionPreamble } from '../bot-preamble'
+import { botRulesBlock, botRulesSections, botSessionPreamble } from '../turns/bot-preamble'
 
 const SLACK_IDENTITY_LINE =
   "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."

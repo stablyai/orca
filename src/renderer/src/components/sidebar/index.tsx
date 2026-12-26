@@ -7,7 +7,6 @@ import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SecondarySidebarContent } from './chrome/SecondarySidebarContent'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
-export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
   isProjectWindow,
   isSecondarySidebarWindow,
@@ -23,7 +22,6 @@ import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
@@ -32,7 +30,7 @@ import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-si
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
-import { SidebarActivityBody, ThreadsSection, useActivityFolds } from './sidebar-activity-body'
+import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
@@ -52,7 +50,6 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
@@ -100,8 +97,8 @@ function Sidebar({
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
   const [agentBadgeTooltipTarget, setAgentBadgeTooltipTarget] =
     React.useState<HTMLSpanElement | null>(null)
+  // Retain scroll geometry across Agents-list unmounts.
   const agentsScrollTopRef = React.useRef(0)
-  const agentsCollapseState = useActivityFolds()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
@@ -212,23 +209,21 @@ function Sidebar({
         </>
       )}
       {projectScoped ? null : (
-        <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-          <SidebarActivityBody
-            inbox={activityInbox}
-            active={sidebarBody === 'agents'}
-            readFilter={agentReadFilter}
-            setReadFilter={appStoreActions.setAgentsReadFilter}
-            groupBy={agentGroupBy}
-            setGroupBy={appStoreActions.setAgentsGroupBy}
-            query={agentQuery}
-            setQuery={setAgentQuery}
-            optionsTarget={agentOptionsTarget}
-            countTarget={activityCountTarget}
-            badgeTarget={agentBadgeTarget}
-            badgeTooltipTarget={agentBadgeTooltipTarget}
-            scrollTopRef={agentsScrollTopRef}
-          />
-        </ActivityThreadCollapseContext.Provider>
+        <SidebarActivityBody
+          inbox={activityInbox}
+          active={sidebarBody === 'agents'}
+          readFilter={agentReadFilter}
+          setReadFilter={appStoreActions.setAgentsReadFilter}
+          groupBy={agentGroupBy}
+          setGroupBy={appStoreActions.setAgentsGroupBy}
+          query={agentQuery}
+          setQuery={setAgentQuery}
+          optionsTarget={agentOptionsTarget}
+          countTarget={activityCountTarget}
+          badgeTarget={agentBadgeTarget}
+          badgeTooltipTarget={agentBadgeTooltipTarget}
+          scrollTopRef={agentsScrollTopRef}
+        />
       )}
       {sidebarBody !== 'agents' && (
         <>
@@ -390,7 +385,6 @@ function Sidebar({
         )}
       </div>
 
-      <SidebarModalHost />
       {!setScoped ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

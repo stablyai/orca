@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { consumeFloatingTerminalOpenMaximizedIntent } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { consumeFloatingTerminalOpenMaximizedIntent } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import {
   getMaximizedFloatingTerminalBounds,
   resolveFloatingTerminalPanelBounds,

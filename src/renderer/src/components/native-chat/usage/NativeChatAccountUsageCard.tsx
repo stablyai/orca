@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { agentSessionUsageAccountLabel } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-usage-account-label'
 import { useState } from 'react'
@@ -235,7 +236,7 @@ function ChatUsageReset({
     setFailed(false)
     setConfirm(false)
     try {
-      const reply = await callRuntimeRpc<{ outcome?: CodexRateLimitResetOutcome }>(
+      const reply = await callRuntimeRpc<RpcResultByMethod['accounts.consumeCodexResetCredit']>(
         target,
         'accounts.consumeCodexResetCredit',
         attemptRef.current

@@ -37,6 +37,7 @@ import {
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
+import { sleep as defaultSleep } from '../../../../../../src/shared/timers/sleep'
 
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
@@ -109,9 +110,6 @@ const notSent = () => translate('session.structuredSendDelivery.messageNotSent',
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
 
-const defaultSleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms))
-
 export function useMobileNativeChatImageAttachments({
   client,
   agent,
@@ -134,7 +132,7 @@ export function useMobileNativeChatImageAttachments({
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
   const attachments = useMemo(() => [...images], [images])
 
-  const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
+  const { attachImage } = useMobileNativeChatImageUpload({
     client,
     activeHandleRef,
     getActiveWorktreeConnectionId,
@@ -339,7 +337,7 @@ export function useMobileNativeChatImageAttachments({
   return {
     phoneAttachments: Boolean(upload.attachmentSessionId),
     attachments,
-    isAttaching: isAttaching || (pending ?? 0) > 0,
+    isAttaching: (pending ?? 0) > 0,
     attachImage,
     removeAttachment,
     sendNativeChat

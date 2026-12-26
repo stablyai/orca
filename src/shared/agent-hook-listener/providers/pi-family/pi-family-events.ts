@@ -2,12 +2,13 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
-import { isPiRowRestatement, restatePiRow } from './pi-row-restatement'
+import { isPiRowRestatement, readPiComposerDraftReport, restatePiRow } from './pi-row-restatement'
 import { parseOmpPlanReviewPrompt } from '../../../native-chat/input/questions/omp-plan-review-prompt'
 
 /** Normalize Pi/OMP/Prime lifecycle, question waits and live roster/model evidence; ignore events with no status. */
@@ -36,12 +37,14 @@ export function normalizePiCompatibleEvent(
   }
   // Each post carries the whole live roster; absence means none.
   const subagents = hookPayload.subagents
+  const composerDraft = agentType === 'pi' ? readPiComposerDraftReport(hookPayload) : undefined
   if (isPiRowRestatement(agentType, eventName)) {
     return restatePiRow(state.lastStatusByPaneKey.get(paneKey), eventName, {
       agentType,
       model,
       modelSwitchCommand,
-      subagents
+      subagents,
+      composerDraft
     })
   }
 
@@ -112,10 +115,15 @@ export function normalizePiCompatibleEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     subagents,
+    composerDraft,
     // Why: a compaction row and its settle carry one finish time, so the reply is announced once.
     turnCompletedAt: hookPayload.turn_completed_at,
     // Why: Pi reports a user-cancelled run as an ordinary end; the extension marks it.
     interrupted: eventName === 'agent_end' && hookPayload.interrupted === true ? true : undefined,
+    mainAgent:
+      eventName === 'agent_end' && hookPayload.turn_failed === true
+        ? failedMainAgentStatus()
+        : undefined,
     // Why: the extension ends a run whose session was replaced; that is not a completed turn.
     ...(eventName === 'agent_end' && hookPayload.session_boundary === true
       ? { sessionBoundary: true }

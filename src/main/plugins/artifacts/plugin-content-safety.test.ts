@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { disposeWatcherProcess } from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { disposeWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import {
   pluginManifestSchema,
   type PluginManifest

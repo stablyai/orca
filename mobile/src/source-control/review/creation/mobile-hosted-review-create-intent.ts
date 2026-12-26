@@ -11,6 +11,7 @@ import {
   fastForwardMobileHostedReviewBranch,
   mobileHostedReviewBranchStillMatches,
   readMobileHostedReviewGitStatus,
+  stageAllMobileHostedReviewChanges,
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
 import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
@@ -101,9 +102,13 @@ async function ensureLocalChangesCommitted(
   }
 
   const stagePaths = getStageablePaths(currentStatus?.entries ?? [])
-  if (stagePaths.length > 0) {
+  // A capped listing cannot name every change, so the host stages what it sees.
+  const isListingCapped = currentStatus?.didHitLimit === true
+  if (stagePaths.length > 0 || isListingCapped) {
     input.onProgress?.('staging')
-    const staged = await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
+    const staged = isListingCapped
+      ? await stageAllMobileHostedReviewChanges(client, worktreeId)
+      : await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
     if (!staged.ok) {
       return staged
     }

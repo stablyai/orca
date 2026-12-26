@@ -16,7 +16,7 @@ import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { ITheme } from '@xterm/xterm'
-import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 const ANSI_PALETTE_KEYS = [
   'black',

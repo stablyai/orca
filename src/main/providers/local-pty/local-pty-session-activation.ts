@@ -266,7 +266,8 @@ export function activateLocalPtySession(args: {
         readiness.setStartupCommandCleanup(cleanup)
       },
       {
-        bracketedPasteSafe
+        bracketedPasteSafe,
+        onWrite: readiness.noteStartupCommandTyped
       }
     )
   }

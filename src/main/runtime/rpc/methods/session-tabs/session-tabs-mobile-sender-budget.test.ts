@@ -153,36 +153,24 @@ class BudgetTestRuntime extends OrcaRuntimeService {
     vi.spyOn(this.sessionTabsInventory, 'listAll').mockImplementation(
       async () => this.currentSnapshots
     )
-  }
-
-  override async listMobileSessionTabs(): Promise<RuntimeMobileSessionTabsResult> {
-    const first = this.currentSnapshots[0]
-    if (!first) {
-      throw new Error('Missing snapshot')
+    const first = (): RuntimeMobileSessionTabsResult => {
+      const snapshot = this.currentSnapshots[0]
+      if (!snapshot) {
+        throw new Error('Missing snapshot')
+      }
+      return snapshot
     }
-    return first
-  }
-
-  override async activateMobileSessionTab(
-    _worktreeSelector: string,
-    _tabId: string,
-    _leafId?: string,
-    opts?: { includeAgentSenders?: boolean }
-  ): Promise<RuntimeMobileSessionTabsResult> {
-    this.activateIncludeAgentSendersCalls.push(opts?.includeAgentSenders)
-    const first = this.currentSnapshots[0]
-    if (!first) {
-      throw new Error('Missing snapshot')
+    const { tabs, tabEdits } = this.parts
+    tabs.listMobileSessionTabs = async () => first()
+    tabs.onMobileSessionTabsChanged = (listener) => {
+      this.listener = listener
+      return () => {
+        this.listener = undefined
+      }
     }
-    return first
-  }
-
-  override onMobileSessionTabsChanged(
-    cb: (snapshot: RuntimeMobileSessionTabsResult, seq: number) => void
-  ): () => void {
-    this.listener = cb
-    return () => {
-      this.listener = undefined
+    tabEdits.activateMobileSessionTab = async (...args) => {
+      this.activateIncludeAgentSendersCalls.push(args[3]?.includeAgentSenders)
+      return first()
     }
   }
 

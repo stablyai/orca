@@ -104,6 +104,31 @@ describe('extractLarkMessageText post mentions', () => {
 describe('formatLarkListedMessage interactive card mentions and Card 2.0 payloads', () => {
   const names = new Map([['ou_maya', 'Maya']])
 
+  it('counts each person in a grouped mention before resolving the next card tag', () => {
+    const content = 'Review: <at ids=ou_a,ou_b></at> Lead: <at id=ou_c></at>'
+    const bodyContent = JSON.stringify({
+      schema: '2.0',
+      body: { elements: [{ tag: 'markdown', content }] }
+    })
+    const mentions = ['Lin', 'Rui', 'Alex'].map((name, i) => ({
+      key: `@_user_${i + 1}`,
+      openId: `ou_reader_${i}`,
+      name
+    }))
+    const message = { msgType: 'interactive', bodyContent, mentions }
+    expect(formatLarkListedMessage(message)).toBe('Review: @Lin @Rui Lead: @Alex')
+    expect(formatLarkListedMessage({ ...message, mentions: mentions.slice(0, 1) })).toBe(content)
+
+    const partial = mentions.map((mention, i) => (i === 1 ? { ...mention, name: '' } : mention))
+    expect(
+      formatLarkListedMessage({
+        ...message,
+        bodyContent: bodyContent.replace('></at>', '>Team</at>'),
+        mentions: partial
+      })
+    ).toBe('Review: <at ids=ou_a,ou_b>Team</at> Lead: @Alex')
+  })
+
   it('resolves <at id=ou_...> mentions to names in local cached and raw Card 2.0 markdown', () => {
     expect(
       formatLarkListedMessage(
@@ -128,6 +153,65 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
         { mentionNames: names }
       )
     ).toBe('Hello @Maya from Card 2.0')
+  })
+
+  it('keeps table cells under their displayed columns when a card omits a value', () => {
+    const table = {
+      tag: 'table',
+      columns: [
+        { name: 'model', display_name: 'Model', data_type: 'text' },
+        { name: 'score', display_name: 'Score', data_type: 'number' },
+        { name: 'status', display_name: 'Status', data_type: 'options' }
+      ],
+      rows: [
+        { score: 0, model: 'Alpha', status: [{ text: 'Retry', color: 'red' }], extra: 'hidden' },
+        { model: 'Beta | 99', status: 'Pending' }
+      ]
+    }
+    const bodyContent = JSON.stringify({ schema: '2.0', body: { elements: [table] } })
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
+      'Model | Score | Status\nAlpha | 0 | Retry\nBeta \\| 99 |  | Pending'
+    )
+  })
+
+  it('escapes a pipe in a resolved name only inside the table', () => {
+    const tag = '<at id=ou_sender></at>'
+    const table = {
+      tag: 'table',
+      columns: [
+        { name: 'owner', display_name: 'Owner', data_type: 'markdown' },
+        { name: 'score', display_name: 'Score', data_type: 'number' }
+      ],
+      rows: [{ owner: tag, score: 92 }]
+    }
+    const body = { elements: [{ tag: 'markdown', content: tag }, table] }
+    const bodyContent = JSON.stringify({ schema: '2.0', body })
+    const mentions = [1, 2].map((i) => ({
+      key: `@_user_${i}`,
+      openId: 'ou_reader',
+      name: 'Maya | Ops'
+    }))
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent, mentions })).toBe(
+      '@Maya | Ops\nOwner | Score\n@Maya \\| Ops | 92'
+    )
+  })
+
+  it('removes the receiving bot tag without erasing a literal mention key in a table', () => {
+    const body = {
+      elements: [
+        { tag: 'markdown', content: '<at id=ou_sender mention_key=@_user_1></at> Compare' },
+        {
+          tag: 'table',
+          columns: [{ name: 'sample', data_type: 'text' }],
+          rows: [{ sample: '@_user_1' }]
+        }
+      ]
+    }
+    const content = JSON.stringify({ user_dsl: JSON.stringify({ schema: '2.0', body }) })
+    const mentions = [{ key: '@_user_1', openId: 'ou_scout', name: 'Scout' }]
+    expect(extractLarkMessageText('interactive', content, mentions, 'ou_scout')).toBe(
+      'Compare\n@_user_1'
+    )
   })
 
   it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {

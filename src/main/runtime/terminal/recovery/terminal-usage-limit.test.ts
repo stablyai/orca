@@ -11,10 +11,10 @@ import type {
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
-import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
-import { OrcaRuntimeWithTerminalCreateDeduplication } from '../launch/terminal-create-deduplication'
+import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import {
   makeMockRuntime,
   makePty,
@@ -104,8 +104,8 @@ function makeClaudeHarness(options?: {
           onSettled: followup.resolve
         }
         Reflect.apply(
-          OrcaRuntimeWithTerminalCreateDeduplication.prototype['deliverTerminalStartupFollowup'],
-          { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) },
+          AgentTerminalLaunches.prototype.deliverFollowup,
+          { host: { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) } },
           [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
         )
       }
@@ -205,19 +205,19 @@ describe('TerminalUsageLimit', () => {
             }
           }
         })
-        const run = db.createRun({
+        const run = db.runs.createRun({
           objective: 'collect a report',
           coordinatorHandle: 'coordinator',
           coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
         })
-        const task = db.createTask({ spec: 'inspect a file', runId: run.id })
-        const { dispatch } = db.createStartingWorkerDispatch({
+        const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+        const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
           creator: { kind: 'system' },
           maxDepth: 10,
           taskId: task.id,
           startOptions: { topology: 'current', agent: 'claude' }
         })
-        db.prepareStartingWorkerAuthority({
+        db.workerAuthority.prepareStartingWorkerAuthority({
           dispatchId: dispatch.id,
           handle: PTY_ID,
           paneKey: PANE_KEY,
@@ -227,7 +227,7 @@ describe('TerminalUsageLimit', () => {
           effects: [],
           setupState: 'not_applicable'
         })
-        db.markWorkerDispatchReady(dispatch.id)
+        db.workerDispatches.markWorkerDispatchReady(dispatch.id)
         const stops = new TerminalWorkerTurnStops({
           getDb: () => db,
           getHandle: h.currentPtyId,
@@ -236,7 +236,7 @@ describe('TerminalUsageLimit', () => {
           awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
           classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
           readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
-          setTimer: unrefTimer,
+          setTimer: startUnrefTimeout,
           takeOpenApproval: async () => null,
           markApprovalReported: () => {},
           isWaitingForMail: () => false,
@@ -246,7 +246,7 @@ describe('TerminalUsageLimit', () => {
         h.trigger.observe(change)
         stops.observe(change)
         const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
-        const reports = () => db.getUnreadRunMailbox(run.id, 20, ['escalation'])
+        const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
         if (delivery === 'timeout') {
           await vi.advanceTimersByTimeAsync(89_999)
           expect(h.currentPtyId()).toBe('pty-1-next')

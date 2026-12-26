@@ -4,8 +4,8 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { releaseRecordedStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
@@ -17,7 +17,7 @@ import { structuredLaunchStates } from '@/lib/agent-session/launch/structured-ag
 import { discardStructuredAgentSessionChatSends } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { forgetUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { readStructuredAgentLaunchRecords } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
   structuredAgentSessionFocusOwner,

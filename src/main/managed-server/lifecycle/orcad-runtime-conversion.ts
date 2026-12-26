@@ -14,10 +14,8 @@ import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import {
-  commitOrcadMigrationDestination,
-  type OrcadMigrationDestinationCatalog
-} from '../migration/cutover/orcad-migration-cutover-coordinator'
+import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   removeOrcadMigrationJournalsForDestination
@@ -136,7 +134,7 @@ export async function convertSshTargetToManagedOrcad(
   if (committed.phase !== 'destination-committed' && committed.phase !== 'source-retired') {
     throw new Error(`orcad_migration_commit_not_proven:${committed.phase}`)
   }
-  let automationsLeftDisabled = 0
+  let automationsLeftDisabled: string[] = []
   if (committed.phase === 'destination-committed') {
     await retainOrcadMigrationSource(userDataPath, committed.migrationId, store, args.now)
     if (args.serverAutomationEnablerFor) {
@@ -146,7 +144,7 @@ export async function convertSshTargetToManagedOrcad(
         args.serverAutomationEnablerFor(marked)
       ).catch((error: unknown) => {
         console.warn('[ssh] Could not re-enable moved automations:', error)
-        return 0
+        return []
       })
     }
   }
@@ -156,7 +154,7 @@ export async function convertSshTargetToManagedOrcad(
     environment: redactRuntimeEnvironment(marked),
     migrationId: committed.migrationId,
     ...(linkedProjects.length > 0 ? { linkedProjects } : {}),
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   }
 }
 

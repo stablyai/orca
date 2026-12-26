@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { DirCache, TreeNode } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { createBatchStructure } from './file-explorer-watcher-reconcile'
 import {
@@ -9,7 +9,7 @@ import {
   normalizeExplorerAbsolutePath,
   parentDirForWatchPath,
   resolveCachedDirPath
-} from './file-explorer-watch-path'
+} from '@/lib/files/explorer/file-explorer-watch-path'
 
 import {
   reconcileFileExplorerWatchSubtrees,

@@ -31,6 +31,7 @@ const MIGRATION_METHOD_NAMES = [
   'orcad.migration.stageBlobChunk',
   'orcad.migration.abortCatalog',
   'orcad.migration.abortCatalogByReference',
+  'orcad.migration.importStayedTabs',
   'orcad.migration.catalogState'
 ] as const
 
@@ -52,7 +53,9 @@ function context(
 ): RpcContext {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the migration methods call only the runtime members stubbed here.
-    runtime: { orcadMigration: { stageCatalog } } as unknown as OrcaRuntimeService,
+    runtime: {
+      parts: { hostMoves: { orcadMigration: { stageCatalog } } }
+    } as unknown as OrcaRuntimeService,
     clientKind: 'runtime',
     pairedDeviceId: 'paired-desktop',
     ...overrides

@@ -5,6 +5,7 @@ import {
   createRendererParityTerminal,
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
 
 async function replayInto(
@@ -109,4 +110,97 @@ describe('real TUI shapes survive a replay', () => {
       pane.dispose()
     }
   })
+
+  // ?1049h banks the cursor the shell resumes at; homing it first puts the next prompt over old output.
+  it('returns the shell to its own row when the app exits after a replay', async () => {
+    const model = createRendererParityTerminal({ cols: 20, rows: 6 })
+    const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 6 })
+    try {
+      const live = 'old output\r\n$ less log\r\n\x1b[?1049h\x1b[2J\x1b[Hpage'
+      await writeToTerminal(model.terminal, live)
+      await writeToTerminal(pane, live)
+
+      await replayInto(pane, model, true)
+      await writeToTerminal(pane, '\x1b[?1049l\x1b[J$ next')
+
+      expect([0, 1, 2].map((index) => row(pane, index))).toEqual([
+        'old output',
+        '$ less log',
+        '$ next'
+      ])
+    } finally {
+      model.terminal.dispose()
+      pane.dispose()
+    }
+  })
+
+  // The payload's own ?1049h on an alt pane banks the app's Kitty flags for the shell (#25852).
+  it.each([
+    ['full frame', false],
+    ['skipped frame', true]
+  ])(
+    'leaves the shell without kitty flags after the app exits: %s',
+    async (_name, skipAltFrame) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 4 })
+      try {
+        const live = '$ app\r\n\x1b[?1049h\x1b[>25uframe'
+        await writeToTerminal(model.terminal, live)
+        await writeToTerminal(pane, live)
+
+        const writes = buildMainModelSnapshotReplayWrites(
+          { ...buildParityMainBufferSnapshot(model, 1), frameRestoreAnsi: '\x1b[0m\x1b[?1049h' },
+          { skipAltFrame, paneOnAlternateScreen: true }
+        )
+        for (const write of writes) {
+          await writeToTerminal(pane, write)
+        }
+        await writeToTerminal(pane, '\x1b[<u\x1b[?1049l')
+
+        const replies: string[] = []
+        pane.onData((reply) => replies.push(reply))
+        await writeToTerminal(pane, '\x1b[?u')
+        expect(replies).toEqual(['\x1b[?0u'])
+        expect(row(pane, 0)).toBe('$ app')
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
+
+  // xterm parses later, so its parsed buffer misses a switch that is still queued (#25852).
+  it.each([
+    ['app still open', '', '\x1b[<u\x1b[?1049l'],
+    ['app exit missed', '\x1b[<u\x1b[?1049l', '']
+  ])(
+    'returns to a clean shell when the app entry is unparsed: %s',
+    async (_name, missedOutput, laterOutput) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 4 })
+      try {
+        const entry = '\x1b[?1049h\x1b[>25uframe'
+        await writeToTerminal(model.terminal, `$ app\r\n${entry}${missedOutput}`)
+        await writeToTerminal(pane, '$ app\r\n')
+
+        pane.write(entry)
+        for (const write of buildMainModelSnapshotReplayWrites(
+          buildParityMainBufferSnapshot(model, 1),
+          { paneOnAlternateScreen: isTerminalOnAlternateScreen(pane) }
+        )) {
+          pane.write(write)
+        }
+        const replies: string[] = []
+        pane.onData((reply) => replies.push(reply))
+        await writeToTerminal(pane, `${laterOutput}\x1b[?u`)
+
+        expect(pane.buffer.active.type).toBe('normal')
+        expect(replies).toEqual(['\x1b[?0u'])
+        expect(row(pane, 0)).toBe('$ app')
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
 })

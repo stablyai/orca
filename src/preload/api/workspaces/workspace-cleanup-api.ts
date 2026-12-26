@@ -5,15 +5,15 @@ import type {
   WorkspaceCleanupScanResult,
   WorkspaceCleanupSnapshotPruneBatchArgs,
   WorkspaceCleanupSnapshotPruneRecordArgs
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceCleanupRunFinishedEvent } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { WorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceCleanupRunFinishedEvent } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceSpaceChange } from '#shared/workspace-disk-space/workspace-space-change'
 
 export type WorkspaceCleanupApi = {
   scan: (

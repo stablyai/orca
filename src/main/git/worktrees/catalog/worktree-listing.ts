@@ -110,7 +110,7 @@ export async function annotateSparseCheckoutStatus(
       const index = nextIndex
       nextIndex += 1
       const worktree = worktrees[index]
-      if (!worktree || worktree.isBare || worktree.isSparse) {
+      if (!worktree || worktree.isBare || worktree.isSparse || worktree.uncheckedInWslDistro) {
         continue
       }
       const isSparse = await detectSparseCheckoutCached(repoPath, worktree.path, options)

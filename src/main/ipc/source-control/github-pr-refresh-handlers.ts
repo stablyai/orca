@@ -31,7 +31,7 @@ import {
   isPRRefreshCandidateRegistered,
   readGitHubRepoUnlessWslStopped,
   validateAutomaticPRRefreshCandidate
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 const visibilityCleanupRegistered = new Set<number>()

@@ -103,11 +103,3 @@ export type AgentLaunchInputViews = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
 }
-
-export function agentPickerSessionOptions(choices: AgentDedicatedChoices): Record<string, string> {
-  return {
-    ...choices.options,
-    ...(choices.model ? { model: choices.model } : {}),
-    ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
-  }
-}

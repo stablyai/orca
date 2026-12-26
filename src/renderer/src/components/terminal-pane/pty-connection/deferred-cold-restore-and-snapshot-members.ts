@@ -39,12 +39,6 @@ export type DeferredColdRestoreAndSnapshot = {
   replayDataCallback: (data: string, meta?: PtyReplayDataMeta, streamGeneration?: number) => void
   pendingReplayData: PendingReplayData | null
   replayPayloadGeneration: number
-  setRestoredSnapshotBaseline: (
-    ptyId: string,
-    snapshot: { seq?: number; pendingDeliveryStartSeq?: number },
-    paintsContent: boolean
-  ) => void
-  clearRestoredSnapshotBaseline: () => void
   foregroundImmediateBudget: ForegroundImmediateBudget
   mode2031ReplyScanState: Mode2031ReplyScanState
   shouldSnapshotHiddenCodexOutput: boolean

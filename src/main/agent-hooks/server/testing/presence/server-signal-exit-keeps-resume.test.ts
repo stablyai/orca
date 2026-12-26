@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import { refusesPaneResume } from '../../pane-agent-identity'
+import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
@@ -18,10 +18,10 @@ const shutdownState = vi.hoisted(() => ({
   hostShuttingDown: false,
   systemSessionEnding: false
 }))
-vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
-vi.mock('../../../../startup/quit/host-shutdown-state', () => ({
+vi.mock('../../../../host/host-shutdown-state', () => ({
   isHostShuttingDown: () => shutdownState.hostShuttingDown
 }))
 vi.mock('../../../../crash-reporting/process-exits/expected-teardown-state', () => ({
@@ -37,14 +37,10 @@ class PaneRuntime extends OrcaRuntimeService {
       checkHookAgentPresence: deps.checkHookAgentPresence,
       retireAgentHookCompatibilityAuthority: deps.retireAgentHookCompatibilityAuthority
     })
-  }
-
-  protected override collectAgentStatusPaneKeysForPty(): Set<string> {
-    return new Set([PANE])
-  }
-
-  protected override retirePtyAgentLaunchAuthority(_ptyId: string, confirmedExit?: boolean): void {
-    this.retireAgentHookCompatibilityAuthorityFn?.(PANE, { confirmedExit })
+    Object.assign(this.parts.records, { collectAgentStatusPaneKeysForPty: () => new Set([PANE]) })
+    this.parts.orchestration.retirePtyAgentLaunchAuthority = (_ptyId, confirmedExit) => {
+      deps.retireAgentHookCompatibilityAuthority(PANE, { confirmedExit })
+    }
   }
 }
 
@@ -125,6 +121,28 @@ describe('an agent a signal ends', () => {
     expect(retireSavedRecord).not.toHaveBeenCalled()
     expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
+  })
+
+  it('hides a dismissed sleeping row without turning sleep into a quit, even after restart', async () => {
+    server.setTerminalPaneLifecycle({ ...lifecycle(), isReversibleStop: () => true })
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'first')).toBe(true)
+    server.dropStatusEntry(PANE)
+    const expectSleeping = () => {
+      expect(server.getPublicStatusSnapshotForPane(PANE)).toEqual([])
+      expect(server.paneAgentIdentity(PANE)).toMatchObject({
+        ended: false,
+        status: {
+          paneSleep: { ptyId: 'pty-1', incarnationId: 'first' },
+          providerSession: { id: 'session-a' }
+        }
+      })
+    }
+    expectSleeping()
+    server.stop()
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    server.setTerminalPaneLifecycle(lifecycle())
+    expectSleeping()
   })
 
   it('keeps the resume across a restart of the host', async () => {

@@ -8,6 +8,7 @@ import type {
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
+import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 
 type ParagraphMarkdownParser = (
   token: MarkdownToken,
@@ -36,12 +37,15 @@ const FIRST_LINE_THEMATIC_BREAK = /^( {0,3})((?:-[ \t]*){3,})$/
 const CONTINUATION_UNDERLINE_OR_BREAK =
   /^( {0,3})((?:-[ \t]*){3,}|=+[ \t]*|(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?)$/
 
-function escapeBlockStartLine(line: string, first: boolean): string {
+// Why: inside a list item any `N.` line opens a new item, not only `1.`, so `15. März` after a hard break became a step.
+const LIST_PARENT_TYPES = new Set(['listItem', 'taskItem'])
+
+function escapeBlockStartLine(line: string, first: boolean, inList: boolean): string {
   // Trailing spaces are kept inside capture groups so hard-break markers survive escaping.
   return line
     .replace(first ? FIRST_LINE_BULLET : CONTINUATION_BULLET, '$1\\$2')
     .replace(ATX_HEADING, '$1\\$2')
-    .replace(first ? FIRST_LINE_ORDERED : CONTINUATION_ORDERED, '$1\\$2')
+    .replace(first || inList ? FIRST_LINE_ORDERED : CONTINUATION_ORDERED, '$1\\$2')
     .replace(first ? FIRST_LINE_THEMATIC_BREAK : CONTINUATION_UNDERLINE_OR_BREAK, '$1\\$2')
 }
 
@@ -104,21 +108,23 @@ function getEscapableLines(
 function escapeParagraphBlockStarts(
   markdown: string,
   content: JSONContent[] | undefined,
-  helpers: MarkdownRendererHelpers
+  helpers: MarkdownRendererHelpers,
+  inList: boolean
 ): string {
   if (!markdown.includes('\n')) {
-    return escapeBlockStartLine(markdown, true)
+    return escapeBlockStartLine(markdown, true, inList)
   }
   const lines = markdown.split('\n')
   const escapable = getEscapableLines(content, helpers, lines.length)
   return lines
     .map((line, index) =>
-      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0)
+      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0, inList)
     )
     .join('\n')
 }
 
 export const RichMarkdownParagraph = Paragraph.extend({
+  addExtensions: () => [RichMarkdownSoftBreak],
   parseMarkdown: (token, helpers) => {
     const tokens = token.tokens ?? []
     // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes baseParseMarkdown.
@@ -144,7 +150,12 @@ export const RichMarkdownParagraph = Paragraph.extend({
     ) {
       return rendered
     }
-    return escapeParagraphBlockStarts(rendered, node.content, helpers)
+    return escapeParagraphBlockStarts(
+      rendered,
+      node.content,
+      helpers,
+      LIST_PARENT_TYPES.has(ctx?.parentType ?? '')
+    )
   }
 })
 

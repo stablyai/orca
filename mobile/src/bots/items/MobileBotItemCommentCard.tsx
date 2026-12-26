@@ -4,20 +4,20 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, UserRound } from 'lucide-react-native'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
+import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../src/shared/bots/bot-item-actor-name'
-import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-actor-name'
+import { botItemQuestionShape } from '../../../../src/shared/bots/items/bot-item-ask'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
+import { botInitial } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import {
   createBotItemSendingCueHook,
   type BotItemPendingCommentNotice
-} from '../../../../src/shared/bots/bot-item-pending-comment-row'
-import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
+} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'

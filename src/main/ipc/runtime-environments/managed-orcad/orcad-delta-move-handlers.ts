@@ -71,7 +71,7 @@ export function registerOrcadDeltaMoveHandlers(
           orcadServerAutomationEnablerFor(paired ?? environment)
         ).catch((error: unknown) => {
           console.warn('[ssh] Could not re-enable moved automations:', error)
-          return 0
+          return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
       }

@@ -1,6 +1,6 @@
 import type { useAppStore } from '../../../store/index'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { subscribeAddressedTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
+import { subscribeAddressedTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
 export type AppStoreState = ReturnType<typeof useAppStore.getState>

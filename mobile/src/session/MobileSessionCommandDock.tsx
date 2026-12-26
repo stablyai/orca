@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Platform,
@@ -41,7 +42,6 @@ import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/term
 import { useThemedStyles } from '../theme/themed-styles'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
@@ -57,24 +57,14 @@ import {
 const IOS_KEYBOARD_MOTION_MS = 250
 
 export type MobileSessionCommandDockController = Pick<
-  MobileSessionController,
-  | 'dockBottomInset'
-  | 'insets'
-  | 'liveInputHiddenRef'
-  | 'dictationMode'
-  | 'dictationEnabled'
-  | 'canSend'
-  | 'dictation'
-  | 'liveDictationText'
-  | 'cancelDictation'
-  | 'handleDictationToggle'
-  | 'handleDictationPressIn'
-  | 'handleDictationPressOut'
-  | 'isAttaching'
-  | 'isAttachmentBusy'
-  | 'attachImage'
-  | 'focusLiveInput'
-  | 'dismissSoftwareKeyboard'
+  MobileSessionGroups,
+  | 'screenLayout'
+  | 'dictationSettings'
+  | 'liveInput'
+  | 'dictationControls'
+  | 'terminalSend'
+  | 'attachments'
+  | 'presentation'
 > &
   SessionTerminalKeyRailController &
   SessionCommandDockVisibilityState &
@@ -98,7 +88,7 @@ export function MobileSessionCommandDock({
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
   const live = useContext(MobileDictationLiveContext)
-  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
+  const keyboardLift = useMobileSessionKeyboardLift(controller.presentation.dockBottomInset)
   // Ride the keyboard's curve instead of jumping to where it will stop.
   const lift = useSharedValue(keyboardLift)
   useEffect(() => {
@@ -119,7 +109,8 @@ export function MobileSessionCommandDock({
   const phoneBar =
     useTerminalInInstalledApp() &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
-  const { insets, liveInputHiddenRef } = controller
+  const { insets } = controller.screenLayout
+  const { liveInputHiddenRef } = controller.liveInput
   const dockShown = sessionCommandDockShown(controller)
   const phoneDock = phoneBar && !rail.keysInRail
   useLayoutEffect(() => {
@@ -139,20 +130,17 @@ export function MobileSessionCommandDock({
   useLayoutEffect(() => {
     onOverlapChange?.(overlap)
   }, [onOverlapChange, overlap])
+  const { dictationMode, dictationEnabled } = controller.dictationSettings
+  const { canSend } = controller.liveInput
   const {
-    dictationMode,
-    dictationEnabled,
-    canSend,
     dictation,
     liveDictationText,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
-    handleDictationPressOut,
-    isAttaching,
-    isAttachmentBusy,
-    attachImage
-  } = controller
+    handleDictationPressOut
+  } = controller.dictationControls
+  const { isAttaching, isAttachmentBusy, attachImage } = controller.attachments
   if (!dockShown) {
     return null
   }
@@ -231,8 +219,8 @@ export function MobileSessionCommandDock({
                         keyboardUp={keyboardLift > 0}
                         buttonStyle={inputStyles.ghostButton}
                         disabledButtonStyle={inputStyles.disabled}
-                        onShowKeyboard={controller.focusLiveInput}
-                        onDismissKeyboard={controller.dismissSoftwareKeyboard}
+                        onShowKeyboard={controller.liveInput.focusLiveInput}
+                        onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
                       />
                     </View>
                   ),
@@ -261,7 +249,7 @@ export function MobileSessionCommandDock({
             disabledButtonStyle={inputStyles.disabled}
             onAttachImage={() => void attachImage('library')}
             onAttachFile={() => void attachImage('files')}
-            onDismissKeyboard={controller.dismissSoftwareKeyboard}
+            onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
           />
           {liveField}
           {mic(inputStyles.controlButton)}
@@ -272,15 +260,8 @@ export function MobileSessionCommandDock({
 }
 
 export type LiveInputFieldController = Pick<
-  MobileSessionController,
-  | 'liveInputCapture'
-  | 'handleLiveInputChange'
-  | 'handleLiveInputKeyPress'
-  | 'bindLiveInputField'
-  | 'liveInputRef'
-  | 'submitLiveInput'
-  | 'canSend'
-  | 'dockKeys'
+  MobileSessionGroups,
+  'liveInputDraft' | 'liveInput' | 'terminalSend' | 'dockKeys'
 >
 
 // Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
@@ -295,16 +276,11 @@ function LiveInputField({
 }) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
-  const {
-    liveInputCapture,
-    handleLiveInputChange,
-    handleLiveInputKeyPress,
-    bindLiveInputField,
-    liveInputRef,
-    submitLiveInput,
-    canSend,
-    dockKeys
-  } = controller
+  const { liveInputCapture } = controller.liveInputDraft
+  const { handleLiveInputChange, handleLiveInputKeyPress, liveInputRef, canSend } =
+    controller.liveInput
+  const { bindLiveInputField, submitLiveInput } = controller.terminalSend
+  const { dockKeys } = controller
   const text = useLiveInputCaptureText(liveInputCapture)
   return (
     <TextField

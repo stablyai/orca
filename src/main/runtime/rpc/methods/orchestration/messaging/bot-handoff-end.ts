@@ -54,10 +54,10 @@ export async function closeEndedHandoffs(
 ): Promise<void> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
-    if (db.getBotRequest(id)?.purpose !== 'handoff') {
+    if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
       return false
     }
-    const end = db.getBotRequestOutcomeEnd(id)
+    const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
     return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
   })
   if (closing.length === 0) {
@@ -94,8 +94,14 @@ export async function closeEndedHandoffs(
     return
   }
   for (const id of closing) {
-    if (!db.hasOpenChildBotRequest({ fromBotId: botId, fromHandles: handles, parentId: id })) {
-      db.recordBotHandoffEnded(id)
+    if (
+      !db.botRequestOutcomes.hasOpenChildBotRequest({
+        fromBotId: botId,
+        fromHandles: handles,
+        parentId: id
+      })
+    ) {
+      db.botRequestOutcomes.recordBotHandoffEnded(id)
     }
   }
 }

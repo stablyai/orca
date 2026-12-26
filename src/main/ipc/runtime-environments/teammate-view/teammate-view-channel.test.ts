@@ -26,6 +26,11 @@ import {
   TEAMMATE
 } from '../../../bots/team-share/teammate-tabs.test-support'
 import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/installation/runtime-browser-commands-factory'
+import {
+  bindPairedTeammateView,
+  clearPairedTeammateViews
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { structuredAgentSessionCreateFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -36,7 +41,8 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
-import { botMessageTypist } from '../../../bots/bot-typed-in-orca'
+import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
+import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -72,6 +78,7 @@ const Response = z.looseObject({
 type Response = z.infer<typeof Response>
 
 afterEach(async () => {
+  clearPairedTeammateViews()
   setTeammateViewHost(null)
   setRuntimeBrowserCommandsFactory(null)
   await settleTeammateRig()
@@ -126,11 +133,12 @@ function window(
 /** The channel installed as the window's runtime handlers install it, and one view on it. */
 function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMMATE) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'teammate-view-'))
+  const invalidated: string[] = []
   registerRuntimeEnvironmentConnectivityHandlers({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
     store: {} as never,
     getUserDataPath: () => userDataPath,
-    invalidateTransport: () => {}
+    invalidateTransport: (environmentId) => void invalidated.push(environmentId)
   })
   registerRuntimeEnvironmentPassiveHandlers(() => userDataPath)
   const remoteRuntimeSubscriptions = new Map()
@@ -172,7 +180,15 @@ function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMM
     )
     return { frames, handle, closed: () => closed }
   }
-  return { K, selector, worktree: `id:${K}`, call, subscribe, remoteRuntimeSubscriptions }
+  return {
+    K,
+    selector,
+    worktree: `id:${K}`,
+    call,
+    subscribe,
+    remoteRuntimeSubscriptions,
+    invalidated
+  }
 }
 
 it('opens no view for a stranger, a declined share, an agent hosted elsewhere or a caller that is no window, and ends one with its share', async () => {
@@ -257,6 +273,44 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
   expect(await viewOf(OTHER)).toMatchObject({ ok: true })
 })
 
+it('refuses a view whose paired server was removed, so its window leaves it', async () => {
+  const view = openView(await rig())
+  bindPairedTeammateView(view.K, 'env-removed')
+
+  const gone = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
+
+  expect(gone.frames).toMatchObject([{ ok: false, error: { message: 'unknown_tab_list_person' } }])
+  expect(gone.closed()).toBe(true)
+})
+
+it('keeps a view through a dropped server, and refuses it once the user disconnects that server', async () => {
+  const view = openView(await rig())
+  const invoke = (channel: string, args: unknown) =>
+    handlers.get(`runtimeEnvironments:${channel}`)!({}, args)
+  const added = z.object({ environment: z.object({ id: z.string() }) }).parse(
+    await invoke('addFromPairingCode', {
+      name: 'Server',
+      pairingCode: encodePairingOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:1',
+        publicKeyB64: Buffer.alloc(32).toString('base64'),
+        deviceToken: 'fixture'
+      })
+    })
+  )
+  const server = added.environment.id
+  bindPairedTeammateView(view.K, server)
+  const subscribe = () => view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
+
+  await expect(subscribe()).rejects.toThrow()
+
+  await invoke('disconnect', { selector: server })
+  expect(view.invalidated).toEqual([server, view.selector])
+  const gone = await subscribe()
+  expect(gone.frames).toMatchObject([{ ok: false, error: { message: 'unknown_tab_list_person' } }])
+  expect(gone.closed()).toBe(true)
+})
+
 it('stamps what the owner types in a teammate’s workspace as his own', () => {
   const view = {
     caller: { kind: 'paired-device' as const, deviceId: 'owner-view:k' },
@@ -267,6 +321,16 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
 
   expect(typedBy).toEqual({ by: 'host' })
   expect(botMessageTypist(SHARED, typedBy)).toBe('owner')
+  // His paired device's view keeps its device, so it never reads as typed at this computer.
+  const agent = { ...SHARED, id: TEAMMATE.botId, folderWorkspaceId: randomUUID() }
+  const viewer = ownerDeviceViewCaller('owner-laptop', TEAMMATE, [agent])!
+  const fromDevice = typedByOf({
+    caller: { kind: 'paired-device', deviceId: viewer.pairedDeviceId },
+    callerScope: viewer.callerScope,
+    runtime: {}
+  })
+  expect(fromDevice).toEqual({ by: 'device', deviceId: 'owner-laptop', own: true })
+  expect(botMessageTypist(SHARED, fromDevice)).toBe('owner')
   // Their own device still types as them.
   expect(typedByOf({ ...view, callerScope: { kind: 'bot-share', ...TEAMMATE } })).toEqual({
     by: 'device',

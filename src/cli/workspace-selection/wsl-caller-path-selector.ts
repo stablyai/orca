@@ -1,9 +1,9 @@
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeWorktreeListResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
-} from '../../shared/file-access/wsl-path-aliases'
+} from '#shared/file-access/wsl-path-aliases'
 import type { RuntimeClient } from '../runtime/client'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'

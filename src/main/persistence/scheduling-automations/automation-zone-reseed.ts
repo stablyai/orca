@@ -1,3 +1,4 @@
+import type { ProfileLoadFindings } from '../loading-store/profile-loading/profile-load-findings'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleZone } from './automation-schedule-operations'
@@ -42,12 +43,15 @@ export function reseedOffZoneNextRuns(
 /** A loaded state with its off-zone next runs re-seeded; a moved run marks the load for saving. */
 export function reseedLoadedAutomationZones<T extends { automations?: Automation[] }>(
   state: T,
-  runtime: { storageAuthority: AutomationStorageAuthority; loadNeedsSave: boolean }
+  runtime: {
+    storageAuthority: AutomationStorageAuthority
+    load: Pick<ProfileLoadFindings, 'requestSave'>
+  }
 ): T {
   const reseed = reseedOffZoneNextRuns(state.automations ?? [], runtime.storageAuthority)
   if (!reseed.changed) {
     return state
   }
-  runtime.loadNeedsSave = true
+  runtime.load.requestSave()
   return { ...state, automations: reseed.automations }
 }

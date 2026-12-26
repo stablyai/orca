@@ -11,8 +11,8 @@ import { workspaceTabById } from '@/lib/agent-session/tab-identity/structured-ch
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { useBotForChatTab } from '@/components/bots/bot-workspace'
-import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { isOwnBotHome } from '../../../../../shared/bots/chats/bot-home-of'
 
 type WorktreeTabs = NonNullable<AppState['tabsByWorktree'][string]>
 

@@ -228,7 +228,7 @@ export function useEditorPanelDiffContentLoader({
               stampCleanTabDiskBaseline(
                 file.id,
                 { content: result.modifiedContent, isBinary: false },
-                result.modifiedUtf8DiskSignature
+                result.modifiedHasUtf16Bom ? undefined : result.modifiedUtf8DiskSignature
               )
             }
           } catch (err) {

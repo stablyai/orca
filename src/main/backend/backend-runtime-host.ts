@@ -8,7 +8,6 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
-  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -49,6 +48,7 @@ import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
+import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -97,14 +97,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => notifyHost({ op: 'send', senderId, channel, args })
-  const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
-    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
-    }
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      sendBackendHostPush(hostSend, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -114,11 +109,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  let pendingNotebookShutdown: Promise<void> | undefined
+  registerCleanup(() => pendingNotebookShutdown)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       initializeHomeWorkspace: true,
+      desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
@@ -173,7 +171,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const onCoreIpcSenderCleanup = registerBackendIpcRows({
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
     coreIpcHost,
     runtime,
@@ -182,7 +180,10 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave: (pending) => {
+      pendingNotebookShutdown = pending
+    }
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 

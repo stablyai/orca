@@ -52,8 +52,6 @@ import {
 export {
   gitlabAssignableUsersQuery,
   gitlabMrChecksQuery,
-  gitlabMrDetailsQuery,
-  gitlabProjectRefFromInput,
   hostedReviewProviderQuery,
   NO_GITLAB_MR,
   type GitLabMrDetailsInput,

@@ -112,9 +112,8 @@ export function prepareWebSessionTabsSnapshotBase(
   const currentTerminalTabs = state.tabsByWorktree[worktreeId] ?? []
   const existingTerminalById = new Map(currentTerminalTabs.map((tab) => [tab.id, tab]))
   const reconcilesNonAgentTabs = options?.contentScope !== 'agent-session'
-  const terminalSurfaceTabs = reconcilesNonAgentTabs
-    ? snapshot.tabs.filter(isTerminalSurfaceTab)
-    : []
+  const reconcilesTerminals = reconcilesNonAgentTabs && options?.contentScope !== 'browser'
+  const terminalSurfaceTabs = reconcilesTerminals ? snapshot.tabs.filter(isTerminalSurfaceTab) : []
   const readyTerminalTabs = terminalSurfaceTabs.filter(isReadyTerminalTab)
   const nextRemotePtyIds = new Set(
     readyTerminalTabs.map((tab) => toRemoteRuntimePtyId(tab.terminal, environmentId))
@@ -148,7 +147,7 @@ export function prepareWebSessionTabsSnapshotBase(
   }
   const exactProvisionalHandoffs = new Set(provisionalHandoffHostTabIds.keys())
   const hostRetiredTerminals = collectHostRetiredTerminals(snapshot, environmentId)
-  const retainedTerminalTabs = reconcilesNonAgentTabs
+  const retainedTerminalTabs = reconcilesTerminals
     ? currentTerminalTabs.filter(
         (tab) =>
           !shouldReplaceTerminalTab(
@@ -193,7 +192,7 @@ export function prepareWebSessionTabsSnapshotBase(
           !hostSnapshotAffirmsWorktreeContents(snapshot)
         ? null
         : []
-  if (reconcilesNonAgentTabs) {
+  if (reconcilesTerminals) {
     logHostTerminalTabsShrunk(
       environmentId,
       worktreeId,
@@ -206,7 +205,7 @@ export function prepareWebSessionTabsSnapshotBase(
   const removedTerminalIds = new Set(
     currentTerminalTabs.filter((tab) => !retainedTerminalIds.has(tab.id)).map((tab) => tab.id)
   )
-  if (reconcilesNonAgentTabs && !isWebSessionTabsWorktreeRemovalFrame(snapshot)) {
+  if (reconcilesTerminals && !isWebSessionTabsWorktreeRemovalFrame(snapshot)) {
     for (const tabId of collectUnhydratedMirroredTabRetractions({
       state,
       environmentId,

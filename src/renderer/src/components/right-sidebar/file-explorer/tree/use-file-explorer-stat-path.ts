@@ -7,7 +7,7 @@ import {
   getFileExplorerOperationOwner,
   getFileExplorerOperationRoute,
   getFileExplorerOwnerUnresolvedMessage
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 
 export function useFileExplorerStatPath(
   activeWorktreeId: string | null | undefined,

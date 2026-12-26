@@ -21,14 +21,6 @@ import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/vi
 import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
-export {
-  sanitizeActivityBarArrangement,
-  sanitizeActivityBarPosition
-} from './ui-slice-hydration-activity-bar'
-export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
-
-export { isSafePersistedRecordKey }
-
 export function sanitizePersistedRepoIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return []
@@ -67,7 +59,7 @@ export function hydrateTrustedOrcaHooks(
   return next
 }
 
-export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
+function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
   }

@@ -12,6 +12,8 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 
 export type PRConflictSummary = {
   baseRef: string
+  /** The remote that holds baseRef; absent when it is origin. */
+  baseRemote?: string
   baseCommit: string
   commitsBehind: number
   files: string[]

@@ -1,13 +1,10 @@
-import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
+  saveJiraAccount,
   readJiraConnection,
-  reconcileJiraConnection
+  reconcileJiraConnection,
+  type JiraRefreshOutcome
 } from '../providers/jira/jira-mobile-connection'
-import {
-  JiraConnectRefusedError,
-  jiraAccountConnect
-} from '../providers/jira/mobile-jira-operations'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
@@ -23,7 +20,11 @@ import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
 import { githubWorkItemCountRead } from './mobile-task-list-operations'
 import { useLinearWorkspaceContext } from './use-linear-workspace-context'
-import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
+import {
+  isCurrentTrackerTarget,
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 import {
   fetchGitHubItemsBatchRequest,
@@ -80,22 +81,37 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
-    async (statusClient?: RpcClient): Promise<void> => {
+    async (statusClient?: RpcClient, mode?: 'retry'): Promise<JiraRefreshOutcome> => {
       if (!client || connState !== 'connected' || !tasksSupported) {
-        return
+        return 'unavailable'
       }
       const requestId = ++jiraStatusRequestIdRef.current
-      const next = await readJiraConnection(statusClient ?? client)
-      if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
-        setJiraConnection((current) => reconcileJiraConnection(current, next))
+      const read = await readJiraConnection(statusClient ?? client).catch((error: unknown) => ({
+        error
+      }))
+      // Checked even after a failed read: the saved computer may be offline because Tasks left it.
+      if (
+        mode === 'retry' &&
+        statusClient &&
+        !(await isCurrentTrackerTarget(client, statusClient))
+      ) {
+        return 'moved'
       }
+      if ('error' in read) {
+        throw read.error
+      }
+      if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
+        return 'unavailable'
+      }
+      setJiraConnection((current) => reconcileJiraConnection(current, read))
+      return 'refreshed'
     },
     [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
   )
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }): Promise<void> => {
+    async (args: { siteUrl: string; email: string; apiToken: string }) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
@@ -106,22 +122,11 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client) {
         throw new TrackerAccountDestinationError('changed', true)
       }
-      const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
-      // An older tracker server refuses phone setup even when this desktop allows it.
-      if (!reply.ok && reply.error.code === 'forbidden') {
-        throw new JiraConnectRefusedError()
-      }
-      const result = jiraAccountConnect.interpret(reply)
-      if (result.ok === false) {
-        throw new Error(
-          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
-        )
-      }
-      if (clientRef.current !== client) {
-        return
-      }
-      // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
-      await refreshJiraConnection(target)
+      return saveJiraAccount(target, args, async () => {
+        if (clientRef.current === client) {
+          await refreshJiraConnection(target)
+        }
+      })
     },
     [
       client,

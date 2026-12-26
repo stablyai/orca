@@ -1,8 +1,10 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
+import { SPELLED_ANGLE } from './markdown-spelled-angles'
 
 const BARE_URL_BODY = /[^\s<>]*/y
+const SPELLED_ANGLE_AT = new RegExp(SPELLED_ANGLE, 'iy')
 
 /** Monotonic search cursor tuple `[pos, noMatchFrom]` so failed image/link scans never rescan the same suffix. */
 export type SearchCursor = [number, number]
@@ -276,6 +278,7 @@ export function bareUrlLinkEnd(url: string): number {
 }
 
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
+// A `<` or `>` ends the URL however it is spelled.
 export function scanUrl(
   text: string,
   schemeEnd: number,
@@ -284,12 +287,20 @@ export function scanUrl(
   if (!canCloseAt) {
     BARE_URL_BODY.lastIndex = schemeEnd
     BARE_URL_BODY.exec(text)
-    return BARE_URL_BODY.lastIndex
+    const end = BARE_URL_BODY.lastIndex
+    const angle = text.slice(schemeEnd, end).search(SPELLED_ANGLE)
+    return angle === -1 ? end : schemeEnd + angle
   }
   for (let i = schemeEnd; i < text.length;) {
     const code = text.charCodeAt(i)
     if (code === 60 || code === 62 || isSpaceCode(code)) {
       return i
+    }
+    if (code === 38 /* & */) {
+      SPELLED_ANGLE_AT.lastIndex = i
+      if (SPELLED_ANGLE_AT.test(text)) {
+        return i
+      }
     }
     if (code === 42 || code === 95 || code === 126) {
       if (code !== 126 && oddBackslashesBefore(text, schemeEnd, i)) {

@@ -10,7 +10,7 @@ import type { EmulatorKeyboardControls } from '../input/emulator-keyboard-submen
 import { EmulatorFrameMenu } from '../frame/emulator-frame-menu'
 import type { EmulatorFrameSelection } from '../frame/emulator-frame-radio-group'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = EmulatorFrameSelection & {

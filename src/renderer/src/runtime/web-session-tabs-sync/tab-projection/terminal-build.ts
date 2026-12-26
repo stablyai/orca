@@ -60,6 +60,110 @@ function retainPendingTerminalBindings(
   return retained
 }
 
+function chooseActiveSurface(
+  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
+  requestedLeafId: string | undefined,
+  existingLayout: TerminalLayoutSnapshot | undefined
+): RuntimeMobileSessionTerminalClientTab {
+  const surfaceForLeaf = (leafId: string | null | undefined) =>
+    leafId ? surfaces.find((surface) => surface.leafId === leafId) : undefined
+  return (
+    surfaceForLeaf(requestedLeafId) ??
+    surfaceForLeaf(existingLayout?.activeLeafId) ??
+    surfaces.find((surface) => surface.isActive) ??
+    surfaces[0]!
+  )
+}
+
+/** A pane the host marks slept keeps its binding as the wake hint, but its old terminal is no longer live. */
+function collectSleptPtyIds(
+  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
+  layout: TerminalLayoutSnapshot,
+  ptyIdsByLeafId: Record<string, string>,
+  environmentId: string,
+  terminalPtyMode: 'local' | 'remote'
+): Set<string> {
+  const sleptPtyIds = new Set<string>()
+  for (const surface of surfaces) {
+    const ptyId = layout.ptyIdsByLeafId?.[surface.leafId] ?? ptyIdsByLeafId[surface.leafId]
+    if (surface.status !== 'pending-handle' || !ptyId) {
+      continue
+    }
+    const handle =
+      terminalPtyMode === 'local' ? ptyId : (parseRemoteRuntimePtyId(ptyId)?.handle ?? null)
+    if (
+      surface.agentStatus?.paneSleep ||
+      (handle !== null && isHostTerminalCurrentlySlept(environmentId, handle))
+    ) {
+      sleptPtyIds.add(ptyId)
+    }
+  }
+  return sleptPtyIds
+}
+
+/** For each leaf the layout pruned, the surface that kept its terminal. */
+function mapPrunedLeavesToRetainedSurfaces(
+  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
+  layoutPtyEntries: readonly [string, string][],
+  ptyIdsByLeafId: Record<string, string>
+): Map<string, RuntimeMobileSessionTerminalClientTab> {
+  const retainedLeafIdByPtyId = new Map(layoutPtyEntries.map(([leafId, ptyId]) => [ptyId, leafId]))
+  const surfaceByLeafId = new Map(surfaces.map((surface) => [surface.leafId, surface]))
+  const retainedSurfaceByPrunedLeafId = new Map<string, RuntimeMobileSessionTerminalClientTab>()
+  for (const [leafId, ptyId] of Object.entries(ptyIdsByLeafId)) {
+    const retainedLeafId = retainedLeafIdByPtyId.get(ptyId)
+    const retainedSurface =
+      retainedLeafId && retainedLeafId !== leafId ? surfaceByLeafId.get(retainedLeafId) : undefined
+    if (retainedSurface) {
+      retainedSurfaceByPrunedLeafId.set(leafId, retainedSurface)
+    }
+  }
+  return retainedSurfaceByPrunedLeafId
+}
+
+/** A host window that resolves the session name is its only writer (null clears); a headless or older host's name is a saved cache, so the client resolves its own. */
+function resolveSessionTitle(
+  activeSurface: RuntimeMobileSessionTerminalClientTab,
+  existing: TerminalTab | undefined
+): TerminalTab['aiVaultTitle'] {
+  if (activeSurface.resolvesSessionTitle !== true) {
+    return existing?.aiVaultTitle
+  }
+  return activeSurface.aiVaultTitle?.title.trim() ? activeSurface.aiVaultTitle : null
+}
+
+/** Idle headless panes publish default Terminal; retain known title until a ready surface supplies one. */
+function resolveTabTitle(
+  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
+  activeSurface: RuntimeMobileSessionTerminalClientTab,
+  retained: TerminalTab | undefined
+): string {
+  const hostTitle = activeSurface.title.trim() || surfaces[0]?.title.trim() || ''
+  const isPlaceholder =
+    hostTitle === '' || (activeSurface.status === 'pending-handle' && hostTitle === 'Terminal')
+  const retainedTitle = isPlaceholder
+    ? retained?.title?.trim() || retained?.defaultTitle?.trim()
+    : undefined
+  return retainedTitle || hostTitle || 'Terminal'
+}
+
+/** Color, pin and view mode echo back through host snapshots, so the client's own record wins and the host's applies only without a prior tab. */
+function resolveEchoedPresentation(
+  surfaces: readonly RuntimeMobileSessionTerminalClientTab[],
+  existing: TerminalTab | undefined
+): Pick<TerminalTab, 'color' | 'isPinned' | 'viewMode'> {
+  const viewMode = existing
+    ? existing.viewMode
+    : surfaces.find((surface) => surface.viewMode)?.viewMode
+  return {
+    color:
+      (existing ? existing.color : surfaces.find((surface) => surface.color != null)?.color) ??
+      null,
+    isPinned: existing ? existing.isPinned === true : surfaces.some((surface) => surface.isPinned),
+    ...(viewMode ? { viewMode } : {})
+  }
+}
+
 /** Constructs mirrored terminal tabs from the mobile session status payload, normalising Pi-compatible agent titles under launch ownership. */
 export function buildMirroredTerminalTabs(
   snapshot: RuntimeMobileSessionTabsResult,
@@ -84,15 +188,7 @@ export function buildMirroredTerminalTabs(
     const existingLayout = existingLayoutsByTabId[localTabId]
     const requestedActiveLeafId =
       focusTarget?.parentTabId === parentTabId ? focusTarget.leafId : undefined
-    const activeSurface =
-      (requestedActiveLeafId
-        ? surfaces.find((surface) => surface.leafId === requestedActiveLeafId)
-        : undefined) ??
-      (existingLayout?.activeLeafId
-        ? surfaces.find((surface) => surface.leafId === existingLayout.activeLeafId)
-        : undefined) ??
-      surfaces.find((surface) => surface.isActive) ??
-      surfaces[0]!
+    const activeSurface = chooseActiveSurface(surfaces, requestedActiveLeafId, existingLayout)
     const ptyIdForSurface = (handle: string): string =>
       terminalPtyMode === 'local' ? handle : toRemoteRuntimePtyId(handle, environmentId)
     const freshPtyIdsByLeafId = Object.fromEntries(
@@ -111,25 +207,13 @@ export function buildMirroredTerminalTabs(
       chooseRemoteTerminalLayout(surfaces, ptyIdsByLeafId, existingLayout, requestedActiveLeafId)
     ).snapshot
     const layoutPtyEntries = Object.entries(layout.ptyIdsByLeafId ?? {})
-    // A pane the host marks slept keeps its binding as the wake hint, but its old terminal is no longer live.
-    const sleptPtyIds = new Set<string>()
-    for (const surface of surfaces) {
-      if (surface.status !== 'pending-handle') {
-        continue
-      }
-      const ptyId = layout.ptyIdsByLeafId?.[surface.leafId] ?? ptyIdsByLeafId[surface.leafId]
-      if (!ptyId) {
-        continue
-      }
-      const handle =
-        terminalPtyMode === 'local' ? ptyId : (parseRemoteRuntimePtyId(ptyId)?.handle ?? null)
-      if (
-        surface.agentStatus?.paneSleep ||
-        (handle !== null && isHostTerminalCurrentlySlept(environmentId, handle))
-      ) {
-        sleptPtyIds.add(ptyId)
-      }
-    }
+    const sleptPtyIds = collectSleptPtyIds(
+      surfaces,
+      layout,
+      ptyIdsByLeafId,
+      environmentId,
+      terminalPtyMode
+    )
     // Wake bindings survive Sleep; only ready surfaces or already-live bindings count as activity.
     const livePtyIds = new Set([
       ...Object.values(freshPtyIdsByLeafId),
@@ -138,25 +222,10 @@ export function buildMirroredTerminalTabs(
     const ptyIds = layoutPtyEntries
       .map(([, ptyId]) => ptyId)
       .filter((ptyId) => livePtyIds.has(ptyId))
-    let retainedSurfaceByPrunedLeafId:
-      | Map<string, RuntimeMobileSessionTerminalClientTab>
-      | undefined
-    if (layoutPtyEntries.length < Object.keys(ptyIdsByLeafId).length) {
-      const retainedLeafIdByPtyId = new Map(
-        layoutPtyEntries.map(([leafId, ptyId]) => [ptyId, leafId])
-      )
-      const surfaceByLeafId = new Map(surfaces.map((surface) => [surface.leafId, surface]))
-      retainedSurfaceByPrunedLeafId = new Map()
-      for (const [leafId, ptyId] of Object.entries(ptyIdsByLeafId)) {
-        const retainedLeafId = retainedLeafIdByPtyId.get(ptyId)
-        if (retainedLeafId && retainedLeafId !== leafId) {
-          const retainedSurface = surfaceByLeafId.get(retainedLeafId)
-          if (retainedSurface) {
-            retainedSurfaceByPrunedLeafId.set(leafId, retainedSurface)
-          }
-        }
-      }
-    }
+    const retainedSurfaceByPrunedLeafId =
+      layoutPtyEntries.length < Object.keys(ptyIdsByLeafId).length
+        ? mapPrunedLeavesToRetainedSurfaces(surfaces, layoutPtyEntries, ptyIdsByLeafId)
+        : undefined
     const launchAgent =
       activeSurface.launchAgent ?? surfaces.find((surface) => surface.launchAgent)?.launchAgent
     const ownerRecord = resolvePaneAgentOwnerRecord({
@@ -171,24 +240,12 @@ export function buildMirroredTerminalTabs(
       surfaces
         .map((surface) => existingById.get(toWebTerminalSurfaceTabId(surface.id)))
         .find((tab): tab is TerminalTab => Boolean(tab))
-    // A host window that resolves the session name is its only writer (null clears); a headless or older host's name is a saved cache, so the client resolves its own.
     const hostResolvesSessionTitle = activeSurface.resolvesSessionTitle === true
-    const sessionTitle = hostResolvesSessionTitle
-      ? activeSurface.aiVaultTitle?.title.trim()
-        ? activeSurface.aiVaultTitle
-        : null
-      : existing?.aiVaultTitle
+    const sessionTitle = resolveSessionTitle(activeSurface, existing)
     // The host's titles rank its session names in, so when it clears a name none of the retained ones is a safe placeholder.
     const sessionNameCleared = hostResolvesSessionTitle && !sessionTitle && !!existing?.aiVaultTitle
-    // Idle headless panes publish default Terminal; retain known title until a ready surface supplies one.
-    const hostTitle = activeSurface.title.trim() || surfaces[0]?.title.trim() || ''
-    const hostTitleIsPlaceholder =
-      hostTitle === '' || (activeSurface.status === 'pending-handle' && hostTitle === 'Terminal')
-    const retainedTitle = sessionNameCleared
-      ? ''
-      : existing?.title?.trim() || existing?.defaultTitle?.trim() || ''
     const title = normalizeCompatibleAgentTitleForOwner(
-      (hostTitleIsPlaceholder ? retainedTitle || hostTitle : hostTitle) || 'Terminal',
+      resolveTabTitle(surfaces, activeSurface, sessionNameCleared ? undefined : existing),
       ownerRecord?.agent,
       { ownerIsLaunch: ownerRecord?.ownerIsLaunch === true }
     )
@@ -199,15 +256,6 @@ export function buildMirroredTerminalTabs(
     // Why: startupCwd is host-owned launch metadata; once the host omits it, don't resurrect stale subdirectory intent.
     const startupCwd =
       activeSurface.startupCwd || surfaces.find((surface) => surface.startupCwd)?.startupCwd
-    // Why: color/pin echo back through host snapshots, so prefer the client's own record and fall back to host only without a prior tab (avoids echo-window reverts).
-    const hostColorSurface = surfaces.find((surface) => surface.color != null)
-    const color = existing ? (existing.color ?? null) : (hostColorSurface?.color ?? null)
-    const isPinned = existing
-      ? existing.isPinned === true
-      : surfaces.some((surface) => surface.isPinned)
-    // Why: viewMode echoes back through host snapshots, so prefer the client's record during the echo window and adopt the host value only without a prior tab.
-    const hostViewModeSurface = surfaces.find((surface) => surface.viewMode)
-    const viewMode = existing ? existing.viewMode : hostViewModeSurface?.viewMode
     return {
       tab: {
         id: localTabId,
@@ -230,9 +278,7 @@ export function buildMirroredTerminalTabs(
           activeSurface.customTitle !== undefined
             ? activeSurface.customTitle
             : (existing?.customTitle ?? null),
-        color,
-        isPinned,
-        ...(viewMode ? { viewMode } : {}),
+        ...resolveEchoedPresentation(surfaces, existing),
         sortOrder: sortOffset + index,
         createdAt: existing?.createdAt ?? now + index,
         // Why: launchAgent is host-owned lifecycle metadata; once the host omits it, don't resurrect stale startup intent.

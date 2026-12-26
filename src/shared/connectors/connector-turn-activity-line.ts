@@ -1,4 +1,4 @@
-import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
+import { redactBotText, withoutUnsafeText } from '../bots/sharing/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
 import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'

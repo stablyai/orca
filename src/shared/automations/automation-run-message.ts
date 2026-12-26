@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import type { AutomationRunEvent } from '../automation-event-triggers'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunTrigger } from './history/automation-run'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 

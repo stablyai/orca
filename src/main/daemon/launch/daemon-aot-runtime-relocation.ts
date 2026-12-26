@@ -64,13 +64,10 @@ async function resolveBundledSourceSha256(
   return sha256
 }
 
-/** Makes the JIT heap collect sooner; the daemon entry removes both before any terminal starts. */
-export const JIT_DAEMON_MEMORY_ENV = {
-  BUN_OPTIONS: '--smol',
-  BUN_JSC_forceRAMSize: String(256 * 1024 * 1024)
-} as const
+/** Makes the heap collect sooner; the daemon entry removes it before any terminal starts. */
+export const MAC_BUN_DAEMON_MEMORY_ENV = { BUN_OPTIONS: '--smol' } as const
 
-/** The JIT runtime holds only `daemon-entry`, so the provider relay never uses it. */
+/** The daemon-only runtime holds only `daemon-entry`, so the provider relay never uses it. */
 export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
   // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
   if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {

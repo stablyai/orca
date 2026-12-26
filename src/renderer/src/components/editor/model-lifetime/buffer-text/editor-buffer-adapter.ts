@@ -13,7 +13,7 @@ import {
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
 

@@ -231,6 +231,7 @@ export class CodexTurnFailures {
           info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
         )
       case 'cyberPolicy':
+      case 'bioPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
         return agentSessionFailureFact('providerSafetyStopped')

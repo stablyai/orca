@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const membership = vi.hoisted(() => ({ current: true }))
-vi.mock('../../../../../bots/bot-group-session-access', async (original) => ({
+vi.mock('../../../../../bots/groups/bot-group-session-access', async (original) => ({
   ...(await original<object>()),
   assertBotGroupSessionAccess: () => {
     if (!membership.current) {
@@ -46,7 +46,7 @@ function read(client: Parameters<typeof call>[2] = STRUCTURED_CLIENT, input: unk
 function installWarmHost(): void {
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
-      sessionAgent: () => 'codex',
+      reads: { sessionAgent: () => 'codex' },
       commandDetail: (sessionId: string, tuple: Parameters<typeof h.channel.commandDetail>[1]) =>
         h.channel.commandDetail(sessionId, tuple)
     })

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import type { JiraComment, JiraIssue, JiraPriority } from '../../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -30,8 +31,7 @@ export function useJiraIssueWorkspaceData({
   const [labelsDraft, setLabelsDraft] = useState('')
   // The labels as last filled in, so a label a teammate adds later never counts as removed here.
   const [labelsSource, setLabelsSource] = useState('')
-  const [commentDraft, setCommentDraft] = useState('')
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  const unsentComment = useUnsentReviewText(`jira\0${requestKey}\0comment`)
   const requestIdRef = useRef(0)
   const optimisticCommentsRef = useRef<JiraComment[]>([])
   const editedFieldsRef = useRef(new Set<EditableJiraIssueField>())
@@ -57,8 +57,6 @@ export function useJiraIssueWorkspaceData({
     loadedRequestKeyRef.current = requestKey
     requestIdRef.current += 1
     setPendingField(null)
-    setCommentSubmitting(false)
-    setCommentDraft('')
     if (!issue) {
       setFullIssue(null)
       setIssueLoading(false)
@@ -142,25 +140,23 @@ export function useJiraIssueWorkspaceData({
 
   return {
     ...remoteDetails,
-    commentDraft,
-    commentSubmitting,
     editedFieldsRef,
     fullIssue,
     issueLoading,
     labelsDraft,
     labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingField,
     priorities,
     requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
     setLabelsSource,
     setPendingField,
     setPriorities,
     setTitleDraft,
-    titleDraft
+    titleDraft,
+    unsentComment
   }
 }

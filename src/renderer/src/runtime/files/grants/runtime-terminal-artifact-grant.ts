@@ -4,8 +4,7 @@ import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
-  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
-  type RuntimeTerminalPathResolution
+  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -83,7 +82,7 @@ export async function renewTerminalArtifactGrant(
 export async function acquireTerminalArtifactGrant(
   args: TerminalArtifactGrantTarget
 ): Promise<(RenewedTerminalArtifactGrant & { absolutePath: string }) | null> {
-  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+  const resolved = await callRuntimeRpc(
     args.target,
     'files.resolveTerminalPath',
     {

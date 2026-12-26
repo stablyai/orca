@@ -1,3 +1,4 @@
+import type { WorktreeWithLineage } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
 import type { AppState, AppStoreSet } from '../../../types'
 import type {
   WorkspaceLineage,
@@ -34,8 +35,7 @@ import {
 } from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
-  WorktreeLineageUpdateResult,
-  WorktreeWithLineage
+  WorktreeLineageUpdateResult
 } from '../listing/worktree-slice-types'
 
 /** Per-row baseline the reply is merged against, so any local write since then outranks it. */
@@ -84,7 +84,7 @@ export async function setWorktreeLineageForRuntime(
       ...(await window.api.worktrees.updateLineage({ worktreeId, ...args }))
     }
   }
-  const result = await callRuntimeRpc<{ worktree: WorktreeWithLineage }>(
+  const result = await callRuntimeRpc(
     target,
     'worktree.set',
     {

@@ -5,6 +5,7 @@ import Database from '../../../../sqlite/sync-database'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
+import { hasColumn } from './schema-column-probes'
 
 const runId = 'run_legacy_local'
 const NEW_INDEXES = [
@@ -55,7 +56,7 @@ describe('v47-v48 bot dispatch migrations', () => {
 
   function seedWithDispatch(path: string): string {
     const db = new OrchestrationDb(path)
-    const task = db.createTask({ runId, spec: 'seeded' })
+    const task = db.tasks.createTask({ runId, spec: 'seeded' })
     createRootDispatch(db, task.id, 'term_seeded')
     db.close()
     return task.id
@@ -77,24 +78,24 @@ describe('v47-v48 bot dispatch migrations', () => {
     const db = new OrchestrationDb(path)
     try {
       expect(db.db.pragma('user_version', { simple: true })).toBe(58)
-      expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
-      expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
-      expect(TAKE_COLUMNS.filter(([table, column]) => !db.hasColumn(table, column))).toEqual([])
-      expect(db.hasColumn('dispatch_contexts', 'creator_turn_source')).toBe(true)
-      expect(db.hasColumn('dispatch_contexts', 'origin_ref')).toBe(true)
-      expect(db.hasColumn('bot_requests', 'send_key')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'chat_lineage')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'acts_for')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'starter_person')).toBe(true)
+      expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'progress_note')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'brief_context')).toBe(true)
+      expect(TAKE_COLUMNS.filter(([table, column]) => !hasColumn(db.db, table, column))).toEqual([])
+      expect(hasColumn(db.db, 'dispatch_contexts', 'creator_turn_source')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'origin_ref')).toBe(true)
+      expect(hasColumn(db.db, 'bot_requests', 'send_key')).toBe(true)
       expect(NEW_INDEXES.filter((name) => !hasIndex(db, name))).toEqual([])
       expect(BOT_TABLES.filter((table) => !hasTable(db, table))).toEqual([])
       if (seededTaskId) {
-        expect(db.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
+        expect(db.dispatches.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
       }
-      const task = db.createTask({ runId, spec: 'after open' })
+      const task = db.tasks.createTask({ runId, spec: 'after open' })
       const dispatch = createRootDispatch(db, task.id, `term_${task.id}`)
       expect(dispatch.creator_turn_source).toBeNull()
       expect(dispatch.origin_ref).toBeNull()

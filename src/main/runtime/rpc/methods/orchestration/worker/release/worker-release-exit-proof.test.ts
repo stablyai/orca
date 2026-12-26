@@ -103,17 +103,19 @@ describe('worker release once the exact process is proven exited', () => {
 
     const release = call('orchestration.workerRelease', { dispatch: dispatchId })
     await vi.waitFor(() =>
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('requested')
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+        'requested'
+      )
     )
     await call('orchestration.workerRetain', { dispatch: dispatchId })
     listing.resolve({ processes: [], inProcessOwner: false })
 
     await expect(release).resolves.toMatchObject({ state: 'retained', processAction: 'none' })
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
       ownership_state: 'owned',
       release_state: 'retained'
     })
-    expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+    expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
   })
 
   it('cannot prove a recorded worker exited until local terminals finish starting', async () => {
@@ -235,7 +237,7 @@ describe('worker release once the exact process is proven exited', () => {
       prepare?: (resourceId: string, dispatchId: string) => void
     ): Promise<string> {
       const { dispatchId } = await startSettledWorker()
-      prepare?.(db.getWorkerTerminalResourceByOwner(dispatchId)!.id, dispatchId)
+      prepare?.(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!.id, dispatchId)
       db.db
         .prepare("UPDATE worker_dispatches SET state = 'stopped' WHERE dispatch_id = ?")
         .run(dispatchId)
@@ -258,8 +260,10 @@ describe('worker release once the exact process is proven exited', () => {
       await expect(
         call('orchestration.workerRelease', { dispatch: dispatchId })
       ).resolves.toMatchObject({ state: 'release_unknown', processAction: 'none' })
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).not.toBe('released')
-      expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+      expect(
+        db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
+      ).not.toBe('released')
+      expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
     })
 
     it('releases once neither generation lists the worker', async () => {
@@ -298,7 +302,9 @@ describe('worker release once the exact process is proven exited', () => {
           await expect(
             call('orchestration.workerRelease', { dispatch: dispatchId })
           ).resolves.toMatchObject({ state: 'release_unknown', processAction: 'none' })
-          expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state).toBe('owned')
+          expect(
+            db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state
+          ).toBe('owned')
         } finally {
           rmSync(runtimeDir, { recursive: true, force: true })
         }
@@ -311,7 +317,7 @@ describe('worker release once the exact process is proven exited', () => {
       const content = '{"version":3,"agent":"claude","sessionId":"kept-session"}'
       const dispatchId = await stoppedWorkerFromBeforeTheSweep((resourceId, owner) => {
         saveSession(resourceId, 'newer-session')
-        db.storeWorkerTerminalArchiveBeforeStop({
+        db.terminalArchives.storeWorkerTerminalArchiveBeforeStop({
           dispatchId: owner,
           resourceId,
           kind: 'transcript_pin',
@@ -323,8 +329,10 @@ describe('worker release once the exact process is proven exited', () => {
 
       await sweepStoppedWorkerTerminals(runtime, () => false)
 
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
-      expect(db.getWorkerTerminalArchive(dispatchId)?.content).toBe(content)
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+        'released'
+      )
+      expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)?.content).toBe(content)
     })
 
     it('refuses when the daemon inventory is incomplete', async () => {
@@ -373,7 +381,7 @@ describe('worker release once the exact process is proven exited', () => {
     // The winner alone announces the transition.
     expect(
       vi
-        .mocked(runtime.notifyMessageArrived)
+        .mocked(runtime.parts.mail.notifyMessageArrived)
         .mock.calls.filter(
           ([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status'
         )

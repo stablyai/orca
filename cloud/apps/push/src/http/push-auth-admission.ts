@@ -5,7 +5,9 @@ export class PushAuthAdmission {
 
   async run<T>(operation: () => Promise<T>): Promise<T | null> {
     if (this.active >= 4) {
-      if (this.waiting.length >= 32) return null
+      if (this.waiting.length >= 32) {
+        return null
+      }
       await new Promise<void>((resolve) => this.waiting.push(resolve))
     } else {
       this.active++
@@ -14,8 +16,11 @@ export class PushAuthAdmission {
       return await operation()
     } finally {
       const next = this.waiting.shift()
-      if (next) next()
-      else this.active--
+      if (next) {
+        next()
+      } else {
+        this.active--
+      }
     }
   }
 }

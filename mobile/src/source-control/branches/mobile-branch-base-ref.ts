@@ -58,7 +58,7 @@ export async function readMobileSavedBaseRefs(
     (worktreeShow ?? worktreeSummaryRead.request(client, { worktree: `id:${worktreeId}` })).catch(
       () => null
     ),
-    repoBaseRefListRead.request(client).catch(() => null)
+    repoBaseRefListRead.request(client, { deferInlineIcons: true }).catch(() => null)
   ])
   const worktree = worktreeReply && worktreeSummaryRead.interpret(worktreeReply)
   const repos = repoReply && repoBaseRefListRead.interpret(repoReply)

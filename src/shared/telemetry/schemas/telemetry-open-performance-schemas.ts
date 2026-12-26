@@ -1,0 +1,124 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+
+export const OPEN_TIMING_BANDS = [
+  'lt_100ms',
+  'lt_300ms',
+  'lt_500ms',
+  'lt_1s',
+  'lt_3s',
+  'lt_10s'
+] as const
+
+export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
+
+export const CHAT_OPEN_FAILURE_REASONS = [
+  'unreadable',
+  'refused',
+  'read_error',
+  'timed_out'
+] as const
+
+export const WORKSPACE_OPEN_FAILURE_REASONS = ['missing', 'path_blocked', 'stalled'] as const
+
+export const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'] as const
+
+export const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
+
+export type OpenTimingBand = (typeof OPEN_TIMING_BANDS)[number]
+export type OpenWorkspaceCountBucket = (typeof OPEN_WORKSPACE_COUNT_BUCKETS)[number]
+export type ChatOpenFailureReason = (typeof CHAT_OPEN_FAILURE_REASONS)[number]
+export type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
+export type HostFoldersTimingBand = (typeof HOST_FOLDERS_TIMING_BANDS)[number]
+export type HostFoldersFailureReason = (typeof HOST_FOLDERS_FAILURE_REASONS)[number]
+
+export type OpenPerformanceCountKey =
+  | `chat_first_${OpenTimingBand}`
+  | `chat_later_${OpenTimingBand}`
+  | `workspace_first_${OpenTimingBand}`
+  | `workspace_repeat_${OpenTimingBand}`
+  | `chat_failed_${ChatOpenFailureReason}`
+  | `workspace_failed_${WorkspaceOpenFailureReason}`
+  | `host_folders_${HostFoldersTimingBand}`
+  | `host_folders_failed_${HostFoldersFailureReason}`
+
+export const openPerformanceCountSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('chat'), band: z.enum(OPEN_TIMING_BANDS) }).strict(),
+    z
+      .object({ kind: z.literal('chat_failed'), reason: z.enum(CHAT_OPEN_FAILURE_REASONS) })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('workspace'),
+        first: z.boolean(),
+        band: z.enum(OPEN_TIMING_BANDS),
+        workspaceCountBucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional()
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('workspace_failed'),
+        reason: z.enum(WORKSPACE_OPEN_FAILURE_REASONS)
+      })
+      .strict(),
+    z.object({ kind: z.literal('host_folders'), band: z.enum(HOST_FOLDERS_TIMING_BANDS) }).strict(),
+    z
+      .object({
+        kind: z.literal('host_folders_failed'),
+        reason: z.enum(HOST_FOLDERS_FAILURE_REASONS)
+      })
+      .strict()
+  ])
+)
+
+export type OpenPerformanceCountInput = z.infer<typeof openPerformanceCountSchema>
+
+export const openPerformanceSummarySchema = lazyZodSchema(() => {
+  const count = z.number().int().positive().optional()
+  return z
+    .object({
+      usage_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      sample_rate: z.literal(0.05),
+      workspace_count_bucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional(),
+      chat_first_lt_100ms: count,
+      chat_first_lt_300ms: count,
+      chat_first_lt_500ms: count,
+      chat_first_lt_1s: count,
+      chat_first_lt_3s: count,
+      chat_first_lt_10s: count,
+      chat_later_lt_100ms: count,
+      chat_later_lt_300ms: count,
+      chat_later_lt_500ms: count,
+      chat_later_lt_1s: count,
+      chat_later_lt_3s: count,
+      chat_later_lt_10s: count,
+      workspace_first_lt_100ms: count,
+      workspace_first_lt_300ms: count,
+      workspace_first_lt_500ms: count,
+      workspace_first_lt_1s: count,
+      workspace_first_lt_3s: count,
+      workspace_first_lt_10s: count,
+      workspace_repeat_lt_100ms: count,
+      workspace_repeat_lt_300ms: count,
+      workspace_repeat_lt_500ms: count,
+      workspace_repeat_lt_1s: count,
+      workspace_repeat_lt_3s: count,
+      workspace_repeat_lt_10s: count,
+      chat_failed_unreadable: count,
+      chat_failed_refused: count,
+      chat_failed_read_error: count,
+      chat_failed_timed_out: count,
+      workspace_failed_missing: count,
+      workspace_failed_path_blocked: count,
+      workspace_failed_stalled: count,
+      host_folders_lt_1s: count,
+      host_folders_lt_3s: count,
+      host_folders_lt_10s: count,
+      host_folders_over_10s: count,
+      host_folders_failed_unreachable: count,
+      host_folders_failed_timed_out: count,
+      host_folders_failed_refused: count
+    })
+    .strict()
+})

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-for'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -38,7 +38,7 @@ function precheckSession(
 ): string | undefined {
   const db = new OrchestrationDb(':memory:')
   if (actsFor) {
-    db.recordBotConversationActsFor('named-chat', { actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor('named-chat', { actsFor })
   }
   const sources = {
     getOrchestrationDb: () => db,

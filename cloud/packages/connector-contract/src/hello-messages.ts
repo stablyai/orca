@@ -5,7 +5,12 @@ import { readHelloTriggers } from './trigger-messages.js'
 import { WebhookHookIdSchema } from './webhook-messages.js'
 import { webhookRuleId } from './webhook-names.js'
 import { CONNECTOR_PLACE_SOURCES, ConnectorHostDescription } from './connector-wire-scalars.js'
-import { AgentCardSchema, BotPurposeSchema, ConnectorBotShareSchema, SharePublicKeySchema } from './share-messages.js'
+import {
+  AgentCardSchema,
+  BotPurposeSchema,
+  ConnectorBotShareSchema,
+  SharePublicKeySchema
+} from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 
 export const CONNECTOR_PROMPT_KINDS = ['approval', 'question'] as const

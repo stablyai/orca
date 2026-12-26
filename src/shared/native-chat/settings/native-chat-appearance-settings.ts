@@ -228,13 +228,6 @@ export function resetNativeChatAppearanceSettings(
   )
 }
 
-export type NativeChatPromptSuggestionSettingsSlice = Pick<
-  NativeChatGlobalSettings,
-  | 'nativeChatPromptSuggestions'
-  | 'nativeChatPromptSuggestionsFallback'
-  | 'nativeChatPromptSuggestionPredictor'
->
-
 /** Only explicit OFF stops this client asking for, and showing, suggested next prompts. */
 export function nativeChatShowsPromptSuggestions(
   settings: { readonly nativeChatPromptSuggestions?: unknown } | null | undefined

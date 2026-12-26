@@ -7,10 +7,7 @@ import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../command-runner/git-runtime-options'
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export function pushTargetWithLocalBranch(
   pushTarget: GitPushTarget,
@@ -60,7 +57,7 @@ async function readConfiguredBranchUpstream(
   branchName: string,
   options: GitRuntimeOptions
 ): Promise<{ remote: string; merge: string } | null> {
-  const pattern = `^branch\\.${escapeRegExp(branchName)}\\.(remote|merge)$`
+  const pattern = `^branch\\.${escapeRegex(branchName)}\\.(remote|merge)$`
   try {
     const { stdout } = await gitExecFileAsync(
       ['config', '--null', '--get-regexp', pattern],

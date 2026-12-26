@@ -2,7 +2,7 @@ import { createContext } from 'react'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botMentionLabel
-} from '../../../../../src/shared/bots/bot-mention-context'
+} from '../../../../../src/shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../../src/shared/bot-roster'
 import {
   SLACK_MENTION_HREF,

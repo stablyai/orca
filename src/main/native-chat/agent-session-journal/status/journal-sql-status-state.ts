@@ -30,7 +30,6 @@ import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-ques
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 
-export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
 

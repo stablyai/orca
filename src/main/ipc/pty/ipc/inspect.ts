@@ -245,6 +245,16 @@ export function installPtyInspectIpcHandlers(deps: {
     }
   )
 
+  ipcMain.handle(
+    'pty:confirmMouseTrackingStale',
+    async (_event, args: { id: string }): Promise<boolean> => {
+      if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
+        return false
+      }
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
+    }
+  )
+
   // Split panes inherit live shell cwd; empty means unknown and lets the renderer fall back.
   ipcMain.handle('pty:getCwd', async (_event, args: { id: string }): Promise<string> => {
     try {

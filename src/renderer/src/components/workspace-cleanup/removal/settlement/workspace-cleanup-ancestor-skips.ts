@@ -1,8 +1,5 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import {
@@ -44,23 +41,6 @@ export function getSkippedAncestorMessage(provisional: boolean): string {
         'auto.components.workspace.cleanup.backgroundRemoval.skippedAncestor',
         'Skipped because a nested workspace could not be removed.'
       )
-}
-
-export function isStrictWorkspaceCleanupDescendant(
-  parent: WorkspaceCleanupCandidate,
-  child: WorkspaceCleanupCandidate
-): boolean {
-  return (
-    getWorkspaceCleanupCandidateHostId(parent) === getWorkspaceCleanupCandidateHostId(child) &&
-    isStrictWorkspaceCleanupDescendantPath(parent.path, child.path)
-  )
-}
-
-function isStrictWorkspaceCleanupDescendantPath(parentPath: string, childPath: string): boolean {
-  return (
-    normalizeRuntimePathForComparison(parentPath) !==
-      normalizeRuntimePathForComparison(childPath) && isPathInsideOrEqual(parentPath, childPath)
-  )
 }
 
 export function getWorkspaceCleanupCandidatePathKey(candidate: WorkspaceCleanupCandidate): string {
