@@ -33,12 +33,14 @@ export function agentLaunchChoiceUpdates(
     return {}
   }
   const permissionMode = resolveAgentPermission(agent, settings).choice
-  const userArgs = input.userArgs ?? settings.agentDefaultArgs?.[agent] ?? ''
+  const storedArgs = settings.agentDefaultArgs?.[agent]
+  const userArgs = input.userArgs ?? storedArgs ?? ''
+  // A flag typed along with this pick is the user's own; only a stored one is a leftover.
+  const replacesStoredFlag =
+    input.patch?.permissionMode && liftAgentPermissionArgs(agent, storedArgs).choice
   const result = reconcileAgentChoiceArgs({
     agent,
-    userArgs: input.patch?.permissionMode
-      ? liftAgentPermissionArgs(agent, userArgs).args
-      : userArgs,
+    userArgs: replacesStoredFlag ? liftAgentPermissionArgs(agent, userArgs).args : userArgs,
     choices: {
       ...settings.agentLaunchChoices?.[agent],
       ...(legacy?.target === 'terminal' ? {} : { permissionMode })

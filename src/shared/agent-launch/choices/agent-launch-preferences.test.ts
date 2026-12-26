@@ -78,4 +78,14 @@ describe('a chosen permission over a flag left in stored Arguments', () => {
       launchArgs({ type: 'launch-choices', agent: 'claude', patch: { permissionMode: 'own' } })
     ).toEqual(['--verbose', ...untouched])
   })
+
+  it('keeps a flag typed along with the choice when none was stored', () => {
+    const [, , grok] = launchArgs({
+      type: 'launch-choices',
+      agent: 'grok',
+      patch: { permissionMode: 'own' },
+      userArgs: '--permission-mode bypassPermissions'
+    })
+    expect(grok).toBe('--permission-mode bypassPermissions')
+  })
 })
