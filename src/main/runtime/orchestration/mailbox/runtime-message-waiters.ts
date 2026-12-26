@@ -7,16 +7,12 @@ export class MessageWake {
   private readonly taken = new Map<string, MailboxDeliveryBatch>()
   private readonly claimed = new Map<string, MailboxDeliveryBatch>()
 
-  constructor(private readonly runChecks: readonly Promise<boolean>[] = []) {}
+  constructor(private readonly runChecks: readonly Promise<readonly string[]>[] = []) {}
 
   /** A peek can finish before the consuming check woken by the same notification. */
-  onRunChecksEmpty(reconsider: () => void): void {
+  onRunChecksEnded(reconsider: (taken: ReadonlySet<string>) => void): void {
     if (this.runChecks.length) {
-      void Promise.all(this.runChecks).then((delivered) => {
-        if (!delivered.some(Boolean)) {
-          reconsider()
-        }
-      })
+      void Promise.all(this.runChecks).then((batches) => reconsider(new Set(batches.flat())))
     }
   }
 
@@ -55,8 +51,8 @@ export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
 export type RuntimeMessageWaiter = {
   handle: string
-  /** Resolves when this Run check returns, including after any audience re-waits. */
-  runCheck?: Promise<boolean>
+  /** Message IDs this Run check took, including after any audience re-waits. */
+  runCheck?: Promise<readonly string[]>
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
@@ -102,7 +98,7 @@ export class RuntimeMessageWaiters {
   wait(
     handle: string,
     options?: {
-      runCheck?: Promise<boolean>
+      runCheck?: Promise<readonly string[]>
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal

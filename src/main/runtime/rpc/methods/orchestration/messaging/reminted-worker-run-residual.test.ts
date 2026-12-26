@@ -7,7 +7,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
-import { readCoordinatorMailCount } from '../../../../orchestration/db/messages/dispatch-read-mail'
+import { readCoordinatorMailSnapshot } from '../../../../orchestration/db/messages/dispatch-read-mail'
 import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 
 const WORKER_HANDLE = 'term_worker-lead'
@@ -199,7 +199,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     expect(reports()).toHaveLength(1)
   })
 
-  it.each(['peek', 'fenced', 'take', 'peek and take'] as const)(
+  it.each(['peek', 'fenced', 'take', 'peek and take', 'child mail', 'reminted peek'] as const)(
     'decides a held finish when the notified Run check ends with %s',
     async (outcome) => {
       const { dispatchId, leadRunId } = setup()
@@ -218,10 +218,17 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
           ready.resolve()
           return pending
         })
-        const result = check(WORKER_HANDLE, ctx, { run: leadRunId, wait: true, peek })
+        const result = check(WORKER_HANDLE, outcome === 'reminted peek' ? staleEnv() : ctx, {
+          run: leadRunId,
+          wait: true,
+          peek
+        })
         return { ready: ready.promise, result }
       }
-      const first = start(outcome.startsWith('peek'))
+      if (outcome === 'reminted peek') {
+        liveHandle = REISSUED_HANDLE
+      }
+      const first = start(outcome.includes('peek'))
       await first.ready
       const second = outcome === 'peek and take' ? start(false) : undefined
       await second?.ready
@@ -233,16 +240,25 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
             presence: 'at-rest',
             fence: 'held',
             legacyStopKey: 'held',
-            rest: { reason: 'finished', from: WORKER_HANDLE, lastOutput: undefined }
+            rest: { reason: 'finished', from: liveHandle, lastOutput: undefined, mailTaken: 1 }
           },
           deps
         )
       ).toBe(false)
-      await harness.call(
-        'orchestration.send',
-        { from: 'term_coord', to: `dispatch:${dispatchId}`, subject: 'waiting' },
-        ctx
-      )
+      if (outcome === 'child mail' || outcome === 'reminted peek') {
+        db.messages.insertMessage({
+          from: 'term_helper',
+          to: mailbox,
+          subject: 'waiting',
+          runId: leadRunId
+        })
+      } else {
+        await harness.call(
+          'orchestration.send',
+          { from: 'term_coord', to: `dispatch:${dispatchId}`, subject: 'waiting' },
+          ctx
+        )
+      }
       messageWaiters.notify(mailbox)
       if (outcome === 'fenced') {
         db.runBindings.bindRun({
@@ -256,7 +272,10 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
         await second?.result
       }
       const consumed = outcome === 'take' || outcome === 'peek and take'
-      expect(readCoordinatorMailCount(db, dispatchId)).toBe(consumed ? 2 : 1)
+      expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(consumed ? 2 : 1)
+      expect(db.inbox.getUnreadMessages(mailbox)).toHaveLength(
+        consumed || outcome === 'child mail' ? 0 : 1
+      )
       expect(reports()).toHaveLength(consumed ? 0 : 1)
       expect([...deps.redirectedMailWaits!.release(mailbox)]).toEqual([])
     }
@@ -269,11 +288,28 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       { from: 'term_coord', to: '@all', subject: 'group' },
       ctx
     )
-    expect(readCoordinatorMailCount(db, dispatchId)).toBe(0)
+    expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(0)
     await expect(check(WORKER_HANDLE, ctx, { run: leadRunId })).resolves.toMatchObject({
       messages: [{ subject: 'group' }]
     })
-    expect(readCoordinatorMailCount(db, dispatchId)).toBe(1)
+    expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(1)
+  })
+
+  it('does not credit a reused terminal when the group recipient lacks a recorded process', async () => {
+    const { dispatchId, leadRunId } = setup()
+    db.db
+      .prepare('UPDATE dispatch_contexts SET process_incarnation = NULL WHERE id = ?')
+      .run(dispatchId)
+    paneIncarnation = REPLACEMENT
+    await harness.call(
+      'orchestration.send',
+      { from: 'term_coord', to: '@all', subject: 'group' },
+      ctx
+    )
+    await expect(check(WORKER_HANDLE, ctx, { run: leadRunId })).resolves.toMatchObject({
+      messages: [{ subject: 'group' }]
+    })
+    expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(0)
   })
 
   it.each([
@@ -299,7 +335,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       paneIncarnation = process
       const checked = await check(handle, ctx, { run: leadRunId })
       expect(checkedBodies(checked)).toEqual(['redirected'])
-      expect(readCoordinatorMailCount(db, dispatchId)).toBe(count)
+      expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(count)
     }
   )
 

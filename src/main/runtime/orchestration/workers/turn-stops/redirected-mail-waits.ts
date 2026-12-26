@@ -1,6 +1,9 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { resolveRunBoundDispatchRecipient } from '../../../rpc/methods/orchestration/messaging/recipient-routing'
+import {
+  currentDispatchAssigneeRun,
+  selectRunBoundDispatchRecipient
+} from '../../../rpc/methods/orchestration/messaging/recipient-routing'
 import type { RuntimeMessageWaiters } from '../../mailbox/runtime-message-waiters'
 
 /** Workers resting while they wait on their own Run, where their Dispatch's mail is redirected. */
@@ -14,7 +17,25 @@ export class RedirectedMailWaits {
   ) {}
 
   hold(db: OrchestrationDb, dispatchId: string): boolean {
-    const mailbox = resolveRunBoundDispatchRecipient(this.runtime, db, dispatchId)?.to
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
+      return false
+    }
+    const { assignee_handle, process_incarnation, host_scope } = dispatch
+    const recovered =
+      !dispatch.assignee_orca_session_id &&
+      process_incarnation &&
+      dispatch.assignee_pane_key &&
+      assignee_handle &&
+      !this.runtime.getLiveTerminalPaneKey(assignee_handle)
+        ? this.runtime.resolveTerminalHandleByProcessIncarnation(process_incarnation, host_scope)
+        : null
+    const run = currentDispatchAssigneeRun(
+      this.runtime,
+      db,
+      recovered ? { ...dispatch, assignee_handle: recovered } : dispatch
+    )
+    const mailbox = selectRunBoundDispatchRecipient(dispatch, run)?.to
     if (!mailbox || !this.messageWaiters().has(mailbox)) {
       return false
     }

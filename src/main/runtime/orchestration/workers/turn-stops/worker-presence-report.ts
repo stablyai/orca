@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
-import { readCoordinatorMailCount } from '../../db/messages/dispatch-read-mail'
+import { coordinatorMailAtStop } from '../../db/messages/dispatch-read-mail'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { confirmUnknownWorkerStart, observeWorkerWorking } from './worker-working-observation'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from '../../db/federation/remote-attachment-liveness'
@@ -164,7 +164,7 @@ export function reconsiderWorkerRest(
   return row && target ? reconcileWorkerReport(db, target, { ...row, changed: false }, deps) : false
 }
 
-/** A worker's wait for mail that ended empty no longer holds back its rest. */
+/** A wait that ended without taking coordinator mail no longer holds back the worker's rest. */
 export function reconsiderRestAfterWait(mailbox: string, deps: WorkerTurnStopReportDeps): void {
   const db = deps.getDb()
   if (!db || !mailbox.startsWith('dispatch:')) {
@@ -263,10 +263,10 @@ function reconcileWorkerReport(
   if (!isWorkerGone(rest.reason) && db.workerStops.isWorkerStopRequested(dispatchId)) {
     return keep()
   }
-  const finishedMail =
-    rest.reason === 'finished'
-      ? (rest.mailTaken ?? readCoordinatorMailCount(db, dispatchId))
-      : undefined
+  const finishedMail = coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake)
+  if (finishedMail === 'woken') {
+    return keep()
+  }
   if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
     const transientlyHeld =
       deps.isWaitingForMail(`dispatch:${dispatchId}`) ||

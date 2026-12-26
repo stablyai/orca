@@ -9,7 +9,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { orcaSessionAddressSql } from '../orca-session-address-sql'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
-import { mailTakerKey, stampQuestionTakes, type MailTaker } from './mail-taker'
+import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, captureMailboxRead } from './message-read-mailboxes'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
@@ -78,9 +78,8 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
              SELECT d.id FROM dispatch_contexts d
              WHERE d.id = messages.redirected_dispatch_id
                AND CASE
-                 WHEN d.assignee_orca_session_id IS NULL AND d.process_incarnation IS NOT NULL
-                   THEN d.process_incarnation = ? AND (d.assignee_handle = ? OR d.id = ?)
-                 ELSE COALESCE('session:' || d.assignee_orca_session_id, 'terminal:' || d.assignee_handle) = ?
+                 WHEN d.assignee_orca_session_id IS NOT NULL THEN d.assignee_orca_session_id = ?
+                 ELSE d.process_incarnation = ? AND (d.assignee_handle = ? OR d.id = ?)
                END
                AND (messages.from_handle IN (
                  'run:' || d.run_id, 'dispatch:' || d.creator_dispatch_id, d.creator_handle,
@@ -92,10 +91,10 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
            ) ELSE taken_for_dispatch_id END
        WHERE id IN (${placeholders})`,
     [
+      taker.kind === 'session' ? taker.sessionId : null,
       terminal?.processIncarnation ?? null,
       terminal?.handle ?? null,
-      terminal?.remintedDispatchId ?? null,
-      mailTakerKey(taker)
+      terminal?.remintedDispatchId ?? null
     ],
     (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true

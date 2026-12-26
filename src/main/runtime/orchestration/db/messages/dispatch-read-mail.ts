@@ -25,11 +25,24 @@ type CoordinatorMailSnapshot = {
   latestCoordinatorSequence?: number
 }
 
-/** How much mail from above (its coordinator, or Orca for it) the worker has consumed, in any order.
- *  Mail a worker of the Run sent while its Dispatch was open (this worker's own heartbeats, its helpers'
- *  reports, a sibling's broadcast) does not count, nor does mail it has not taken yet. */
-export function readCoordinatorMailCount(db: OrchestrationDb, dispatchId: string): number {
-  return readCoordinatorMessages(db, dispatchId).length
+/** Only coordinator mail taken by this wake supersedes a pending finish. Unrelated Run mail
+ *  leaves the worker's stop-time count in force. */
+export function coordinatorMailAtStop(
+  db: OrchestrationDb,
+  dispatchId: string,
+  stop: { reason: string; mailTaken?: number },
+  takenOnWake?: ReadonlySet<string>
+): number | 'woken' | undefined {
+  if (stop.reason !== 'finished') {
+    return undefined
+  }
+  if (stop.mailTaken !== undefined && !takenOnWake?.size) {
+    return stop.mailTaken
+  }
+  const mail = readCoordinatorMessages(db, dispatchId)
+  return takenOnWake && mail.some(({ id }) => takenOnWake.has(id))
+    ? 'woken'
+    : (stop.mailTaken ?? mail.length)
 }
 
 /** Captures both the consumed count and highest consumed sequence at stop time. */
@@ -61,6 +74,7 @@ export function latestConsumedCoordinatorMessage(
     : allConsumed.at(-1)
 }
 
+/** Excludes the worker's own heartbeats, helpers' reports and sibling broadcasts. */
 function readCoordinatorMessages(
   db: OrchestrationDb,
   dispatchId: string

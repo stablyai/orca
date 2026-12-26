@@ -53,15 +53,16 @@ export class RestartWorkerStopReporter {
       this.host.messageWaiters.onWaitEnded((mailbox, notification) => {
         const { reportDeps } = this.host
         const held = [...(reportDeps.redirectedMailWaits?.release(mailbox) ?? [])]
-        const reconsider = () => {
+        const reconsider = (takenOnWake?: ReadonlySet<string>) => {
+          const deps = takenOnWake?.size ? { ...reportDeps, takenOnWake } : reportDeps
           for (const resting of [mailbox, ...held]) {
-            reconsiderRestAfterWait(resting, reportDeps)
+            reconsiderRestAfterWait(resting, deps)
           }
         }
         if (!notification) {
           reconsider()
         } else if (held.length) {
-          notification.onRunChecksEmpty(reconsider)
+          notification.onRunChecksEnded(reconsider)
         }
       })
     }
