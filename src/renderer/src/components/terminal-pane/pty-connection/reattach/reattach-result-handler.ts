@@ -7,7 +7,7 @@ import {
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import type { PtyBufferSnapshot, PtyConnectResult } from '../../pty-transport/pty-transport-types'
-import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 // Inspect stale-account state only after a concrete PTY attaches.
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { useAppStore } from '@/store/index'
@@ -21,6 +21,7 @@ import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types
 
 import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAttachAttempt, PanePtyIdentity } from '../pane-session-field-groups'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import { createReattachPayloadHandlers } from './apply-reattach-payload'
@@ -32,48 +33,36 @@ import {
 import {
   classifyParkRevealSnapshot,
   type ParkRevealNoHostImageReason,
-  type ParkRevealRetryLedger
+  type ParkRevealRetryLedger,
+  type ParkRevealSnapshotVerdictMembers
 } from '../output-restore/park-reveal-snapshot-verdict'
 
 type ReattachResultSession = ReattachPayloadSession &
+  PaneAttachAttempt &
+  PanePtyIdentity &
+  ParkRevealSnapshotVerdictMembers &
   Pick<
     ConnectPanePtySession,
-    | 'agentCompletionCoordinator'
-    | 'buildColdRestoreAgentResumeStartup'
-    | 'discardAgentPreReadyDraft'
-    | 'mainStartAttach'
-    | 'runtimeEnvironmentId'
-    | 'activePanePtyBinding'
-    | 'activePanePtyBindingBoundAt'
-    | 'authoritativeReattachGeneration'
-    | 'cacheKey'
-    | 'deps'
-    | 'disposed'
-    | 'handleReattachResult'
-    | 'mountFollowsTerminalPark'
-    | 'noteBoundProcessIncarnation'
-    | 'registerEffectiveLaunchConfig'
-    | 'cancelSavedResumeStartup'
-    | 'registerPaneSerializerFor'
-    | 'registerSideEffectFactConsumerForPty'
-    | 'reportPanePtyVisibility'
-    | 'retryUnverifiableParkRevealSnapshot'
-    | 'sampleVisiblePaneForegroundAgent'
-    | 'warnParkRevealNoHostImage'
-    | 'scheduleReattachIdleAgentCursorReset'
-    | 'serializeHiddenOutputSnapshot'
-    | 'settlePaneAttachAttempt'
-    | 'setPanePtyFitBinding'
-    | 'startFreshColdRestoreAgentResume'
-    | 'structuralReplayCoordinator'
     | 'syncPanePtyLayoutBinding'
-    | 'clearExitedPanePtyLayoutBinding'
+    | 'startFreshColdRestoreAgentResume'
+    | 'setPanePtyFitBinding'
+    | 'activePanePtyBindingBoundAt'
+    | 'discardAgentPreReadyDraft'
+    | 'reportPanePtyVisibility'
+    | 'registerSideEffectFactConsumerForPty'
     | 'syncHiddenRendererPtyDelivery'
-    | 'transportStreamGeneration'
-  > & { remotePtyIncarnationId?: string | null }
+    | 'agentCompletionCoordinator'
+    | 'sampleVisiblePaneForegroundAgent'
+    | 'mountFollowsTerminalPark'
+    | 'serializeHiddenOutputSnapshot'
+    | 'scheduleReattachIdleAgentCursorReset'
+    | 'mainLaunchFacts'
+    | 'applyInitialAgentStatus'
+    | 'hiddenRestore'
+  >
 
-export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
-  const session = sessionBag as unknown as ReattachResultSession
+export function bindHandleReattachResult(sessionBag: ReattachResultSession): void {
+  const session = sessionBag
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,
@@ -95,8 +84,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (!isCurrentReattachTransport()) {
       return false
     }
-    // Bump generation only after ownership admission so superseded results cannot cancel current snapshot prepaint.
-    session.authoritativeReattachGeneration += 1
     const connectResult =
       result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
     if (connectResult?.incarnationId) {
@@ -296,16 +283,15 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       reattachPayloadApplied: !shouldApplyStructuralPayload,
       skippedAltFrameCaptureCols: null
     }
-    const { applyReattachPayload, fitAfterReattachRestore } = createReattachPayloadHandlers(
-      session,
-      reattachPayload
-    )
+    const { applyReattachPayload, fitAfterReattachRestore, restoreImagesAfterPresent } =
+      createReattachPayloadHandlers(session, reattachPayload)
     if (shouldApplyStructuralPayload) {
       await runStructuralReattachAfterWebgl(
         sessionBag,
         reattachPayload,
         applyReattachPayload,
-        fitAfterReattachRestore
+        fitAfterReattachRestore,
+        restoreImagesAfterPresent
       )
     } else {
       await applyReattachPayload()

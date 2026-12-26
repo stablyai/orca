@@ -35,7 +35,7 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   }
   const gitOptions = localGitOptionsForTerminalSpawn(store, repo)
   const worktree = worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
-  // A restore's spawn is no user act (E9): a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
+  // A restore's spawn is no user act: a stopped distro skips it; remoteCreated stays false, so a later spawn retries.
   const blockedDistro = wslUserStart
     ? Promise.resolve(null)
     : blockedWslDistroForPath(worktreePath, gitOptions.wslDistro)
@@ -44,9 +44,9 @@ export function triggerTerminalSpawnPushTargetMaterialization(
       if (blocked) {
         return
       }
-      // Lazy: only deferred fork remotes reach the worktree-remote stack.
+      // Lazy: only deferred fork remotes need this.
       const { materializeWorktreePushTargetRemote } =
-        await import('../../../ipc/worktrees/worktree-remote')
+        await import('../../../git/remotes/worktree-push-target-materialization')
       await materializeWorktreePushTargetRemote(
         worktreePath,
         pushTarget,

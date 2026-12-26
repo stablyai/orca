@@ -37,6 +37,10 @@ function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] | nu
   if (cached !== undefined) {
     return cached
   }
+  if (message.blocks.length === 1 && message.blocks[0]!.type !== 'tool-call') {
+    acceptedTaskCalls.set(message, null)
+    return null
+  }
   let calls: AcceptedTaskCall[] | null = null
   const pairs = pairToolBlocks(message.blocks)
   for (let i = 0; i < pairs.length; i++) {
@@ -52,11 +56,14 @@ function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] | nu
   return calls
 }
 
+const NO_PREDECESSORS: ReadonlyMap<string, NativeChatTaskListPredecessors> = new Map()
+
 /** Store call identities so unchanged rows stay memoized, while prepends replace their context. */
 export function nativeChatTaskListPredecessors(
   messages: readonly NativeChatMessage[]
-): Map<string, NativeChatTaskListPredecessors> {
-  const history = new Map<string, NativeChatTaskListPredecessors>()
+): ReadonlyMap<string, Readonly<NativeChatTaskListPredecessors>> {
+  let history: Map<string, NativeChatTaskListPredecessors> | undefined
+  let snapshot: NativeChatTaskListPredecessors | undefined
   const previous: NativeChatTaskListPredecessors = {}
   const activeByKey = new Map<string, NativeChatToolCallBlock>()
   for (const message of messages) {
@@ -64,6 +71,7 @@ export function nativeChatTaskListPredecessors(
     if (clearedPlanId) {
       const key = `plan:${clearedPlanId}`
       if (previous.update_plan && previous.update_plan === activeByKey.get(key)) {
+        snapshot = undefined
         delete previous.update_plan
       }
       activeByKey.delete(key)
@@ -71,7 +79,11 @@ export function nativeChatTaskListPredecessors(
     }
     const calls = message.role === 'user' ? null : taskCalls(message)
     if (!calls) {
-      history.set(message.id, { ...previous })
+      // Rows before the first task need no entry. Later rows can share the same calls.
+      if (history) {
+        snapshot ??= { ...previous }
+        history.set(message.id, snapshot)
+      }
       continue
     }
     const rowPredecessors: NativeChatTaskListPredecessors = { ...previous }
@@ -82,6 +94,8 @@ export function nativeChatTaskListPredecessors(
         break
       }
     }
+    snapshot = undefined
+    history ??= new Map()
     history.set(message.id, rowPredecessors)
     for (let i = 0; i < calls.length; i++) {
       const { tool, key, call } = calls[i]!
@@ -89,7 +103,7 @@ export function nativeChatTaskListPredecessors(
       activeByKey.set(key, call)
     }
   }
-  return history
+  return history ?? NO_PREDECESSORS
 }
 
 export function buildNativeChatTaskListRows(

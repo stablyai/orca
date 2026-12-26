@@ -6,20 +6,28 @@ import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
+import {
+  MUSE_ACCOUNT_ARGS,
+  MUSE_ACCOUNT_INPUT,
+  parseMuseLoginIdentity
+} from './muse-login-identity'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 
 // `muse usage --json` reads the subscription allowance without a model turn (Muse 1.4.13+).
 const MUSE_USAGE_ARGS: readonly string[] = ['usage', '--json']
 const MUSE_HELP_ARGS: readonly string[] = ['--help']
-// The shared fetch queue waits for Muse, so cap the whole probe near 8s. Warm reads take ~1s.
+// The shared fetch queue waits for Muse, so cap the whole probe near 10s. Warm reads take ~1s.
 const MUSE_USAGE_TIMEOUT_MS = 6_000
 const MUSE_HELP_TIMEOUT_MS = 2_000
+const MUSE_ACCOUNT_TIMEOUT_MS = 2_000
+// Muse may restate one weekly reset a little differently between reads.
+const SAME_WEEKLY_RESET_MS = 60_000
 const MUSE_MAX_OUTPUT_BYTES = 64 * 1024
 // The launcher must not self-update or start a device sign-in from a background poll.
 const MUSE_PROBE_ENV = {
@@ -30,6 +38,8 @@ const MUSE_PROBE_ENV = {
 } as const
 
 export type FetchMuseRateLimitsOptions = {
+  /** The reading on screen, whose weekly figure a reading without one may keep. */
+  previous?: ProviderRateLimits | null
   signal?: AbortSignal
   runCommand?: typeof runProcess
   resolveCommand?: typeof resolveCommandOnLocalPath
@@ -43,7 +53,8 @@ function failure(
   status: 'unavailable' | 'error',
   failureKind: UsageRateLimitFailureKind,
   error: string,
-  updatedAt: number
+  updatedAt: number,
+  apiKeyBilling?: true
 ): ProviderRateLimits {
   return {
     provider: 'muse',
@@ -52,7 +63,12 @@ function failure(
     updatedAt,
     error,
     status,
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind,
+      ...(apiKeyBilling ? { apiKeyBilling } : {})
+    }
   }
 }
 
@@ -79,6 +95,30 @@ async function launcherIdentity(launcherPath: string): Promise<string | null> {
 function showsSignedOut(output: string): boolean {
   // Muse 1.4.14 prints "not logged in: run `muse login` first".
   return /\bnot (?:logged|signed) in\b/i.test(output)
+}
+
+/** What `reading` already proves about its login, or null when only `account/read` can tell. */
+function knownMuseLogin(
+  reading: ProviderRateLimits,
+  previous: ProviderRateLimits | null | undefined,
+  now: number
+): { login: string | undefined } | null {
+  const login = previous?.usageMetadata?.authProvenance
+  const previousResetsAt = previous?.weekly?.resetsAt ?? null
+  if (reading.status !== 'ok') {
+    // The login only matters when there is a figure to keep.
+    return login && previousResetsAt !== null && previousResetsAt > now
+      ? null
+      : { login: undefined }
+  }
+  const resetsAt = reading.weekly?.resetsAt ?? null
+  if (resetsAt === null) {
+    return { login: undefined }
+  }
+  // Each login has its own weekly reset, so the same reset is the same login.
+  return previousResetsAt !== null && Math.abs(resetsAt - previousResetsAt) < SAME_WEEKLY_RESET_MS
+    ? { login }
+    : null
 }
 
 // Runs on the execution owner's machine; remote owners publish their own Muse reading.
@@ -114,7 +154,7 @@ export async function fetchMuseRateLimits(
     }
     const install = await resolveMuseInstall(program)
     let cwd = (options.resolveCwd ?? resolveHiddenProbeCwd)()
-    const runMuseCommand = (args: readonly string[], timeoutMs: number) =>
+    const runMuseCommand = (args: readonly string[], timeoutMs: number, input?: string) =>
       withHiddenProbeCwdRecovery(
         cwd,
         (probeCwd) => {
@@ -126,7 +166,8 @@ export async function fetchMuseRateLimits(
             maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
             signal: options.signal,
             args,
-            timeoutMs
+            timeoutMs,
+            input
           })
         },
         { signal: options.signal }
@@ -216,9 +257,40 @@ export async function fetchMuseRateLimits(
         now()
       )
     }
-    return reading.kind === 'ok'
-      ? reading.limits
-      : failure('unavailable', reading.failureKind, reading.message, now())
+    if (reading.kind === 'no-allowance' && reading.failureKind !== 'usage-not-reported') {
+      return failure(
+        'unavailable',
+        reading.failureKind,
+        reading.message,
+        now(),
+        reading.apiKeyBilling
+      )
+    }
+    const limits =
+      reading.kind === 'ok'
+        ? reading.limits
+        : failure('error', reading.failureKind, reading.message, now())
+    const withLogin = (login: string | undefined): ProviderRateLimits =>
+      login
+        ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance: login } }
+        : limits
+    const known = knownMuseLogin(limits, options.previous, now())
+    if (known) {
+      return withLogin(known.login)
+    }
+    // Why after usage: `muse usage` rewrites the saved login, so two Muse processes must not share it.
+    const login = await runMuseCommand(
+      MUSE_ACCOUNT_ARGS,
+      MUSE_ACCOUNT_TIMEOUT_MS,
+      MUSE_ACCOUNT_INPUT
+    ).then(
+      (account) => parseMuseLoginIdentity(account.stdout),
+      () => undefined
+    )
+    if (options.signal?.aborted) {
+      return cancelled()
+    }
+    return withLogin(login)
   } catch (error) {
     if (options.signal?.aborted) {
       return cancelled()

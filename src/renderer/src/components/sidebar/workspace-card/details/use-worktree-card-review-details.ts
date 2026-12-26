@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'

@@ -13,7 +13,7 @@ import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
-import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
+import { cliWriterTopology } from '../../agent-hooks/server/rows/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import * as windowTitleStatus from '../../window/window-title-status'
 import {
@@ -24,16 +24,9 @@ import {
   activeMainWorkingByPaneKey,
   clearClosedMainEffectDelegatePin,
   clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
-
-export {
-  clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
-  resolveClosedMainEffectDelegate
-}
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -89,7 +82,7 @@ export function sendAgentStatusToFullWindows(
   }
   let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
-  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire (D10 / F4).
+  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire.
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
@@ -176,7 +169,7 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator.
     if (structuredHost) {
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)

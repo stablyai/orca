@@ -1,14 +1,8 @@
 import { getWorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
-import {
-  uniqueDraggedIds,
-  uniqueDraggedKeys,
-  type DraggedWorktreeCopies
-} from './dragged-worktree-copies'
 import { useCallback } from 'react'
 import type React from 'react'
 import { getWorkspaceKanbanSidebarDropTarget } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { getFullDropIndexForWorktreeDragUnit } from './worktree-drag-units'
-import { getWorktreeSidebarDragGrab } from './worktree-sidebar-drag-geometry'
 import { getPointerDropStatusTarget } from './status-target'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreeDragRuntime } from './use-runtime'
@@ -17,7 +11,6 @@ import { useWorktreeNativeDragAutoscroll } from './use-native-autoscroll'
 import {
   applyWorktreeDropPreview,
   clearWorktreeDropPreview,
-  EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
   NO_WORKTREE_SIDEBAR_DROP_TARGET
 } from './row-state'
 
@@ -43,66 +36,6 @@ export function useWorktreeNativeDrag(args: {
     scrollRef,
     markScrollMovement
   })
-
-  const handleWorktreeCardDragStart = useCallback(
-    (
-      event: React.DragEvent<HTMLDivElement>,
-      worktreeId: string,
-      draggedCopies: DraggedWorktreeCopies
-    ) => {
-      const draggedIds = draggedCopies.map((copy) => copy.id)
-      // Why the row's identity: a selection can hold both same-id copies; the pressed card is the one dragged.
-      const worktreeKey =
-        event.currentTarget
-          .closest<HTMLElement>('[data-worktree-host-identity]')
-          ?.getAttribute('data-worktree-host-identity') ??
-        uniqueDraggedKeys(draggedCopies.filter((copy) => copy.id === worktreeId))[0]
-      const { getWorktreeDragGroups } = ctx
-      const sourceGroupKey = worktreeKey
-        ? (getWorktreeDragGroups().find((group) => group.worktreeIds.includes(worktreeKey))?.key ??
-          null)
-        : null
-      if (!worktreeKey || !sourceGroupKey) {
-        return
-      }
-      const reorderDraggedCopies = session.getReorderDraggedCopies(draggedCopies)
-      const reorderDraggedIds = uniqueDraggedIds(reorderDraggedCopies)
-      const reorderDraggedKeys = uniqueDraggedKeys(reorderDraggedCopies)
-      const reorderUnitDraggedKeys = session.getReorderUnitDraggedKeys(
-        sourceGroupKey,
-        reorderDraggedKeys,
-        worktreeKey
-      )
-      const rects = scrollRef.current ? session.getRects(sourceGroupKey, [], worktreeKey) : []
-      const sourceRect = event.currentTarget.getBoundingClientRect()
-      session.worktreeDragSessionRef.current = {
-        draggingWorktreeId: worktreeKey,
-        sourceGroupKey,
-        draggedIds,
-        pickedCopies: draggedCopies,
-        draggedCopies: reorderDraggedCopies,
-        reorderDraggedIds,
-        reorderDraggedKeys,
-        reorderUnitDraggedKeys,
-        rects,
-        grab: getWorktreeSidebarDragGrab({
-          offsetY: event.clientY - sourceRect.top,
-          height: sourceRect.height
-        }),
-        anchor: null
-      }
-      setWorktreeDragState({
-        draggingWorktreeId: worktreeKey,
-        sourceGroupKey,
-        lineageDropTargetIdentity: null,
-        dropIndex: null,
-        dropIndicatorY: null,
-        previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
-        pointerY: null
-      })
-    },
-    [ctx, scrollRef, session, setWorktreeDragState]
-  )
 
   const handleWorktreeDragOver = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
@@ -259,5 +192,5 @@ export function useWorktreeNativeDrag(args: {
     [clearWorktreeDrag, ctx, scrollRef, session]
   )
 
-  return { handleWorktreeCardDragStart, handleWorktreeDragOver, handleWorktreeDrop }
+  return { handleWorktreeDragOver, handleWorktreeDrop }
 }

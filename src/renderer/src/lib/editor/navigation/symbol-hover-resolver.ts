@@ -33,46 +33,35 @@ const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'php'
 ])
 
-/** Reads line 1 through the signature at `targetLine` (1-based): a block comment can open any distance above. */
-function readLinesThroughSignature(sourceText: string, targetLine: number): string[] {
-  const endLine = targetLine + MAX_SIGNATURE_LINES - 1
-  const lines: string[] = []
-  let currentLine = 1
-  let pos = 0
-
-  while (pos <= sourceText.length && currentLine <= endLine) {
-    const nextLf = sourceText.indexOf('\n', pos)
-    const lineEnd = nextLf === -1 ? sourceText.length : nextLf
-    const raw = sourceText.slice(pos, lineEnd)
-    lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    if (nextLf === -1) {
-      break
-    }
-    pos = nextLf + 1
-    currentLine += 1
-  }
-  return lines
-}
-
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
   line: number,
   family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  const lines = readLinesThroughSignature(sourceText, line)
-  const startIdx = line - 1
-  if (startIdx < 0 || startIdx >= lines.length) {
+  if (line < 1) {
     return null
+  }
+  let declarationStart = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', declarationStart)
+    if (lf === -1) {
+      return null
+    }
+    declarationStart = lf + 1
   }
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
   let totalChars = 0
 
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
-    const trimmed = lines[i].trimEnd()
-    if (i > startIdx && trimmed.trim() === '') {
+  let pos = declarationStart
+  for (let i = 0; i < MAX_SIGNATURE_LINES && pos <= sourceText.length; i += 1) {
+    const lf = sourceText.indexOf('\n', pos)
+    const end = lf === -1 ? sourceText.length : lf
+    const trimmed = sourceText.slice(pos, end).trimEnd()
+    pos = end + 1
+    if (i > 0 && trimmed.trim() === '') {
       break
     }
     const remaining = MAX_SIGNATURE_CHARS - totalChars
@@ -94,7 +83,7 @@ export function extractDeclarationSnippet(
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
-        (i === startIdx && !continuesNextLine))
+        (i === 0 && !continuesNextLine))
 
     if (closesHeader || totalChars >= MAX_SIGNATURE_CHARS) {
       break
@@ -109,7 +98,12 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx, HASH_COMMENT_FAMILIES.has(family))
+  const docComment = extractPrecedingDocComment(
+    sourceText,
+    declarationStart,
+    HASH_COMMENT_FAMILIES.has(family),
+    family
+  )
   return { signature: dedentedSig, docComment }
 }
 

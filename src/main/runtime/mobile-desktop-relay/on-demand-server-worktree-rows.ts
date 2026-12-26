@@ -184,7 +184,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             expected: host.identity,
             ...options,
             // A phone's row poll or a row notice, never a person's call: it must not wake an
-            // idle-stopped WSL host, reset its status wake allowance, or count as its use (E9).
+            // idle-stopped WSL host, reset its status wake allowance, or count as its use.
             background: true
           }),
         SERVER_FETCH_TIMEOUT_MS

@@ -2,7 +2,7 @@ import {
   getTerminalNoticeLifetime,
   isTerminalNoticeLifetimeCurrent,
   type TerminalNoticeLifetime
-} from '../terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'

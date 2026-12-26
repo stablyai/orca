@@ -1,5 +1,6 @@
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 /**
  * The picker's message for a failed branch read. A stopped (or unverifiable) WSL distro says so in
@@ -9,6 +10,6 @@ export function branchPickerReadError(error: unknown, fallback: string): string 
   if (!isWslDistroNotRunningRefusal(error)) {
     return fallback
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return compactIpcErrorMessage(message) ?? fallback
 }

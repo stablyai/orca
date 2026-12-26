@@ -12,7 +12,7 @@ import {
   SquareTerminal
 } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
@@ -43,7 +43,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 const isPlainKey = (event: React.KeyboardEvent, key: string): boolean =>
@@ -92,7 +91,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setAlwaysShowDefaultBranchWorkspace,
     setFilterRepoIds,
     addRepo
-  } = getAppStoreState()
+  } = appStoreActions
   const showHidePoppedOut = canHidePoppedOut()
 
   const [open, setOpen] = useState(false)

@@ -1,8 +1,5 @@
-import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import type {
-  WorkspacePortAdvertisedUrlChangedEvent,
   WorkspacePortKillRequest,
   WorkspacePortKillResult,
   WorkspacePortPageProbeRequest,
@@ -12,25 +9,14 @@ import type {
 } from '../../../shared/workspace/ports/workspace-ports'
 import {
   getCachedStoreWorkspacePortProbes,
-  hasStoreWorkspacePortProbe,
   killWorkspacePort,
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
 import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
-type WorkspacePortHandlersOptions = {
-  advertisedUrlEvents?: Pick<AdvertisedUrlWatcher, 'onDidChange'>
-  getWindows?: () => BrowserWindow[]
-}
-
-let unsubscribeAdvertisedUrlChanges: (() => void) | null = null
-
-export function registerWorkspacePortIpcHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   const inFlightScans = new Map<
     string,
     { result: Promise<WorkspacePortScanResult>; queued: boolean }
@@ -92,43 +78,6 @@ export function registerWorkspacePortIpcHandlers(
       return args ? probeWorkspacePortPage(args) : { kind: 'not-page' }
     }
   )
-}
-
-export function registerWorkspacePortHandlers(
-  store: Store,
-  options: WorkspacePortHandlersOptions = {}
-): void {
-  const advertisedUrlEvents = options.advertisedUrlEvents ?? advertisedUrlWatcher
-  const getWindows = options.getWindows ?? (() => BrowserWindow.getAllWindows())
-
-  unsubscribeAdvertisedUrlChanges?.()
-  unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
-    if ('worktreeId' in event && !hasStoreWorkspacePortProbe(store, event.worktreeId)) {
-      return
-    }
-    broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
-  })
-
-  ipcMain.removeHandler('workspacePorts:scan')
-  ipcMain.removeHandler('workspacePorts:kill')
-  ipcMain.removeHandler('workspacePorts:probePage')
-  registerWorkspacePortIpcHandlers(store)
-}
-
-function broadcastWorkspacePortAdvertisedUrlChanged(
-  getWindows: () => BrowserWindow[],
-  event: WorkspacePortAdvertisedUrlChangedEvent
-): void {
-  for (const window of getWindows()) {
-    if (window.isDestroyed()) {
-      continue
-    }
-    const webContents = window.webContents
-    if (webContents.isDestroyed()) {
-      continue
-    }
-    webContents.send('workspacePorts:advertised-url-changed', event)
-  }
 }
 
 function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined {

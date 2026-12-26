@@ -261,6 +261,7 @@ export async function acquireAcpStructuredSession(input: {
           acquire: run,
           signal,
           allowAutoFallback: openOptions?.allowAutoFallback,
+          onStartingMcpServers: openOptions?.onStartingMcpServers,
           deps,
           generation,
           launch: observedLaunch,

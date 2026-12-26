@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { lz4DecompressBlock } from '../../../daemon/sessions/checkpoint-lz4-block'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type FirefoxSessionCookie = {
   name: string
@@ -38,12 +39,8 @@ export function decodeMozLz4(file: Buffer): Buffer {
   return Buffer.from(decoded.buffer, decoded.byteOffset, decoded.byteLength)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
-  if (!isRecord(entry)) {
+  if (!isPlainRecord(entry)) {
     return null
   }
   // Firefox omits empty name and path to save space.
@@ -72,7 +69,7 @@ function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
 }
 
 export function parseFirefoxSessionCookies(state: unknown): FirefoxSessionCookie[] {
-  const cookies = isRecord(state) ? state.cookies : null
+  const cookies = isPlainRecord(state) ? state.cookies : null
   if (!Array.isArray(cookies)) {
     return []
   }

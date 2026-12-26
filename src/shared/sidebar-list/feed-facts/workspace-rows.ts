@@ -226,13 +226,6 @@ export function listGitWorkspaceRows<W extends ListedWorktree, R extends ListedR
   })
 }
 
-export function listGitWorkspaceRowKeys(
-  worktrees: readonly Worktree[],
-  repos: readonly Repo[]
-): HostScopedWorktreeKey[] {
-  return listGitWorkspaceRows(worktrees, repos).map(({ identity }) => identity)
-}
-
 /** Own catalog only, including folder projects/workspaces; paired-server rows use another domain. */
 export function buildWorkspaceRows(catalog: {
   worktrees: readonly Worktree[]

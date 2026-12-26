@@ -3,15 +3,15 @@ import { Server } from 'lucide-react-native'
 import {
   botCreateOfferAgent,
   type BotCreateOfferAgent
-} from '../../../../../../src/shared/bots/bot-create-offer-view'
+} from '../../../../../../src/shared/bots/create/bot-create-offer-view'
 import type {
   BotOfferDestination,
   BotProposal
-} from '../../../../../../src/shared/bots/bot-proposal'
-import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
+} from '../../../../../../src/shared/bots/create/bot-proposal'
+import { botInitial } from '../../../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import { BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
-import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
+import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'

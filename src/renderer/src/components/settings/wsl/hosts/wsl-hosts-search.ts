@@ -1,6 +1,6 @@
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getWslHostsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
@@ -9,17 +9,11 @@ export const getWslHostsSearchEntry = createLocalizedCatalog((): SettingsSearchE
     'auto.components.settings.wslHosts.settingDescription',
     'Run Git and terminals and access files inside WSL 2. Turning this off blocks new hosts and project moves. Existing hosts keep running.'
   ),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.wslHostsExperimental.keywordWsl', 'wsl'),
-    ...translateSearchKeyword(
-      'auto.components.settings.wslHostsExperimental.keywordLinux',
-      'linux'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.wslHostsExperimental.keywordDistro',
-      'distro'
-    )
-  ],
+  keywords: searchKeywords([
+    ['auto.components.settings.wslHostsExperimental.keywordWsl', 'wsl'],
+    ['auto.components.settings.wslHostsExperimental.keywordLinux', 'linux'],
+    ['auto.components.settings.wslHostsExperimental.keywordDistro', 'distro']
+  ]),
   targetSectionId: 'wsl-hosts'
 }))
 

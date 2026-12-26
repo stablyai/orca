@@ -1,8 +1,8 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CodexUsageSnapshot, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { CodexSessionParseState } from './session-scanner-codex-parser'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
 const CODEX_SNAPSHOT_VERSION = 1
@@ -76,7 +76,7 @@ export function readCodexParseStateSnapshot(
   filePath: string,
   messages: TranscriptMessageSink
 ): CodexSessionParseState | null {
-  if (!isRecord(value) || value.v !== CODEX_SNAPSHOT_VERSION) {
+  if (!isPlainRecord(value) || value.v !== CODEX_SNAPSHOT_VERSION) {
     return null
   }
   const accumulator = readAccumulator(value.accumulator, filePath)
@@ -117,7 +117,7 @@ export function readCodexParseStateSnapshot(
 
 function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.agent !== 'codex' ||
     value.filePath !== filePath ||
     typeof value.sessionId !== 'string' ||
@@ -164,7 +164,7 @@ function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot 
 
 function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.role === 'string' &&
     PREVIEW_ROLES.has(value.role) &&
     typeof value.text === 'string' &&
@@ -175,7 +175,7 @@ function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage
 function isUsage(value: unknown): value is CodexUsageSnapshot | null {
   return (
     value === null ||
-    (isRecord(value) && USAGE_FIELDS.every((field) => Number.isFinite(value[field])))
+    (isPlainRecord(value) && USAGE_FIELDS.every((field) => Number.isFinite(value[field])))
   )
 }
 

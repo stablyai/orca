@@ -1,6 +1,7 @@
 import { SessionInputClosedError, SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { CreateOrAttachOptions } from '../terminal-host/terminal-host-create-contract'
 
 type SessionInputPath = {
@@ -21,12 +22,16 @@ export function trackSessionInput(
 ): void {
   const path: SessionInputPath = { subprocess, viewer: null }
   inputPaths.set(session, path)
-  subprocess.onInputClosed?.((reason) => {
+  subprocess.onInputClosed?.((reason, error) => {
     if (!session.isAlive) {
       return
     }
     try {
-      report?.('pty-input-closed', { sessionId: session.sessionId, reason })
+      report?.('pty-input-closed', {
+        sessionId: session.sessionId,
+        reason,
+        ...(error === undefined ? {} : { error: errorMessage(error) })
+      })
     } catch {
       // Diagnostics must never stop the viewer from learning input is gone.
     }

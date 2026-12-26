@@ -128,7 +128,6 @@ export function createWebRuntimeBrowserCreationContext(
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
-    // Only a layout-owner build draws server workspaces from frames.
     frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,

@@ -1,10 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
-  parseCountBaseline,
-  parseCountNotes,
+  countPerFile,
   readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -136,35 +133,14 @@ const GREP_NEEDLES = [
 ]
 
 export function collectPersonWorkspaceKeyChecks(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, text] of readTrackedSourcesMatching(
-    root,
-    SCAN_ROOTS,
-    GREP_NEEDLES,
-    isScannedFile
-  )) {
-    const count = countPersonWorkspaceKeyChecks(text)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
-}
-
-export function unexplainedRows(text) {
-  const notes = parseCountNotes(text)
-  return [...parseCountBaseline(text).keys()].filter((file) => !notes.has(file))
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, GREP_NEEDLES, isScannedFile),
+    countPersonWorkspaceKeyChecks
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {
-  const baselineFile = path.join(root, BASELINE_PATH)
-  const unexplained = fs.existsSync(baselineFile)
-    ? unexplainedRows(fs.readFileSync(baselineFile, 'utf8'))
-    : []
-  for (const file of unexplained) {
-    console.error(`${BASELINE_PATH}: ${file} has no '# why'. ${FIX}.`)
-  }
-  const status = runCountRatchet(
+  return runCountRatchet(
     {
       name: 'person-workspace-key-check',
       baselinePath: BASELINE_PATH,
@@ -180,12 +156,12 @@ export function main(root = process.cwd(), arg = undefined) {
         '# Prune after a fix: pnpm check:person-workspace-key-check-ratchet --prune'
       ],
       collect: collectPersonWorkspaceKeyChecks,
+      requireWhy: FIX,
       fix: [FIX]
     },
     root,
     arg
   )
-  return unexplained.length > 0 && arg !== '--prune' ? 1 : status
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

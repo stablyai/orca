@@ -20,7 +20,8 @@ type Detail = z.infer<typeof detail>
 function project(rows: Receipt[], details: Map<string, Detail>) {
   const pending = rows.filter((r) => r.outcome === 'pending')
   const parents = new Set(pending.map((r) => r.retryOfRequestId))
-  const retryable = (r: Receipt) => r.outcome === 'failed' && !r.retryOfRequestId && !r.retryUsed
+  const retryable = (r: Receipt) =>
+    r.agent === 'claude' && r.outcome === 'failed' && !r.retryOfRequestId && !r.retryUsed
   const receipts = rows.map(({ installKey: _install, attemptedAt: _time, ...row }) => ({
     ...row,
     retryable: retryable(row) && !parents.has(row.requestId),
@@ -44,7 +45,7 @@ export class ReceiptHistory {
       const saved = await write().catch(() => undefined)
       if (saved !== undefined) {
         this.resume = undefined
-        return saved ? notifyAgentCliUpdateFinished('claude') : Promise.reject(failed)
+        return saved ? notifyAgentCliUpdateFinished(saved.agent) : Promise.reject(failed)
       }
       if (!delay) {
         let flight: Promise<void> | undefined
@@ -56,9 +57,9 @@ export class ReceiptHistory {
     throw failed
   }
 
-  scheduled(targetVersion: string): Receipt {
+  scheduled(targetVersion: string, agent: Receipt['agent'] = 'claude'): Receipt {
     const requestId = randomUUID()
-    return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
+    return { agent, requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
   }
 
   async recover(rows: Receipt[]) {

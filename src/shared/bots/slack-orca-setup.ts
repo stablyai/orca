@@ -33,9 +33,14 @@ export type SlackAdminStep = {
   kind: 'admin'
   teamId: string
   approval: 'needed' | 'requested' | 'denied'
+  /** Check again was pressed, and the admin still hasn't answered. */
+  checked?: true
   /** Desktop: the Orca account the setup began with, which it stays on. */
   sharedAccountId?: string
 }
+
+/** What was pressed on SlackAdminStep: `ask` has Slack ask the admin, `check` looks for their answer. */
+export type SlackAdminPress = 'ask' | 'check'
 
 const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
@@ -71,6 +76,19 @@ export function slackSetupTeamIds(
 ): string[] {
   const orca = (state.viaOrca ?? []).map((entry) => entry.teamId)
   return [...new Set([...known, ...orca.filter((id) => slackOrcaWorkspace(state, id))])]
+}
+
+/** Whether a bot is in Slack somewhere. `listed`: its record has an app, which it gets when the app is
+ *  made, before it is in Slack; that only stands in for a state that isn't read. */
+export function inAnySlackWorkspace(
+  view:
+    | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
+    | { status: 'loading' | 'failed' },
+  listed: boolean
+): boolean {
+  return view.status === 'ready'
+    ? [view.slack, ...(view.slack.teams ?? [])].some((team) => team.state === 'installed')
+    : listed
 }
 
 /** Where a setup opened now begins; null: today's way. */
@@ -125,7 +143,12 @@ export async function settleSlackSetup(
   teamId: string,
   send: () => Promise<BotSlackResult<ConnectorBotSlackViaOrcaResponse>>,
   /** `unasked`: nobody pressed, so a link is not opened. */
-  options: { current: () => boolean; onAdding: () => void; unasked?: true }
+  options: {
+    current: () => boolean
+    onAdding: () => void
+    unasked?: true
+    press?: SlackAdminPress
+  }
 ): Promise<
   | { step: SlackOrcaStep | OwnApprovalStep | { kind: 'installed'; teamId: string } }
   | { step: SlackAdminStep }
@@ -145,7 +168,9 @@ export async function settleSlackSetup(
     const { value } = result
     if (!('state' in value)) {
       if (value.adminApproval) {
-        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
+        const approval = value.adminApproval
+        const checked = options.press === 'check' && approval === 'requested'
+        return { step: { kind: 'admin', teamId, approval, ...(checked ? { checked } : {}) } }
       }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }

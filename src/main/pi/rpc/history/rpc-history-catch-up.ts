@@ -73,6 +73,7 @@ export async function catchUpPiSession(input: {
     canContinue: canContinuePiImport,
     readView: (history, signal) => readPiHistoryJournalView(history, input.lineage, signal),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
+      leaf = undefined
       const view = await readView()
       const read = async (since: string | null) => {
         check()

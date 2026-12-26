@@ -23,6 +23,7 @@ import type { PendingDiscardConfirmation } from './discard-dialog'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
+import type { SourceControlBulkOperation } from './use-bulk-actions'
 
 export function useSourceControlDiscardConfirmation({
   activeRepoTarget,
@@ -30,8 +31,7 @@ export function useSourceControlDiscardConfirmation({
   worktreePath,
   grouped,
   isExecutingBulk,
-  setIsExecutingBulk,
-  clearSelection,
+  bulkOperation,
   discardMany,
   discardSingle,
   refreshActiveGitStatusAfterMutation
@@ -41,8 +41,7 @@ export function useSourceControlDiscardConfirmation({
   worktreePath: string | null
   grouped: SourceControlEntryGroups
   isExecutingBulk: boolean
-  setIsExecutingBulk: (value: boolean) => void
-  clearSelection: () => void
+  bulkOperation: SourceControlBulkOperation
   discardMany: (paths: string[]) => Promise<BulkDiscardResult>
   discardSingle: (path: string) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
@@ -90,7 +89,7 @@ export function useSourceControlDiscardConfirmation({
       if (paths.length === 0) {
         return
       }
-      setIsExecutingBulk(true)
+      const operation = bulkOperation.begin(activeWorktreeId)
       await runWithFinally(
         async () => {
           const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
@@ -168,11 +167,11 @@ export function useSourceControlDiscardConfirmation({
           // An aborted staged discard may have unstaged paths before it failed, so refresh anyway.
           await refreshActiveGitStatusAfterMutation()
           if (!result.aborted) {
-            clearSelection()
+            bulkOperation.clearSelection(operation)
           }
         },
         () => {
-          setIsExecutingBulk(false)
+          bulkOperation.finish(operation)
         }
       )
     },
@@ -183,11 +182,10 @@ export function useSourceControlDiscardConfirmation({
       activeWorktreeId,
       grouped,
       isExecutingBulk,
-      clearSelection,
+      bulkOperation,
       discardMany,
       discardSingle,
-      refreshActiveGitStatusAfterMutation,
-      setIsExecutingBulk
+      refreshActiveGitStatusAfterMutation
     ]
   )
 

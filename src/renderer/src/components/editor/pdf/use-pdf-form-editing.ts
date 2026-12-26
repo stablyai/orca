@@ -17,7 +17,7 @@ import { editorShortcutMatches } from '../commands/editor-shortcuts'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 
 /** What a viewer shows: the tab's bytes document it was loaded from (null: the disk copy). */
 type PdfShown = { document: CustomEditorBinaryDocument | null; editable: boolean }

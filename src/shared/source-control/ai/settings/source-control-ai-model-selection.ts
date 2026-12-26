@@ -4,7 +4,18 @@ import type {
   CommitMessageAiModelCapability
 } from '../generation/commit-message-ai-types'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../generation/commit-message-host-key'
-import { getCommitMessageAgentSpec } from '../generation/commit-message-agent-spec'
+import {
+  getCommitMessageAgentSpec,
+  isCustomAgentId,
+  resolveWorkspaceTextAgent,
+  type CommitMessageAgentChoice
+} from '../generation/commit-message-agent-spec'
+import {
+  hasWindowSuffix,
+  unlistedModelLabel,
+  withoutWindowSuffix
+} from '../../../agent-session/options/model-catalog/model-id-label'
+import type { GlobalSettings } from '../../../settings/global-settings-types'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type {
   RepoSourceControlAiOverrides,
@@ -26,62 +37,51 @@ export function readSourceControlAiModelChoiceForHost(
   )
 }
 
-export function selectSourceControlAiModelChoiceForHost(
-  choice: SourceControlAiModelChoice | undefined,
-  hostKey: string,
-  agentId: TuiAgent,
-  modelId: string
-): SourceControlAiModelChoice {
-  return {
-    ...choice,
-    selectedModelByAgent:
-      hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY
-        ? { ...choice?.selectedModelByAgent, [agentId]: modelId }
-        : choice?.selectedModelByAgent,
-    selectedModelByAgentByHost: {
-      ...choice?.selectedModelByAgentByHost,
-      [hostKey]: {
-        ...choice?.selectedModelByAgentByHost?.[hostKey],
-        [agentId]: modelId
-      }
-    }
+/** The workspace's agent, unless an agent is chosen or arguments, a model or an effort were saved for the default one. */
+export function resolveUnchosenWorkspaceAgent(args: {
+  workspaceAgent?: string
+  settings: Partial<Pick<GlobalSettings, 'commitMessageAi' | 'disabledTuiAgents'>>
+  source: SourceControlAiSettings
+  repoOverrides: RepoSourceControlAiOverrides | null | undefined
+  operation: AiTextOperation
+  hostKey: string
+  recipe: { agentId?: CommitMessageAgentChoice | null; agentArgs?: string }
+  defaultAgent: CommitMessageAgentChoice | null
+}): TuiAgent | null {
+  const { settings, source, repoOverrides, operation, hostKey, recipe, defaultAgent } = args
+  const workspaceAgent = resolveWorkspaceTextAgent(args.workspaceAgent, settings.disabledTuiAgents)
+  if (
+    !workspaceAgent ||
+    recipe.agentId ||
+    source.agentId ||
+    source.actions?.[operation]?.agentId ||
+    recipe.agentArgs?.trim()
+  ) {
+    return null
   }
-}
-
-export function clearSourceControlAiModelChoiceForHost(
-  choice: SourceControlAiModelChoice | undefined,
-  hostKey: string,
-  agentId: TuiAgent
-): SourceControlAiModelChoice | undefined {
-  if (!choice) {
-    return undefined
+  if (!defaultAgent || isCustomAgentId(defaultAgent)) {
+    return workspaceAgent
   }
-  const selectedModelByAgent = { ...choice.selectedModelByAgent }
-  if (hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY) {
-    delete selectedModelByAgent[agentId]
-  }
-  const selectedModelByAgentByHost = { ...choice.selectedModelByAgentByHost }
-  const hostModels = { ...selectedModelByAgentByHost[hostKey] }
-  delete hostModels[agentId]
-  if (Object.keys(hostModels).length > 0) {
-    selectedModelByAgentByHost[hostKey] = hostModels
-  } else {
-    delete selectedModelByAgentByHost[hostKey]
-  }
-  const nextChoice: SourceControlAiModelChoice = {}
-  if (Object.keys(selectedModelByAgent).length > 0) {
-    nextChoice.selectedModelByAgent = selectedModelByAgent
-  }
-  if (Object.keys(selectedModelByAgentByHost).length > 0) {
-    nextChoice.selectedModelByAgentByHost = selectedModelByAgentByHost
-  }
-  const hasModelSelection =
-    nextChoice.selectedModelByAgent !== undefined ||
-    nextChoice.selectedModelByAgentByHost !== undefined
-  if (hasModelSelection && Object.keys(choice.selectedThinkingByModel ?? {}).length > 0) {
-    nextChoice.selectedThinkingByModel = choice.selectedThinkingByModel
-  }
-  return hasModelSelection ? nextChoice : undefined
+  const picks = [
+    isGlobalAiTextAction(operation)
+      ? undefined
+      : repoOverrides?.modelOverridesByOperation?.[operation],
+    source.modelOverridesByOperation?.[operation]
+  ]
+  const specModels = getCommitMessageAgentSpec(defaultAgent)?.models ?? []
+  const models = getTextGenerationModels(
+    specModels,
+    source,
+    settings.commitMessageAi,
+    hostKey,
+    defaultAgent
+  )
+  const pickedForDefault = picks.some(
+    (pick) =>
+      readSourceControlAiModelChoiceForHost(pick, hostKey, defaultAgent) ||
+      models.some((model) => pick?.selectedThinkingByModel?.[model.id])
+  )
+  return pickedForDefault ? null : workspaceAgent
 }
 
 export function mergeSelectedModelByAgentByHost(
@@ -187,6 +187,25 @@ export function getTextGenerationModels<T extends CommitMessageAiModelCapability
   const discovered = getDiscoveredModels(source, legacy, hostKey, agentId)
   const specIds = new Set(specModels.map((model) => model.id))
   return [...specModels, ...discovered.filter((model) => !specIds.has(model.id))]
+}
+
+/** Keeps a saved plain Claude id whose listing names only its `[1m]` row: a pick never moves to another window. */
+export function withSavedPlainModel(
+  models: CommitMessageAiModelCapability[],
+  agentId: TuiAgent,
+  savedId: string | undefined
+): CommitMessageAiModelCapability[] {
+  if (agentId !== 'claude' || !savedId || models.some((model) => model.id === savedId)) {
+    return models
+  }
+  const windowRow = models.find(
+    (model) => hasWindowSuffix(model.id) && withoutWindowSuffix(model.id) === savedId
+  )
+  if (!windowRow) {
+    return models
+  }
+  const { isDefault: _isDefault, ...capability } = windowRow
+  return [...models, { ...capability, id: savedId, label: unlistedModelLabel(agentId, savedId) }]
 }
 
 // The settings picker re-lists on open, so a day bounds how long a login switch can hide a model.

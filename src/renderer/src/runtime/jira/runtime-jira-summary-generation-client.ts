@@ -37,15 +37,10 @@ export async function generateRuntimeJiraIssueSummary(
       }
     }
     return localizeTextGenerationResult(
-      await callRuntimeRpc<JiraIssueSummaryGenerationResult>(
-        target,
-        'jira.generateIssueSummary',
-        args,
-        {
-          timeoutMs: 75_000,
-          signal
-        }
-      )
+      await callRuntimeRpc(target, 'jira.generateIssueSummary', args, {
+        timeoutMs: 75_000,
+        signal
+      })
     )
   }
   if (signal.aborted) {

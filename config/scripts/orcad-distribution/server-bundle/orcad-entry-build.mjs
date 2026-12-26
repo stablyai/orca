@@ -10,19 +10,33 @@ const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
 // require avoids MODULE_TYPELESS_PACKAGE_JSON from ESM-importing TS under typeless package.json.
 const {
-  ORCAD_SERVER_ENTRY_FILENAME
+  ORCAD_BOOT_FILENAME,
+  ORCAD_BUNDLED_LAUNCHER_ENV,
+  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_SERVER_TARGET_FILENAME,
+  ORCAD_VERSION_FILENAME,
+  orcadNodeRuntimeRelativePath
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  NODE_RUNTIME_ASSETS,
+  NODE_RUNTIME_COMPAT_ASSETS,
+  NODE_RUNTIME_PIN
+} = require('../../../../src/shared/node-runtime/node-runtime-pin.ts')
+const {
+  ORCAD_EXIT_CONFIGURATION
+} = require('../../../../src/main/orcad/serve-startup/orcad-configuration-exit.ts')
 const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
-export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
-export const ORCAD_SERVER_BUILD_TARGET = 'node24'
-// Host entry points must load before Orca selects its bundled runtime.
-const ORCAD_COMPAT_BUILD_TARGET = 'node18'
+export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.cjs'
+export const ORCAD_BOOT_ENTRY_POINT = 'src/main/orcad/boot.ts'
+const ORCAD_SERVER_NODE_MAJOR = 24
+export const ORCAD_SERVER_BUILD_TARGET = `node${ORCAD_SERVER_NODE_MAJOR}`
 export const ORCAD_CHILD_ENTRY_POINTS = {
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
-  watcher: 'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts',
+  watcher: 'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
   daemonRelay: 'src/main/daemon/daemon-relay-entry.ts',
   writer: 'src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts',
@@ -37,7 +51,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
   pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
   wslTranscriptFs:
     'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',
@@ -270,7 +284,7 @@ export function buildOrcadCli(outfile) {
     entryPoints: [join(root, 'src/cli/index.ts')],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: ORCAD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     plugins: ORCAD_BUNDLE_PLUGINS,
@@ -281,16 +295,16 @@ export function buildOrcadCli(outfile) {
   })
 }
 
-export function buildOrcadLauncher(outfile) {
-  const serverSha256 = createHash('sha256')
-    .update(readFileSync(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME)))
-    .digest('hex')
+const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+
+export function buildOrcadBoot(outfile) {
+  const serverSha256 = sha256File(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME))
   return build({
     ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [join(root, ORCAD_LAUNCHER_ENTRY_POINT)],
+    entryPoints: [join(root, ORCAD_BOOT_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: ORCAD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,
@@ -302,4 +316,46 @@ export function buildOrcadLauncher(outfile) {
     },
     logLevel: 'error'
   })
+}
+
+const LAUNCHER_BUILD_PLACEHOLDER = '__ORCAD_LAUNCHER_BUILD__'
+
+/** Copies the plain launcher, filling in what it must know before any Orca code can load. */
+export function buildOrcadLauncher(outfile) {
+  const runtimes = Object.fromEntries(
+    Object.entries({ ...NODE_RUNTIME_ASSETS, ...NODE_RUNTIME_COMPAT_ASSETS }).map(
+      ([target, { executableSha256 }]) => [
+        target,
+        {
+          sha256: executableSha256,
+          path: orcadNodeRuntimeRelativePath(target, executableSha256)
+        }
+      ]
+    )
+  )
+  const constants = {
+    // The boot digest covers the server digest, so the launcher's hash still names the whole build.
+    boot: {
+      filename: ORCAD_BOOT_FILENAME,
+      sha256: sha256File(join(dirname(outfile), ORCAD_BOOT_FILENAME))
+    },
+    channelEnv: ORCAD_BUNDLED_LAUNCHER_ENV,
+    configurationExitCode: ORCAD_EXIT_CONFIGURATION,
+    files: {
+      runtimeMarker: ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+      target: ORCAD_SERVER_TARGET_FILENAME,
+      version: ORCAD_VERSION_FILENAME
+    },
+    minimumNodeMajor: ORCAD_SERVER_NODE_MAJOR,
+    nodeVersion: NODE_RUNTIME_PIN.version,
+    runtimes
+  }
+  const [before, after, ...rest] = readFileSync(
+    join(root, ORCAD_LAUNCHER_ENTRY_POINT),
+    'utf8'
+  ).split(LAUNCHER_BUILD_PLACEHOLDER)
+  if (after === undefined || rest.length > 0) {
+    throw new Error(`${ORCAD_LAUNCHER_ENTRY_POINT} must use ${LAUNCHER_BUILD_PLACEHOLDER} once`)
+  }
+  writeFileSync(outfile, `${before}${JSON.stringify(constants)}${after}`)
 }

@@ -6,10 +6,6 @@ import {
 } from './claude-pasted-text-chip'
 import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
-import {
-  iterateTerminalInputChunks,
-  TERMINAL_INPUT_CHUNK_MAX_BYTES
-} from '../../terminal/input/terminal-input'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
@@ -111,7 +107,9 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
-const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
+// Antigravity's `[Pasted text #1 N chars]`, Kimi's and Pi's `[paste #1 N chars]` and Vibe's `[Pasted N characters]`.
+const PASTED_CHARS_PLACEHOLDER =
+  /^\[(?:(?:Pasted text|paste) #\d+ |Pasted )(\d+) char(?:s|acters)?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
@@ -267,7 +265,8 @@ function isHeldPastedContentDraft(
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
   prompt: string,
-  absorbedEnters: number
+  absorbedEnters: number,
+  agent?: TerminalAgent | null
 ): boolean {
   if (!draft) {
     return false
@@ -277,7 +276,8 @@ export function isHeldAgentPromptDraft(
   if (openCodeLines !== undefined) {
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
-  if (isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
+  // Why not Cursor: its chip counts lines, so Claude's break count would match a paste one line shorter.
+  if (agent !== 'cursor' && isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
     return true
   }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
@@ -287,12 +287,16 @@ export function isHeldAgentPromptDraft(
   if (pastedLines !== undefined) {
     const shownLines = Number(pastedLines)
     const rawLines = countAgentTuiInputLines(expected)
+    // Why: Cursor keeps trailing newlines, so a lower count is another paste.
+    if (agent === 'cursor') {
+      return shownLines === rawLines
+    }
     const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
     return shownLines >= trimmedLines && shownLines <= rawLines
   }
-  const antigravityChars = ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER.exec(trimmedDraft)?.[1]
-  if (antigravityChars !== undefined) {
-    const shownChars = Number(antigravityChars)
+  const pastedChars = PASTED_CHARS_PLACEHOLDER.exec(trimmedDraft)?.[1]
+  if (pastedChars !== undefined) {
+    const shownChars = Number(pastedChars)
     return (
       shownChars >= [...expected.trim()].length &&
       shownChars <= [...expected].length + HELD_PROMPT_COUNT_SLACK_CHARS
@@ -358,11 +362,4 @@ export function buildAgentPromptPasteBytes(prompt: string, leadLine?: string): s
   // oxlint-disable-next-line no-control-regex -- the lead must type no C0 control or DEL.
   const lead = leadLine ? `${leadLine.replace(/[\x00-\x1f\x7f]+/g, ' ')} ` : ''
   return `${lead}${AGENT_PROMPT_BRACKETED_PASTE_START}${sanitizeAgentPromptText(prompt)}${AGENT_PROMPT_BRACKETED_PASTE_END}`
-}
-
-export function* iterateAgentPromptPasteChunks(
-  prompt: string,
-  maxChunkBytes = TERMINAL_INPUT_CHUNK_MAX_BYTES
-): Generator<string> {
-  yield* iterateTerminalInputChunks(buildAgentPromptPasteBytes(prompt), maxChunkBytes)
 }

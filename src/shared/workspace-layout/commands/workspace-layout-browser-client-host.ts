@@ -1,4 +1,4 @@
-// A paired desktop's re-adoption of its own browser tab (layout owner, L315).
+// A paired desktop's re-adoption of its own browser tab (layout owner).
 
 import { applied, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf } from '../workspace-layout-command-types'
@@ -15,6 +15,10 @@ export function withRefreshedClientHost(
   const record = workspace.browserTabs?.find((entry) => entry.id === browserTabId)
   const saved = record?.clientHost
   if (!saved || saved.browserHostClientId !== clientHost.browserHostClientId) {
+    return repeat
+  }
+  const pairedDeviceId = clientHost.pairedDeviceId || saved.pairedDeviceId
+  if (saved.savedAt === clientHost.savedAt && saved.pairedDeviceId === pairedDeviceId) {
     return repeat
   }
   return applied(

@@ -14,7 +14,7 @@ import {
   GOOGLE_SETUP_MODES,
   type GoogleSetupCard
 } from '../../../../../../src/shared/google/google-setup-run'
-import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'

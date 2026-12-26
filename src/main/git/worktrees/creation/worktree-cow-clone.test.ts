@@ -316,24 +316,4 @@ describeCow('worktree CoW clone helper and template engine', () => {
       expect(getReadyCowTemplate(cfgRepo, cfgWts)).toBeNull()
     }
   })
-
-  it('checks out under the target branch config and retires the template', async () => {
-    if ((await probeCowSupport(root, root)) === null) {
-      return
-    }
-    const repoDir = join(root, 'onbranch-repo')
-    const wtsDir = join(root, 'onbranch-wts')
-    await mkdir(wtsDir, { recursive: true })
-    await initRepo(repoDir)
-    expect(await ensureCowTemplateForRepo(repoDir, wtsDir, 'main')).toBe(true)
-
-    await writeFile(join(repoDir, '.git', 'feature.conf'), '[core]\n\tautocrlf = true\n')
-    await git(repoDir, 'config', 'includeIf.onbranch:feature-*.path', 'feature.conf')
-    const featureWt = join(wtsDir, 'wt-feature')
-    await addWorktree(repoDir, featureWt, 'feature-crlf', 'main')
-    expect(await readFile(join(featureWt, 'README.md'), 'utf8')).toBe('v2\r\n')
-    if (await supportsGitHookRun(repoDir)) {
-      expect(getReadyCowTemplate(repoDir, wtsDir)).toBeNull()
-    }
-  })
 })

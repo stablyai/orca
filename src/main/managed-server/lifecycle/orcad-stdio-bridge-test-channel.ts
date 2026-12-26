@@ -30,7 +30,7 @@ export function spawnLocalBridgeChannel(
   child.stdout.on('end', () => channel.push(null))
   child.stdin.on('error', () => {})
   child.on('exit', (code) => channel.emit('exit', code))
-  child.on('close', () => channel.emit('close'))
+  child.on('close', (code) => channel.emit('close', code))
   Object.assign(channel, { stderr: child.stderr, close: () => child.kill() })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge paths use only the stream, `stderr`, `close`, and the `exit`/`close` events assigned above.
   return channel as unknown as RemoteCommandChannel

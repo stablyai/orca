@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { connectRuntimeHostAndReloadProjects } from '../../host-connections/runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 
 // Stripes read as "unknown"; an empty or zero cell would read as idle.
 export const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {

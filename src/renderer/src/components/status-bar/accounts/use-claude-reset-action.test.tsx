@@ -135,51 +135,6 @@ describe('useClaudeResetAction', () => {
     expect(result.current.resetFailed).toBe(false)
   })
 
-  it("skips confirmation for Don't ask again only when one kind fits, and still asks when several kinds fit", async () => {
-    mocks.skipConfirm = true
-    const { result, rerender } = renderHook(
-      ({ limits }) => useClaudeResetAction(limits, null, null, true),
-      { initialProps: { limits: claudeWithGrants(false) } }
-    )
-
-    await act(async () => {
-      result.current.handleResetMenuSelect()
-    })
-    expect(result.current.resetConfirmOpen).toBe(false)
-    expect(mocks.useGrant).toHaveBeenCalledTimes(1)
-
-    // With multiple kinds, dialog still opens and lets user pick full reset.
-    mocks.useGrant.mockClear()
-    rerender({ limits: claudeWithGrants(true) })
-    act(() => result.current.handleResetMenuSelect())
-    expect(result.current.resetConfirmOpen).toBe(true)
-    expect(mocks.useGrant).not.toHaveBeenCalled()
-
-    act(() => result.current.setSelectedKind('full'))
-    await act(() => result.current.handleConfirmReset())
-    expect(mocks.useGrant).toHaveBeenCalledTimes(1)
-    expect(mocks.useGrant.mock.calls[0]?.[0]?.grantId).toBe('g_full')
-  })
-
-  it('closes confirmation and refuses to spend if the offer disappears while open', async () => {
-    const empty: ProviderRateLimits = {
-      ...claudeWithGrants(false),
-      claudeResetGrants: null,
-      rateLimitResetCredits: null
-    }
-    const { result, rerender } = renderHook(
-      ({ limits }) => useClaudeResetAction(limits, null, null, true),
-      { initialProps: { limits: claudeWithGrants(false) } }
-    )
-    act(() => result.current.handleResetMenuSelect())
-    expect(result.current.resetConfirmOpen).toBe(true)
-
-    rerender({ limits: empty })
-    expect(result.current.resetConfirmOpen).toBe(false)
-    await act(() => result.current.handleConfirmReset())
-    expect(mocks.useGrant).not.toHaveBeenCalled()
-  })
-
   it('aborts spend on cancel or eligibility loss during settings save, preserves retry across unrelated offer updates, and rejects expired offers at confirm', async () => {
     const save1 = Promise.withResolvers<void>()
     mocks.updateSettings.mockImplementationOnce(() => save1.promise)

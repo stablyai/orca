@@ -8,6 +8,7 @@ import { getTarProgram } from '../../../../shared/archives/zip-extractor-command
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import {
   buildSshArgs,
   getSystemSshBuildArgsFromOperationOptions,
@@ -82,7 +83,7 @@ export async function uploadDirectoryViaSystemSsh(
     {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+      env: createSystemSshEnv(options?.env)
     }
   )
 

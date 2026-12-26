@@ -4,7 +4,7 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import type { ConfirmationDialogRequest } from './ConfirmationDialogSurface'
 import { appStoreActions } from '@/store/actions'
 

@@ -40,7 +40,6 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     setAppliedQuery,
     setCreateRepoId,
     setCreateTeamId,
-    setCreatingTask,
     setError,
     setGithubProjectError,
     setGithubRepoSlugCache,
@@ -166,13 +165,9 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     if (!tasksSupported || !taskStateHydrated || !showCreateTask) {
       return
     }
-    setCreatingTask(false)
     if (createSource !== 'linear') {
-      setCreateRepoId((current) =>
-        current && hostedRepos.some((repo) => repo.id === current)
-          ? current
-          : (hostedRepos[0]?.id ?? null)
-      )
+      // A chosen repo whose host drops stays chosen: another repo must not take its issue.
+      setCreateRepoId((current) => current ?? hostedRepos[0]?.id ?? null)
       return
     }
     if (!client) {

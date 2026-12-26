@@ -55,8 +55,18 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     quitAttemptCoordinator.abortAttempt()
   }
 
+  const notifyUnloadPrevented = (): void => {
+    if (!window.isDestroyed() && !rendererWebContents.isDestroyed()) {
+      rendererWebContents.send('window:unload-prevented')
+    }
+  }
+
   const unregisterQuitParticipant = quitAttemptCoordinator.registerParticipant({
-    onQuitAttemptAborted: () => {
+    onQuitAttemptAborted: (attemptId) => {
+      // Another window kept the app open; this one may still be asking about its own files.
+      if (pendingQuitAttemptId === attemptId) {
+        notifyUnloadPrevented()
+      }
       quitAckWatchdog.clear()
       setWindowCloseInFlight(rendererWebContents, null)
       quitCloseConfirmed = false
@@ -133,9 +143,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     pendingQuitAttemptId = null
     if (!isQuitting() || !quitAttemptCoordinator.isAttemptActive(confirmAttemptId)) {
       // Reset the renderer's shutdown checkpoint latch so the next Quit captures fresh state.
-      if (!window.isDestroyed() && !rendererWebContents.isDestroyed()) {
-        rendererWebContents.send('window:unload-prevented')
-      }
+      notifyUnloadPrevented()
       return
     }
     if (window.isDestroyed()) {
@@ -190,9 +198,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     if (isQuitting() && quitAttemptCoordinator.hasActiveAttempt()) {
       abortQuit()
     }
-    if (!window.isDestroyed() && !rendererWebContents.isDestroyed()) {
-      rendererWebContents.send('window:unload-prevented')
-    }
+    notifyUnloadPrevented()
   }
 
   const hasIpcMain = typeof ipcMain?.on === 'function'

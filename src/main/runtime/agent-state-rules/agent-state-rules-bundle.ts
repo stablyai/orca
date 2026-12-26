@@ -6,6 +6,7 @@ import {
   type AgentStateRulesFile
 } from './agent-state-rules-schema'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Published live-update envelope; bundledOnly forces shipped-rule fallback. */
 
@@ -58,6 +59,6 @@ export function parseAgentStateRulesBundle(
     }
     return { ok: true, bundle: { version, bundledOnly: bundledOnly ?? false, files: parsed } }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }

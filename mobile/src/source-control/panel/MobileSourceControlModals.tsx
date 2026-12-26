@@ -16,6 +16,8 @@ export function MobileSourceControlModals({ state }: Props) {
     showBranchPicker,
     setShowBranchPicker,
     localBranches,
+    localBranchesError,
+    loadLocalBranches,
     createdPrUrl,
     setCreatedPrUrl,
     createdPrWarning,
@@ -58,6 +60,9 @@ export function MobileSourceControlModals({ state }: Props) {
         searchable
         options={(localBranches?.branches ?? []).map((b) => ({ value: b, label: b }))}
         selected={localBranches?.current ?? ''}
+        loading={localBranches === null && localBranchesError === null}
+        error={localBranchesError}
+        onRetry={loadLocalBranches}
         onSelect={(branch) => {
           if (branch !== localBranches?.current) {
             void checkoutBranch(branch)

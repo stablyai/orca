@@ -15,6 +15,7 @@ import {
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlagAllowingEmpty,
@@ -118,7 +119,7 @@ function relayPastes(
         process.stderr.write('Got it. Finishing…\n')
       })
       .catch((error: unknown) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()

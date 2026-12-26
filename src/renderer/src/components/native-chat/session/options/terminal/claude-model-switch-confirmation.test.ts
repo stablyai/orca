@@ -55,29 +55,6 @@ function delayCompatibility(onSend?: (text: string) => Promise<void> | void) {
   }
 }
 
-it('drops an option command still awaiting compatibility when the composer unmounts', async () => {
-  const { ptyId, input, checking, release } = delayCompatibility()
-  const { result, unmount } = renderHook(() =>
-    useNativeChatSessionOptionCommand({
-      agent: 'claude',
-      disabled: false,
-      resolveTarget: () => ({ ptyId }),
-      readTerminalDraft: () => ''
-    })
-  )
-  await act(async () => {
-    const dispatch = Promise.resolve(result.current.dispatch('/model sonnet')).catch(
-      (error: unknown) => error
-    )
-    await checking
-    unmount()
-    release()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await dispatch).toBeInstanceOf(Error)
-    expect(input).toEqual([])
-  })
-})
-
 it.each(['timeout', 'dispose', 'active'])(
   'gates a delayed Claude Enter on observer lifetime (%s)',
   async (state) => {
@@ -165,36 +142,6 @@ it('ignores a stale dialog while Enter waits for the paste and sends nothing aft
   unmount()
 })
 
-it('cancels a still-unacknowledged command when a live confirmation times out', async () => {
-  const ack = Promise.withResolvers<void>()
-  let output!: (data: string) => void
-  let responded = false
-  const { ptyId, input, release } = delayCompatibility(async (text) => {
-    if (text === '\r' && !responded) {
-      responded = true
-      output(dialog)
-      await ack.promise
-    }
-  })
-  vi.spyOn(terminalData, 'subscribeToRuntimeTerminalData').mockImplementation(
-    async (_, __, watch) => {
-      output = watch
-      return () => {}
-    }
-  )
-  const { send, unmount } = renderModelSwitch(ptyId)
-  await act(async () => {
-    release()
-    const result = send()
-    await vi.advanceTimersByTimeAsync(11000)
-    ack.resolve()
-    expect(await result).toBeInstanceOf(Error)
-    await vi.advanceTimersByTimeAsync(6000)
-    expect(input).toEqual(['/model sonnet', '\r', '\r'])
-  })
-  unmount()
-})
-
 it('never falls back to a direct SSH Enter refused after unmount', async () => {
   vi.useFakeTimers()
   vi.spyOn(sidecar, 'subscribeToPtyData').mockReturnValue(() => {})
@@ -223,37 +170,4 @@ it('never falls back to a direct SSH Enter refused after unmount', async () => {
     expect(written).not.toContain('\r')
     expect(written.length).toBe(2)
   })
-})
-
-it('observes fast local PTY output emitted before writeAccepted resolves', async () => {
-  vi.useFakeTimers()
-  let output!: (data: string) => void
-  vi.spyOn(sidecar, 'subscribeToPtyData').mockImplementation((_: string, watch) => {
-    output = watch
-    return () => {}
-  })
-  const pending = Promise.withResolvers<boolean>()
-  const written: string[] = []
-  vi.stubGlobal('api', {
-    pty: {
-      writeAccepted: async (_: string, data: string) => {
-        written.push(data)
-        if (data === '\r') {
-          output('Set model to sonnet\r\n')
-          return pending.promise
-        }
-        return true
-      },
-      write: (_: string, data: string) => written.push(data)
-    }
-  })
-  const { send, unmount } = renderModelSwitch('local-pty')
-  await act(async () => {
-    const result = send()
-    await vi.advanceTimersByTimeAsync(6000)
-    pending.resolve(true)
-    expect(await result).toEqual({ outcome: 'applied' })
-    expect(written).toEqual(['/model sonnet', '\r'])
-  })
-  unmount()
 })

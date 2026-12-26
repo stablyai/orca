@@ -1,7 +1,7 @@
 /**
  * The renderer's stores of a committed WSL move: a moved workspace's quick-open history,
  * CSV and PDF view preferences and notebook interpreter choices gain a copy keyed for the WSL host,
- * beside the local entry a downgrade still reads. Native chats stay local (owner decision C).
+ * beside the local entry a downgrade still reads. Native chats stay local.
  *
  * Storage here flushes lazily and main's flush before a ledger entry is only a request, so every
  * startup re-applies each store for every committed move unless this window's applied-marker says
@@ -44,9 +44,9 @@ const STORE_REWRITES: Record<
   'file-view-preferences': async (scope) => {
     const [{ copyFileViewPreferences }, { PDF_SCALE_PREFERENCES_STORAGE_KEY }, csv] =
       await Promise.all([
-        import('../../../components/editor/view-mode/file-view-preference-storage'),
-        import('../../../components/editor/pdf/pdf-scale-preference-storage'),
-        import('../../../components/editor/csv/grid/columns/csv-column-width-preferences')
+        import('@/lib/editor/appearance/file-view-preference-storage'),
+        import('@/lib/editor/view-state/pdf-scale-preference-storage'),
+        import('@/lib/editor/csv/csv-column-width-preferences')
       ])
     copyFileViewPreferences(PDF_SCALE_PREFERENCES_STORAGE_KEY, (key) =>
       hostFileViewPreferenceKey(key, scope)
@@ -56,8 +56,7 @@ const STORE_REWRITES: Record<
     )
   },
   'notebook-environments': async (scope) => {
-    const { copyEnvironments } =
-      await import('../../../components/editor/notebook/kernel/ipynb-kernel-store')
+    const { copyEnvironments } = await import('@/lib/editor/notebook/ipynb-kernel-store')
     copyEnvironments((filePath, environment) =>
       hostNotebookEnvironment(filePath, environment, scope)
     )

@@ -43,11 +43,16 @@ function readStubEvents(logFile: string): StubEvent[] {
     .filter(Boolean)
     .flatMap((line) => {
       const r: unknown = JSON.parse(line)
-      if (typeof r === 'object' && r !== null && 'pid' in r && 'event' in r) {
-        if (typeof r.pid === 'number' && typeof r.event === 'string') {
-          const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
-          return [{ pid: r.pid, event: r.event, confirmed: ok }]
-        }
+      if (
+        typeof r === 'object' &&
+        r !== null &&
+        'pid' in r &&
+        'event' in r &&
+        typeof r.pid === 'number' &&
+        typeof r.event === 'string'
+      ) {
+        const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
+        return [{ pid: r.pid, event: r.event, confirmed: ok }]
       }
       return []
     })

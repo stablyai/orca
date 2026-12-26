@@ -24,6 +24,7 @@ import {
 } from './agent-mcp-config-locations'
 import { agentMcpEntryState, type AgentMcpEntryState } from './agent-mcp-config-switch'
 import { readAgentConfigText } from './agent-config-file-write'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type AgentMcpConfigSource = AgentMcpConfigLocation & {
   /** The key path of the entry itself in the file. */
@@ -51,12 +52,9 @@ export type AgentMcpBridgeEntry = {
   restricted: boolean
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** A copy of the object's own keys only, so nothing reads through its prototype. */
 function record(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? Object.fromEntries(Object.entries(value)) : null
+  return isPlainRecord(value) ? Object.fromEntries(Object.entries(value)) : null
 }
 
 /** The file's parsed top level, or null when it doesn't parse as its format. */
@@ -88,7 +86,7 @@ export function valueAtKeyPath(root: unknown, path: readonly string[]): unknown 
   let value = root
   // Why no copy per step: Claude's projects map holds one entry per folder it ever opened.
   for (const segment of path) {
-    if (!isRecord(value) || !Object.hasOwn(value, segment)) {
+    if (!isPlainRecord(value) || !Object.hasOwn(value, segment)) {
       return undefined
     }
     value = value[segment]
@@ -173,17 +171,6 @@ async function readLocation(
     warnUnparsed(location)
   }
   return servers ?? []
-}
-
-/** The servers the agent's own files in `projectPath`'s repo define; its user files go unread. */
-export async function readAgentProjectMcpServers(
-  agent: McpConfigAgent,
-  projectPath: string
-): Promise<AgentMcpConfigServer[]> {
-  const read = await Promise.all(
-    agentMcpProjectConfigLocations(agent, projectPath).map((location) => readLocation(location))
-  )
-  return read.flat()
 }
 
 /**

@@ -1,4 +1,3 @@
-import { createCipheriv, pbkdf2Sync } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
@@ -81,14 +80,4 @@ export function createChromiumCookieTestDatabase(
     )
   })
   return database
-}
-
-export function encryptMacChromiumCookie(value: string, password: string): Buffer {
-  const key = pbkdf2Sync(password, 'saltysalt', 1003, 16, 'sha1')
-  const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
-  return Buffer.concat([
-    Buffer.from('v10'),
-    cipher.update(Buffer.from(value, 'latin1')),
-    cipher.final()
-  ])
 }

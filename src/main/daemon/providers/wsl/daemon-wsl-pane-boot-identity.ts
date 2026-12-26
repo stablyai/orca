@@ -1,7 +1,7 @@
 /**
  * Each WSL pane remembers its distro's boot id from its spawn, so an exit the running list
  * calls 'running' can still be told apart as the distro having been terminated and booted again.
- * Reads go through the background-work gate (E9): only into a distro a fresh list says is running.
+ * Reads go through the background-work gate: only into a distro a fresh list says is running.
  */
 import {
   isWslDistroRunningForBackgroundWork,
@@ -69,7 +69,7 @@ export class WslPaneBootIdentity {
 
   /**
    * Synchronous, as the exit arrives: it may be the first of a reboot's, so a spawn during its
-   * verdict must not inherit the old boot's id. It may also be the distro stopping (E9): until that
+   * verdict must not inherit the old boot's id. It may also be the distro stopping: until that
    * settles, a stopping distro WSL still lists must not pass the gate into a boot-id exec.
    * An exit whose cause says the guest shell reported it (a terminate kills the shell first) needs
    * only the stop's settle, not its confirm window.

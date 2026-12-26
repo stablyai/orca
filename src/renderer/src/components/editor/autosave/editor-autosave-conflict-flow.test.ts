@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, requestEditorFileSave } from './editor-autosave'
+import {
+  ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
+  requestEditorFileSave
+} from '@/lib/editor/autosave/editor-autosave'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
   __clearSelfWriteRegistryForTests,
   recordSelfWrite
-} from '../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import {
   createEditorStore,
   createFakeEditorDisk,

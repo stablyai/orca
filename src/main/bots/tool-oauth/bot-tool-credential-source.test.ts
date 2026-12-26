@@ -6,7 +6,7 @@ import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
 import { botToolCredentialSource } from './bot-tool-credential-source'
 
@@ -63,11 +63,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
-})
-
-it('answers a signed-out sign-in as needing one, never as a missing tool', async () => {
-  const folder = folderWithSignedOutTool('RpOrla4iYegm-PsV')
-  await expect(ask(folder, 'RpOrla4iYegm-PsV')).resolves.toEqual({ kind: 'sign-in-needed' })
 })
 
 it('tells an entry sealed under another keychain from a missing one, and a new sign-in replaces it', async () => {

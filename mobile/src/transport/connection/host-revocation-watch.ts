@@ -14,7 +14,7 @@ function isRevoked(client: RevocationSignals): boolean {
 }
 
 /**
- * Reports a revocation each time the desktop is found to have revoked this phone (K6), and its end only
+ * Reports a revocation each time the desktop is found to have revoked this phone, and its end only
  * once the phone authenticates again: a rebuilt client that is still dialing proves nothing.
  */
 export function watchHostRevocation(

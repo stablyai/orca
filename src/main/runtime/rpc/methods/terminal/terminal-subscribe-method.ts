@@ -18,6 +18,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
     name: 'terminal.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSubscribe,
     handler: async (params, context, emit) => {
       const {
@@ -43,7 +44,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       }
       let leaf = runtime.resolveLeafForHandle(params.terminal)
       const serializerGenerationBeforeAnyMount = isMobile
-        ? (runtime.getRendererTerminalSerializerGenerationForHandle?.(params.terminal) ?? 0)
+        ? (runtime.rendererTerminalSerializer?.getGenerationForHandle(params.terminal) ?? 0)
         : 0
       let rendererMountRequestedBeforePty = false
       const rawClientId = params.client?.id
@@ -62,9 +63,11 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       })
       try {
         if (!leaf?.ptyId && params.client) {
-          rendererMountRequestedBeforePty = runtime.requestRendererTerminalTabMount(params.terminal)
-          const ptyId = await runtime
-            .waitForLeafPtyId(params.terminal, 10_000, registration.signal)
+          rendererMountRequestedBeforePty = runtime.rendererTerminalSerializer.requestTabMount(
+            params.terminal
+          )
+          const ptyId = await runtime.paneWaits
+            .waitForPtyId(params.terminal, 10_000, registration.signal)
             .catch(() => null)
           if (registration.released) {
             return
@@ -128,7 +131,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           serializerGenerationBeforeMobileFit: missingHeadlessStateBeforeMobileFit
             ? rendererMountRequestedBeforePty
               ? serializerGenerationBeforeAnyMount
-              : runtime.getRendererTerminalSerializerGeneration(ptyId)
+              : runtime.rendererTerminalSerializer.getGeneration(ptyId)
             : 0
         }
         if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {

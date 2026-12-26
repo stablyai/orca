@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { advertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import { localhostWorktreeLabelProxy } from '../../ports/workspace-labels/localhost-worktree-label-proxy'
 import { deleteWorktreeHistoryDir } from '../../pty/history/terminal-history-deletion'
@@ -15,9 +16,7 @@ export function dropRemovedWorktreeProcessState(worktreeId: string): void {
   try {
     deleteWorktreeHistoryDir(worktreeId)
   } catch (err) {
-    console.warn(
-      `[pty:history] Failed to delete history dir: ${err instanceof Error ? err.message : String(err)}`
-    )
+    console.warn(`[pty:history] Failed to delete history dir: ${errorMessage(err)}`)
   }
 }
 

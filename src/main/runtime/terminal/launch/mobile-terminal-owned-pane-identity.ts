@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
+import { placeTabBeforeSavedSibling } from './awaited-agent-tab-placement'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { PtyPane } from '../surface/pty-pane-query'
@@ -81,9 +82,11 @@ export function insertOwnedTabAfterDesktopAnchor(
   tabs: readonly RuntimeMobileSessionSnapshotTab[],
   parentTabId: string,
   isPinned: boolean,
-  afterDesktopTabId: string | undefined
+  afterDesktopTabId: string | undefined,
+  savedGroups?: readonly { tabOrder: readonly string[] }[]
 ): void {
   if (!afterDesktopTabId) {
+    placeTabBeforeSavedSibling(tabGroups, savedGroups, parentTabId)
     return
   }
   const group = tabGroups.find((candidate) => candidate.tabOrder.includes(parentTabId))

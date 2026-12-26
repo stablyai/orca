@@ -25,6 +25,7 @@ import type { RpcRequest, RpcResponse } from '../../core'
 import { RpcDispatcher } from '../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../../methods/orchestration/orchestration'
 import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export const SESSION_X = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 export const SESSION_Y = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
@@ -81,11 +82,11 @@ export function createSessionCallerHarness(
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
   runtime.setOrchestrationDb(db)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === WORKER_HANDLE ? WORKER_PANE : null
   )
-  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
     runtime.getTerminalPaneKey(handle)
   )
   const records = new Map<string, AgentSessionRecord>([
@@ -93,10 +94,7 @@ export function createSessionCallerHarness(
     [SESSION_Y, sessionRecord(SESSION_Y)]
   ])
   // This host has records but no journal that can prove a handoff.
-  const mailSource: Pick<
-    StructuredAgentSessionHost,
-    'holdMailSources' | 'observeConversationPublications'
-  > = {
+  const mailReads: Pick<StructuredAgentSessionHost['reads'], 'holdMailSources'> = {
     async holdMailSources(attempts, signal) {
       signal.throwIfAborted()
       let held = true
@@ -115,13 +113,12 @@ export function createSessionCallerHarness(
           held = false
         }
       }
-    },
-    observeConversationPublications: () => () => {}
+    }
   }
   hostRef.current = {
     publishBackgroundTasks: () => {},
-    ...mailSource,
-    reads: { childLaunchPermissionMode: () => undefined },
+    observeConversationPublications: () => () => {},
+    reads: { ...mailReads, childLaunchPermissionMode: () => undefined },
     deps: {
       adapter: {},
       store: {
@@ -203,19 +200,15 @@ export function orchestrationRequest(
   }
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function resultOf(response: unknown): Record<string, unknown> {
-  if (!isRecord(response) || response.ok !== true || !isRecord(response.result)) {
+  if (!isPlainRecord(response) || response.ok !== true || !isPlainRecord(response.result)) {
     throw new Error(`expected a successful response, got ${JSON.stringify(response)}`)
   }
   return response.result
 }
 
 export function idOf(row: unknown): string {
-  if (!isRecord(row) || typeof row.id !== 'string') {
+  if (!isPlainRecord(row) || typeof row.id !== 'string') {
     throw new Error(`expected a row with an id, got ${JSON.stringify(row)}`)
   }
   return row.id

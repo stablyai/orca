@@ -15,7 +15,7 @@ import {
   isHostUninstallFenced,
   pendingHostQuitVeto,
   pendingHostUninstallValidation
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import {
   clearElevatedTerminalRestart,
   hasPendingElevatedTerminalRestart,

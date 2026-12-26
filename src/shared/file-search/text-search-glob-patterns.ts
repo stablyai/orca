@@ -1,3 +1,19 @@
+/** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
+function trimSearchGlobPattern(pattern: string): string {
+  let end = pattern.length
+  while (end > 0 && /\s/.test(pattern[end - 1])) {
+    let backslashes = 0
+    while (pattern[end - 2 - backslashes] === '\\') {
+      backslashes += 1
+    }
+    if (pattern[end - 1] === ' ' && backslashes % 2 === 1) {
+      break
+    }
+    end -= 1
+  }
+  return pattern.slice(0, end).trimStart()
+}
+
 /** Keeps grouped and escaped commas inside globs so search engines receive complete patterns. */
 export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' = 'rg'): string[] {
   const out: string[] = []
@@ -42,7 +58,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
       braceDepth = Math.max(0, braceDepth - 1)
     }
     if (ch === ',' && braceDepth === 0 && characterClassContentStart === -1) {
-      const trimmed = current.trim()
+      const trimmed = trimSearchGlobPattern(current)
       if (trimmed) {
         out.push(trimmed)
       }
@@ -54,7 +70,7 @@ export function splitSearchGlobPatterns(patterns: string, engine: 'rg' | 'git' =
   if (escaping) {
     current += '\\'
   }
-  const trimmed = current.trim()
+  const trimmed = trimSearchGlobPattern(current)
   if (trimmed) {
     out.push(trimmed)
   }
@@ -69,11 +85,6 @@ function expandSearchGlob(glob: string): string[] {
   }
   const pattern = trimmed.includes('/') ? trimmed : `**/${trimmed}`
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
-}
-
-export function toGitGlobPathspecs(glob: string, exclude?: boolean): string[] {
-  const magic = exclude ? ':(exclude,glob)' : ':(glob)'
-  return expandSearchGlob(glob).map((pattern) => `${magic}${pattern}`)
 }
 
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
@@ -92,9 +103,10 @@ function withUnicodeSpellings(globs: string[]): string[] {
   )
 }
 
-export function toRgExcludeGlobs(excludePattern: string): string[] {
+export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
+  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
   return withUnicodeSpellings(
-    splitSearchGlobPatterns(excludePattern, 'rg').map((pat) => `!${rootDotSlashGlob(pat)}`)
+    (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
   )
 }
 
@@ -107,4 +119,53 @@ export function toRgIncludeGlobs(includePattern: string): string[] {
   }
   // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
   return withUnicodeSpellings(globs.map((glob) => (glob.startsWith('#') ? `\\${glob}` : glob)))
+}
+
+/** True for a glob that selects files by extension (`*.ts`, `*.{ts,tsx}`). */
+export function isFileExtensionGlob(glob: string): boolean {
+  return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
+}
+
+/** Splits an include made only of file extensions from its trailing `!` globs, else null. */
+export function fileExtensionIncludes(
+  includePattern: string
+): { nameGlobs: string[]; negations: string } | null {
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
+  const end = firstNegation === -1 ? patterns.length : firstNegation
+  const extensions = patterns.slice(0, end)
+  const negations = patterns.slice(end)
+  // A later rg glob wins, so an include after a negation re-includes files.
+  return extensions.length > 0 &&
+    extensions.every(isFileExtensionGlob) &&
+    negations.every((glob) => glob.startsWith('!'))
+    ? {
+        nameGlobs: extensions.map((glob) => glob.replace(/^\*\*\//, '')),
+        negations: negations.join(',')
+      }
+    : null
+}
+
+/** Path segments when the include is one root-relative path (`packages/app`, or `src/**` as Find in Folder writes it), else null. */
+export function singleIncludeFolderSegments(
+  includePattern: string,
+  platform: NodeJS.Platform = process.platform
+): string[] | null {
+  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  // Without a slash before its end, a name matches at any depth, so it is not one path.
+  const folder =
+    patterns.length === 1 && /\/[^/]/.test(patterns[0])
+      ? patterns[0].replace(/^\//, '').replace(/\/(?:\*\*|\/*)$/, '')
+      : undefined
+  // An unescaped glob character, or an escaped slash, makes it more than one plain folder path.
+  if (!folder || !/^(?:\\[^/]|[^\\*?[\]{}!])+$/.test(folder)) {
+    return null
+  }
+  const segments = folder.split('/').map((segment) => segment.replace(/\\(.)/gu, '$1'))
+  // rg searches a folder it is told to search even when a glob excludes it, so Git's and jj's own data stay with the glob.
+  // On Windows a backslash left in a name separates folders, so `..\\out` would leave the root.
+  const isUnsafe = (segment: string): boolean =>
+    ['', '.', '..', '.git', '.jj'].includes(segment) ||
+    (platform === 'win32' && segment.includes('\\'))
+  return segments.some(isUnsafe) ? null : segments
 }

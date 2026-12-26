@@ -46,6 +46,10 @@ export type StructuredAgentSessionChildExitContext<
     fence: number,
     cause: 'chatClosed' | 'hostRestarted'
   ) => Promise<void>
+  /** Takes back what the host told the agent in sends it never acknowledged. */
+  unrunContext?: (
+    sessionId: string
+  ) => ((clientMessageIds: readonly string[]) => Promise<void>) | undefined
   /** Release sink/route now; absent defers cleanup to next attach. */
   route?: {
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>

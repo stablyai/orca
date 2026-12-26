@@ -118,13 +118,6 @@ export function isMobileNativeChatAgentConfirmed(tab: MobileNativeChatTab | null
   return resolveMobileNativeChat(tab, true)?.agentConfirmed !== false
 }
 
-export function canShowMobileNativeChat(
-  tab: MobileNativeChatTab | null,
-  nativeChatTranscriptIsLocalReadable = false
-): boolean {
-  return resolveMobileNativeChat(tab, nativeChatTranscriptIsLocalReadable) !== null
-}
-
 export function resolveMobileNativeChatSessionId(tab: MobileNativeChatTab | null): string | null {
   if (tab?.type === 'agent-session') {
     return tab.sessionId ?? null

@@ -5,18 +5,22 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { followFramePaneMoves, recoverFramePaneDrafts } from './frame-moved-terminal-panes'
 
-type MountedPaneTreeReconciler = () => void
+type MountedPaneTreeReconciler = {
+  reconcile: () => void
+  /** The tab still shows a pane its tree dropped; only another tab's frame can say it moved there. */
+  awaitsMovedPane: () => boolean
+}
 
 const reconcilersByTabId = new Map<string, MountedPaneTreeReconciler>()
 
 /** Register a mounted TerminalPane's frame-tree reconciler; returns its cleanup. */
 export function registerMountedPaneTreeReconciler(
   tabId: string,
-  reconcile: MountedPaneTreeReconciler
+  reconciler: MountedPaneTreeReconciler
 ): () => void {
-  reconcilersByTabId.set(tabId, reconcile)
+  reconcilersByTabId.set(tabId, reconciler)
   return () => {
-    if (reconcilersByTabId.get(tabId) === reconcile) {
+    if (reconcilersByTabId.get(tabId) === reconciler) {
       reconcilersByTabId.delete(tabId)
     }
   }
@@ -52,18 +56,9 @@ export function reconcileFramePanes(
   if (changes?.kind !== 'addressed' || changedPaneTree(previous, current, changes.keys)) {
     followFramePaneMoves(previous, current, cache, changed)
   }
-  if (reconcilersByTabId.size === 0) {
-    return
-  }
-  if (changes?.kind === 'addressed') {
-    for (const tabId of changes.keys) {
-      reconcilersByTabId.get(tabId)?.()
-    }
-    return
-  }
-  for (const tabId of reconcilersByTabId.keys()) {
-    if (after[tabId] !== before[tabId]) {
-      reconcilersByTabId.get(tabId)?.()
+  for (const [tabId, { reconcile, awaitsMovedPane }] of reconcilersByTabId) {
+    if (after[tabId] !== before[tabId] || awaitsMovedPane()) {
+      reconcile()
     }
   }
 }

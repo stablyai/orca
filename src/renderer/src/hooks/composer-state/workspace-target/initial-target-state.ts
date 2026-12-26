@@ -1,41 +1,16 @@
-import type { ComposerModel } from '../composer-model'
-import type { ComposerInitialTargetModel } from './initial-target-model'
-
-type ComposerInitialTargetStateInput = Pick<
-  ComposerModel,
-  | 'actionableHostIds'
-  | 'activeWorkspaceExecutionHostId'
-  | 'defaultWorktreeHostId'
-  | 'eligibleRepos'
-  | 'decisions'
-  | 'initialProjectGroupId'
-  | 'initialRepoId'
-  | 'initialTaskSourceContext'
-  | 'initialWorkspaceTarget'
-  | 'initialWorkspaceStatus'
-  | 'newWorkspaceDraft'
-  | 'persistDraft'
-  | 'projectGroups'
-  | 'projectHostSetups'
-  | 'projects'
-  | 'repoIdOverride'
-  | 'seedActiveRepoId'
-  | 'workspaceHostScope'
-  | 'workspaceStatuses'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import { resolveInitialWorkspaceRunSeed } from '../composer-decisions'
 
-export function useComposerInitialTargetState(input: ComposerInitialTargetStateInput) {
+export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'composerTargetStore'>) {
   const {
     actionableHostIds,
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
-    decisions,
     eligibleRepos,
     initialProjectGroupId,
     initialRepoId,
@@ -51,8 +26,7 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     seedActiveRepoId,
     workspaceHostScope,
     workspaceStatuses
-  } = input
-  const { resolveInitialWorkspaceRunSeed } = decisions
+  } = groups.composerTargetStore
 
   const draftRepoId = persistDraft ? (newWorkspaceDraft?.repoId ?? null) : null
 
@@ -106,9 +80,9 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
         ? (draftRepoId ?? initialRepoId ?? '')
         : ''
 
-  const [pendingInitialWorkspaceTarget, setPendingInitialWorkspaceTarget] = useState<
-    ComposerInitialTargetModel['initialRunSeed'] | null
-  >(
+  const [pendingInitialWorkspaceTarget, setPendingInitialWorkspaceTarget] = useState<ReturnType<
+    typeof resolveInitialWorkspaceRunSeed
+  > | null>(
     initialWorkspaceTarget && resolvedInitialWorkspaceTarget.status === 'unavailable'
       ? initialRunSeed
       : null
@@ -151,7 +125,7 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
 
   const [projectError, setProjectError] = useState<string | null>(null)
 
-  const repoId = repoIdOverride ?? internalRepoId
+  const requestedRepoId = repoIdOverride ?? internalRepoId
 
   const selectedProjectGroup = useMemo<ProjectGroup | null>(
     () =>
@@ -187,32 +161,20 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
   }, [actionableHostIds, initialFolderProjectGroupId, projectGroups, selectedProjectGroupId])
 
   return {
-    draftRepoId,
-    draftProjectId,
-    draftProjectGroupId,
-    draftHostId,
-    draftProjectHostSetupId,
-    initialRunSeed,
     pendingInitialWorkspaceTarget,
     setPendingInitialWorkspaceTarget,
     resolvedInitialWorkspaceStatus,
-    resolvedInitialWorkspaceTarget,
-    resolvedInitialRepoId,
-    internalRepoId,
     setInternalRepoId,
     selectedProjectHostSetupOverrideId,
     setSelectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideHostId,
-    initialFolderProjectGroupId,
-    initialFolderProjectGroup,
-    selectedProjectGroupId,
     setSelectedProjectGroupId,
     initialProjectGroupAppliedRef,
     userSelectedHostRef,
     projectError,
     setProjectError,
-    repoId,
+    requestedRepoId,
     selectedProjectGroup
   }
 }

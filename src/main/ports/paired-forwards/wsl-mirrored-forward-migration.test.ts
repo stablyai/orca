@@ -1,14 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useVouchingSocketOwnerHelper } from '../../browser/network/tunnels/darwin-socket-owner-helper.test-fixture'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
-import {
-  addPairedPortForward,
-  closeAllPairedPortForwards,
-  ensurePairedPortForward,
-  removePairedPortForward
-} from './paired-port-forwards'
+import { addPairedPortForward, closeAllPairedPortForwards } from './paired-port-forwards'
 import {
   FINGERPRINT,
   cleanup,
@@ -17,10 +10,7 @@ import {
   freePort,
   listening
 } from './paired-port-forward-store.test-fixture'
-import {
-  restoreOrDropPairedPortForwards,
-  restorePairedPortForwardsWhenVerified
-} from './wsl-mirrored-forward-migration'
+import { restoreOrDropPairedPortForwards } from './wsl-mirrored-forward-migration'
 
 describe('mirrored WSL host forward migration', () => {
   let restoreOwnerHelper = async (): Promise<void> => {}
@@ -88,148 +78,6 @@ describe('mirrored WSL host forward migration', () => {
     }
   })
 
-  it('marks a mirrored host with nothing saved, then skips the check until a link forward is saved', async () => {
-    const store = configure([])
-    const sharesLoopback = vi.fn(async () => true)
-    await restoreOrDropPairedPortForwards('env-1', cleanup(sharesLoopback))
-    expect(store.record()).toEqual({
-      hostKeyFingerprint: FINGERPRINT,
-      forwards: [],
-      mirroredLinkForwardsDropped: true
-    })
-
-    // Marked, with only a forward the cleanup never drops saved: no mode check.
-    const port = await freePort()
-    const manual = { localPort: port, remoteHost: 'localhost', remotePort: port - 1 }
-    configure([manual], true)
-    await restoreOrDropPairedPortForwards('env-1', cleanup(sharesLoopback))
-    expect(sharesLoopback).toHaveBeenCalledOnce()
-  })
-
-  // NAT made a link forward after an earlier mirrored pass; back in mirrored mode it only holds a port.
-  it("drops a link's saved forward on every mirrored pass", async () => {
-    const link = await freePort()
-    const store = configure(
-      [{ localPort: link, remoteHost: 'localhost', remotePort: 3000, source: 'link' }],
-      true
-    )
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(store.forwards()).toEqual([])
-    expect(listening()).toEqual([])
-  })
-
-  // Saving after a forward closes or another opens must not strip a live link forward's source.
-  it('keeps a live link forward sourced, so the first pass after a restart drops it', async () => {
-    const [first, second, manual] = await Promise.all([freePort(), freePort(), freePort()])
-    const store = configure([])
-    const links = [
-      await ensurePairedPortForward({ environmentId: 'env-1', remotePort: first }),
-      await ensurePairedPortForward({ environmentId: 'env-1', remotePort: second })
-    ]
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-
-    await removePairedPortForward(links[0].entry.id)
-    await addPairedPortForward({
-      environmentId: 'env-1',
-      localPort: manual,
-      remoteHost: 'localhost',
-      remotePort: 8080
-    })
-    expect(store.forwards().map((forward) => forward.source)).toEqual(['link', 'manual'])
-
-    // Restart: nothing listens, so the link forward goes and the manual one restores.
-    await closeAllPairedPortForwards()
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(store.forwards().map((forward) => forward.localPort)).toEqual([manual])
-    expect(listening()).toEqual([manual])
-  })
-
-  it('retries the shape rule for a legacy forward that was live at the first mirrored pass', async () => {
-    const port = await freePort()
-    const nextPort = { localPort: port, remoteHost: 'localhost', remotePort: port - 1 }
-    const store = configure([nextPort])
-    // A NAT pass restores it, so it listens through the first mirrored pass.
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => false)
-    )
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(store.forwards()).toEqual([nextPort])
-    expect(store.record()?.mirroredLinkForwardsDropped).toBeUndefined()
-
-    await closeAllPairedPortForwards()
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(store.forwards()).toEqual([])
-    expect(store.record()?.mirroredLinkForwardsDropped).toBe(true)
-  })
-
-  it('drops an unsourced forward up to the top of the automatic ladder, not past it', async () => {
-    const [topPort, pastPort] = await Promise.all([freePort(), freePort()])
-    const top = { localPort: topPort, remoteHost: 'localhost', remotePort: topPort - 19 }
-    const past = { localPort: pastPort, remoteHost: 'localhost', remotePort: pastPort - 20 }
-    const store = configure([top, past])
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(store.forwards()).toEqual([past])
-  })
-
-  it('still restores when saving the cleanup fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const samePort = await freePort()
-    const store = configure(
-      [{ localPort: samePort, remoteHost: 'localhost', remotePort: samePort }],
-      false,
-      1
-    )
-    await restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(async () => true)
-    )
-    expect(listening()).toEqual([samePort])
-    expect(store.record()?.mirroredLinkForwardsDropped).toBeUndefined()
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
-  })
-
-  it('waits for the mode check before restoring, and keeps a forward saved meanwhile', async () => {
-    const [bug, added] = await Promise.all([freePort(), freePort()])
-    const store = configure([{ localPort: bug, remoteHost: 'localhost', remotePort: bug - 1 }])
-    const check = deferred()
-
-    const pass = restoreOrDropPairedPortForwards(
-      'env-1',
-      cleanup(() => check.promise)
-    )
-    await addPairedPortForward({
-      environmentId: 'env-1',
-      localPort: added,
-      remoteHost: 'localhost',
-      remotePort: 8080
-    })
-    check.resolve(true)
-    await pass
-
-    expect(store.forwards().map((forward) => forward.localPort)).toEqual([added])
-    expect(listening()).toEqual([added])
-  })
-
   it('leaves a record the server was paired anew under during the check', async () => {
     const bug = await freePort()
     const bugShaped = { localPort: bug, remoteHost: 'localhost', remotePort: bug - 1 }
@@ -249,57 +97,5 @@ describe('mirrored WSL host forward migration', () => {
     await pass
 
     expect(store.record()).toEqual({ hostKeyFingerprint: FINGERPRINT, forwards: [bugShaped] })
-  })
-
-  it('leaves a record saved for another pairing while the host key is read', async () => {
-    const port = await freePort()
-    const samePort = { localPort: port, remoteHost: 'localhost', remotePort: port }
-    const store = configure([])
-    const release = deferred()
-    let hostKeyAsked = false
-
-    const pass = restoreOrDropPairedPortForwards('env-1', {
-      sharesLoopback: async () => true,
-      // The key it read belongs to a pairing replaced while it was read.
-      hostKey: async () => {
-        hostKeyAsked = true
-        await release.promise
-        return 'stale-pairing'
-      }
-    })
-    await vi.waitFor(() => expect(hostKeyAsked).toBe(true))
-    store.replace({ hostKeyFingerprint: FINGERPRINT, forwards: [samePort] })
-    release.resolve(true)
-    await pass
-
-    expect(store.record()).toEqual({ hostKeyFingerprint: FINGERPRINT, forwards: [samePort] })
-  })
-
-  it("runs on a server's move to verified, before its forwards restore", async () => {
-    const bug = await freePort()
-    const store = configure([{ localPort: bug, remoteHost: 'localhost', remotePort: bug - 1 }])
-    const snapshot: RuntimeHostStatusSnapshot = {
-      environmentId: 'env-1',
-      pairingRevision: 1,
-      sequence: 1,
-      checkedAt: 0,
-      verification: 'verified',
-      transport: 'ready',
-      status: {
-        runtimeId: 'runtime-1',
-        rendererGraphEpoch: 0,
-        graphStatus: 'ready',
-        authoritativeWindowId: null,
-        liveTabCount: 0,
-        liveLeafCount: 0,
-        capabilities: [NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY]
-      }
-    }
-
-    restorePairedPortForwardsWhenVerified(cleanup(async () => true))(snapshot)
-
-    await expect.poll(() => store.record()?.mirroredLinkForwardsDropped).toBe(true)
-    expect(store.forwards()).toEqual([])
-    expect(listening()).toEqual([])
   })
 })

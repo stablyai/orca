@@ -3,5 +3,6 @@ import type { CursorAccountStatus } from '../../../shared/agent-usage/rate-limit
 import type { PreloadApi } from '../../api-types'
 
 export const cursorAccountsApi = {
-  getStatus: (): Promise<CursorAccountStatus> => ipcRenderer.invoke('cursorAccounts:getStatus')
+  getStatus: (): Promise<CursorAccountStatus | null> =>
+    ipcRenderer.invoke('cursorAccounts:getStatus')
 } satisfies PreloadApi['cursorAccounts']

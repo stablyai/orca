@@ -323,14 +323,30 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
+    setConfirmRemove(false)
     setError(null)
     setNotice(null)
     setResult(null)
+    setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -355,7 +371,7 @@ export function SkillInstallManagementDialog({
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

@@ -47,6 +47,8 @@ export function PetCharacter({
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
   const bobAnimate = motionAllowed && !dragging
+  // Persisted animations are unvalidated, so tolerate missing entries.
+  const hasOwnAnimation = Object.values(sprite?.animations ?? {}).some((anim) => anim?.frames > 1)
   const animationName = resolvePetAnimationName(baseAnimation, {
     dragging,
     dragAnimation,
@@ -58,8 +60,10 @@ export function PetCharacter({
       className="pointer-events-auto flex h-fit w-fit select-none"
       style={{
         cursor: dragging ? 'grabbing' : 'grab',
-        animation: `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite`,
-        animationPlayState: bobAnimate ? 'running' : 'paused',
+        // Keep play state in the shorthand: changing `animation` alone would reset it to running.
+        animation: hasOwnAnimation
+          ? 'none'
+          : `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite ${bobAnimate ? 'running' : 'paused'}`,
         touchAction: 'none',
         // Keep a minimum grab area while loading would otherwise collapse fit-content dimensions.
         minWidth: 24,

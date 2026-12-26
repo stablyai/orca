@@ -1,6 +1,7 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
+  importedFolderOriginNamesProject,
   resolveExplicitFolderLink,
   resolveImportedFolderProjectLink
 } from '../../../shared/project/host-setup/imported-folder-project-identity'
@@ -18,6 +19,7 @@ import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
 export type RepositoryMetadataOwner = {
   enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
   resolveRepositoryMetadata: (repo: Repo) => Promise<boolean>
+  proveOriginIsNotFork: (repo: Repo, projectId: string) => Promise<boolean>
 }
 
 /** A concurrent import can claim a new registration while its creator is awaiting metadata. */
@@ -70,7 +72,7 @@ export async function linkImportedFolderToProject(
     })
     return repo
   }
-  const project = store.getProjects?.().find((entry) => entry.id === args.projectId)
+  const project = store.getProjects().find((entry) => entry.id === args.projectId)
   const provider = project?.providerIdentity ?? args.projectProviderIdentity
   const selectedProvider =
     provider && getProjectIdForProviderIdentity(provider) === args.projectId ? provider : undefined
@@ -110,12 +112,20 @@ export async function linkImportedFolderToProject(
     assertImportedFolderRemoteMatchesProject(folderRemote, selectedProvider)
   }
   if (projectedId !== args.projectId) {
+    // The saved null may describe an older origin, so only fresh evidence rules out a fork.
+    const originIsProvenNonFork =
+      repo.upstream === null &&
+      selectedProvider !== undefined &&
+      importedFolderOriginNamesProject(folderRemote, args.projectId) &&
+      (await metadata.proveOriginIsNotFork(repo, args.projectId))
+    repo = currentRow()
     Object.assign(
       updates,
       resolveImportedFolderProjectLink(
-        { ...candidate, ...folderRemote },
+        { ...repo, ...updates, ...folderRemote },
         args.projectId,
-        selectedProvider
+        selectedProvider,
+        originIsProvenNonFork && repo.upstream === null
       )
     )
   } else if (needsEvidence && repo.upstream === undefined) {

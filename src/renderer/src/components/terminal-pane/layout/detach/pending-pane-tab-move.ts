@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import {
   canMoveNativeChatPaneDraft,
   trackPaneDraftMove
-} from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import { translate } from '@/i18n/i18n'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import {

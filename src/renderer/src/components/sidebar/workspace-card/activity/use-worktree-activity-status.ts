@@ -11,7 +11,7 @@ import {
   selectTerminalLayoutRootsForWorktree,
   selectRuntimePaneTitlesForWorktree
 } from './worktree-card-status-inputs'
-import { selectWorktreeAgentActivitySummary } from './worktree-agent-activity-summary'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/ownership/workspace-runtime-environment'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -229,7 +229,12 @@ function resolveMemoizedStatus(
     const ownedFlags = createAgentPaneActivityFlags()
     const now = Date.now()
     for (const { entry, state } of agents ?? []) {
-      if (state === entry.state && !entry.restoredUnconfirmed && isAgentStatusFresh(entry, now)) {
+      if (
+        state === entry.state &&
+        !entry.restoredUnconfirmed &&
+        !entry.paneSleep &&
+        isAgentStatusFresh(entry, now)
+      ) {
         applyAgentPaneActivityFlags(ownedFlags, entry)
       }
     }

@@ -6,7 +6,7 @@ import {
   editorFileHoldKey,
   pathMutationHoldKeys
 } from './editor-autosave-holds'
-import { editorPhysicalFileKey } from '../model-lifetime/identity/editor-physical-file-key'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 const wslRoot = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
 

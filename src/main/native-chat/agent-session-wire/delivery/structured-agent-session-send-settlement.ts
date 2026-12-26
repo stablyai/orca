@@ -1,9 +1,9 @@
 import { queuedSendAnswer } from './structured-agent-session-queued-send-answer'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type {
   SqlAgentSessionJournal,
   SqlAgentSessionJournal as AgentSessionJournal
-} from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'

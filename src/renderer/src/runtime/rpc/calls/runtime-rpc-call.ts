@@ -3,9 +3,13 @@ import type {
   RuntimeRpcResponse,
   RuntimeRpcSuccess
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
+import { callLocalRuntime } from './local-runtime-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 import {
@@ -27,7 +31,8 @@ import {
   relistRelayedWslHostAfterWake
 } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
-type RuntimeRpcCallOptions = {
+export type RuntimeRpcCallOptions = {
+  /** Bounds a paired host's call and the LOCAL_DEADLINE_READS; other local calls ignore it. */
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
   responseTimeoutMs?: number
@@ -55,72 +60,54 @@ type RuntimeRpcCallOptions = {
   orchestrationRequestId?: string
 }
 
+type TypedReplyMethod = keyof RpcResultByMethod
+
+type TypedCallRest<Method extends TypedReplyMethod> =
+  undefined extends RpcSendParams<Method>
+    ? [params?: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
+    : [params: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
+
+/** Without an explicit result type, a method in RpcResultByMethod must use the typed overload. */
+type UntypedReplyMethod<Method extends RpcMethodName> = RpcMethodName extends Method
+  ? RpcMethodName
+  : Method extends TypedReplyMethod
+    ? `params do not match the schema of ${Method}` // Shown in the error, which names only this overload.
+    : Method
+
+export async function callRuntimeRpc<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  ...rest: TypedCallRest<Method>
+): Promise<RpcResultByMethod[Method]>
+export async function callRuntimeRpc<TResult, Method extends RpcMethodName = RpcMethodName>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method>,
+  params?: unknown,
+  options?: RuntimeRpcCallOptions
+): Promise<NoInfer<TResult>>
 export async function callRuntimeRpc<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
   return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
 }
 
-async function callLocalRuntimeRpcAbortable(
-  method: string,
-  params: unknown,
-  signal: AbortSignal
-): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal.aborted) {
-    throw createRuntimeRpcAbortError()
-  }
-  return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
-    let settled = false
-    let handle: { unsubscribe: () => void } | null = null
-    const cleanup = () => {
-      signal.removeEventListener('abort', onAbort)
-      handle?.unsubscribe()
-      handle = null
-    }
-    const onAbort = () => {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      reject(createRuntimeRpcAbortError())
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    void window.api.runtime
-      .subscribe({ method, params }, (response) => {
-        if (settled) {
-          return
-        }
-        settled = true
-        cleanup()
-        resolve(response)
-      })
-      .then(
-        (opened) => {
-          if (settled) {
-            opened.unsubscribe()
-            return
-          }
-          handle = opened
-        },
-        (error) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          cleanup()
-          reject(error)
-        }
-      )
-  })
-}
-
+export async function callRuntimeRpcResponse<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  ...rest: TypedCallRest<Method>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+export async function callRuntimeRpcResponse<TResult, Method extends RpcMethodName = RpcMethodName>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method>,
+  params?: unknown,
+  options?: RuntimeRpcCallOptions
+): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
 export async function callRuntimeRpcResponse<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {
@@ -136,7 +123,7 @@ export async function callRuntimeRpcResponse<TResult>(
       personAsked
     })
     // Only a person's call follows a host awake: an automatic one that reached an idle host must
-    // not set its streams and catalog reads to keep it up (E9).
+    // not set its streams and catalog reads to keep it up.
     if (target.kind === 'environment' && person) {
       void relistRelayedWslHostAfterWake(target.environmentId)
     }
@@ -249,11 +236,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? options.abortableLocal &&
-        options.signal &&
-        typeof window.api.runtime.subscribe === 'function'
-        ? await callLocalRuntimeRpcAbortable(method, nextParams, options.signal)
-        : await window.api.runtime.call({ method, params: nextParams })
+      ? await callLocalRuntime(method, nextParams, options)
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,

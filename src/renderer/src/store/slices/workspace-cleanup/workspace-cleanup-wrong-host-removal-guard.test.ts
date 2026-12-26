@@ -458,12 +458,3 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(unregisteredResult.failures[0].reasonCode).toBeUndefined()
   })
 })
-
-import '@/components/native-chat/drafts/native-chat-draft-reset'
-import '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import '@/components/native-chat/drafts/native-chat-composer-draft-load'
-import '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
-import '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-
-import '@/components/native-chat/drafts/native-chat-composer-draft-storage'

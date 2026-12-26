@@ -6,7 +6,7 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
-} from '../identity/terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
@@ -67,13 +67,18 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   at
 })
 
+/** The switch itself sent the limited work on under another account. */
+export const isLimitSwitchContinued = (outcome: TerminalLimitSwitchOutcome): boolean =>
+  outcome.outcome === 'moved' && outcome.continued
+
 export function awaitTerminalOutcome(
   entry: TerminalOutcomeEntry | undefined,
   stateStartedAt: number
 ): Promise<TerminalLimitSwitchOutcome> | null {
   return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
     ? entry.promise.then((outcome) => {
-        if (entry.superseded) {
+        // The continuation's own turn can show in the title before its status row and look like a new one.
+        if (entry.superseded && !isLimitSwitchContinued(outcome)) {
           return { outcome: 'superseded' }
         }
         return entry.unhydrated && entry.dispatchId && outcome.outcome === 'unmoved'

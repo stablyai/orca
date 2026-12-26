@@ -1,4 +1,4 @@
-import { MountedTerminalWorktrees } from './split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import { useEffect, useRef } from 'react'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
 import { useAppStore } from '../../../store/index'
@@ -11,8 +11,10 @@ import {
 } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { selectEvictionExemptTerminalTabIds } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
+import { OrdinaryParkCaptureEpisodes } from '../../terminal-pane/parking/capture/ordinary-park-capture-episodes'
 import { captureParkedTerminalBuffers } from '../../terminal-pane/parking/capture/parked-terminal-buffer-capture'
-import { warnTerminalLifecycleAnomaly } from '../../terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { recordTerminalWorktreeParkingDebugVerdicts } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { getTerminalWorktreeColdParkRecheckDelayMs } from '../../terminal-pane/parking/retention/terminal-cold-park-recheck-deadlines'
 import { haveSameIdSet } from '../workbench/terminal-workspace-model'
@@ -58,6 +60,8 @@ export function useTerminalParkingPass(
   const previousController = useRef<TerminalParkingFoundation | null>(null)
   const forcedParking = useRef<ReadonlySet<string>>(new Set())
   const exemptionByWorktree = useRef(new Map<string, ReadonlySet<string>>())
+  const ordinaryCapturesRef = useRef<OrdinaryParkCaptureEpisodes>(undefined!)
+  ordinaryCapturesRef.current ??= new OrdinaryParkCaptureEpisodes(invalidateTerminalParkingInputs)
   useEffect(() => {
     const previous = previousController.current
     previousController.current = controller
@@ -160,20 +164,22 @@ export function useTerminalParkingPass(
     const repos = useAppStore.getState().repos
     // Capture before unmount while xterm still owns client scrollback; paired-parking capability
     // does not guarantee host buffer retention. Force-parks capture below under their eviction exemption.
-    // Why localOnly: the ordinary park is the every-hide cadence; its bytes stay off the upload.
+    ordinaryCapturesRef.current.retain(pass.nextParkedTerminalWorktreeIds)
     for (const worktreeId of changedParkedIds) {
       if (!pass.nextParkedTerminalWorktreeIds.has(worktreeId) || capturedParked.has(worktreeId)) {
         continue
       }
-      if (
-        captureParkedTerminalBuffers({
-          worktreeId,
-          tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
-          repos,
-          localOnly: true
-        })
-      ) {
+      const coverage = ordinaryCapturesRef.current.advance({
+        key: worktreeId,
+        worktreeId,
+        tabIds: (tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id),
+        repos
+      })
+      if (coverage === 'complete') {
         capturedParked.add(worktreeId)
+      } else if (coverage === 'pending' && !previousParked.has(worktreeId)) {
+        // Settling invalidates this workspace, and that pass commits the park.
+        pass.nextParkedTerminalWorktreeIds.delete(worktreeId)
       }
     }
     for (const id of exemptionByWorktree.current.keys()) {
@@ -213,8 +219,7 @@ export function useTerminalParkingPass(
           captureParkedTerminalBuffers({
             worktreeId,
             tabIds: evictableTabIds,
-            repos,
-            localOnly: false
+            repos
           })
         ) {
           capturedParked.add(worktreeId)

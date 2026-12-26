@@ -54,7 +54,7 @@ const AUTOMATION_MUTATIONS = new Set([
 ])
 const automationMutationListeners = new Set<(environmentId: string) => void>()
 
-/** E9: this desktop changed a WSL host's automations; the wake schedule re-reads them. */
+/** This desktop changed a WSL host's automations; the wake schedule re-reads them. */
 export function onWslOrcadHostAutomationsChanged(
   listener: (environmentId: string) => void
 ): () => void {

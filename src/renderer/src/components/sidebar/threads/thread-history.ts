@@ -12,6 +12,7 @@ import {
   type SidebarThread
 } from './thread-record'
 export type { SavedThread, SidebarThread } from './thread-record'
+import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { useProfileHistory } from './use-profile-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -41,6 +42,7 @@ export function useThreadHistory(
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
+  const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const updates = new Map(migrated.updates)
@@ -72,12 +74,7 @@ export function useThreadHistory(
       const deleted = old?.deleted ? old : prior?.deleted ? prior : null
       if (deleted) {
         const reopened = row.chat
-          ? store.structuredTabs.some(
-              (tab) =>
-                tab.entityId === row.chat &&
-                tab.worktreeId === row.workspace &&
-                (!tab.executionHostId || tab.executionHostId === row.host)
-            )
+          ? !!findChatTab(row, store.structuredTabs)
           : row.pane !== deleted.pane || (row.resumedAt ?? 0) > (deleted.resumedAt ?? deleted.at)
         if (!reopened && !(row.turn && row.turn > (deleted.turn || deleted.at))) {
           if (deleted.key !== row.key) {
@@ -119,7 +116,15 @@ export function useThreadHistory(
         }
         removed.push(provisional)
       }
-      let record = mergeThread(row, old, prior, now, !!thread.tab.customTitle, thread.standInTitle)
+      let record = mergeThread(
+        row,
+        old,
+        prior,
+        now,
+        !!thread.tab.customTitle,
+        thread.standInTitle,
+        settledStops.includes(row.key)
+      )
       const launch = pendingLaunchForPane(row, thread.tab, lookup)
       if (launch && !record.pendingClose) {
         visible.add(launch.key)
@@ -150,7 +155,7 @@ export function useThreadHistory(
       threads,
       doneThreads
     }
-  }, [migrated, snapshots, recent, store.structuredTabs, now, saving])
+  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]

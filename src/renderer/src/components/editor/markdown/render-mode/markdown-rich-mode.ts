@@ -23,11 +23,7 @@ import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich
 const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
 
-export type MarkdownRichModeUnsupportedReason =
-  | 'html-or-jsx'
-  | 'reference-links'
-  | 'footnotes'
-  | 'other'
+type MarkdownRichModeUnsupportedReason = 'html-or-jsx' | 'reference-links' | 'footnotes' | 'other'
 
 type UnsupportedMatch = {
   reason: MarkdownRichModeUnsupportedReason
@@ -46,7 +42,7 @@ export type MarkdownRichModeEligibilityDecision = {
   unsupportedReason: MarkdownRichModeUnsupportedReason | null
 }
 
-const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
+export const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {
@@ -84,10 +80,6 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
       /^ {0,3}\[(?:[^\]]+\]:\s+\S+|\]:[ \t]*\r?\n[ \t]*(?:<[^>\n]+>|\S+)(?:[ \t]+["'(].*["')])?[ \t]*$)/m
   }
 ]
-
-export function getMarkdownRichModeUnsupportedMessage(content: string): string | null {
-  return resolveMarkdownRichModeUnsupportedMessage(getMarkdownRichModeUnsupportedReason(content))
-}
 
 /** Resolve through the getter so messages follow the active UI language. */
 export function resolveMarkdownRichModeUnsupportedMessage(
@@ -194,17 +186,6 @@ export function getMarkdownRichModeEligibilityDecision({
   }
 }
 
-export function getMarkdownRichModeEligibility(params: {
-  content: string
-  sizeOverridden: boolean
-}): MarkdownRichModeEligibility {
-  const decision = getMarkdownRichModeEligibilityDecision(params)
-  return {
-    exceedsSizeLimit: decision.exceedsSizeLimit,
-    unsupportedMessage: resolveMarkdownRichModeUnsupportedMessage(decision.unsupportedReason)
-  }
-}
-
 function hasHtmlOrJsx(content: string, pattern: RegExp): boolean {
   // A missing closer after the first opener rules out every later opener.
   const commentStart = content.indexOf('<!--')
@@ -234,7 +215,7 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
-function stripMarkdownCode(content: string): string {
+export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }

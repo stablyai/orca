@@ -8,8 +8,9 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import { isTerminalPixelSizeQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { readTerminalMouseEncoding } from '../../../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
-import { guardParserHandler } from './terminal-parser-handler-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
+import { installMode2031QueryResponder } from '../../../../../shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
 import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 
@@ -28,7 +29,7 @@ const reportedCellSizeByTerminal = new WeakMap<
 
 type TerminalCapabilityRepliesDeps = {
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element' | 'options'>
-  parser: Pick<IParser, 'registerCsiHandler' | 'registerOscHandler'>
+  parser: Pick<IParser, 'registerCsiHandler' | 'registerEscHandler' | 'registerOscHandler'>
   sendInput: (data: string) => boolean | void
   isReplaying: () => boolean
   da1Response?: string
@@ -215,14 +216,25 @@ export function createDiscardedPixelSizeQueryResponder(
   }
 }
 
+export type TerminalCapabilityReplies = IDisposable & {
+  replyPrimaryDeviceAttributesQuery: () => boolean
+  setMode2031Subscribed: (subscribed: boolean) => void
+}
+
 export function installTerminalCapabilityReplyHandlers(
   deps: TerminalCapabilityRepliesDeps
-): IDisposable & { replyPrimaryDeviceAttributesQuery: () => boolean } {
+): TerminalCapabilityReplies {
   const replyPrimaryDeviceAttributesQuery = (): boolean => {
     const base = deps.da1Response ?? DEFAULT_DA1_RESPONSE
     return deps.sendInput(deps.sixelSupported?.() ? withSixelDa1Attribute(base) : base) !== false
   }
+  const mode2031 = installMode2031QueryResponder({
+    parser: deps.parser,
+    emitReply: deps.sendInput,
+    isReplaying: deps.isReplaying
+  })
   const disposables = [
+    mode2031,
     registerTerminalDa1Owner(deps.terminal, () =>
       deps.parser.registerCsiHandler(
         { final: 'c' },
@@ -301,6 +313,7 @@ export function installTerminalCapabilityReplyHandlers(
 
   return {
     dispose: () => disposeAll(disposables),
-    replyPrimaryDeviceAttributesQuery
+    replyPrimaryDeviceAttributesQuery,
+    setMode2031Subscribed: mode2031.setSubscribed
   }
 }

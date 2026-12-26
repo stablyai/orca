@@ -33,7 +33,10 @@ export function assertOrcadMigrationSourceUnchanged(
   if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest)) {
     throw new Error('orcad_migration_source_changed')
   }
-  if (collectUntransferredDependentBlockers(context.store, cutover.manifest).length > 0) {
+  if (
+    collectUntransferredDependentBlockers(context.store.parts.orcadSourceExport, cutover.manifest)
+      .length > 0
+  ) {
     throw new Error('orcad_migration_source_dependencies_present')
   }
   const terminals = confirmOrcadMigrationTerminalsUnderFence(

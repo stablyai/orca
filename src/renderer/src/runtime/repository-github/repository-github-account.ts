@@ -37,7 +37,7 @@ export function listRepositoryGhBindableAccounts(
   options: { refreshCapability?: boolean } = {}
 ): Promise<GhAccountBindingInventory> {
   if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingInventory>(
+    return callRuntimeRpc(
       runtimeTarget,
       'github.listBindableAccounts',
       { repo: repo.id, refreshCapability: options.refreshCapability },
@@ -61,7 +61,7 @@ export function validateRepositoryGhAccountBinding(
   binding: GhAccountBinding
 ): Promise<GhAccountBindingValidationResult> {
   if (runtimeTarget.kind === 'environment') {
-    return callRuntimeRpc<GhAccountBindingValidationResult>(
+    return callRuntimeRpc(
       runtimeTarget,
       'github.validateAccountBinding',
       { repo: repo.id, host: binding.host, user: binding.user },

@@ -1,5 +1,4 @@
 import { parse as parseToml } from 'smol-toml'
-import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookTrustState } from './config-toml-trust'
 import {
   normalizeCodexHookTrustLookupKey,
@@ -13,6 +12,7 @@ import {
   updateTomlLineScanState
 } from '../../configuration/toml/config-toml-line-scan'
 import { unescapeTomlBasicString } from '../../configuration/toml/config-toml-syntax'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export class CodexHookTrustEntryMap extends Map<string, CodexHookTrustState> {
   override get(key: string): CodexHookTrustState | undefined {
@@ -53,13 +53,13 @@ function readParsedHookTrust(content: string): [string, CodexHookTrustState][] {
   } catch {
     return []
   }
-  const hooks = isPlainObject(parsed) ? parsed.hooks : undefined
-  const state = isPlainObject(hooks) ? hooks.state : undefined
-  if (!isPlainObject(state)) {
+  const hooks = isPlainRecord(parsed) ? parsed.hooks : undefined
+  const state = isPlainRecord(hooks) ? hooks.state : undefined
+  if (!isPlainRecord(state)) {
     return []
   }
   return Object.entries(state).flatMap(([key, value]): [string, CodexHookTrustState][] =>
-    isPlainObject(value)
+    isPlainRecord(value)
       ? [
           [
             key,

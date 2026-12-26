@@ -155,10 +155,8 @@ export function argsLookIdempotent(args: string[]): boolean {
   ) {
     return false
   }
-  if (args.length >= 2 && args[0] !== 'api') {
-    if (NON_IDEMPOTENT_GH_VERBS.has(args[1])) {
-      return false
-    }
+  if (args.length >= 2 && args[0] !== 'api' && NON_IDEMPOTENT_GH_VERBS.has(args[1])) {
+    return false
   }
   return true
 }

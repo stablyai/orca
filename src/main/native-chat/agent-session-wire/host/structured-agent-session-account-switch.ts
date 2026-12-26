@@ -3,33 +3,12 @@ import type { StructuredAgentSessionHost } from './structured-agent-session-host
 
 type AccountSwitchHost = Pick<
   StructuredAgentSessionHost,
-  'loadedSessionIds' | 'sessionAgent' | 'childAccountHome' | 'releaseOffAccount'
+  'loadedSessionIds' | 'releaseOffAccount'
 > &
-  Partial<Pick<StructuredAgentSessionHost, 'startingSessionIds' | 'agentRunning'>>
-
-/** Account home paths currently held by live chats of `agent`. */
-export function liveProviderAccountHomes(
-  host: Pick<
-    StructuredAgentSessionHost,
-    'loadedSessionIds' | 'sessionAgent' | 'childAccountHome'
-  > | null,
-  agent: string
-): string[] {
-  if (!host) {
-    return []
+  Partial<Pick<StructuredAgentSessionHost, 'startingSessionIds'>> & {
+    reads: Pick<StructuredAgentSessionHost['reads'], 'sessionAgent' | 'childAccountHome'> &
+      Partial<Pick<StructuredAgentSessionHost['reads'], 'agentRunning'>>
   }
-  const homes: string[] = []
-  for (const id of host.loadedSessionIds()) {
-    if (host.sessionAgent(id) !== agent) {
-      continue
-    }
-    const home = host.childAccountHome(id, true)
-    if (home && isLegacyAgentSessionAccountHome(home)) {
-      homes.push(home.path)
-    }
-  }
-  return homes
-}
 
 /** A running agent keeps the account it launched with, so after an account switch each idle chat of
  *  `agent` whose agent runs on another account than the committed selection stops; its next turn
@@ -52,9 +31,9 @@ export async function releaseIdleChatsOnOtherAccount(
   await Promise.all(
     sessionIds.map(async (id) => {
       // Any running or starting child: one whose agent keeps a single home reports no home of its own.
-      const home = host.childAccountHome(id, true)
-      const running = starting.has(id) || (host.agentRunning?.(id) ?? Boolean(home))
-      if (host.sessionAgent(id) !== agent || !running) {
+      const home = host.reads.childAccountHome(id, true)
+      const running = starting.has(id) || (host.reads.agentRunning?.(id) ?? Boolean(home))
+      if (host.reads.sessionAgent(id) !== agent || !running) {
         return
       }
       if (matchesHome) {
@@ -71,7 +50,7 @@ export async function releaseIdleChatsOnOtherAccount(
             if (!committed()) {
               return false
             }
-            const currentHome = host.childAccountHome(id, true)
+            const currentHome = host.reads.childAccountHome(id, true)
             return (
               !currentHome ||
               (isLegacyAgentSessionAccountHome(currentHome) && matchesHome(currentHome.path))

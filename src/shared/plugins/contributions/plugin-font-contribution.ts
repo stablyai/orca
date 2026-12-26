@@ -124,8 +124,6 @@ export const pluginFontContributionSchema = z
       'A font family the user can pick for the terminal, editor or interface. It applies only once picked.'
   })
 
-export type PluginFontContribution = z.infer<typeof pluginFontContributionSchema>
-
 /** For clients re-checking a host's list: the same rules the manifest enforces. */
 export function isPluginFontFamilyLabel(family: string): boolean {
   return FONT_FAMILY_RE.test(family)

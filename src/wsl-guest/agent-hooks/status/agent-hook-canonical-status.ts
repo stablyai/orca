@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { createAgentStatusStore } from '../../../shared/agent-status/store/agent-status-store'
-import type { TmuxAgentHookOwner } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-owner'
+import { createAgentStatusStore } from '#shared/agent-status/store/agent-status-store'
+import type { TmuxAgentHookOwner } from '#shared/agent-hook-listener/presence/tmux-agent-hook-owner'
 import {
   isTmuxInnerSubject,
   readTmuxUnavailable,
   tmuxCanonicalStatusEvent
-} from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/presence/tmux-selected-status'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { createRelayTmuxHookOwner } from '../presence/relay-tmux-hook-owner'
 import { buildRelayHookEnvelope } from '../publication/agent-hook-envelope-build'
 import type { RelayHookServerOptions } from '../server/agent-hook-server-contract'

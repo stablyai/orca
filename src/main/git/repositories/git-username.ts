@@ -1,9 +1,12 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
+import { parseAuthStatus } from '../../github/accounts/auth-diagnose'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -118,26 +121,6 @@ async function runGhLoginProbe(args: string[]): Promise<GhLoginProbeResult> {
   }
 }
 
-// Parse account blocks so the Active account marker selects its own login.
-function parseGhAuthStatusLogin(output: string): string {
-  let currentLogin = ''
-  let firstLogin = ''
-  for (const line of output.split('\n')) {
-    const login = line.match(/Logged in to github\.com account\s+([A-Za-z0-9][A-Za-z0-9_-]*)/)?.[1]
-    if (login) {
-      currentLogin = login
-      if (!firstLogin) {
-        firstLogin = login
-      }
-      continue
-    }
-    if (/Active account:\s+true/.test(line) && currentLogin) {
-      return currentLogin
-    }
-  }
-  return firstLogin
-}
-
 async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
   const api = await runGhLoginProbe(['api', '--cache', '60s', 'user', '-q', '.login'])
   const apiLogin = normalizeHostedLogin(api.stdout)
@@ -155,8 +138,12 @@ async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
   if (status.timedOut) {
     return { login: '', timedOut: true }
   }
-  const output = `${status.stdout}\n${status.stderr}`
-  return { login: normalizeHostedLogin(parseGhAuthStatusLogin(output)), timedOut: false }
+  const accounts = parseAuthStatus(`${status.stdout}\n${status.stderr}`).filter(
+    (account) => account.host === 'github.com'
+  )
+  const login = (accounts.find((account) => account.active) ?? accounts[0])?.user ?? ''
+  // App tokens print `<app>[bot]`, which is not a valid branch prefix.
+  return { login: normalizeHostedLogin(login.replace(/\[bot\]$/, '')), timedOut: false }
 }
 
 async function getGhLoginOutcome(): Promise<GhLoginOutcome> {
@@ -310,6 +297,14 @@ async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<Resolv
   return { username: '', authoritative: true }
 }
 
-export async function resolveLocalGitUsername(repoPath: string): Promise<string> {
-  return (await resolveLocalGitUsernameDetailed(repoPath)).username
+/** An unknown login keeps the last saved one, so a slow gh does not drop the branch prefix. */
+export async function resolveLocalGitUsername(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId' | 'gitUsername'>,
+  store?: OptionalStorePartsPick<{ projects: 'setResolvedRepoGitUsername' }>
+): Promise<string> {
+  const { username, authoritative } = await resolveLocalGitUsernameDetailed(repo.path)
+  if (authoritative && username) {
+    store?.parts?.projects?.setResolvedRepoGitUsername?.(repo, username)
+  }
+  return username || (authoritative ? '' : (repo.gitUsername ?? ''))
 }

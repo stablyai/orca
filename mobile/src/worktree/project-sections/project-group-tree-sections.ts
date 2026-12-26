@@ -7,7 +7,7 @@ import { withRepoSectionDisplayLabels } from '../../../../src/shared/sidebar-lis
 import { getFolderBoundGroupingRoots } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import type { ProjectSectionCatalog } from '../workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-section-catalog'
 import type {
   Section,
   SectionRepo,

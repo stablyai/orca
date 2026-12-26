@@ -48,6 +48,7 @@ function memberEntries(repo: MultiRepoRepositoryStatus): GitStatusEntry[] {
   return entries
 }
 
+/** Only for commands the user runs: it may start the checkout's stopped WSL distro. */
 export async function readFileChanges(client: RuntimeClient, selector: string) {
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree: selector
@@ -56,7 +57,8 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
   if (!row.taskFolderRoot) {
     const status = await client.call<GitStatusResult>('git.status', {
       worktree: selector,
-      includeUpstreamStatus: false
+      includeUpstreamStatus: false,
+      wakeWslDistro: true
     })
     return { status, worktree: selector }
   }
@@ -68,7 +70,8 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
   }
   const worktree = row.identity ? `identity:${row.identity.key}` : `id:${row.id}`
   const snapshot = await client.call<MultiRepoWorkspaceStatusSnapshot>('git.taskFolderStatus', {
-    worktree
+    worktree,
+    wakeWslDistro: true
   })
   const { repositories } = snapshot.result
   const roots = new Set(repositories.map((repo) => repo.rootPath))

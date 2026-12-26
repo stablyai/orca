@@ -40,6 +40,7 @@ export type CodexSettingsBaselineSnapshotOptions = {
   /** Names copied from the canonical source in this mirror pass. */
   mirroredMcpServers?: ReadonlySet<string>
   mirroredMcpServerRoot?: boolean
+  mirroredRefusals?: ReadonlySet<string>
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -76,6 +77,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         : new Map(),
       mcpServers: options.mirroredMcpServers ?? new Set(),
       mcpServerRoot: options.mirroredMcpServerRoot ?? false,
+      mirroredRefusals: options.mirroredRefusals ?? new Set(),
       nativeSource: options.nativeSource
     })
     if (options.confirmNativeSource) {
@@ -101,6 +103,8 @@ export type CodexSettingsPromotionPlan = {
   /** MCP names the previous mirror copied from the canonical source. */
   mirroredMcpServers: ReadonlySet<string>
   mirroredMcpServerRoot: boolean
+  /** Folder refusals the previous mirror copied from the canonical source. */
+  mirroredRefusals: ReadonlySet<string>
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
@@ -238,6 +242,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     runtimeValuesToPreserve,
     mirroredMcpServers,
     mirroredMcpServerRoot,
+    mirroredRefusals: baseline?.mirroredRefusals ?? new Set(),
     observedRuntimeConfig: runtimeTomlObservation.value
   }
   if (clean && knownNative) {
@@ -332,6 +337,7 @@ function emptyPromotionPlan(): CodexSettingsPromotionPlan {
     conflicts: new Map(),
     runtimeValuesToPreserve: new Map(),
     mirroredMcpServers: new Set(),
-    mirroredMcpServerRoot: false
+    mirroredMcpServerRoot: false,
+    mirroredRefusals: new Set()
   }
 }

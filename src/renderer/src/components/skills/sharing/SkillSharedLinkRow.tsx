@@ -117,9 +117,11 @@ export function SkillSharedLinkRow({
                 {share.url}
               </span>
             </span>
-            <span className="shrink-0 text-[11px] text-muted-foreground">
-              {createdLabel(share.createdAt, t, intlLocale)}
-            </span>
+            {confirming ? null : (
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                {createdLabel(share.createdAt, t, intlLocale)}
+              </span>
+            )}
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/link:rotate-90" />
           </CollapsibleTrigger>
           <CopyTextButton
@@ -142,7 +144,10 @@ export function SkillSharedLinkRow({
               {busy || deleting ? <Loader2 className="animate-spin" /> : null}
               {confirming === 'revoke'
                 ? t('auto.components.settings.shareSkills.confirmUnshare', 'Confirm unshare')
-                : t('common.delete', 'Delete')}
+                : t(
+                    'auto.components.skills.SkillSharedLinkRow.deleteWithLinks',
+                    'Delete with all links'
+                  )}
             </Button>
           ) : (
             <>

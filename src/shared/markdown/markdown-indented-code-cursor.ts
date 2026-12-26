@@ -1,4 +1,4 @@
-import { BLANK_LINE, INDENTED_CODE } from './markdown-code-span-scanner'
+import { BLANK_LINE, HEADING_OR_BREAK_LINE, INDENTED_CODE } from './markdown-code-span-scanner'
 import {
   createMarkdownFenceRangeCursor,
   findMarkdownLineEnd,
@@ -11,8 +11,8 @@ const INDENTED_CONTENT_OWNER = /^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)|\[\^[
 const UNINDENTED_TEXT = /^[^ \t]/
 
 /**
- * Whether an offset is in a top-level indented code block that opens after a blank line, a fence or
- * the start of the text; offsets must be asked in ascending order.
+ * Whether an offset is in a top-level indented code block that opens after a blank line, a fence, a
+ * heading, a rule or the start of the text; offsets must be asked in ascending order.
  */
 export function createMarkdownIndentedCodeCursor(
   content: string,
@@ -41,7 +41,7 @@ export function createMarkdownIndentedCodeCursor(
     } else {
       inOwner =
         INDENTED_CONTENT_OWNER.test(line) || (inOwner && (inParagraph || line.startsWith(' ')))
-      inParagraph = true
+      inParagraph = !HEADING_OR_BREAK_LINE.test(line)
     }
   }
 

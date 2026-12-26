@@ -12,20 +12,23 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.mobileAvailability',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
-    handler: (_params, { runtime }) => runtime.mobileArtifactsAvailable()
+    handler: (_params, { runtime }) => runtime.artifacts.availableOnMobile()
   }),
   defineMethod({
     name: 'artifacts.mobileList',
     permission: 'workspace',
     share: 'not-shared',
+    // The paired desktop owns the cloud session. Phones may only read the library.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileArtifactListParams,
     handler: async ({ cursor }, { runtime }) => {
-      if (!runtime.mobileArtifactsAvailable()) {
+      if (!runtime.artifacts.availableOnMobile()) {
         return { status: 'disabled' }
       }
-      const result = await runtime.listArtifacts({ cursor })
-      if (!runtime.mobileArtifactsAvailable()) {
+      const result = await runtime.artifacts.list({ cursor })
+      if (!runtime.artifacts.availableOnMobile()) {
         return { status: 'disabled' }
       }
       if (result.status !== 'ok') {
@@ -53,49 +56,56 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ListOptions,
-    handler: (params, { runtime }) => runtime.listArtifacts(params)
+    handler: (params, { runtime }) => runtime.artifacts.list(params)
   }),
   defineMethod({
     name: 'artifacts.getPublishedLink',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SourceRequest,
-    handler: (params, { runtime }) => runtime.getPublishedArtifactLink(params)
+    handler: (params, { runtime }) => runtime.artifacts.getPublishedLink(params)
   }),
   defineMethod({
     name: 'artifacts.share',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
-    handler: (params, { runtime }) => runtime.shareArtifact(params)
+    handler: (params, { runtime }) => runtime.artifacts.share(params)
   }),
   defineMethod({
     name: 'artifacts.publish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
-    handler: (params, { runtime }) => runtime.publishArtifact(params)
+    handler: (params, { runtime }) => runtime.artifacts.publish(params)
   }),
   defineMethod({
     name: 'artifacts.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
-    handler: (params, { runtime }) => runtime.updateArtifact(params)
+    handler: (params, { runtime }) => runtime.artifacts.update(params)
   }),
   defineMethod({
     name: 'artifacts.unshare',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SourceRequest,
-    handler: (params, { runtime }) => runtime.unshareArtifact(params)
+    handler: (params, { runtime }) => runtime.artifacts.unshare(params)
   }),
   defineMethod({
     name: 'artifacts.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ArtifactsDeleteParams,
-    handler: (params, { runtime }) => runtime.deleteArtifact(params.id, params)
+    handler: (params, { runtime }) => runtime.artifacts.delete(params.id, params)
   })
 ]

@@ -62,7 +62,7 @@ export function restoreViewerMetrics(
     let report: typeof done.resolve | undefined = done.resolve
     const defer = ({ resume }: MetricsWrites): (() => void) => {
       // Run the latest restore, but share the first caller's result and deadline.
-      if (resume.shared) {
+      if (resume.shared && resume.shared !== done) {
         done.resolve(resume.shared.promise)
         done = resume.shared
       }
@@ -156,7 +156,10 @@ export async function trackDebuggerSetting(
 export type ViewportAttempt = Partial<Record<Setting, number>> & {
   device?: 'live' | 'deferred' | 'cleared'
   onMetricsApplied: (epoch: number) => void
+  onDeferredSettingFailure?: (setting: Setting, since: number) => void
 }
+
+const SETTING_SETTLE_TIMEOUT = Symbol('setting-settle-timeout')
 
 // Recovery can undo only steps this attempt reached and a debugger has not since replaced.
 export async function applyViewportSetting(
@@ -173,10 +176,32 @@ export async function applyViewportSetting(
     }
     if (writes && writes.issued > since) {
       // The debugger can reject after the caller deadline. A later manager write cancels recovery.
-      const settled = new Promise<boolean>((resolve) => {
-        writes.settled = AsyncLocalStorage.bind(() => resolve(writes.confirmed > since || apply()))
+      let timedOut = false
+      const settled = new Promise<boolean | typeof SETTING_SETTLE_TIMEOUT>((resolve) => {
+        writes.settled = AsyncLocalStorage.bind(() =>
+          resolve(
+            writes.confirmed > since ||
+              apply()
+                .catch(() => false)
+                .then((ok) => {
+                  if (timedOut && !ok) {
+                    rollback.onDeferredSettingFailure?.(setting, since)
+                  }
+                  return ok
+                })
+          )
+        )
       })
-      return withTimeout(settled, cdp.DEBUGGER_COMMAND_TIMEOUT_MS, true)
+      const result = await withTimeout(
+        settled,
+        cdp.DEBUGGER_COMMAND_TIMEOUT_MS,
+        SETTING_SETTLE_TIMEOUT
+      )
+      if (result === SETTING_SETTLE_TIMEOUT) {
+        timedOut = true
+        return true
+      }
+      return result
     }
   }
   const epoch = beginViewportSetting(guest, setting)
