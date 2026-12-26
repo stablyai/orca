@@ -11,6 +11,11 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
+import { autoPermissionAppArmorHint } from './auto-permission-apparmor-hint'
 
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
 export function isAutoPermissionOmitted(
@@ -23,19 +28,20 @@ export function isAutoPermissionOmitted(
   return choices.length > 0 && !choices.some((item) => item.value === requested)
 }
 
-/** Some accounts or org policies omit Auto from the session's permission selector. */
-export function assertAutoPermissionOffered(
-  options: readonly SessionConfigOption[],
-  configId: string,
-  requested: string,
-  agentName: string
-): void {
-  if (isAutoPermissionOmitted(options, configId, requested)) {
-    throw new AgentSessionAcquisitionRefusal(
+/** Some accounts, org policies or hosts omit Auto from the session's permission selector. */
+export async function autoPermissionOmittedRefusal(
+  agent: string,
+  agentName: string,
+  requested: string
+): Promise<AgentSessionAcquisitionRefusal> {
+  const hint = await autoPermissionAppArmorHint(agent)
+  return withProviderDiagnostic(
+    new AgentSessionAcquisitionRefusal(
       `${agentName} did not offer ${requested}`,
       'autoPermissionUnavailable'
-    )
-  }
+    ),
+    hint ? providerDiagnostic(hint, 'log') : undefined
+  )
 }
 
 /** The session modes a launch reports as Orca's: a full-access launch holds only that mode. */

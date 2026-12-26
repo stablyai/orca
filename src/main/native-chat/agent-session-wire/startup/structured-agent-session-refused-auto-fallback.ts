@@ -12,6 +12,7 @@ import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
+import { autoPermissionAppArmorHint } from '../../../acp/launch/auto-permission-apparmor-hint'
 import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 
@@ -30,13 +31,16 @@ export function firstStartFellBackToAsk(
   return session !== null && fellBackToAsk.has(session)
 }
 
-function autoFallbackNoticeText(agent: string, reason: AutoFallbackReason): string {
+async function autoFallbackNoticeText(agent: string, reason: AutoFallbackReason): Promise<string> {
   const name = tuiAgentDisplayName(agent) ?? agent
   const autoLabel = agentChatPermissionModeCopy(agent, 'auto').label
   const askLabel = agentChatPermissionModeCopy(agent, 'ask').label
-  return reason.kind === 'versionGate'
-    ? `${name} ${reason.installedVersion} needs ${reason.minimumVersion} or newer for ${autoLabel}, so this chat uses ${askLabel}.`
-    : `${name} doesn't offer ${autoLabel} on this computer or account, so this chat uses ${askLabel}.`
+  if (reason.kind === 'versionGate') {
+    return `${name} ${reason.installedVersion} needs ${reason.minimumVersion} or newer for ${autoLabel}, so this chat uses ${askLabel}.`
+  }
+  const text = `${name} doesn't offer ${autoLabel} on this computer or account, so this chat uses ${askLabel}.`
+  const hint = await autoPermissionAppArmorHint(agent)
+  return hint ? `${text} ${hint}` : text
 }
 
 export async function recordPermissionFallbackNotice(
@@ -198,7 +202,7 @@ export async function recordHandshakeAutoFallback(
   })
   await recordPermissionFallbackNotice(
     session,
-    autoFallbackNoticeText(record.provider, { kind: 'omitted' }),
+    await autoFallbackNoticeText(record.provider, { kind: 'omitted' }),
     `auto-permission-fallback:${key}`,
     fence,
     context.deps.logger,
@@ -252,7 +256,7 @@ export async function fallBackFromRefusedAuto(
     })
     await recordPermissionFallbackNotice(
       session,
-      autoFallbackNoticeText(record.provider, reason),
+      await autoFallbackNoticeText(record.provider, reason),
       `auto-permission-fallback:${opened?.generation ?? `fence:${record.lease.runtimeFence}`}`,
       record.lease.runtimeFence,
       context.deps.logger,
