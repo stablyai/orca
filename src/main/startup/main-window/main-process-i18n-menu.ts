@@ -37,7 +37,7 @@ import {
   focusedWindowMovesBackOnlyToMain,
   canMoveFocusedWorkspaceToNewWindow
 } from './main-window-menu-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 
 let windowMenuRegistryWired = false

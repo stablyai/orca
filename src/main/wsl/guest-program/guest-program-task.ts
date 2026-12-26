@@ -2,14 +2,16 @@
 import {
   GUEST_READER_NAME,
   GUEST_TASK_RUNNING,
+  isGuestHistoryTask,
   type GuestTaskName
 } from '#shared/runtime/guest-program'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
+import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
 import {
   findGuestHelpers,
   removeUnwantedGuestHelpers,
   type GuestHelpersFile
 } from './guest-program-delivery'
+import { createGuestHistoryRun, type GuestRunOutcome } from './guest-program-history-runs'
 import type { GuestHelpersHost } from './guest-program-host'
 import {
   hasGuestHelpers,
@@ -42,7 +44,7 @@ export type GuestTaskAttempt = {
    * After the run ended. `untouched`: the task's own code never ran and never will, so today's
    * command is safe. `finished`: it ran, well or not. `unknown`: it may still be running.
    */
-  end(run: { code: number | null; ok: boolean }): Promise<'untouched' | 'finished' | 'unknown'>
+  end(run: { code: number | null; ok: boolean }): Promise<GuestRunOutcome>
 }
 
 export type GuestTaskLaunch = {
@@ -121,6 +123,7 @@ function createAttempt(options: {
 }): GuestTaskAttempt {
   const { host, task, file, failedKey, stop } = options
   const startedAt = performance.now()
+  const historyRun = isGuestHistoryTask(task) ? createGuestHistoryRun(host, file, task) : null
   let prelude = ''
   let pid: number | null = null
   let isRunning = false
@@ -151,8 +154,40 @@ function createAttempt(options: {
     return ended?.code === 0
   }
 
+  const trackRun = (ok: boolean): void =>
+    trackGuestHelperOnce(host.key, {
+      phase: 'task',
+      host: host.kind,
+      helper: task,
+      runtime: 'bun',
+      ok,
+      duration_ms: Math.round(performance.now() - startedAt)
+    })
+
+  /** Output can be lost with wsl.exe, so only the claim says what a failed history run did. */
+  const endFailedHistoryRun = async (
+    settle: (code: number | null) => Promise<GuestRunOutcome>,
+    code: number | null
+  ): Promise<GuestRunOutcome> => {
+    const outcome = await settle(code)
+    if (outcome === 'untouched') {
+      if (code === GUEST_HELPERS_ABSENT_EXIT_CODE) {
+        absent.add(host.key)
+      } else if (pid !== null) {
+        fail(hung ? 'start_timeout' : 'start_failed', hung ? null : code)
+      }
+      return outcome
+    }
+    // A distro that the user stopped also ends its tasks.
+    if (await host.mayRun().catch(() => false)) {
+      trackRun(false)
+      fail(code === 0 ? 'task_failed' : 'crashed', code)
+    }
+    return outcome
+  }
+
   return {
-    script: guestTaskScript({ homeDir: host.homeDir, file, task }),
+    script: historyRun?.script ?? guestTaskScript({ homeDir: host.homeDir, file, task }),
     read: (chunk) => {
       if (isRunning) {
         return
@@ -176,6 +211,9 @@ function createAttempt(options: {
     },
     end: async ({ code, ok }) => {
       clearTimeout(timer)
+      if (historyRun && !(ok && isRunning)) {
+        return endFailedHistoryRun(historyRun.settle, code)
+      }
       if (pid === null) {
         if (code === GUEST_HELPERS_ABSENT_EXIT_CODE) {
           absent.add(host.key)
@@ -183,14 +221,7 @@ function createAttempt(options: {
         return code === null ? 'unknown' : 'untouched'
       }
       if (isRunning) {
-        trackGuestHelperOnce(host.key, {
-          phase: 'task',
-          host: host.kind,
-          helper: task,
-          runtime: 'bun',
-          ok,
-          duration_ms: Math.round(performance.now() - startedAt)
-        })
+        trackRun(ok)
         // A distro that the user stopped also ends its tasks.
         if (!ok && (await host.mayRun().catch(() => false))) {
           fail(code === 0 ? 'task_failed' : 'crashed', code)
