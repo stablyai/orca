@@ -87,6 +87,17 @@ export type ChunkedFileReader = {
   readChunk: (offset: number, length: number) => Promise<RuntimeFileReadChunkResult>
 }
 
+function chunkDisagreesWithSnapshot(
+  chunk: RuntimeFileReadChunkResult,
+  snapshot: RuntimeFileSnapshot
+): boolean {
+  return (
+    (chunk.size !== undefined && chunk.size !== snapshot.size) ||
+    (chunk.mtime !== undefined && chunk.mtime !== snapshot.mtime) ||
+    (chunk.ctime !== undefined && snapshot.ctime !== undefined && chunk.ctime !== snapshot.ctime)
+  )
+}
+
 /** The paging loop behind `readRemoteFileInChunks`, over any way of calling the host. */
 export async function readFileInChunks(
   reader: ChunkedFileReader,
@@ -110,6 +121,10 @@ export async function readFileInChunks(
     const chunk = await nullWhenUnsupported(() => reader.readChunk(offset, chunkBytes))
     if (!chunk) {
       return { kind: 'unsupported' }
+    }
+    // The path can point back to the original file by the final stat.
+    if (chunkDisagreesWithSnapshot(chunk, before)) {
+      throw new Error(REMOTE_FILE_CHANGED_DURING_READ_MESSAGE)
     }
     const decoded = decodeChunk(chunk.contentBase64, chunk.bytesRead)
     // Why: the stat bounds the loop, so a growing file or a host that never reports EOF stops.
