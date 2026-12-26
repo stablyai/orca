@@ -188,7 +188,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
         botId: bot.id,
         candidate,
         selection: state.selection,
-        select: (change) => void state.select(change),
+        select: (change) => void (phase.kind !== 'busy' && state.select(change)),
         spots,
         open,
         note: state.note,

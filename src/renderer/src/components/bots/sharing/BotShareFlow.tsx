@@ -169,7 +169,6 @@ function ShareBody({
           return publish(true, rebuilt)
         }
       }
-      // Built with the refused note, the preview shows its warning.
       if (result.code === BOT_SHARE_ERRORS.noteSecret && (await state.select({}))) {
         setPhase({ kind: 'idle' })
         return
@@ -228,7 +227,7 @@ function ShareBody({
         bot,
         candidate,
         selection: state.selection,
-        select: (change) => void state.select(change),
+        select: (change) => void (phase.kind !== 'busy' && state.select(change)),
         spots,
         open,
         goToLine,

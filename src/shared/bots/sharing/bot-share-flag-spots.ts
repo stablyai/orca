@@ -13,9 +13,8 @@ export type BotShareFlagSpot = {
   homePath: string | null
 }
 
-export type Words = (key: string, english: string) => string
-
 type Named = readonly { name: string }[]
+export type Words = (key: string, english: string) => string
 
 /** What placing a flag reads of a candidate. */
 export type BotShareFlagSource = {
@@ -104,7 +103,7 @@ export function botShareFlagSpot(
 
 /** Whether the note on screen isn't the one the candidate was checked with; publishing checks it. */
 export function noteChanged(note: string, { bot }: { bot: { setupNote?: string } }): boolean {
-  return withoutUnsafeText(note).trim() !== withoutUnsafeText(bot.setupNote ?? '').trim()
+  return note.trim().replace(/[^\n\t]+/g, withoutUnsafeText) !== (bot.setupNote ?? '')
 }
 
 /** A candidate's flags, placed; a note changed since its check has none until publishing checks it. */

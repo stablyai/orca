@@ -4,7 +4,7 @@ import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
-import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
+import { candidateFlagSpots, noteChanged } from '#shared/bots/sharing/bot-share-flag-spots'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
@@ -259,6 +259,7 @@ describe('bot package export and archive', () => {
     const spots = (note: string) => candidateFlagSpots(checked, note, (_key, text) => text)
     expect(spots(SECRET)).toMatchObject([{ part: 'note', where: 'Setup note' }])
     expect(spots('Ask Mina')).toEqual([])
+    expect(noteChanged('First Second', { bot: { setupNote: 'First\nSecond' } })).toBe(true)
 
     const clean = await candidates.withNote(checked.candidateId, 'Ask Mina')
     expect(clean?.content.flags).toEqual([])
