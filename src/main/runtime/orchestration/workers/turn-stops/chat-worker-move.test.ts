@@ -142,7 +142,7 @@ it('keeps a worker running if its coordinator stops the dispatch before the lane
   w.db.workerStops.beginWorkerStop(w.dispatch.id, 'test-runtime')
   gate.resolve()
   expect((await pending).outcome).toBe('refused')
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
   expect(w.mail()).toEqual([])
 })
 
