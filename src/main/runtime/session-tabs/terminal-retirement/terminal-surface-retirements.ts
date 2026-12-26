@@ -89,7 +89,13 @@ export class TerminalSurfaceRetirements {
       }
       try {
         // The existing catch handles a missing store setter.
-        if (!this.host.getStore()!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+        if (
+          !this.host.getStore()!.parts!.sessionSnapshots!.retireTerminalSurfaceRows!(
+            retire,
+            written,
+            hostId
+          )
+        ) {
           continue
         }
         accepted.push(surface)

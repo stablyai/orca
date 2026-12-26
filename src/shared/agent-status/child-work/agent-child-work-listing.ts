@@ -29,3 +29,30 @@ export function structuredRunningChildWork(
     })
   )
 }
+
+const FINISHED_RUN_LIMIT = 10
+const FINISHED_AGENT_LIMIT = 50
+
+function newestSettled<T extends { settledAt?: number }>(rows: readonly T[], limit: number): T[] {
+  return [...rows].sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0)).slice(-limit)
+}
+
+/** The ended workflow runs a chat keeps, oldest first. */
+export function newestFinishedRuns<T extends { settledAt?: number; workflow?: unknown }>(
+  settled: readonly T[]
+): T[] {
+  return newestSettled(
+    settled.filter((row) => row.workflow !== undefined),
+    FINISHED_RUN_LIMIT
+  )
+}
+
+/** Finished work still worth reaching, oldest first: ended runs, and agents that ended well. A
+ *  failed agent has its own row until it is cleared, and a stopped one was the user's to end. */
+export function finishedChildWork(views: readonly AgentChildWorkView[]): AgentChildWorkView[] {
+  const running = new Set(structuredRunningChildWork(views))
+  const settled = views.filter((view) => !running.has(view))
+  const agents = settled.filter((view) => view.kind === 'agent' && view.outcome === 'succeeded')
+  const kept = [...newestFinishedRuns(settled), ...newestSettled(agents, FINISHED_AGENT_LIMIT)]
+  return newestSettled(kept, kept.length)
+}

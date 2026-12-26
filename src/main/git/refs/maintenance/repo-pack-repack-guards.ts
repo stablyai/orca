@@ -11,9 +11,7 @@ import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export {
   REPACK_CONFIG_PROBE_REGEXP,
-  REPACK_CONFIG_REGEXP,
   isGitAutoMaintenanceDisabled,
-  parseGitConfigBool,
   parseGitConfigInt,
   parseRepackConfigGuards,
   parseRepackConfigWithOrigins,

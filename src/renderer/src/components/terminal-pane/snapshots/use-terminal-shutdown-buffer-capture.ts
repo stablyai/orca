@@ -3,30 +3,22 @@ import { useAppStore } from '../../../store'
 import {
   shutdownBufferCaptures,
   type ShutdownBufferCaptureOptions
-} from './shutdown-buffer-captures'
+} from '@/store/terminals/sleep/shutdown-buffer-captures'
 import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
 import { resolveLeafScrollbackBuffers } from './leaf-scrollback-resolution'
 import { shouldPreserveTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalShutdownBufferCapture({
-  clearedScrollbackLeafIdsRef,
-  managerRef,
-  paneTransportsRef,
-  setTabLayout,
-  setTabLocalOnlyScrollback,
-  tabId,
-  worktreeId
-}: Pick<
-  TerminalPaneCloseController,
-  | 'clearedScrollbackLeafIdsRef'
-  | 'managerRef'
-  | 'paneTransportsRef'
-  | 'setTabLayout'
-  | 'setTabLocalOnlyScrollback'
-  | 'tabId'
-  | 'worktreeId'
->): void {
+  tabSurface,
+  paneHost,
+  layoutWrites,
+  storeActions
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'layoutWrites' | 'storeActions'>): void {
+  const { tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { clearedScrollbackLeafIdsRef } = layoutWrites
+  const { setTabLayout, setTabLocalOnlyScrollback } = storeActions
   useEffect(() => {
     const captureBuffers = (options?: ShutdownBufferCaptureOptions): void => {
       const manager = managerRef.current

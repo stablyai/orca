@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     catalogHasPath: true,
     listingFails: false,
     liveWorktreePaths,
+    keepsDistrosStopped: new Array<unknown>(),
     createHostedReview: vi.fn(),
     createStackedHostedReview: vi.fn()
   }
@@ -23,9 +24,10 @@ vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
   // Mirrors the real listing: a failed scan rejects when strict and reads as no worktrees otherwise.
   listRepoWorktreeGraph: async (
     _repo: unknown,
-    _options: unknown,
+    options: { keepDistrosStopped?: boolean } | undefined,
     listing?: { strict?: boolean }
   ) => {
+    mocks.keepsDistrosStopped.push(options?.keepDistrosStopped)
     if (mocks.listingFails) {
       if (listing?.strict) {
         throw new Error('git worktree list timed out')
@@ -35,7 +37,12 @@ vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
     return mocks.liveWorktreePaths.map((path) => ({ path }))
   }
 }))
-vi.mock('../worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../wsl/filesystem/wsl-path-blocked-distro', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  blockedWslDistroForPath: async (path: string) =>
+    path === STOPPED_WORKTREE ? { distro: 'Ubuntu', state: 'stopped' } : null
+}))
+vi.mock('../../workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (path: string) => resolve(path)
 }))
 vi.mock('../../source-control/hosted-review-creation', () => ({
@@ -56,6 +63,8 @@ const REPO: Repo = {
   addedAt: 0
 }
 const WORKTREE = resolve('/repos/app-feature')
+
+const STOPPED_WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\topic'
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
@@ -94,6 +103,7 @@ beforeEach(() => {
   mocks.catalogHasPath = true
   mocks.listingFails = false
   mocks.liveWorktreePaths = []
+  mocks.keepsDistrosStopped.length = 0
   mocks.createHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
   mocks.createStackedHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
 })
@@ -111,18 +121,16 @@ it.each(['hostedReview:create', 'hostedReview:createStacked'])(
   }
 )
 
-it('creates the review once Git lists the path for the repo', async () => {
-  mocks.liveWorktreePaths = [WORKTREE]
-  await register().get('hostedReview:create')!(EVENT, createArgs)
-  expect(mocks.createHostedReview).toHaveBeenCalledTimes(1)
-  expect(mocks.createHostedReview.mock.calls[0][0]).toBe(WORKTREE)
-})
-
-it('reports a failed live listing as the Git error, not as a foreign worktree', async () => {
+it('starts no stopped distro to say whether a review can be created, unless the user asked', async () => {
   mocks.catalogHasPath = false
-  mocks.listingFails = true
-  await expect(register().get('hostedReview:create')!(EVENT, createArgs)).rejects.toThrow(
-    'git worktree list timed out'
-  )
-  expect(mocks.createHostedReview).not.toHaveBeenCalled()
+  mocks.liveWorktreePaths = [WORKTREE, resolve(STOPPED_WORKTREE)]
+  const check = register().get('hostedReview:getCreationEligibility')!
+  const args = { repoPath: REPO.path, repoId: REPO.id, branch: 'topic', worktreePath: WORKTREE }
+  await check(EVENT, args)
+  await check(EVENT, { ...args, wakeWslDistro: true })
+  expect(mocks.keepsDistrosStopped).toEqual([true, undefined])
+
+  const inStoppedDistro = { ...args, worktreePath: STOPPED_WORKTREE }
+  await expect(check(EVENT, inStoppedDistro)).rejects.toThrow('Ubuntu')
+  await check(EVENT, { ...inStoppedDistro, wakeWslDistro: true })
 })

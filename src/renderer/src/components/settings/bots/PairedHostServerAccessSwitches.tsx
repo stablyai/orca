@@ -8,7 +8,7 @@ import {
   requestPairedServerHost,
   showPairedServerAccess,
   usePairedServerHosts
-} from '@/components/bots/use-paired-server-client-mentions'
+} from '@/components/bots/hosts/use-paired-server-client-mentions'
 import { setPairedServerAgentAccess } from './use-paired-server-agent-access'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import {

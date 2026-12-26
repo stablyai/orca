@@ -1,13 +1,13 @@
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
-import { botErrorMessage } from '../bot-presentation'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { botErrorMessage } from '../core/bot-presentation'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { gitHubHowToAsk } from './bot-github-copy'
@@ -23,8 +23,6 @@ import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
-
-export { gitHubCardFace }
 
 /** One GitHub row's state and its people, for the row and for Who can ask; `ghHost`: where gh is
  *  signed out, when it is. */

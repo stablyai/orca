@@ -1,10 +1,13 @@
 // Notice throttle (500ms min gap) and hidden-tab deferral for an open bot item view,
 // while preserving immediate reads for mount, retry, assignee move, and rereadBotItemView.
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import { readRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RemoteOutcomeRendererCounterKey as CounterKey } from '../../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
-import { onBotDocumentVisibilityChange } from '../bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
 
 const ITEM_VIEW_MIN_READ_GAP_MS = 500
 
@@ -151,4 +154,25 @@ export function recordBotItemShow(hostId: string, key: BotItemShowOutcomeKey | n
   if (hostId !== 'local' && key) {
     track('remote_outcome_observed', { key })
   }
+}
+
+/** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
+export function withBotItemViewChanges<T extends { item: BotItem; events: BotItemEvent[] }>(
+  prev: T | null,
+  item: BotItem,
+  added: BotItemEvent[]
+): T | null {
+  if (!prev) {
+    return prev
+  }
+  const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
+  const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
+  if (sameItem && events.length === prev.events.length) {
+    return prev
+  }
+  return { ...prev, item: sameItem ? prev.item : item, events }
+}
+
+export function isBotItemGone(error: unknown): boolean {
+  return error instanceof RuntimeRpcCallError && error.code === 'not_found'
 }

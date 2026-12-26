@@ -16,6 +16,7 @@ const SQL_ACTIVE = `SELECT d.id AS dispatchId FROM dispatch_contexts d WHERE d.s
 const BOUNCE_SUBJECT = {
   stopped: 'Mail did not reach the stopped worker',
   ended: 'Mail did not reach the ended worker',
+  closed: 'Mail did not reach the worker the user closed',
   held: 'Queued mail has not reached the worker'
 } as const
 
@@ -57,7 +58,7 @@ const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | 
 const oldestUnreadId = (db: OrchestrationDb, id: string) =>
   pickBoundary(db.db.prepare(SQL_OLDEST), `dispatch:${id}`, false)?.id ?? null
 const isOpen = (db: OrchestrationDb | null, id: string) => {
-  const s = db?.getDispatchContextById(id)?.status
+  const s = db?.dispatches.getDispatchContextById(id)?.status
   return s === 'pending' || s === 'dispatched'
 }
 
@@ -79,7 +80,7 @@ export function bounceUnreadWorkerMail(
   notify: NotifyFn,
   kind: UnreadWorkerMailBounceKind
 ): boolean {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return false
   }
@@ -100,7 +101,9 @@ export function bounceUnreadWorkerMail(
       ? `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
       : kind === 'ended'
         ? `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
-        : `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
+        : kind === 'closed'
+          ? `The user closed the worker of ${task} before it read ${label}.`
+          : `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
   const opts = {
     id: `msg_undelivered_${hash}`,
     from: h,
@@ -111,18 +114,22 @@ export function bounceUnreadWorkerMail(
   return escalateWorkerFailure(db, dispatch, opts, notify) !== null
 }
 
-export const bounceStoppedWorkerUnreadMail = (
+/** A stop that is not proven yet says only that the mail is unread, and why. */
+export function bounceStoppedWorkerUnreadMail(
   rt: { notifyMessageArrived: NotifyFn },
   db: OrchestrationDb,
   id: string
-): boolean =>
-  bounceUnreadWorkerMail(
+): boolean {
+  const worker = db.workerDispatches.getWorkerDispatch(id)
+  const unproven = worker?.state === 'stop_unknown'
+  return bounceUnreadWorkerMail(
     db,
     id,
-    'worker was stopped',
+    unproven ? (worker.last_error ?? '') : 'worker was stopped',
     (h, t) => rt.notifyMessageArrived(h, t),
-    'stopped'
+    unproven ? 'held' : 'stopped'
   )
+}
 
 /** Per-runtime bounded monitor: one unref'd timer/in-flight check per held active Dispatch with abort cancellation. */
 export class StrandedWorkerMailMonitor {

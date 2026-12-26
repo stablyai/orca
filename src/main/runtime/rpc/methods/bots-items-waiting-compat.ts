@@ -6,7 +6,7 @@ import {
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
-import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent, BotItemStatus } from '../../../../shared/bots/items/bot-items'
 import type { RpcContext } from '../core'
 
 type WaitingReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'caller'>

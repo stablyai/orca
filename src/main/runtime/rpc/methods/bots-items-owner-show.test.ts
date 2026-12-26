@@ -1,17 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 import type { Bot } from '../../../../shared/bot-types'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
-import { BotItemShowEventsReadSchema } from '../../../../shared/bots/bot-item-schema'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemBotActor } from '../../../bots/bot-items-input'
-import { BotItemsHost } from '../../../bots/bot-items-runtime'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import {
-  resetSlowRpcTraceStateForTests,
-  SLOW_RPC_THRESHOLD_MS
-} from '../../../observability/slow-rpc-trace'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { BotItemShowEventsReadSchema } from '../../../../shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
+import { BotItemsHost } from '../../../bots/items/bot-items-runtime'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
+import { SLOW_RPC_THRESHOLD_MS } from '../../../observability/slow-rpc-trace'
 import { setActiveSink } from '../../../observability/tracer'
 import { defineMethod, type RpcContext, type RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
@@ -24,7 +21,6 @@ const stores: BotItemsStore[] = []
 afterEach(() => {
   stores.splice(0).forEach((store) => store.dispose())
   setActiveSink(null)
-  resetSlowRpcTraceStateForTests()
   vi.restoreAllMocks()
 })
 
@@ -89,8 +85,8 @@ describe('bots.items.owner.show', () => {
   it('runs ownerShowRows in one transaction, skips redundant recent query on newest page, and enforces owner scope', () => {
     const store = openStore()
     const { uid } = seedItem(store, 4)
-    const viewSpy = vi.spyOn(store, 'viewRows')
-    const beforeSpy = vi.spyOn(store, 'eventsBefore')
+    const viewSpy = vi.spyOn(store['reads'], 'viewRows')
+    const beforeSpy = vi.spyOn(store['tables'], 'eventsBefore')
     type StoreDb = {
       exec: (sql: string) => void
       prepare: (sql: string) => { all: (...a: unknown[]) => unknown[] }
