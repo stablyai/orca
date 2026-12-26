@@ -13,6 +13,7 @@ const STALE_WRITE_TEMP_AGE_MS = 60_000
 export class UsageCacheSnapshotWriter {
   private generation = 0
   private pending: Promise<void> = Promise.resolve()
+  private latest: Promise<void> = Promise.resolve()
   private cleanedStaleTemps = false
 
   constructor(
@@ -37,7 +38,9 @@ export class UsageCacheSnapshotWriter {
     this.pending = write.catch((error: unknown) => {
       console.error(`${this.logTag} Failed to persist usage cache:`, error)
     })
-    return write
+    // A superseded snapshot is saved only once the newer one is.
+    this.latest = write.then(() => (generation === this.generation ? undefined : this.latest))
+    return this.latest
   }
 
   /** Never rejects; queued failures are already logged. */

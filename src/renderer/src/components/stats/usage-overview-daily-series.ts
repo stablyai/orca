@@ -38,7 +38,8 @@ function emptyDailyTotals(day: string): Omit<UsageOverviewDailyPoint, 'intensity
     claudeTokens: 0,
     codexTokens: 0,
     openCodeTokens: 0,
-    museTokens: 0
+    museTokens: 0,
+    antigravityTokens: 0
   }
 }
 
@@ -74,6 +75,13 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
     byDay.set(entry.day, current)
   }
 
+  for (const entry of input.antigravity.daily) {
+    const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
+    current.totalTokens += entry.totalTokens
+    current.antigravityTokens += entry.totalTokens
+    byDay.set(entry.day, current)
+  }
+
   let maxTokens = 0
   // Iterate large histories instead of exceeding V8’s Math.max spread-argument limit.
   for (const entry of byDay.values()) {
@@ -100,13 +108,16 @@ export function getLoadedUsageRanges(
   input: UsageOverviewInput
 ): UsageOverviewModel['loadedRanges'] {
   // The summary belongs to the loaded snapshot, even while a new range is being fetched.
-  return Object.values(input).flatMap(({ scanState, summary, daily }) => {
-    if (!scanState?.enabled || !summary) {
-      return []
-    }
-    // Older hosts prove coverage only from their first recorded day onward.
-    return [{ range: summary.range, rangeStartDay: summary.rangeStartDay ?? daily[0]?.day }]
-  })
+  return Object.values(input)
+    .filter(({ scanState }) => scanState?.enabled)
+    .map(
+      ({ summary, daily }) =>
+        // Older hosts prove coverage only from their first recorded day onward.
+        summary && {
+          range: summary.range,
+          rangeStartDay: summary.rangeStartDay ?? daily[0]?.day
+        }
+    )
 }
 
 export function getRecentUsageDays(
@@ -122,10 +133,13 @@ export function getRecentUsageDays(
     const date = new Date(end)
     date.setDate(end.getDate() - offset)
     const day = formatLocalDay(date)
-    const loaded = loadedRanges.some(
-      ({ rangeStartDay, range }) =>
-        range === 'all' || (rangeStartDay != null && day >= rangeStartDay)
-    )
+    const loaded =
+      loadedRanges.length > 0 &&
+      loadedRanges.every(
+        (loadedRange) =>
+          loadedRange?.range === 'all' ||
+          (loadedRange?.rangeStartDay != null && day >= loadedRange.rangeStartDay)
+      )
     result.push(
       byDay.get(day) ??
         (loaded ? { ...emptyDailyTotals(day), intensity: 0 } : { day, totalTokens: null })
