@@ -1,5 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
+import { pickServerFolder } from '../../server-folder-picker/server-folder-picker'
 import { resolveRuntimeFilePath } from '../workspaces/web-runtime-worktree-catalog'
 
 async function pathExistsOnRuntime(path: string): Promise<boolean> {
@@ -45,6 +47,8 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     pickImage: () => Promise.resolve(null),
     pickRepoIconImage: () => Promise.resolve(null),
     pickAudio: () => Promise.resolve(null),
-    pickDirectory: () => Promise.resolve(null)
+    // A folder on the server: the paths these callers save are read there.
+    pickDirectory: async ({ defaultPath }) =>
+      pickServerFolder(requireActiveEnvironment().id, defaultPath)
   }
 }

@@ -13,6 +13,7 @@ import {
   invalidateRuntimeWorktreeCaches,
   requireActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
+import { pickServerFolder } from '../../server-folder-picker/server-folder-picker'
 import { noopUnsubscribe } from '../web-storage'
 
 export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
@@ -49,7 +50,7 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       })
       return withRuntimeRepoOwner(owned.result.repo, owned.hostId)
     },
-    pickFolder: () => Promise.resolve(null),
+    pickFolder: async () => pickServerFolder(requireActiveEnvironment().id),
     pickFolders: () => Promise.resolve([]),
     pickDirectory: () => Promise.resolve(null),
     clone: async ({ url, destination, folderName, displayName }) => {
