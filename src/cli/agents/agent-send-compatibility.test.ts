@@ -82,16 +82,18 @@ it('never echoes --pairing-code secrets in follow-up output, while preserving --
   vi.restoreAllMocks()
 })
 
-it('asks for a replay only when the send may have reached the host', async () => {
-  const outcome = async (sent: boolean) => {
+it('asks for a replay only when this or the first send may have reached the host', async () => {
+  const requestId = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+  const outcome = async (sent: boolean, replay = false) => {
     const thrown = attachMutationRecovery(
       new RuntimeClientError('runtime_timeout', 'Timed out.', sent ? {} : { requestSent: false }),
-      '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+      requestId
     )
     const error = await AGENT_SEND_WAIT_HANDLERS['agent send']!({
       flags: new Map([
         ['id', ID],
-        ['text', 'hi']
+        ['text', 'hi'],
+        ...(replay ? ([['retry-request', requestId]] as const) : [])
       ]),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector.
       client: { call: () => Promise.reject(thrown), environmentSelector: 'srv' } as never,
@@ -103,4 +105,5 @@ it('asks for a replay only when the send may have reached the host', async () =>
 
   expect(await outcome(false)).toBe('unchanged')
   expect(await outcome(true)).toBe('replay advice')
+  expect(await outcome(false, true)).toBe('replay advice')
 })
