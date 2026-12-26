@@ -15,7 +15,10 @@ import {
 import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '#shared/workspace/lifecycle/workspace-sleep'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { terminalSleepClientEvents } from './worktree-terminal-sleep-events'
 
@@ -89,6 +92,11 @@ export class WorktreeTerminalLeases {
     }
     const state = this.sleepStates.get(hostSleepKey(hostId, worktreeId))
     return !!state && !(state.workerRelease?.stopped && awake)
+  }
+
+  /** Forgets this computer's sleep of a workspace whose terminals now open on another host. */
+  forgetLocalSleep(worktreeId: string): void {
+    this.sleepStates.delete(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))
   }
 
   /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */

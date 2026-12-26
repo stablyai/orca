@@ -131,6 +131,9 @@ export function registerWslMoveWiring(
   registerWslMoveOrchestrator(store, moveDeps, phoneHold)
 }
 
+/** Not those the user put to sleep; kept across runs, since a refused move leaves workspaces asleep. */
+const sleptByMoves = new Set<string>()
+
 export function createWslMoveDriverDeps(
   store: Store,
   runtime: OrcaRuntimeService,
@@ -233,6 +236,9 @@ export function createWslMoveDriverDeps(
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
         for (const id of workspaceIds) {
           pausedByThisRun.add(id)
+          if (!runtime.wslMoveTerminals.isAsleep(id)) {
+            sleptByMoves.add(id)
+          }
         }
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
@@ -294,6 +300,9 @@ export function createWslMoveDriverDeps(
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
+      runtime.wslMoveTerminals.forgetSleep(
+        [...pausedByThisRun].filter((id) => sleptByMoves.delete(id))
+      )
       // A step the host could not take yet (automations back on) retries in this run too.
       scheduleWslMoveRewriteRetry(userDataPath)
     },
