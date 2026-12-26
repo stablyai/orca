@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
-import { isPathInsideWorktree, toWorktreeRelativePath } from './terminal-links'
+import {
+  extractTerminalFileLinks,
+  isPathInsideWorktree,
+  toWorktreeRelativePath
+} from './terminal-links'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
@@ -39,6 +43,20 @@ describe('terminal path helpers', () => {
         expect(toWorktreeRelativePath(file, root, { foldUnicode: false })).toBeNull()
       }
     })
+  })
+
+  it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a bare file name at prose punctuation: %s', (lineText, expected) => {
+    expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(expected)
   })
 
   it.each([
