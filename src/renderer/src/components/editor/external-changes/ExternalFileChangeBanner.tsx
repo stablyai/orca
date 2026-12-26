@@ -23,7 +23,7 @@ import {
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
-import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.

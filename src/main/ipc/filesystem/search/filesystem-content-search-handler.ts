@@ -22,6 +22,7 @@ export function registerFilesystemContentSearchHandler(
 ): void {
   const { store, activeTextSearches } = context
   const searches = createSenderScopedRequestCancellations()
+  const newestSearches = new Map<string, symbol>()
   ipc.handle('fs:cancelSearch', (event, args: { requestToken: string }) => {
     searches.cancel(event, args.requestToken)
   })
@@ -70,6 +71,8 @@ export function registerFilesystemContentSearchHandler(
         if (previousChild) {
           stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
         }
+        const search = Symbol(searchKey)
+        newestSearches.set(searchKey, search)
         return await runBundledRipgrepTextSearch({
           options,
           rootPath,
@@ -78,12 +81,21 @@ export function registerFilesystemContentSearchHandler(
           wslDistroForOutput,
           signal,
           onSpawn: (child) => {
+            // A newer search may have started while this one was checking its folder.
+            if (newestSearches.get(searchKey) !== search) {
+              stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+              return () => undefined
+            }
             activeTextSearches.set(searchKey, child)
             return () => {
               if (activeTextSearches.get(searchKey) === child) {
                 activeTextSearches.delete(searchKey)
               }
             }
+          }
+        }).finally(() => {
+          if (newestSearches.get(searchKey) === search) {
+            newestSearches.delete(searchKey)
           }
         })
       } finally {

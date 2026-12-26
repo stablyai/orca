@@ -27,7 +27,7 @@ import {
   type BotImportSource
 } from '../../../../../shared/bots/create/bot-import'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'

@@ -39,8 +39,6 @@ import {
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
-export { launchModelLabel } from './agent-launch-model-label'
-
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
 const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLLISION_PADDING
@@ -74,6 +72,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled: disableSetup,
     selectAgentOnTab,
+    browseOnTab,
     variant,
     portalContainer,
     emptyLabel,
@@ -112,6 +111,8 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    /** Rail tabs and search agent rows only browse; picking a model commits. */
+    browseOnTab?: boolean
     variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
@@ -388,6 +389,7 @@ export const AgentLaunchPicker = memo(
                   draftScope={draftScope ?? ownDraftScope}
                   disabled={disabled}
                   selectAgentOnTab={selectAgentOnTab}
+                  browseOnTab={browseOnTab}
                   variant={variant}
                   initialQuery={initialQuery}
                   searchInputRef={setSearchInput}

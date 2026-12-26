@@ -4152,7 +4152,11 @@
       "couldNotSend": "Couldn't send",
       "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
       "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
-      "stoppedBeforeSent": "Stopped before it was sent"
+      "stoppedBeforeSent": "Stopped before it was sent",
+      "stopCommands": "Stop all commands to switch harness to {{agent}}",
+      "stopCommandsTitle": "Stop all {{from}} background commands so this chat can switch harness to {{agent}}?",
+      "stopCommandsWarning": "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued.",
+      "stopCommandsConfirm": "Stop all commands"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -6171,6 +6175,7 @@
       "browseProjects": "Browse projects",
       "noItems": "No project items",
       "items": "Items",
+      "currentIteration": "Current",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Project item · {{repository}}{{number}}",
@@ -6731,8 +6736,6 @@
     "hostedReview": {
       "priorityUrgent": "Urgent",
       "noReviewers": "No reviewers",
-      "unknownHead": "unknown head",
-      "base": "base",
       "closePullRequestTitle": "Close Pull Request",
       "closePrConfirm": "Close PR #{{number}}?",
       "closePrLabel": "Close PR",

@@ -30,7 +30,7 @@ import {
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
-import type { NativeChatVisualOwner } from './native-chat-visual-owner'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
   const t = useTranslate()

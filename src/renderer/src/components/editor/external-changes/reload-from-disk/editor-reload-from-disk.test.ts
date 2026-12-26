@@ -42,7 +42,7 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner-index', () => ({
 vi.mock('@/store/workspaces/catalog/workspace-record-fields', () => ({
   selectWorktreesByRepo: () => ({})
 }))
-vi.mock('../../autosave/editor-autosave', async (importOriginal) => ({
+vi.mock('@/lib/editor/autosave/editor-autosave', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   notifyEditorExternalFileChange: mocks.notify
 }))
@@ -54,7 +54,9 @@ vi.mock('../editor-conflict-report-count', () => ({
     return { reported: () => mocks.marks.count !== start, stop: () => {} }
   }
 }))
-vi.mock('../editor-self-write-registry', () => ({ getRecentSelfWrite: mocks.selfWrite }))
+vi.mock('@/lib/editor/external-changes/editor-self-write-registry', () => ({
+  getRecentSelfWrite: mocks.selfWrite
+}))
 // Each tab is its own model in these tests; sibling rules are covered by the save-queue suites.
 vi.mock('../../save/queue/editor-save-disk-precondition', () => ({
   editorModelSiblingTabs: (_state: unknown, file: OpenFile) => [

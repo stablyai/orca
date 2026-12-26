@@ -66,7 +66,7 @@ export function createAgentCliAutoUpdate(
     return eligible &&
       valid() &&
       eligible.settings === store.getSettings() &&
-      cachedTarget() === eligible.targetVersion
+      cachedTarget(eligible.channel) === eligible.targetVersion
       ? { agent: 'claude', targetVersion: eligible.targetVersion }
       : null
   }
@@ -144,15 +144,14 @@ export function createAgentCliAutoUpdate(
       ) {
         return
       }
-      const { candidate, cli, targetVersion } = eligible
-      const channel = await claudeUpdateChannel(cli.env)
+      const { candidate, cli, targetVersion, channel } = eligible
       const install = { root: history.root, program: cli.program, channel }
       const valid = () =>
         !signal.aborted &&
         authorized() &&
         !busy() &&
         store.getSettings() === eligible.settings &&
-        cachedTarget() === targetVersion
+        cachedTarget(channel) === targetVersion
       const attempt = {
         outcome: 'pending' as const,
         highestTargetVersion: targetVersion,
