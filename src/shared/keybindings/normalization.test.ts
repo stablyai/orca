@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { normalizeKeybinding, normalizeKeybindingArrayWithOptions } from './normalization'
+import { isKeybindingPotentialTerminalConflict } from './effective'
+import { getKeybindingDefinition } from './definitions'
+import { keybindingFromInputForAction } from './input'
+import { keybindingMatchesAction } from './matching'
+import {
+  normalizeKeybinding,
+  normalizeKeybindingArrayWithOptions,
+  normalizeKeybindingListForAction
+} from './normalization'
 
 it('accepts literal + and , keys in bindings, lists and arrays', () => {
   expect(normalizeKeybinding('Mod++')).toEqual({ ok: true, value: 'Mod+Plus' })
@@ -19,4 +27,37 @@ it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing comma
       errorCode: 'invalidFormat'
     })
   }
+})
+
+it('allows single-key bindings like e only on scoped worktreeList actions', () => {
+  expect(normalizeKeybindingListForAction('workspace.create', 'e')).toMatchObject({
+    errorCode: 'modifierRequired'
+  })
+  expect(normalizeKeybindingListForAction('editor.previousChange', 'e')).toMatchObject({
+    errorCode: 'modifierRequired'
+  })
+  expect(normalizeKeybindingListForAction('workspace.moveToDone', 'e')).toEqual(['E'])
+  expect(
+    keybindingFromInputForAction('workspace.moveToStatus', { key: 's', code: 'KeyS' }, 'linux')
+  ).toEqual({ ok: true, value: 'S' })
+
+  const overrides = { 'workspace.moveToDone': ['e'] }
+  expect(
+    keybindingMatchesAction('workspace.moveToDone', { key: 'e', code: 'KeyE' }, 'linux', overrides)
+  ).toBe(true)
+  expect(
+    keybindingMatchesAction(
+      'workspace.moveToDone',
+      { key: 'e', code: 'KeyE' },
+      'linux',
+      overrides,
+      {
+        context: 'terminal',
+        terminalShortcutPolicy: 'orca-first'
+      }
+    )
+  ).toBe(false)
+  const doneDef = getKeybindingDefinition('workspace.moveToDone')
+  expect(doneDef).not.toBeNull()
+  expect(doneDef && isKeybindingPotentialTerminalConflict(doneDef)).toBe(false)
 })

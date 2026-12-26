@@ -252,5 +252,44 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
+  },
+  {
+    id: 'workspace.moveToDone',
+    title: 'Move Workspace to Done',
+    group: 'Global',
+    scope: 'worktreeList',
+    searchKeywords: [
+      'shortcut',
+      'workspace',
+      'selected workspace',
+      'sidebar',
+      'worktree',
+      'done',
+      'completed',
+      'archive',
+      'status',
+      'move'
+    ],
+    // Why: list-focused only (never fires in terminals/editors/inputs), so single keys like e are safe.
+    allowSingleKeybindings: true,
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'workspace.moveToStatus',
+    title: 'Move Workspace to Status…',
+    group: 'Global',
+    scope: 'worktreeList',
+    searchKeywords: [
+      'shortcut',
+      'workspace',
+      'selected workspace',
+      'sidebar',
+      'worktree',
+      'status',
+      'picker',
+      'move'
+    ],
+    allowSingleKeybindings: true,
+    defaultBindings: platformBindings([])
   }
 ]

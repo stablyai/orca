@@ -8,6 +8,7 @@ import {
   canonicalizeParsedKeybinding,
   endsWithPlusKey,
   isSafeBareKey,
+  isSafeSingleKey,
   parseKeybinding
 } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
@@ -28,6 +29,7 @@ export function normalizeKeybindingWithOptions(
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
   const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)
+  const isSingleKeyAllowed = options.allowSingleKeybindings === true && isSafeSingleKey(parsed)
   const isShiftOnlyAllowed =
     options.allowShiftOnlyKeybindings === true &&
     parsed.shift &&
@@ -42,6 +44,7 @@ export function normalizeKeybindingWithOptions(
     !parsed.alt &&
     !isShiftInsert &&
     !isBareAllowed &&
+    !isSingleKeyAllowed &&
     !isShiftOnlyAllowed
   ) {
     return keybindingValidationFailure('modifierRequired')
@@ -122,6 +125,7 @@ export function normalizeOptionsForAction(
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
     allowBareKeybindings: definition?.allowBareKeybindings === true,
+    allowSingleKeybindings: definition?.allowSingleKeybindings === true,
     allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
   }
 }
