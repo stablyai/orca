@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { assertProjectClaudeAccountUnpinned } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'

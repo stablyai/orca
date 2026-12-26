@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentLaunchRouteStore } from './agent-session/launch/routing/agent-launch-route-input'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 
 const mocks = vi.hoisted(() => ({
   buildAgentLaunchRouteInput: vi.fn(),

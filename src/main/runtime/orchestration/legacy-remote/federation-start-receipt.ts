@@ -1,4 +1,4 @@
-import { stripClaudePinnedLaunchMarker } from '../../../../shared/claude/claude-pinned-launch-error'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { isFederationEffectUnknown } from './federation-effects'

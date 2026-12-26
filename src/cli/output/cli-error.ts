@@ -18,7 +18,7 @@ import {
   withInvokedCliCommandInErrorData,
   withInvokedCliCommandInNextStep
 } from '../orchestration/recovery/runtime-compatibility'
-import { stripClaudePinnedLaunchMarker } from '../../shared/claude/claude-pinned-launch-error'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
 import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'

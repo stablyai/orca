@@ -1,9 +1,9 @@
-import type { Repo } from '../../shared/repository/repo-types'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   ACTIVE_CLAUDE_ACCOUNT,
   isPinnableClaudeAccountId
-} from '../../shared/claude/project-claude-account-preference'
+} from '#shared/claude/project-claude-account-preference'
 
 export function resolveProjectClaudeAccount(input: {
   getRepo: (repoId: string) => Repo | undefined

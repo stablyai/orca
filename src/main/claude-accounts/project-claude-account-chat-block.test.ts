@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { isClaudeChatBlockedByProjectPin } from './project-claude-account-chat-block'
 
 const WORKSPACE_ID = 'repo-1::/work/repo-1'

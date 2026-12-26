@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import type { RepoAgentAccounts } from '../../../shared/claude/project-claude-account-preference'
+import type { RepoAgentAccounts } from '#shared/claude/project-claude-account-preference'
 import type {
   NestedRepoScanResult,
   ProjectGroup,

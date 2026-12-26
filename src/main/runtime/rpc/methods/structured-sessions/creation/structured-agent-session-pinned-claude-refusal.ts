@@ -1,6 +1,6 @@
-import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isClaudeChatBlockedByProjectPin } from '../../../../../claude-accounts/project-claude-account-chat-block'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 

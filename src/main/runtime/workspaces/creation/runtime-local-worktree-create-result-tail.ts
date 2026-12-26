@@ -1,4 +1,4 @@
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 
 type CreateResultTail = Pick<
   CreateWorktreeResult,

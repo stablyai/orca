@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../../shared/claude/project-claude-account-preference'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 import { resolveProjectClaudeAccount } from '../../../../main/claude-accounts/project-claude-account-resolution'
 import { createTestStore } from '../testing/app-store-test-fixture'
 import { makeTab } from '../terminals/testing/terminal-tab.test-fixture'
 import {
   recoveryRecordMatches,
   sleepingRecordsEquivalentIgnoringCaptureTime
-} from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { liveResumeRecordChange } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { liveResumeRecordChange } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 const NOW = 1_800_000_000_000
 const PANE_KEY = 'tab-1:leaf-1'

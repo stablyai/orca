@@ -4,7 +4,7 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isPinnableClaudeAccountId } from '../../../../../shared/claude/project-claude-account-preference'
+import { isPinnableClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 
 export function normalizeAgentStatusEvent(
   data: AgentStatusIpcPayload

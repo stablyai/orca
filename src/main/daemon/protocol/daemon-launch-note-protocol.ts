@@ -1,5 +1,5 @@
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isLaunchConfigClaudeAccountId } from '../../../shared/claude/project-claude-account-preference'
+import { isLaunchConfigClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */

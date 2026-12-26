@@ -4,7 +4,7 @@ import { launchPinsClaudeAccount } from '@/lib/agent-session-launch-claude-accou
 import { findLaunchRepo, resolveLaunchClaudeAccountId } from '@/lib/claude-launch-account'
 import { chooseClaudeLaunchAccountIdForRepo } from '@/components/claude-account-prompt/choose-claude-launch-account'
 import { useAppStore } from '@/store'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { quickLaunchRoutes } from './quick-creation-request'
 
 export type QuickAgentLaunch = {

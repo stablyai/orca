@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 
 const fakes = vi.hoisted(() => ({
   prepareClaudePinnedAccountLaunch: vi.fn(
@@ -16,7 +16,7 @@ const fakes = vi.hoisted(() => ({
     publish: () => {}
   }
 }))
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/data' })
 }))
 vi.mock('../wsl/discovery/distro-catalog', () => ({

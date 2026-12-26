@@ -9,8 +9,8 @@ import {
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../shared/jira/jira-project-reference'
-import { sanitizeRepoAgentAccountsUpdate } from '../../../shared/claude/project-claude-account-preference'
-import type { RepoAgentAccounts } from '../../../shared/claude/project-claude-account-preference'
+import { sanitizeRepoAgentAccountsUpdate } from '#shared/claude/project-claude-account-preference'
+import type { RepoAgentAccounts } from '#shared/claude/project-claude-account-preference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import {
   normalizeCustomWorktreeVisibilitySources,

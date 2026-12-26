@@ -1,7 +1,7 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveProjectClaudeAccount } from '../../../claude-accounts/project-claude-account-resolution'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isLaunchConfigClaudeAccountId } from '../../../../shared/claude/project-claude-account-preference'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isLaunchConfigClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 
 /**
  * Account fields a background terminal create forwards to the PTY spawn: an explicit `--account`,

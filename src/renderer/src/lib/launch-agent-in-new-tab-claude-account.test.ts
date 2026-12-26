@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 import type { launchAgentInWebHostTab } from './agent-session/launch/new-tab/launch-agent-web-host-tab'
 
 type CreateTabOptions = { pendingStartup?: { launchConfig?: Record<string, unknown> } }
@@ -51,12 +51,9 @@ vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdFromState: () => null
 }))
 
-vi.mock(
-  '../../../shared/native-chat/transcript/messages/native-chat-transcript-readability',
-  () => ({
-    isNativeChatTranscriptLocalReadable: () => true
-  })
-)
+vi.mock('#shared/native-chat/transcript/messages/native-chat-transcript-readability', () => ({
+  isNativeChatTranscriptLocalReadable: () => true
+}))
 
 vi.mock('@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: mockIsWebRuntimeSessionActive
@@ -81,12 +78,9 @@ vi.mock('@/diagnostics/telemetry/telemetry', () => ({
   tuiAgentToAgentKind: (agent: string) => agent
 }))
 
-vi.mock(
-  '../../../shared/native-chat/input/session-options/native-chat-session-option-cache',
-  () => ({
-    seedNativeChatAppliedSessionOptions: vi.fn()
-  })
-)
+vi.mock('#shared/native-chat/input/session-options/native-chat-session-option-cache', () => ({
+  seedNativeChatAppliedSessionOptions: vi.fn()
+}))
 
 function queuedLaunchConfig(): Record<string, unknown> | undefined {
   return mockCreateTab.mock.calls[0]?.[3]?.pendingStartup?.launchConfig

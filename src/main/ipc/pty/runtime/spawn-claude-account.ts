@@ -6,7 +6,7 @@ import {
   markClaudePtySpawnedForAuth
 } from '../claude-pinned-spawn'
 import { resolveProjectClaudeAccount } from '../../../claude-accounts/project-claude-account-resolution'
-import { isPinnableClaudeAccountId } from '../../../../shared/claude/project-claude-account-preference'
+import { isPinnableClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 import type { RuntimePtySpawnState } from './spawn-state'
 
 /**

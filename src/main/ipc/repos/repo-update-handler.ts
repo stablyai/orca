@@ -16,7 +16,7 @@ import {
   normalizeGhAccountBinding,
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
-import { sanitizeRepoAgentAccountsUpdate } from '../../../shared/claude/project-claude-account-preference'
+import { sanitizeRepoAgentAccountsUpdate } from '#shared/claude/project-claude-account-preference'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import {
   normalizeCustomWorktreeVisibilitySources,

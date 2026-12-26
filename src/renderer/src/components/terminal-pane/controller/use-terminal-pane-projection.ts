@@ -5,7 +5,7 @@ import { useTerminalPaneChatProjection } from '../chat/use-terminal-pane-chat-pr
 
 import { agentLaunchPaneOutcomeForLeaf } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
-import { readClaudePinnedLaunchErrorCode } from '../../../../../shared/claude/claude-pinned-launch-error'
+import { readClaudePinnedLaunchErrorCode } from '#shared/claude/claude-pinned-launch-error'
 
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 

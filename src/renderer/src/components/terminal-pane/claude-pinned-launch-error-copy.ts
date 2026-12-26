@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import {
   readClaudePinnedLaunchErrorCode,
   type ClaudePinnedLaunchErrorCode
-} from '../../../../shared/claude/claude-pinned-launch-error'
+} from '#shared/claude/claude-pinned-launch-error'
 
 const COPY: Record<
   ClaudePinnedLaunchErrorCode,

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../../shared/claude/project-claude-account-preference'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/orca-agent-teams-plan-test' } }))
 

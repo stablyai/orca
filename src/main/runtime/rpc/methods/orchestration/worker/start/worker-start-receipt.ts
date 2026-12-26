@@ -10,7 +10,7 @@ import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestr
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { tearDownFailedWorkerStart } from './readiness/failed-worker-start-teardown'
 import { reportFailedWorkerStart } from '../../../../../orchestration/workers/turn-stops/failed-worker-start-report'
-import { stripClaudePinnedLaunchMarker } from '../../../../../../../shared/claude/claude-pinned-launch-error'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import {
   isUnknownWorkerStartOutcome,
   monitorWorkerSetup,

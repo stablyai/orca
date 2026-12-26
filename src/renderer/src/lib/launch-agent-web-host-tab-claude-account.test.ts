@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { claudePinnedLaunchError } from '../../../shared/claude/claude-pinned-launch-error'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
-import type { AgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
+import { claudePinnedLaunchError } from '#shared/claude/claude-pinned-launch-error'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
+import type { AgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 
 const { mockCreateTerminal, mockToastError } = vi.hoisted(() => ({
   mockCreateTerminal: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock('@/runtime/agent-launch-settings/agent-launch-settings-transport', () =>
   readHostAgentStartupSettings: vi.fn(async () => ({}))
 }))
 
-vi.mock('../../../shared/agent-launch/startup/agent-startup-plan-inputs', () => ({
+vi.mock('#shared/agent-launch/startup/agent-startup-plan-inputs', () => ({
   resolveAgentStartupPlanInputs: vi.fn(() => ({}))
 }))
 

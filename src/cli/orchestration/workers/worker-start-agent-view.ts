@@ -5,7 +5,7 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { stripClaudePinnedLaunchMarker } from '../../../shared/claude/claude-pinned-launch-error'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import { createdWorktreeField, formatLinkedItem, type WorkerStartReceipt } from './worker-output'
 
 type LaunchChoice = {

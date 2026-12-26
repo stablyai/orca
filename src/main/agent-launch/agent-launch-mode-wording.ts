@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import type {
   AgentLaunchModeReason,

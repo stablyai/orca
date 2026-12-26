@@ -1,4 +1,4 @@
-import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
   planLaunchAgentStartupPrompt,
   type LaunchAgentStartupPromptPlan

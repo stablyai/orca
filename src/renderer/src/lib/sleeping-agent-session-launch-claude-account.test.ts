@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
-import { copyLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
+import { copyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 
 type CreateTabOptions = { pendingStartup?: { launchConfig?: SleepingAgentLaunchConfig } }

@@ -1,6 +1,6 @@
 import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
 import { getClaudeAccountChoiceForPty } from '../../../claude-accounts/claude-pinned-pty-registry'
-import { isPinnableClaudeAccountId } from '../../../../shared/claude/project-claude-account-preference'
+import { isPinnableClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 type ClaudeAccountLaunch = { launchConfig?: { claudeAccountId?: string | null } | null }

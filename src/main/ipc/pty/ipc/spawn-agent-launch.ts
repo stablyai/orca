@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import type { PtyIpcSpawnState } from './spawn-state'
 import type { PtySpawnIpcArgs } from './spawn-types'
-import { isLaunchConfigClaudeAccountId } from '../../../../shared/claude/project-claude-account-preference'
+import { isLaunchConfigClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 
 /** Keeps the pane's own account choice, such as a retry on the active account, over the plan. */
 function withRequestedClaudeAccount(

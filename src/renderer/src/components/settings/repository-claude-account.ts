@@ -1,10 +1,10 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ClaudeManagedAccountSummary } from '../../../../shared/agent-accounts/managed-account-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
 import {
   claudeAccountPinningUnsupportedReason as pinningUnsupportedReason,
   type ProjectClaudeAccountPreference
-} from '../../../../shared/claude/project-claude-account-preference'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
+} from '#shared/claude/project-claude-account-preference'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { translate } from '@/i18n/i18n'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 

@@ -1,4 +1,4 @@
-import { stripClaudePinnedLaunchMarker } from '../../../shared/claude/claude-pinned-launch-error'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,

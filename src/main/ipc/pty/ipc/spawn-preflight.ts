@@ -2,7 +2,7 @@ import {
   keepClaudeTeammatesInProcess,
   withClaudeTeammatesInProcess,
   withoutClaudeTeamEnv
-} from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+} from '#shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'

@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 /** An update's `null` clears the field; `undefined` leaves it alone. */
 export function withClearableRepoField<Field extends 'ghAccount' | 'agentAccounts'>(

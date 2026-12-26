@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../shared/claude/project-claude-account-preference'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 
 /**
  * Which managed account each pinned Claude PTY runs on, or ACTIVE_CLAUDE_ACCOUNT for one launched on

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ClaudeManagedAccountSummary } from '../../../../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
 

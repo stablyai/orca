@@ -1,10 +1,10 @@
-import type { Repo } from '../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   claudeAccountPinningUnsupportedReason,
   isPinnableClaudeAccountId
-} from '../../shared/claude/project-claude-account-preference'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
+} from '#shared/claude/project-claude-account-preference'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import { resolveProjectClaudeAccount } from './project-claude-account-resolution'
 
 export function isClaudeChatBlockedByProjectPin(input: {

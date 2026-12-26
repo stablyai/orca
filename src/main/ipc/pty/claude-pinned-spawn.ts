@@ -1,10 +1,10 @@
 import { isClaudeLaunchCommand } from '../../pty/host-env/fresh-spawn-routing'
-import { claudePinnedLaunchError } from '../../../shared/claude/claude-pinned-launch-error'
+import { claudePinnedLaunchError } from '#shared/claude/claude-pinned-launch-error'
 import {
   markClaudePtySpawnedOnActiveAccount,
   markPinnedClaudePtySpawned
 } from '../../claude-accounts/claude-pinned-pty-registry'
-import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
+import { ACTIVE_CLAUDE_ACCOUNT } from '#shared/claude/project-claude-account-preference'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { deleteEnvKey } from '../../pty/environment/delete-env-key'
 import type { PrepareClaudeAuth } from '../../pty/host-env/types'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudePinnedLaunchError } from '../../../../shared/claude/claude-pinned-launch-error'
+import { claudePinnedLaunchError } from '#shared/claude/claude-pinned-launch-error'
 import { describeClaudePinnedLaunchError } from './claude-pinned-launch-error-copy'
 
 describe('describeClaudePinnedLaunchError', () => {

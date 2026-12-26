@@ -3,7 +3,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import {
   ACTIVE_CLAUDE_ACCOUNT,
   type ProjectClaudeAccountPreference
-} from '../../../../shared/claude/project-claude-account-preference'
+} from '#shared/claude/project-claude-account-preference'
 import { terminalCreateClaudeAccountIdField } from '../../../runtime/terminal/launch/terminal-create-claude-account-field'
 import { resolveRuntimeSpawnClaudeAccount } from './spawn-claude-account'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'

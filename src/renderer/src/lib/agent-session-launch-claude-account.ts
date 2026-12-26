@@ -1,4 +1,4 @@
-import { isPinnableClaudeAccountId } from '../../../shared/claude/project-claude-account-preference'
+import { isPinnableClaudeAccountId } from '#shared/claude/project-claude-account-preference'
 import type {
   AgentLaunchRouteArgs,
   AgentLaunchRouteStore,

@@ -28,7 +28,7 @@ import type {
   ClaudeLaunchAuthOptions,
   ClaudeRuntimeAuthPreparation
 } from './runtime-auth/runtime-auth-types'
-import { claudePinnedLaunchError } from '../../shared/claude/claude-pinned-launch-error'
+import { claudePinnedLaunchError } from '#shared/claude/claude-pinned-launch-error'
 import { prepareClaudePinnedAccountLaunch } from './claude-pinned-account-launch'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
