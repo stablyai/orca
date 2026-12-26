@@ -11,6 +11,7 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { AgentPromptWritability } from './agent-prompt-writability'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
+import type { TuiAgentConfig } from '#shared/agent-launch/catalog/tui-agent-config-types'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -29,6 +30,11 @@ type HeldAgentPrompt = {
   heldBudgetMs: number
   /** The retry runs on after its send, so it holds no receipt up. */
   outlivesSend?: true
+}
+
+function submitRetryDelayMsOf(agent: TerminalAgent | null): number | undefined {
+  const configs: Partial<Record<TerminalAgent, TuiAgentConfig>> = TUI_AGENT_CONFIG
+  return agent ? configs[agent]?.submitRetryDelayMs : undefined
 }
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
@@ -152,8 +158,7 @@ export class HeldAgentPromptRetries {
       assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
-      heldBudgetMs:
-        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS
+      heldBudgetMs: submitRetryDelayMsOf(agent) ?? HELD_PROMPT_RECHECK_MS
     }
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
@@ -186,7 +191,7 @@ export class HeldAgentPromptRetries {
     options: RuntimeAgentPromptWriteOptions,
     held: HeldAgentPrompt
   ): Promise<number> {
-    const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
+    const retryDelayMs = submitRetryDelayMsOf(agent)
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
     const copilot = agent === 'copilot'

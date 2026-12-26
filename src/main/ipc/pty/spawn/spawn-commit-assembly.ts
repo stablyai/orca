@@ -20,7 +20,7 @@ import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/typ
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell
-} from '../host-env/codex-home'
+} from '../../../pty/host-env/codex-home'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
 import {
