@@ -114,7 +114,8 @@ export function useNativeChatFollowUps(input: NativeChatFollowUpsInput): NativeC
     const admission = transport.send(prompt, [], {
       callerKeepsText: true,
       onSettled: (outcome) => {
-        if (outcome === 'returned') {
+        // Another chat may hold this pane by now, and a late report would replace that chat's error.
+        if (outcome === 'returned' && latest.current.input.pane.sessionId === sessionId) {
           refused()
         }
       }
