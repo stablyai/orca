@@ -13,14 +13,11 @@ export async function persistLocalQuitResumeRecords(
   },
   store: RuntimeStore | undefined
 ): Promise<void> {
-  if (!store?.getWorkspaceSession) {
+  if (!store) {
     return
   }
   await runtime.inResumeRecordOrder(async () => {
-    const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
-    if (!session) {
-      return
-    }
+    const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     const records = runtime.quitResumeRecordsFor(session)
     if (records.length === 0) {
       return
