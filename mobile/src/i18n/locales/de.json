@@ -6163,6 +6163,7 @@
     "githubProjectList": {
       "browseProjects": "Projekte durchsuchen",
       "chooseProject": "GitHub-Projekt auswählen",
+      "currentIteration": "Aktuell",
       "emptyField": "Leer",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Projekteintrag · {{repository}}{{number}}",
@@ -6171,6 +6172,7 @@
       "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
+      "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
       "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"

@@ -198,11 +198,12 @@ describe('teammate share removal', () => {
     const terminal = await openTerminal(r, 'mate-desk')
     const page = await openPage(r, 'mate-desk')
     await chatTabCommandsSettled()
-    const saved = () => r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = () =>
+      r.runtime.parts.host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
     // Live and saved before: the removal has something to end.
-    expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
+    expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
     expect(pages.getPage(page)?.workspaceId).toBe(K)
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(2)
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toHaveLength(2)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(2)
     const before = await ownersSide(r)
     const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace, {
@@ -216,13 +217,13 @@ describe('teammate share removal', () => {
       })
       await chatTabCommandsSettled()
 
-      expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected ?? false).toBe(false)
+      expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected ?? false).toBe(false)
       expect(pages.getPage(page)).toBeUndefined()
-      expect(r.runtime['mobileSessionTabsByWorktree'].get(K)).toBeUndefined()
+      expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)).toBeUndefined()
       expect(saved()?.unifiedTabs?.[K] ?? []).toEqual([])
       expect(saved()?.tabsByWorktree?.[K] ?? []).toEqual([])
       // The owner's terminal runs on, and nothing of the owner's moved.
-      expect(r.runtime['ptysById'].get(ownersTerminal.ptyId)?.connected).toBe(true)
+      expect(r.runtime.parts.records.ptysById.get(ownersTerminal.ptyId)?.connected).toBe(true)
       expect(await ownersSide(r)).toBe(before)
       expect(await probe.ownerState()).toBe(ownerBefore)
     } finally {
@@ -240,7 +241,7 @@ describe('teammate share removal', () => {
     // which this run never registered.
     const leftOver = mintServePtySessionId(K, randomUUID())
     const leftOverSsh = toAppSshPtyId('ssh-host', mintServePtySessionId(K, randomUUID()))
-    const controller = r.runtime['ptyController']!
+    const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
     r.runtime.setPtyController({
       ...controller,
@@ -252,7 +253,8 @@ describe('teammate share removal', () => {
     })
     // The share is gone with no teardown, as when it was removed from another of the owner's computers.
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
-    const saved = () => r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = () =>
+      r.runtime.parts.host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
     r.runtime.finishInterruptedWorktreeRemovals()
@@ -261,7 +263,7 @@ describe('teammate share removal', () => {
       expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
     )
     await vi.waitFor(() => expect(saved()?.unifiedTabs?.[K] ?? []).toEqual([]))
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)).toBeUndefined()
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)).toBeUndefined()
   })
 
   it('keeps at startup a teammate’s workspace shared again while the hosts are still listing', async () => {
@@ -272,7 +274,7 @@ describe('teammate share removal', () => {
     await chatTabCommandsSettled()
     const shares = r.runtime.bots.list().find((bot) => bot.id === TEAMMATE.botId)!.shares
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
-    const controller = r.runtime['ptyController']!
+    const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
     r.runtime.setPtyController({
       ...controller,
@@ -287,8 +289,8 @@ describe('teammate share removal', () => {
     await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
     expect(killed).toEqual([])
-    expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
+    expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toHaveLength(1)
   })
 
   const homeKey = (r: Awaited<ReturnType<typeof rig>>) =>
@@ -326,7 +328,7 @@ describe('teammate peer view', () => {
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
     })
     server['parts'].identity.load()
-    r.runtime.botShareDevices = devices
+    r.runtime.parts.host.botShareDevices = devices
     const row = await server.getBotShareDevices()!.add({
       ...OTHER,
       scope: 'runtime',
@@ -480,7 +482,7 @@ describe('teammate owner device view', () => {
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))
     })
     server['parts'].identity.load()
-    r.runtime.botShareDevices = devices
+    r.runtime.parts.host.botShareDevices = devices
     const row = server.getDeviceRegistry()!.addDevice('Owner laptop', 'runtime')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
     const socket = {

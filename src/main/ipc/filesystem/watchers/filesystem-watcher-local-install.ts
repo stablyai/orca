@@ -8,7 +8,7 @@ import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-br
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import { WatcherChildCapacityError } from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,

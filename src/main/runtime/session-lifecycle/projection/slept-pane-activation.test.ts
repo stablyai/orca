@@ -14,12 +14,12 @@ async function headlessServerWithOnePane() {
   const live = new Set<string>()
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    // The provider inventory: every terminal spawned and not yet stopped is live.
-    refreshPtyWorktreeRecordsFromController: async () => new Set(live)
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
   })
+  // The provider inventory: every terminal spawned and not yet stopped is live.
+  runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set(live)
   let minted = 0
   // As spawn-commit-binding.ts does: a new terminal's pane binding is saved with it.
   const spawn = vi.fn(async ({ tabId, leafId }: { tabId?: string; leafId?: string }) => {
@@ -134,7 +134,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
     const { runtime, stops, paneState } = await headlessServerWithOnePane()
     const suspendVm = vi.fn(async () => {})
     const ended: unknown[] = []
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.workspaces, {
       workspaceSleepPlatform: { ownsVm: () => true, suspendVm },
       notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) =>
         notice.phase === 'ended' && ended.push(notice.slept)

@@ -178,10 +178,9 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
 export type PluginAppThemeArtifact = Pick<
   PluginThemeRegistration,
   'base' | 'tokens' | 'tokenColors'
-> & {
-  background?: PluginThemeBackgroundArtifact
-  composerDecoration?: PluginComposerDecorationArtifact
-}
+> &
+  ({ background?: undefined } | { background: PluginThemeBackgroundArtifact }) &
+  ({ composerDecoration?: undefined } | { composerDecoration: PluginComposerDecorationArtifact })
 export type PluginThemeRegistration = z.infer<typeof pluginThemeRegistrationSchema>
 
 /** Parses a theme and fills its omitted tokens. */
