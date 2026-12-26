@@ -37,8 +37,7 @@ export function orchestrationMutationRecoveryError(
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
-  // The message already says so; a retry's earlier try may still have been sent.
-  const startUnsent = data?.startSent === false && !flags?.has('retry-request')
+  const startUnsent = saysStartUnsent(data, flags)
   const notSent = unsent || startUnsent
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)
@@ -316,4 +315,12 @@ export function withResolvedNextCommands<T extends { nextCommands?: string[] }>(
         )
       }
     : receipt
+}
+
+/** Whether the message already says no start was sent; a retry's earlier try may still have been. */
+function saysStartUnsent(
+  data: Record<string, unknown> | undefined,
+  flags: ReadonlyMap<string, string | boolean> | undefined
+): boolean {
+  return data?.startSent === false && !flags?.has('retry-request')
 }
