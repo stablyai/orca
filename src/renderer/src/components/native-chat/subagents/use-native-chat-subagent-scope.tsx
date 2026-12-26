@@ -17,7 +17,7 @@ import {
   useNativeChatTurnMembership,
   type NativeChatTurnRows
 } from '../conversation/slots/use-native-chat-turn-membership'
-import type { NativeChatSubagentView } from './native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { nativeChatSubagentHistoryStep } from './native-chat-subagent-history'
 import {
   nativeChatSubagentChain,

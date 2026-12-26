@@ -4,7 +4,7 @@ import type {
   WslHostAddResult,
   WslHostDistro
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import {
   wslHostAddRefusalMessage,
   wslHostStatusDetailMessage

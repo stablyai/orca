@@ -3,7 +3,7 @@ import type {
   StructuredSessionOpenDeps,
   StructuredSessionOpenResult
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'

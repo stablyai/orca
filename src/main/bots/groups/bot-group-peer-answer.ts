@@ -1,4 +1,4 @@
-import { liveGroupOperation } from '../bot-group-peer-requests'
+import { liveGroupOperation } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** The room turn a member's answer to a peer's request shows on: the live turn sending it, read

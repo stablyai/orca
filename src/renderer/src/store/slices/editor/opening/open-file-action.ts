@@ -6,6 +6,7 @@ import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
 import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
 import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
@@ -69,6 +70,9 @@ export function createOpenFileAction(
     if (scratch.refused) {
       intent.finish(null)
       return { fileId: scratch.editorItemFileId, result: null }
+    }
+    if (options?.selection !== 'none') {
+      notifyEditorFileChosen(scratch.editorItemFileId)
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
     if (
