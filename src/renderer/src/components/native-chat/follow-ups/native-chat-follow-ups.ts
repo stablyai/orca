@@ -13,8 +13,8 @@ import {
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { completeNativeChatStructuredUserAction } from '../composer/submit/native-chat-structured-user-action'
 import { useNativeChatPairedAsksShown } from '../mcp-apps/native-chat-mcp-app-chat'
-import { agentSessionWriteNoticeText } from '../messages/notices/agent-session-write-notice-text'
-import { getStructuredAgentSessionPendingSends } from '../session/structured/delivery/structured-agent-session-pending-sends'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 export type NativeChatFollowUpSource = NativeChatCompletedReply & { sessionId: string }
 

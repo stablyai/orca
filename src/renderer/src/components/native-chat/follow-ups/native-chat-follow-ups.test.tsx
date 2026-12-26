@@ -17,13 +17,13 @@ import { noteStreamedTextRevision } from '#shared/agent-session/view/structured-
 import {
   getStructuredAgentSessionPendingSends,
   subscribeToStructuredAgentSessionPendingSends
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '../session/structured/delivery/structured-agent-session-send-runtime'
 import {
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage
 } from '../session/structured/delivery/structured-agent-session-message-sender'
-import { noteStructuredAgentSessionFence } from '../session/structured/delivery/structured-agent-session-send-attempt'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { useNativeChatFollowUps, type NativeChatFollowUpsInput } from './native-chat-follow-ups'
 
 const row = (
