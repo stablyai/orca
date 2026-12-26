@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- only main-process code loads this helper
 import { createHash } from 'node:crypto'
 
 export const MAX_IN_FLIGHT_PROMISE_DEDUPE_ENTRIES = 128

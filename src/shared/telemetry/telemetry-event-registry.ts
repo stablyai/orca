@@ -24,6 +24,7 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  terminalAgentWakeOutcomeSchema,
   activityBarPositionChangedSchema,
   appEventSchemas,
   appStarredOrcaSchema,
@@ -178,6 +179,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
 
