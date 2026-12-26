@@ -28,9 +28,20 @@ beforeAll(() => {
 
 type Signed = { op: string; body: string; key?: string; issuer?: string; jti?: string }
 
-async function sign({ op, body, key = ADMIN_KEY, issuer = ADMIN_ISSUER, jti = randomBytes(12).toString('base64url') }: Signed): Promise<string> {
+async function sign({
+  op,
+  body,
+  key = ADMIN_KEY,
+  issuer = ADMIN_ISSUER,
+  jti = randomBytes(12).toString('base64url')
+}: Signed): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  return new SignJWT({ purpose: 'edge-admin', op, bodySha256: createHash('sha256').update(body).digest('base64url'), jti })
+  return new SignJWT({
+    purpose: 'edge-admin',
+    op,
+    bodySha256: createHash('sha256').update(body).digest('base64url'),
+    jti
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(issuer)
     .setAudience('orca-relay-edge-admin')
@@ -40,7 +51,11 @@ async function sign({ op, body, key = ADMIN_KEY, issuer = ADMIN_ISSUER, jti = ra
 }
 
 function edge() {
-  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}'), ERASE_SIGNING_KEY: ERASE_KEY, ERASE_ISSUER }
+  const env: Record<string, unknown> = {
+    ...baseEnv('{"keys":[]}'),
+    ERASE_SIGNING_KEY: ERASE_KEY,
+    ERASE_ISSUER
+  }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   const users = hostNamespace((ctx) => new UserHosts(ctx, env))
   env.HOST_RELAY = hosts.namespace
@@ -49,25 +64,45 @@ function edge() {
     const raw = JSON.stringify(body)
     const auth = token ?? (await sign({ op: path, body: raw }))
     const response = await worker.fetch(
-      new Request(`${EDGE_URL}/__admin/${path}`, { method: 'POST', headers: { authorization: `Bearer ${auth}`, 'content-length': String(raw.length) }, body: raw }),
+      new Request(`${EDGE_URL}/__admin/${path}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${auth}`, 'content-length': String(raw.length) },
+        body: raw
+      }),
       env
     )
-    return { status: response.status, body: response.status === 200 || response.status === 409 ? await response.json() : null }
+    return {
+      status: response.status,
+      body: response.status === 200 || response.status === 409 ? await response.json() : null
+    }
   }
   return { env, hosts, users, call }
 }
 
 describe('erasure index admin ops', () => {
-
   it('refuses a missing, wrong-key, wrong-op or wrong-body token (401) and a malformed body (400)', async () => {
     const e = edge()
     const body = { userId: 'user-1', relayHostId: HOST }
     const raw = JSON.stringify(body)
     expect((await e.call('index-host', body, 'not.a.token')).status).toBe(401)
-    expect((await e.call('index-host', body, await sign({ op: 'index-host', body: raw, key: 'x'.repeat(40) }))).status).toBe(401)
-    expect((await e.call('index-host', body, await sign({ op: 'list-hosts', body: raw }))).status).toBe(401)
-    expect((await e.call('index-host', body, await sign({ op: 'index-host', body: '{}' }))).status).toBe(401)
-    expect((await e.call('index-host', { userId: 'user-1', relayHostId: 'short' })).status).toBe(400)
+    expect(
+      (
+        await e.call(
+          'index-host',
+          body,
+          await sign({ op: 'index-host', body: raw, key: 'x'.repeat(40) })
+        )
+      ).status
+    ).toBe(401)
+    expect(
+      (await e.call('index-host', body, await sign({ op: 'list-hosts', body: raw }))).status
+    ).toBe(401)
+    expect(
+      (await e.call('index-host', body, await sign({ op: 'index-host', body: '{}' }))).status
+    ).toBe(401)
+    expect((await e.call('index-host', { userId: 'user-1', relayHostId: 'short' })).status).toBe(
+      400
+    )
     expect((await e.call('list-hosts', { userId: 'user-1', extra: 1 })).status).toBe(400)
     expect(e.users.objects.size).toBe(0)
   })
@@ -76,27 +111,70 @@ describe('erasure index admin ops', () => {
     const e = edge()
     const user = JSON.stringify({ userId: 'user-1' })
     const erasure = { key: ERASE_KEY, issuer: ERASE_ISSUER }
-    expect((await e.call('list-hosts', { userId: 'user-1' }, await sign({ op: 'list-hosts', body: user, ...erasure }))).status).toBe(200)
-    expect((await e.call('erase-user-index', { userId: 'user-1' }, await sign({ op: 'erase-user-index', body: user, ...erasure }))).status).toBe(200)
+    expect(
+      (
+        await e.call(
+          'list-hosts',
+          { userId: 'user-1' },
+          await sign({ op: 'list-hosts', body: user, ...erasure })
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await e.call(
+          'erase-user-index',
+          { userId: 'user-1' },
+          await sign({ op: 'erase-user-index', body: user, ...erasure })
+        )
+      ).status
+    ).toBe(200)
     const index = JSON.stringify({ userId: 'user-1', relayHostId: HOST })
-    expect((await e.call('index-host', { userId: 'user-1', relayHostId: HOST }, await sign({ op: 'index-host', body: index, ...erasure }))).status).toBe(401)
+    expect(
+      (
+        await e.call(
+          'index-host',
+          { userId: 'user-1', relayHostId: HOST },
+          await sign({ op: 'index-host', body: index, ...erasure })
+        )
+      ).status
+    ).toBe(401)
   })
 
   it('a token is single use: a replay is 409 replay and changes nothing', async () => {
     const e = edge()
     const index = JSON.stringify({ userId: 'user-1', relayHostId: HOST })
     const token = await sign({ op: 'index-host', body: index, jti: 'jti-index-0123456789' })
-    expect((await e.call('index-host', { userId: 'user-1', relayHostId: HOST }, token)).status).toBe(200)
-    expect(await e.call('index-host', { userId: 'user-1', relayHostId: HOST }, token)).toEqual({ status: 409, body: { outcome: 'replay' } })
-    const list = await sign({ op: 'list-hosts', body: JSON.stringify({ userId: 'user-1' }), jti: 'jti-list-0123456789ab' })
+    expect(
+      (await e.call('index-host', { userId: 'user-1', relayHostId: HOST }, token)).status
+    ).toBe(200)
+    expect(await e.call('index-host', { userId: 'user-1', relayHostId: HOST }, token)).toEqual({
+      status: 409,
+      body: { outcome: 'replay' }
+    })
+    const list = await sign({
+      op: 'list-hosts',
+      body: JSON.stringify({ userId: 'user-1' }),
+      jti: 'jti-list-0123456789ab'
+    })
     expect((await e.call('list-hosts', { userId: 'user-1' }, list)).status).toBe(200)
-    expect(await e.call('list-hosts', { userId: 'user-1' }, list)).toEqual({ status: 409, body: { outcome: 'replay' } })
-    const erase = await sign({ op: 'erase-user-index', body: JSON.stringify({ userId: 'user-1' }), jti: 'jti-erase-0123456789a' })
+    expect(await e.call('list-hosts', { userId: 'user-1' }, list)).toEqual({
+      status: 409,
+      body: { outcome: 'replay' }
+    })
+    const erase = await sign({
+      op: 'erase-user-index',
+      body: JSON.stringify({ userId: 'user-1' }),
+      jti: 'jti-erase-0123456789a'
+    })
     await e.call('index-host', { userId: 'user-1', relayHostId: OTHER })
     const erasing = await e.call('erase-user-index', { userId: 'user-1' }, erase)
     expect(erasing.status).toBe(200)
     // The erase wiped the index with its jtis: a copy finds an empty index and erases nothing more.
     expect((await e.call('erase-user-index', { userId: 'user-1' }, erase)).status).toBe(200)
-    expect(await e.call('list-hosts', { userId: 'user-1' })).toEqual({ status: 200, body: { relayHostIds: [] } })
+    expect(await e.call('list-hosts', { userId: 'user-1' })).toEqual({
+      status: 200,
+      body: { relayHostIds: [] }
+    })
   })
 })

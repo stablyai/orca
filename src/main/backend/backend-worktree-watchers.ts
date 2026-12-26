@@ -9,7 +9,7 @@ import {
   disposeWorktreeBaseDirectoryWatchers,
   scheduleCurrentWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
-} from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+} from '../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
@@ -70,7 +70,8 @@ export function installBackendWorktreeWatchers(
     },
     getWorkingAgentCount: () => lease.countEligible(),
     getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
-    getRepoPathById: (id) => store.getRepo(id)?.path
+    getRepoPathById: (id) => store.getRepo(id)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   const onVisibility = (_event: unknown, payload: unknown): void => {
     if (disposed) {

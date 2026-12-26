@@ -1,8 +1,8 @@
-import type { RuntimeWorktreeAgentRow } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   programStatusAttentionLabel,
   resolveProgramStatusPresentation
-} from '../../shared/program-status/presentation'
+} from '#shared/program-status/presentation'
 
 /** A block takes precedence over progress. */
 export function formatWorktreePsProgramStatus(
