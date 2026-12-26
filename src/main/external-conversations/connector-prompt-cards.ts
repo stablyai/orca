@@ -16,6 +16,8 @@ export type PromptCardOps<C> = {
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
+  /** Late replies to a retired card must not start a new turn, even after a restart. */
+  rememberReplyCard?: (card: C) => void | Promise<unknown>
 }
 
 type Slot<C> = {
@@ -104,6 +106,9 @@ export class ConnectorPromptCards<C> {
     let card: C | null
     try {
       card = slot.retired ? null : await ops.post(event.prompt)
+      if (card && slot.acceptsReply) {
+        await ops.rememberReplyCard?.(card)
+      }
     } catch (error) {
       // Nothing was shown, so a repeat of the event posts again.
       if (this.slots.get(key) === slot) {

@@ -79,6 +79,7 @@ export type StructuredAgentSessionAdapterStop = {
   awaitStoppedRequestEnd?(sessionId: string, stoppedAt: number): Promise<void>
   /** Undefined routes through cancelTurn with the prompt. */
   routePromptCancel?(input: {
+    resolvedBy?: string
     sessionId: string
     /** The card's journal item, so an adapter can tell its own kinds of card apart. */
     itemId: string

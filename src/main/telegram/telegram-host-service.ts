@@ -109,7 +109,9 @@ export class TelegramHostService {
             cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
-            await this.bridge.dispatchInbound(d, signal)
+            if ((await this.bridge.dispatchInbound(d, signal)) === 'consumed') {
+              return
+            }
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {

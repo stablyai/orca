@@ -189,9 +189,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) =>
     stop.cancelAcpTurn(this.live(input.sessionId), input)
 
-  // Hermes treats cancelling a clarify form as Skip. Cancelling the turn would stop the agent.
-  routePromptCancel: SessionAdapter['routePromptCancel'] = ({ prompt }) =>
-    this.deps.spec.agent === 'hermes' && prompt.kind === 'question'
+  // A mobile Stop can also name a question. Only the connector's Skip lets the turn continue.
+  routePromptCancel: SessionAdapter['routePromptCancel'] = ({ prompt, sessionId, resolvedBy }) =>
+    this.deps.spec.agent === 'hermes' &&
+    prompt.kind === 'question' &&
+    resolvedBy === `trusted-local:connector:${sessionId}`
       ? { kind: 'dismiss' }
       : undefined
 

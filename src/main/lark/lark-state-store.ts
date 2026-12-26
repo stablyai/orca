@@ -99,11 +99,13 @@ export class LarkStateStore {
     return true
   }
 
+  wasQuestionCard = (appId: string, id: string) => this.seenMessages.has(pairKey(appId, `q:${id}`))
+
   getLastInboundMessageAt(appId: string): number | undefined {
     let latest: number | undefined
     for (const entry of this.seenMessages.values()) {
-      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
-        latest = entry.seenAt
+      if (entry.appId === appId && !entry.messageId.startsWith('q:')) {
+        latest = Math.max(latest ?? entry.seenAt, entry.seenAt)
       }
     }
     return latest

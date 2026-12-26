@@ -231,6 +231,9 @@ export function handleLarkPromptSeamEvent(input: {
       }
       return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
     },
+    rememberReplyCard: (card) => {
+      input.stateStore.markMessageSeen(appId, `q:${card.openMessageId}`)
+    },
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     onShown: (promptId) => input.seam?.()?.promptShown?.(event.conversation, promptId)
   })

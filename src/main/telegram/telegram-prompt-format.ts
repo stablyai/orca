@@ -9,7 +9,7 @@ import type {
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { answerCardReply } from '../external-conversations/answer-card-reply'
-import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { TelegramBridgeDeps } from './telegram-bridge-types'
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import {
   isPrivateTelegramChatId,
@@ -164,6 +164,8 @@ export const handleTelegramPromptSeamEvent = (
   prompts.handle(event, {
     post: (p) =>
       postTelegramPrompt(client, deps.stateStore, target, event.conversation.externalId, p),
+    rememberReplyCard: (card) =>
+      deps.stateStore.claimMessage(target.telegramBotId, `q:${card.chatId}:${card.messageId}`),
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     onShown: (promptId) => deps.seam()?.promptShown?.(event.conversation, promptId)
   })
@@ -172,7 +174,7 @@ export async function answerTelegramReply(
   routed: TelegramRoutedMessage,
   client: TelegramBotApiClient,
   seam: ExternalConversationSeam,
-  host: () => ExternalConversationHost,
+  deps: Pick<TelegramBridgeDeps, 'host' | 'stateStore'>,
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
 ): Promise<boolean> {
   const { bot, botRef, message, senderId, externalId, text } = routed
@@ -186,13 +188,16 @@ export async function answerTelegramReply(
       c.chatId === message.chat.id &&
       c.messageId === parent.message_id
   )
-  if (!card) {
+  if (
+    !card &&
+    !deps.stateStore.hasClaimed(botRef.telegramBotId, `q:${message.chat.id}:${parent.message_id}`)
+  ) {
     return false
   }
   return answerCardReply({
     source: 'telegram',
     seam,
-    host,
+    host: deps.host,
     cards: prompts,
     card,
     text,

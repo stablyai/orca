@@ -93,7 +93,10 @@ export class TelegramBridge {
     }
   }
 
-  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
+  async dispatchInbound(
+    routed: TelegramRoutedMessage,
+    signal?: AbortSignal
+  ): Promise<'consumed' | void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client || signal?.aborted) {
@@ -105,8 +108,8 @@ export class TelegramBridge {
       this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
     const startedOn = connection()
     const isStale = () => signal?.aborted || connection() !== startedOn
-    if (await answerTelegramReply(routed, client, seam, this.deps.host, this.prompts)) {
-      return
+    if (await answerTelegramReply(routed, client, seam, this.deps, this.prompts)) {
+      return 'consumed'
     }
     const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
     const { text, images } = await prepareInboundTelegramText(

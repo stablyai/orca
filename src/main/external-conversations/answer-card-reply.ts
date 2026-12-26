@@ -8,7 +8,7 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
   seam: ExternalConversationSeam
   host: () => ExternalConversationHost
   cards: ConnectorPromptCards<C>
-  card: C
+  card: C | undefined
   text: string
   allowed: boolean
   retire: (cards: C[], why: PromptCardRetirement) => Promise<void>
@@ -17,6 +17,10 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
   const { source, seam, host, cards, card, text, allowed, retire, notify } = input
   if (!allowed) {
     await notify('Only the owner or invited people can answer this question.')
+    return true
+  }
+  if (!card) {
+    await notify('This question is no longer open here. Check it in Orca.')
     return true
   }
   if (!text.trim()) {

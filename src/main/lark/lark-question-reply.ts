@@ -25,7 +25,7 @@ export async function answerLarkReply(
       (c.chatId === event.chatId ||
         (!routed.isGroup && !c.isGroup && c.chatId === event.senderOpenId))
   )
-  if (!card) {
+  if (!card && !deps.stateStore.wasQuestionCard(app.appId, event.parentId)) {
     return false
   }
   return answerCardReply({
