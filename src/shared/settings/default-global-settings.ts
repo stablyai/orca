@@ -78,6 +78,7 @@ export function buildDefaultSettings(args: {
     editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
+    markdownFrontmatterVisibleByDefault: true,
     markdownReviewToolsEnabled: true,
     primarySelectionMiddleClickPaste: args.primarySelectionMiddleClickPaste,
     primarySelectionMiddleClickPasteDefaultedForLinux: args.primarySelectionDefaultedForLinux,

@@ -26,6 +26,7 @@ import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
 import { useMarkdownPreviewShortcut } from './view-mode/useMarkdownPreviewShortcut'
+import { useMarkdownFrontmatterVisible } from './markdown/render-mode/use-markdown-frontmatter-visible'
 import { useUntitledFileRename } from './panel/untitled-rename/useUntitledFileRename'
 import { extractFrontMatter } from '../../../../shared/markdown/markdown-front-matter'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
@@ -94,8 +95,7 @@ function EditorPanelInner({
   const editorViewMode = useAppStoreKey('editorViewMode')
   const setEditorViewMode = appStoreActions.setEditorViewMode
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const isMarkdownFrontmatterVisible =
-    useAppStoreEntry('markdownFrontmatterVisible', markdownDocumentStateFileId || null) ?? true
+  const isMarkdownFrontmatterVisible = useMarkdownFrontmatterVisible(markdownDocumentStateFileId)
   const isMarkdownTableOfContentsVisible =
     useAppStoreEntry('markdownTableOfContentsVisible', markdownDocumentStateFileId || null) ?? false
   const editorDraftSelector = useMemo(
