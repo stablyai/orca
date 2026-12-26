@@ -85,6 +85,13 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        // Only the startup command has been written. A login wrapper hides the shell PID.
+        if (this.launchAgent && this.inputWrites === 1 && !this.shellIsRootChild) {
+          this.launchNote.observeStartupOutput(
+            this.subprocess.rustPtyMeta?.getForegroundProcessGroup(),
+            this.pid
+          )
+        }
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
@@ -135,6 +142,9 @@ export class Session extends SessionProcessInspection {
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      if (this.launchAgent) {
+        this.launchNote.beforeInput()
+      }
       this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)

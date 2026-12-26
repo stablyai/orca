@@ -10,10 +10,23 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
+import { SessionLaunchNote } from '../sessions/session-launch-note'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
+
+it('keeps a replacement first recognized after input from inheriting full access', () => {
+  const launch = new SessionLaunchNote()
+  const arm = { launchToken: 'original', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
+  launch.change({ arm }, 'pty')
+  launch.observeStartupOutput(21, 10)
+  launch.observeStartupOutput(22, 10)
+  launch.observeStartupOutput(10, 10)
+  launch.beforeInput()
+  launch.observeJob(arm, 33)
+  expect(launch.forHandover?.handoverPgid).toBe(22)
+})
 
 function reattach(client: DaemonClient, sessionId: string) {
   return client.request<{
