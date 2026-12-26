@@ -28,6 +28,7 @@ export type BotGroupLatestOrder = { post: number } | { after: number; reply: num
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
+  ['bot_group_messages', 'smartRequestFingerprint'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp']
 ] as const

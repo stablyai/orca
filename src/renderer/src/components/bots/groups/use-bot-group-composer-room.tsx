@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Users } from 'lucide-react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
@@ -60,7 +61,10 @@ export function useBotGroupComposerRoom(
     [group, localBots, replyBotId]
   )
   const deadline =
-    group?.replyMode.kind === 'mentions' && group.replyMode.smart
+    group?.hostId === 'local' &&
+    !isWebClientLocation() &&
+    group.replyMode.kind === 'mentions' &&
+    group.replyMode.smart
       ? smartReplyDeadline(messages)
       : null
   const [clock, setClock] = useState(() => Date.now())
@@ -73,7 +77,7 @@ export function useBotGroupComposerRoom(
   }, [deadline, clock])
   const smart = useCallback(
     (text: string) =>
-      group && !replyBotId
+      group?.hostId === 'local' && !isWebClientLocation() && !replyBotId
         ? smartReplyPlan(group, localBots, messages, text, Math.max(clock, Date.now()))
         : null,
     [clock, group, localBots, messages, replyBotId]
@@ -116,6 +120,8 @@ export function useBotGroupComposerRoom(
               text !== null &&
               audience !== 'invalid' &&
               !audience.addressed &&
+              group.hostId === 'local' &&
+              !isWebClientLocation() &&
               group.replyMode.kind === 'mentions' &&
               group.replyMode.smart
             ) {

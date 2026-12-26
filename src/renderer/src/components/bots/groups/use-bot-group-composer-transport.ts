@@ -1,8 +1,9 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { smartReplyText } from '#shared/bots/groups/bot-group-smart-replies'
+import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -123,20 +124,19 @@ export function useBotGroupComposerTransport(props: {
         messageId,
         followUps
       }
-      const addressed =
-        sendGroup.replyMode.kind === 'mentions' && sendGroup.replyMode.smart
-          ? await smartReplyText(sendGroup, bots, props.messages, text, async () => null)
-          : text
-      if (activeRef.current?.id !== messageId) {
-        return null
-      }
+      const plan =
+        sendGroup.hostId === 'local' && !isWebClientLocation()
+          ? smartReplyPlan(sendGroup, bots, props.messages, text, Date.now())
+          : null
       let message: BotGroupMessage
-      if (addressed === null) {
-        // The host rechecks local history and, if necessary, uses Jev within send admission.
-        const result =
-          sendGroup.hostId === 'local' && !images.length
-            ? await window.api.botGroupJev?.send({ ...post, text })
-            : null
+      if (plan) {
+        // A preview is a constraint on the host's choice, never a user-authored mention.
+        const result = await window.api.botGroupJev?.send({
+          ...post,
+          text,
+          expectedRecipient: plan.pick?.id,
+          ...(images.length > 0 ? { images: [...images] } : {})
+        })
         if (result === 'unavailable') {
           onError(
             t(
@@ -154,7 +154,7 @@ export function useBotGroupComposerTransport(props: {
       } else {
         const sent = await callBotRpc<{ message: BotGroupMessage }>(sendGroup, 'bots.groups.send', {
           ...post,
-          text: addressed,
+          text,
           ...(images.length > 0 ? { images } : {})
         })
         message = sent.message

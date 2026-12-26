@@ -92,7 +92,7 @@ export type BotGroupSmartSettings = z.infer<typeof BotGroupSmartSettings>
 
 /** Only a text send from the group's own desktop is eligible for provider selection. */
 export const BotGroupSmartSend = lazyZodSchema(() =>
-  BotGroupSend.safeExtend({ images: z.never().optional() }).strict()
+  BotGroupSend.safeExtend({ expectedRecipient: z.string().min(1).optional() }).strict()
 )
 export type BotGroupSmartSend = z.infer<typeof BotGroupSmartSend>
 

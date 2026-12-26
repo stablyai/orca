@@ -111,21 +111,28 @@ export function registerBotGroupJev(
         local: true,
         async address(room, bots, sealed) {
           const history = groups.store.roomMessages(post.groupId, post.threadId)
-          const text = await smartReplyText(room, bots, history, post.text, async (plan) => {
-            if (!sealed) {
-              return null
-            }
-            try {
-              const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
-                message: post.text.slice(0, 1500),
-                previous: plan.previous,
-                members: plan.members.map(({ name, topics }) => ({ name, topics }))
-              })
-              return index === null ? null : plan.members[index].id
-            } catch {
-              throw new SmartReplyRefusal('unavailable')
-            }
-          })
+          const text = await smartReplyText(
+            room,
+            bots,
+            history,
+            post.text,
+            async (plan) => {
+              if (!sealed) {
+                return null
+              }
+              try {
+                const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
+                  message: post.text.slice(0, 1500),
+                  previous: plan.previous,
+                  members: plan.members.map(({ name, topics }) => ({ name, topics }))
+                })
+                return index === null ? null : plan.members[index].id
+              } catch {
+                throw new SmartReplyRefusal('unavailable')
+              }
+            },
+            post.expectedRecipient
+          )
           if (!text || text === post.text) {
             throw new SmartReplyRefusal(null)
           }

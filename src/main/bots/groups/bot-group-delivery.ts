@@ -1,6 +1,7 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   BotGroup,
   BotGroupMessage,
@@ -51,17 +52,27 @@ export async function sendBotGroupMessage(
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
+  const smartRequestFingerprint = options.address
+    ? structuredAgentSessionPayloadFingerprint({
+        method: 'botGroupJev:send',
+        sessionId: input.groupId,
+        fields: input
+      })
+    : undefined
+  let replayedSmartSend = false
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (
         existing.groupId !== input.groupId ||
         existing.threadId !== input.threadId ||
-        existing.text !== input.text ||
+        existing.smartRequestFingerprint !== smartRequestFingerprint ||
+        (!smartRequestFingerprint && existing.text !== input.text) ||
         (existing.images?.length ?? 0) !== (input.images?.length ?? 0)
       ) {
         throw new BotFailureError('groupMessageIdReused')
       }
+      replayedSmartSend = smartRequestFingerprint !== undefined
       return existing
     }
     const smart = options.address
@@ -79,9 +90,14 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    // Ordinary sends validate their audience before claiming any uploads.
-    const reach = smart ? null : botGroupPostReach(input.text, requestedImages.length, group, bots)
-    if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
+    // Resolve the audience before claiming uploads. File and image posts stay entirely local.
+    const attachmentsPresent = requestedImages.length > 0 || hasAttachmentStoreReference(input.text)
+    const text =
+      smart && options.address
+        ? await options.address(group, bots, attachmentsPresent ? null : smart.sealedKey)
+        : input.text
+    const { audience, command } = botGroupPostReach(text, requestedImages.length, group, bots)
+    if (attachmentsPresent) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
@@ -94,10 +110,6 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
-    const text =
-      smart && options.address ? await options.address(group, bots, smart.sealedKey) : input.text
-    const { audience, command } =
-      reach ?? botGroupPostReach(text, requestedImages.length, group, bots)
     const { turns, contexts, history, completed } = await reserveGroupTurns(
       groups,
       group,
@@ -120,6 +132,7 @@ export async function sendBotGroupMessage(
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
         text,
+        ...(smartRequestFingerprint ? { smartRequestFingerprint } : {}),
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         ...(command ? { command } : {}),
@@ -136,6 +149,9 @@ export async function sendBotGroupMessage(
     remoteBodies = remote?.bodies ?? null
     return stored
   })
+  if (replayedSmartSend) {
+    return message
+  }
   // Marks its asks in flight before any reader can see the post.
   void deliverRemoteAsks(groups, message, remoteBodies)
   groups.changed(message.groupId)

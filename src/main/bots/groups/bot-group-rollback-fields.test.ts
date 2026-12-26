@@ -132,7 +132,7 @@ describe('a rollback to a build that predates these fields', () => {
     remoteRoomMailArrived(groups, group.id)
     const image = { path: '/attachments/a.png', name: 'a.png', bytes: 3 }
     db.prepare(
-      `UPDATE bot_group_messages SET record = json_set(record, '$.images', json(?)) WHERE id = ?`
+      `UPDATE bot_group_messages SET record = json_set(record, '$.images', json(?), '$.smartRequestFingerprint', 'original') WHERE id = ?`
     ).run(JSON.stringify([image]), posted.id)
     const answered = groups.store.message(posted.id)!
 
@@ -150,9 +150,10 @@ describe('a rollback to a build that predates these fields', () => {
     ).run(group.id, strip(groupRecord.record, 'remoteMembers'))
     const record = db.prepare('SELECT record FROM bot_group_messages WHERE id = ?').get(posted.id)!
     db.prepare('UPDATE bot_group_messages SET record = ? WHERE id = ?').run(
-      strip(record.record, 'remoteAsks', 'images'),
+      strip(record.record, 'remoteAsks', 'images', 'smartRequestFingerprint'),
       posted.id
     )
+    expect(groups.store.message(posted.id)?.smartRequestFingerprint).toBe('original')
 
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
     expect(groups.store.message(posted.id)).toEqual(answered)

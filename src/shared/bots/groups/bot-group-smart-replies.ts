@@ -134,11 +134,16 @@ export async function smartReplyText(
   bots: readonly Member[],
   messages: readonly BotGroupMessage[],
   text: string,
-  choose: (plan: NonNullable<ReturnType<typeof smartReplyPlan>>) => Promise<string | null>
+  choose: (plan: NonNullable<ReturnType<typeof smartReplyPlan>>) => Promise<string | null>,
+  expectedRecipient?: string
 ): Promise<string | null> {
   const plan = smartReplyPlan(group, bots, messages, text, Date.now())
   if (!plan) {
     return text
+  }
+  // A newer post can change the host's pick without changing the group revision.
+  if (expectedRecipient && plan.pick?.id !== expectedRecipient) {
+    return null
   }
   let pick = plan.pick
   if (!pick && plan.members.length > 1) {
