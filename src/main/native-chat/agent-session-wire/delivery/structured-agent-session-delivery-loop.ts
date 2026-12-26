@@ -15,6 +15,7 @@ import {
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
+import { closeStructuredAgentSessionHandovers } from './structured-agent-session-handing-over'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
@@ -56,6 +57,10 @@ export class StructuredAgentSessionDeliveryLoop {
 
   dispose(): void {
     this.disposed = true
+    // The refusals this causes must read as a quit, not as a stop by the person.
+    for (const { journal } of this.deps.sessions.values()) {
+      closeStructuredAgentSessionHandovers(journal, 'hostRestarted')
+    }
     const ids = [...this.running.keys()]
     this.running.clear()
     ids.forEach((id) => this.deps.activityChanged?.(id))

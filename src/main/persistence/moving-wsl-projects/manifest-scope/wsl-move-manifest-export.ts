@@ -6,6 +6,7 @@
  * refuses instead of dropping a row. Deterministic for one store state and request, so the driver can
  * re-export under the fence and compare digests.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -114,12 +115,9 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 
 export type WslMoveManifestExportStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getSettings'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'inspectOrcadMigrationSourceDormantState'
->
+  'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
+> &
+  StorePartsPick<{ orcadSourceExport: 'inspectOrcadMigrationSourceDormantState' }>
 
 const DORMANT_KIND_WORDS: Record<string, string> = {
   'worktree-metadata': 'saved workspace details',
@@ -183,7 +181,7 @@ export function exportWslMoveManifest(
   let foldedIds: string[] = []
   const usedLetters = new Set<string>()
   const onMappedDrive = (letter: string): void => void usedLetters.add(letter)
-  const inspection = store.inspectOrcadMigrationSourceDormantState(
+  const inspection = store.parts.orcadSourceExport.inspectOrcadMigrationSourceDormantState(
     source,
     catalog,
     request.destinationEnvironmentId,

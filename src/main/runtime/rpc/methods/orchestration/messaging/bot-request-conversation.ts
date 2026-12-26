@@ -10,7 +10,7 @@ import {
   closeBotSession,
   requireStructuredHost,
   startBotSession
-} from '../../../../../bots/bot-chat-session'
+} from '../../../../../bots/chats/bot-chat-session'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
 import {
   botRequestChatTitle,

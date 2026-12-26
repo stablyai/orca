@@ -119,7 +119,7 @@ export function migrateLegacySchedulerLossProvenance(orchestration: Orchestratio
   const { db } = orchestration
   ensureLegacySchedulerLossColumn(db)
   adoptLegacyRunIfNeeded(db)
-  const adoption = orchestration.getLegacyAdoption()
+  const adoption = orchestration.legacyPrincipals.getLegacyAdoption()
   if (adoption) {
     classifyLegacyMessageContracts(db, adoption.adopted_run_id, true)
   }

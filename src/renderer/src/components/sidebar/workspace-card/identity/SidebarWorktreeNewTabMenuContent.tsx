@@ -10,7 +10,7 @@ import {
   findBotByWorkspace,
   useBotGroupForWorkspace,
   useWorkspaceAgents
-} from '@/components/bots/workspaces/bot-workspace'
+} from '@/lib/bots/workspaces/bot-workspace'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents

@@ -5,7 +5,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
-import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
+import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
 import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
@@ -234,7 +234,10 @@ export function registerCatalogHandlers(
     ) => void runtime.repositories.forkBackfill.enqueue(repos),
     resolveRepositoryMetadata: (
       repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
-    ) => runtime.repositories.forkBackfill.resolve(repo)
+    ) => runtime.repositories.forkBackfill.resolve(repo),
+    proveOriginIsNotFork: (
+      ...args: Parameters<typeof runtime.repositories.forkBackfill.proveOriginIsNotFork>
+    ) => runtime.repositories.forkBackfill.proveOriginIsNotFork(...args)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)

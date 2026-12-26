@@ -73,7 +73,7 @@ const IN_PLACE: {
   botOrchestrationRows: (connection, args) =>
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>
-    listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
+    listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
@@ -90,7 +90,11 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
-  inboxReply: readInboxReply
+  inboxReply: readInboxReply,
+  // Why: importing this query here would load it on main; only the thread runs it.
+  mailboxesHoldingMail: () => {
+    throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */

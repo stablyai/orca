@@ -85,7 +85,7 @@ export function plainChain(db: OrchestrationDb, finished: Finished): string[] | 
   for (let id = finished.latestId; id !== finished.ref;) {
     let parent: string | null | undefined
     try {
-      parent = db.getDispatchContextById(id)?.follow_up_of_dispatch_id
+      parent = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id
     } catch {
       // Unreadable: it reads live, and keeping goes on for the rest.
       return null
