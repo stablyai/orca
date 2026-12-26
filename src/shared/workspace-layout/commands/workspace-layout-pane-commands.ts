@@ -114,7 +114,7 @@ export function movePane(model: WorkspaceLayoutModel, command: CommandOf<'movePa
   return updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root: moved } })
 }
 
-/** Accept divider ratios only when the tree and panes still match (rule 11). */
+/** Accept divider ratios only when the tree and panes still match. */
 export function setPaneRatios(
   model: WorkspaceLayoutModel,
   command: CommandOf<'setPaneRatios'>
@@ -274,6 +274,7 @@ export function movePaneToNewTab(
     panes: { ...tab.panes, root: removeLayoutLeaf(tab.panes.root, leafId) }
   }
   if (source.panes.chatLeafId === leafId) {
+    source.viewMode = 'terminal'
     delete source.panes.chatLeafId
   }
   const sourceGroup = workspace.groups.find((group) => group.tabOrder.includes(tab.id))

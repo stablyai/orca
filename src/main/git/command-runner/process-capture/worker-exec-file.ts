@@ -3,7 +3,7 @@ import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { boundChildOutputAfterExit } from '../../../../shared/process-streams/bounded-child-output-drain'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { hasLocalCommandSelection } from '../../../ipc/command-path/command-path-resolver'
+import { hasLocalCommandSelection } from '../../../command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,
   spawnProcessOnWorkerThread,
@@ -12,8 +12,6 @@ import {
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { applyGitEnvRecipe, type GitEnvRecipe } from '../git-environment/git-process-env'
-
-export type { GitEnvRecipe }
 
 export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
   ExitDrainOptions & {
@@ -37,6 +35,7 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
     ownedPosixGroup?: boolean
     /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
     canStart?: () => boolean
+    canDispatch?: () => boolean
     /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted; resolved on main only on fallback. */
     gitEnvRecipe?: GitEnvRecipe
   }
@@ -234,7 +233,7 @@ export function spawnedExecFile<T extends ChildProcess | WorkerThreadChildProces
         new Error(
           options.errorCommand
             ? `Command failed: ${options.errorCommand}\n${stderrText}`
-            : stderrText.trim() || `${command} exited with ${code}`
+            : stderrText.trim() || `${command} exited with ${code ?? signal ?? 'unknown'}`
         ),
         {
           code,

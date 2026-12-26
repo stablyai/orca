@@ -165,11 +165,13 @@ export function notifyTabStripListeners(listenersRef: RefObject<Set<() => void>>
 
 /** Call before the strip owner's scrolling effects: the strip's offset before this commit's own scrolls. */
 export function useTabStripCommitStartScroll(
-  stripRef: RefObject<HTMLElement | null>
+  stripRef: RefObject<HTMLElement | null>,
+  listenersRef: RefObject<Set<() => void>>
 ): RefObject<number | null> {
   const startRef = useRef<number | null>(null)
   useLayoutEffect(() => {
-    startRef.current = stripRef.current?.scrollLeft ?? null
+    startRef.current =
+      listenersRef.current.size === 0 ? null : (stripRef.current?.scrollLeft ?? null)
   })
   return startRef
 }

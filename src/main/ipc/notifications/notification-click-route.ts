@@ -4,8 +4,9 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
-import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
+import { botItemUidOfPaneKey } from '../../../shared/bots/chats/bot-notification-pane-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 
@@ -87,6 +88,10 @@ export async function openNotificationClickRoute(
   route: NotificationClickRoute,
   workspaceIdentity?: WorkspaceIdentity | null
 ): Promise<void> {
+  // A notification can outlive the workspace ownership reader during quit.
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
   // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
   await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {

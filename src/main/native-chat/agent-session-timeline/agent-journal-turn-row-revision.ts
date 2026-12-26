@@ -101,6 +101,7 @@ function withoutLifecycle(turn: AgentJournalTurnItem) {
     state: _state,
     outcome: _outcome,
     steered: _steered,
+    endInferred: _endInferred,
     userItemId: _userItemId,
     startedAt: _startedAt,
     requestedAt: _requestedAt,
@@ -180,6 +181,13 @@ export function resolveAgentJournalTurnRowWrite(
   }
   if (estimateStructuredAgentSessionItemBytes(identity, body) <= reservedBytes) {
     return { identity, body }
+  }
+  if (body.codexSpawnedHelpers?.length) {
+    // A compact marker asks the next rebuild to reread this turn from Codex.
+    const retry = { ...body, codexSpawnedHelpers: [] }
+    if (estimateStructuredAgentSessionItemBytes(identity, retry) <= reservedBytes) {
+      return { identity, body: retry }
+    }
   }
   // Unknown fields can exceed the bound; preserve lifecycle delivery anyway.
   return write.lifecycle ? { identity, body: write.lifecycle } : null

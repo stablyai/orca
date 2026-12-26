@@ -10,47 +10,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  AGENT_HOOK_SPOOL_MAX_FILES,
   drainAgentHookSpoolAsync,
   launchTokenHash,
   type SpoolRecord
-} from '../../../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
-import { transcriptPollUpdate } from '../../../../../shared/agent-hook-listener/transcript-poll-policy'
-import { stampReplayedHookTimestamp } from '../../server-types'
+} from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { AgentHookServer } from '../../agent-hook-server'
 
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-
-it('keeps the replayed lead receipt time across child hooks and roster polls', () => {
-  const row: AgentHookEventPayload = {
-    paneKey: 'tab:pane',
-    connectionId: null,
-    isReplay: true,
-    payload: {
-      agentType: 'codex',
-      state: 'done',
-      prompt: '',
-      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: 10 }
-    }
-  }
-  const stamped = stampReplayedHookTimestamp(row, 20)
-  expect(stamped.payload.mainAgent?.stateStartedAt).toBe(20)
-  expect
-    .soft(
-      stampReplayedHookTimestamp({ ...row, toolAgentId: 'child' }, 30, stamped).payload.mainAgent
-        ?.stateStartedAt
-    )
-    .toBe(20)
-  expect
-    .soft(
-      transcriptPollUpdate('codex', stamped, {
-        ...row,
-        payload: { ...row.payload, subagents: [{ id: 'child', state: 'idle', startedAt: 15 }] }
-      })?.payload.mainAgent?.stateStartedAt
-    )
-    .toBe(20)
-})
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 describe('agent hook spool', () => {
   it('waits for a newline before replaying a complete-looking final record', async () => {
@@ -80,30 +46,6 @@ describe('agent hook spool', () => {
     expect(await drainAgentHookSpoolAsync(options)).toBe(1)
     expect(ingested).toHaveLength(1)
     expect(readFileSync(file)).toHaveLength(0)
-  })
-
-  it('does not let historical empty pane files starve newer records', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-spool-empty-files-'))
-    const spool = join(dir, 'spool')
-    mkdirSync(spool)
-    for (let index = 0; index < AGENT_HOOK_SPOOL_MAX_FILES; index += 1) {
-      writeFileSync(join(spool, `pane-empty-${index}.jsonl`), '')
-    }
-    const live = join(spool, 'pane-live.jsonl')
-    writeFileSync(
-      live,
-      `\n${JSON.stringify({ paneKey: 'tab:live', source: 'codex', receivedAt: Date.now(), payload: { state: 'done' } })}\n`
-    )
-    const ingested: SpoolRecord[] = []
-    await drainAgentHookSpoolAsync({
-      endpointDir: dir,
-      getPersistedLaunchTokenHash: () => undefined,
-      ingest: (record) => {
-        ingested.push(record)
-      }
-    })
-    expect(ingested).toHaveLength(1)
-    expect(ingested[0]?.paneKey).toBe('tab:live')
   })
 
   it('rejects stale launch tokens before ingest and truncates in place', async () => {

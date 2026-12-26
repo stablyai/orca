@@ -7,6 +7,11 @@ export const CONTINUED_TEXT_BYTES = 32 * 1024
 // Byte slices pass NUL; a character cut at either edge only blurs the summary's excerpt.
 export const EXCERPT_BYTES = 8 * 1024
 
+// No hand-off reads an edit's hunks, so they must not use up its budget or get the call clipped.
+const withoutEditPatch = (sql: string): string =>
+  `(SELECT ${sql} FROM (SELECT CASE WHEN kind='tool-call' AND instr(payload_json,'"editPatch"')
+    THEN json_remove(payload_json,'$.body.editPatch') ELSE payload_json END AS payload_json LIMIT 1))`
+
 const EXPORT_CONTINUED_BRANCHES = (['output', 'patch'] as const)
   .map(
     (field) => `WHEN octet_length(${field})>${CONTINUED_TEXT_BYTES}
@@ -58,9 +63,10 @@ const exportPayloadSql = (clipBoundedFields: boolean): string =>
             json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1))`
   } END`
 
-export const EXPORT_PAYLOAD = exportPayloadSql(false)
-export const EXPORT_BOUNDED_PAYLOAD = exportPayloadSql(true)
-export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUED_ROW_BYTES}
+export const EXPORT_PAYLOAD = withoutEditPatch(exportPayloadSql(false))
+export const EXPORT_BOUNDED_PAYLOAD = withoutEditPatch(exportPayloadSql(true))
+export const ITEM_CLIPPED_SQL =
+  withoutEditPatch(`CASE WHEN octet_length(payload_json)>${CONTINUED_ROW_BYTES}
   AND (
     (json_extract(payload_json,'$.body.kind')='tool-call'
       AND octet_length(json_extract(payload_json,'$.body.input'))>${CONTINUED_TEXT_BYTES})
@@ -69,7 +75,7 @@ export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUE
       AND EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
         WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
   )
-  THEN 1 ELSE 0 END`
+  THEN 1 ELSE 0 END`)
 
 function excerptText(text: string, allowance: number): string {
   const buf = Buffer.from(text, 'utf8')

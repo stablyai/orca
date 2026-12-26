@@ -1,23 +1,18 @@
-import { BrowserError } from '../../browser/browser-error'
-import {
-  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-  desktopBrowserBridgeUnroutedMessage,
-  type DesktopBrowserBridgeUnroutedReason
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeUnroutedReason } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
-  MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES,
   desktopBrowserBridgePeerMatchesDevice,
-  desktopBrowserBridgePeersCompatible,
-  desktopBrowserBridgeUnavailableError,
   getBoundedAffinity,
   isDesktopBrowserBridgeHostEnabled,
-  matchPinnedAttachments,
   setBoundedAffinity,
-  uniqueDesktopBridgeAttachment,
   type DesktopBrowserBridgeAttachmentPeer
 } from './desktop-browser-bridge-host-state'
+import {
+  resolveDesktopBrowserBridgePin,
+  selectDesktopBrowserBridgeAttachment,
+  type DesktopBrowserBridgePageOwner
+} from './desktop-browser-bridge-pin-selection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoutingTarget = {
   attachmentId?: string
@@ -38,14 +33,8 @@ export function desktopBrowserBridgePageTarget(
     : undefined
 }
 
-type PageOwner = DesktopBrowserBridgeAttachmentPeer & { pairedDeviceId: string }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function tabIdsOf(record: unknown): string[] {
-  if (!isRecord(record)) {
+  if (!isPlainRecord(record)) {
     return []
   }
   return [record.browserPageId, record.unifiedTabId].filter(
@@ -54,21 +43,61 @@ function tabIdsOf(record: unknown): string[] {
 }
 
 export class DesktopBrowserBridgeRoutingState {
-  private readonly pageOwners = new Map<string, PageOwner>()
+  private readonly pageOwners = new Map<string, DesktopBrowserBridgePageOwner>()
   private readonly requesterPeers = new Map<string, string>()
-  private readonly knownInstancePeers = new Set<string>()
+  private readonly knownInstancePeers = new Map<string, number>()
+  private readonly legacyPeerFirstSeenSeq = new Map<string, number>()
+  private attachmentSeq = 0
 
-  noteAttachment(peer: DesktopBrowserBridgeAttachmentPeer, advertisedInstanceId = true): void {
-    if (!advertisedInstanceId || !peer.matchesInstanceId || !peer.peerKey.includes('/')) {
+  noteAttachment(peer: DesktopBrowserBridgeAttachmentPeer, advertisedInstanceId = true): number {
+    const seq = ++this.attachmentSeq
+    if (!peer.matchesInstanceId) {
+      const existing = getBoundedAffinity(this.legacyPeerFirstSeenSeq, peer.peerKey)
+      if (existing !== undefined) {
+        // Same-launch reconnect: clear stale detach stamps so post-detach desktops cannot claim live pages.
+        for (const [key, owner] of this.pageOwners) {
+          if (
+            !owner.matchesInstanceId &&
+            owner.peerKey === peer.peerKey &&
+            owner.detachedAtSeq !== undefined
+          ) {
+            const { detachedAtSeq: _cleared, ...live } = owner
+            this.pageOwners.set(key, live)
+          }
+        }
+        return existing
+      }
+      setBoundedAffinity(this.legacyPeerFirstSeenSeq, peer.peerKey, seq)
+      return seq
+    }
+    if (!advertisedInstanceId || !peer.peerKey.includes('/')) {
+      return seq
+    }
+    const existing = getBoundedAffinity(this.knownInstancePeers, peer.peerKey)
+    if (existing !== undefined) {
+      return existing
+    }
+    setBoundedAffinity(this.knownInstancePeers, peer.peerKey, seq)
+    return seq
+  }
+
+  noteDetach(peer: DesktopBrowserBridgeAttachmentPeer, stillAttached = false): void {
+    if (peer.matchesInstanceId) {
       return
     }
-    this.knownInstancePeers.delete(peer.peerKey)
-    this.knownInstancePeers.add(peer.peerKey)
-    if (this.knownInstancePeers.size > MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES) {
-      const oldest = this.knownInstancePeers.values().next().value
-      if (oldest !== undefined) {
-        this.knownInstancePeers.delete(oldest)
+    const detachedAtSeq = stillAttached ? undefined : ++this.attachmentSeq
+    if (!peer.declaredPeerKey && detachedAtSeq === undefined) {
+      return
+    }
+    for (const [key, owner] of this.pageOwners) {
+      if (owner.matchesInstanceId || owner.peerKey !== peer.peerKey) {
+        continue
       }
+      this.pageOwners.set(key, {
+        ...owner,
+        ...(peer.declaredPeerKey ? { declaredPeerKey: peer.declaredPeerKey } : {}),
+        ...(detachedAtSeq !== undefined ? { detachedAtSeq } : {})
+      })
     }
   }
 
@@ -118,21 +147,34 @@ export class DesktopBrowserBridgeRoutingState {
         this.requesterPeers.delete(key)
       }
     }
-    for (const peerKey of this.knownInstancePeers) {
+    for (const peerKey of this.knownInstancePeers.keys()) {
       if (desktopBrowserBridgePeerMatchesDevice(peerKey, pairedDeviceId)) {
         this.knownInstancePeers.delete(peerKey)
+      }
+    }
+    for (const peerKey of this.legacyPeerFirstSeenSeq.keys()) {
+      if (desktopBrowserBridgePeerMatchesDevice(peerKey, pairedDeviceId)) {
+        this.legacyPeerFirstSeenSeq.delete(peerKey)
       }
     }
   }
 
   pinnedPeerFor(target?: DesktopBrowserBridgeRoutingTarget): string | undefined {
-    return this.resolveTargetPin(target ?? getActiveRpcDesktopBridgeRequester(), false).unroutedPeer
+    const effective: DesktopBrowserBridgeRoutingTarget | undefined =
+      target ?? getActiveRpcDesktopBridgeRequester()
+    return resolveDesktopBrowserBridgePin(
+      effective?.page ? getBoundedAffinity(this.pageOwners, effective.page) : undefined,
+      effective?.peerKey ?? this.resolveRequesterPeer(effective),
+      this.knownInstancePeers,
+      false
+    ).unroutedPeer
   }
 
   selectAttachment<
     T extends {
       attachmentId: string
       pairedDeviceId: string
+      attachedSeq?: number
       resolvePeer: () => DesktopBrowserBridgeAttachmentPeer
     }
   >(
@@ -145,47 +187,19 @@ export class DesktopBrowserBridgeRoutingState {
       ): DesktopBrowserBridgeUnroutedReason | null
     }
   ): T {
-    if (target?.attachmentId) {
-      const matched = attachments.find((entry) => entry.attachmentId === target.attachmentId)
-      if (!matched) {
-        throw desktopBrowserBridgeUnavailableError()
-      }
-      return matched
-    }
-    if (attachments.length === 0) {
-      throw desktopBrowserBridgeUnavailableError()
-    }
-    const resolved = attachments.map((entry) => ({ entry, ...entry.resolvePeer() }))
-    const { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback } = this.resolveTargetPin(
-      target,
+    const pin = resolveDesktopBrowserBridgePin(
+      target?.page ? getBoundedAffinity(this.pageOwners, target.page) : undefined,
+      target?.peerKey ?? this.resolveRequesterPeer(target),
+      this.knownInstancePeers,
       true
     )
-    if (pinnedPeer) {
-      const matching = matchPinnedAttachments(
-        resolved,
-        pinnedPeer,
-        this.knownInstancePeers,
-        unrouted,
-        allowLegacyFallback
-      )
-      if (matching.length > 0) {
-        return uniqueDesktopBridgeAttachment(matching)
-      }
-      const reason = unrouted.latestReason(unroutedPeer)
-      if (reason) {
-        throw new BrowserError(
-          DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-          desktopBrowserBridgeUnroutedMessage(reason)
-        )
-      }
-      throw new BrowserError(
-        DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-        pageOwner
-          ? 'The Orca desktop that owns this browser tab is not sharing its browser with this host. Reconnect that desktop or leave browser sharing enabled on it, then retry.'
-          : 'The Orca desktop that started this session is not sharing its browser with this host. Reconnect that desktop, or send input from the desktop you want to use, then retry.'
-      )
-    }
-    return uniqueDesktopBridgeAttachment(resolved)
+    return selectDesktopBrowserBridgeAttachment(
+      attachments,
+      target?.attachmentId,
+      pin,
+      this.knownInstancePeers,
+      unrouted
+    )
   }
 
   observePageOwnership(
@@ -194,13 +208,13 @@ export class DesktopBrowserBridgeRoutingState {
     params: Record<string, unknown>,
     result: unknown
   ): void {
-    const owner: PageOwner = {
+    const owner: DesktopBrowserBridgePageOwner = {
       ...attachment.resolvePeer(),
       pairedDeviceId: attachment.pairedDeviceId
     }
     const requestedPage = typeof params.page === 'string' && params.page ? params.page : undefined
     if (method === 'browser.tabClose') {
-      if (!isRecord(result) || result.closed !== false) {
+      if (!isPlainRecord(result) || result.closed !== false) {
         for (const id of [requestedPage, ...tabIdsOf(result)]) {
           if (id) {
             this.pageOwners.delete(id)
@@ -209,12 +223,29 @@ export class DesktopBrowserBridgeRoutingState {
       }
       return
     }
+    const recordOwner = (id: string): void => {
+      const existing = this.pageOwners.get(id)
+      const preservedDeclared =
+        !owner.matchesInstanceId &&
+        !owner.declaredPeerKey &&
+        existing &&
+        !existing.matchesInstanceId &&
+        existing.peerKey === owner.peerKey &&
+        existing.declaredPeerKey
+          ? existing.declaredPeerKey
+          : undefined
+      setBoundedAffinity(
+        this.pageOwners,
+        id,
+        preservedDeclared ? { ...owner, declaredPeerKey: preservedDeclared } : owner
+      )
+    }
     // The desktop strips params.page on tabCreate, so only record page ids it actually returns.
     const targetPage = desktopBrowserBridgePageTarget(method, params)
     if (targetPage) {
-      setBoundedAffinity(this.pageOwners, targetPage, owner)
+      recordOwner(targetPage)
     }
-    if (!isRecord(result)) {
+    if (!isPlainRecord(result)) {
       return
     }
     const records: unknown[] = [
@@ -223,61 +254,8 @@ export class DesktopBrowserBridgeRoutingState {
       ...(method === 'browser.tabList' && Array.isArray(result.tabs) ? result.tabs : [])
     ]
     for (const id of records.flatMap(tabIdsOf)) {
-      setBoundedAffinity(this.pageOwners, id, owner)
+      recordOwner(id)
     }
-  }
-
-  private resolveTargetPin(
-    target: DesktopBrowserBridgeRoutingTarget | undefined,
-    rejectConflict: boolean
-  ): {
-    pageOwner?: PageOwner
-    pinnedPeer?: string
-    unroutedPeer?: string
-    allowLegacyFallback: boolean
-  } {
-    const pageOwner = target?.page ? getBoundedAffinity(this.pageOwners, target.page) : undefined
-    const requesterPeer = target?.peerKey ?? this.resolveRequesterPeer(target)
-    if (pageOwner && requesterPeer) {
-      const compatible = pageOwner.matchesInstanceId
-        ? desktopBrowserBridgePeersCompatible(pageOwner.peerKey, requesterPeer)
-        : pageOwner.declaredPeerKey
-          ? desktopBrowserBridgePeersCompatible(pageOwner.declaredPeerKey, requesterPeer)
-          : desktopBrowserBridgePeerMatchesDevice(requesterPeer, pageOwner.pairedDeviceId) &&
-            !this.knownInstancePeers.has(requesterPeer)
-      if (!compatible) {
-        // A session that moved to another desktop must not silently reach back into an old tab on the first desktop.
-        if (rejectConflict) {
-          throw new BrowserError(
-            DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-            'This browser tab belongs to a different Orca desktop than the one driving this session. Open a new tab on this desktop or run from the desktop that owns the tab.'
-          )
-        }
-        return {
-          pageOwner,
-          pinnedPeer: pageOwner.peerKey,
-          unroutedPeer: pageOwner.matchesInstanceId
-            ? pageOwner.peerKey
-            : (pageOwner.declaredPeerKey ?? pageOwner.peerKey),
-          allowLegacyFallback: false
-        }
-      }
-      const pinnedPeer =
-        !pageOwner.matchesInstanceId || pageOwner.peerKey.includes('/')
-          ? pageOwner.peerKey
-          : requesterPeer
-      const unroutedPeer = pageOwner.matchesInstanceId
-        ? pinnedPeer
-        : (pageOwner.declaredPeerKey ??
-          (requesterPeer.includes('/') ? requesterPeer : pageOwner.peerKey))
-      return { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback: false }
-    }
-    const pinnedPeer = pageOwner?.peerKey ?? requesterPeer
-    const unroutedPeer =
-      pageOwner && !pageOwner.matchesInstanceId
-        ? (pageOwner.declaredPeerKey ?? pageOwner.peerKey)
-        : pinnedPeer
-    return { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback: !pageOwner }
   }
 
   private resolveRequesterPeer(
