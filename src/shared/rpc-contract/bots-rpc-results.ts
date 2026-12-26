@@ -30,6 +30,7 @@ export type BotsListAnswer = {
   bots: Bot[]
   threadReplies?: boolean
   webhooks?: boolean
+  webhooksLocal?: boolean
   waits?: BotListWaits
   // Read loosely: a paired host of another version may send anything.
   pairedServerAskBotIds?: unknown

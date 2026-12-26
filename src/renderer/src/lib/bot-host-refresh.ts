@@ -85,6 +85,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       {
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
+        webhooksLocal: result.webhooksLocal === true,
         waits: result.waits,
         pairedServerAskBotIds: Array.isArray(result.pairedServerAskBotIds)
           ? result.pairedServerAskBotIds.filter((id): id is string => typeof id === 'string')
