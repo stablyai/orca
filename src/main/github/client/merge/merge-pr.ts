@@ -19,6 +19,9 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 export const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
 
+// The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
+const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
+
 /** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved. */
 export async function mergePR(
   repoPath: string,
@@ -99,6 +102,7 @@ export async function mergePR(
     await ghExecFileAsync(args, ghOptions).catch((err: unknown) => {
       if (
         !expectedHeadSha ||
+        !REST_MERGEABLE_STATES.has(restData.mergeStateStatus ?? '') ||
         !/unknown flag:\s*--match-head-commit(?!\S)/.test(extractExecError(err).stderr)
       ) {
         throw err
