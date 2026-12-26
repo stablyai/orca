@@ -10,8 +10,7 @@ import {
   flushPurgedWorkspaceEdits,
   noticeRemovedUnsavedFiles
 } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { isWorkspaceReleasingInThisWindow } from '@/app-shell/window-ownership/window-ownership-release-listener'
-import { flushRemovalPendingEdits } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/releasing-workspaces'
 import { workspaceIdentityForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
@@ -111,7 +110,10 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
       if (gone.length > 0) {
         gone.forEach((key) => removed.add(key))
         // Not in the flush: its builds already read the store.
-        flushRemovalPendingEdits(store.getState(), tabEntityIds(store.getState(), gone))
+        flushPurgedWorkspaceEdits(
+          store.getState(),
+          gone.map((id) => ({ id }))
+        )
       }
     },
     /** The removed ones still absent that the source owns, as builds of this flush. */
