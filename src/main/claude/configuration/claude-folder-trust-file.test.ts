@@ -24,8 +24,6 @@ import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-a
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
-// Windows file links require Developer Mode in these fixtures.
-const supportsFileSymlinks = process.platform !== 'win32'
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-claude-trust-')))
@@ -117,7 +115,7 @@ describe('grantClaudeFolderTrust', () => {
   })
 
   // A file link needs the symlink privilege on Windows (Developer Mode).
-  it.skipIf(!supportsFileSymlinks)(
+  it.skipIf(process.platform === 'win32')(
     'updates a symlinked config through its target and keeps the link',
     async () => {
       const target = join(root, 'dotfiles-claude.json')
@@ -133,19 +131,23 @@ describe('grantClaudeFolderTrust', () => {
     }
   )
 
-  it.skipIf(!supportsFileSymlinks)(
-    'creates a missing config through a dangling symlink and keeps the link',
+  it.skipIf(process.platform === 'win32')(
+    'creates a missing config where a dangling link in a symlinked folder points',
     async () => {
-      const target = join(root, 'dotfiles-claude.json')
-      const link = join(root, '.claude.json')
-      symlinkSync(target, link)
+      mkdirSync(join(root, 'home'))
+      mkdirSync(join(root, 'dot', 'claude'), { recursive: true })
+      symlinkSync(join(root, 'dot', 'claude'), join(root, 'home', '.claude'))
+      const link = join(root, 'home', '.claude', '.claude.json')
+      symlinkSync('../c.json', link)
       await expect(grantClaudeFolderTrust({ configFile: link, folderKeys: ['/wt'] })).resolves.toBe(
         'granted'
       )
       expect(lstatSync(link).isSymbolicLink()).toBe(true)
-      expect(readConfig(target)).toEqual({
+      expect(readConfig(join(root, 'dot', 'c.json'))).toEqual({
         projects: { '/wt': { hasTrustDialogAccepted: true } }
       })
+      expect(readdirSync(join(root, 'home'))).toEqual(['.claude'])
+      expect(readdirSync(join(root, 'dot')).sort()).toEqual(['c.json', 'claude'])
     }
   )
 })
