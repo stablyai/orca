@@ -71,13 +71,15 @@ export function startBf16UsageFetch(options: {
   restoreIfAborted: () => void
 } {
   let publishedGen: number | null = null
+  let publishedConfigChanged = false
   const restoreIfAborted = (): void => {
     if (
       publishedGen !== null &&
       publishedGen === options.getGeneration() &&
       options.getCurrent()?.status === 'fetching'
     ) {
-      options.onBeforeFetch(options.previous)
+      // Never republish a prior credential's balance after an externally detected key change.
+      options.onBeforeFetch(publishedConfigChanged ? null : options.previous)
     }
   }
   // Disabled at cycle start: preserve an explicit manual reading rather than overwriting it.
@@ -129,6 +131,7 @@ export function startBf16UsageFetch(options: {
     const generation = options.getGeneration()
     const before = options.withFetchingStatus(configChanged ? null : options.previous)
     publishedGen = generation
+    publishedConfigChanged = configChanged
     options.onBeforeFetch(before)
     const settled = await fetchBf16FromConfig(resolved, options.signal)
     return { settled, generation, configChanged, skipped: false }

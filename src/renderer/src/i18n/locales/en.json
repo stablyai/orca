@@ -12835,7 +12835,8 @@
               "kw": {
                 "bf16": "bf16",
                 "bf16ai": "bf16.ai",
-                "balance": "balance"
+                "balance": "balance",
+                "concurrency": "concurrency"
               }
             }
           }
