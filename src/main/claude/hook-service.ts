@@ -1,8 +1,8 @@
 import { rmSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
+  listClaudeProfileHomes as listProfiles,
+  listClaudeProfileHomesAsync as listProfilesAsync
 } from '../claude-accounts/profiles/claude-profile-homes'
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
@@ -18,52 +18,23 @@ import {
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
-  readHooksJsonRemote,
-  writeHooksJsonRemote
+  readHooksJsonRemoteWithRaw as readRemote,
+  writeHooksJsonRemote as writeRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { getManagedScript } from './hooks/hook-script'
-import {
-  removeClaudeAgentViewRemote,
-  refreshClaudeAgentView,
-  removeClaudeAgentView
-} from './agent-view/agent-view-install'
-import {
-  getWindowsClaudeHookExecutablePath,
-  getWindowsClaudeHookFileStatus,
-  installWindowsClaudeHookExecutable,
-  installWindowsClaudeHookFiles,
-  refreshWindowsClaudeHookFiles
-} from './hooks/windows-hook-files'
-
+import * as view from './agent-view/agent-view-install'
+import * as winHooks from './hooks/windows-hook-files'
 import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
 import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
-import {
-  applyManagedHooks,
-  CLAUDE_HOOK_SETTINGS,
-  getManagedScriptFileName,
-  getConfigPath,
-  getManagedScriptPath,
-  getPosixManagedScriptFileName,
-  getRemoteConfigPath,
-  getStatusLineInstallMarkerPath,
-  getStatusLineScriptFileName,
-  getStatusLineScriptPath,
-  findManagedEventHookForms,
-  removeManagedHooks,
-  removeManagedStatusLine,
-  type ClaudeCompatibleHookSettings
-} from './hooks/hook-settings'
+import * as hs from './hooks/hook-settings'
+import type { ClaudeCompatibleHookSettings } from './hooks/hook-settings'
 import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
-import {
-  getInstalledManagedEventHookForms,
-  getManagedEventHook,
-  getPosixManagedEventHook
-} from './hooks/claude-managed-event-hook'
+import * as ev from './hooks/claude-managed-event-hook'
 import { isPosixOnlyHook, isPosixOnlyRemoteHook } from './hooks/posix-only-hook-location'
 import {
   getClaudeManagedHookPlan,
@@ -84,21 +55,19 @@ type ClaudeHookInstallOptions = {
   spoolClaudeToolEvents?: boolean
   shouldContinue?: () => boolean
 }
-
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & { configDir?: string }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
   agent: 'claude',
   displayName: 'Claude',
-  settings: CLAUDE_HOOK_SETTINGS
+  settings: hs.CLAUDE_HOOK_SETTINGS
 }
+const MAX_CAS_ATTEMPTS = 3
 
 export class ClaudeHookService {
-  private readonly options: ClaudeHookServiceOptions
-
-  constructor(options: ClaudeHookServiceOptions = DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS) {
-    this.options = options
-  }
+  constructor(
+    private readonly options: ClaudeHookServiceOptions = DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS
+  ) {}
 
   private get usesWindowsEntry(): boolean {
     return process.platform === 'win32' && this.options.agent === 'claude'
@@ -121,12 +90,21 @@ export class ClaudeHookService {
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 
-  private unparsableSettings(configPath: string, unparsable?: boolean): AgentHookInstallStatus {
+  private unparsable(configPath: string, unparsable?: boolean, remote = false) {
+    const label = `${remote ? 'remote ' : ''}${this.options.displayName} settings.json`
     return hooksJsonErrorStatus(
       this.options.agent,
       configPath,
-      `Could not parse ${this.options.displayName} settings.json`,
+      `Could not parse ${label}`,
       unparsable
+    )
+  }
+
+  private conflicted(configPath: string): AgentHookInstallStatus {
+    return hooksJsonErrorStatus(
+      this.options.agent,
+      configPath,
+      `${configPath} kept changing while Orca updated it`
     )
   }
 
@@ -135,56 +113,53 @@ export class ClaudeHookService {
     if (refused) {
       return refused
     }
-    const configPath = getConfigPath(this.options.settings, options.configDir)
-    const scriptPath = getManagedScriptPath(this.options.settings)
+    const { agent, settings } = this.options
+    const configPath = hs.getConfigPath(settings, options.configDir)
+    const scriptPath = hs.getManagedScriptPath(settings)
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return this.unparsableSettings(configPath, unparsable)
+      return this.unparsable(configPath, unparsable)
     }
-
     // Count either Windows launcher form: installation falls back to .cmd when the exe cannot be placed.
-    const exePath = this.usesWindowsEntry ? getWindowsClaudeHookExecutablePath(scriptPath) : null
+    const exePath = this.usesWindowsEntry
+      ? winHooks.getWindowsClaudeHookExecutablePath(scriptPath)
+      : null
     const events = this.managedHookPlan(options).install.map((event) => event.eventName)
-    const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) =>
-      getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
+    const { missing, matchedForms } = hs.findManagedEventHookForms(config, events, (e) =>
+      ev.getInstalledManagedEventHookForms(e, scriptPath, settings, exePath)
     )
     const presentCount = matchedForms.length
     const state: AgentHookInstallStatus['state'] =
       missing.length === 0 ? 'installed' : presentCount === 0 ? 'not_installed' : 'partial'
     const detail =
       state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null
-    const status = {
-      agent: this.options.agent,
-      state,
-      configPath,
-      managedHooksPresent: presentCount > 0,
-      detail
-    }
+    const status = { agent, state, configPath, managedHooksPresent: presentCount > 0, detail }
     const exeRegistered = matchedForms.some((form) => form > 0)
     return this.usesWindowsEntry
-      ? getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
+      ? winHooks.getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
       : status
   }
 
   async refreshManagedScripts(): Promise<void> {
-    if (this.options.agent === 'claude') {
-      const profiles = await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
+    const { agent, settings } = this.options
+    if (agent === 'claude') {
+      const profiles = await listProfilesAsync(getAppEnvironment().getPath('userData'))
       for (const configDir of [undefined, ...profiles]) {
-        await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
-          (error: unknown) => {
+        await view
+          .refreshClaudeAgentView(hs.getConfigPath(settings, configDir))
+          .catch((error: unknown) => {
             console.warn('[agent-hooks] Claude agent view refresh failed', error)
-          }
-        )
+          })
       }
     }
-    const scriptPath = getManagedScriptPath(this.options.settings)
+    const scriptPath = hs.getManagedScriptPath(settings)
     const payload = this.managedScript()
     await (this.usesWindowsEntry
-      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
+      ? winHooks.refreshWindowsClaudeHookFiles(scriptPath, payload)
       : refreshManagedScriptIfPresent(scriptPath, payload))
     // Refresh existing statusline scripts without creating new installs.
     await refreshManagedScriptIfPresent(
-      getStatusLineScriptPath(this.options.settings),
+      hs.getStatusLineScriptPath(settings),
       getManagedStatusLineScript('local')
     )
   }
@@ -194,46 +169,61 @@ export class ClaudeHookService {
     if (refused) {
       return refused
     }
-    const configPath = getConfigPath(this.options.settings, options.configDir)
-    const scriptPath = getManagedScriptPath(this.options.settings)
-    const posixOnly = await isPosixOnlyHook(this.options.agent, configPath, scriptPath)
+    const { agent, settings } = this.options
+    const configPath = hs.getConfigPath(settings, options.configDir)
+    const scriptPath = hs.getManagedScriptPath(settings)
+    const posixOnly = await isPosixOnlyHook(agent, configPath, scriptPath)
     // A disable that removed the hooks during the await must not be undone by this write.
     if (options.shouldContinue?.() === false) {
       return this.getStatus(options)
     }
-    const { config, unparsable } = readHooksJsonWithRaw(configPath)
-    if (!config) {
-      return this.unparsableSettings(configPath, unparsable)
-    }
-
     const plan = this.managedHookPlan(options)
-    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
     const hookForm = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
-    let nextConfig = applyManagedHooks(
-      config,
-      (eventName) =>
-        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, hookForm),
-      getManagedScriptFileName(this.options.settings),
-      plan,
-      process.platform !== 'win32'
-    )
-    const payload = this.managedScript()
-    if (this.usesWindowsEntry) {
-      installWindowsClaudeHookFiles(scriptPath, payload)
-    } else {
-      writeManagedScript(scriptPath, payload)
+    let exePath: string | null = null
+    // Keep a scheduled retirement marker clear across retries if a concurrent edit removes statusLine.
+    let commitRetireMarker: () => void = () => {}
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+      const { raw, config, unparsable } = readHooksJsonWithRaw(configPath)
+      if (!config) {
+        return this.unparsable(configPath, unparsable)
+      }
+      if (attempt === 0) {
+        exePath = this.usesWindowsEntry
+          ? winHooks.installWindowsClaudeHookExecutable(scriptPath)
+          : null
+        const payload = this.managedScript()
+        void (this.usesWindowsEntry
+          ? winHooks.installWindowsClaudeHookFiles(scriptPath, payload)
+          : writeManagedScript(scriptPath, payload))
+      }
+      let nextConfig = hs.applyManagedHooks(
+        config,
+        (eventName) => ev.getManagedEventHook(eventName, scriptPath, settings, exePath, hookForm),
+        hs.getManagedScriptFileName(settings),
+        plan,
+        process.platform !== 'win32'
+      )
+      let commitInstallMarker: () => void = () => {}
+      // Profiles inherit statusLine from the default-home settings copy.
+      if (options.configDir === undefined && plan.statusLine === 'install') {
+        nextConfig = installClaudeManagedStatusLine(nextConfig, settings, {
+          onCommitMarker: (c) => (commitInstallMarker = c)
+        })
+      } else if (options.configDir === undefined && plan.statusLine === 'retire') {
+        nextConfig = retireClaudeManagedStatusLine(nextConfig, settings, {
+          onCommitMarker: (c) => (commitRetireMarker = c)
+        })
+      }
+      if (writeHooksJson(configPath, nextConfig, { computedFrom: raw })) {
+        commitInstallMarker()
+        commitRetireMarker()
+        if (options.configDir === undefined) {
+          publishClaudeHookPlugin(this.options, nextConfig.hooks ?? {}, plan, scriptPath, exePath)
+        }
+        return this.getStatus(options)
+      }
     }
-    if (options.configDir === undefined) {
-      publishClaudeHookPlugin(this.options, nextConfig.hooks ?? {}, plan, scriptPath, exePath)
-    }
-    // Profiles inherit statusLine from the default-home settings copy.
-    if (options.configDir === undefined && plan.statusLine === 'install') {
-      nextConfig = installClaudeManagedStatusLine(nextConfig, this.options.settings)
-    } else if (options.configDir === undefined && plan.statusLine === 'retire') {
-      nextConfig = retireClaudeManagedStatusLine(nextConfig, this.options.settings)
-    }
-    writeHooksJson(configPath, nextConfig)
-    return this.getStatus(options)
+    return this.conflicted(configPath)
   }
 
   async installRemote(
@@ -242,82 +232,91 @@ export class ClaudeHookService {
     options: ClaudeHookInstallOptions = {}
   ): Promise<AgentHookInstallStatus> {
     // Remote hook installation targets POSIX hosts regardless of the client platform.
-    const remoteConfigPath = getRemoteConfigPath(remoteHome, this.options.settings)
-    const remoteScriptFileName = getPosixManagedScriptFileName(this.options.settings)
+    const { agent, settings } = this.options
+    const remoteConfigPath = hs.getRemoteConfigPath(remoteHome, settings)
+    const remoteScriptFileName = hs.getPosixManagedScriptFileName(settings)
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
+    const plan = this.managedHookPlan(options)
     try {
-      const posixOnly = await isPosixOnlyRemoteHook(this.options.agent, sftp, remoteConfigPath)
-      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
-      if (!config) {
-        return {
-          agent: this.options.agent,
-          state: 'error',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: `Could not parse remote ${this.options.displayName} settings.json`
+      const posixOnly = await isPosixOnlyRemoteHook(agent, sftp, remoteConfigPath)
+      for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+        const snapshot = await readRemote(sftp, remoteConfigPath)
+        if (!snapshot.config) {
+          return this.unparsable(remoteConfigPath, undefined, true)
+        }
+        if (attempt === 0) {
+          // Publish scripts before settings can reference them.
+          await writeManagedScriptRemote(
+            sftp,
+            remoteScriptPath,
+            this.managedScript('posix', options.spoolClaudeToolEvents)
+          )
+        }
+        // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
+        const nextConfig = hs.applyManagedHooks(
+          snapshot.config,
+          (eventName) => ev.getPosixManagedEventHook(eventName, remoteScriptPath, posixOnly),
+          remoteScriptFileName,
+          plan,
+          true
+        )
+        // Remote relays lack the statusline route, and remote account usage cannot be attributed locally.
+        if (await writeRemote(sftp, remoteConfigPath, nextConfig, { computedFrom: snapshot.raw })) {
+          if (agent === 'claude') {
+            await view
+              .removeClaudeAgentViewRemote(sftp, remoteConfigPath)
+              .catch((error: unknown) => {
+                console.warn('[agent-hooks] Remote Claude agent view migration failed', error)
+              })
+          }
+          return {
+            agent,
+            state: 'installed',
+            configPath: remoteConfigPath,
+            managedHooksPresent: true,
+            detail: null
+          }
         }
       }
-
-      // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
-      const nextConfig = applyManagedHooks(
-        config,
-        (eventName) => getPosixManagedEventHook(eventName, remoteScriptPath, posixOnly),
-        remoteScriptFileName,
-        this.managedHookPlan(options),
-        true
-      )
-
-      // Publish scripts before settings can reference them.
-      const script = this.managedScript('posix', options.spoolClaudeToolEvents)
-      await writeManagedScriptRemote(sftp, remoteScriptPath, script)
-      // Remote relays lack the statusline route, and remote account usage cannot be attributed locally.
-      await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)
-      if (this.options.agent === 'claude') {
-        await removeClaudeAgentViewRemote(sftp, remoteConfigPath).catch((error: unknown) => {
-          console.warn('[agent-hooks] Remote Claude agent view migration failed', error)
-        })
-      }
-
-      return {
-        agent: this.options.agent,
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
+      return this.conflicted(remoteConfigPath)
     } catch (err) {
-      return hooksJsonErrorStatus(this.options.agent, remoteConfigPath, errorMessage(err))
+      return hooksJsonErrorStatus(agent, remoteConfigPath, errorMessage(err))
     }
   }
 
   remove(): AgentHookInstallStatus {
-    removeClaudeHookPlugin(this.options.agent)
-    const configPath = getConfigPath(this.options.settings)
-    const { config, unparsable } = readHooksJsonWithRaw(configPath)
-    if (!config) {
-      return this.unparsableSettings(configPath, unparsable)
+    const { agent, settings } = this.options
+    const configPath = hs.getConfigPath(settings)
+    let updated = false
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+      const { raw, config, unparsable } = readHooksJsonWithRaw(configPath)
+      if (!config) {
+        return this.unparsable(configPath, unparsable)
+      }
+      const h = hs.removeManagedHooks(config, hs.getManagedScriptFileName(settings))
+      const s = hs.removeManagedStatusLine(h.config, hs.getStatusLineScriptFileName(settings))
+      if (
+        (!h.changed && !s.changed) ||
+        writeHooksJson(configPath, s.config, { computedFrom: raw })
+      ) {
+        updated = true
+        break
+      }
     }
-    const { config: hooksRemoved, changed: hooksChanged } = removeManagedHooks(
-      config,
-      getManagedScriptFileName(this.options.settings)
-    )
-    const { config: nextConfig, changed: statusLineChanged } = removeManagedStatusLine(
-      hooksRemoved,
-      getStatusLineScriptFileName(this.options.settings)
-    )
-    if (hooksChanged || statusLineChanged) {
-      writeHooksJson(configPath, nextConfig)
+    if (!updated) {
+      return this.conflicted(configPath)
     }
-    if (this.options.agent === 'claude') {
+    removeClaudeHookPlugin(agent)
+    if (agent === 'claude') {
       for (const configDir of [
         undefined,
-        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
+        ...listProfiles(getAppEnvironment().getPath('userData'))
       ]) {
-        removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
+        view.removeClaudeAgentView(hs.getConfigPath(settings, configDir))
       }
       try {
         // Explicit uninstall resets opt-out memory for a future re-enable.
-        rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
+        rmSync(hs.getStatusLineInstallMarkerPath(settings), { force: true })
       } catch {
         // Marker cleanup is best-effort.
       }
