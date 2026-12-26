@@ -59,7 +59,7 @@ export function watchSelectionReceipts(
       return
     }
     try {
-      const pick = capturePick(runtime, provider, accountId, repeat)
+      const pick = capturePick(runtime, provider, accountId)
       const timer = setTimeout(() => pick.controller.abort(), 300_000).unref()
       const slots = lanes[provider]
       const expires = Date.now() + 300_000
@@ -180,18 +180,24 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     const keys = new Map<string, string>()
     let liveCount = 0
+    let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
       const read = await withTimeoutResult(check(), 30_000)
       const row = read.ok && read.value
+      unread += Number(!read.ok)
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
         liveCount += Number(row.live)
       }
     }
+    if (unread && pick.current()) {
+      listFailed(receipt, unread)
+    }
     if (!keys.size || !pick.current()) {
       return none
     }
+    trackAccountSessionMove({ provider: pick.provider, stage: 'asked', offered: keys.size })
     const offerId = randomUUID()
     receipt.offer = { id: offerId, keys, running: liveCount ? undefined : batch.running }
     receipt.timer.refresh()
@@ -206,19 +212,11 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
   }
 }
 
-async function firstListing(receipt: Receipt): Promise<Answer> {
-  const answer = await inspect(receipt).catch(() => listFailed(receipt))
-  if (answer.action === 'offer') {
-    const { provider } = receipt.pick
-    trackAccountSessionMove({ provider, stage: 'asked', offered: answer.count })
-  }
-  return answer
-}
-
-/** A newer pick ends a listing too, which is no failure. */
-function listFailed({ pick }: Receipt) {
+/** `unread`: sessions the question leaves out; 0 when the whole list failed. A newer pick ends a
+ *  listing too, which is no failure. */
+function listFailed({ pick }: Receipt, unread = 0) {
   if (!pick.signal.aborted) {
-    trackAccountSessionMove({ provider: pick.provider, stage: 'list_failed' })
+    trackAccountSessionMove({ provider: pick.provider, stage: 'list_failed', unread })
   }
   return none
 }
@@ -244,7 +242,7 @@ export async function manualSwitch(
   }
   if ('manualSwitchId' in params) {
     return receipt.pick.manualSwitchId === params.manualSwitchId
-      ? (receipt.listing ??= firstListing(receipt))
+      ? (receipt.listing ??= inspect(receipt).catch(() => listFailed(receipt)))
       : none
   }
   const offer = receipt.offer

@@ -91,6 +91,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
+      wake: (id) => this.schedule.wakeForHold(id),
       available: (id) => !this.disposed && !deps.agentBusy?.(id)
     })
     this.schedule = new UsageLimitSweepSchedule({

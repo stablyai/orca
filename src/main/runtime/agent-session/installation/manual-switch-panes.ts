@@ -12,7 +12,7 @@ export async function discoverSessions(pick: Pick, batch: Batch, counted?: Map<s
   const chats = counted && new Map([...counted].filter(([id]) => !isPane(id)))
   await discoverChats(pick, batch, chats)
   batch.counts = (keys) => ({ terminalCount: [...keys.keys()].filter(isPane).length })
-  if (!pick.repeat && pick.current()) {
+  if (pick.current()) {
     const panes = counted && [...counted.keys()].filter(isPane).map((id) => id.slice(prefix.length))
     await discoverPanes(pick, batch, panes)
   }

@@ -64,6 +64,8 @@ it.each([
   ['finished', 'working', 'done', 'moved', 'none', null],
   ['idle', 'done', 'rest', 'moved', 'none', null],
   ['idle refused resume', 'done', 'rest', 'moved', 'none', 'agent_exited'],
+  ['idle dialog', 'done', 'rest', 'moved', 'none', 'agent_not_ready'],
+  ['idle unread', 'done', 'rest', 'moved', 'none', 'agent_not_ready'],
   ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
   ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
   ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
@@ -188,10 +190,11 @@ it.each([
           runtime.onPtyData('new', refusal, Date.now())
           return new Promise(() => {})
         }
-        return {
-          satisfied: scenario !== 'dialog',
-          status: scenario === 'dialog' ? 'blocked' : 'ready'
+        if (scenario === 'idle unread') {
+          throw new Error('timeout')
         }
+        const blocked = scenario.endsWith('dialog')
+        return { satisfied: !blocked, status: blocked ? 'blocked' : 'ready' }
       }
     })
     Object.assign(agents, {
