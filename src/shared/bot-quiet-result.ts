@@ -128,6 +128,15 @@ function htmlBlockEnd(line: string, inParagraph: boolean): RegExp | undefined {
   if (line.startsWith('<!--')) {
     return /-->/
   }
+  if (line.startsWith('<?')) {
+    return /\?>/
+  }
+  if (line.startsWith('<![CDATA[')) {
+    return /\]\]>/
+  }
+  if (/^<![a-z]/i.test(line)) {
+    return />/
+  }
   // CommonMark ends a raw block on any of the four closing tags.
   if (/^<(?:pre|script|style|textarea)(?=[ \t>]|$)/i.test(line)) {
     return /<\/(?:pre|script|style|textarea)>/i
@@ -179,7 +188,10 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
     continuation: boolean,
     list: 'item' | 'ordinal' | null
   ): RegExp | undefined => {
-    const delimiter = fences.consume(content)
+    // Chat accepts tabs after a closing fence. The rich editor's shared tracker expects spaces.
+    const delimiter = fences.consume(
+      fences.insideFence && content.includes('\t') ? content.replaceAll('\t', ' ') : content
+    )
     // A setext underline belongs to the same quote as its title. Keep the
     // prefix on fences so a quoted opener cannot swallow unquoted lines.
     const { depth, rest } = splitBlockquotePrefix(content)
@@ -207,7 +219,8 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       return closed ? undefined : end
     }
     if (depth > 0 && !rest.trim()) {
-      indentOrigin = 'blank'
+      // An empty quote is still a block before an unquoted indented example.
+      indentOrigin = 'block'
     } else {
       indentOrigin =
         !fences.insideFence && (delimiter || underline || HEADING_OR_BREAK_LINE.test(rest))
