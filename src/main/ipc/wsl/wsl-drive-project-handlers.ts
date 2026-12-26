@@ -83,11 +83,17 @@ export function registerWslDriveProjectHandlers(
     const distro = projectDistro(deps, projectId)
     const mounts = distro ? await readRunningDistroDriveMounts(distro) : null
     const result = await repairWslDriveProjectWorktreesForRuntime(
-      mounts ? { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) } : deps,
+      Array.isArray(mounts)
+        ? { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) }
+        : deps,
       { projectId, repoId }
     )
     // Unasked, the distro may still have those on a drive.
-    return distro && !mounts && result.outcome === 'repaired' && !result.repaired && result.skipped
+    return distro &&
+      mounts === 'stopped' &&
+      result.outcome === 'repaired' &&
+      !result.repaired &&
+      result.skipped
       ? { outcome: 'distro-stopped', distro }
       : result
   })
