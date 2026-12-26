@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
+import { botItemStillAsks } from './bot-item-still-asks'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -39,7 +40,7 @@ export class BotItemsEdits {
       BotItemsTables,
       'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -127,7 +128,10 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
+        botItemStillAsks(this.db, item, this.transactions.waitingAsk(item), {
+          answered: ', then set Waiting again',
+          open: 'it stays Needs you; put the wait in a comment'
+        })
       )
     }
     const baseMail = mailsItemChat(item, actor)

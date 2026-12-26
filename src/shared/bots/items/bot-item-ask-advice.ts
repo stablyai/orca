@@ -6,6 +6,7 @@ import type { BotItemAsk } from './bot-item-ask'
 export type BotItemAskAdviceCode =
   | 'prose_choices'
   | 'no_question'
+  | 'no_ask'
   | 'long_question'
   | 'long_context'
   | 'jargon'
@@ -27,6 +28,8 @@ const PIECE_LIMIT = 200
 const TIPS: Record<BotItemAskAdviceCode, string> = {
   prose_choices: 'Give the choices as --option values after --ask, so they show as quick replies.',
   no_question: 'Lead with the question itself, ending in a question mark.',
+  no_ask:
+    'No question here. If your owner must decide, ask it with --ask. If they should only look or talk it through, leave it. If they are already deciding it in another chat, set --status in-progress and say where in --comment.',
   long_question: 'Keep the question to one line under 140 characters; put the why in --comment.',
   long_context:
     'Keep --comment short or link to details; longer context fits in the same call with --comment-file instead.',
@@ -37,6 +40,7 @@ const TIPS: Record<BotItemAskAdviceCode, string> = {
 const ORDER: readonly BotItemAskAdviceCode[] = [
   'prose_choices',
   'no_question',
+  'no_ask',
   'long_question',
   'long_context',
   'jargon'
@@ -282,7 +286,7 @@ export function botItemAskAdvice({
       found.add('prose_choices')
     }
     if (!QUESTION_MARK.test(words)) {
-      found.add('no_question')
+      found.add('no_ask')
     }
     if (leadLength(text.slice(0, SCAN_LIMIT)) > LEAD_LIMIT) {
       found.add('long_question')

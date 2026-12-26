@@ -5,6 +5,7 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { isOpenBotItemStatus, type BotItemCommentImage } from '../../../shared/bots/items/bot-items'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
+import { botItemStillAsks } from './bot-item-still-asks'
 import { assertBotItemVersion } from './bot-items-edits'
 import { assertBotItemAttach, type BotItemsTables } from './bot-items-tables'
 import {
@@ -30,7 +31,7 @@ export class BotItemsWrites {
   constructor(
     private readonly db: SyncDatabase,
     private readonly tables: Pick<BotItemsTables, 'links' | 'requireItem' | 'requireOwnerWrite'>,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
     private readonly steps: Pick<
       BotItemSteps,
       'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
@@ -63,7 +64,15 @@ export class BotItemsWrites {
       const mail = !maker && mailsItemChat(item, actor)
       const data = { text: commentText, ...(images.length > 0 ? { images } : {}) }
       const eventId = this.transactions.appendEvent(uid, 'commented', actor, data, mail, now)
-      return { uid, eventId }
+      if (maker || item.status !== 'needs_you') {
+        return { uid, eventId }
+      }
+      const written = this.tables.requireItem(uid)
+      const tip = botItemStillAsks(this.db, written, this.transactions.waitingAsk(item), {
+        answered: ' (`--status done` if nothing is left)',
+        open: 'leave it'
+      })
+      return { uid, eventId, advice: { codes: ['still_asks'], tip } }
     })
   }
 

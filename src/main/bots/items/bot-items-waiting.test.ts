@@ -91,6 +91,48 @@ describe('Waiting items', () => {
     expect(store.get(planned)!.status).toBe('working')
   })
 
+  it('refuses Waiting and tips a comment with the open question and a command only it can use', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const ask = (prompt: string) =>
+      store.set(uid, { status: 'needs_you', ask: { questions: [{ prompt, options: [] }] } }, BOT)
+    const versionIn = (text: string) =>
+      Number(/--expected-version (\d+) --status in-progress/.exec(text)?.[1])
+    const refusal = () => {
+      try {
+        store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
+      } catch (error) {
+        return String(error)
+      }
+      throw new Error('Waiting was allowed')
+    }
+    ask('Ship the blue banner?')
+    // A later comment that asks nothing leaves the ask open: both are named.
+    store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
+    expect(refusal()).toContain('"Ship the blue banner?", "The mockup is ready."')
+
+    const tip = store.comment(uid, 'Asked Sam.', BOT).advice!.tip
+    expect(tip).toContain('"Ship the blue banner?"')
+    expect(store.get(uid)!.status).toBe('needs_you')
+
+    // A question asked since is never cleared by the older command.
+    ask('Ship the green banner?')
+    const answered = (text: string) => () =>
+      store.set(
+        uid,
+        { status: 'working', expectedVersion: versionIn(text), comment: 'Ask Sam' },
+        BOT
+      )
+    expect(answered(tip)).toThrow(/changed since you looked/)
+    const now = refusal()
+    expect(now).toContain('"Ship the green banner?"')
+    expect(now).not.toContain('blue')
+    answered(now)()
+    store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
+    expect(store.get(uid)!.status).toBe('waiting')
+    expect(store.comment(uid, 'Still waiting.', BOT).advice).toBeUndefined()
+  })
+
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
     const DAY = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
