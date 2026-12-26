@@ -29,18 +29,33 @@ export function useMobileBotGroupFiles({
   onError: (message: string) => void
 }) {
   const { pairedHostId: hostId, executionHost } = place
-  const scope = useRef(0)
+  const target = useRef<PhoneBot | null>(null)
   // A slow path lookup must not navigate after leaving a thread, even after returning to it.
   useLayoutEffect(() => {
     return () => {
-      scope.current++
+      target.current = null
     }
-  }, [client, hostId, executionHost, roomId, active, bots])
+  }, [client, hostId, executionHost, roomId, active])
+  useLayoutEffect(() => {
+    const source = target.current
+    if (!source) {
+      return
+    }
+    // A roster refresh can replace every bot even when only another member changed.
+    const bot = bots.find((member) => member.id === source.id)
+    if (
+      !bot ||
+      bot.folderWorkspaceId !== source.folderWorkspaceId ||
+      bot.shareViewer?.accountId !== source.shareViewer?.accountId
+    ) {
+      target.current = null
+    }
+  }, [bots])
   return useMemo(() => {
     const files = new Map<string, BotGroupFiles>()
     for (const bot of bots) {
       const openFile = (path: string) => {
-        const source = scope.current
+        target.current = bot
         openBotItemFile({
           path,
           router,
@@ -52,7 +67,7 @@ export function useMobileBotGroupFiles({
           allowHostFiles: !bot.shareViewer,
           t,
           toast: onError,
-          current: () => scope.current === source
+          current: () => target.current === bot
         })
       }
       files.set(bot.id, {
