@@ -27,6 +27,8 @@ type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
   search: string
+  /** Search answers a repository the account can't see with zero results; naming it rejects instead. */
+  repository?: { owner: string; repo: string }
   searchType?: WorkItemSearchType
   first: number
   after?: string
@@ -228,7 +230,10 @@ function flushSearches(key: string): void {
 
 function searchSelection(request: SearchRequest, index: number): string {
   const after = request.after ? `, after: ${JSON.stringify(request.after)}` : ''
-  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }`
+  const repository = request.repository
+    ? ` o${index}: repository(owner: ${JSON.stringify(request.repository.owner)}, name: ${JSON.stringify(request.repository.repo)}) { id }`
+    : ''
+  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }${repository}`
 }
 
 async function executeSearches(batch: PendingSearch[]): Promise<void> {
@@ -291,10 +296,14 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
           reader.reject(new Error('GitHub search response missing count'))
         }
       }
-      if (errors?.length || value === undefined || value === null) {
+      const failures = [
+        ...(errors ?? []),
+        ...(envelope.errors?.filter(({ path }) => path?.[0] === `o${index}`) ?? [])
+      ]
+      if (failures.length || value === undefined || value === null) {
         entry.reject(
           new Error(
-            errors?.map((error) => error.message).join('; ') ||
+            failures.map((error) => error.message).join('; ') ||
               'GitHub search response missing data'
           )
         )

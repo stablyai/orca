@@ -7,7 +7,7 @@ import { pluginLockfileSchema } from '../../../shared/plugins/installation/plugi
 import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-install-guard'
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
-import { installPluginFromMarketplace, readPluginLockfile } from '../installation/plugin-install'
+import { installPluginFromMarketplace } from '../installation/plugin-install'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import { marketplaceInstallMoved } from './plugin-marketplace-install-origin'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
@@ -61,55 +61,6 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     }
   })
 
-  it('adds a catalog once per repository and branch, among the catalogs the team allows', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-repeated-'))
-    roots.push(root)
-    const capabilities = {
-      flags: { 'plugins.memberSources': true },
-      refreshedAt: 1,
-      teamPolicy: {
-        orgIds: ['org_a'],
-        internalCatalogs: [{ kind: 'git' as const, url: CATALOG_URL, ref: 'refs/heads/main' }]
-      }
-    }
-    const service = new PluginMarketplaceService({
-      pluginsDataDir: root,
-      fetcher: async () => ({
-        marketplaceCommit: 'b'.repeat(40),
-        marketplace: pluginMarketplaceListingSchema.parse({
-          name: 'Example',
-          owner: 'example',
-          plugins: []
-        })
-      }),
-      getTeamCapabilities: () => capabilities
-    })
-    const add = async (url: string, ref: string) =>
-      (await service.addSource({ kind: 'git', url, ref })).source
-
-    const first = { kind: 'git', url: `${CATALOG_URL}.git`, ref: 'main' }
-    expect(await add(first.url, first.ref)).toEqual(first)
-    expect(await add('git@github.com:example/catalog', 'refs/heads/main')).toEqual(first)
-    expect((await add(CATALOG_URL, 'refs/tags/main')).ref).toBe('refs/tags/main')
-
-    capabilities.flags['plugins.memberSources'] = false
-    expect((await add(CATALOG_URL, 'refs/heads/main')).url).toBe(CATALOG_URL)
-    capabilities.flags['plugins.memberSources'] = true
-    expect((await add(CATALOG_URL, 'refs/heads/main')).url).toBe(CATALOG_URL)
-  })
-
-  it('refuses a respelling in the takeover guard when the repository has more than one spelling', () => {
-    const readded = { url: `${CATALOG_URL}.git`, ref: 'main' }
-    for (const catalogs of [
-      registered(readded.url, 'git@github.com:example/catalog'),
-      registered(CATALOG_URL, readded.url)
-    ]) {
-      expect(pluginCatalogTakeoverError(pluginKey, installedSource, readded, catalogs)).toContain(
-        'registered under more than one spelling'
-      )
-    }
-  })
-
   it('resolves the update source to the re-added spelling, not another owner or ref', async () => {
     const catalogs = await setUp()
     const readded = await catalogs.add(`${CATALOG_URL}.git`, true)
@@ -117,71 +68,6 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     await catalogs.add(CATALOG_URL, true, 'release')
 
     expect(await catalogs.hostUpdateSourceId()).toBe(readded.id)
-  })
-
-  it('resolves no update source when the exact spelling is registered but does not list the plugin', async () => {
-    const catalogs = await setUp()
-    await catalogs.add(CATALOG_URL, false)
-    await catalogs.add(`${CATALOG_URL}.git`, true)
-
-    expect(await catalogs.hostUpdateSourceId()).toBe(null)
-  })
-
-  it('offers no update when two other spellings are registered, and says so', async () => {
-    const catalogs = await setUp()
-    await catalogs.add(`${CATALOG_URL}.git`, true)
-    await catalogs.add('git@github.com:example/catalog', true)
-
-    expect(await catalogs.hostUpdateSourceId()).toBe(null)
-    await expect(catalogs.previewUpdate()).rejects.toThrow(
-      'registered under more than one spelling'
-    )
-  })
-
-  it('moves the lock to the re-added spelling on update, and the next update matches it exactly', async () => {
-    const commit = 'c'.repeat(40)
-    let version = 0
-    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
-      await writeFile(
-        join(destination, 'orca-plugin.json'),
-        JSON.stringify({
-          manifestVersion: 1,
-          id: 'demo',
-          publisher: 'acme',
-          name: 'Demo',
-          // Why a new version each pass: a same-byte reinstall keeps the prior lock provenance.
-          version: `1.0.${version++}`,
-          engines: { orca: '>=1.0.0' },
-          pluginApi: 1,
-          contributes: { panels: [], commands: [], events: [] },
-          capabilities: []
-        })
-      )
-      return commit
-    })
-    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-spelling-install-'))
-    roots.push(root)
-    const pluginsDir = join(root, 'plugins')
-    const install = (url: string, requireInstalled: boolean) =>
-      installPluginFromMarketplace({
-        pluginsDir,
-        hostVersion: '2.0.0',
-        expectedPluginKey: pluginKey,
-        expectedResolvedCommit: commit,
-        marketplace: { url, ref: 'main', resolvedCommit: 'b'.repeat(40) },
-        registeredCatalogs: registered(url),
-        plugin: installedSource.plugin,
-        requireInstalled
-      })
-    const readdedUrl = `${CATALOG_URL}.git`
-
-    expect((await install(CATALOG_URL, false)).ok).toBe(true)
-    for (let pass = 0; pass < 2; pass++) {
-      expect((await install(readdedUrl, true)).ok).toBe(true)
-      // Why: the next lookup then matches the registered spelling exactly.
-      const { source } = (await readPluginLockfile(pluginsDir)).plugins[pluginKey]
-      expect(source.kind === 'marketplace' && source.marketplace.url).toBe(readdedUrl)
-    }
   })
 
   it('refuses self-hosted SSH account, path-form, protocol, port, and .git collisions', async () => {

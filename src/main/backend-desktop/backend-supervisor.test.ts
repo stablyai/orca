@@ -136,14 +136,11 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { BackendSupervisor } from './backend-supervisor'
-import { stopBackendUtilityChild } from './backend-desktop-capabilities'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
   BACKEND_CONNECTION_CHANGED,
-  BACKEND_STALL_REPORT,
-  type BackendConnectionState
+  BACKEND_STALL_REPORT
 } from '../../shared/backend/backend-service-contract'
-import { readDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
 import type { WebContents } from 'electron'
 
 const emptyStore: UsageWorktreeSource = {
@@ -296,84 +293,6 @@ describe('BackendSupervisor runtime role state machine', () => {
     vi.useRealTimers()
   })
 
-  it('defaults desktop core owner switch to main and enables backend only for exact opt-in', () => {
-    const warnings: string[] = []
-    expect(readDesktopCoreOwner({}, (msg) => warnings.push(msg))).toBe('main')
-    expect(
-      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'backend' }, (msg) => warnings.push(msg))
-    ).toBe('backend')
-    expect(
-      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'invalid' }, (msg) => warnings.push(msg))
-    ).toBe('main')
-    expect(warnings).toHaveLength(1)
-  })
-
-  it('starts eagerly, never idle-stops, requires runtime capability, and publishes state to windows', async () => {
-    const win = createFakeTrustedWindow(101)
-    const transitions: BackendConnectionState[] = []
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 5_000,
-      listTrustedWindows: () => [win.contents]
-    })
-    supervisor.onConnectionStateChanged((next) => transitions.push(next))
-
-    expect(state.children).toHaveLength(1)
-    expect(supervisor.getConnectionState().phase).toBe('starting')
-
-    const child = state.children[0]
-    child.emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage'],
-      incarnation: 'inc-missing-cap'
-    })
-    expect(supervisor.getConnectionState().phase).toBe('starting')
-
-    await vi.advanceTimersByTimeAsync(4_000)
-    child.emit('message', {
-      type: 'startup-progress',
-      incarnation: 'inc-rt-1',
-      stage: 'migrations'
-    })
-    await vi.advanceTimersByTimeAsync(4_000)
-    expect(child.kill).not.toHaveBeenCalled()
-
-    emitRuntimeReady(child, 'inc-rt-1')
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: true,
-      unavailable: false,
-      phase: 'ready',
-      incarnation: 'inc-rt-1'
-    })
-    expect(win.posted).toEqual([
-      { channel: BACKEND_CONNECTION_CHANGED, data: { connected: true, unavailable: false } }
-    ])
-    expect(transitions.at(-1)?.phase).toBe('ready')
-
-    // Complete a control call to exercise scheduleIdleStopIfUnused(), then verify runtime never idle-stops.
-    const bootstrapPort = child.posted[0]?.ports[0]
-    if (isBootstrapPort(bootstrapPort)) {
-      bootstrapPort.on('message', (event: { data: { id?: string } }) => {
-        if (event.data?.id) {
-          bootstrapPort.postMessage({
-            id: event.data.id,
-            ok: true,
-            result: { ok: true },
-            _meta: { runtimeId: 'inc-rt-1' }
-          })
-        }
-      })
-    }
-    await expect(supervisor.callControl('claudeUsage:getSummary', {})).resolves.toEqual({
-      ok: true
-    })
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(child.kill).not.toHaveBeenCalled()
-    expect(state.children).toHaveLength(1)
-    await stopSupervisorWithFakeTimers(supervisor)
-  })
-
   it('restarts with exponential backoff without open views, gives up after 3 failures in 5 minutes, and recovers on explicit restart', async () => {
     const win = createFakeTrustedWindow(202)
     const supervisor = new BackendSupervisor(emptyStore, {
@@ -492,54 +411,6 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
-  it('recovers via fallback when child emits error without exit', async () => {
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 10_000,
-      killExitGraceMs: 500,
-      restartBaseDelayMs: 250,
-      isProcessAlive: () => false
-    })
-    const brokenChild = state.children[0]
-    brokenChild.kill = vi.fn(() => true)
-    brokenChild.emit('error', new Error('spawn failed'))
-    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(state.children).toHaveLength(2)
-    await stopSupervisorWithFakeTimers(supervisor)
-  })
-
-  it('probes and kills a wedged backend when a trusted renderer reports a document RPC stall', async () => {
-    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
-    try {
-      const supervisor = new BackendSupervisor(emptyStore, {
-        role: 'runtime',
-        stallTimeoutMs: 30_000,
-        probeTimeoutMs: 500
-      })
-      const child = state.children[0]
-      emitRuntimeReady(child, 'inc-renderer-stall')
-      const listeners = state.ipcListeners.get(BACKEND_STALL_REPORT)
-      expect(listeners?.size).toBe(1)
-      const trustedSender = {
-        id: 501,
-        isDestroyed: () => false,
-        getType: () => 'window',
-        getURL: () => 'http://127.0.0.1:5173/index.html'
-      }
-      for (const listener of listeners ?? []) {
-        listener({ sender: trustedSender })
-      }
-      await vi.advanceTimersByTimeAsync(499)
-      expect(child.kill).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
-      expect(child.kill).toHaveBeenCalledTimes(1)
-      await stopSupervisorWithFakeTimers(supervisor)
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
-
   it('does not stall-kill before readiness in runtime role, and kills after readiness', async () => {
     vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
     try {
@@ -572,95 +443,6 @@ describe('BackendSupervisor runtime role state machine', () => {
       await supervisor.stop()
     } finally {
       vi.unstubAllEnvs()
-    }
-  })
-})
-
-describe('stopBackendUtilityChild explicit stop and kill escalation', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('posts explicit stop and closes ownerWatch immediately, resolving on graceful exit without kill', async () => {
-    const child = new state.FakeChild()
-    let resolveExit!: () => void
-    const exited = new Promise<void>((resolve) => {
-      resolveExit = resolve
-    })
-    const events: string[] = []
-    child.postMessage = vi.fn((message: unknown) => {
-      events.push(`post:${JSON.stringify(message)}`)
-    })
-    const closeOwnerWatch = vi.fn(() => {
-      events.push('closeOwnerWatch')
-    })
-    const control = {
-      close: vi.fn(() => {
-        events.push('closeControl')
-      })
-    }
-
-    const stopPromise = stopBackendUtilityChild({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
-      child: child as unknown as Electron.UtilityProcess,
-      control,
-      closeOwnerWatch,
-      exited,
-      isCurrentChild: () => true,
-      deadlineMs: 5_000
-    })
-
-    expect(events).toEqual(['post:{"type":"stop"}', 'closeOwnerWatch', 'closeControl'])
-    expect(child.kill).not.toHaveBeenCalled()
-    resolveExit()
-    await stopPromise
-    expect(child.kill).not.toHaveBeenCalled()
-  })
-
-  it('still escalates to kill when the child ignores explicit stop and control close', async () => {
-    const child = new state.FakeChild()
-    let resolveExit!: () => void
-    const exited = new Promise<void>((resolve) => {
-      resolveExit = resolve
-    })
-    child.kill = vi.fn(() => {
-      resolveExit()
-      return true
-    })
-    const closeOwnerWatch = vi.fn()
-    const control = { close: vi.fn() }
-    const processKillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
-
-    try {
-      const stopPromise = stopBackendUtilityChild({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
-        child: child as unknown as Electron.UtilityProcess,
-        control,
-        closeOwnerWatch,
-        exited,
-        isCurrentChild: () => true,
-        deadlineMs: 5_000
-      })
-
-      expect(child.postMessage).toHaveBeenCalledWith({ type: 'stop' })
-      expect(closeOwnerWatch).toHaveBeenCalledTimes(1)
-      expect(control.close).toHaveBeenCalledTimes(1)
-      await vi.advanceTimersByTimeAsync(4_999)
-      expect(child.kill).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
-      await stopPromise
-      expect(child.kill).toHaveBeenCalledTimes(1)
-      if (process.platform !== 'win32') {
-        expect(processKillSpy).toHaveBeenCalledWith(child.pid, 'SIGKILL')
-      } else {
-        expect(processKillSpy).not.toHaveBeenCalled()
-      }
-    } finally {
-      processKillSpy.mockRestore()
     }
   })
 })

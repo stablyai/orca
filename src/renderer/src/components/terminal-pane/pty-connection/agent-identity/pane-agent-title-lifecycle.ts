@@ -1,4 +1,6 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
+import type { TerminalBellCompletionArbitration } from '../notifications/terminal-bell-completion-arbitration'
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import {
   idleEdgeSettledAtRest,
@@ -12,7 +14,20 @@ export type PaneAgentTitleLifecycle = {
   onAgentExited: () => void
 }
 
-export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): void {
+type PaneAgentTitleLifecycleSession = PaneSessionBase &
+  PaneAgentTurn &
+  PaneAgentTitleLifecycle &
+  TerminalBellCompletionArbitration &
+  Pick<
+    ConnectPanePtySession,
+    | 'preserveSuppressedTitleSideEffects'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+    | 'clearCommandInferredPaneAgent'
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'clearTitleOnlyInterruptTimer'
+  >
+
+export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleSession): void {
   // Completion must mark durable pane attention even without BEL; delayed BEL dispatch and main dedup prevent duplicate OS notices.
   session.onAgentBecameIdle = (title: string, meta?: AgentIdleEdgeMeta): void => {
     // Stale-title expiry is not observed completion; clear session state without announcing a merely paused agent.

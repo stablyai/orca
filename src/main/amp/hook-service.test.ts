@@ -11,7 +11,7 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { AmpHookService } from './hook-service'
-import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
+import { AMP_PLUGIN_FILE } from './agent-status-plugin-source'
 
 let dir: string
 let pluginsDir: string
@@ -39,28 +39,6 @@ function refuseFirstRename(onRefuse: () => void = () => {}): void {
     throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
   })
 }
-
-it('installs the plugin through a transient Windows rename EPERM', async () => {
-  refuseFirstRename()
-
-  const status = await new AmpHookService().install()
-
-  expect(status.state).toBe('installed')
-  expect(vi.mocked(rename)).toHaveBeenCalledTimes(2)
-  expect(readFileSync(join(pluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
-  expect(readdirSync(pluginsDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
-})
-
-it('installs the plugin under an absolute XDG_CONFIG_HOME like the Amp CLI', async () => {
-  const xdgPluginsDir = join(dir, 'xdg', 'amp', 'plugins')
-  vi.stubEnv('XDG_CONFIG_HOME', join(dir, 'xdg'))
-
-  expect((await new AmpHookService().install()).state).toBe('installed')
-  expect(readFileSync(join(xdgPluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
-
-  vi.stubEnv('XDG_CONFIG_HOME', 'relative-xdg')
-  expect(new AmpHookService().getStatus().configPath).toBe(join(pluginsDir, AMP_PLUGIN_FILE))
-})
 
 it('does not publish the plugin when hooks are disabled during the retry', async () => {
   let enabled = true

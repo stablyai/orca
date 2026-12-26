@@ -35,7 +35,7 @@ import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog
 import {
   canPruneAuthoritativeLocalMetadata,
   pruneMetadataMissingFromAuthoritativeLocalScan
-} from '../../../ipc/worktrees/listing/authoritative-local-worktree-metadata-pruning'
+} from '../../../workspaces/catalog/authoritative-local-worktree-metadata-pruning'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
@@ -57,8 +57,9 @@ export class RuntimeManagedWorktreeQueries {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const resolved = await this.deps.listResolved()
+    // Resolve the scope first: a one-repo query scans that repo, not the whole fleet.
     const scopedRepo = repoSelector ? await this.deps.resolveRepo(repoSelector) : null
+    const resolved = await this.deps.listResolved(scopedRepo ?? undefined)
     const repos = this.deps.getStore()?.getRepos() ?? []
     const repoLookup = createRepoRowExecutionHostLookup(repos)
     const matchers = buildRuntimeWorktreeVisibilityMatchers(

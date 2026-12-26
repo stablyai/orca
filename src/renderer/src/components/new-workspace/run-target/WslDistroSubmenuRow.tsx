@@ -10,7 +10,7 @@ import {
   wsl1DistroReason,
   wslDistroStateLabel
 } from '@/components/sidebar/host-admission/wsl/wsl-host-distro-model'
-import { getWslHostServerFilesMissingLabel } from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useWslHostServerFilesMissing } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { RunTargetRow } from './RunTargetComboboxRow'
 import { wslDistroMenuRows } from './wsl-distro-menu-rows'
