@@ -9,8 +9,12 @@ export type SideRailStrip = {
   height: number
 }
 
-export function hasTerminalDirectionPadSpace(strip: SideRailStrip | null): strip is SideRailStrip {
-  return strip !== null && strip.height >= 224 && strip.width >= 60
+/** `above` is what the rail draws over its keys at the strip's top, such as Back. */
+export function hasTerminalDirectionPadSpace(
+  strip: SideRailStrip | null,
+  above = 0
+): strip is SideRailStrip {
+  return strip !== null && strip.height - above >= 224 && strip.width >= 60
 }
 
 /** Narrower than a key; the iPhone Duo's status column is 84. */
