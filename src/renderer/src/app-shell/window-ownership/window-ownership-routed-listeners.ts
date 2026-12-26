@@ -14,7 +14,7 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   const ownership = window.api?.ownership
   // Bot open handlers pull in file-link and chat-launch code no idle window needs.
   const handlers = createLazyEventBridge(
-    () => import('@/runtime/window-ownership/bot-open-routing-listener'),
+    () => import('@/app-shell/window-ownership/bot-open-routing-listener'),
     'bot-open-routing'
   )
   unsubs.push(handlers.dispose)
