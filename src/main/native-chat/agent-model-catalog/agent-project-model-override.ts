@@ -1,8 +1,12 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
@@ -117,14 +121,23 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   }
 }
 
-/** Unreadable files may override defaults; absent files cannot. */
+// Parsing blocks the main process, so larger files are never parsed.
+const MAX_PROJECT_FILE_BYTES = 256 * 1024
+
+/** Unreadable or oversized files may override defaults; absent files cannot. */
 async function fileMayPickModel(
   path: string,
   mayPickModel: (text: string) => boolean
 ): Promise<boolean> {
   let text: string
   try {
-    text = await readFile(path, 'utf8')
+    const { handle, stats } = await openLocalRegularFile(path)
+    try {
+      const bytes = await readLocalFileBounded(handle, MAX_PROJECT_FILE_BYTES, stats.size)
+      text = bytes.toString('utf8')
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
     return !isDefinitiveAbsence(error)
   }

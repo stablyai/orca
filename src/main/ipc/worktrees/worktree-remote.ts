@@ -605,7 +605,8 @@ async function performLocalWorktreeCreate(
       : undefined
   const create = openLocalWorktreeCreate(request)
 
-  const { username, chosenBase, taskFolderWorkspaceRoot } = await chooseLocalCreateBase(create)
+  const { username, branchSettings, chosenBase, taskFolderWorkspaceRoot } =
+    await chooseLocalCreateBase(create)
   const startedBase = await startLocalCreateBase(create, chosenBase)
   const workspaceRoot =
     taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, create.pathSettings))
@@ -616,9 +617,10 @@ async function performLocalWorktreeCreate(
   }
   const sparse = resolveLocalCreateSparseCheckout(create)
 
-  await assertNoPendingRemovalOfLocalCreate(create, username, workspaceRoot)
+  await assertNoPendingRemovalOfLocalCreate(create, username, branchSettings, workspaceRoot)
   const naming = {
     username,
+    branchSettings,
     claimPath: (sanitizedName: string): string | null => {
       const candidatePath = localCreatePath(create, workspaceRoot, sanitizedName)
       // Pending removals and archived workspaces still own paths Git may already have deleted.

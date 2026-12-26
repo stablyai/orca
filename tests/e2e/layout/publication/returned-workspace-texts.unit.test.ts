@@ -51,7 +51,7 @@ const mocks = vi.hoisted(() => ({
   refuse: (): void => {},
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
-  ): { close: () => void; resync: () => void } => ({ close() {}, resync() {} })
+  ): { close: () => void; redraw: () => void } => ({ close() {}, redraw() {} })
 }))
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -90,6 +90,7 @@ let cache: RemoteServerLayoutCache
 let fanout: RemoteServerWindowFanout
 let uninstall = (): void => {}
 let seq = 0
+let redraws = 0
 let shares: Record<string, WorkspaceShare> = {}
 let saved: WorkspaceSessionState
 const patches: PureClientDesktopOverlayPatch[] = []
@@ -297,7 +298,8 @@ beforeEach(async () => {
     let stream = open()
     return {
       close: () => stream.unsubscribe(),
-      resync: () => {
+      redraw: () => {
+        redraws++
         stream.unsubscribe()
         stream = open()
       }
@@ -305,6 +307,7 @@ beforeEach(async () => {
   }
   patches.length = 0
   mocks.recoveredCopies.length = 0
+  redraws = 0
   vi.stubGlobal('window', {
     api: {
       worktrees: {},
@@ -434,6 +437,15 @@ it('keeps the text of a missing folder that still shows a chat of this computer'
   hostPublishes(here, { key: FOLDER, withFile: true })
   await settle()
   expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
+})
+
+it('draws workspaces that are listed again one after the other from one snapshot', async () => {
+  hostLists()
+  hostLists(HERE)
+  hostLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed']]))
+  expect(Object.keys(useAppStore.getState().groupsByWorktree).sort()).toEqual([AWAY, HERE])
+  expect(redraws).toBe(1)
 })
 
 it.each([

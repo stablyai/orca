@@ -11,7 +11,7 @@ import {
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { removeImageWithReferences } from '../../composer/editor/native-chat-composer-image-references'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { drawNativeChatNotesImage } from './native-chat-media-notes-draw'
