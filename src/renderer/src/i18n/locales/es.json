@@ -6902,6 +6902,11 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Las cuentas de {{server}} se gestionan desde su escritorio host.",
+            "copilot": {
+              "cached": {
+                "label": "Uso en caché"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Ejecuta Vibe para actualizar",
