@@ -22,6 +22,7 @@ export function useRemovedTwinEntityIds(
   targets: readonly WorktreePurgeTarget[]
 ): RemovedTwinEntityIds {
   // As one string, so writes that move no tab between hosts render nothing.
+  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- The removal's own rule reads the whole state; closed dialogs pass no targets.
   const json = useAppStore((s) => JSON.stringify(removedTwinEntityIds(s, targets)))
   return useMemo(() => JSON.parse(json), [json])
 }
