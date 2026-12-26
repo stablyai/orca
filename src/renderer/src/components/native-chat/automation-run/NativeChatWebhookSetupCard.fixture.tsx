@@ -6,7 +6,7 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import { setWebhookHostTransportForTests } from '../../bots/webhooks/webhook-host-client'
 import { webhookSummaryFixture } from '../../bots/webhooks/webhook-summary.test-fixture'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatDisclosureContext,
   useNativeChatDisclosures

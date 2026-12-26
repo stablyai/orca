@@ -90,8 +90,8 @@ export class RuntimeWorktreeLineageController {
         const terminal = await this.deps.showTerminal(handle)
         const parent = await this.resolveParent(`id:${terminal.worktreeId}`)
         const db = this.deps.getDb()
-        const dispatch = db?.getActiveDispatchForTerminal(handle)
-        const run = db?.getActiveCoordinatorRun()
+        const dispatch = db?.dispatchLookup.getActiveDispatchForTerminal(handle)
+        const run = db?.coordinatorRuns.getActiveCoordinatorRun()
         return {
           parent,
           ...(dispatch ? { activeDispatch: { taskId: dispatch.task_id } } : {}),
@@ -284,8 +284,9 @@ export class RuntimeWorktreeLineageController {
 
   async resolveTaskCandidate(taskId: string): Promise<WorktreeLineageCandidate | null> {
     const db = this.deps.getDb()
-    const dispatch = db?.getDispatchContext(taskId)
-    const handle = dispatch?.assignee_handle ?? db?.getTask(taskId)?.created_by_terminal_handle
+    const dispatch = db?.dispatches.getDispatchContext(taskId)
+    const handle =
+      dispatch?.assignee_handle ?? db?.tasks.getTask(taskId)?.created_by_terminal_handle
     if (!handle) {
       return null
     }

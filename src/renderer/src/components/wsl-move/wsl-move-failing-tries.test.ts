@@ -38,6 +38,21 @@ describe("a move Orca started that doesn't work", () => {
     expect(wslMoveOfflineStatus(record)).toBeNull()
   })
 
+  it('says on a connected host that the move the user asked for waits for an earlier one', () => {
+    const state = {
+      kind: 'backoff',
+      nextAttemptAt: 1,
+      reason: 'wsl_move_already_in_flight',
+      waits: 1
+    } as const
+    const record = { ...ownMove({}), state }
+    const connected = { ...host, connection: 'connected' } as const
+    expect(
+      wslMoveOrchestratorLine({ ...record, userAsked: true }, undefined, connected)?.kind
+    ).toBe('waiting')
+    expect(wslMoveOrchestratorLine(record, undefined, connected)).toBeNull()
+  })
+
   it.each([
     ['tries that paused nothing', ownMove({ retries: 3 })],
     ['tries that paused terminals', ownMove({}, 2)]

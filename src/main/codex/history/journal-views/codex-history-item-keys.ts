@@ -96,7 +96,7 @@ export async function readCodexHistoryItems(
     ordinal
   })
   const key = (slot: number) => agentJournalItemKey(identity(slot))
-  const shortened = last !== undefined && ordinal <= last
+  const shortened = last !== undefined && (ordinal <= last || input.helper?.snapshots?.has(turnId))
   if (shortened) {
     for (const [index, message] of messages) {
       if (message.type === 'agentMessage') {
