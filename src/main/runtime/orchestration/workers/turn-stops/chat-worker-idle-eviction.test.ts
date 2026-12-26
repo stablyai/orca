@@ -393,6 +393,14 @@ it('idle-stops a worker whose open task is at a reported rest, and mail starts i
   expect(failed.reportRest()).toBe(true)
   await failed.sweepPastIdleWindow()
   expect(failed.agentRunning()).toBe(true)
+
+  // A recurring or distant schedule dies with the agent, and no mail would replace it.
+  const scheduled = await startWorker()
+  scheduled.current.adapter.awaitsSchedule = (_id, _now, anyTime) => anyTime === true
+  await scheduled.finishTurn('success')
+  expect(scheduled.reportRest()).toBe(true)
+  await scheduled.sweepPastIdleWindow()
+  expect(scheduled.agentRunning()).toBe(true)
 })
 
 it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted during quit (in db or already admitted to journal)', async () => {

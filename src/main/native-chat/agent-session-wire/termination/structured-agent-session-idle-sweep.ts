@@ -39,8 +39,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Agent-declared work and jobs it left running, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string, agentOnly?: boolean) => Promise<AgentSessionIdleConfirmation>
-  /** A provider schedule soon starts a turn, which stopping the child would lose. */
-  awaitsSchedule?: (sessionId: string, now: number) => boolean
+  /** A provider schedule soon, or at `anyTime`, starts a turn, which stopping the child would lose. */
+  awaitsSchedule?: (sessionId: string, now: number, anyTime?: boolean) => boolean
   /** Settle provider child work whose process exited or idle hold elapsed, before checking childWorkOpen. */
   reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
@@ -282,10 +282,12 @@ export class StructuredAgentSessionIdleSweep {
       return null
     }
     // A failed turn's stop would read as a crash, so its worker keeps its agent.
+    // So does one with a schedule, which would die with the agent.
     const pastDecidedRests =
       !releasing &&
       session.child !== null &&
       this.deps.hasOpenDispatch(sessionId) &&
+      !this.deps.awaitsSchedule?.(sessionId, this.deps.now(), true) &&
       (await holdsOnlyAgentMail(session.journal, (reason) => reason === 'failed'))
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (

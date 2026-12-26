@@ -35,6 +35,12 @@ export class ClaudeLiveSchedules {
     )
   }
 
+  /** Any schedule not known to be over, recurring crons included. */
+  mayStillFire(now: number): boolean {
+    const pending = (dueAt: number | null): boolean => dueAt === null || now < dueAt + FIRE_GRACE_MS
+    return (this.wakeup && pending(this.wakeupDueAt)) || [...this.crons.values()].some(pending)
+  }
+
   observe(message: Record<string, unknown>): void {
     if (message.type === 'command_lifecycle') {
       this.fired(message.wakeup_source)

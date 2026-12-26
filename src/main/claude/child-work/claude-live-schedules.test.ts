@@ -158,4 +158,26 @@ describe('a schedule due soon, which holds off the idle stop', () => {
     result('toolu_3', 'Cancelled job 82b5b9a0.', { tool_use_result: { id: '82b5b9a0' } })
     expect(schedules.dueSoon(NOW)).toBe(false)
   })
+
+  it('may still fire at any distance until a one-shot or wakeup is overdue, deleted or ended', () => {
+    createCron()
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    call('toolu_2', 'CronDelete', { id: 'f197da52' })
+    result('toolu_2', 'Cancelled job f197da52.', { tool_use_result: { id: 'f197da52' } })
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+
+    wake(NOW)
+    expect(schedules.mayStillFire(NOW + 4 * MINUTE)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
+
+    call('toolu_one', 'CronCreate', { cron: '50 10 * * *', prompt: 'once', recurring: false })
+    result('toolu_one', 'Scheduled one-shot task 82b5b9a0.', {
+      tool_use_result: { id: '82b5b9a0', recurring: false, nextFireAt: NOW + 180 * MINUTE }
+    })
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 185 * MINUTE)).toBe(false)
+    expect(schedules.any).toBe(true)
+    schedules.clear()
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+  })
 })

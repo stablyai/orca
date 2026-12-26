@@ -198,7 +198,8 @@ export function createStructuredAgentSessionConversationLifetime(
     },
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (id, agentOnly) => confirmStructuredAgentSessionIdle(deps(), id, agentOnly),
-    awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
+    awaitsSchedule: (id, now, anyTime) =>
+      deps().adapter.awaitsSchedule?.(id, now, anyTime) === true,
     reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
