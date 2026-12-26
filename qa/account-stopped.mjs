@@ -77,15 +77,56 @@ async function oldBridge() {
     log(`RESULT old bridge, ${how}: ms after the terminal was opened: prompt ${prompt}, file changed ${changed} (${JSON.stringify(f)}; ${changed < -2000 ? 'BEFORE the terminal was opened' : ''}); claude entered at ${at - t0} used account ${who(one)}; claude entered at ${at2 - t0}, after the file changed, used account ${who(two)} (A expected); ${file()}; ${JSON.stringify([one, two].map((l) => l.map((x) => x.slice(0, 220))))}`)
   } catch (e) { log(`CASE ${how} THREW ` + e.stack); await q.shot(`old-${how}-threw`).catch(() => '') }
 }
+const NAMES = ['api.anthropic.com', 'console.anthropic.com', 'platform.claude.com', 'claude.ai'], UD = '/opt/qa-usage', HOSTS = 'C:\\Windows\\System32\\drivers\\etc\\hosts'
+/** #83197: the usage names go to a stand-in inside the distro, on Windows to nothing. Orca is only started after this is proved, on both sides */
+async function redirect(first) {
+  if (!process.env.GITHUB_ACTIONS) throw new Error('only on a runner')
+  if (first) {
+    log('real addresses blocked on Windows: ' + q.ps(`$a=@(); foreach($n in '${NAMES.join("','")}'){ $a+=(Resolve-DnsName $n -ErrorAction SilentlyContinue | ? IPAddress | % IPAddress) }; $a=@($a|sort -Unique); if($a.Count){ New-NetFirewallRule -DisplayName qa-usage-block -Direction Outbound -Action Block -RemoteAddress $a | Out-Null }; "$($a.Count) addresses"`))
+    q.ps(`Add-Content -Path '${HOSTS}' -Value "\`r\`n127.0.0.2 ${NAMES.join(' ')}\`r\`n100::1 ${NAMES.join(' ')}"; ipconfig /flushdns | Out-Null`); log('stop, so that the distro takes the names over ' + await q.stopDistro('qarun')); q.hold('qarun')
+    log('certificate ' + q.wsl('-d', 'qarun', '-u', 'root', '--', 'bash', wp(join(import.meta.dirname, 'usage', 'setup.sh')), wp(join(import.meta.dirname, 'usage', 'server.cjs')))); weekly(100, 15)
+  }
+  bash('root', `grep -q '127.0.0.2 *${NAMES[0]}\\|127.0.0.2.*${NAMES[0]}' /etc/hosts || printf '127.0.0.2 ${NAMES.join(' ')}\\n100::1 ${NAMES.join(' ')}\\n' >> /etc/hosts; rm -f ${UD}/up; setsid node ${UD}/server.cjs > ${UD}/server.log 2>&1 < /dev/null & sleep 3; ls ${UD}`)
+  const at = bash('u', `for n in ${NAMES.join(' ')}; do getent ahosts $n | awk '{print $1}'; done | sort -u`).split('\n').filter(Boolean), c = bash('u', `curl -sS -m 10 -D - https://${NAMES[0]}/qa-proof`), n = bash('u', `node --use-system-ca -e "fetch('https://${NAMES[0]}/qa-proof').then(r=>console.log(r.headers.get('x-qa-stand-in')),e=>console.log('ERR',e.cause?.code))"`)
+  const w = q.ps(`foreach($n in '${NAMES.join("','")}'){ [Net.Dns]::GetHostAddresses($n) | % IPAddressToString } `).split(/\r?\n/).filter(Boolean), wc = q.sh('curl.exe', ['-sS', '-m', '10', '-D', '-', `https://${NAMES[0]}/qa-proof`]), ok = (l) => l.length > 0 && l.every((x) => ['127.0.0.2', '100::1'].includes(x.trim()))
+  log(`PROOF distro: names go to ${JSON.stringify([...new Set(at)])}, curl ${JSON.stringify(c.slice(0, 200))}, node ${n}; Windows: names go to ${JSON.stringify([...new Set(w)])}, curl ${JSON.stringify(wc.slice(0, 200))}`)
+  if (!ok(at) || !/x-qa-stand-in: yes/i.test(c) || !ok(w) || (/HTTP\//.test(wc) && !/x-qa-stand-in: yes/i.test(wc))) throw new Error('SETUP: the usage name is not safely redirected; Orca not started')
+}
+const iso = (min) => new Date(Date.now() + min * 60000).toISOString(), weekly = (used, min) => log(`stand-in answers weekly ${used}, reset in ${min} min ${bash('root', `cat > ${UD}/answer.json <<'J'\n${JSON.stringify({ five_hour: { utilization: 0, resets_at: iso(300) }, seven_day: { utilization: used, resets_at: iso(min) } })}\nJ`)}`)
+const requests = () => bash('u', `cat ${UD}/requests.log 2>/dev/null`).split('\n').filter(Boolean).map((l) => JSON.parse(l))
+/** a chat that ends on a limit resetting in 180 s; what happens until `ms` after `from` */
+async function limited(name) {
+  const r0 = requests().length, n = lines().length; await openIt(`/home/u/${w}/cw`); for (let i = 0; i < 4; i++) { const r = await step(`chat ${name}`, () => q.newChat(`limit-180 ${name}`), 400); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.esc(); await sleep(4000) }
+  let reset = null; for (const t = Date.now(); Date.now() - t < 60000 && !reset; await sleep(1000)) reset = Number(lines().slice(n).map((l) => /LIMIT resets (\d+)/.exec(l)?.[1]).find(Boolean)) || null; if (!reset) { await q.shot(`limit-${name}-setup`); throw new Error('SETUP: the chat did not end on the limit ' + JSON.stringify(lines().slice(n)).slice(0, 600)) }
+  await sleep(3000); await q.shot(`limit-${name}`); log(`${name}: limit resets at ${new Date(reset).toISOString()}, window says ${JSON.stringify(await js(`return (document.body.innerText.match(/[^\\n]*(limit|continue|resets?)[^\\n]*/gi)||[]).slice(0,8)`))}`); return { name, reset, r0, n }
+}
+const seen = (c) => ({ requests: requests().slice(c.r0).map((r) => [Math.round((r.at - c.reset) / 1000), r.url, r.agent, r.weekly, r.madeUpToken]), continues: lines().slice(c.n).filter((l) => / PROMPT /.test(l) && !/PROMPT limit-/.test(l)).map((l) => [Math.round((Date.parse(l.slice(0, 24)) - c.reset) / 1000), l.split(' PROMPT ')[1].slice(0, 90)]) })
+const waitTo = async (t) => { while (Date.now() < t) await sleep(Math.min(5000, Math.max(200, t - Date.now()))) }
+const usage = {
+  async weekly() {
+    log('switch on ' + JSON.stringify(await js(`await g().updateSettings({claudeOAuthUsageEnabled:true,nativeChatAutoContinueAfterUsageLimit:true,automaticAccountSwitching:false});await zz(6000);return [g().settings.claudeOAuthUsageEnabled,g().settings.nativeChatAutoContinueAfterUsageLimit,g().settings.automaticAccountSwitching]`)))
+    const W = Date.now() + 15 * 60000; weekly(100, 15); const c = await limited('weekly'); await waitTo(c.reset + 6 * 60000); const a = seen(c); log(`RESULT case 1, weekly still full, 6 min after the reset [seconds after the 3-minute reset, ...]: ${JSON.stringify(a)}`); await q.shot('case1-held')
+    await waitTo(W + 2000); weekly(0, 7 * 24 * 60); await waitTo(W + 6 * 60000); log(`RESULT case 1, weekly reset came ${Math.round((W - c.reset) / 1000)} s after the first one, 6 min later: ${JSON.stringify(seen(c))}`); await q.shot('case1-after-weekly')
+  },
+  async off() {
+    weekly(100, 60); log('switch off, host connected ' + JSON.stringify(await js(`await g().updateSettings({claudeOAuthUsageEnabled:false,nativeChatAutoContinueAfterUsageLimit:true,automaticAccountSwitching:false});await zz(8000);return g().settings.claudeOAuthUsageEnabled`)))
+    const c = await limited('off'); await waitTo(c.reset + 5 * 60000); log(`RESULT case 2, switch off, 5 min after the reset: ${JSON.stringify(seen(c))}`); await q.shot('case2')
+  },
+  async late(connect) {
+    weekly(100, 40); log('switch on ' + JSON.stringify(await js(`await g().updateSettings({claudeOAuthUsageEnabled:true});await zz(8000);return g().settings.claudeOAuthUsageEnabled`))); const c = await limited('late'); await sleep(8000); await step('quit before the reset', () => q.quitApp()); await q.killApp().catch(() => ''); await step('stop the distro', () => q.stopDistro('qarun')); log(`stopped ${Math.round((c.reset - Date.now()) / 1000)} s before the reset, running ${up()}`)
+    await waitTo(c.reset + 200000); if (up()) log('SETUP: the distro was running at the reset'); q.hold('qarun'); await redirect(false); const at = Math.round((Date.now() - c.reset) / 1000); await step('start both again', () => q.startApp(tag, OFF)); await sleep(8000); const ok = await connect(); await openIt(`/home/u/${w}/cw`); await sleep(6 * 60000); log(`RESULT case 3, first look late (Orca started ${at} s after the reset, host ready ${ok}): ${JSON.stringify(seen(c))}`); await q.shot('case3')
+  }
+}
 let kept = 0
 /** the stand-in's lines so far; the distro is only asked while it runs */
 const lines0 = () => { if (up()) kept = lines().length; return kept }
-export async function run(only) {
+export async function run(only, ...cases) {
   try {
     app(); q.hold('qarun'); q.buildAgent(); const out = join(q.bin, 'claude-linux')
     log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-200))
     log('install ' + bash('root', `mkdir -p /opt/qa-agent && cp '${wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /usr/local/bin`)); log(q.guest('qarun', 'guest-811.sh', w, 'unusedst', '', ''))
     for (const [k, id] of Object.entries(ids)) { const l = k.toLowerCase(); log(`account ${k} ` + bash('u', `mkdir -p ${home(id)} ${cxHome(cx[k])} && printf '%s' '{"oauthAccount":{"emailAddress":"${l}@example.invalid","accountUuid":"qa-${l}","organizationUuid":"qa-org-${l}"}}' > ${home(id)}/.claude.json; echo ${cx[k]} > ${cxHome(cx[k])}/.orca-managed-home; ls -A ${home(id)} ${cxHome(cx[k])}`)) }
+    if (cases.length) { await redirect(true); log('made-up login ' + bash('u', `printf '%s' '{"claudeAiOauth":{"accessToken":"qa-made-up-token","refreshToken":"qa-made-up-refresh","expiresAt":4102444800000,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}' > ${home(ids.A)}/.credentials.json; chmod 600 ${home(ids.A)}/.credentials.json; ls -A ${home(ids.A)}`)) }
     await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); if (only === 'oldbridge') return await oldBridge(); await step('add host', () => q.addHost('qarun'), 300)
     await step('add project on the host', () => js(`const r=await g().addRepoPath(A.p,'git',{runtimeEnvironmentId:'wsl:qarun'});await zz(4000);return r&&[r.path,r.executionHostId]`, { p: `/home/u/${w}/cw` })); await sleep(3000); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); plant(); q.hold('qarun')
     await step('start with the accounts', () => q.startApp(tag, OFF)); await sleep(12000); log('accounts known to the app ' + JSON.stringify(await js(`return [g().settings.claudeManagedAccounts?.map(a=>[a.id,a.wslDistro]),g().settings.codexManagedAccounts?.map(a=>[a.id,a.wslDistro])]`)))
@@ -93,6 +134,7 @@ export async function run(only) {
     let at = 0; const chat = async (t) => { at = lines().length; for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat(t), 500); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.shot(`no-card-${i}`); await q.esc(); await sleep(4000) } await sleep(8000); const l = lines().slice(at); return Object.keys(ids).filter((k) => l.some((x) => x.includes(home(ids[k])))).join('+') || `none ${l.join(' / ').slice(0, 300)}` }
     await pick('claudeAccounts', 'A'); log('file after choosing A ' + JSON.stringify(await until('A', 60000)) + ' ' + file()); const c0 = await chat('turn-1 first'); log(`RESULT setup: the chat runs on account ${c0}`); await q.shot('setup'); if (c0 !== 'A') throw new Error('SETUP: the chat does not run on account A')
     if (only === 'later') return await later(connect)
+    if (only === 'usage') { for (const x of cases) try { await usage[x](connect) } catch (e) { log(`CASE ${x} THREW ` + e.stack); await q.shot(`usage-${x}-threw`).catch(() => '') } log('all requests ' + JSON.stringify(requests().map((r) => [new Date(r.at).toISOString(), r.method, r.url, r.agent, r.weekly])).slice(0, 3000) + ' TLS errors ' + bash('u', `cat ${UD}/tls-errors.log 2>/dev/null | head -5`)); return }
     if (only === 'removal') { for (const k of ['A', 'B']) await removal(k, k === 'B', connect); return }
     if (await stoppedCase(1, 'claudeAccounts', ['B', 'A', 'B'])) { const ok = await connect(); const f = await until('B', 90000); log(`RESULT case 1, after Start: host ready ${ok}, file ${JSON.stringify(f)} ${file()}`); await openIt(`/home/u/${w}/cw`); log(`RESULT case 1, a new chat runs on account ${await chat('turn-1 second')} (B expected)`); await q.shot('case-1-chat') }
     if (await stoppedCase(2, 'claudeAccounts', ['A'])) { q.hold('qarun'); const t = Date.now(), seen = []; let last = null; while (Date.now() - t < 240000) { const h = holds(); if (h !== last) { seen.push([h, Date.now() - t]); last = h } if (h === 'A' && Date.now() - t > 62000) break; await sleep(1500) } log(`RESULT case 2, distro started outside Orca: file over time ${JSON.stringify(seen)} (A expected), ${file()}`) }

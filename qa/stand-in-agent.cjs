@@ -262,6 +262,18 @@ function startTurn(frame) {
   qaUser(frame)
   runPromptCommands(promptText(frame.message))
   const prompt = JSON.stringify(frame.message ?? '')
+  // QA: "limit-<seconds>" ends the turn on a five-hour usage limit that resets after that time
+  const limit = /^limit-(\d+)/.exec(qaText(frame.message))
+  if (limit) {
+    const resetsAt = Math.floor(Date.now() / 1000) + Number(limit[1]), info = { status: 'rejected', rateLimitType: 'five_hour', resetsAt }, said = "You've hit your session limit"
+    turnTimer = setTimeout(() => {
+      turnTimer = null; turnLog(`LIMIT resets ${resetsAt * 1000}`)
+      write({ type: 'rate_limit_event', rate_limit_info: info, session_id: sessionId, uuid: randomUUID() })
+      write({ type: 'assistant', uuid: randomUUID(), session_id: sessionId, parent_tool_use_id: null, error: 'rate_limit', api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: info }, message: { id: randomUUID(), role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: said }] } })
+      write({ type: 'result', subtype: 'success', uuid: randomUUID(), session_id: sessionId, is_error: true, api_error_status: 429, terminal_reason: 'completed', result: said })
+    }, 500)
+    return
+  }
   if (prompt.includes('stream-load')) {
     startStreamLoadTurn()
     return
