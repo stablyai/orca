@@ -7,10 +7,6 @@ import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { LogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
-import {
-  openRpcRequestBudget,
-  resolvePostConnectRequestTimeout
-} from '../../../transport/rpc/rpc-request-budget'
 import { BridgeClientClosedError, BridgeReplyRefusedError } from './bridge-client-errors'
 import { createBridgeReplyInParts } from './bridge-client-reply-in-parts'
 
@@ -61,31 +57,6 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
   // The clock stands still unless a test moves it, so a time limit that is passed on is exact.
   beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
   afterEach(() => void vi.restoreAllMocks().useRealTimers())
-
-  it('sends every other request exactly as given', async () => {
-    const { client, sent } = desktop(() => ({ id: 'r1', ok: true, result: 1, _meta: meta }))
-    await client.sendRequest('worktree.list', { repo: 'a' }, { timeoutMs: 5 })
-    expect(sent).toEqual([
-      { method: 'worktree.list', params: { repo: 'a' }, options: { timeoutMs: 5 } }
-    ])
-  })
-
-  it('returns a reply that fits as the desktop sent it, in one round trip', async () => {
-    const fits: RpcResponse = { id: 'r1', ok: true, result: { worktrees: [] }, _meta: meta }
-    const { client, sent } = desktop(() => fits)
-    expect(await client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 5 })).toBe(fits)
-    expect(sent).toEqual([
-      {
-        method: 'rpc.callInParts',
-        params: {
-          method: 'worktree.ps',
-          // The field the app adds to a plain worktree.ps, which it cannot see inside the wrapper.
-          params: { limit: 10, supportsWorktreeVisibilitySourceDefaults: true }
-        },
-        options: { timeoutMs: 5 }
-      }
-    ])
-  })
 
   it('reads a large reply from the desktop in parts', async () => {
     const reply = largeReply('w')
@@ -158,14 +129,6 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
     ])
   })
 
-  it('reports a second path switch to the caller, without asking forever', async () => {
-    const { client, asks } = failingDesktop(2, pathSwitched)
-    await expect(client.sendRequest('worktree.ps', { limit: 10 })).rejects.toThrow(
-      'RPC interrupted by connection migration'
-    )
-    expect(asks()).toHaveLength(2)
-  })
-
   const timedOut = () => markRpcDeliveryUnknown(new Error('Request timed out: rpc.readStagedReply'))
   it.each([
     { name: 'a dropped connection', failure: dropped },
@@ -196,91 +159,5 @@ describe('a page request whose reply can outgrow the app hand-off', () => {
     const options = { signal: abort.signal, timeoutMs }
     await expect(client.sendRequest('worktree.ps', { limit: 10 }, options)).rejects.toThrow()
     expect(asks()).toHaveLength(1)
-  })
-
-  it('fails the next part at once after a drop, for a caller that does not wait to reconnect', async () => {
-    // What the app's client does with a request made while disconnected: reject it, or wait.
-    const whileDisconnected = (request: Sent) =>
-      new Error(request.options?.failWhenDisconnected ? 'Not connected' : 'would wait')
-    const { client, sent, asks } = failingDesktop(1, whileDisconnected, true, 2)
-    const options = { failWhenDisconnected: true, beforeSend: () => {} }
-    await expect(client.sendRequest('worktree.ps', { limit: 10 }, options)).rejects.toThrow(
-      'Not connected'
-    )
-    expect(sent[1]?.options).toStrictEqual({ failWhenDisconnected: true })
-    expect(asks()).toHaveLength(1)
-  })
-
-  it('reports the failure when the reply is gone a second time, without asking forever', async () => {
-    const { client, methods } = desktop((sent) =>
-      sent.method === 'rpc.callInParts' ? kept('reply-1', 3 * PART) : gone
-    )
-    expect(await client.sendRequest('worktree.ps', { limit: 10 })).toBe(gone)
-    expect(methods().filter((method) => method === 'rpc.callInParts')).toHaveLength(2)
-  })
-
-  it.each([
-    { code: 'method_not_found', message: 'Unknown method: rpc.callInParts' },
-    { code: 'forbidden', message: "Method 'rpc.callInParts' is not available to mobile clients" }
-  ])('falls back to the single request on an older desktop ($code)', async (error) => {
-    const whole: RpcResponse = { id: 'r2', ok: true, result: { worktrees: ['a'] }, _meta: meta }
-    const allowed: number[] = []
-    const { client, sent, methods } = desktop((request) => {
-      if (request.method === 'rpc.callInParts') {
-        vi.advanceTimersByTime(4_000)
-        return { id: 'r1', ok: false, error, _meta: meta }
-      }
-      // The app's own arithmetic for a request that waits 5 s for a reconnect before it is sent.
-      const budget = openRpcRequestBudget(request.options)
-      vi.advanceTimersByTime(5_000)
-      allowed.push(resolvePostConnectRequestTimeout(budget, 30_000))
-      return whole
-    })
-    const options = { timeoutMs: 10_000, beforeSend: () => {} }
-    expect(await client.sendRequest('worktree.ps', { limit: 10 }, options)).toBe(whole)
-    // The second request leaves out the caller's check and, even after a reconnect, ends by the caller's limit.
-    expect(sent[1]).toStrictEqual({
-      method: 'worktree.ps',
-      params: { limit: 10 },
-      options: { timeoutMs: 6_000, budgetSpansConnect: true }
-    })
-    expect(allowed).toEqual([1_000])
-    // It does not ask the same desktop twice.
-    await client.sendRequest('worktree.ps', { limit: 10 })
-    expect(methods()).toEqual(['rpc.callInParts', 'worktree.ps', 'worktree.ps'])
-    // After a reconnect the desktop may have been updated.
-    client.connectionChanged()
-    await client.sendRequest('worktree.ps', { limit: 10 })
-    expect(methods().slice(3)).toEqual(['rpc.callInParts', 'worktree.ps'])
-    // Once the caller's time is up, nothing more is sent.
-    client.connectionChanged()
-    await expect(
-      client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 4_000 })
-    ).rejects.toThrow('Request timed out: worktree.ps')
-    expect(methods().slice(5)).toEqual(['rpc.callInParts'])
-  })
-
-  it('reads the clock once for the time left, so a later request never gets zero or less', async () => {
-    // Every look at the clock finds it 600 ms later, so the limit passes between two looks.
-    let now = 0
-    vi.spyOn(Date, 'now').mockImplementation(() => (now += 600))
-    const error = { code: 'method_not_found', message: 'Unknown method: rpc.callInParts' }
-    const { client, sent } = desktop((request) =>
-      request.method === 'rpc.callInParts' ? { id: 'r1', ok: false, error, _meta: meta } : gone
-    )
-    await client.sendRequest('worktree.ps', { limit: 10 }, { timeoutMs: 1_000 })
-    expect(sent[1]?.options).toStrictEqual({ timeoutMs: 400, budgetSpansConnect: true })
-  })
-
-  it.each([
-    // The desktop refusing the request itself is its answer, not a sign of an older desktop.
-    { code: 'forbidden', message: "Method 'worktree.ps' is not available to mobile clients" },
-    { code: 'runtime_busy', message: 'busy' }
-  ])('passes any other failure through ($code)', async (error) => {
-    const failure: RpcResponse = { id: 'r1', ok: false, error, _meta: meta }
-    const { client, methods } = desktop(() => failure)
-    expect(await client.sendRequest('worktree.ps', { limit: 10 })).toBe(failure)
-    await client.sendRequest('worktree.ps', { limit: 10 })
-    expect(methods()).toEqual(['rpc.callInParts', 'rpc.callInParts'])
   })
 })

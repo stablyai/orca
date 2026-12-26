@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { BranchNameWorkContext } from '../../../shared/source-control/ai/naming/branch-name-from-work'
 import type {
   BranchAutoRenameDeferredReason,
@@ -83,6 +84,17 @@ export function failedGenerationVerdict(
   deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
   return {
     ...verdicts.failed(`generation failed: ${generated.error}`, false),
+    generationFailed: true
+  }
+}
+
+/** Taken names are listed after generation, so back off or each working event pays for another one. */
+export function unlistedBranchNamesVerdict(
+  error: unknown,
+  { defer }: FirstWorkVerdictBuilders
+): FirstWorkRenameVerdict {
+  return {
+    ...defer('interrupted', `could not list taken branch names: ${errorMessage(error)}`),
     generationFailed: true
   }
 }

@@ -19,7 +19,7 @@ import {
   isPtyPushDeliveryBlackholed,
   startTerminalDeliveryWatchdog
 } from './terminal-delivery-watchdog'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { resyncRendererPtyVisibilityClaims } from './pty-renderer-delivery-claims'
 import { installTerminalFreezeReport } from '../../render-health/diagnostics/terminal-freeze-report'
 import {
@@ -51,7 +51,7 @@ const ptyExitSidecars = new Map<
   string,
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
-export const ptyWriteUnavailableHandlers = new Map<string, () => void>()
+export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
 let ptyDispatcherAttached = false
 
 let pushListenerUnsubscribes: (() => void)[] = []
@@ -117,7 +117,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     unsubscribes.push(unsubscribeReconnect)
   }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
-    ptyWriteUnavailableHandlers.get(payload.id)?.()
+    ptyWriteUnavailableHandlers.get(payload.id)?.(payload.inputClosed)
   })
   if (unsubscribeWriteUnavailable) {
     unsubscribes.push(unsubscribeWriteUnavailable)

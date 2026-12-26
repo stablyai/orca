@@ -1,10 +1,10 @@
 // What a shared agent's page and its chats read: the agent as this phone reaches it, the client to
 // its host, and its row as that host lists it, read again each time the phone's link comes up.
 import { useEffect, useMemo, useState } from 'react'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { readSharedAgentBot, sharedAgentClient } from './shared-agent-bot-read'
 import { useSharedAgentViews } from './use-shared-agent-views'
 import { readHostStatusReply } from '../../query/host-status-query'

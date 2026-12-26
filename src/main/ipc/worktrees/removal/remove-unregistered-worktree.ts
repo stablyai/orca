@@ -38,7 +38,7 @@ import {
   removeDeletedCheckoutMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
-import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../../workspaces/removal/worktree-removal-filesystem'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 export async function removeUnregisteredWorktree(

@@ -2,7 +2,7 @@
 // A settled no-op binds no turn, so later work cannot inherit Stopping.
 
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalStopFailedOn } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 
 /** Display-only failed Stop binding: current turn, or the first opening after this position. */

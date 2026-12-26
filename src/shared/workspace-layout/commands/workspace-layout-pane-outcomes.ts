@@ -1,8 +1,13 @@
 // Keep start-failed/process-exited outcomes in memory beside start tokens; relaunch makes unbound panes restorable again.
 
-export type PaneOutcome = 'failed' | 'exited'
+export type PaneStartGuard = {
+  /** Keep a restoring pane attachable without starting a process in a checkout being removed. */
+  holdsPaneStart?: (workspace: string, tabId: string) => boolean
+  /** Keep pending starts and live terminals attachable before their layout binding is written. */
+  hasLiveStart?: (paneKey: string) => boolean
+}
 
-export type PaneOutcomes = Readonly<Record<string, PaneOutcome>>
+export type PaneOutcome = 'failed' | 'exited'
 
 /** What one apply changed; null clears the leaf's outcome. */
 export type PaneOutcomeChanges = Readonly<Record<string, PaneOutcome | null>>
@@ -15,4 +20,6 @@ export type LayoutEffects = {
   stopPtyIds: string[]
   stoppedPtys?: LayoutStoppedPty[]
   startPaneKeys: string[]
+  /** A held restore leaves a sleeping agent available for an explicit wake. */
+  heldPaneStart?: true
 }
