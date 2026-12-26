@@ -64,6 +64,8 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
   let sendWait = SEND_WAIT_MS
+  /** Stopped at their limit when asked, though their agent's process still runs. */
+  const atLimit = new Set<string>()
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
     const record = store.getRecord(id)
@@ -120,6 +122,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
       if (usable && usable(cut.source, cut.model) && keyFor(id) === key) {
         const cutIds = new Set([cut.cutId])
+        atLimit.add(id)
         return {
           key,
           live: false,
@@ -214,7 +217,9 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
   batch.running = (keys) =>
     host.startingSessionIds().some((id) => keys.has(id)) ||
-    [...keys.keys()].some(host.reads.agentRunning)
+    [...keys.keys()].some(
+      (id) => host.reads.agentRunning(id) && !(atLimit.has(id) && !host.publishedWork(id)?.working)
+    )
 }
 
 export async function quotaCheck(pick: Pick) {
