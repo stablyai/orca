@@ -23134,7 +23134,7 @@
           "followedUp": "후속 메시지",
           "handedOff": "인계됨",
           "task": "작업",
-          "startedInCloud": "클라우드에서 시작됨"
+          "startedInCloud": "{{cloud}}에서 시작됨"
         },
         "foldedCount": "메시지 {{count}}개",
         "foldedCount_one": "메시지 {{count}}개",
@@ -23587,6 +23587,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다.",
+        "stillRunningInCloud": "작업이 {{cloud}}에서 아직 실행 중일 수 있습니다. Orca에서는 중지할 수 없습니다.",
+        "openCloudSession": "세션 열기",
         "stopHelperUnconfirmed": "Orca가 {{agent}}의 도우미 중지 여부를 확인하지 못했습니다."
       },
       "connectorAsker": {

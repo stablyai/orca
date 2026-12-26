@@ -24288,7 +24288,7 @@
           "followedUp": "後續訊息",
           "handedOff": "已交接",
           "task": "任務",
-          "startedInCloud": "已在雲端啟動"
+          "startedInCloud": "已在 {{cloud}} 啟動"
         },
         "unnamedRecipient": "一個代理程式",
         "recipientName": "{{name}}",
@@ -24730,6 +24730,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca 無法確認工作者已停止。",
+        "stillRunningInCloud": "工作可能仍在 {{cloud}} 執行，Orca 無法在那裡停止它。",
+        "openCloudSession": "開啟工作階段",
         "stopHelperUnconfirmed": "Orca 無法確認 {{agent}} 的一個助手已停止。"
       },
       "connectorAsker": {

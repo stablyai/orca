@@ -54,6 +54,7 @@ import {
   NATIVE_CHAT_READABLE_SHARE
 } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { NativeChatCloudWorkerStop } from './NativeChatCloudWorkerStop'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
 import { NativeChatMergedAgentMessages } from './NativeChatMergedAgentMessages'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
@@ -65,9 +66,11 @@ import {
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 
 /** The one word drawn before the name for a start, a hand-off or a task; a plain message draws none. */
-function kindWord(heading: AgentMessageHeading, t: Translate, inCloud: boolean): string | null {
-  if (inCloud && heading === 'started') {
-    return t('components.native-chat.agentMessage.kind.startedInCloud', 'Started in the cloud')
+function kindWord(heading: AgentMessageHeading, t: Translate, cloud?: string): string | null {
+  if (cloud && heading === 'started') {
+    return t('components.native-chat.agentMessage.kind.startedInCloud', 'Started in {{cloud}}', {
+      cloud
+    })
   }
   switch (heading) {
     case 'started':
@@ -208,7 +211,7 @@ function SingleAgentMessageCard({
         )
       }
       badge={isItemMail || (waiting && badge !== 'failed') ? null : badge}
-      kind={isItemMail ? null : kindWord(heading, t, cloudWhy !== undefined)}
+      kind={isItemMail ? null : kindWord(heading, t, message.agentStartCloud?.where)}
       lead={
         isItemMail
           ? itemOwnerName
@@ -294,7 +297,11 @@ function SingleAgentMessageCard({
           : undefined
       }
       action={
-        waitingId ? <NativeChatWaitingAgentMailActions queuedMessageId={waitingId} /> : undefined
+        waitingId ? (
+          <NativeChatWaitingAgentMailActions queuedMessageId={waitingId} />
+        ) : message.agentStartCloud ? (
+          <NativeChatCloudWorkerStop worker={worker} target={target} />
+        ) : undefined
       }
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       onOpenChange={(open) => {

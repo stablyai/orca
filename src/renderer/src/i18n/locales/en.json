@@ -24351,7 +24351,7 @@
           "followedUp": "Follow-up",
           "handedOff": "Handed off",
           "task": "Task",
-          "startedInCloud": "Started in the cloud"
+          "startedInCloud": "Started in {{cloud}}"
         },
         "unnamedRecipient": "an agent",
         "recipientName": "{{name}}",
@@ -24795,6 +24795,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca couldn’t confirm the worker stopped.",
+        "stillRunningInCloud": "The task may still be running in {{cloud}}. Orca can’t stop it there.",
+        "openCloudSession": "Open session",
         "stopHelperUnconfirmed": "Orca couldn’t confirm a helper of {{agent}} stopped."
       },
       "connectorAsker": {

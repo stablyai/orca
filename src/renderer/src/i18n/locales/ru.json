@@ -25177,7 +25177,7 @@
           "followedUp": "Дослано получателю:",
           "handedOff": "Передано получателю:",
           "task": "Задача",
-          "startedInCloud": "Запущено в облаке"
+          "startedInCloud": "Запущено в {{cloud}}"
         },
         "unnamedRecipient": "агент",
         "recipientName": "{{name}}",
@@ -25612,6 +25612,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca не удалось подтвердить остановку исполнителя.",
+        "stillRunningInCloud": "Возможно, задача ещё выполняется в {{cloud}}. Orca не может остановить её там.",
+        "openCloudSession": "Открыть сеанс",
         "stopHelperUnconfirmed": "Orca не удалось подтвердить остановку помощника агента {{agent}}."
       },
       "connectorAsker": {

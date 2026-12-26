@@ -23118,7 +23118,7 @@
           "followedUp": "フォローアップ",
           "handedOff": "引き継ぎ",
           "task": "タスク",
-          "startedInCloud": "クラウドで開始"
+          "startedInCloud": "{{cloud}} で開始"
         },
         "unnamedRecipient": "Agent",
         "recipientName": "{{name}}",
@@ -23595,6 +23595,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca はワーカーの停止を確認できませんでした。",
+        "stillRunningInCloud": "タスクは {{cloud}} でまだ実行中の可能性があります。Orca からは停止できません。",
+        "openCloudSession": "セッションを開く",
         "stopHelperUnconfirmed": "Orca は {{agent}} のヘルパーの停止を確認できませんでした。"
       },
       "connectorAsker": {

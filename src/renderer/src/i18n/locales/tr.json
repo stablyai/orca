@@ -24188,7 +24188,7 @@
           "followedUp": "Takip",
           "handedOff": "Devredildi",
           "task": "Görev",
-          "startedInCloud": "Bulutta başlatıldı"
+          "startedInCloud": "{{cloud}} içinde başlatıldı"
         },
         "unnamedRecipient": "bir ajan",
         "recipientName": "{{name}}",
@@ -24416,6 +24416,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca, çalışanın durduğunu doğrulayamadı.",
+        "stillRunningInCloud": "Görev {{cloud}} içinde hâlâ çalışıyor olabilir. Orca onu orada durduramaz.",
+        "openCloudSession": "Oturumu aç",
         "stopHelperUnconfirmed": "Orca, {{agent}} yardımcılarından birinin durduğunu doğrulayamadı."
       },
       "connectorAsker": {

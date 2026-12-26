@@ -23038,7 +23038,7 @@
           "followedUp": "跟进",
           "handedOff": "已移交",
           "task": "任务",
-          "startedInCloud": "已在云端启动"
+          "startedInCloud": "已在 {{cloud}} 启动"
         },
         "goToAgent": "转到智能体",
         "unnamedRecipient": "一个智能体",
@@ -23816,6 +23816,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca 无法确认工作者已停止",
+        "stillRunningInCloud": "任务可能仍在 {{cloud}} 中运行，Orca 无法在那里停止它。",
+        "openCloudSession": "打开会话",
         "stopHelperUnconfirmed": "Orca 无法确认 {{agent}} 的一个辅助程序已停止。"
       },
       "connectorAsker": {
