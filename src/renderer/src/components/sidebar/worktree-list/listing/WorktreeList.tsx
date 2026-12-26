@@ -16,7 +16,7 @@ import { useProjectHostSetupProjection } from '@/store/projects/use-project-host
 import { ProjectOrderPreview, useSidebarProjectOrder } from '../drag/sidebar-project-order'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { openHeaderCreateComposer } from '../rows/header-create-workspace-target'
+import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId

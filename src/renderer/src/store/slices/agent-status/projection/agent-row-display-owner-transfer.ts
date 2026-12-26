@@ -1,5 +1,5 @@
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { AgentListStatus } from '../../../../../../shared/agent-status/presentation/agent-list-status'
 import type { AgentChildren, Group, Placement } from './agent-row-display-model'
 import { EMPTY_KEYS, sameKeys } from './agent-row-display-model'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
@@ -9,15 +9,15 @@ export type DisplayIndexTransferState = {
   placements: Map<string, Placement>
   rootKeys: Map<string, readonly string[]>
   childrenKeys: Map<string, readonly string[]>
-  descendants: Map<string, Map<AgentDotState, number>>
+  descendants: Map<string, Map<AgentListStatus, number>>
   childrenOutput: Map<string, AgentChildren>
-  groups: Map<string, Map<AgentDotState, Group>>
+  groups: Map<string, Map<AgentListStatus, Group>>
   summaries: Map<string, readonly unknown[]>
   children: (key: string) => AgentChildren
 }
 
 export function adjustDisplayGroup(
-  groups: Map<string, Map<AgentDotState, Group>>,
+  groups: Map<string, Map<AgentListStatus, Group>>,
   summaries: Map<string, readonly unknown[]>,
   key: string,
   placement: Placement,
@@ -54,8 +54,8 @@ export function adjustDisplayGroup(
 }
 
 export function adjustDescendantCount(
-  counts: Map<AgentDotState, number>,
-  state: AgentDotState,
+  counts: Map<AgentListStatus, number>,
+  state: AgentListStatus,
   delta: number
 ): void {
   const count = (counts.get(state) ?? 0) + delta

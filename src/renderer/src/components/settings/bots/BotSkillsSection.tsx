@@ -15,8 +15,8 @@ import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { namesLine } from '@/components/bots/bot-settings-row-states'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -26,8 +26,8 @@ import {
   BOT_AGENTS_LISTING_LINKED_SKILLS,
   type BotOwnSkillsView,
   type BotSkillProjectView
-} from '../../../../../shared/bots/bot-skill-projects'
-import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
+} from '../../../../../shared/bots/skills/bot-skill-projects'
+import type { BotAgentSkillsFolder } from '../../../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
@@ -45,6 +45,7 @@ import {
   RemoveButton,
   SkillList,
   skillCount,
+  unreadDescription,
   type ListedSkill
 } from './BotSkillRowParts'
 
@@ -120,14 +121,20 @@ function ProjectRow(props: {
       <PlainRow
         icon={folderIcon}
         name={view.name}
-        description={t(
-          'settings.bots.skills.none',
-          'No skills in this project yet. Run your project’s setup to add its skills; they load in {{bot}}’s next chat.',
-          { bot: bot.name }
-        )}
+        description={
+          view.unread
+            ? unreadDescription(t, view.unread)
+            : t(
+                'settings.bots.skills.none',
+                'No skills in this project yet. Run your project’s setup to add its skills; they load in {{bot}}’s next chat.',
+                { bot: bot.name }
+              )
+        }
         trailing={
           <>
-            <span className="text-xs whitespace-nowrap text-muted-foreground">{skillCount(0)}</span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">
+              {view.unread ? t('settings.bots.skills.notYet', 'Not available yet') : skillCount(0)}
+            </span>
             <RemoveButton onRemove={onRemove} />
           </>
         }
@@ -223,7 +230,7 @@ function pickerDetail(view: BotSkillProjectView | undefined): string {
   if (!view) {
     return ''
   }
-  if (view.status === 'remote') {
+  if (view.status === 'remote' || view.unread) {
     return translate('settings.bots.skills.notYet', 'Not available yet')
   }
   return view.skills.length > 0

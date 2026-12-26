@@ -1,12 +1,14 @@
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { readBotChats } from '../chat-tree/use-bot-chat-tree'
 import { openBotChat, openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
-import { openBotAutomation } from '../bot-automation-open'
+import { openBotAutomation } from '../automations/bot-automation-open'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
-import { movedRoomFeed, readBotRoomStatus } from '../bot-feed-home-status'
-import type { FolderReview } from '../bot-folder-attention'
+import { movedRoomFeed, readBotRoomStatus } from '../home-chat/bot-feed-home-status'
+import type { FolderReview } from '../folders/bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
 import { currentBotNeedsYouItems } from '../../activity/inbox/use-bot-needs-you-items'
@@ -18,15 +20,15 @@ import {
   readBotItemsNeedingOwner,
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
-import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import type { Bot } from '../../../../../shared/bot-types'
-import { revealBotHome } from '../BotHoverNeedsYou'
+import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
 import { openBotItem } from '../items/bot-item-open'
-import { openReviewedBotChat } from '../bot-session-open'
-import { botWorkerRowOpener } from '../bot-worker-open'
-import { readPublishedBotNeedsYou } from '../bot-needs-you-published'
-import { readBotNow } from '../use-bot-now'
+import { openReviewedBotChat } from '../chats/bot-session-open'
+import { botWorkerRowOpener } from '../work/bot-worker-open'
+import { readPublishedBotNeedsYou } from '../needs-you/bot-needs-you-published'
+import { readBotNow } from '../needs-you/use-bot-now'
 
 // Load individual decisions only on demand. The sidebar normally needs just the catalog counts.
 async function pendingItems(bot: Bot, signal: AbortSignal) {
@@ -107,6 +109,35 @@ async function openNeed(
   return openPanel(bot, signal)
 }
 
+function coversWaitingPanes(
+  bot: Bot,
+  needs: ReturnType<typeof readBotNow>['ownNeeds'],
+  panes: readonly (string | null)[]
+): boolean {
+  const targets = new Set<string>()
+  const sessions = new Map(readBotChats(bot).map((chat) => [chat.chatId, chat.liveSessionId]))
+  for (const need of needs) {
+    if (need.kind === 'session' && need.row.kind === 'worker') {
+      if (need.row.paneKey) {
+        targets.add(need.row.paneKey)
+      }
+      continue
+    }
+    const sessionId =
+      need.kind === 'chat'
+        ? bot.chatSessionId
+        : need.kind === 'side-chat'
+          ? need.sessionId
+          : need.kind === 'session' && need.row.kind !== 'worker'
+            ? need.row.sessionId
+            : null
+    if (sessionId) {
+      targets.add(chatPaneKey(sessions.get(sessionId) ?? sessionId))
+    }
+  }
+  return panes.every((pane) => pane !== null && targets.delete(pane))
+}
+
 type Decision = { key: string; open: () => Promise<boolean> }
 
 export async function folderDecisions(
@@ -128,6 +159,7 @@ export async function folderDecisions(
       key: JSON.stringify([botRefKey(bot), 'item', uid]),
       open: () => openPanel(bot, signal, uid)
     }))
+  let unmatchedPermissions = false
   const asks = live.flatMap((bot, i) => {
     if (readBotHostState(bot.hostId) !== 'live') {
       return []
@@ -142,10 +174,13 @@ export async function folderDecisions(
     const itemCount = readBotItemsNeedingOwner(bot) ?? 0
     const publishedAsks = (readPublishedBotNeedsYou(key) ?? 0) - itemCount
     const missingAsk = readBotPairedServerAsk(bot) && !needs.some((n) => n.kind === 'paired-ask')
+    const panes = permissions.get(key)
+    const missingPermission = !!panes && !coversWaitingPanes(bot, needs, panes)
+    unmatchedPermissions ||= missingPermission
     if (
       missingAsk ||
       publishedAsks > needs.length ||
-      (!needs.length && permissions.has(key)) ||
+      missingPermission ||
       (results[i] !== null && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
@@ -171,8 +206,7 @@ export async function folderDecisions(
             roomId,
             botGroupRoomLabel(group, threadId),
             () => !signal.aborted,
-            signal,
-            'shown'
+            signal
           )
         })
       }
@@ -180,6 +214,7 @@ export async function folderDecisions(
   const all: Decision[] = [...items, ...asks, ...chats]
   const decisions = [...new Map(all.map((d) => [d.key, d])).values()]
   const incomplete =
+    unmatchedPermissions ||
     live.length !== bots.length ||
     results.some((result, i) => result === null || readBotHostState(live[i]!.hostId) !== 'live') ||
     rooms.some(({ group }) => readBotHostState(group.hostId) !== 'live')

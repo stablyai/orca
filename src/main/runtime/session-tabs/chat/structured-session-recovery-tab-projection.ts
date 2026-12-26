@@ -111,7 +111,7 @@ export function collectVisibleLocalStructuredSessions(
   }
   const rows: VisibleStructuredSessionRow[] = []
   for (const sessionId of sessionIds) {
-    const record = host.isSessionTabVisible(sessionId)
+    const record = host.tabs.isSessionTabVisible(sessionId)
       ? host.deps.store.getConversation(sessionId)
       : null
     if (record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID) {

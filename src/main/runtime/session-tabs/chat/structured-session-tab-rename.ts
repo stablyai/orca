@@ -15,7 +15,7 @@ export async function renameStructuredSessionConversation(
   installHost: () => Promise<void>
 ): Promise<void> {
   await installHost()
-  const result = await getStructuredAgentSessionHost()?.setUserConversationName(
+  const result = await getStructuredAgentSessionHost()?.mutations.setUserConversationName(
     sessionId,
     customTitle ?? '',
     'rename'

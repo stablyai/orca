@@ -14,7 +14,7 @@ import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-ve
 import {
   legacyRelayBridgedPane,
   onLegacyRelayBridgedPanesChanged
-} from './legacy-relay-bridge-panes'
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import { legacyRelayBridgeUnreachableMessage } from './legacy-relay-bridge-copy'
 
 type Callbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
@@ -234,7 +234,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       : {}),
     getConnectionId: () => (bridged() ? null : inner.getConnectionId?.()),
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
-    retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
+    retryRecovery: (askedByUser) =>
+      bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
     reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
     setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
@@ -290,6 +291,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return inner.resize(cols, rows, meta)
     },
     isConnected: () => (bridged() ? viewer !== null : inner.isConnected()),
+    isGridHoldKnown: () => bridged() || (inner.isGridHoldKnown?.() ?? true),
     getPtyId: () => (bridged() ? ptyId : inner.getPtyId()),
     isConnectPending: () => (bridged() ? false : (inner.isConnectPending?.() ?? false)),
     // Why not pending: selecting the bridge never drains the inner hold.

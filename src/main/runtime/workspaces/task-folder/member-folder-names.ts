@@ -2,7 +2,7 @@ import {
   clampTaskNameSegment,
   finishWorktreeNameSegment,
   sanitizeWorktreeBranchSegments
-} from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+} from '../../../workspaces/paths/worktree-name-sanitization'
 
 function sanitizeSegment(name: string, fallback: string): string {
   const flat = name.trim().replaceAll(/[\\/]+/g, '-')

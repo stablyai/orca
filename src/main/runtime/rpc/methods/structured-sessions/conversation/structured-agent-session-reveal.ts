@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -54,8 +54,8 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
       let revealed: StructuredAgentSessionReveal
       try {
         const host = requireStructuredHost(ctx)
-        requireStructuredAgentAudience(ctx, host.sessionAgent(params.sessionId) ?? '')
-        revealed = await host.revealSession(params.sessionId)
+        requireStructuredAgentAudience(ctx, host.reads.sessionAgent(params.sessionId) ?? '')
+        revealed = await host.reads.revealSession(params.sessionId)
       } catch (error) {
         // Translate only typed host refusal codes; genuine faults must not masquerade as missing chats.
         const code = error instanceof Error ? error.message : ''
@@ -160,7 +160,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         }
         if (
           caller?.kind === 'paired-device' &&
-          !(await ctx.runtime.reopenMobileSessionTabForClient(
+          !(await ctx.runtime.clientTabNavigation.reopenChat(
             personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId
