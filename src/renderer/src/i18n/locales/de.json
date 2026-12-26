@@ -16010,7 +16010,8 @@
           "setupStopUnmanagedRuntime": "Ein Orca-Server, den diese App nicht gestartet hat, scheint noch die Orca-Daten dieses Hosts zu verwenden. Beende ihn auf dem Host und verbinde dich dann erneut. Die Details dieses Hosts unter Einstellungen > SSH-Hosts nennen seinen Prozess.",
           "setupSeeDetails": "Orca konnte seinen Server auf diesem Host nicht starten. Die Ursache steht in den Details dieses Hosts unter Einstellungen > SSH-Hosts.",
           "linkedProjects": "Der Orca-Server dieses Hosts hatte bereits {{paths}}, daher verwendet dieser Desktop jetzt die Kopie des Servers. Die Tabs dieses Desktops und {{count}} Automatisierungen dort wurden nicht verschoben, und von ihm dort erstellte Worktrees werden als externe Worktrees angezeigt.",
-          "olderTerminals": "{{count}} Terminals, die von einer älteren Orca-Version gestartet wurden, laufen noch auf diesem Host und beenden sich nicht von selbst. Schließe sie in dieser Orca-Version oder beende sie auf dem Host und verbinde dich dann erneut."
+          "olderTerminals": "{{count}} Terminals, die von einer älteren Orca-Version gestartet wurden, laufen noch auf diesem Host und beenden sich nicht von selbst. Schließe sie in dieser Orca-Version oder beende sie auf dem Host und verbinde dich dann erneut.",
+          "runtimeMissingLibrary": "Diesem Host fehlt eine Systembibliothek, die der Orca-Server benötigt, meist libstdc++. Die Bibliothek auf dem Host installieren (Alpine: apk add libstdc++; Debian oder Ubuntu: apt install libstdc++6) und anschließend erneut verbinden."
         },
         "ZcodeCliSetupSection": {
           "title": "GLM mit ZCode verwenden",
