@@ -1,5 +1,5 @@
 import { mkdir, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** Creates the folder and its missing parents; an existing folder is fine. */
 export async function ensureDirectory(directory: string): Promise<void> {

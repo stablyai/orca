@@ -1,4 +1,4 @@
-import { trimWorktreeSelector } from '../../../../../shared/worktree/id'
+import { trimWorktreeSelector } from '#shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 

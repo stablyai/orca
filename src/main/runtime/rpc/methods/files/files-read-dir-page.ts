@@ -1,4 +1,4 @@
-import { trimWorktreeSelector } from '../../../../../shared/worktree/id'
+import { trimWorktreeSelector } from '#shared/worktree/id'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 import {
   dirEntryPageAfter,
