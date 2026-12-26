@@ -11,3 +11,11 @@ export const CLAUDE_NON_SUBSCRIPTION_ENV = [
   'CLAUDE_CODE_USE_ANTHROPIC_AWS',
   'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'
 ] as const
+
+/** Claude turns a CLAUDE_CODE_USE_* switch on only for these values; other names count once set. */
+export function isNonSubscriptionEnvInUse(name: string, value: unknown): boolean {
+  const text = String(value ?? '').trim()
+  return name.startsWith('CLAUDE_CODE_USE_')
+    ? ['1', 'true', 'yes', 'on'].includes(text.toLowerCase())
+    : text !== ''
+}
