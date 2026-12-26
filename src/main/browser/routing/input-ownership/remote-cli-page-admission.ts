@@ -10,6 +10,18 @@ export type HeldInputRelease = {
   params: Record<string, unknown>
   /** Original mouse button when `params.button` is neutralized to `'none'` for non-click cancel. */
   releaseButton?: string
+  /** Cross-site frame that received the press; undefined for the page itself. */
+  frameId?: string
+}
+
+/** Cancels off-page, so revocation never completes a click on a pointer-capturing control. */
+export const CANCELLING_MOUSE_RELEASE = {
+  type: 'mouseReleased',
+  x: -1,
+  y: -1,
+  button: 'none',
+  buttons: 0,
+  clickCount: 0
 }
 
 export type PageHoldHooks = {
@@ -102,9 +114,13 @@ export function trackRemoteCliInput<T>(
   webContentsId: number | undefined,
   method: string,
   params: Record<string, unknown> | undefined,
-  deliver: () => Promise<T>
+  deliver: () => Promise<T>,
+  frameId?: string
 ): Promise<T> {
   const input = params ? heldInput(method, params) : undefined
+  if (input?.release && frameId) {
+    input.release.frameId = frameId
+  }
   if (webContentsId === undefined || !input) {
     return deliver()
   }
@@ -227,23 +243,11 @@ function heldInput(
   ) {
     const originalButton = String(params.button ?? 'left')
     const id = `mouse:${originalButton}`
-    // Cancel off-page with button:'none' so revocation never completes a click on a pointer-capturing control.
     return type === 'mouseReleased'
       ? { id }
       : {
           id,
-          release: {
-            method,
-            releaseButton: originalButton,
-            params: {
-              type: 'mouseReleased',
-              x: -1,
-              y: -1,
-              button: 'none',
-              buttons: 0,
-              clickCount: 0
-            }
-          }
+          release: { method, releaseButton: originalButton, params: CANCELLING_MOUSE_RELEASE }
         }
   }
   if (method === 'Input.dispatchKeyEvent' && ['keyDown', 'rawKeyDown', 'keyUp'].includes(type)) {
