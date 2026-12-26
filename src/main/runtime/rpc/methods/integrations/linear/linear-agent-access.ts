@@ -1,5 +1,6 @@
 import { defineMethod } from '../../../core'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
+import type { LinearAgentWriteTarget } from '../../../../integrations/linear/linear-agent-write-target'
 import { isLinearUuid } from '../../../../../../shared/linear/uuid'
 import {
   isSameLinearIssue,
@@ -164,11 +165,12 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
       )
       // Only a run a Linear issue woke pays for this read: its answer there is `orca bot reply`.
       const waking = wakingLinearIssue(write)
-      const target = waking
-        ? await runtime.resolveLinearAgentWriteTarget(params, signal)
-        : undefined
-      if (waking && isSameLinearIssue(waking, target?.issue.identifier)) {
-        throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
+      let target: LinearAgentWriteTarget | undefined
+      if (waking) {
+        target = await runtime.resolveLinearAgentWriteTarget(params, signal)
+        if (isSameLinearIssue(waking, target.issue.identifier)) {
+          throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
+        }
       }
       return runtime.linearIssueAddComment(
         {
