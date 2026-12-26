@@ -18,19 +18,14 @@ type RemoteFileVersion = Pick<
   'size' | 'mtime' | 'ctime' | 'fileIdentity'
 >
 
-/** A growing log keeps its identity. A larger file renamed over it does not. */
+/** Identity counts only after growth: some network mounts renumber a file that did not change. */
 function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileVersion): boolean {
-  if (previous.fileIdentity !== current.fileIdentity) {
-    return true
-  }
   if (previous.size === undefined || current.size === undefined) {
     return false
   }
-  return (
-    current.size < previous.size ||
-    (current.size === previous.size &&
-      (current.mtime !== previous.mtime || current.ctime !== previous.ctime))
-  )
+  return current.size === previous.size
+    ? current.mtime !== previous.mtime || current.ctime !== previous.ctime
+    : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
 function remoteDownloadUpdateRequiredMessage(): string {
