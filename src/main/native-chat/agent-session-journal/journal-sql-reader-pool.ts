@@ -296,7 +296,7 @@ export class JournalSqlReaderPool {
         if (!this.closed) {
           if (failure) {
             this.retireSlot(slot)
-            this.line.onSlotFailed(slot, failure.error, failure.wasOpening)
+            this.line.onSlotFailed(failure.error, failure.wasOpening)
           } else {
             this.line.serve()
           }

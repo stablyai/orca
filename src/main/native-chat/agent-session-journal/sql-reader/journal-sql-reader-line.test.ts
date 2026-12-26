@@ -107,17 +107,19 @@ describe('JournalSqlReaderLine', () => {
     workers[0]!.reply(metadataReply(workers[0]!.posted[3]!.id, 4))
     expect(await r4).toMatchObject({ kind: 'metadata', cursor: { sequence: 4 } })
 
-    // Two cold starts: when the second fails first, only its read fails and the first start answers read 1.
+    // Two cold starts: read 1 is given up and the second start fails; the first start still answers read 2.
     const cold = createPoolWithFakeWorkers()
-    const first = cold.pool.point(metadataRead('cold-1'))
+    const cancel = new AbortController()
+    const first = cold.pool.point(metadataRead('cold-1'), { signal: cancel.signal })
     const second = cold.pool.point(metadataRead('cold-2'))
     expect(cold.workers).toHaveLength(2)
+    cancel.abort(new Error('first cancelled'))
+    await expect(first).rejects.toThrow('first cancelled')
     cold.workers[1]!.emit('error', new Error('second cold start failed'))
-    await expect(second).rejects.toThrow('second cold start failed')
     cold.workers[0]!.reply({ type: 'ready' })
     await vi.waitFor(() => expect(cold.workers[0]!.posted).toHaveLength(1))
     cold.workers[0]!.reply(metadataReply(cold.workers[0]!.posted[0]!.id, 5))
-    expect(await first).toMatchObject({ kind: 'metadata', cursor: { sequence: 5 } })
+    expect(await second).toMatchObject({ kind: 'metadata', cursor: { sequence: 5 } })
   })
 
   it('isolates a live reader crash to its active read and drops aborted or closed waiting reads', async () => {

@@ -5,7 +5,7 @@ import { JournalReaderRunningRecord, type PendingRead } from './journal-sql-read
 
 import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sql-reader-spawn'
 
-import { journalReaderStartTimeoutError, restoreJournalSqlFailure } from '../journal-sql-failure'
+import * as journalSqlFailure from '../journal-sql-failure'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import {
   abortSignalReason,
@@ -81,9 +81,9 @@ export class ReaderSlot {
     }
     this.running = new JournalReaderRunningRecord(claimJournalReaderRecord(this))
     const startup = setTimeout(() => {
-      this.fail(journalReaderStartTimeoutError())
+      this.fail(journalSqlFailure.journalReaderStartTimeoutError())
       void this.close()
-    }, 10000)
+    }, journalSqlFailure.JOURNAL_READER_START_TIMEOUT_MS)
     void this.ready.promise.finally(() => clearTimeout(startup)).catch(() => {})
     // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
     this.worker.on('message', (reply: JournalSqlReaderReply, release?: () => void) => {
@@ -109,7 +109,7 @@ export class ReaderSlot {
       }
       if (reply.type === 'failed') {
         release?.()
-        const error = restoreJournalSqlFailure(reply.error)
+        const error = journalSqlFailure.restoreJournalSqlFailure(reply.error)
         pending?.reject(error)
         if (reply.id === undefined) {
           this.fail(error)

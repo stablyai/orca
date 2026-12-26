@@ -1,4 +1,5 @@
 import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { JOURNAL_READER_START_TIMEOUT_MS } from '../journal-sql-failure'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type {
   JournalSqlReaderOperation,
@@ -14,7 +15,6 @@ type WaitingRead = {
   operation: JournalSqlReaderOperation
   options: ReaderSlotRequestOptions
   cleanup: boolean
-  seq: number
   enqueuedAt: number
   detachAbort: () => void
   resolve: (result: JournalSqlReaderResult) => void
@@ -28,9 +28,7 @@ const isCleanup = (op: JournalSqlReaderOperation) =>
 export class JournalSqlReaderLine {
   private readonly priority = new Set<WaitingRead>()
   private readonly queued = new Set<WaitingRead>()
-  private readonly startedSeq = new WeakMap<ReaderSlot, number>()
   private cleanupWaiting = 0
-  private nextSeq = 0
 
   constructor(
     private readonly slots: readonly ReaderSlot[],
@@ -117,7 +115,6 @@ export class JournalSqlReaderLine {
         operation,
         options,
         cleanup,
-        seq: ++this.nextSeq,
         enqueuedAt: Date.now(),
         detachAbort: () => signal?.removeEventListener('abort', onAbort),
         resolve,
@@ -161,19 +158,19 @@ export class JournalSqlReaderLine {
         return
       }
       try {
-        this.startedSeq.set(this.startReader(), this.nextSeq)
+        this.startReader()
         alive++
         starting++
       } catch (error) {
         if (alive === 0) {
-          this.failUpTo(Infinity, error instanceof Error ? error : new Error(String(error)))
+          this.fail(error instanceof Error ? error : new Error(String(error)))
         }
         return
       }
     }
   }
 
-  onSlotFailed(slot: ReaderSlot, error: Error, wasOpening: boolean): void {
+  onSlotFailed(error: Error, wasOpening: boolean): void {
     if (!wasOpening) {
       this.serve()
       return
@@ -181,33 +178,15 @@ export class JournalSqlReaderLine {
     if (this.slots.some((s) => this.canServe(s) && !s.opening)) {
       return
     }
-    const cutoff = this.startedSeq.get(slot)
-    if (cutoff === undefined) {
-      if (!this.slots.some((s) => this.canServe(s))) {
-        this.failUpTo(Infinity, error)
-      }
+    if (this.slots.some((s) => this.canServe(s))) {
+      this.fail(error, Date.now() - JOURNAL_READER_START_TIMEOUT_MS)
       return
     }
-    let floor = 0
-    for (const s of this.slots) {
-      if (this.canServe(s) && s.opening && s.pendingCount === 0) {
-        const seq = this.startedSeq.get(s)
-        if (seq !== undefined && seq < cutoff && seq > floor) {
-          floor = seq
-        }
-      }
-    }
-    this.failUpTo(cutoff, error, floor)
-    if (this.waitingCount > 0) {
-      this.serve()
-    }
+    this.fail(error)
   }
 
   close(): void {
-    this.failUpTo(
-      Infinity,
-      new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
-    )
+    this.fail(new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed'))
   }
 
   private drop(queue: Set<WaitingRead>, entry: WaitingRead): boolean {
@@ -219,10 +198,10 @@ export class JournalSqlReaderLine {
     return true
   }
 
-  private failUpTo(cutoff: number, error: Error, after = 0): void {
+  private fail(error: Error, before = Infinity): void {
     for (const queue of [this.priority, this.queued]) {
       for (const entry of queue) {
-        if (entry.seq > after && entry.seq <= cutoff) {
+        if (entry.enqueuedAt <= before) {
           this.drop(queue, entry)
           entry.reject(error)
         }
