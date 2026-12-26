@@ -44,6 +44,7 @@ import {
 } from '../../../../shared/rpc-contract/google-files-params'
 import { defineMethod } from '../core'
 import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
+import { googleDownloadLimits, googleDownloadReply } from '../google-download-parts'
 
 export const GOOGLE_FILES_METHODS = [
   defineMethod({
@@ -75,7 +76,14 @@ export const GOOGLE_FILES_METHODS = [
     share: 'not-shared',
     params: DriveDownloadParams,
     handler: async (params, context) =>
-      downloadDrive(await googleApiForCaller(params, context), params.ref)
+      googleDownloadReply(
+        params,
+        await downloadDrive(
+          await googleApiForCaller(params, context),
+          params.ref,
+          googleDownloadLimits(params)
+        )
+      )
   }),
   defineMethod({
     name: 'google.drive.upload',

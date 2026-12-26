@@ -402,7 +402,20 @@
       "certificateChallengeChanged": "Die Zertifikatsanfrage hat sich geändert. Die Seite erneut laden und die neue Warnung prüfen.",
       "certificateProceedFailed": "Orca konnte diese Zertifikatsanfrage nicht genehmigen. Die Seite neu laden und erneut versuchen.",
       "certificateChallengeUnavailable": "Diese Zertifikatsanfrage ist nicht mehr verfügbar. Die Seite erneut laden, um eine neue anzufordern.",
-      "thisAddress": "diese Adresse"
+      "thisAddress": "diese Adresse",
+      "cantReachHost": "{{value0}} ist nicht erreichbar",
+      "cantLoadPage": "Diese Seite kann nicht geladen werden",
+      "blockedTitle": "{{host}} ist blockiert",
+      "blockedDescription": "Eine Erweiterung hat diese Seite blockiert. Zum Öffnen die Website in der Erweiterung zulassen und erneut versuchen.",
+      "notRunningTitle": "Auf {{host}} läuft noch nichts",
+      "notRunningDescription": "Den Entwicklungsserver für diese Adresse starten.",
+      "refusedTitle": "{{host}} hat die Verbindung abgelehnt",
+      "refusedDescription": "Die Website ist möglicherweise nicht verfügbar oder die Adresse ist falsch.",
+      "dnsTitle": "{{host}} konnte nicht gefunden werden",
+      "dnsDescription": "Die Adresse auf Tippfehler prüfen.",
+      "offlineTitle": "Keine Netzwerkverbindung",
+      "timeoutTitle": "{{host}} hat zu lange zum Antworten gebraucht",
+      "resetTitle": "Die Verbindung zu {{host}} wurde unterbrochen"
     },
     "pagePrompt": {
       "downloadStarted": "Wird auf dem Host nach {{path}} heruntergeladen",
@@ -6172,6 +6185,7 @@
       "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
+      "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
       "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"

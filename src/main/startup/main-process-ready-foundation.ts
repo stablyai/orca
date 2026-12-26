@@ -165,7 +165,11 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, state.isServeMode)
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, {
+    serveMode: state.isServeMode,
+    phoneHoldsMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath)
+  })
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
