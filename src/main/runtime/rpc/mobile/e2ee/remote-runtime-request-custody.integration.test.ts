@@ -6,6 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendDesktopOneShotRequest } from '../../../../ipc/runtime-environments/requests/desktop-staged-reply-policy'
 import { E2EEChannel } from './e2ee-channel'
+import { errorResponse } from '../../responses/rpc-response'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
@@ -18,7 +19,16 @@ type Host = {
   goSilentAt: (stage: SilentStage) => Promise<void>
   close: () => Promise<void>
 }
-type HostMode = 'stall' | 'lose-reply' | 'respond' | 'stage-reply' | 'old-runtime'
+type HostMode =
+  | 'stall'
+  | 'close-handshake'
+  | 'close-preflight'
+  | 'close-reply'
+  | 'bad-reply'
+  | 'lose-reply'
+  | 'respond'
+  | 'stage-reply'
+  | 'old-runtime'
 type SilentStage = 'handshake' | 'reply'
 
 const params = { type: 'worker_done', from: 'term_worker', subject: 'Done' }
@@ -35,6 +45,10 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
   server.on('connection', (ws: WebSocket) => {
     const mode = modes.shift()
     if (mode === 'stall') {
+      return
+    }
+    if (mode === 'close-handshake') {
+      ws.once('message', () => ws.close(1011))
       return
     }
     const channel = new E2EEChannel(ws, {
@@ -61,11 +75,15 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
       const frame: Record<string, unknown> = JSON.parse(plaintext)
       frames.push(frame)
       const meta = { id: frame.id, _meta: { runtimeId: 'r' } }
-      if (frame.method === 'status.get') {
+      if (mode === (frame.method === 'status.get' ? 'close-preflight' : 'close-reply')) {
+        ws.close(1011)
+      } else if (frame.method === 'status.get') {
         const capabilities = mode === 'old-runtime' ? [] : ['orchestration.replay-only-retry.v1']
         reply(JSON.stringify({ ...meta, ok: true, result: { capabilities } }))
       } else if (frame.method === 'rpc.readStagedReply') {
         reply(JSON.stringify({ ...meta, ok: true, result: { text: stagedText } }))
+      } else if (mode === 'bad-reply') {
+        reply('{not-json')
       } else if (mode === 'respond') {
         reply(JSON.stringify({ ...meta, ok: true, result: { sent: true } }))
       } else if (mode === 'stage-reply') {
@@ -239,4 +257,65 @@ describe('a paired request whose path dies silently', () => {
       data: { requestSent: false }
     })
   })
+})
+
+describe('a paired request whose connection fails', () => {
+  const keyed = { ...envelope, orchestrationContractVersion: 1 }
+
+  function failure(host: Host, callEnvelope?: typeof keyed): Promise<unknown> {
+    return sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'orchestration.send',
+      params,
+      2_000,
+      callEnvelope,
+      () => {}
+    ).catch((error: unknown) => error)
+  }
+
+  it('marks a refused dial unsent', async () => {
+    const host = await startHost()
+    await host.close()
+
+    expect(await failure(host, keyed)).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: 'connect',
+      data: { requestSent: false }
+    })
+  })
+
+  it.each([
+    ['close-handshake', 'keyed', keyed, 'connect', []],
+    ['close-preflight', 'keyed', keyed, 'runtime', ['status.get']],
+    ['close-preflight', 'unkeyed', undefined, 'runtime', ['status.get']]
+  ] as const)('marks %s unsent for a %s request', async (mode, _, callEnvelope, stage, methods) => {
+    const host = await startHost(mode)
+
+    expect(await failure(host, callEnvelope)).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      pairingStage: stage,
+      data: { requestSent: false }
+    })
+    expect(host.frames.map(({ method }) => method)).toEqual(methods)
+  })
+
+  it.each([
+    ['close-reply', 'remote_runtime_unavailable'],
+    ['bad-reply', 'invalid_runtime_response']
+  ] as const)('never marks %s unsent once the request was written', async (mode, code) => {
+    const host = await startHost(mode)
+
+    const error = await failure(host, keyed)
+    expect(error).toMatchObject({ code, pairingStage: 'runtime' })
+    expect(error).not.toHaveProperty('data.requestSent')
+    expect(host.frames.map(({ method }) => method)).toEqual(['status.get', 'orchestration.send'])
+  })
+})
+
+it('never tells a caller that its request was unsent because the next hop was', () => {
+  const answer = (data: unknown) =>
+    errorResponse('r', { runtimeId: 'local' }, 'remote_runtime_unavailable', 'lost', data).error
+
+  expect(answer({ requestSent: false })).not.toHaveProperty('data')
+  expect(answer({ requestSent: false, server: 'srv' }).data).toEqual({ server: 'srv' })
 })

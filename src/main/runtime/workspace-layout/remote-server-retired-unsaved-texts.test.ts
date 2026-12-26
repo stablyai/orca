@@ -1,5 +1,5 @@
 // What happens to a paired server's stored unsaved texts when its connection is retired.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-ed
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { registerSessionHandlers } from '../../ipc/session'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 import { forgetServersExcept } from './remote-server-removed-servers'
 
@@ -72,6 +73,23 @@ const settle = (tabs: PublishedWorkspaceLayout['tabs'] = []): boolean =>
 async function restart(): Promise<void> {
   layouts.partitions.dispose()
   await launch()
+}
+
+/** To an older Orca, with a tab that cannot be handed back. */
+const downgrade = (): void => {
+  settle([
+    {
+      id: 'future',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a tab kind only a newer server knows.
+      kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
+      entityId: 'future',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    }
+  ])
+  layouts.partitions.onPureClientDowngraded(ENV)
 }
 
 /** The app's own connection status for the server, which closing the connection retires. */
@@ -212,21 +230,6 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     saveToSession(...drafts)
     return layouts.partitions.overlay.noteSavedSession(ENV, windowKey, true)
   }
-  const downgrade = (): void => {
-    settle([
-      {
-        id: 'future',
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a tab kind only a newer server knows.
-        kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
-        entityId: 'future',
-        executionHostId: 'local',
-        createdAt: 1,
-        customTitle: null,
-        color: null
-      }
-    ])
-    layouts.partitions.onPureClientDowngraded(ENV)
-  }
   const unsavedFiles = (): Promise<string[]> => layouts.partitions.overlay.listUnsavedFiles(ENV)
 
   beforeEach(() => {
@@ -256,6 +259,30 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
 
     await restart()
     expect(storedTexts()).toEqual(['typed since', 'other file'])
+  })
+
+  it('keeps the text over a Disconnect before any window saved', async () => {
+    downgrade()
+    connection(1).dispose()
+    expect(storedTexts()).toEqual(['typed before'])
+    await restart()
+    expect(storedTexts()).toEqual(['typed before'])
+  })
+
+  it('keeps what the main window typed between two such downgrades when another window saves first', async () => {
+    windows = ['main', 'w2']
+    const settleSecond = () => layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+    settleSecond()
+    downgrade()
+    await saveFromWindow('main', draft('B'))
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    settleSecond()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('C') })
+    downgrade()
+    await saveFromWindow('w2', draft('B'))
+    await restart()
+    expect(storedTexts()).toContain('C')
   })
 
   it.each([
@@ -344,11 +371,19 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
     })
 
-    it('keeps its text when the main window then saves without it', async () => {
-      await saveFromWindow('w2', other('in w2'))
+    it('keeps its newest text when the main window then saves without it and that save misses the disk', async () => {
+      await saveFromWindow('w2', other('since in w2'))
+      layouts.partitions.overlay.flushOrThrow()
+      flushSessions = () => Promise.reject(new Error('disk full'))
       await saveFromWindow('main', draft('typed since'))
       await restart()
-      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+      expect(storedTexts()).toContain('since in w2')
+    })
+
+    it('keeps what it typed since when the main window, with no file open there, never saves', async () => {
+      await saveFromWindow('w2', other('since in w2'), draft('new in w2', '/ws/c.txt'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['new in w2', 'since in w2', 'typed before'])
     })
 
     it('keeps only its newer text once the session holds that', async () => {
@@ -412,6 +447,170 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
   })
 })
 
+describe('on a server that went back to an older Orca while the file with its texts was unreadable', () => {
+  const file = (): string => join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  /** Reading a folder fails with another error than a missing file, on every platform. */
+  const lock = (): void => {
+    renameSync(file(), `${file()}.held`)
+    mkdirSync(file())
+  }
+  const unlock = (): void => {
+    rmdirSync(file())
+    renameSync(`${file()}.held`, file())
+  }
+  const save = (...drafts: ReturnType<typeof draft>[]): Promise<void> => {
+    saved = {
+      ...saved,
+      unifiedTabs: { [WS]: [] },
+      openFilesByWorktree: { [WS]: drafts.flatMap((files) => Object.values(files)) }
+    }
+    return layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
+  }
+  const readAgain = (): Promise<void> => vi.waitFor(() => layouts.partitions.overlay.flushOrThrow())
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed before') })
+    layouts.partitions.dispose()
+    lock()
+    await launch()
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  /** Both are what a quit leaves: the file itself aside, or what this run held beside it. */
+  const readableAside = (): void => {
+    const aside = readdirSync(profileDir).find((name) => name.endsWith('.unreadable'))
+    rmdirSync(join(profileDir, aside!))
+    renameSync(`${file()}.held`, join(profileDir, aside!))
+  }
+  const readableInPlace = (): void => {
+    renameSync(file(), `${file()}.run.unsaved`)
+    renameSync(`${file()}.held`, file())
+  }
+  const readableBeside = (): void => {
+    renameSync(file(), `${file()}.x.unsaved`)
+    renameSync(`${file()}.held`, `${file()}.c.unreadable`)
+  }
+  /** Now, after another start, and once the server is updated. */
+  const expectOffered = async (...texts: string[]): Promise<void> => {
+    expect(storedTexts()).toEqual(texts)
+    await restart()
+    expect(storedTexts()).toEqual(texts)
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    expect(storedTexts()).toEqual(texts)
+    await restart()
+    expect(storedTexts()).toEqual(texts)
+  }
+  const typed = 'typed since'
+  describe.each(['handed back', 'kept in their file'])('with its tabs %s', (tabs) => {
+    it.each([
+      ['is read while Orca runs', [unlock, readAgain], []],
+      ['is read only at quit', [unlock], []],
+      ['is read after typing went on', [() => save(draft(typed)), unlock, readAgain], [typed]],
+      ['is read before typing went on', [unlock, readAgain, () => save(draft(typed))], [typed]],
+      ['is read at quit after typing went on', [() => save(draft(typed)), unlock], [typed]],
+      ['was set aside at quit', [() => save(draft(typed))], [typed], readableAside],
+      ['was locked over the quit', [() => save(draft(typed))], [typed], readableInPlace],
+      ['was set aside by an earlier quit', [() => save(draft(typed))], [typed], readableBeside]
+    ])('offers its texts at the next start when it %s', async (_, steps, since, afterQuit?) => {
+      if (tabs === 'handed back') {
+        layouts.partitions.onPureClientDowngraded(ENV)
+      } else {
+        downgrade()
+      }
+      for (const step of steps) {
+        await step()
+      }
+      layouts.partitions.dispose()
+      afterQuit?.()
+      await launch()
+      await expectOffered(...since, 'typed before')
+    })
+  })
+  it('keeps a text typed before it went back, also when no window saves again', async () => {
+    settle()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft(typed) })
+    layouts.partitions.onPureClientDowngraded(ENV)
+    unlock()
+    await restart()
+    await expectOffered(typed, 'typed before')
+  })
+
+  it.each(['session:set', 'session:patch'])(
+    'keeps the texts read after the window started when it saves through %s',
+    async (channel) => {
+      settle()
+      unlock()
+      await readAgain()
+      layouts.partitions.onPureClientDowngraded(ENV)
+      const next = {
+        ...saved,
+        unifiedTabs: { [WS]: [] },
+        openFilesByWorktree: { [WS]: Object.values(draft(typed)) }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      await sessionHandlers().get(channel)!(
+        ...([{}, next, toRuntimeExecutionHostId(ENV)] as never[])
+      )
+      await restart()
+      await expectOffered(typed, 'typed before')
+    }
+  )
+
+  it('keeps the newest text over several starts that could not read the file', async () => {
+    /** What this run held goes beside the file, which stays unreadable. */
+    const restartLocked = async (copy: string): Promise<void> => {
+      layouts.partitions.dispose()
+      const aside = readdirSync(profileDir).find((name) => name.endsWith('.unreadable'))
+      if (aside) {
+        rmdirSync(join(profileDir, aside))
+        renameSync(file(), `${file()}.${copy}.unsaved`)
+        mkdirSync(file())
+      }
+      await launch()
+    }
+    const update = (): void => {
+      layouts.partitions.onPureClientActivated(ENV)
+      settle()
+    }
+    await save(draft('A'))
+    await restartLocked('1')
+    update()
+    downgrade()
+    await save(draft('A'))
+    await restartLocked('2')
+    update()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('C') })
+    unlock()
+    await restart()
+    update()
+    await restart()
+    expect(storedTexts()).toEqual(expect.arrayContaining(['typed before', 'A', 'C']))
+  })
+
+  it('deletes the unread texts of a removed server', async () => {
+    downgrade()
+    layouts.partitions.onEnvironmentRemoved(ENV)
+    unlock()
+    await restart()
+    expect(storedTexts()).toEqual([])
+  })
+
+  it('brings back no text discarded after the server was updated', async () => {
+    downgrade()
+    await save(draft(typed))
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+      draftsRemove: Object.keys(draft(typed))
+    })
+    unlock()
+    await restart()
+    await expectOffered('typed before')
+  })
+})
+
 it('keeps a text typed while disconnected beside a kept one of the same file', async () => {
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('kept') })
   await restart()
@@ -421,6 +620,35 @@ it('keeps a text typed while disconnected beside a kept one of the same file', a
   layouts.partitions.onPureClientActivated(ENV)
   settle()
   expect(storedTexts()).toEqual(['typed while disconnected', 'kept'])
+})
+
+it.each([
+  [
+    'kept over a Disconnect',
+    async () => {
+      layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('kept') })
+      await restart()
+      connection(1).dispose()
+      layouts.partitions.onPureClientActivated(ENV)
+      settle()
+    }
+  ],
+  [
+    'a move handed over',
+    () =>
+      layouts.partitions.overlay.addCommittedMoveDrafts(ENV, {
+        migrationId: 'move',
+        drafts: { [WS]: Object.values(draft('kept')) },
+        hiddenFromWindows: true
+      })
+  ]
+])('keeps a text %s when the server goes back and the window saves without it', async (_, keep) => {
+  await keep()
+  layouts.partitions.onPureClientDowngraded(ENV)
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+  await layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
+  await restart()
+  expect(storedTexts()).toEqual(['kept'])
 })
 
 it('gives the text back once when Orca was closed while disconnected', async () => {

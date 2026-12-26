@@ -66,6 +66,7 @@ const RENDERER_KEYS = [
   ...UPLOAD_FAILS.map((k) => `upload_initial_${k}` as const),
   ...UPLOAD_FAILS.map((k) => `upload_retry_${k}` as const),
   'bot_item_show_ok',
+  'bot_item_show_worker_deadline',
   'bot_item_show_timeout',
   'bot_item_show_busy',
   'bot_item_show_unavailable',

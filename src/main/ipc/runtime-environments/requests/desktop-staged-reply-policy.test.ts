@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   setRemoteRuntimeOneLink,
   clearRemoteRuntimeOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { SharedControlRawRequest } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import * as staged from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import { remoteOutcomesEventSchemas } from '../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { SharedControlRawRequest } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { remoteOutcomesEventSchemas } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import type { RpcRequest } from '../../../runtime/rpc/core'
 import { errorResponse, successResponse } from '../../../runtime/rpc/responses/rpc-response'
 import { limitRuntimeRpcReplySize } from '../../../runtime/rpc/server/runtime-rpc-reply-size-limit'
@@ -23,7 +23,7 @@ const socketMocks = vi.hoisted(() => ({ sendOnSocket: vi.fn() }))
 vi.mock('../../../telemetry/remote-outcome-rollup', () => ({
   recordRemoteOutcome: telemetryMocks.recordRemoteOutcome
 }))
-vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket', () => ({
+vi.mock('#shared/remote-runtime/requests/remote-runtime-request-own-socket', () => ({
   sendRemoteRuntimeRequestOnOwnSocket: socketMocks.sendOnSocket
 }))
 

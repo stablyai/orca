@@ -1,19 +1,19 @@
 import {
   remoteRuntimeOneLinkFor,
   sendRemoteRuntimeRequestOnOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import type { SharedControlRequestHandler } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES as BASE_CAPS } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
+import type { SharedControlRequestHandler } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES as BASE_CAPS } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import {
   readStagedReplyWithBudget,
   sendSharedControlRequestInParts,
   type StagedReplyOutcome
-} from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import * as staged from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
