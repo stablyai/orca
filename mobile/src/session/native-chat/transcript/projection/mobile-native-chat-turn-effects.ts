@@ -1,10 +1,12 @@
 // What a settled turn changed on the side (items, memory, an automation it saved) is said once, beside
 // its reply's Copy, instead of as rows of its own. While the turn runs, and for changes with no reply to
 // sit under, each keeps its own line.
-import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import { isImageOperation } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-generated-image'
-import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import {
+  nativeChatBotNoteAskedItems,
+  nativeChatSavedAutomationDrawsWebhookCard
+} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
@@ -40,8 +42,8 @@ function effectPlace(message: NativeChatMessage): MobileNativeChatEffectPlace | 
   }
   const saved = message.automationSaved
   if (saved) {
-    // A wait shows its own state, and a webhook its URL.
-    return saved.automation.once || automationHookId(saved.automation) ? null : 'row'
+    // A wait shows its own state, and a webhook card its URL.
+    return saved.automation.once || nativeChatSavedAutomationDrawsWebhookCard(saved) ? null : 'row'
   }
   const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
   // A tidy-up runs on its own, and a soul or memory your message brought was changed before the turn:

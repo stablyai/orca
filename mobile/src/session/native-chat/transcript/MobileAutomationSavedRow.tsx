@@ -26,6 +26,7 @@ import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { MobileWebhookSetupCard } from './bot-cards/MobileWebhookSetupCard'
 import { automationHookId } from '../../../../../src/shared/automation-event-triggers'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import {
   MobileAutomationRunMessage,
   useMobileAutomationRowWording
@@ -98,8 +99,11 @@ export function MobileAutomationSavedMessage({
             .join(' · ')
   const at = waitState ? waitRowTime(waitState, message.timestamp) : message.timestamp
   const meta = scaledType(typography.metaSize, fontScale, 4)
-  // A wait keeps its row: its state and deadline matter more than a URL it can also start on.
-  const hookId = message.automationSaved && !waitState ? automationHookId(automation) : null
+  // A wait keeps its row: its state and deadline matter more than a URL it can also start on. The
+  // fold, row gaps and height estimate read the same rule, so the card is never folded away.
+  const hookId = nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved)
+    ? automationHookId(automation)
+    : null
   if (hookId) {
     // Its URL is what the user needs next, so a webhook automation is a card, not a folded row.
     return (

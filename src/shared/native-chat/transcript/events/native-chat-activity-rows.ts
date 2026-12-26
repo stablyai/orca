@@ -10,6 +10,7 @@ import {
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '../bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
 import { PI_GOAL_EVENT_PRESENTATION } from '../notices/pi-goal-event'
@@ -41,8 +42,11 @@ const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
 ])
 
 export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): boolean {
+  if (message.automationSaved) {
+    // A webhook automation draws as its boxed setup card.
+    return !nativeChatSavedAutomationDrawsWebhookCard(message.automationSaved)
+  }
   if (
-    message.automationSaved ||
     message.automationRunNotStarted ||
     message.waitEnded ||
     (message.role === 'user' && message.automationRun)
