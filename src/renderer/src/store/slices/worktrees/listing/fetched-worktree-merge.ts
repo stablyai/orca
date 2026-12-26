@@ -1,4 +1,5 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
+import { noteAppliedWorktreeScan } from './worktree-refresh-result'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
 import {
   appliedWorktreeCatalogAuthorityPatch,
@@ -216,6 +217,7 @@ export function mergeFetchedWorktrees(
     }
   })
   if (decision.outcome === 'applied') {
+    noteAppliedWorktreeScan(args.repoId, args.refresh)
     if (!get().hasAppliedWorktreeListing) {
       // Why: the sidebar's empty state needs a real listing, not the placeholders session hydration seeds.
       set({ hasAppliedWorktreeListing: true })
