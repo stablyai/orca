@@ -133,6 +133,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
+  refused?: (id: string | null) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
@@ -211,7 +212,7 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
-    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const guesses = input.recordsRenewed ? undefined : settings.accountFallbackCooldowns?.[provider]
     const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
     const renewed = Object.keys(raw).filter((key) => {
       if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
@@ -276,9 +277,9 @@ export async function resolveNextHostAccount(input: {
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    if (usage === 'spent') {
+    if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
       skip(account, 'coolingDown')
-      coolingDown.push({ payers, reading: latest })
+      coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
     if (usage === 'unknown') {
