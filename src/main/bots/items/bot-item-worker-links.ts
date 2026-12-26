@@ -125,25 +125,34 @@ export class LinkedWorkerPhases {
   notifier(
     openedStore: () => BotItemsRemote | null,
     notify: (botIds: string[]) => void
-  ): (dispatchId: string) => void {
-    const pending = new Set<string>()
+  ): (dispatchId: string, coveredBot: string | null) => void {
+    let pending = new Map<string, string | null>()
     async function flush(): Promise<void> {
-      const refs = [...pending]
-      pending.clear()
+      const covered = pending
+      pending = new Map()
       const store = openedStore()
       if (!store) {
         return
       }
-      const uids = await store.itemsLinking('dispatch', refs)
+      const links = await store.linksTo('dispatch', [...covered.keys()])
+      const uids = [...new Set(links.map((link) => link.itemUid))]
       if (!uids.length) {
         return
       }
       const { items } = await store.ownerStatusTargets(uids)
-      if (items.length && store === openedStore()) {
-        notify([...new Set(items.map((item) => item.ownerBotId))])
+      const owners = new Map(items.map((item) => [item.uid, item.ownerBotId]))
+      const recipients = new Set<string>()
+      for (const { itemUid, ref } of links) {
+        const owner = owners.get(itemUid)
+        if (owner && owner !== covered.get(ref)) {
+          recipients.add(owner)
+        }
+      }
+      if (recipients.size && store === openedStore()) {
+        notify([...recipients])
       }
     }
-    return (id) => {
+    return (id, coveredBot) => {
       const refs = this.dispatches.keysFor(id)
       if (refs.size && !pending.size) {
         queueMicrotask(
@@ -151,7 +160,8 @@ export class LinkedWorkerPhases {
         )
       }
       for (const ref of refs) {
-        pending.add(ref)
+        const prior = pending.get(ref)
+        pending.set(ref, prior === undefined || prior === coveredBot ? coveredBot : null)
       }
     }
   }
