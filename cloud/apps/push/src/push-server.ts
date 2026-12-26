@@ -169,9 +169,13 @@ export function createPushServer(
     const session =
       sessions.resolveCached(bearer) ??
       (await authAdmission.run(async () => {
-        if (!invalidBearerIps.available(ip)) return null
+        if (!invalidBearerIps.available(ip)) {
+          return null
+        }
         const result = await sessions.resolve(bearer)
-        if (!result.ok) invalidBearerIps.allow(ip)
+        if (!result.ok) {
+          invalidBearerIps.allow(ip)
+        }
         return result
       }))
     if (!session) {
