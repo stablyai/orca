@@ -31,7 +31,7 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.graphLifecycle.headlessFallback.restore()
+    this.parts.graph.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
     return this.parts.tabs.mainWritesSessionRows(worktreeId)
@@ -196,7 +196,7 @@ export async function setupTerminals(
   }
   // The desktop window shows each of `tabIds` in its worktree (the user clicked it).
   const showInWindow = async (...tabIds: string[]) => {
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
     const views = tabIds.map((tabId) => {
       const id = worktreeOfTab.get(tabId)!
       const group = groupOf(id)
@@ -210,7 +210,7 @@ export async function setupTerminals(
         }
       ]
     })
-    await runtime.syncWindowGraph(1, {
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
       viewByWorkspace: Object.fromEntries(views)

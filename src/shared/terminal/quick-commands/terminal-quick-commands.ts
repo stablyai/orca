@@ -1,4 +1,5 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
   TerminalAgentQuickCommand,
@@ -238,13 +239,14 @@ const LINE_BREAK_RE = /\r\n|\r|\n/
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
-  hostPlatform?: NodeJS.Platform
+  hostPlatform?: NodeJS.Platform,
+  shellFamily?: AgentStartupShell
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  const joined = joinShellLines(lines, hostPlatform)
+  const joined = joinShellLines(lines, hostPlatform, shellFamily)
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
@@ -256,4 +258,21 @@ export function flattenTerminalQuickCommand(
           .join('; ')
       : joined
   }
+}
+
+/** For a new terminal whose host reports only its default shell: a project's own runtime can swap
+ * PowerShell and WSL, so the default counts only when both read the lines alike. */
+export function flattenTerminalQuickCommandForReportedShell(
+  command: TerminalCommandQuickCommand,
+  hostPlatform?: NodeJS.Platform,
+  reportedShellFamily?: AgentStartupShell
+): TerminalCommandQuickCommand {
+  if (reportedShellFamily !== 'powershell' && reportedShellFamily !== 'posix') {
+    return flattenTerminalQuickCommand(command, hostPlatform, reportedShellFamily)
+  }
+  const forPowerShell = flattenTerminalQuickCommand(command, hostPlatform, 'powershell')
+  const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
+  return forPowerShell.command === forPosix.command
+    ? forPowerShell
+    : flattenTerminalQuickCommand(command, hostPlatform)
 }

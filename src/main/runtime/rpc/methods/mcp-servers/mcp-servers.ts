@@ -274,6 +274,6 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSessions,
     handler: (_params, context) =>
-      onHost(context, () => context.runtime.mcpStaleTerminals.restartIdle())
+      onHost(context, () => context.runtime.parts.usageLimits.mcpStaleTerminals.restartIdle())
   })
 ]
