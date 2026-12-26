@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
+import { stripComments } from '../../static-analysis/ratchet-baseline/ratchet-baseline.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-growth.json'
@@ -103,10 +104,19 @@ function pairByName(earlier, edited, nearCap) {
   return { paired, gone: [...unpaired.values()].flat() }
 }
 
-/** A small wrapper may keep the name of a function whose body moved to a new one: compare that body. */
+/** Whether `fn` calls, renders or passes on the function called `name`. */
+function uses(fn, name) {
+  return stripComments(fn.text)
+    .match(/[\w$]+/g)
+    .includes(name)
+}
+
+/** A small wrapper may keep the name of a function whose body moved to one it uses: compare that body. */
 function followMovedBodies(paired, cap) {
   for (const wrapper of paired.filter(({ was, size }) => was > cap && size <= cap)) {
-    const body = paired.find(({ was, size }) => was === 0 && size > cap && size <= wrapper.was)
+    const body = paired.find(
+      ({ was, size, name }) => was === 0 && size > cap && size <= wrapper.was && uses(wrapper, name)
+    )
     if (body) {
       body.was = wrapper.was
       wrapper.was = 0
