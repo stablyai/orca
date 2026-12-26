@@ -14,7 +14,7 @@ export async function answerLarkReply(
   deps: LarkBridgeDeps
 ): Promise<boolean> {
   const { app, event, bot, text } = routed
-  if (!event.parentId || event.msgType !== 'text') {
+  if (!event.parentId) {
     return false
   }
   const cards = deps.getRouter().promptCards
@@ -34,7 +34,7 @@ export async function answerLarkReply(
     host: deps.host,
     cards,
     card,
-    text,
+    text: event.msgType === 'text' ? text : '',
     allowed:
       !routed.via &&
       event.senderType === 'user' &&

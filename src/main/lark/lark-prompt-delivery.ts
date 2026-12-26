@@ -5,7 +5,10 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
+import type {
+  PostedCard,
+  PromptCardRetirement
+} from '../external-conversations/connector-prompt-cards'
 import {
   buildNoteCard,
   buildPromptCard,
@@ -40,7 +43,7 @@ export async function postLarkPromptCard(
   prompt: ConnectorPrompt,
   replyInThreadDisabled: Set<string>,
   options: { note?: LarkCardText; remember?: (id: string) => Promise<void> } = {}
-): Promise<LarkPendingPrompt | null> {
+): Promise<PostedCard<LarkPendingPrompt> | null> {
   const pending = () => buildNoteCard(larkCardText((words) => words.needsAttention))
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
@@ -111,25 +114,24 @@ export async function postLarkPromptCard(
     )
     return null
   }
-  // The initial note is also the fallback if saving the ID or activating the card fails.
-  if (options.remember && sent.messageId) {
-    await options.remember(sent.messageId)
-    await client.patchCardMessage(sent.messageId, card)
+  const { messageId } = sent
+  if (!messageId) {
+    return null
   }
-  return sent.messageId
-    ? {
-        appId: target.appId,
-        externalId,
-        promptId: prompt.promptId,
-        kind: prompt.kind,
-        title,
-        openMessageId: sent.messageId,
-        chatId: target.chatId,
-        isGroup: target.isGroup,
-        ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
-        options: prompt.options
-      }
-    : null
+  await options.remember?.(messageId)
+  return {
+    activate: options.remember ? () => client.patchCardMessage(messageId, card) : undefined,
+    appId: target.appId,
+    externalId,
+    promptId: prompt.promptId,
+    kind: prompt.kind,
+    title,
+    openMessageId: messageId,
+    chatId: target.chatId,
+    isGroup: target.isGroup,
+    ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
+    options: prompt.options
+  }
 }
 
 function escapeLarkMarkdownInline(text: string): string {

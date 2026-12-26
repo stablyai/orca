@@ -4,6 +4,7 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   ConnectorPromptCards,
+  PostedCard,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -81,7 +82,7 @@ export async function postTelegramPrompt(
   externalId: string,
   prompt: ConnectorPrompt,
   acceptsReply = false
-): Promise<PendingTelegramPrompt | null> {
+): Promise<PostedCard<PendingTelegramPrompt> | null> {
   if (prompt.kind !== 'unsupported' && prompt.options.length === 0) {
     return null
   }
@@ -121,10 +122,12 @@ export async function postTelegramPrompt(
   }
   if (acceptsReply) {
     await stateStore.rememberQuestionCard(telegramBotId, chatId, msg.message_id)
-    await client.editMessageText({ chatId, messageId: msg.message_id, ...content })
   }
   await stateStore.addMessageToThread(telegramBotId, externalId, msg.message_id)
   return {
+    activate: acceptsReply
+      ? () => client.editMessageText({ chatId, messageId: msg.message_id, ...content })
+      : undefined,
     token,
     externalId,
     promptId: prompt.promptId,
@@ -195,7 +198,7 @@ export async function answerTelegramReply(
 ): Promise<boolean> {
   const { bot, botRef, message, senderId, externalId, text } = routed
   const parent = message.reply_to_message
-  if (!parent || !message.text) {
+  if (!parent) {
     return false
   }
   const card = prompts.findReply(
@@ -217,7 +220,7 @@ export async function answerTelegramReply(
     cards: prompts,
     isStale,
     card,
-    text,
+    text: message.text ? text : '',
     allowed: canActOnLocalConversation(
       bot,
       'telegram',

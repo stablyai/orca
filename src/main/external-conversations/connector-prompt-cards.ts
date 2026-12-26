@@ -10,9 +10,11 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+export type PostedCard<C> = C & { activate?: () => Promise<unknown> }
+
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
-  post: (prompt: ConnectorPrompt, acceptsReply: boolean) => Promise<C | null>
+  post: (prompt: ConnectorPrompt, acceptsReply: boolean) => Promise<PostedCard<C> | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
@@ -101,7 +103,7 @@ export class ConnectorPromptCards<C> {
     }
     this.slots.set(key, slot)
     await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
-    let card: C | null
+    let card: PostedCard<C> | null
     try {
       card = slot.retired ? null : await ops.post(event.prompt, slot.acceptsReply)
     } catch (error) {
@@ -116,7 +118,21 @@ export class ConnectorPromptCards<C> {
       await ops.retire([card], slot.retired)
     } else {
       slot.card = card
-      if (card && event.prompt.kind !== 'unsupported') {
+      // A lost edit acknowledgement can leave the question visible. Keep its reply target live.
+      if (card?.activate) {
+        const activate = card.activate
+        delete card.activate
+        try {
+          await activate()
+        } catch {
+          if (!slot.retired) {
+            await activate().catch(() =>
+              console.warn('[connectors] question card edit unconfirmed')
+            )
+          }
+        }
+      }
+      if (card && !slot.retired && event.prompt.kind !== 'unsupported') {
         ops.onShown?.(promptId)
       }
     }

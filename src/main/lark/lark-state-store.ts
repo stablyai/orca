@@ -107,7 +107,8 @@ export class LarkStateStore {
 
   rememberQuestionCard(appId: string, messageId: string): Promise<void> {
     this.questionCards.set(pairKey(appId, messageId), { appId, messageId })
-    this.schedulePersist()
+    // An in-flight post can outlast close(), which disables debounced writes.
+    this.dirty = true
     return this.flush({ throwOnError: true })
   }
 
