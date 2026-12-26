@@ -48,7 +48,8 @@ export const BotLookAroundSet = lazyZodSchema(() =>
     /** Absent: the bot whose chat ran the command. */
     botId: OptionalString,
     callerSessionId: OptionalString,
-    on: z.boolean().optional(),
+    /** Null follows the host's default again; older hosts refuse it. */
+    on: z.boolean().nullable().optional(),
     every: z.enum(LOOK_AROUND_EVERY_CHOICES).optional(),
     weekdaysOnly: z.boolean().optional(),
     focus: z.string().trim().max(LOOK_AROUND_FOCUS_MAX_LENGTH).optional()

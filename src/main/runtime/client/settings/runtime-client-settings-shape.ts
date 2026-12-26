@@ -2,6 +2,7 @@
 
 import type * as z from 'zod'
 import { isBotsEnabled } from '../../../../shared/bots-switch'
+import { hostLookAroundDefault } from '#shared/bots/look-around/bot-look-around'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ReportedHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
@@ -55,6 +56,7 @@ export type RuntimeClientSettings = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'botFollowUps'
+  | 'botLookAroundDefault'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
 > & {
@@ -85,16 +87,25 @@ export function projectRuntimeClientSettingsDefaults(
     Partial<
       Pick<
         GlobalSettings,
-        'localWindowsRuntimeDefault' | 'botsEnabled' | 'sourceControlAi' | 'commitMessageAi'
+        | 'localWindowsRuntimeDefault'
+        | 'botsEnabled'
+        | 'botLookAroundDefault'
+        | 'sourceControlAi'
+        | 'commitMessageAi'
       >
     >,
   isHeadless: boolean
 ): Pick<
   RuntimeClientSettings,
-  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled' | 'chatNaming'
+  | 'nativeChatDefaults'
+  | 'localWindowsRuntimeDefault'
+  | 'botsEnabled'
+  | 'botLookAroundDefault'
+  | 'chatNaming'
 > {
   return {
     botsEnabled: isBotsEnabled(settings),
+    botLookAroundDefault: hostLookAroundDefault(settings).on,
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
@@ -114,23 +125,20 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, and chat naming when edited.
+type KeyEchoedWhenEdited =
+  | HostTerminalThemeSettingKey
+  | 'botsEnabled'
+  | 'botLookAroundDefault'
+  | 'antigravityChatNaming'
+  | 'chatNaming'
+
+/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, their Look around default, themes, and chat naming when edited.
  *  Settings marked `leftOutOfUpdateReply` are read-only for paired clients, so web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  | HostTerminalThemeSettingKey
-  | 'botsEnabled'
-  | 'antigravityChatNaming'
-  | 'chatNaming'
-  | SettingLeftOutOfUpdateReply
-  | 'localWindowsRuntimeDefault'
+  KeyEchoedWhenEdited | SettingLeftOutOfUpdateReply | 'localWindowsRuntimeDefault'
 > &
-  Partial<
-    Pick<
-      RuntimeClientSettings,
-      HostTerminalThemeSettingKey | 'botsEnabled' | 'antigravityChatNaming' | 'chatNaming'
-    >
-  >
+  Partial<Pick<RuntimeClientSettings, KeyEchoedWhenEdited>>
 
 /** Strip desktop-only chatNaming from settings replies sent to non-desktop callers (#72122). */
 export function omitChatNamingForNonDesktopCaller<T extends { chatNaming?: unknown }>(
@@ -151,6 +159,7 @@ export function projectRuntimeClientSettingsUpdateReply(
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
+    botLookAroundDefault,
     antigravityChatNaming,
     chatNaming,
     terminalThemeDark,
@@ -161,6 +170,7 @@ export function projectRuntimeClientSettingsUpdateReply(
   return {
     ...rest,
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
+    ...(updates.botLookAroundDefault !== undefined ? { botLookAroundDefault } : {}),
     ...(updates.antigravityChatNaming !== undefined ? { antigravityChatNaming } : {}),
     ...(updates.chatNaming !== undefined && chatNaming !== undefined ? { chatNaming } : {}),
     ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)

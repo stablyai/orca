@@ -245,7 +245,7 @@ export const BotSchema = lazyZodSchema(() =>
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
-    /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
+    /** Look around, once changed; absent follows the host's default. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);

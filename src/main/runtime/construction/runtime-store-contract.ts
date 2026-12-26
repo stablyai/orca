@@ -211,6 +211,8 @@ export type RuntimeStore = {
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
+    botLookAroundDefault?: GlobalSettings['botLookAroundDefault']
+    botLookAroundDefaultSince?: GlobalSettings['botLookAroundDefaultSince']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']

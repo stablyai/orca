@@ -44,7 +44,11 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const every = getOptionalStringFlag(flags, 'every')
     const focus = flags.get('focus')
-    const on = choice(flags, 'on', 'off')
+    const chosen = choice(flags, 'on', 'off')
+    if (chosen !== undefined && flags.get('default') === true) {
+      throw new RuntimeClientError('invalid_argument', 'Use --default without --on or --off')
+    }
+    const on = flags.get('default') === true ? null : chosen
     const weekdaysOnly = choice(flags, 'weekdays-only', 'every-day')
     const result = await callBots<{ change: string }>(client, 'bots.lookAround.set', {
       ...callerChat(),

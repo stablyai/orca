@@ -101,6 +101,7 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
     bots.setBotChatTree(hosts.runtimeBotChatTreeIndex(service))
     commands.automation.botChat = hosts.withGroupRoomChats(service, commands.automation.botChat)
     hosts.followBotPermissionDefault(service, onSettingsChanged)
+    hosts.followLookAroundDefault(service, onSettingsChanged)
   })
   watchPairedServerAskListening(service, onSettingsChanged)
   syncPRAutoRefreshCadence(store)

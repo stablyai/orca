@@ -52,7 +52,7 @@ export const BOT_CREATE_METHOD = defineMethod({
         if (!made.bot) {
           throw new InvalidArgumentError('A bot was already created from that card, then deleted.')
         }
-        return { bot: made.bot }
+        return { bot: runtime.bots.lookAround.one(made.bot) }
       }
       bot = made.bot!
     } else if (fromTemplate) {
@@ -60,6 +60,8 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    // A bot made from a card, share or template can come back as its saved record.
+    bot = runtime.bots.lookAround.one(bot)
     if (bot.projectId) {
       runtime.notifyMcpServersChanged?.()
     }

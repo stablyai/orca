@@ -15,6 +15,7 @@ type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: b
 /**
  * A bot host's own "Enable bots", which every device and phone paired to it follows; null until
  * read, and `unreadable` once the host failed to answer. Turning it changes that host's setting.
+ * `lookAroundDefault` is null too on a host from before that setting, which would refuse a change.
  */
 export function useServerBotsEnabled(
   hostId: ExecutionHostId,
@@ -24,6 +25,8 @@ export function useServerBotsEnabled(
   unreadable: boolean
   blocked: boolean
   set: (enabled: boolean) => Promise<void>
+  lookAroundDefault: boolean | null
+  setLookAroundDefault: (on: boolean) => Promise<void>
 } {
   const t = useTranslate()
   // A null answer means the host failed to answer before any read succeeded.
@@ -62,30 +65,45 @@ export function useServerBotsEnabled(
       unsubscribe()
     }
   }, [hostId])
+  const save = async (
+    updates: Pick<GlobalSettings, 'botsEnabled' | 'botLookAroundDefault'>
+  ): Promise<void> => {
+    if (blocked) {
+      return
+    }
+    try {
+      const updated = await callRuntimeRpc<SettingsAnswer>(
+        botHostTarget(hostId),
+        'settings.update',
+        updates
+      )
+      // An update's answer leaves out the bot settings it didn't change.
+      setRead((prev) => ({
+        hostId,
+        answer: {
+          ...updated,
+          settings: {
+            ...(prev?.hostId === hostId ? prev.answer?.settings : undefined),
+            ...updated.settings
+          }
+        }
+      }))
+      await refreshBotHost(hostId)
+    } catch (error) {
+      toast.error(
+        t('settings.bots.serverEnableFailed', 'Couldn’t change bots on {{host}}.', {
+          host: hostName
+        }),
+        { description: errorMessage(error) }
+      )
+    }
+  }
   return {
     enabled: answer ? !blocked && isBotsEnabled(answer.settings) : null,
     unreadable,
     blocked,
-    set: async (enabled) => {
-      if (blocked) {
-        return
-      }
-      try {
-        const updated = await callRuntimeRpc<SettingsAnswer>(
-          botHostTarget(hostId),
-          'settings.update',
-          { botsEnabled: enabled }
-        )
-        setRead({ hostId, answer: updated })
-        await refreshBotHost(hostId)
-      } catch (error) {
-        toast.error(
-          t('settings.bots.serverEnableFailed', 'Couldn’t change bots on {{host}}.', {
-            host: hostName
-          }),
-          { description: errorMessage(error) }
-        )
-      }
-    }
+    set: (enabled) => save({ botsEnabled: enabled }),
+    lookAroundDefault: answer?.settings.botLookAroundDefault ?? null,
+    setLookAroundDefault: (on) => save({ botLookAroundDefault: on })
   }
 }
