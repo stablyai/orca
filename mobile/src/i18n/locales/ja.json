@@ -1207,7 +1207,9 @@
         "pairedComputer": "ペアリング済みのコンピュータ",
         "notConnected": "接続されていませんでした",
         "declined": "拒否しました",
-        "waitingOn": "{{computer}} での承認を待っています"
+        "waitingOn": "{{computer}} での承認を待っています",
+        "couldNotReach": "{{name}} に接続できませんでした",
+        "waiting": "回答待ち"
       },
       "offer": {
         "agentOff": "{{computer}} の Agent 設定でオフになっています",
@@ -1250,7 +1252,9 @@
         "checkFailed": "{{computer}} を確認できませんでした",
         "cantRunOn": "{{computer}} では実行できません",
         "respondOnDesktop": "応答するにはデスクトップでこのチャットを開いてください。",
-        "updateAndRespondOnDesktop": "提案元のサーバーを更新し、デスクトップでこのチャットを開いてください。"
+        "updateAndRespondOnDesktop": "提案元のサーバーを更新し、デスクトップでこのチャットを開いてください。",
+        "fallbackTitle": "新規ボットの提案",
+        "createdCapsule": "{{name}} を作成しました"
       },
       "toolAdded": {
         "added": "追加しました",
