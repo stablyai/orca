@@ -189,7 +189,7 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === 'macos-daemon-v2' ? daemonJitPath : binaryPath) ?? null
+    const helperPath = (helper === 'macos-daemon-v3' ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled

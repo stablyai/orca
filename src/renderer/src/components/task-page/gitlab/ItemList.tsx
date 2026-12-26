@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -13,21 +13,16 @@ import {
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const {
-    gitlabItems,
-    gitlabLoading,
-    gitlabError,
-    gitlabEmptyState,
-    displayedGitLabItems,
-    openGitLabDetailPage,
-    handleUseGitLabItem
-  } = model
+  const { gitlabEmptyState } = groups.gitlabPage
+  const { openGitLabDetailPage } = groups.codeHostDetail
+  const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
+  const { handleUseGitLabItem } = groups.workspaceActions
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">

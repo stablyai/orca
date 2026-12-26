@@ -11,7 +11,6 @@ import {
 } from './bot-items'
 import {
   applyPreparedBotItemUpload,
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
   discardBotItemPendingUpload,
   hasBotItemPendingUpload,
   pendingCommentImages,
@@ -21,18 +20,15 @@ import {
   type BotItemPendingComment,
   type BotItemPendingCommentDelivery,
   type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
   type BotItemPendingIntent
 } from './bot-item-pending-comment-uploads'
 import { hasErrorCode } from '../../errors/errno-code'
 
-export {
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
-  type BotItemPendingComment,
-  type BotItemPendingCommentDelivery,
-  type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
-  type BotItemPendingIntent
+export type {
+  BotItemPendingComment,
+  BotItemPendingCommentDelivery,
+  BotItemPendingComments,
+  BotItemPendingIntent
 }
 
 /** The sent comments the read shows now, in send order. By the host's event id, or by the request id

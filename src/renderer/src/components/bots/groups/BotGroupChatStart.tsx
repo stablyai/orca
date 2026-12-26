@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botGroupSingleRecipient } from '../../../../../shared/bots/bot-group-mentions'
+import { botGroupSingleRecipient } from '../../../../../shared/bots/groups/bot-group-mentions'
 import { subscribeToNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,

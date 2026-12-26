@@ -1,15 +1,18 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
@@ -17,8 +20,13 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -69,6 +77,12 @@ async function relaunchedChat(reset: number | null = RESET) {
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       ...sources
+    },
+    hostDeps: {
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
     }
   })
   rig = current
@@ -169,7 +183,7 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
     throw new Error('Expected mail to queue behind the failed turn')
   }
   const card = mail.value.queued.messageId
-  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  expect(await current.queuePause()).toBeNull()
   await rest()
   expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
   const sent = await pass(20_000, reading(0, NOW + 20_000))
@@ -179,6 +193,343 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   expect(await current.handoff(card)).toBeUndefined()
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
+
+type Relaunched = Awaited<ReturnType<typeof relaunchedChat>>
+
+/** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
+function queueActions({ current, fence, host, journal }: Relaunched) {
+  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
+    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  })
+  const outcome = async (
+    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
+  ) => {
+    const settled = await result
+    return settled.ok ? 'done' : settled.refusal.message
+  }
+  return {
+    queue: async (
+      text: string,
+      { mail = false, run = false, agent }: { mail?: boolean; run?: boolean; agent?: 'claude' } = {}
+    ) => {
+      const messageId = hostTestOperationId()
+      const from = { kind: 'agent' as const, senders: [], orchestration: null }
+      await journal.queuedMessages.insert({
+        messageId,
+        body: {
+          ...hostTestMessage(text),
+          ...(mail ? { from } : {}),
+          ...(run ? { origin: 'automation-run' as const } : {})
+        },
+        unattended: mail || run,
+        deliveryMode: 'queue',
+        ...(agent ? { targetSelection: { agent } } : {})
+      })
+      return messageId
+    },
+    stop: () => host.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
+    send: (messageId: string) =>
+      outcome(
+        host.queuedMessageSend(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessageSend', { messageId }),
+          messageId
+        })
+      ),
+    sendAll: async () => {
+      const reply = await host.history({ sessionId: SESSION, direction: 'tail' })
+      const cards = reply.ok ? (reply.page.queuedMessages ?? []) : []
+      const batch = {
+        revision: cards[0]!.batchRevision!,
+        // The cards the desktop shows, picked with its own projection.
+        messageIds: projectQueuedMessageCards(cards, [], {
+          queuePaused: reply.ok && !!reply.page.queuePause
+        }).map((card) => card.messageId)
+      }
+      return outcome(
+        host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesSendAll', { batch }),
+          batch
+        })
+      )
+    },
+    resume: () =>
+      outcome(
+        host.queuedMessagesResume(QUEUED_RIG_CALLER, { envelope: envelope('queuedMessagesResume') })
+      )
+  }
+}
+
+const LIMITED = 'This chat is at its usage limit.'
+
+it('refuses every queued send before the reset, then one Send frees the rest', async () => {
+  const chat = await relaunchedChat()
+  const { current, fence, journal, pass, setEnabled } = chat
+  const actions = queueActions(chat)
+  setEnabled(false)
+  const first = await actions.queue('first')
+  const second = await actions.queue('second')
+  await pass(5_000, null)
+  expect(await current.queuePause()).toBeNull()
+  expect(await actions.send(first)).toBe(LIMITED)
+  expect(await actions.sendAll()).toBe(LIMITED)
+  expect(await actions.resume()).toBe(LIMITED)
+
+  await pass(60_000, null)
+  expect(await current.queuePause()).toBeNull()
+  expect(await actions.send(first)).toBe('done')
+  await eventually(async () => expect((await current.handoff(first))?.handedOverAt).toBeDefined())
+  expect(await current.handoff(second)).toBeUndefined()
+  const id = await current.handoffId(first)
+  await current.settleAccepted(id, 'freed')
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'freed', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'freed',
+      userItemId: agentJournalSubmissionKey(id),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW + 60_000,
+      completedAt: NOW + 60_000
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await eventually(async () => expect((await current.handoff(second))?.handedOverAt).toBeDefined())
+})
+
+it('frees queued sends before the reset once the switched account has room', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  const card = await actions.queue('first')
+  await chat.pass(5_000, null)
+  expect(await actions.send(card)).toBe(LIMITED)
+  await chat.pass(20_000, reading(0, NOW + 20_000))
+  await eventually(async () => expect(await actions.send(card)).toBe('done'))
+})
+
+it('refuses queued sends with no reset of their own until the published continue time', async () => {
+  const { current, fence, journal } = await relaunchedChat(null)
+  const record = current.store.getRecord(SESSION)!
+  const { turnItemId } = (await journal.reads.usageLimitCut())!
+  const refusedAt = (now: number, limitedAccount?: string, chat = record) =>
+    usageLimitRefusal(
+      {
+        now: () => now,
+        readStatusSummary: () => ({
+          usageLimitContinue: {
+            turnItemId,
+            resetsAt: NOW,
+            continueAt: RESET,
+            limitedAccount,
+            state: 'off'
+          }
+        })
+      },
+      { sessionId: SESSION, journal },
+      chat
+    )
+  expect(await refusedAt(RESET - 1, 'other')).toMatchObject({ refusal: { message: LIMITED } })
+  expect(await refusedAt(RESET, 'other')).toBeNull()
+  // The same account can still be out of quota past the reset.
+  expect(await refusedAt(RESET - 1)).toMatchObject({ refusal: { message: LIMITED } })
+  expect(await refusedAt(RESET)).toBeNull()
+  // The chat has since moved to another provider, which that limit says nothing about.
+  const switched = { ...record, providerSwitchedAtFence: fence() + 1 }
+  expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
+})
+
+it.each(['send', 'sendAll'] as const)(
+  'refuses %s for the limited provider and lets a card for another provider go',
+  async (action) => {
+    const chat = await relaunchedChat()
+    const { current, journal } = chat
+    const actions = queueActions(chat)
+    chat.setEnabled(false)
+    const mine = await actions.queue('for the limited provider')
+    const pick = await actions.queue('for another provider', { agent: 'claude' })
+    await actions.queue('for another provider too', { agent: 'claude' })
+    expect(await actions.stop()).toMatchObject({ ok: true })
+    expect(await actions[action](mine)).toBe(LIMITED)
+
+    await journal.queuedMessages.withdraw([mine])
+    expect(await actions[action](pick)).toBe('done')
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
+  }
+)
+
+it('refuses Resume until the reset, even with only a card for another provider waiting', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('for another provider', { agent: 'claude' })
+  expect(await actions.stop()).toMatchObject({ ok: true })
+  expect(await actions.resume()).toBe(LIMITED)
+
+  await chat.pass(60_000, null)
+  expect(await actions.resume()).toBe('done')
+  await eventually(() => expect(chat.current.store.getRecord(SESSION)?.provider).toBe('claude'))
+})
+
+it('sends every shown card after the reset while an automation run waits unseen', async () => {
+  const chat = await relaunchedChat()
+  const { dispatch } = chat.current
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('first')
+  const run = await actions.queue('nightly run', { run: true })
+  await actions.queue('second')
+  await chat.pass(60_000, null)
+  expect(await chat.current.queuePause()).toBeNull()
+  const before = dispatch.mock.calls.length
+  expect(await actions.sendAll()).toBe('done')
+  await eventually(() => expect(dispatch.mock.calls).toHaveLength(before + 1))
+  const sent = JSON.stringify(dispatch.mock.calls[before]![0].body.blocks)
+  expect(sent).toContain('first')
+  expect(sent).toContain('second')
+  expect(sent).not.toContain('nightly run')
+  expect(await chat.journal.queuedMessages.get(run)).toMatchObject({ state: 'waiting' })
+})
+
+it('still shows a Stop pressed after the limit, behind mail the limit alone holds', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('agent mail', { mail: true })
+  await actions.queue('mine')
+  expect(await chat.current.queuePause()).toBeNull()
+  expect(await actions.stop()).toMatchObject({ ok: true })
+  expect(await chat.current.queuePause()).toEqual({ reason: 'stopped' })
+})
+
+it('hides a released limit from the pause bar, then shows a later limited /compact as failed', async () => {
+  const chat = await relaunchedChat()
+  const { current, fence, journal, pass } = chat
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  const first = await actions.queue('first')
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect(await journal.queuedMessages.failureHolds()).toBe(false))
+  expect(await journal.reads.usageLimitCut()).toMatchObject({ resetsAt: RESET })
+  expect(await current.queuePause()).toBeNull()
+
+  expect(await actions.send(first)).toBe('done')
+  await eventually(async () => expect((await current.handoff(first))?.handedOverAt).toBeDefined())
+  await completeContinue(chat, await current.handoffId(first), NOW + 80_000)
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'compact-entry' },
+    { ...hostTestMessage('/compact'), command: { name: 'compact' } },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await appendUsageLimitedTurn(journal, {
+    fence: fence(),
+    name: 'compact:limited',
+    at: NOW + 80_000,
+    userItemId: agentJournalSubmissionKey('compact-entry'),
+    resetsAt: NOW + 200_000
+  })
+  await actions.queue('second')
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  // The earlier release still stands, yet the bar must not need the cut read for this turn.
+  expect(journal.queuedMessages.releasedMailTurn).toBeDefined()
+  vi.spyOn(journal.reads, 'usageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+})
+
+function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
+  return {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
+    }
+  }
+}
+
+/** Queues a brief behind the usage-limited turn and returns its card. */
+async function queuedBrief(current: QueuedMessageTestRig, dispatchId?: string): Promise<string> {
+  const sent = await current.send('follow up', 'queue-if-active', taskBrief(dispatchId)).result
+  if (!sent.ok || !('queued' in sent.value)) {
+    throw new Error('Expected the brief to queue behind the limited request')
+  }
+  return sent.value.queued.messageId
+}
+
+it('hands over a task brief sent after a limit nobody continues resets', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  expect(await journal.queuedMessages.failureHolds()).toBe(false)
+  const brief = current.send('follow up', 'queue-if-active', taskBrief())
+  expect(await brief.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+  await eventually(async () =>
+    expect((await current.submission(brief.id))?.handedOverAt).toBeDefined()
+  )
+})
+
+it('releases a waiting task brief but not a queued draft once the limit resets', async () => {
+  const { current, fence, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await journal.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
+  const card = await queuedBrief(current)
+  await pass(5_000, reading(100, NOW + 5_000))
+  expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'waiting' })
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await completeContinue({ current, journal, fence }, await current.handoffId(card), NOW + 80_001)
+  expect(await journal.queuedMessages.pauses()).toMatchObject([{ messageIds: ['draft'] }])
+  expect(await journal.queuedMessages.get('draft')).toMatchObject({ state: 'waiting' })
+})
+
+it('never hands over a held brief whose Dispatch was stopped or abandoned', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  const db = new OrchestrationDb(':memory:')
+  const runtime = new OrcaRuntimeService()
+  runtime.setOrchestrationDb(db)
+  current.host.deps.queuedAgentMessageOwed = (id, from) =>
+    runtime.structuredSessionMail.owed(id, from)
+  const run = db.runs.createRun({
+    objective: 'x',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const heldBrief = async () => {
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'follow up',
+      taskRunId: run.id,
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: 3,
+      startOptions: {},
+      runtimeEpoch: 'epoch'
+    })
+    db.workerDispatches.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'queued')
+    return { dispatchId: dispatch.id, card: await queuedBrief(current, dispatch.id) }
+  }
+  try {
+    const abandoned = await heldBrief()
+    const stopped = await heldBrief()
+    const live = await heldBrief()
+    db.workerAbandonment.abandonWorkerDispatch(abandoned.dispatchId, 'epoch')
+    db.workerStops.beginWorkerStop(stopped.dispatchId, 'epoch')
+    await pass(65_000, reading(0, NOW + 65_000))
+    await pass(80_000, reading(0, NOW + 80_000))
+    await eventually(async () =>
+      expect((await current.handoff(live.card))?.handedOverAt).toBeDefined()
+    )
+    for (const { card } of [abandoned, stopped]) {
+      expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'withdrawn' })
+      expect(await current.handoff(card)).toBeUndefined()
+    }
+  } finally {
+    db.close()
+  }
 })
 
 it('discards stale quota when the chat relaunches while its account is being resolved', async () => {

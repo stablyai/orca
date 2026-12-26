@@ -5,17 +5,14 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalTerminalCensus } from '../inventory/local-terminal-census'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
+import type { RuntimeSessionTabsPublication as ScheduleMobileSessionTabsChangedMethods } from '../publication/runtime-session-tabs-publication'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../../terminal/launch/terminal-workspace-scope'
 import type { PairedRendererTerminals } from './paired-renderer-terminals'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import { SessionTitlePublishers } from '../publication/session-title-publisher'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../../terminal/query/pty-terminal-summary'
-import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../../terminal/identity/terminal-handle-bindings'
 import { tabListOfPty } from '../person/person-workspace-target'
-import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
 import { PtyBackedSessionPublication } from '../publication/pty-backed-session-publication'
 import { TerminalSurfaceRetirements } from '../terminal-retirement/terminal-surface-retirements'
 import { StatusTabListLookup } from './status-tab-list-lookup'
@@ -46,30 +43,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
   ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
 
-  protected abstract scheduleMobileSessionTabsChanged(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
-  protected abstract hasAuthoritativeWindow(): boolean
-
-  protected abstract createMobileSessionTabsDelivery(): ReturnType<
-    ScheduleMobileSessionTabsChangedMethods['createMobileSessionTabsDelivery']
-  >
-
   protected abstract toMobileSessionTabsResult(
     ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsResult']>
   ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsResult']>
 
-  protected abstract selectMobileSessionTabsListeners(
-    worktree?: string,
-    clientNavigationId?: string,
-    candidates?: Iterable<MobileSessionTabSubscription>,
-    list?: SessionTabListName
-  ): MobileSessionTabSubscription[]
-
   abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
-  protected abstract hasPaneStatusListeners(paneKey: string): boolean
-  protected abstract hasTerminalStatusListeners(): boolean
 
   abstract getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
 
@@ -86,9 +65,10 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected readonly sessionTitles = new SessionTitlePublishers({
     getGraphStatus: () => this.graphStatus,
     getWindowId: () => this.authoritativeWindowId,
-    getRendererGeneration: () => this.rendererGeneration,
+    getRendererGeneration: () => this.graphAuthority.rendererGeneration,
     hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
-    isCurrentPublisher: (...publisher) => this.windowPublishers.isCurrentPublisher(...publisher),
+    isCurrentPublisher: (...publisher) =>
+      this.graphAuthority.publishers.isCurrentPublisher(...publisher),
     getRows: () => this.mobileSessionTabsByWorktree,
     getAcceptedWindowRows: () => this.acceptedRendererMobileSnapshotByWorktree,
     mainWritesRows: (worktreeId) => this.mainWritesSessionRows(worktreeId),
@@ -101,12 +81,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getStore: () => this.store,
     getSessionHostId: (worktreeId) => this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId),
     getTerminalHandle: (ptyId) =>
-      this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId) ?? undefined,
+      this.handleByPtyId.get(ptyId) ?? this.terminalHandles.findForPty(ptyId) ?? undefined,
     getSnapshots: () => this.mobileSessionTabsByWorktree,
     getTopologyRevisions: () => this.terminalTopologyRevisionByRepoId,
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
     notifyTabsChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
-    notePaneExited: (...exit) => this.notePaneExited(...exit)
+    notePaneExited: (...exit) => this.paneStarts.noteExited(...exit)
   })
 
   private readonly headlessTabHydration = new HeadlessTabHydration(
@@ -151,7 +131,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       republishAll: () => {
         if (this.mobileSessionTabListeners.size > 0) {
           for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
-            this.scheduleMobileSessionTabsChanged(worktreeId)
+            this.sessionTabsPublication.schedule(worktreeId)
           }
         }
       }
@@ -190,18 +170,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getSnapshots: () => this.mobileSessionTabsByWorktree
   })
 
-  protected abstract notePaneExited(paneKey: string, exitCode: number, ptyId: string): void
-
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
 
   protected abstract getPtyManualTitle(
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
-
-  protected abstract findHandleForPtyRecord(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
 
   refreshAuthoritativeTerminalInventory(): ReturnType<LocalTerminalCensus['refresh']> {
     return this.localTerminalCensus.refresh()
@@ -252,18 +226,20 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     if (!options.immediate && snapshot.worktree === worktreeId) {
       const listened = options.terminalOnly
-        ? this.hasTerminalStatusListeners()
+        ? this.mobileSessionTabListeners.hearTerminalStatus()
         : options.statusPaneKeys
-          ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+          ? options.statusPaneKeys.some((paneKey) =>
+              this.mobileSessionTabListeners.hearPaneStatus(paneKey)
+            )
           : this.mobileSessionTabListeners.size > 0
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,
-        schedule: (id) => this.scheduleMobileSessionTabsChanged(id)
+        schedule: (id) => this.sessionTabsPublication.schedule(id)
       })
       return
     }
-    if (options.terminalOnly && !this.hasTerminalStatusListeners()) {
+    if (options.terminalOnly && !this.mobileSessionTabListeners.hearTerminalStatus()) {
       this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
       return
     }
@@ -275,7 +251,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       return
     }
     // Coalesce spinner-driven title/status bursts instead of broadcasting every version.
-    this.scheduleMobileSessionTabsChanged(worktreeId)
+    this.sessionTabsPublication.schedule(worktreeId)
   }
 
   /** Pays a deferred status bump before a stored snapshot is projected: at most one store per owed bump. */
@@ -300,7 +276,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       list.holder ||
       (paneKey === undefined
         ? this.mobileSessionTabListeners.size === 0
-        : !this.hasPaneStatusListeners(paneKey))
+        : !this.mobileSessionTabListeners.hearPaneStatus(paneKey))
     ) {
       return
     }

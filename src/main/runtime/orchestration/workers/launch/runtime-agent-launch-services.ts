@@ -1,5 +1,5 @@
 import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { AgentLaunchScope } from '../../../session-tabs/chat/structured-session-tab-restoration'
+import type { AgentLaunchScope } from '../../../session-tabs/chat/runtime-structured-session-tabs'
 import { OrcaRuntimeWithWriteTerminalAgentPrompt } from '../../../terminal/input/terminal-agent-prompt'
 import { ActiveWorkspaceContextResolver } from '../../../terminal/wait/active-workspace-context'
 import type { ActiveWorkspaceContext } from '../../../terminal/wait/active-worktree-context-fallback'
