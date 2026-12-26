@@ -57,6 +57,15 @@ export class PluginLinkRouteRegistry {
     return this.declaredByPlugin.get(pluginKey) ?? []
   }
 
+  /** Drops a removed plugin's routes without waiting for the next reconcile; true if any were live. */
+  withdraw(pluginKey: string): boolean {
+    const remaining = this.active.filter((route) => route.pluginKey !== pluginKey)
+    const withdrew = remaining.length < this.active.length
+    this.active = remaining
+    this.declaredByPlugin.delete(pluginKey)
+    return withdrew
+  }
+
   reconcile(
     discovered: readonly DiscoveredPlugin[],
     isApproved: (plugin: ValidDiscoveredPlugin) => boolean

@@ -94,9 +94,10 @@ Every place that approves a plugin lists its routes first:
 - **CLI approval** (`plugin-cli-approval.ts`) lists every contribution. The catalog summary holds at
   most 64 items and can cut routes off, so approvals never read it.
 
-Revocation works through the ordinary change path. Disable, uninstall, consent revoke, and kill-list
+Revocation works through the ordinary change path. Disable, consent revoke, and kill-list
 arrival all funnel into `performActivationStateReconciliation()` → `notifyChanged(true)`, which
-makes the renderer drop its table at once and refetch it. A stale cached table here is a security bug,
+makes the renderer drop its table at once and refetch it. Uninstall withdraws the plugin's routes and
+sends the same event right after the files are deleted. A stale cached table here is a security bug,
 not UI lag.
 
 ## The gate order rule — the whole safety property
