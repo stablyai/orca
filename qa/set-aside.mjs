@@ -16,11 +16,17 @@ const stop = async (d) => { for (let i = 0; i < 4 && up(d); i++) await step(`sto
 const settings = () => js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3500);return document.querySelector('[data-settings-section="wsl-hosts"]')?.innerText.replace(/\\n+/g,' | ').slice(0,700)`)
 /** both distros as new, then a first start of Orca with a home of its own */
 async function fresh(tag) { for (const d of ['qarun', 'qastop']) { q.hold(d); log(`${d} cleaned: ${left(d, 'clean')}`); await stop(d) } const r = await step('start app', () => q.startApp(tag, OFF)); if (!/page up/.test(String(r))) setup('Orca did not start'); await step('settings', q.basics); await js(`await g().updateSettings({experimentalWslHosts:true});await zz(2500);return 1`) }
+/** like fresh, but the server in qarun was put there by another Orca home, so a first Add here finds this very version installed and nothing running */
+async function served(tag) {
+  await fresh(tag + 'o'); await step('added in another home', () => q.addHost('qarun'), 300); await sleep(5000); if (!(await hosts())?.some?.((x) => x.distro === 'qarun' && x.state === 'ready')) setup('the other home did not get a ready host: ' + short(await hosts()))
+  await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(4000); await stop('qarun'); q.hold('qarun'); log('markers removed: ' + left('qarun', 'unmark').replace(/\s+/g, ' '))
+  const r = await step('start app, new home', () => q.startApp(tag, OFF)); if (!/page up/.test(String(r))) setup('Orca did not start'); await step('settings', q.basics); await js(`await g().updateSettings({experimentalWslHosts:true});await zz(2500);return 1`); const l = await listed(); log('distros ' + short(l)); if (l.some?.((x) => x[0] === 'qarun' && x[2])) setup('qarun is already a host in the new home')
+}
 const plant = (d) => { q.hold(d); const n = left(d, 'plant').trim(); log(`${d}: leftover files planted, silent program listening ${n}`); if (n !== '1') setup('nothing listens in ' + d) }
 const cases = {
   /** the question names qarun; while it is open qarun is added elsewhere and the list refreshes, so only stopped qastop is left to add */
   async named(tag) {
-    await fresh(tag); plant('qarun'); log('host section ' + await settings()); const at = [await press(`${IN}.find(b=>/^Add WSL distro$/.test(b.innerText.trim())&&!b.disabled)`), await press(`document.querySelector('#add-wsl-distro:not([disabled])')`), await press(`[...document.querySelectorAll('[role=option]')].find(e=>/^qarun/.test(e.innerText.trim()))`)]
+    await served(tag); plant('qarun'); log('host section ' + await settings()); const at = [await press(`${IN}.find(b=>/^Add WSL distro$/.test(b.innerText.trim())&&!b.disabled)`), await press(`document.querySelector('#add-wsl-distro:not([disabled])')`), await press(`[...document.querySelectorAll('[role=option]')].find(e=>/^qarun/.test(e.innerText.trim()))`)]
     await until(() => js(`return !document.querySelector('[data-slot=select-content]')`), 40000); await sleep(500); at.push(await press(`${DLG}.filter(b=>/^Add( |$)/.test(b.innerText.trim())&&!b.disabled).pop()`)); log('chosen and added, clicks ' + short(at))
     const ASIDE = `${DLG}.find(b=>/^Set aside old server files/.test(b.innerText.trim())&&!b.disabled)`; if (!await until(() => js(`return !!${ASIDE}`), 240000, 1000)) { await q.shot('named-no-offer'); setup(`Add did not offer to set files aside: ${short(await screen())}, ${left('qarun', 'look')}`) }
     log('Add refused: ' + short(await screen())); await q.shot('named-refused'); log('question opened ' + await press(ASIDE)); await sleep(1000); const before = await question(); await q.shot('named-question'); if (before?.names !== 'qarun') setup('the question is not about qarun: ' + short(before))
@@ -32,7 +38,7 @@ const cases = {
   },
   /** a plain Add and, right behind it, the confirmed one, as two windows would send them */
   async joined(tag) {
-    await fresh(tag); plant('qarun'); await js(`window.__two={};const t0=Date.now(),go=(n,more)=>${HOSTS}.add({distro:'qarun',startIfStopped:true,...more}).then(r=>r,e=>'THREW '+e.message).then(r=>{window.__two[n]=[Date.now()-t0,r]});go('plain',{});go('confirmed',{setAsideLeftovers:true});return 1`)
+    await served(tag); plant('qarun'); await js(`window.__two={};const t0=Date.now(),go=(n,more)=>${HOSTS}.add({distro:'qarun',startIfStopped:true,...more}).then(r=>r,e=>'THREW '+e.message).then(r=>{window.__two[n]=[Date.now()-t0,r]});go('plain',{});go('confirmed',{setAsideLeftovers:true});return 1`)
     const plain = await until(() => js('return window.__two.plain??null'), 240000, 200); log('silent program ended after the plain answer: ' + left('qarun', 'quiet')); log('plain ' + short(plain)); if (!plain) setup('the plain Add did not answer in 4 minutes'); if (!plain[1]?.leftoverServerFiles) setup('the plain Add was not refused over leftover files')
     const sure = await until(() => js('return window.__two.confirmed??null'), 300000, 1000), same = JSON.stringify(sure?.[1]) === JSON.stringify(plain[1]); await q.shot('joined-end')
     log(`RESULT joined: the confirmed Add ${!sure ? 'DID NOT ANSWER' : sure[1]?.ok ? 'added the host' : same ? 'ANSWERED WITH THE PLAIN ONE\'S REFUSAL' : 'ran by itself and was refused: ' + short(sure[1], 500)}, ${sure ? sure[0] - plain[0] : '?'} ms after the plain one; hosts ${short(await hosts())}; ${left('qarun', 'look')}`)
