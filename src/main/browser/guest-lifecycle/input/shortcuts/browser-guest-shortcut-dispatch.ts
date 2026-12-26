@@ -100,18 +100,24 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
   )
 }
 
-// Replay only an assigned chord. A floating page must never deselect the workspace behind it.
-function replaysWorkspaceDeselect({ ctx, input, page, keybindings }: GuestKeyPress): boolean {
-  return (
-    page &&
-    keybindings?.['workspace.deselect'] !== undefined &&
-    !mayBeAltGraph(input) &&
-    !textInputOwnsComposition(input) &&
-    !shortcutProducesText(input, process.platform) &&
-    keybindingMatchesAction('workspace.deselect', input, process.platform, keybindings) &&
-    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings) &&
-    ctx.resolveWorktreeId?.(ctx.browserTabId) !== FLOATING_TERMINAL_WORKTREE_ID
-  )
+// Deselect only the workspace the key came from, even if selection changes before replay.
+function workspaceDeselectSource({ ctx, input, page, keybindings, action }: GuestKeyPress) {
+  if (
+    !page ||
+    action !== null ||
+    keybindings?.['workspace.deselect'] === undefined ||
+    mayBeAltGraph(input) ||
+    textInputOwnsComposition(input) ||
+    shortcutProducesText(input, process.platform) ||
+    !keybindingMatchesAction('workspace.deselect', input, process.platform, keybindings) ||
+    keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
+  ) {
+    return undefined
+  }
+  const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
+  return worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+    ? { browserPageId: ctx.browserTabId, worktreeId }
+    : undefined
 }
 
 /** An IME composition keeps the key, as in the main window. */
@@ -155,11 +161,12 @@ function pageKeepsAction(
 
 /** Sends the action the guest's key stands for; false when none does. */
 function sendOrcaAction(
-  { input, action, page, keybindings, ctx }: GuestKeyPress,
+  press: GuestKeyPress,
   renderer: Electron.WebContents,
   isFloatingGuest: boolean,
   dictates: boolean
 ): boolean {
+  const { input, action, page, keybindings, ctx } = press
   if (keybindingMatchesAction('tab.close', input, process.platform, keybindings)) {
     if (page) {
       // Guest focus may leave active-tab state stale in splits; close by source ID.
@@ -188,6 +195,11 @@ function sendOrcaAction(
         action.index
       )
     }
+    return true
+  }
+  const workspaceSource = workspaceDeselectSource(press)
+  if (workspaceSource) {
+    renderer.send('ui:browserPageTabShortcut', { ...replayableShortcut(input), workspaceSource })
     return true
   }
   const channel = action && ACTION_CHANNELS[action.type]
@@ -248,8 +260,7 @@ export function forwardGuestShortcutInput(
       keybindings,
       ctx.isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
-    replaysWorkspaceDeselect(press)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
 
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's own UI.
   if (
@@ -278,7 +289,11 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     // Why: Orca claims a held chord on every repeat but acts once, so repeats never reach the page.
-    const claimsRepeat = dictates || action?.type === 'toggleLeftSidebar' || replaysInRenderer()
+    const claimsRepeat =
+      dictates ||
+      action?.type === 'toggleLeftSidebar' ||
+      replaysInRenderer() ||
+      !!workspaceDeselectSource(press)
     if (claimsRepeat) {
       event.preventDefault()
     }
