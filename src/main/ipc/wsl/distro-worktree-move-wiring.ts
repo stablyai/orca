@@ -11,11 +11,17 @@ import {
   readWslDistroRunningState
 } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isThere } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-check'
+import {
+  planDistroMoveDriveLinks,
+  type DistroMoveDriveLinks
+} from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import {
-  wslAutomountRootFor,
-  wslDrivePathUnderRoots
-} from '../../wsl/filesystem/wsl-automount-roots'
+  linuxPathOf,
+  readRunningDistroDriveMounts,
+  windowsDrivePathOf
+} from '../../wsl/filesystem/wsl-drive-unc-mounts'
+import type { WindowsDriveMount } from '../../wsl/filesystem/wsl-guest-drive-mountinfo'
 import type { WslDriveProjectDeps } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import {
   assertWslUncPathRunning,
@@ -34,7 +40,25 @@ const MAX_GIT_OUTPUT = 128 * 1024 * 1024
 export function distroWorktreeMovePlanDeps(
   store: Store,
   projectDeps: WslDriveProjectDeps
-): DistroWorktreeMovePlanDeps {
+): DistroWorktreeMovePlanDeps & {
+  linuxPathOf: (distro: string, windowsPath: string) => Promise<string | null>
+  planDriveLinks: (projectId: string, moving: ReadonlySet<string>) => Promise<DistroMoveDriveLinks>
+} {
+  // One request, one answer. A root taken for granted would mix up the drive and the distro.
+  const reads = new Map<string, Promise<WindowsDriveMount[]>>()
+  const driveMountsOf = (distro: string): Promise<WindowsDriveMount[]> => {
+    const read =
+      reads.get(distro) ??
+      readRunningDistroDriveMounts(distro).then((mounts) => {
+        if (typeof mounts === 'string') {
+          reads.delete(distro)
+          throw new Error('distro_worktree_drive_mounts_unreadable')
+        }
+        return mounts
+      })
+    reads.set(distro, read)
+    return read
+  }
   return {
     ...projectDeps,
     // Host Git on purpose: the check is what Git for Windows sees.
@@ -58,9 +82,22 @@ export function distroWorktreeMovePlanDeps(
       await assertWslUncPathRunning(folder, distro)
       return checkWorktreeFolder(folder)
     },
-    // Before the root is read, a drive worktree looks foreign and stays blocked.
-    drivePathOf: (distro, linuxPath) =>
-      wslDrivePathUnderRoots(linuxPath, [wslAutomountRootFor(distro)]),
+    drivePathOf: async (distro, linuxPath) =>
+      windowsDrivePathOf(linuxPath, await driveMountsOf(distro)),
+    linuxPathOf: async (distro, windowsPath) =>
+      linuxPathOf(windowsPath, await driveMountsOf(distro)),
+    planDriveLinks: async (projectId, moving) => {
+      const distro = projectDistro(projectDeps, projectId)
+      if (!distro) {
+        throw new Error('distro_worktree_project_left_wsl')
+      }
+      const mounts = await driveMountsOf(distro)
+      return planDistroMoveDriveLinks(
+        { ...projectDeps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+        projectId,
+        moving
+      )
+    },
     canCreateSymlinks,
     newWorktreePath: (repo, name) =>
       computeWorktreePath(
@@ -73,17 +110,28 @@ export function distroWorktreeMovePlanDeps(
   }
 }
 
-/** The user's click on Start. One that doesn't come up is then reported as stopped by the check. */
-export async function startProjectDistro(
+/** The distro the project runs in; null on Windows or with that distro missing. */
+export function projectDistro(
   { getProjects, resolveRuntime }: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
   projectId: string
-): Promise<void> {
+): string | null {
   const project = getProjects().find(({ id }) => id === projectId)
   const runtime = project && resolveRuntime(project)
-  if (runtime?.status !== 'resolved' || runtime.runtime.kind !== 'wsl') {
+  return runtime?.status === 'resolved' && runtime.runtime.kind === 'wsl'
+    ? runtime.runtime.distro
+    : null
+}
+
+/** The user's click on Start. One that doesn't come up is then reported as stopped by the check. */
+export async function startProjectDistro(
+  deps: Pick<WslDriveProjectDeps, 'getProjects' | 'resolveRuntime'>,
+  projectId: string
+): Promise<void> {
+  const distro = projectDistro(deps, projectId)
+  if (!distro) {
     return
   }
-  const share = toWindowsWslUncPath('/', runtime.runtime.distro)
+  const share = toWindowsWslUncPath('/', distro)
   await guardWslUncPathAccess(share, () => stat(share), { wake: true }).catch((error: unknown) => {
     console.warn('[distro-worktree-move] Could not start the distro:', error)
   })

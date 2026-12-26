@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { repairWslDriveProjectWorktrees } from './wsl-drive-project-worktree-repair'
+import { windowsDrivePathOf } from './wsl-drive-unc-mounts'
+import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
 
 const repo = { id: 'r1', path: 'C:\\src\\app' }
 const project = { id: 'p1', sourceRepoIds: ['r1'] }
@@ -24,7 +26,7 @@ function fixture(worktrees: Worktree[], options: { gitVersion?: string; repairs?
   const records = worktrees.map(({ id, link }) => ({ entry: `${ADMIN}\\${id}`, link }))
   const drivePath = (link: string): string =>
     link
-      .replace(/^\/mnt\/c/, 'C:')
+      .replace(/^(\/mnt)?\/c\//, 'C:/')
       .replace(/\/\.git$/, '')
       .replaceAll('/', '\\')
   const gitFiles = new Map(
@@ -137,5 +139,66 @@ describe('repairWslDriveProjectWorktrees', () => {
       records: [{ path: '/mnt/c/src/locked', reason: 'unreadable' }]
     })
     expect(repairCalls(runWindowsGit)).toEqual([])
+  })
+
+  // Only the distro knows its mount root; a guessed one would point Git at another folder.
+  it('goes by where the distro mounts its drives, not by /mnt', async () => {
+    const mounts = parseWindowsDriveMountInfoWithNested(
+      '80 60 0:30 / /c rw,noatime - 9p C:\\134 rw,aname=drvfs;path=C:\\;uid=1000'
+    )
+    const { deps, records, runWindowsGit } = fixture([
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '../app/.git/worktrees/own' },
+      { id: 'wt', link: '/c/src/wt/.git', gitFile: '/c/src/app/.git/worktrees/wt' }
+    ])
+    expect(
+      await repairWslDriveProjectWorktrees(
+        { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+        request
+      )
+    ).toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/mnt/c/src/own'] })
+    expect(repairCalls(runWindowsGit)).toEqual([
+      [['worktree', 'repair', '--', 'C:\\src\\wt'], 'C:\\src\\app']
+    ])
+    expect(records.map((record) => record.link)).toEqual(['/mnt/c/src/own/.git', 'C:/src/wt/.git'])
+  })
+
+  // A stopped distro can't say where it mounts drives; only the folder's own link proves the guess.
+  it('trusts /mnt unasked only for a folder that points back at the same record', async () => {
+    const { deps, records, runWindowsGit } = fixture([
+      // The distro mounts drives at /c, so /mnt/c/src/own is a folder of its own.
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '/c/src/app/.git/worktrees/own' }
+    ])
+    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
+      outcome: 'blocked',
+      createdBy: 'wsl-git',
+      records: [{ path: '/mnt/c/src/own', reason: 'other-repo' }]
+    })
+    expect(repairCalls(runWindowsGit)).toEqual([])
+    expect(records[0].link).toBe('/mnt/c/src/own/.git')
+  })
+
+  it('repairs one from before the distro moved its drives, proven by its own link only', async () => {
+    const { deps, records, runWindowsGit } = fixture([
+      live('wt-a'),
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '../app/.git/worktrees/own' },
+      { id: 'taken', link: '/mnt/c/src/taken/.git', gitFile: '/mnt/c/src/other/.git/worktrees/x' }
+    ])
+    for (const mounts of [[], [{ mountPoint: '/c', windowsRoot: 'C:\\' }]]) {
+      records[0].link = '/mnt/c/src/wt-a/.git'
+      expect(
+        await repairWslDriveProjectWorktrees(
+          { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+          request
+        )
+      ).toEqual({
+        outcome: 'repaired',
+        repaired: 1,
+        skipped: ['/mnt/c/src/own', '/mnt/c/src/taken']
+      })
+    }
+    expect(repairCalls(runWindowsGit).map(([args]) => args.slice(3))).toEqual([
+      ['C:\\src\\wt-a'],
+      ['C:\\src\\wt-a']
+    ])
   })
 })

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { linuxPathOf, windowsDrivePathOf } from './wsl-drive-unc-mounts'
 import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
 
 const drive = (id: number, parent: number, mountPoint: string): string =>
@@ -29,4 +30,26 @@ it('keeps only the drive mounts, and mounts inside them, that a path can still r
     { mountPoint: '/mnt/c/nested/inner', windowsRoot: null },
     { mountPoint: '/mnt/c/nested-sibling', windowsRoot: null }
   ])
+})
+
+// Read wrongly, Repair rewrites the link of another folder, or a moved terminal starts in one.
+it.each([
+  ['/', '/c', '/d'],
+  ['/mnt', '/mnt/c', '/mnt/d'],
+  ['/win', '/win/c', '/win/d']
+])('names drive paths by the root the distro reports: %s', (_root, c, d) => {
+  const mounts = [
+    { mountPoint: c, windowsRoot: 'C:\\' },
+    { mountPoint: `${c}/data`, windowsRoot: null }
+  ]
+  expect(windowsDrivePathOf(`${c}/src/wt`, mounts)).toBe('C:\\src\\wt')
+  expect(windowsDrivePathOf(`${c}/data/wt`, mounts)).toBeNull()
+  // Plugged in after the distro started.
+  expect(windowsDrivePathOf(`${d}/wt`, mounts)).toBe('D:\\wt')
+  expect(windowsDrivePathOf(`${d.toUpperCase()}/wt`, mounts)).toBeNull()
+  expect(windowsDrivePathOf('/other/c/src/wt', mounts)).toBeNull()
+  expect(windowsDrivePathOf('/home/me/wt', mounts)).toBeNull()
+  expect(linuxPathOf('C:\\src\\wt', mounts)).toBe(`${c}/src/wt`)
+  expect(linuxPathOf('D:\\wt', mounts)).toBe(`${d}/wt`)
+  expect(linuxPathOf('C:\\data\\wt', mounts)).toBeNull()
 })

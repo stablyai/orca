@@ -18,6 +18,10 @@ import type {
 import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import {
+  checkWorktreeFolder,
+  type WorktreeFolderCheck
+} from '../../../git/worktrees/removal/worktree-git-file-link'
+import {
   isForeignLink,
   readWorktreeLinks
 } from '../../../git/worktrees/removal/worktree-prune-guard'
@@ -26,6 +30,7 @@ import {
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
+import { formerDriveWorktree } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
@@ -42,7 +47,9 @@ export type DistroWorktreeMovePlanDeps = Pick<
       linuxPath: string
     ) => ReturnType<DistroWorktreeCheckDeps['checkDistroFolder']>
     /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
-    drivePathOf: (distro: string, linuxPath: string) => string | null
+    drivePathOf: (distro: string, linuxPath: string) => string | null | Promise<string | null>
+    /** Whether a worktree folder on a Windows drive is there, and the link in its `.git` file. */
+    checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
     /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
     readWorktreeRecords?: (commonDir: string) => ReturnType<typeof readWorktreeLinks>
     /** Where the project puts a new Windows worktree of this name. */
@@ -226,7 +233,10 @@ async function checkRepo(
       return stopped
     }
     // Repair is for those on a drive; which ones are is known only once the distro runs.
-    if (deps.drivePathOf(distro, link) !== null) {
+    if (
+      (await deps.drivePathOf(distro, link)) !== null ||
+      (await formerDriveWorktree({ entry, link }, driveFolderCheck(deps)))
+    ) {
       continue
     }
     let check: DistroWorktreeMoveCheck
@@ -254,6 +264,12 @@ async function checkRepo(
   }
   return { recordedPaths, worktrees }
 }
+
+/** A drive mapped into a distro is never read: it would start that distro. */
+const driveFolderCheck =
+  ({ checkFolder = checkWorktreeFolder, driveMapsIntoWsl }: DistroWorktreeMovePlanDeps) =>
+  async (path: string): Promise<WorktreeFolderCheck> =>
+    driveMapsIntoWsl?.(path) === true ? { state: 'unreadable' } : checkFolder(path)
 
 const folderOf = (link: string): string => link.replace(/\/\.git$/, '')
 

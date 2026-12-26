@@ -27,12 +27,19 @@ import {
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
+import {
+  readRunningDistroDriveMounts,
+  windowsDrivePathOf
+} from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
-import { planDistroMoveDriveLinks } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps, startProjectDistro } from './distro-worktree-move-wiring'
+import {
+  distroWorktreeMovePlanDeps,
+  projectDistro,
+  startProjectDistro
+} from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -70,10 +77,25 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    return repairWslDriveProjectWorktreesForRuntime(gatedDeps(store, target), {
-      projectId: requireId('projectId' in request ? request.projectId : undefined),
-      repoId: requireId('repoId' in request ? request.repoId : undefined)
-    })
+    const deps = gatedDeps(store, target)
+    const projectId = requireId('projectId' in request ? request.projectId : undefined)
+    const repoId = requireId('repoId' in request ? request.repoId : undefined)
+    const distro = projectDistro(deps, projectId)
+    const mounts = distro ? await readRunningDistroDriveMounts(distro) : null
+    const result = await repairWslDriveProjectWorktreesForRuntime(
+      Array.isArray(mounts)
+        ? { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) }
+        : deps,
+      { projectId, repoId }
+    )
+    // Unasked, the distro may still have those on a drive.
+    return distro &&
+      mounts === 'stopped' &&
+      result.outcome === 'repaired' &&
+      !result.repaired &&
+      result.skipped
+      ? { outcome: 'distro-stopped', distro }
+      : result
   })
 }
 
@@ -89,11 +111,12 @@ function registerWindowsTargetHandlers(
     if ('startDistro' in request && request.startDistro === true) {
       await startProjectDistro(deps, projectId)
     }
+    const planDeps = distroWorktreeMovePlanDeps(store, deps)
     // The way out of an offline folder may read it, as a move to a WSL host does.
     const plan = await runAsWslBridgeMove(() =>
       planDistroWorktreeMoves(
         {
-          ...distroWorktreeMovePlanDeps(store, deps),
+          ...planDeps,
           listChats: () => runtime.workspaceChatRecords.listContinuable(),
           readSavedState: () => {
             const workspaceSession = store.getWorkspaceSession()
@@ -111,7 +134,7 @@ function registerWindowsTargetHandlers(
       return plan
     }
     const moving = new Set(plan.worktrees.map(({ path }) => path))
-    const { paths, blocked } = await planDistroMoveDriveLinks(deps, projectId, moving)
+    const { paths, blocked } = await planDeps.planDriveLinks(projectId, moving)
     return paths.length > 0 || blocked.length > 0 ? { ...plan, onDrive: { paths, blocked } } : plan
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>

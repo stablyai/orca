@@ -43,6 +43,7 @@ export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
   return {
     runWindowsGit: deps.runWindowsGit,
     readWorktreeRecords: deps.readWorktreeRecords,
+    drivePathOf: deps.drivePathOf,
     checkFolder: (path: string) =>
       mapped(path) ? Promise.resolve({ state: 'unreadable' as const }) : checkFolder(path),
     driveRootExists: (path: string) =>
@@ -95,7 +96,7 @@ async function repairWorktreesForRuntime(
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
   const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
-  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked)
+  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked, deps.drivePathOf)
   const left = skipped.length > 0 ? { skipped } : {}
   if (blocked.length > 0) {
     return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
