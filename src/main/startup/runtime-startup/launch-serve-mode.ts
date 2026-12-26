@@ -19,7 +19,7 @@ import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/termina
 import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
 import { connectMainProcessConnectorCloud } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { setupHeadlessServeAutoUpdater } from '../../updater/lifecycle/main-window-updater'
 import { preserveStateBeforeUpdateRestart } from '../../core-desktop/update-restart-preservation'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
@@ -85,7 +85,7 @@ export async function launchServeMode(
     // Tabs saved under a profile an older build deleted would otherwise stay listed but never load.
     void runtime.browserCloseServerPagesOfMissingProfiles()
   }
-  publishHeadlessRuntimeGraph(runtime)
+  publishHeadlessRuntimeGraph(runtime.parts.graph)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
   // No window opens saved servers' status here; without it paired phones list them as unreachable (#53287).

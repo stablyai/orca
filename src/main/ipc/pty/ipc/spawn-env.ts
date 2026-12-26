@@ -75,7 +75,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
   const sleptPaneHandle =
     ctx.preAdoptedStablePane || !runtime
       ? null
-      : runtime.sleptAgents.handleForSpawn(ctx.stablePaneKey)
+      : runtime.parts.resume.sleptAgents.handleForSpawn(ctx.stablePaneKey)
   ctx.preAllocatedHandle =
     shouldPreAllocateTerminalHandle || sleptPaneHandle
       ? (ctx.preAdoptedStablePane?.owner.handle ??

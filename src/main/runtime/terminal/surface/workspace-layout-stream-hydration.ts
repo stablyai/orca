@@ -174,7 +174,7 @@ export function createStreamBrowserHydrationReader(
     return readPartitionBrowserHydration(
       source.projection.loaded(home, true),
       key,
-      source.store()?.getWorkspaceSession?.(home)
+      source.store()?.getWorkspaceSession(home)
     )
   }
 }
@@ -221,9 +221,9 @@ export function watchWorkspaceLayoutStore(
     onRetainedSourceVisibilityChanged?: () => void
   }
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
-  const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
+  const stopWrites = store?.onWorkspaceSessionWritten(callbacks.onWritten)
   // Publish once the writes' task finishes.
-  const stopOperations = store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
+  const stopOperations = store?.onWorkspaceSessionOperationEnded(callbacks.onOperationEnded)
   const stopState = store?.onStateWritten?.((domains, options) => {
     if (savedWorkspaceRoutingCatalog(domains, options)) {
       callbacks.onCatalogWritten()
