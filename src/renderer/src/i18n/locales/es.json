@@ -23558,6 +23558,7 @@
         "startFailed": "No se pudo iniciar {{distro}}. Compruébalo en Ajustes → Servidores remotos de Orca.",
         "unverifiable": "Orca no pudo comprobar si {{distro}} se está ejecutando",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para cargar",
         "startDistro": "Iniciar {{distro}}"
       },
       "interruptedContinue": {
@@ -24863,7 +24864,7 @@
         "local": "Local",
         "cloud": "Nube",
         "localDescription": "Trabaja con los archivos de este espacio de trabajo",
-        "cloudDescription": "Se ejecuta en la nube de {{agent}} sobre una copia de tu repositorio de GitHub. Las respuestas llegan por partes.",
+        "cloudPushesDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Puede subir una rama y abrir un pull request sin preguntar.",
         "cloudChangesStayDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Los cambios que haga en los archivos se quedan allí.",
         "moveFailed": "No se pudo cambiar dónde se ejecuta este chat. Inténtalo de nuevo."
       },
@@ -31206,7 +31207,8 @@
       "sharedAutomationBlocked": "Comparte una automatización con otro proyecto y Orca aún no puede mover parte de sus datos guardados, así que ambos se quedan en este equipo.",
       "savedStateClash": "Sus datos guardados entran en conflicto con otro proyecto de este traslado, así que se queda en este equipo.",
       "outsideWorkspaceTabsMore": "Tiene pestañas abiertas en carpetas a las que esta distro no puede acceder ({{paths}} y {{more}} más). Monta sus unidades en WSL o cierra los terminales, archivos y pestañas del navegador de esos espacios de trabajo, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
-      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos."
+      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
+      "folderNotInDistro": "Su carpeta no está en esta distro, así que se queda en este equipo."
     },
     "reloadToast": {
       "title": "Recarga para terminar el traslado"

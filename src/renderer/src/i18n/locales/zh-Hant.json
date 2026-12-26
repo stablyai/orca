@@ -24520,6 +24520,7 @@
         "startFailedNext": "請在「設定 → 遠端 Orca 伺服器」中查看。",
         "unverifiable": "Orca 無法確認 {{distro}} 是否正在執行",
         "startToSend": "請啟動 {{distro}} 後再傳送。",
+        "startToLoad": "啟動 {{distro}} 以載入",
         "startDistro": "啟動 {{distro}}"
       },
       "interruptedContinue": {
@@ -25756,7 +25757,7 @@
         "local": "本機",
         "cloud": "雲端",
         "localDescription": "處理這個工作區的檔案",
-        "cloudDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 儲存庫的副本。回覆會分批送達。",
+        "cloudPushesDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 儲存庫的副本。它可以不先詢問就推送分支並開啟 pull request。",
         "cloudChangesStayDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 存放庫的副本。它修改的檔案只會留在雲端。",
         "moveFailed": "無法更改這個對話的執行位置，請再試一次。"
       },
@@ -30632,7 +30633,8 @@
       "sharedAutomationBlocked": "它與另一個專案共用自動化，而 Orca 目前還無法移動這些專案的部分已儲存資料，因此它們會留在這台電腦上。",
       "savedStateClash": "其已儲存的資料與此移動中的另一個專案衝突，因此會留在這台電腦上。",
       "outsideWorkspaceTabsMore": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}，以及另外 {{more}} 個）。請在 WSL 中掛載這些資料夾所在的磁碟機，或關閉這些工作區中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
-      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。"
+      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
+      "folderNotInDistro": "其資料夾不在此發行版中，因此會留在這台電腦上。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"

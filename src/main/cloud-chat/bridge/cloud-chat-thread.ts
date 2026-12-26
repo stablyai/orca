@@ -10,6 +10,8 @@ export type CloudChatThread = {
   unsettled: boolean
   /** How the newest turn ended; null while one runs, and after one that failed. */
   end: CloudChatTurnEnd | null
+  /** A first message stopped before the vendor named its conversation; the next one brings it along. */
+  stoppedStart: string | null
 }
 
 const ENDS: readonly unknown[] = [
@@ -36,12 +38,14 @@ export function parseCloudChatThread(text: string): CloudChatThread {
     threadId,
     readTo,
     unsettled,
-    end
-  }: { threadId?: unknown; readTo?: unknown; unsettled?: unknown; end?: unknown } = Object(saved)
+    end,
+    stoppedStart
+  }: { [Key in keyof CloudChatThread]?: unknown } = Object(saved)
   return {
     threadId: typeof threadId === 'string' ? threadId : null,
     readTo: typeof readTo === 'string' ? readTo : null,
     unsettled: unsettled === true,
-    end: isEnd(end) ? end : null
+    end: isEnd(end) ? end : null,
+    stoppedStart: typeof stoppedStart === 'string' ? stoppedStart : null
   }
 }

@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { NativeChatRunLocationPicker } from './NativeChatRunLocationPicker'
 
 function ComposerFrame({ agent }: { agent: string }): React.JSX.Element {

@@ -25621,6 +25621,7 @@
         "connecting": "Conectando a {{distro}}…",
         "unverifiable": "O Orca não conseguiu verificar se {{distro}} está em execução",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para carregar",
         "startDistro": "Iniciar {{distro}}",
         "startFailed": "Não foi possível iniciar {{distro}}. Verifique em Configurações → Servidores Orca Remotos."
       },
@@ -26878,7 +26879,7 @@
         "local": "Local",
         "cloud": "Nuvem",
         "localDescription": "Trabalha com os arquivos deste workspace",
-        "cloudDescription": "Executa na nuvem de {{agent}} em uma cópia do seu repositório do GitHub. As respostas chegam em blocos.",
+        "cloudPushesDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. Ele pode enviar um branch e abrir um pull request sem perguntar.",
         "cloudChangesStayDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. As alterações que ele faz nos arquivos ficam lá.",
         "moveFailed": "Não foi possível mudar onde este chat é executado. Tente novamente."
       },
@@ -30971,7 +30972,8 @@
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”.",
       "hostPathConflict": "A pasta já pertence a outro projeto no host WSL, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
-      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente."
+      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
+      "folderNotInDistro": "A pasta dele não está nesta distro, então ele fica neste computador."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"

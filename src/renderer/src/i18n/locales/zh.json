@@ -23202,6 +23202,7 @@
         "start": "启动",
         "unverifiable": "Orca 无法确认 {{distro}} 是否正在运行",
         "startToSend": "请启动 {{distro}} 后再发送",
+        "startToLoad": "启动 {{distro}} 以加载",
         "startDistro": "启动 {{distro}}",
         "connecting": "正在连接到 {{distro}}…",
         "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看",
@@ -24495,7 +24496,7 @@
         "local": "本地",
         "cloud": "云端",
         "localDescription": "处理此工作区中的文件",
-        "cloudDescription": "在 {{agent}} 的云端运行，使用你 GitHub 仓库的副本。回复会分批送达。",
+        "cloudPushesDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。它可以不经询问就推送分支并创建 pull request。",
         "cloudChangesStayDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。它修改的文件只会留在云端。",
         "moveFailed": "无法更改此聊天的运行位置，请重试。"
       },
@@ -30587,7 +30588,8 @@
       "sharedAutomationBlocked": "它与另一个项目共用一个自动化，而 Orca 暂时无法移动它们的部分已保存数据，因此两者都保留在此电脑上",
       "savedStateClash": "其已保存的数据与此次移动中的另一个项目冲突，因此保留在此电脑上",
       "outsideWorkspaceTabsMore": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}，以及另外 {{more}} 个）。请在 WSL 中挂载对应驱动器，或关闭这些工作区中的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
-      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开"
+      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
+      "folderNotInDistro": "其文件夹不在此发行版中，因此保留在此电脑上"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
