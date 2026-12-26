@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   CLIENT_INSTALLATIONS_PER_DEVICE,
@@ -10,12 +11,8 @@ import {
   requireListeningClient
 } from './client-ask-listeners'
 
-// A server's runtime as the listeners key it; nothing here reads its database.
-const serverOwner = () => ({
-  getOrchestrationDb: (): never => {
-    throw new Error('not read')
-  }
-})
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listeners only use a runtime as a map key.
+const serverOwner = () => ({}) as RuntimeKey
 
 const UUID_A = '5d0c3c5e-0a8b-4b8e-9f3e-1c2d3e4f5a6b'
 

@@ -1,9 +1,8 @@
 // Mail item events still owe their chats: what to send, what was sent, and the uploads it needs meanwhile.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
-import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { askingSiblingChat } from './bot-item-chat-questions'
-import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
+import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
@@ -11,10 +10,12 @@ import type { BotItemTransactions } from './bot-item-transactions'
 
 const OWED_MAIL_PAGE = 50
 
+const NAMES_ATTACHMENT = `(json_array_length(data, '$.images') > 0
+    OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
+
 export const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND json_extract(actor, '$.kind') = 'owner'
-  AND (json_array_length(data, '$.images') > 0
-    OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
+  AND ${NAMES_ATTACHMENT}`
 
 export class BotItemMailOutbox {
   constructor(
@@ -71,20 +72,27 @@ export class BotItemMailOutbox {
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
   owedCommentAttachmentUploads(root: string): string[] {
-    const uploads = new Set<string>()
+    const uploads = this.commentUploads(root, OWED_ATTACHMENT_COMMENTS)
+    return [...new Set(uploads.map(({ uploadId }) => uploadId))]
+  }
+
+  /** Every upload these items' comments name, whoever wrote them. */
+  commentAttachmentUploads(uids: readonly string[], root: string): CommentUpload[] {
+    return this.commentUploads(
+      root,
+      `item_uid IN (SELECT value FROM json_each(?)) AND kind = 'commented' AND ${NAMES_ATTACHMENT}`,
+      JSON.stringify(uids)
+    )
+  }
+
+  private commentUploads(root: string, where: string, ...args: string[]): CommentUpload[] {
+    const uploads: CommentUpload[] = []
     const rows = this.db
-      .prepare(
-        `SELECT ${this.tables.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
-      )
-      .iterate()
+      .prepare(`SELECT ${this.tables.columns.event} FROM item_events WHERE ${where} ORDER BY id`)
+      .iterate(...args)
     for (const row of rows) {
-      const body = ownerCommentAttachmentBody(eventRecordOf(row))
-      if (body) {
-        for (const id of agentSessionAttachmentReferences(root, body)) {
-          uploads.add(id)
-        }
-      }
+      uploads.push(...commentUploads(root, eventRecordOf(row)))
     }
-    return [...uploads]
+    return uploads
   }
 }

@@ -1,4 +1,4 @@
-import { PR_BATCH_SIZE } from '../../client/lookup/pull-request-sidebar-batch'
+import { PR_BATCH_SIZE, readPRsTogether } from '../../client/lookup/pull-request-sidebar-batch'
 import type { PRRefreshQueueEntry } from './pr-refresh-queue'
 
 // The selected row never waits for others.
@@ -34,4 +34,26 @@ export function rowsToReadTogether(
       entry.candidate.localGitOptions?.wslDistro === localGitOptions?.wslDistro
   )
   return [next, ...others].slice(0, Math.max(1, Math.min(PR_BATCH_SIZE, remainingBudget)))
+}
+
+/** Runs one group beside the queue, so a selection or event never waits for background rows. */
+export class PRRefreshRowGroup {
+  private running = false
+
+  constructor(private readonly onSettled: () => void) {}
+
+  startable(ordered: PRRefreshQueueEntry[]): PRRefreshQueueEntry[] {
+    return this.running ? ordered.filter((entry) => !canShareRead(entry)) : ordered
+  }
+
+  async start(reads: (() => Promise<void>)[]): Promise<void> {
+    if (reads.length === 1) {
+      return readPRsTogether(reads)
+    }
+    this.running = true
+    void readPRsTogether(reads).finally(() => {
+      this.running = false
+      this.onSettled()
+    })
+  }
 }

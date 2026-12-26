@@ -10,7 +10,6 @@ import {
   type WindowLayoutCommand,
   type WindowLayoutCommandFollowUps
 } from '../terminal/layout/runtime-layout-apply'
-import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import type { WorkspaceLayouts, WorkspaceLayoutsDeps } from './workspace-layouts-contract'
 
 /** Writes a layout command to the partitions that hold its tab, and does what the change brings with it. */
@@ -73,7 +72,7 @@ export class LayoutCommandWrites {
     command: WindowLayoutCommand,
     run: RuntimeLayoutApplyRun | undefined
   ): Promise<LayoutApplyReply> {
-    const { host, sessions } = this.deps
+    const { host, orchestration, sessions, restarts } = this.deps
     return applyWindowLayoutCommand(
       host.requireStore(),
       (worktreeId, tabId) =>
@@ -83,7 +82,7 @@ export class LayoutCommandWrites {
       command,
       {
         ...this.followUps,
-        onPaneMoved: (move) => rekeyMovedPaneOwners(host.service, move)
+        onPaneMoved: (move) => rekeyMovedPaneOwners({ orchestration, restarts: restarts() }, move)
       },
       { ...this.runs.runFor(command), ...run }
     )
@@ -121,6 +120,7 @@ function createLayoutCommandRuns({
 }
 
 function createFollowUps({
+  mainSurfaces,
   host,
   records,
   restarts
@@ -147,7 +147,7 @@ function createFollowUps({
       host.inputs.reconcileAgentStatusForEndedProcess?.([paneKey])
     },
     onTabNamed: (tabId, title) => {
-      const panes = startedMainTerminalSurfaces(host.service)?.panesOfTab(tabId) ?? []
+      const panes = mainSurfaces.started?.panesOfTab(tabId) ?? []
       // Only a sole pane takes the tab's name; split panes keep their own launch titles and renames.
       const ptyId = panes.length === 1 ? panes[0]?.ptyId : null
       const pty = ptyId ? records.ptysById.get(ptyId) : undefined

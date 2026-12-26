@@ -97,7 +97,7 @@ export class IncrementalGraphInstall {
       leafRecordReuse: this.installed.leafRecords,
       ptysById: records.ptysById,
       leavesByPtyId: records.leavesByPtyId,
-      getTabs: () => records.tabs,
+      getTabs: () => records.windowTabs,
       getLeaves: () => records.leaves,
       getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),
       graphSequence: () => records.graphSequence,
