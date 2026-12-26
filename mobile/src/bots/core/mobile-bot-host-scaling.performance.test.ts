@@ -1,4 +1,4 @@
-// Guards mobile bot discovery against scanning and refreshing every server for one host change.
+// Guards #85126 against scanning and refreshing every server for one mobile bot change.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
