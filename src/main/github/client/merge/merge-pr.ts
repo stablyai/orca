@@ -2,6 +2,7 @@ import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refr
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import { getPRConflictSummary } from '../../pull-requests/conflicts/conflict-summary'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
@@ -95,7 +96,28 @@ export async function mergePR(
     if (expectedHeadSha) {
       args.push('--match-head-commit', expectedHeadSha)
     }
-    await ghExecFileAsync(args, ghOptions)
+    await ghExecFileAsync(args, ghOptions).catch((err: unknown) => {
+      if (
+        !expectedHeadSha ||
+        !/unknown flag:\s*--match-head-commit(?!\S)/.test(extractExecError(err).stderr)
+      ) {
+        throw err
+      }
+      // gh before 2.13 has no --match-head-commit; the merge endpoint's `sha` keeps the same fence.
+      return ghExecFileAsync(
+        [
+          'api',
+          '-X',
+          'PUT',
+          `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${prNumber}/merge`,
+          '-f',
+          `merge_method=${method}`,
+          '-f',
+          `sha=${expectedHeadSha}`
+        ],
+        ghOptions
+      )
+    })
     return { ok: true }
   } catch (err) {
     const message =
