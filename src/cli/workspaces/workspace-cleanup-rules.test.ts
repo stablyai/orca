@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { WorkspaceCleanupApplyRulesParams } from '../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { WorkspaceCleanupApplyRulesParams } from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import {
   getDefaultWorkspaceCleanupRules,
   type WorkspaceCleanupRules
-} from '../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupApplyResult } from '../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupApplyResult } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
