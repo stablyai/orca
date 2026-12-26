@@ -1,4 +1,4 @@
-import { lstat, readdir, realpath } from 'node:fs/promises'
+import { lstat, opendir, realpath } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
@@ -24,18 +24,25 @@ export async function canWatchLinkedFolder(rootPath: string, linkPath: string): 
   let entries = 0
   const folders = [link]
   for (const folder of folders) {
-    const children = await readdir(windowsFsPath(folder), { withFileTypes: true }).catch(() => [])
-    entries += children.length
-    if (entries > LINKED_FOLDER_WATCH_MAX_ENTRIES || performance.now() > deadline) {
+    if (performance.now() > deadline) {
       return false
     }
-    for (const child of children) {
-      if (child.isDirectory() && !WATCHER_IGNORE_DIRS.includes(child.name)) {
-        folders.push(join(folder, child.name))
+    try {
+      // Why opendir: the limits must also bound the read of one huge flat folder.
+      for await (const child of await opendir(windowsFsPath(folder), { bufferSize: 256 })) {
+        entries += 1
+        if (entries > LINKED_FOLDER_WATCH_MAX_ENTRIES || performance.now() > deadline) {
+          return false
+        }
+        if (child.isDirectory() && !WATCHER_IGNORE_DIRS.includes(child.name)) {
+          folders.push(join(folder, child.name))
+        }
       }
+    } catch {
+      // An unreadable folder adds nothing to the scan.
     }
   }
-  return true
+  return performance.now() <= deadline
 }
 
 /** The first or deepest component strictly below `rootPath` on the way to `targetPath` that is a symlink or junction, or null. */
