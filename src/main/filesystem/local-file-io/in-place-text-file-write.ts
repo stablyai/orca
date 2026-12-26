@@ -105,13 +105,20 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
     let shortened = false
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
-      // The part most likely to hit a full disk goes before the old text is touched.
-      await writeRange(handle, bytes, oldText.length, bytes.length)
-      const flushesFirst = size > bytes.length && (await isNearlyFull(filePath, bytes.length))
-      await writeRange(handle, bytes, 0, oldText.length)
+      const nearlyFull = size !== bytes.length && (await isNearlyFull(filePath, bytes.length))
+      if (nearlyFull && bytes.length > size) {
+        // APFS can refuse to shrink a grown file, so the old part must be on disk before it grows.
+        await writeRange(handle, bytes, 0, oldText.length)
+        await flush(handle)
+        await writeRange(handle, bytes, oldText.length, bytes.length)
+      } else {
+        // The part most likely to hit a full disk goes before the old text is touched.
+        await writeRange(handle, bytes, oldText.length, bytes.length)
+        await writeRange(handle, bytes, 0, oldText.length)
+      }
       if (size > bytes.length) {
         // Any wait here lets file watchers read the new text with the old end.
-        if (flushesFirst) {
+        if (nearlyFull) {
           await flush(handle)
         }
         await handle.truncate(bytes.length)
