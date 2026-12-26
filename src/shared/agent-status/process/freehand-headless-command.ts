@@ -75,8 +75,49 @@ function freehandLongOption(
   return { option: FREEHAND_LONG_OPTIONS[matches[0]!]!, inlineValue: eq !== -1 }
 }
 
+// cli.py's `first_message`: a leading word that is not a subcommand becomes the REPL's first message
+// and is removed before argparse runs, so `freehand hello acp` still reaches the `acp` subcommand.
+const FREEHAND_FIRST_MESSAGE_VALUE_OPTIONS = new Set([
+  '-p',
+  '--print',
+  '--model',
+  '--effort',
+  '--provider',
+  '--api-base',
+  '--api-key-env'
+])
+
+function withoutFirstMessage(tokens: readonly string[]): readonly string[] {
+  let index = 1
+  while (index < tokens.length) {
+    const token = tokens[index]!
+    if (token === '--') {
+      return tokens
+    }
+    if (token.startsWith('-')) {
+      index += FREEHAND_FIRST_MESSAGE_VALUE_OPTIONS.has(token) ? 2 : 1
+      const next = tokens[index]
+      if (
+        token === '--resume' &&
+        next !== undefined &&
+        !next.startsWith('-') &&
+        !FREEHAND_SUBCOMMANDS.has(next)
+      ) {
+        index += 1
+      }
+      continue
+    }
+    if (FREEHAND_SUBCOMMANDS.has(token)) {
+      return tokens
+    }
+    return [...tokens.slice(0, index), ...tokens.slice(index + 1)]
+  }
+  return tokens
+}
+
 // `-p`/`--print` runs one headless task; neither it nor a subcommand hosts the REPL.
-export function isFreehandHeadlessOneShotCommand(tokens: readonly string[]): boolean {
+export function isFreehandHeadlessOneShotCommand(argv: readonly string[]): boolean {
+  const tokens = withoutFirstMessage(argv)
   for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index]!
     // Why: `--` turns the rest into positionals, which this CLI has no room for.

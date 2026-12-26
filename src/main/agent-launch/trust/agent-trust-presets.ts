@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -166,6 +167,58 @@ function kimiWorkspaceTrustKey(root: string): string {
   const name = slug === '' || slug === '.' || slug === '..' ? 'workspace' : slug
   const hash = createHash('sha256').update(normalized).digest('hex').slice(0, 12)
   return `wd_${name}_${hash}`
+}
+
+/** freehand records trust per repository root, under `projects` in $FREEHAND_HOME/config.json. */
+export async function markFreehandWorkspaceTrusted(
+  workspacePath: string,
+  freehandHome: string,
+  gitRoot: string | null
+): Promise<void> {
+  const key = gitRoot ?? (await realpath(workspacePath).catch(() => resolve(workspacePath)))
+  const configPath = join(freehandHome, 'config.json')
+  let originalText: string | null = null
+  let config: Record<string, unknown> = {}
+  try {
+    const raw = await readFile(configPath, 'utf-8')
+    const { text } = splitByteOrderMark(raw)
+    const errors: ParseError[] = []
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
+    if (errors.length > 0 || !parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      console.warn(`[agent-trust] skipping unparseable Freehand config at ${configPath}`)
+      return
+    }
+    originalText = raw
+    config = Object.fromEntries(Object.entries(parsed))
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+      console.warn(
+        `[agent-trust] skipping unreadable Freehand config at ${configPath}${code ? ` (${code})` : ''}`
+      )
+      return
+    }
+  }
+  const existing = config.projects
+  const projects =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? Object.fromEntries(Object.entries(existing))
+      : {}
+  if (projects[key] === 'trusted') {
+    return
+  }
+  projects[key] = 'trusted'
+  let serialized: string
+  if (originalText === null) {
+    serialized = `${JSON.stringify({ projects }, null, 2)}\n`
+  } else {
+    const edited = editJsoncPath(originalText, ['projects'], projects)
+    serialized = edited.endsWith('\n') ? edited : `${edited}\n`
+  }
+  await mkdir(freehandHome, { recursive: true, mode: 0o700 })
+  const staged = `${configPath}.${randomUUID()}`
+  await writeFile(staged, serialized, { mode: 0o600 })
+  await rename(staged, configPath)
 }
 
 /** Lock configs in hook-installer order: managed runtime home before system home. */
