@@ -1,5 +1,5 @@
 // Non-blocking, one-time profile text for a bot one-tap setup just created; fills only empty fields.
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 
