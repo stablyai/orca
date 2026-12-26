@@ -47,10 +47,4 @@ it('gives a turn held only by background work no decay deadline', () => {
   expect(monitoring.workingMode).toBe('monitoring')
   expect(monitoring.statusDecaysAt).toBeUndefined()
   expect(patched({}).statusDecaysAt).toBeTypeOf('number')
-  const wakeupOwed = patched({
-    workingMode: 'monitoring',
-    mainAgent: { state: 'done', stateStartedAt: startedAt + 1 },
-    claudeTaskWakeupPending: 'notification'
-  })
-  expect(wakeupOwed.statusDecaysAt).toBeTypeOf('number')
 })

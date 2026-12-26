@@ -85,7 +85,6 @@ export function patchDashboardSnapshotFromAgentStatus(
       state: event.state,
       workingMode: event.workingMode,
       mainAgent: event.mainAgent,
-      claudeTaskWakeupPending: event.claudeTaskWakeupPending,
       restoredUnconfirmed: event.restoredUnconfirmed,
       updatedAt: event.receivedAt,
       evidenceObservedAt: event.evidenceObservedAt

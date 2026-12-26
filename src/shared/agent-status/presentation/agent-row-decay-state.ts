@@ -3,13 +3,14 @@ import {
   agentStatusEvidenceObservedAt,
   isAgentStatusFresh
 } from '../contracts/agent-status-freshness'
-import { isLeadDoneUnderMonitoring } from '../lifecycle/agent-lead-status-fold'
+import { isLeadRestingOnBackgroundWork } from '../lifecycle/agent-lead-status-fold'
 import type { AgentStatusEntry, AgentStatusState } from '../contracts/agent-status-types'
 
 /** Row states: the hook-reported statuses plus the two Orca derives when an entry goes stale. */
 export type AgentRowState = AgentStatusState | 'idle' | 'unverifiable'
 
-type DecayInput = Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'>
+type DecayInput = Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'> &
+  Partial<Pick<AgentStatusEntry, 'workingMode' | 'mainAgent'>>
 
 /** Silence proves no completion: live-PTY rows become unverifiable, absent-PTY rows idle. Restored seeds predate this process and have no silence duration to report (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function resolveDecayedAgentRowState(
@@ -29,7 +30,9 @@ export function resolveAgentRowState(
 ): AgentRowState {
   const canDecay =
     entry.state === 'working' || entry.state === 'blocked' || entry.state === 'waiting'
-  return canDecay && !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)
+  return canDecay &&
+    !(entry.restoredUnconfirmed !== true && isLeadRestingOnBackgroundWork(entry)) &&
+    !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)
     ? resolveDecayedAgentRowState(entry, hasLivePty)
     : entry.state
 }
@@ -44,7 +47,7 @@ export function agentRowStateDecaysAfter(
   return canDecay &&
     entry.restoredUnconfirmed !== true &&
     entry.structuredHostOwned !== true &&
-    !isLeadDoneUnderMonitoring(entry)
+    !isLeadRestingOnBackgroundWork(entry)
     ? agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS
     : undefined
 }
