@@ -51,12 +51,13 @@ export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
   fileReadGenerationCounterRef,
   fileReadGenerationRef,
+  loadFileContentRef,
   openFilesRef,
   outstandingFileReadsRef,
   setFileContents
 }: UseEditorPanelFileContentLoaderParams): EditorPanelFileContentLoader {
   return useCallback<EditorPanelFileContentLoader>(
-    async function load(filePath, id, worktreeId, relativePath, options) {
+    async (filePath, id, worktreeId, relativePath, options) => {
       const generation = ++fileReadGenerationCounterRef.current
       fileReadGenerationRef.current[id] = generation
       outstandingFileReadsRef.current[id] = generation
@@ -291,7 +292,7 @@ export function useEditorPanelFileContentLoader({
         if (readState() === 'owner-changed') {
           const again = optionsAfterChangedConnection(options)
           if (again) {
-            void load(filePath, id, worktreeId, relativePath, again)
+            void loadFileContentRef.current?.(filePath, id, worktreeId, relativePath, again)
           } else {
             setFileContents((prev) => (prev[id] ? prev : { ...prev, [id]: UNREACHABLE_HOST }))
           }
@@ -302,6 +303,7 @@ export function useEditorPanelFileContentLoader({
       fileLoadRetryAttemptsRef,
       fileReadGenerationCounterRef,
       fileReadGenerationRef,
+      loadFileContentRef,
       openFilesRef,
       outstandingFileReadsRef,
       setFileContents

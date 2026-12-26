@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
   DiffContent,
+  EditorPanelFileContentLoader,
   FileContent,
   OutstandingDiffRead,
   ReloadContentOptions
@@ -136,14 +137,19 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
+  const loadFileContentRef = useRef<EditorPanelFileContentLoader | null>(null)
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
     fileReadGenerationRef,
+    loadFileContentRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents
   })
+  useLayoutEffect(() => {
+    loadFileContentRef.current = loadFileContent
+  }, [loadFileContent])
 
   const loadDiffContent = useEditorPanelDiffContentLoader({
     diffReadGenerationCounterRef,
