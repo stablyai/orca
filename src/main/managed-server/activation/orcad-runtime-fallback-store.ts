@@ -1,7 +1,7 @@
 /** The host's own memory of which runtime its server may use, so every client and supervisor agrees. */
 import {
   emptyOrcadRuntimeFallbackState,
-  mayRunOrcadOnBun,
+  mayMoveOrcadToBun,
   ORCAD_RUNTIME_FALLBACK_FILENAME,
   orcadRuntimePairOf,
   orcadSlotToRun,
@@ -79,11 +79,19 @@ export async function recordOrcadRuntimePair(
   const record = await readOrcadActivationRecordStrict(target)
   const state = await readOrcadRuntimeFallbackState(target)
   // Read again here: another desktop may have seen this Bun fail while the slots were uploading.
-  if (!state || !mayRunOrcadOnBun(state, pair.bunRuntime)) {
+  if (!state || !mayMoveOrcadToBun(state, pair)) {
     return false
   }
   await writeState(target, withOrcadRuntimePair(state, pair, [record.active, record.previous]))
   return true
+}
+
+/** Under the activation fence, before a desktop with Bun off moves the host to Node. */
+export async function noteOrcadLeavesBun(target: FallbackTarget, bun: string): Promise<void> {
+  const state = await readOrcadRuntimeFallbackState(target)
+  if (state && state.left !== bun) {
+    await writeState(target, { ...state, left: bun })
+  }
 }
 
 /** Returns the state to act on even when it could not be saved: a full disk must not keep a broken build. */
@@ -139,7 +147,7 @@ export async function orcadRuntimePartnerPins(
     state?.pairs.flatMap((pair) =>
       pair.bun === record.active || pair.bun === record.previous
         ? [pair.node]
-        : pair.node === record.active && mayRunOrcadOnBun(state, pair.bunRuntime)
+        : pair.node === record.active && mayMoveOrcadToBun(state, pair)
           ? [pair.bun]
           : []
     ) ?? null

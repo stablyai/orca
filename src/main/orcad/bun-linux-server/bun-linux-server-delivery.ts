@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { join } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { parseOrcadServerTarballManifest } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -81,12 +82,17 @@ export async function removeAllBunLinuxServers(): Promise<void> {
   await rm(storeRoot(), { recursive: true, force: true })
 }
 
+const urlOverride = (): string | undefined => process.env.ORCA_BUN_LINUX_SERVER_URL?.trim()
+
 let running: Promise<{ downloadedBytes: number }> | null = null
 let retryAt = 0
 
-/** One download at a time, and none for a while after a failure. Null means it is not due yet. */
+/** One download at a time, and none for a while after a failure. Null means none is due: only full releases carry the file. */
 export function downloadBunLinuxServer(): Promise<{ downloadedBytes: number }> | null {
-  if (!running && Date.now() < retryAt) {
+  if (
+    (!running && Date.now() < retryAt) ||
+    (!urlOverride() && isPrereleaseAppVersion(getAppEnvironment().getVersion()))
+  ) {
     return null
   }
   running ??= install()
@@ -114,7 +120,7 @@ async function install(): Promise<{ downloadedBytes: number }> {
     const isWanted = (): boolean => linuxServerSelection() === 'on'
     return await withDownloadedDaemonJit(
       {
-        url: process.env.ORCA_BUN_LINUX_SERVER_URL?.trim() || releaseAssetUrl(appVersion, ASSET),
+        url: urlOverride() || releaseAssetUrl(appVersion, ASSET),
         signal: stop.signal,
         isWanted,
         limits: LIMITS,

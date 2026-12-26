@@ -1,6 +1,9 @@
 /** Puts the Bun server beside a host's serving Node one after a connect; a later connect switches to it. */
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
-import { mayRunOrcadOnBun } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import {
+  mayMoveOrcadToBun,
+  mayRunOrcadOnBun
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   BUN_LINUX_SERVER_TARGET,
@@ -100,6 +103,9 @@ async function installBeside(
       if (code === 'aborted') {
         return null
       }
+      if (error instanceof BunAotDownloadError && error.httpStatus === 404) {
+        return 'not_published'
+      }
       console.warn('[orcad] Bun server download failed:', error)
       return code === 'no_space' ? 'download_no_space' : 'download_failed'
     }
@@ -110,6 +116,9 @@ async function installBeside(
   }
   if (!mayRunOrcadOnBun(state, server.bunVersion)) {
     return 'failed_on_host'
+  }
+  if (!mayMoveOrcadToBun(state, { bun: server.version, bunRuntime: server.bunVersion })) {
+    return 'moved_to_node'
   }
   if (await isBunSlotInstalled(target, server.version)) {
     return null
@@ -172,7 +181,7 @@ async function upload(
 }
 
 function trackOnce(scope: string, event: RuntimeEvent): void {
-  const key = `${scope}\0${event.phase}\0${'runtime' in event ? event.runtime : ''}`
+  const key = `${scope}\0${event.phase}\0${'runtime' in event ? event.runtime : 'reason' in event ? event.reason : ''}`
   if (!reported.has(key)) {
     reported.add(key)
     track('ssh_host_server_runtime', event)

@@ -205,6 +205,8 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
   'disk_unknown',
   /** The host itself recorded that this Bun version failed there. */
   'failed_on_host',
+  'moved_to_node',
+  'not_published',
   'host_record_unreadable',
   'download_failed',
   'download_no_space',

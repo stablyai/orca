@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
-  mayRunOrcadOnBun,
+  mayMoveOrcadToBun,
   orcadRuntimePairOf
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -59,7 +59,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   }
   const { version: bun, bunVersion } = offer
   const state = await readOrcadRuntimeFallbackState(input)
-  if (!state || !mayRunOrcadOnBun(state, bunVersion)) {
+  if (!state || !mayMoveOrcadToBun(state, { bun, bunRuntime: bunVersion })) {
     return node()
   }
   const nodeVersion = await slotVersion(input.localOrcadDir)
