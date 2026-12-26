@@ -11,12 +11,12 @@ import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
-import Placeholder from '@tiptap/extension-placeholder'
 import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
+import { RichMarkdownPlaceholder } from '@/components/editor/rich-markdown/schema/rich-markdown-placeholder'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
   getLinkBubblePosition,
@@ -24,6 +24,7 @@ import {
   type LinkBubbleState
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import {
   createEditableMarkdownLinkBubble,
@@ -31,7 +32,6 @@ import {
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
 import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
-import { createGitHubComposerMarkdown } from './github-composer-markdown'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import {
@@ -49,6 +49,7 @@ import {
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
 import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
+import { createGitHubComposerSourceSync } from './github-markdown-composer-source-sync'
 import { useGitHubImagePaste } from './use-github-image-paste'
 import { getMarkdownRichModeUnsupportedReason } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
 import {
@@ -61,8 +62,8 @@ import {
 type GitHubMarkdownComposerProps = GitHubMarkdownSourceComposerProps & {
   layout?: 'stacked' | 'tabbed'
   previewGithubRepo?: GitHubOwnerRepo | null
-  /** Reads the draft for saving, with untouched lines as given; null when the draft already is that text. */
-  mergedMarkdownRef?: React.Ref<() => string>
+  /** Reads the draft for saving, with untouched lines as in `original`; null when the draft already is that text. */
+  mergedMarkdownRef?: React.Ref<(original: string) => string>
 }
 
 export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): React.JSX.Element {
@@ -108,7 +109,7 @@ function GitHubRichMarkdownComposer({
   const [isEditingLink, setIsEditingLink] = useState(false)
   const isTabbed = layout === 'tabbed'
   const codec = useMemo(() => createRichMarkdownEditorCodec(), [])
-  const [markdown] = useState(() => createGitHubComposerMarkdown(value, codec))
+  const [sourceSync] = useState(() => createGitHubComposerSourceSync(value, codec))
   const images = useGitHubImagePaste(
     rootRef,
     editorRef,
@@ -139,10 +140,7 @@ function GitHubRichMarkdownComposer({
     () => [
       ...createRichMarkdownExtensions({ codec, allowBase64Images: false, imageErrorLink: true }),
       images.extension,
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder
-      })
+      RichMarkdownPlaceholder.configure({ placeholder })
     ],
     [codec, placeholder, images.extension]
   )
@@ -247,7 +245,7 @@ function GitHubRichMarkdownComposer({
     editorProps,
     onCreate: ({ editor: nextEditor }) => {
       editorRef.current = nextEditor
-      markdown.open(nextEditor, value)
+      sourceSync.handleCreate(nextEditor, value)
       if (autoFocus) {
         requestAnimationFrame(() => nextEditor.commands.focus('end'))
       }
@@ -262,9 +260,9 @@ function GitHubRichMarkdownComposer({
       }
     },
     onUpdate: ({ editor: nextEditor }) => {
-      const edited = markdown.read(nextEditor)
-      if (edited !== null) {
-        onChangeRef.current(edited)
+      const source = sourceSync.readEdit(nextEditor)
+      if (source !== null) {
+        onChangeRef.current(source)
       }
     },
     onSelectionUpdate: () => {
@@ -297,14 +295,14 @@ function GitHubRichMarkdownComposer({
 
   useEffect(() => {
     if (editor) {
-      markdown.sync(editor, value)
+      sourceSync.showSource(editor, value)
     }
-  }, [editor, markdown, value])
+  }, [editor, sourceSync, value])
 
   useImperativeHandle(
     mergedMarkdownRef,
-    () => () => (editorRef.current ? markdown.merge(editorRef.current) : value),
-    [markdown, value]
+    () => (original) => (editor ? mergeRichMarkdownSource(editor, original) : value),
+    [editor, value]
   )
 
   const toolbar = (

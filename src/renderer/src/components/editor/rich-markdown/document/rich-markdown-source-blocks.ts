@@ -5,7 +5,7 @@ import {
   encodeRawMarkdownHtmlForRichEditor,
   encodeRawMarkdownHtmlWithEnvelopeEnds
 } from '../raw-source/raw-markdown-html'
-import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
+import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
@@ -14,8 +14,7 @@ type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
 type SourceContext = {
   codec: RichMarkdownEditorCodec
   htmlSuperscriptLinks: boolean
-  /** The editor shows each line of a paragraph as its own paragraph, like `normalizeSoftBreaks`. */
-  splitSoftBreaks: boolean
+  serialize: (document: ProseMirrorNode) => string
   baseline?: SourceDocument
 }
 
@@ -25,31 +24,24 @@ export function registerRichMarkdownBlockSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
   htmlSuperscriptLinks: boolean,
-  splitSoftBreaks = false
+  serialize: SourceContext['serialize']
 ): void {
-  sourceContexts.set(editor, { codec, htmlSuperscriptLinks, splitSoftBreaks })
+  sourceContexts.set(editor, { codec, htmlSuperscriptLinks, serialize })
 }
 
-export function parseUnsplit(
-  editor: Editor,
-  context: SourceContext,
-  source: string
-): ProseMirrorNode {
+export function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
   return editor.schema.nodeFromJSON(
     editor.markdown!.parse(encodeRawMarkdownHtmlForRichEditor(source, context.codec, context))
   )
 }
 
-export function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
-  const document = parseUnsplit(editor, context, source)
-  return context.splitSoftBreaks ? splitSoftBreakParagraphs(document) : document
-}
-
+/** `splitSoftBreaks`: `expected` shows each line of a paragraph as its own paragraph. */
 export function readSourceDocument(
   editor: Editor,
   context: SourceContext,
   source: string,
-  expected?: ProseMirrorNode
+  expected?: ProseMirrorNode,
+  splitSoftBreaks = false
 ): SourceDocument | null {
   const normalized = source.replace(/\r\n/g, '\n')
   const document = expected ?? parse(editor, context, normalized)
@@ -137,7 +129,7 @@ export function readSourceDocument(
     const text = body.replace(/\n+$/, '')
     // A hard break keeps the next line in the same paragraph.
     const lines =
-      context.splitSoftBreaks && token.type === 'paragraph' ? text.split(/(?<!\\| {2})\n/) : [text]
+      splitSoftBreaks && token.type === 'paragraph' ? text.split(/(?<!\\| {2})\n/) : [text]
     // These spans are provisional; the assembled document must pass the full parse proof below.
     for (const [lineIndex, line] of lines.entries()) {
       if (blocks.length >= document.childCount) {
@@ -152,7 +144,7 @@ export function readSourceDocument(
   }
   if (
     document.childCount !== blocks.length ||
-    blocks.some((block, index) => !block.node.eq(document.child(index)))
+    blocks.some((block, index) => !reopensAsShown(block.node, document.child(index)))
   ) {
     return null
   }
@@ -167,7 +159,7 @@ export function readCanonicalBlocks(
 ): SourceBlock[] {
   // Not every serialization splits back into its blocks, e.g. one ending in an empty list item.
   return (
-    readSourceDocument(editor, context, markdown, document)?.blocks ??
+    readSourceDocument(editor, context, markdown, document, true)?.blocks ??
     document.children.map((node) => {
       const json = node.toJSON()
       prepareMarkdownCodeSpans(json)

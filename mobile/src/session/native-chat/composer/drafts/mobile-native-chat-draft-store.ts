@@ -1,9 +1,12 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
+  removeMobileNativeChatDraftImages,
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,
   pruneMobileNativeChatTabInputs,
@@ -39,6 +42,7 @@ import {
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
+  moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
@@ -158,6 +162,23 @@ export function setMobileNativeChatDraftText(
   }
 }
 
+/** Drops an attached image and, with `renumber`, its `[Image #N]`; the later ones count down. */
+export function takeMobileNativeChatDraftImage(
+  draftKey: string,
+  id: string,
+  renumber: boolean
+): void {
+  const from = readMobileNativeChatDraftInputs(draftKey).images.map((image) => image.id)
+  const to = from.filter((kept) => kept !== id)
+  if (to.length === from.length) {
+    return
+  }
+  if (renumber) {
+    setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
+  }
+  removeMobileNativeChatDraftImages(draftKey, [id])
+}
+
 export function editMobileNativeChatDraft(
   draftKey: string,
   update: SetStateAction<string>,
@@ -235,13 +256,20 @@ export function closeMobileNativeChatTabDraft(scope: string): void {
 export function pruneMobileNativeChatTabDrafts(
   hostId: string,
   worktreeId: string,
-  tabIds: readonly string[]
+  listedTabs: readonly MobileSessionTab[],
+  keptTabIds: readonly string[]
 ): void {
+  const chats = listedTabs.filter((tab) => tab.type === 'agent-session')
+  const retained = [
+    ...listedTabs.map((tab) => tab.id),
+    ...keptTabIds,
+    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, chats)
+  ]
   let changed = false
-  for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, tabIds)) {
+  for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, retained)) {
     changed = retireTabText(scope) || changed
   }
-  retainSavedMobileNativeChatDrafts(hostId, worktreeId, tabIds)
+  retainSavedMobileNativeChatDrafts(hostId, worktreeId, retained)
   if (changed) {
     notifyDrafts()
   }

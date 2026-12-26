@@ -108,7 +108,8 @@ async function publishSnapshot(
   const mountRequested =
     needsRendererScreen &&
     !rendererReady &&
-    (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
+    (rendererMountRequestedBeforePty ||
+      runtime.rendererTerminalSerializer.requestTabMount(params.terminal))
   if (mountRequested) {
     const rendererReadyPromise = startRendererMountWait(args, state)
     let deadlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -157,7 +158,7 @@ async function publishSnapshot(
           const seq = item.meta?.seq
           return output && typeof seq === 'number' ? [{ data: output.data, seq }] : []
         })
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(
+        runtime.headlessTerminalRecovery.replaceFromRendererSnapshot(
           ptyId,
           stableRendererSnapshot,
           trailingOutput

@@ -179,9 +179,3 @@ export async function captureLinuxOomKillDetailsAtIncident(
     return {}
   }
 }
-
-export function resetLinuxOomKillBaselinesForTest(): void {
-  oomKillBaselines = []
-  oomKillReadInFlight = false
-  samplingGeneration += 1
-}

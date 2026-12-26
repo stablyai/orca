@@ -146,7 +146,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
       const onGone = (): void => settle(null)
       const timer = setTimeout(() => {
-        // Keep transferId briefly so late replies still deliver held keys to current owners (F5).
+        // Keep transferId briefly so late replies still deliver held keys to current owners.
         rememberFollowUpRelease(request.transferId, entry.webContentsId, allowedWorkspaces)
         settle(null)
       }, timeoutMs)
@@ -234,7 +234,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
-      // Use the gated main-window opener registered by main-window-actions (N2).
+      // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
@@ -274,7 +274,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const pending = pendingReleases.get(response.transferId)
     if (pending) {
       if (pending.webContentsId === event.sender.id) {
-        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
+        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver.
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
         pending.resolve(response)
       } else {
