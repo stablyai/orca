@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { dirname } from '@/lib/path'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type {
   CreateVenvResult,
   KernelFrameEvent,

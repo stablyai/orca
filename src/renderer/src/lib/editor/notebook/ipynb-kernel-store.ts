@@ -4,7 +4,7 @@ import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type QueuedCell = { key: string; code: string }
