@@ -1,6 +1,6 @@
 /** Starts a relay on the guest helpers when they are installed, and goes back to today's command when they fail. */
 import type { GuestHelperName } from '../../../shared/runtime/guest-program'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
+import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
 import { findGuestHelpers, removeAllGuestHelpers } from './guest-program-delivery'
 import type { GuestHelpersChild, GuestHelpersHost } from './guest-program-host'
 import { prepareGuestHelpersInBackground } from './guest-program-host-install'

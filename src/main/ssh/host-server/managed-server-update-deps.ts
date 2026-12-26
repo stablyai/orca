@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
 import { requireManagedOrcadTargetStore } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   orcadUpdateFailedThisLaunch,
