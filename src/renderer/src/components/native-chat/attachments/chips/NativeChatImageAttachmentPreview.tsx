@@ -18,6 +18,7 @@ import {
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
+import { isKeptLocalPaste } from '@/store/native-chat/drafts/native-chat-composer-draft-saved-form'
 import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { retryNativeChatStagedUpload } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
@@ -204,7 +205,11 @@ function NativeChatImageThumbnail({
     failedState: uploadFailedState
   } = useComposerUploadState(attachment.path || undefined)
   const stagedInScope = useIsNativeChatStagedFileInScope(notesScopeKey, attachment.path)
-  const isPairedClientStagedImage = Boolean(hostEnvironmentId && notesScopeKey && stagedInScope)
+  // A desktop paste and its marked copy both go through the composer's staged upload path.
+  // Keep other paired previews view-only.
+  const viewOnlyStagedImage = Boolean(
+    hostEnvironmentId && notesScopeKey && stagedInScope && !isKeptLocalPaste(attachment)
+  )
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
     hostEnvironmentId &&
@@ -384,9 +389,8 @@ function NativeChatImageThumbnail({
           ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
         }}
         opener={thumbnailRef}
-        // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
-        annotatable={Boolean(onRemove && notesScopeKey) && !isPending && !isPairedClientStagedImage}
-        annotateHidden={isPairedClientStagedImage}
+        annotatable={Boolean(onRemove && notesScopeKey) && !isPending && !viewOnlyStagedImage}
+        annotateHidden={viewOnlyStagedImage}
         // Numbering goes on after the notes already in the message, as it does for a sent message.
         offset={
           isOpen && notesScopeKey
