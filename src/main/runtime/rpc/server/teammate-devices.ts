@@ -3,13 +3,14 @@ import { botShareCallerScopeOf, callerScopeOf } from './pairing/device-principal
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type { PhoneAccountAccess } from '../../../phone-account-access/phone-account-access'
+import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type { RelayDeviceBinding } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { BotSharePhoneCredential } from '../../../bots/team-share/bot-share-phone-credentials'
 import { AccountPhoneSessions } from './pairing/account-phone-sessions'
 
 type TeammateDevicesHost = {
   store: () => BotShareDeviceStore | null
-  registry: () => Pick<DeviceRegistry, 'getDevice'> | null
+  registry: () => Pick<DeviceRegistry, 'getDevice' | 'lookupDeviceKey'> | null
   sockets: () => Pick<MobileSocketWiring, 'closeSockets' | 'terminateDeviceConnections'> | null
   teammates: () => PhoneAccountAccess['teammates'] | undefined
   /** False when the revoke could not be saved. */
@@ -107,6 +108,15 @@ export class TeammateDevices {
   isOwnerDevice(deviceId: string): boolean {
     const device = this.host.registry()?.getDevice(deviceId)
     return device ? callerScopeOf(device).kind !== 'bot-share' : false
+  }
+
+  /** See `BotShareDevices.isPairingGone`. */
+  isPairingGone(deviceId: string): boolean {
+    const device = viewerDeviceOfView(deviceId) ?? deviceId
+    return (
+      this.host.registry()?.lookupDeviceKey(device).kind === 'unknown' &&
+      this.host.store()?.lookupDeviceKey(device).kind === 'unknown'
+    )
   }
 
   /** See `BotShareDevices.teammateOfDevice`: the scope admission stamps, read for a device id. */

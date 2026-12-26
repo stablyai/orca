@@ -15,7 +15,7 @@ import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useBotItemsSeenMark } from '@/components/bots/items/use-bot-items-seen-mark'
 import type { Bot } from '../../../../../shared/bot-types'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   readActivityInboxBots,
   subscribeToBotsAndSeen,

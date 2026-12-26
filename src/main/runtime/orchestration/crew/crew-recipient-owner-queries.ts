@@ -28,6 +28,15 @@ const Run = lazyZodSchema(() =>
     consumer_generation: z.number()
   })
 )
+const HistoryRun = lazyZodSchema(() =>
+  Run.pick({
+    coordinator_pane_key: true,
+    coordinator_orca_session_id: true,
+    coordinator_orca_session_id_generation: true,
+    consumer_generation: true
+  }).extend({ key: z.string(), run_id: z.string() })
+)
+export type CrewHistoryRun = z.infer<typeof HistoryRun>
 const Resource = lazyZodSchema(() =>
   z.object({
     terminal_handle: z.string(),
@@ -195,18 +204,18 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
     )
   }
   const history = (request: { key: string; handle: string }[]) => {
-    return z
-      .object({ key: z.string(), run_id: z.string() })
-      .array()
-      .parse(
-        db.db
-          .prepare(`
-      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id FROM json_each(?) requested
+    return HistoryRun.array().parse(
+      db.db
+        .prepare(`
+      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id,
+        runs.coordinator_pane_key, runs.coordinator_orca_session_id,
+        runs.coordinator_orca_session_id_generation, runs.consumer_generation
+      FROM json_each(?) requested
       CROSS JOIN run_coordinator_handles coordinator JOIN runs ON runs.id = coordinator.run_id AND runs.legacy = 0
       WHERE coordinator.terminal_handle = json_extract(requested.value, '$.handle') AND NOT ${workerSeatGrabSql('coordinator')}
       ORDER BY coordinator.run_id`)
-          .all(JSON.stringify(request))
-      )
+        .all(JSON.stringify(request))
+    )
   }
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
