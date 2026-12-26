@@ -10600,7 +10600,11 @@
           "alsoRemoveWorkspaces_one": "Также удалить из Orca {{count}} рабочее пространство",
           "alsoRemoveWorkspaces_other": "Также удалить из Orca эти рабочие пространства ({{count}})",
           "alsoRemoveWorkspaces_few": "Также удалить из Orca эти рабочие пространства ({{count}})",
-          "alsoRemoveWorkspaces_many": "Также удалить из Orca эти рабочие пространства ({{count}})"
+          "alsoRemoveWorkspaces_many": "Также удалить из Orca эти рабочие пространства ({{count}})",
+          "automationsStop_one": "{{count}} автоматизация перестанет запускаться.",
+          "automationsStop_other": "{{count}} автоматизации перестанут запускаться.",
+          "automationsStop_few": "{{count}} автоматизации перестанут запускаться.",
+          "automationsStop_many": "{{count}} автоматизаций перестанут запускаться."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Переименовать компьютер",
