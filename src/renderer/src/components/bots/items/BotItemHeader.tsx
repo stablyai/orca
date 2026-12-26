@@ -33,8 +33,8 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { useBotItemOffline } from './bot-item-offline-context'
-import { openBotSession } from '../chats/bot-session-open'
 import type { BotItemChatTarget } from './bot-item-chat-target'
+import { useOpenBotItemChat } from './use-open-bot-item-chat'
 
 const BOT_ITEM_TITLE_CLAMP = 'line-clamp-2 break-words [@media(max-height:620px)]:line-clamp-1'
 
@@ -64,7 +64,8 @@ export function BotItemHeader({
   const offline = useBotItemOffline()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
-  const { sessionId } = chat
+  const openItemChat = useOpenBotItemChat(bot, item, chat)
+  const openChat = offline ? null : openItemChat
   const title = (
     <>
       <span className="font-normal tabular-nums text-muted-foreground">
@@ -86,23 +87,28 @@ export function BotItemHeader({
           <h2
             data-bot-item-title=""
             title={
-              chat.gone && sessionId
+              chat.gone && openChat
                 ? t('bots.items.chatDeletedFallback', 'Original chat was deleted. Opens Home Chat.')
                 : item.title
             }
             className="text-[15px] font-semibold leading-[21px] text-foreground"
           >
-            {sessionId ? (
+            {openChat ? (
               // The icon sits outside the clamped text so a two-line title never cuts it off.
               <span
                 role="link"
                 tabIndex={0}
                 className="group/title inline-flex max-w-full cursor-pointer items-start gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                onClick={() => openBotSession(bot, sessionId)}
+                onClick={() => {
+                  // Dragging across the title selects it; only a plain click opens the chat.
+                  if (window.getSelection()?.isCollapsed !== false) {
+                    openChat()
+                  }
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                     event.preventDefault()
-                    openBotSession(bot, sessionId)
+                    openChat()
                   }
                 }}
               >
