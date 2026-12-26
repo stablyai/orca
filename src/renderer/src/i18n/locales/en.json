@@ -1783,6 +1783,8 @@
       "permissionArgsTerminalOnly": "These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.",
       "localSaveFailed": "Agent settings could not be saved. Try again.",
       "localSaveFailedAgent": "{{agent}} settings could not be saved. Try again.",
+      "enableAllAvailable": "Enable all",
+      "disableAllAvailable": "Disable all",
       "permissionFromArgs": "{{agent}} set to {{mode}} in terminals and new chats.",
       "permissionFromArgsTerminals": "{{agent}} set to {{mode}} in terminals.",
       "permissionOwnAgent": "Use {{agent}}'s own settings",
