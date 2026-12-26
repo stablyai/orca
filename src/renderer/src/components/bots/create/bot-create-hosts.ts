@@ -257,7 +257,7 @@ export function useBotCreateHost(
     (offerHost ? { ...offerHost, hostId, blocked: 'offline' as const } : hosts[0])
   const asked = hosts
     .filter((entry) => !entry.blocked && (listing || entry.hostId === host.hostId))
-    .flatMap((entry) => (entry.environmentId && !entry.own ? [entry.environmentId] : []))
+    .flatMap((entry) => (entry.environmentId ? [entry.environmentId] : []))
   const accounts = useServerAccounts(asked, open)
   // A sleeping host picked (or picked already, or gone idle while open) is the owner using it: wake it,
   // once; a failed wake waits for a re-pick or a new sleep (`botWslMayAutoWake`).
