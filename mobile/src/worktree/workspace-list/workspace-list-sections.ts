@@ -44,7 +44,11 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
+import {
+  filterWorktrees,
+  groupWorktreesByKey,
+  phoneHiddenRowChecks
+} from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import {
   NO_PROJECT_SECTION_CATALOG,
@@ -123,7 +127,10 @@ export function buildMobileWorkspacePlan({
   const query = search.trim().toLowerCase()
   const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
   const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
-  const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
+  const hiddenProjects = indexHiddenProjects(
+    projectCatalog.allRepos ?? projectCatalog.repos,
+    LOCAL_EXECUTION_HOST_ID
+  )
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
@@ -137,7 +144,8 @@ export function buildMobileWorkspacePlan({
     repoHostIdByRepoId,
     hiddenProjects,
     childrenByParentIdentity,
-    groupSearch.matchesRow
+    groupSearch.matchesRow,
+    projectCatalog.folderProjectCatalog
   )
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
@@ -232,13 +240,9 @@ export function buildMobileWorkspacePlan({
         sections.push(...tree.sections)
       } else if (groupMode === 'workspace-status') {
         const renderableWorkspaceStatuses = withDefaultWorkspaceStatuses(workspaceStatuses)
-        const byStatus = new Map<string, Worktree[]>()
-        for (const w of canonicalGroupWorktrees) {
-          const key = getWorkspaceStatus(w, renderableWorkspaceStatuses)
-          const list = byStatus.get(key) ?? []
-          list.push(w)
-          byStatus.set(key, list)
-        }
+        const byStatus = groupWorktreesByKey(canonicalGroupWorktrees, (w) =>
+          getWorkspaceStatus(w, renderableWorkspaceStatuses)
+        )
         for (const status of renderableWorkspaceStatuses) {
           const items = byStatus.get(status.id)
           if (items?.length) {
@@ -252,16 +256,9 @@ export function buildMobileWorkspacePlan({
           }
         }
       } else if (groupMode === 'pr-status') {
-        const byGroup = new Map<string, Worktree[]>()
-        for (const w of canonicalGroupWorktrees) {
-          const key = prGroupOfPsLinkedPR(w.linkedPR)
-          const list = byGroup.get(key)
-          if (list) {
-            list.push(w)
-          } else {
-            byGroup.set(key, [w])
-          }
-        }
+        const byGroup = groupWorktreesByKey(canonicalGroupWorktrees, (w) =>
+          prGroupOfPsLinkedPR(w.linkedPR)
+        )
         for (const groupKey of PR_GROUP_ORDER) {
           const items = byGroup.get(groupKey)
           if (items && items.length > 0) {

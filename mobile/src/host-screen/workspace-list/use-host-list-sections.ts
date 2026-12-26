@@ -4,6 +4,7 @@ import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/s
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostProjectCatalog } from './use-host-project-catalog'
+import { hasReadableProjectGroupMembership } from '../../worktree/project-sections/project-section-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
 import {
   buildFilterRepos,
@@ -201,6 +202,7 @@ function useFeedHostListSections({
   const preFeed = feed?.kind === 'reopen'
   const catalogHostId = preFeed ? LOCAL_EXECUTION_HOST_ID : view.defaultHostId
   const hiddenProjects = indexHiddenProjects(catalog.repos, catalogHostId)
+  const groupsReadable = hasReadableProjectGroupMembership(served)
   const sections = useMemo(
     () =>
       built
@@ -222,14 +224,15 @@ function useFeedHostListSections({
               search: state.search,
               repoHostIdByRepoId: state.repoHostIdByRepoId,
               lastVisited,
-              hiddenProjects
+              hiddenProjects,
+              folderProjectCatalog: groupsReadable ? catalog : undefined
             })
           : NO_SECTIONS,
     [
       built,
       preFeed,
-      catalog.projectGroups,
-      catalog.repos,
+      groupsReadable,
+      catalog,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,

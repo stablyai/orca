@@ -149,6 +149,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectGrouping: args.projectGrouping,
     visibleReposForRows: visibleScope.visibleReposForRows,
     visibleProjectGroupsForRows: visibleScope.visibleProjectGroupsForRows,
+    allProjectGroups: scopedProjectGroups,
     visibleFolderWorkspacesForRows: visibleScope.visibleFolderWorkspacesForRows,
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: externalWorktreeCards.newExternalWorktreesInboxByRepo,

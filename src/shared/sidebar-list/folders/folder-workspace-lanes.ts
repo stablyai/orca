@@ -14,6 +14,10 @@ import {
 import { ALL_GROUP_KEY } from '../sections/group-keys'
 import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { WorktreeGroupBy } from '../row-types'
+import {
+  filterFolderWorkspacesForSelectedRepos,
+  type FolderProjectFilterRepo
+} from './folder-workspace-project-filter'
 
 /** Carry the owning ProjectGroup through emission: FolderWorkspaceRow requires it and emitters cannot resolve owners. */
 export type RenderableFolderWorkspace = {
@@ -24,8 +28,20 @@ export type RenderableFolderWorkspace = {
 /** Resolve membership before grouping so every mode renders the same folder workspaces (#15362); modes choose lanes only. */
 export function getRenderableFolderWorkspaces(
   folderWorkspaces: readonly FolderWorkspace[],
-  projectGroups: readonly ProjectGroup[]
+  projectGroups: readonly ProjectGroup[],
+  projectFilter?: {
+    readonly filterRepoIds: readonly string[]
+    readonly repos: readonly FolderProjectFilterRepo[]
+    readonly projectGroups?: readonly Pick<ProjectGroup, 'id' | 'parentGroupId'>[]
+  }
 ): RenderableFolderWorkspace[] {
+  const scopedFolders = projectFilter
+    ? filterFolderWorkspacesForSelectedRepos(folderWorkspaces, {
+        filterRepoIds: projectFilter.filterRepoIds,
+        repos: projectFilter.repos,
+        projectGroups: projectFilter.projectGroups ?? projectGroups
+      })
+    : folderWorkspaces
   const projectGroupsById = new Map<string, ProjectGroup>()
   const runtimeGroupsByHostAndId = new Map<string, ProjectGroup>()
   for (const group of projectGroups) {
@@ -40,7 +56,7 @@ export function getRenderableFolderWorkspaces(
     }
   }
   const renderable: RenderableFolderWorkspace[] = []
-  for (const folderWorkspace of folderWorkspaces) {
+  for (const folderWorkspace of scopedFolders) {
     const folderHost = parseExecutionHostId(folderWorkspace.executionHostId)
     const projectGroup =
       folderHost?.kind === 'runtime'

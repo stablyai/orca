@@ -232,7 +232,10 @@ export function planSidebarFeedRows(
     visibleHostIdSet,
     defaultHostId,
     hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment
+    pairedDeviceIdsByEnvironment,
+    repos,
+    filterRepoIds: effectiveFilters.filterRepoIds,
+    hiddenProjects
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const visibleFolderWorkspaces = orderFolderWorkspaces(
@@ -278,6 +281,7 @@ export function planSidebarFeedRows(
     worktreeMap,
     nestLineage: true,
     projectGroups: visibleProjectGroups,
+    allProjectGroups: projectGroups,
     placeholderRepoIds,
     importedWorktreesByRepo: filterRepoCandidateMapForProjectWindow(
       extras.importedWorktreesByRepo,

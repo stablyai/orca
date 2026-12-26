@@ -87,6 +87,8 @@ export type SidebarRowPlanInputs = {
   worktreeMap: Map<string, Worktree>
   nestLineage: boolean
   projectGroups: readonly ProjectGroup[]
+  /** Unfiltered group ancestry across hosts when `projectGroups` is host-filtered. */
+  allProjectGroups?: readonly Pick<ProjectGroup, 'id' | 'parentGroupId'>[]
   placeholderRepoIds: ReadonlySet<string>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
@@ -142,12 +144,16 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
-  const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
+  const renderableFolders = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups, {
+    filterRepoIds,
+    repos,
+    projectGroups: inputs.allProjectGroups
+  })
   const pendingByRepo = groupPendingCreationsByRepo(pendingCreations)
 
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
-  const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
+  const folders = getSidebarFolderOccurrences(renderableFolders, inputs.hiddenProjects)
   const lineageChildren = nestLineage
     ? getSidebarLineageChildren(
         worktrees,
@@ -198,13 +204,9 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   })
   const pinnedSectionWorktrees =
     occurrencePlan.sections.find((section) => section.key === PINNED_GROUP_KEY)?.group.items ?? []
-  const orderedGroups: OrderedGroupEntry[] = []
-  for (let i = 0; i < occurrencePlan.sections.length; i += 1) {
-    const section = occurrencePlan.sections[i]
-    if (section.key !== PINNED_GROUP_KEY && !isFolderLaneSectionKey(section.key)) {
-      orderedGroups.push([section.key, section.group])
-    }
-  }
+  const orderedGroups: OrderedGroupEntry[] = occurrencePlan.sections
+    .filter((section) => section.key !== PINNED_GROUP_KEY && !isFolderLaneSectionKey(section.key))
+    .map((section) => [section.key, section.group])
   const hiddenGroupIds = projectGroupIdsHiddenWhenEmpty(inputs, orderedGroups, projectIndex)
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] =
@@ -214,7 +216,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     // Include pinned-only rows when testing mixed hosts or pinned remotes lose host labels.
     const mixedWorktreeHostContextLabels = getMixedWorktreeHostContextLabels(
       worktrees,
-      renderableFolderWorkspaces,
+      renderableFolders,
       repoOf,
       hostLabelById,
       defaultHostId
@@ -225,17 +227,16 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       [...newExternalWorktreesInboxByRepo.values()],
       ({ repo }) => repo.id
     )
-    let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
-    if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set([...importedById.keys(), ...inboxById.keys()])
-      noticeHostContextLabelByRepoId = getNoticeHostContextLabels(
-        noticeRepoIds,
-        repoMap.keys(),
-        repoMap,
-        projectIndex,
-        hostLabelById
-      )
-    }
+    const noticeHostContextLabelByRepoId =
+      importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0
+        ? getNoticeHostContextLabels(
+            new Set([...importedById.keys(), ...inboxById.keys()]),
+            repoMap.keys(),
+            repoMap,
+            projectIndex,
+            hostLabelById
+          )
+        : undefined
     emitPinnedGroup(
       pinnedSectionWorktrees,
       repoOf,

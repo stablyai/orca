@@ -180,7 +180,10 @@ export function computeRenderedSidebarRows(
     visibleHostIdSet,
     defaultHostId,
     visibility?.botListedWorktreeIdentities,
-    visibility?.hideWorkspacesFromOtherDevices ? visibility.pairedDeviceIdsByEnvironment : undefined
+    visibility?.hideWorkspacesFromOtherDevices
+      ? visibility.pairedDeviceIdsByEnvironment
+      : undefined,
+    { filterRepoIds: effectiveFilterRepoIds, repos: effectiveRepos, hiddenProjects }
   )
   const foldersHere = withoutPoppedOutFolderWorkspaces(
     hostFolders,
@@ -235,6 +238,7 @@ export function computeRenderedSidebarRows(
           { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
           { repos: visibleRepos, folderWorkspaces: foldersHere }
         ),
+    allProjectGroups: projectGroups,
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
