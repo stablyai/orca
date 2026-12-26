@@ -4,6 +4,7 @@ import {
   noteWslDistroMayHaveStopped,
   type WslRunningDistrosRead
 } from '../discovery/wsl-background-distro-gate'
+import type { WslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
@@ -22,9 +23,19 @@ const CONNECTION: WslOrcadConnection = {
   close: async () => {}
 }
 
+type ConnectingHost = {
+  state: { boot: number; port: 'ready' | 'refused' }
+  supervisor: WslOrcadLivenessSupervisor
+}
+
 /** A connected distro that runs `boot`, or is stopped while `boot` is 0. */
-async function connectedDistro() {
-  const state = { boot: 1, orcad: 1, retired: false }
+async function connectedDistro(whileConnecting?: (host: ConnectingHost) => void) {
+  const state: { boot: number; orcad: number; port: 'ready' | 'refused'; retired: boolean } = {
+    boot: 1,
+    orcad: 1,
+    port: 'ready',
+    retired: false
+  }
   const published: WslOrcadConnectionStatus['state'][] = []
   const ensure = vi.fn(async () => CONNECTION)
   const deferUntilRunning = vi.fn((_distro: string, _key: string, _task: () => unknown) => {})
@@ -32,7 +43,11 @@ async function connectedDistro() {
     status: 'confirmed',
     distros: state.boot > 0 ? ['Ubuntu'] : []
   }))
-  const supervisor = new WslOrcadLivenessSupervisor({
+  const readIdentity = vi.fn(async (): Promise<WslGuestIdentity | null> => ({
+    distroInstance: `boot-${state.boot}`,
+    orcad: `orcad-${state.boot}-${state.orcad}`
+  }))
+  const supervisor: WslOrcadLivenessSupervisor = new WslOrcadLivenessSupervisor({
     manager: {
       ensure,
       get: () => (state.retired ? null : CONNECTION),
@@ -43,12 +58,9 @@ async function connectedDistro() {
       }
     },
     readRunning,
-    readIdentity: async () => ({
-      distroInstance: `boot-${state.boot}`,
-      orcad: `orcad-${state.boot}-${state.orcad}`
-    }),
+    readIdentity,
     openWatch: async () => ({
-      signal: 'ready',
+      signal: state.port,
       onExit: () => {},
       close: () => {},
       proving: () => false
@@ -61,6 +73,13 @@ async function connectedDistro() {
       return { cancel: () => clearTimeout(timer) }
     }
   })
+  if (whileConnecting) {
+    // The stop kills the read of who orcad is.
+    readIdentity.mockImplementationOnce(async () => {
+      whileConnecting({ state, supervisor })
+      return null
+    })
+  }
   await supervisor.connect('Ubuntu')
   ensure.mockClear()
   return { state, published, ensure, deferUntilRunning, readRunning, supervisor }
@@ -92,6 +111,19 @@ it('stays disconnected when its own bridge may have restarted a distro the user 
   expect(retired).toBe(true)
   // The distro still runs, so waiting for a running one would reconnect at once.
   expect(deferUntilRunning).not.toHaveBeenCalled()
+})
+
+it('stays disconnected when the stop came before the connect knew which orcad it reached', async () => {
+  const { published, ensure, supervisor } = await connectedDistro((host) => {
+    const openedAt = performance.now()
+    noteWslDistroMayHaveStopped('Ubuntu')
+    host.state.boot = 2
+    host.state.port = 'refused'
+    host.supervisor.noteBridgeRefused('Ubuntu', openedAt)
+  })
+  await vi.waitFor(() => expect(published).toEqual(['distro-stopped']))
+  expect(ensure).not.toHaveBeenCalled()
+  await supervisor.dispose()
 })
 
 it('reconnects to a distro that something else started again', async () => {

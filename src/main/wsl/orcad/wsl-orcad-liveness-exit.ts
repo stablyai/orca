@@ -35,7 +35,9 @@ export async function settleSupervisedExit(
   publish: (status: WslOrcadConnectionStatus) => void,
   recover: () => Promise<void>
 ): Promise<void> {
-  if (restarted && mayHaveRestartedStoppedDistro(entry)) {
+  // Without orcad's identity (the stop can kill its read) a restarted distro looks like an exited orcad.
+  const mayHaveRestarted = restarted || entry.expected.orcad === null
+  if (mayHaveRestarted && mayHaveRestartedStoppedDistro(entry)) {
     return retireStoppedSupervised(entry, deps, publish, null)
   }
   disarmSupervised(entry)

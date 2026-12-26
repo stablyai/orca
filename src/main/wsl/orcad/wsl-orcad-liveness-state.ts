@@ -137,6 +137,9 @@ export function admitSupervisedConnect(entry: Supervised, background: boolean): 
     throw entry.launchRefusal
   }
   entry.launchRefusal = null
+  if (!background) {
+    entry.refusedBridgeOpenedAt = null
+  }
 }
 
 /**
@@ -286,9 +289,11 @@ export function noteSupervisedLive(entry: Supervised): void {
   forgetExplainedRefusals(entry)
 }
 
-export function noteSupervisedReady(entry: Supervised, nowMs: number): void {
+export function noteSupervisedReady(entry: Supervised, nowMs: number, proven: boolean): void {
   entry.state = 'ready'
-  entry.refusedBridgeOpenedAt = null
+  if (proven) {
+    entry.refusedBridgeOpenedAt = null
+  }
   entry.verifyStreak = 0
   entry.backoff.noteReady(nowMs)
 }

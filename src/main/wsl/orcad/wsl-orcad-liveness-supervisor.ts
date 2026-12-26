@@ -183,7 +183,7 @@ export class WslOrcadLivenessSupervisor {
     if (!(await recheckSupervisedArm(entry, recheck, generation))) {
       return
     }
-    noteSupervisedReady(entry, this.now())
+    noteSupervisedReady(entry, this.now(), watched || entry.expected.orcad !== null)
     if (!watched) {
       return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
