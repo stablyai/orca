@@ -1,5 +1,4 @@
-import { stopAwaitingWorker } from './awaiting-worker-stop'
-import { stopExternalTerminalWorker } from './external-terminal-worker-stop'
+import { stopWithoutInspection } from './awaiting-worker-stop'
 import {
   federatedUnprovenStopReceipt,
   refuseCloseOfHeldTerminal,
@@ -168,13 +167,9 @@ export async function stopSingleWorker(
       'unknown'
     )
   }
-  if (awaitingAgent) {
-    return stopAwaitingWorker(runtime, db, dispatchId, handle)
-  }
-  if (
-    db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.ownership_state === 'external'
-  ) {
-    return stopExternalTerminalWorker(runtime, db, dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  if (awaitingAgent || resource?.ownership_state === 'external') {
+    return stopWithoutInspection(runtime, db, dispatchId, handle, awaitingAgent)
   }
   if (isStructuredWorkerHandle(handle)) {
     // Install the structured host after restart or observation/close stay unknown forever.
