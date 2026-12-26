@@ -35,6 +35,7 @@ import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
+import { useDocPreviewHostRecovery } from '@/lib/browser/documents/use-doc-preview-host-recovery'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
@@ -104,9 +105,21 @@ export function HtmlDocPreview({
   const isUnavailable = needsFreshGrant || state === 'crashed'
   const { handleReload, handleHardReload } = useDocPreviewReload({
     previewId,
-    failed: needsFreshGrant,
+    failed: needsFreshGrant || grant === null,
     reloadRef,
     setRemintCount
+  })
+  const previewDocument = useMemo(
+    () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
+    [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
+  )
+  const { grantRequestKey, awaitingHost, recoveryRef } = useDocPreviewHostRecovery({
+    document: previewDocument,
+    isActive,
+    grant,
+    state,
+    failureReason,
+    handleHardReload
   })
 
   const guestTools = useDocPreviewGuestTools({
@@ -135,11 +148,6 @@ export function HtmlDocPreview({
     }
   }, [handleHardReload, isActive, needsFreshGrant, previewId, toolsActive])
 
-  const previewDocument = useMemo(
-    () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
-    [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
-  )
-
   useEffect(() => {
     let disposed = false
     let detach: (() => void) | undefined
@@ -154,19 +162,24 @@ export function HtmlDocPreview({
       setDownloadBlocked(false)
       setState('loading')
     }
+    const failLoad = (): void => {
+      loadFailed = true
+      setState('unavailable')
+      recoveryRef.current.settle('fail')
+    }
     const onLoadStopped = (): void => {
       // Why sync here too: a navigation's history entry is only committed once loading settles.
       syncHistory()
       if (!loadFailed) {
         setState('ready')
+        recoveryRef.current.settle('ok')
       }
     }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
       if (!event.isMainFrame || event.errorCode === -3) {
         return
       }
-      loadFailed = true
-      setState('unavailable')
+      failLoad()
     }
     const onRenderProcessGone = (): void => {
       loadFailed = true
@@ -181,13 +194,16 @@ export function HtmlDocPreview({
     setBlockedRequests(null)
     setGrant(null)
     resetHistory()
+    if (awaitingHost || recoveryRef.current.hostWaitNeeded) {
+      recoveryRef.current.markPending()
+      return
+    }
     const request = buildDocPreviewGrantRequest(useAppStore.getState(), worktreeId, filePath)
     if (!request) {
-      setState('unavailable')
-      return () => {
-        disposed = true
-      }
+      failLoad()
+      return
     }
+    recoveryRef.current.snapshotContact(request)
     // Subscribe before minting: entry failures arrive out-of-band while the guest paints the error body as text.
     let boundGrantId: string | null = null
     const unsubscribeFailure = window.api.docPreview?.onLoadFailure?.((payload) => {
@@ -208,7 +224,9 @@ export function HtmlDocPreview({
         return
       }
       if (payload.relativePath === request.entryRelativePath) {
+        loadFailed = true
         setFailureReason(payload.reason)
+        recoveryRef.current.settle('fail')
         return
       }
       setAssetFailures((current) =>
@@ -267,7 +285,7 @@ export function HtmlDocPreview({
       })
       .catch(() => {
         if (!disposed) {
-          setState('unavailable')
+          failLoad()
         }
       })
 
@@ -280,11 +298,14 @@ export function HtmlDocPreview({
       detach?.()
     }
   }, [
+    awaitingHost,
     browserWorkspaceId,
     confirm,
     filePath,
+    grantRequestKey,
     offerDirectoryAccess,
     previewId,
+    recoveryRef,
     remintCount,
     resetDirectoryAccess,
     handleAnnotationViewportMessage,
