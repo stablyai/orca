@@ -791,6 +791,7 @@
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
 3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
 3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
+1 src/main/orcad/boot.ts
 3 src/main/orcad/browser-providers/orcad-browser-provider.ts
 1 src/main/orcad/browser-providers/orcad-browser-startup.ts
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
@@ -829,7 +830,7 @@
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
 13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
-2 src/main/orcad/launcher.ts
+5 src/main/orcad/launcher.cjs # runs once before a server exists: the old service command's process checks its slot and hands off
 10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
@@ -839,7 +840,7 @@
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
-6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+5 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 7 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
