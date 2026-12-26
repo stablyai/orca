@@ -200,14 +200,18 @@ function streamInSpan(
             finish(new Error('git stdout exceeded maxBuffer.'))
             return
           }
-          const decoded = stdoutDecoder.write(chunk)
-          if (decoded.length === 0) {
-            return
-          }
           // Reject parser failures rather than letting stream callbacks crash main.
           let shouldStop: boolean | void
           try {
-            shouldStop = options.onStdout(decoded)
+            if (options.onStdoutBuffer) {
+              shouldStop = options.onStdoutBuffer(chunk)
+            } else {
+              const decoded = stdoutDecoder.write(chunk)
+              if (decoded.length === 0) {
+                return
+              }
+              shouldStop = options.onStdout(decoded)
+            }
           } catch (error) {
             stopChild()
             finish(error instanceof Error ? error : new Error(String(error)))

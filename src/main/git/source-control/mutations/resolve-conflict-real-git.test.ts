@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getConflictResolutions } from '../../../../shared/source-control/listing/source-control-entry-actions'
 import { getStatus } from '../status/status-read'
+import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 import { resolveConflict } from './staging'
 
@@ -237,5 +238,69 @@ describe('resolveConflict on a real merge conflict', () => {
     writeFileSync(join(edge.repoPath, 'large.ps1'), encodeUtf16LeBom(largeClean))
     await resolveConflict(edge.repoPath, 'large.ps1', 'mark_resolved')
     expect(edge.git('ls-files', '--unmerged', '--', 'large.ps1')).toBe('')
+  })
+
+  it('exempts legacy UTF-32 and >10 MiB UTF-16 stage markers and scans repeated < lines linearly', async () => {
+    const repo = createConflictingRebaseRepo(tempPaths)
+    const encodeUtf16LeBom = (text: string): Buffer =>
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])
+    const encodeUtf32LeBom = (text: string): Buffer => {
+      const codePoints = Array.from(text, (ch) => ch.codePointAt(0) ?? 0)
+      const buf = Buffer.alloc((codePoints.length + 1) * 4)
+      buf[0] = 0xff
+      buf[1] = 0xfe
+      codePoints.forEach((cp, idx) => buf.writeUInt32LE(cp, (idx + 1) * 4))
+      return buf
+    }
+    const fakeRecord = (oid: string, path: string): string =>
+      `u UU N... 100644 100644 100644 100644 ${oid} ${oid} ${oid} ${path}`
+
+    // Legacy UTF-32LE BOM stage blob with intentional markers stays exempted.
+    repo.write(
+      '.gitattributes',
+      '*.u32 text working-tree-encoding=UTF-32\n*.ps1 text working-tree-encoding=UTF-16\n'
+    )
+    const ownText = 'line1\n<<<<<<< doc-example\n>>>>>>> end-example\n'
+    writeFileSync(join(repo.repoPath, 'doc.u32'), encodeUtf32LeBom(ownText))
+    const u32Oid = repo.git('hash-object', '-w', '--no-filters', 'doc.u32').trim()
+    expect(
+      await findLeftoverConflictMarkers(
+        repo.repoPath,
+        ':(literal)doc.u32',
+        'doc.u32',
+        fakeRecord(u32Oid, 'doc.u32'),
+        {}
+      )
+    ).toEqual([])
+
+    // Legacy UTF-16LE BOM stage blob larger than 10 MiB streams cleanly without hitting maxBuffer.
+    const bigStage = `${`${'x'.repeat(1023)}\n`.repeat(5_500)}<<<<<<< legacy\n>>>>>>> legacy\n`
+    writeFileSync(join(repo.repoPath, 'bigstage.ps1'), encodeUtf16LeBom(bigStage))
+    const bigOid = repo.git('hash-object', '-w', '--no-filters', 'bigstage.ps1').trim()
+    writeFileSync(
+      join(repo.repoPath, 'bigstage.ps1'),
+      encodeUtf16LeBom('resolved\n<<<<<<< legacy\n>>>>>>> legacy\n')
+    )
+    expect(
+      await findLeftoverConflictMarkers(
+        repo.repoPath,
+        ':(literal)bigstage.ps1',
+        'bigstage.ps1',
+        fakeRecord(bigOid, 'bigstage.ps1'),
+        {}
+      )
+    ).toEqual([])
+
+    // Long line of repeated `<` with no space is not a marker and finishes quickly.
+    writeFileSync(join(repo.repoPath, 'angles.ps1'), encodeUtf16LeBom(`${'<'.repeat(2_000_000)}\n`))
+    expect(
+      await findLeftoverConflictMarkers(
+        repo.repoPath,
+        ':(literal)angles.ps1',
+        'angles.ps1',
+        fakeRecord(u32Oid, 'angles.ps1'),
+        {}
+      )
+    ).toEqual([])
   })
 })

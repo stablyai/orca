@@ -92,4 +92,6 @@ export type GitStreamOptions = {
   terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */
   onStdout: (chunk: string) => boolean | void
+  /** Optional raw-byte sink; skips UTF-8 decoding when provided (used for legacy encodings). */
+  onStdoutBuffer?: (chunk: Buffer) => boolean | void
 }
