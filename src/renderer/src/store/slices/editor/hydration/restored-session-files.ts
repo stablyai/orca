@@ -39,6 +39,17 @@ export type RestoredFiles = {
   fileIdMigrationsByWorktree: Record<string, Map<string, string>>
 }
 
+export function noRestoredFiles(): RestoredFiles {
+  const openFiles: OpenFile[] = []
+  return {
+    openFiles,
+    fileIds: new Set(),
+    editorDrafts: {},
+    strandedEditorDrafts: {},
+    fileIdMigrationsByWorktree: {}
+  }
+}
+
 /** Starts from the files of the workspaces the session does not replace. */
 export function keepUnreplacedFiles(
   current: Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>,

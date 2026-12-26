@@ -8,6 +8,7 @@ import { resolveHydratedEditorFileSelection } from '../file-ids/hydrated-editor-
 import { resolveHydratedEditorFrontmatter } from '../file-ids/hydrated-editor-frontmatter'
 import {
   keepUnreplacedFiles,
+  noRestoredFiles,
   restorePullRequestFiles,
   restoreSavedEditorFiles,
   type RestoredFiles,
@@ -72,15 +73,9 @@ export function buildHydratedEditorSessionState(
   editorFileIdMigrationsByWorktree: Record<string, Map<string, string>>
 } {
   const replaceKeys = scoped?.replaceWorkspaceKeys ?? null
-  const restored: RestoredFiles = scoped
+  const restored = scoped
     ? keepUnreplacedFiles(scoped.current, scoped.replaceWorkspaceKeys)
-    : {
-        openFiles: [],
-        fileIds: new Set(),
-        editorDrafts: {},
-        strandedEditorDrafts: {},
-        fileIdMigrationsByWorktree: {}
-      }
+    : noRestoredFiles()
   const keptFileIds: ReadonlySet<string> = new Set(restored.fileIds)
   const scope: SessionRestoreScope = { session, validWorktreeIds, replaceKeys }
   restoreSavedEditorFiles(scope, movedOwnerKeys, restored)
@@ -159,20 +154,18 @@ function restoreActiveSelection(
     selected.activeFileId
   const persistedTabType: WorkspaceVisibleTabType =
     (activeWorktreeId && persistedTabTypes[activeWorktreeId]) || 'terminal'
-  return {
-    activeFileId,
-    activeFileIdByWorktree,
-    // Why: transient diff/conflict surfaces aren't restored, so clear a stale "editor" marker and fall back to terminal.
-    activeTabType: activeFileId || persistedTabType !== 'editor' ? persistedTabType : 'terminal',
-    activeTabTypeByWorktree: Object.fromEntries(
-      Object.entries(persistedTabTypes).filter(
-        ([worktreeId, tabType]) =>
-          validWorktreeIds.has(worktreeId) &&
-          // Why: an "editor" marker is valid only if the worktree restored a concrete active file; otherwise it's a stale marker.
-          (tabType !== 'editor' || Boolean(activeFileIdByWorktree[worktreeId]))
-      )
+  // Why: transient diff/conflict surfaces aren't restored, so clear a stale "editor" marker and fall back to terminal.
+  const activeTabType =
+    activeFileId || persistedTabType !== 'editor' ? persistedTabType : 'terminal'
+  const activeTabTypeByWorktree = Object.fromEntries(
+    Object.entries(persistedTabTypes).filter(
+      ([worktreeId, tabType]) =>
+        validWorktreeIds.has(worktreeId) &&
+        // Why: an "editor" marker is valid only if the worktree restored a concrete active file; otherwise it's a stale marker.
+        (tabType !== 'editor' || Boolean(activeFileIdByWorktree[worktreeId]))
     )
-  }
+  )
+  return { activeFileId, activeFileIdByWorktree, activeTabType, activeTabTypeByWorktree }
 }
 
 /** Keeps the selections of workspaces the session does not replace. */
