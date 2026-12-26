@@ -1,7 +1,7 @@
 import type { SessionOptionSelectChoice } from '../native-chat-session-options'
 
 export function isNativeChatModelCreditMultiplier(description: string | undefined): boolean {
-  return /^x\d+(?:\.\d+)?\s+credits?$/i.test(description?.trim() ?? '')
+  return /^x\d+(?:\.\d+)?(?:\s+credits?)?$/i.test(description?.trim() ?? '')
 }
 
 /** Details distinguish catalog rows which share the same visible model name, and always show a credit multiplier. */
