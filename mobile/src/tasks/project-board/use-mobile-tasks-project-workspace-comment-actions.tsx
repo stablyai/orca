@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import {
@@ -234,26 +234,29 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     ]
   )
 
+  const postingComment = useRef(false)
   const addProjectRowComment = useCallback(
     async (row: GitHubProjectRow): Promise<void> => {
-      if (!client || projectMutating) {
+      if (!client || projectMutating || postingComment.current) {
         return
       }
-      const slug = splitRepositorySlug(row.content.repository)
+      const { number, repository } = row.content
+      const slug = splitRepositorySlug(repository)
       const body = projectCommentDraft.trim()
-      if (!slug || !row.content.number || !body) {
+      if (!slug || !number || !body) {
         return
       }
+      postingComment.current = true
       setProjectMutating(true)
       setProjectRowDetailError('')
       try {
-        const { number } = row.content
+        const options = { timeoutMs: 30_000 }
         const { reply } = await sendRememberedWrite(
           client,
           {
             method: githubProjectCommentWrite.operation.method,
-            options: { timeoutMs: 30_000 },
-            reconnectWaitMs: 30_000
+            options,
+            reconnectWaitMs: options.timeoutMs
           },
           (host, clientWriteId) =>
             githubProjectCommentWrite.request(
@@ -266,7 +269,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
                 body,
                 clientWriteId
               },
-              { timeoutMs: 30_000 }
+              options
             )
         )
         const result = githubProjectCommentWrite.interpret(reply)
@@ -276,10 +279,9 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
           )
         }
-        setProjectCommentDraft('')
+        setProjectCommentDraft((current) => (current === projectCommentDraft ? '' : current))
         if (result.comment) {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-          const posted = result.comment as DetailComment
+          const posted = { ...result.comment, body: result.comment.body ?? body }
           // The thread reloads after a reconnect, so it may already show the comment.
           patchOpenProjectRowDetail(row, (detail) =>
             detail.comments.some((comment) => String(comment.id) === String(posted.id))
@@ -296,6 +298,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
             : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
         )
       } finally {
+        postingComment.current = false
         setProjectMutating(false)
       }
     },
