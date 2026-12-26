@@ -35,6 +35,8 @@ import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
+const ACCOUNT_ACTION_ROW_CLASS = 'min-h-8'
+
 export type AppRailAccountMenuContentProps = {
   account: AppRailAccount | null
   help: HelpMenuController
@@ -159,6 +161,7 @@ export function AppRailAccountMenuContent({
       ) : null}
       {milestones ? <MilestonesMenuItemContent milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
+        className={ACCOUNT_ACTION_ROW_CLASS}
         onSelect={onOpenSettings}
         aria-current={settingsActive ? 'page' : undefined}
       >
@@ -166,12 +169,15 @@ export function AppRailAccountMenuContent({
         {settingsLabel}
         {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={help.itemProps.onOpenFeedback}>
+      <DropdownMenuItem
+        className={ACCOUNT_ACTION_ROW_CLASS}
+        onSelect={help.itemProps.onOpenFeedback}
+      >
         <MessageSquareText className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
       </DropdownMenuItem>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
           <CircleHelp className="size-3.5" />
           {t('auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c', 'Help')}
         </DropdownMenuSubTrigger>
@@ -180,7 +186,7 @@ export function AppRailAccountMenuContent({
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
           <Globe className="size-3.5" />
           {t('appRail.resources', 'Resources')}
         </DropdownMenuSubTrigger>
@@ -189,7 +195,7 @@ export function AppRailAccountMenuContent({
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       {account ? (
-        <DropdownMenuItem onSelect={onRequestSignOut}>
+        <DropdownMenuItem className={ACCOUNT_ACTION_ROW_CLASS} onSelect={onRequestSignOut}>
           <LogOut className="size-3.5" />
           {t('auto.components.settings.orcaAccount.signOut', 'Sign out')}
         </DropdownMenuItem>

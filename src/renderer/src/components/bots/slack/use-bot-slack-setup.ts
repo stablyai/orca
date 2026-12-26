@@ -13,7 +13,7 @@ import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connec
 import { settleSlackSetup, type SlackOrcaStep } from '../../../../../shared/bots/slack-orca-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { slackSetupShownStep, useSlackApprovalOutcome } from './slack-setup-shown-step'
 import { useSlackLinkCopy } from './use-slack-link-copy'
 import { handOffSlackApp } from './slack-hand-off-request'

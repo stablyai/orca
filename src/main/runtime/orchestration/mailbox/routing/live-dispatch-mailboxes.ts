@@ -1,4 +1,7 @@
 import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchLookupStore } from '../../db/dispatch-context/dispatch-lookup'
+import type { RemoteAttachmentAuthorityStore } from '../../legacy-remote/remote-dispatch-attachment-authority'
+import type { RemoteAttachmentStopStore } from '../../legacy-remote/remote-dispatch-attachment-stop'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 type DispatchMailboxTerminal = {
@@ -7,10 +10,7 @@ type DispatchMailboxTerminal = {
 }
 
 type DispatchMailboxLookup = {
-  getActiveDispatchMailboxOwners?: (
-    handle: string,
-    paneKey?: string
-  ) => readonly DispatchContextRow[]
+  dispatchLookup: Pick<DispatchLookupStore, 'getActiveDispatchMailboxOwners'>
 }
 
 /** Active Dispatches assigned to this terminal whose pane is still this terminal. */
@@ -22,7 +22,10 @@ export function liveDispatchMailboxes(
   const found: DispatchContextRow[] = []
   const paneKeys = terminal.paneKeys.length > 0 ? terminal.paneKeys : [undefined]
   for (const paneKey of paneKeys) {
-    for (const dispatch of db.getActiveDispatchMailboxOwners?.(terminal.handle, paneKey) ?? []) {
+    for (const dispatch of db.dispatchLookup.getActiveDispatchMailboxOwners(
+      terminal.handle,
+      paneKey
+    )) {
       if (
         seen.has(dispatch.id) ||
         !terminalOwnsDispatchPane(terminal, dispatch.assignee_pane_key)
@@ -37,12 +40,8 @@ export function liveDispatchMailboxes(
 }
 
 type RemoteDispatchMailboxLookup = {
-  findActiveRemoteAttachmentForPane?: (paneKey: string) => { dispatch_id: string } | undefined
-  isRemoteAttachmentProcessCurrent?: (params: {
-    dispatchId: string
-    paneKey: string
-    processIncarnation: string | null
-  }) => boolean
+  remoteStops: Pick<RemoteAttachmentStopStore, 'findActiveRemoteAttachmentForPane'>
+  remoteAuthority: Pick<RemoteAttachmentAuthorityStore, 'isRemoteAttachmentProcessCurrent'>
 }
 
 /** Dispatches of another Orca attached to this terminal's process; they have no local Dispatch row. */
@@ -53,9 +52,13 @@ export function liveRemoteDispatchMailboxes(
 ): string[] {
   const processIncarnation = processOf(terminal.handle)
   return terminal.paneKeys.flatMap((paneKey) => {
-    const dispatchId = db.findActiveRemoteAttachmentForPane?.(paneKey)?.dispatch_id
+    const dispatchId = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id
     return dispatchId !== undefined &&
-      db.isRemoteAttachmentProcessCurrent?.({ dispatchId, paneKey, processIncarnation })
+      db.remoteAuthority.isRemoteAttachmentProcessCurrent({
+        dispatchId,
+        paneKey,
+        processIncarnation
+      })
       ? [`dispatch:${dispatchId}`]
       : []
   })

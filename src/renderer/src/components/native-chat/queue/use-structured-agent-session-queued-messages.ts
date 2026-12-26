@@ -40,9 +40,11 @@ type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages
 type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
-  OptionalQueueControls | 'pause'
+  OptionalQueueControls | 'held' | 'pause'
 > &
-  Partial<Pick<QueueController, OptionalQueueControls>> & { pause: { reason: string } | null }
+  Partial<Pick<QueueController, OptionalQueueControls | 'held'>> & {
+    pause: { reason: string } | null
+  }
 
 export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear' | 'sendAll'
 
@@ -137,7 +139,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     args.editTransport,
     capturePresentation
   )
-  // Clear all takes every message the host holds, waiting agent mail included, as it did as cards.
+  // Send now and Delete look up any message the host holds, waiting agent mail included.
   const latestRef = useRef({ allCards, queuedMessages, sending })
   useEffect(() => {
     latestRef.current = { allCards, queuedMessages, sending }
@@ -203,7 +205,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
   const steerOrder = reordered.held
-  const mailLeads = steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
   const head = enabled
     ? headSendableQueuedMessageCard(steerOrder, isWorking, steerInterrupts)
     : null
@@ -255,7 +256,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = latestRef.current.allCards
+    // Only what the queue shows: agent mail waiting in the transcript keeps its own Delete.
+    const messageIds = mail.cards
       .filter((card) => card.hold !== 'sending')
       .map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
@@ -299,11 +301,10 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         results.every((result) => result.status === 'fulfilled' && result.value.kind === 'done')
       )
     })
-  }, [admit, capturePresentation, clearCapable, run])
+  }, [admit, capturePresentation, mail.cards, clearCapable, run])
 
   return {
-    cards: reordered.cards,
-    reorder: reordered.reorder,
+    ...reordered,
     queueCapable: enabled,
     clearCapable,
     pause: mail.pause,
@@ -325,6 +326,6 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     stopping: args.stopping,
     agentMail: mail.agentMail,
     agentMailEditable: mail.agentMailEditable,
-    mailLeads
+    mailLeads: steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
   }
 }

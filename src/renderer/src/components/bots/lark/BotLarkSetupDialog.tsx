@@ -17,7 +17,7 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
-import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
+import { useBotComputerLabel, useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   LarkConnectedStep,
   LarkManualFinishStep,

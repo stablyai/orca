@@ -18,7 +18,7 @@ import {
 import {
   botToolSignInFace,
   type BotToolSignInFace
-} from '../../../../../shared/bots/bot-tool-sign-in-face'
+} from '../../../../../shared/bots/tools/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
   botToolSignInFailure,

@@ -27,7 +27,7 @@ export type BunAotHelper = {
   enrollment?: BunAotRolloutEnrollment
 }
 
-/** `jit_daemon` has its own switch and failures; only the Mac one has a JIT, the others run on `orca-runtime`. */
+/** `jit_daemon` has its own switch and failures; the name is historical, nothing in it has a JIT. */
 export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
 
 export function telemetryRole(

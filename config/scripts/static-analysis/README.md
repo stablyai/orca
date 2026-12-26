@@ -22,6 +22,14 @@ pnpm check:ratchets <name> --prune           # drop what you fixed, then commit 
 CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
 workflow step or `package.json` script.
 
+Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
+`orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
+`ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
+`orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
+
+`run-ratchets.mjs` and `check:changed` read the tree once into a temporary file. Read sources through
+`readTrackedSources*` in `ratchet-baseline.mjs` to use it; the file is deleted when the run ends.
+
 ## Strict checks
 
 When a list reaches zero, delete it and call `runStrictCheck` so any violation fails. These have no
@@ -30,7 +38,7 @@ list and no `--prune`:
 | Check                                                                                                    | Forbids                                                                                                  |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | [`bot-card-field-reader`](ratchets/native-chat/check-bot-card-field-reader-ratchet.mjs)                  | reading a chat card field directly instead of through the shared card readers                            |
-| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/`                                                                               |
+| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/` or the `src/` it imports                                                      |
 | [`memo-translate-subscription`](ratchets/renderer-state/check-memo-translate-subscription-ratchet.mjs)   | a memoized component that would keep the old language after a switch                                     |
 | [`mobile-react-compiler-hazard`](ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs) | mobile code React Compiler would run differently                                                         |
 | [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) (hazards)     | renderer code React Compiler would run differently, outside `config/react-compiler-uncompiled-files.txt` |

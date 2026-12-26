@@ -178,6 +178,32 @@ describe('lark action review guards', () => {
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
 
+  it('takes a #name only for a group, never for a person who shares it', async () => {
+    const postToHashNora = async (groupName: string) => {
+      const { client, context, stateStore } = makeRig()
+      stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: groupName }],
+        hasMore: false
+      })
+      const answer = await larkChatActions.act(
+        { verb: 'post', ref: '#Nora', args: { text: 'hi team' } },
+        context
+      )
+      return { answer, sentTo: client.sendMessage.mock.calls.map(([input]) => input?.receiveId) }
+    }
+    expect(await postToHashNora('Ops')).toMatchObject({
+      answer: { ok: false, refusal: 'not_found' },
+      sentTo: []
+    })
+    for (const groupName of ['Nora', '#Nora']) {
+      expect(await postToHashNora(groupName)).toMatchObject({
+        answer: { ok: true },
+        sentTo: [CHAT_ID]
+      })
+    }
+  })
+
   it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
     const SECOND_APP = 'cli_second_app'
     const dmWaking = {

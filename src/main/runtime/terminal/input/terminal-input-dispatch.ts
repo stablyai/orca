@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       return { ...(await this.sendTerminalAfterPluginHooks(target, action, options)), handle }
     }
     // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
-    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options)
+    await this.endpointReattachWait.wait(this.handlePtyId(handle), options)
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
@@ -154,12 +154,12 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     if (!(options.waitForLaunchComposer && action.enter)) {
       return true
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     return (
       // No pending watch: not a fresh launch, or its watch already settled.
       ((await this.launchComposerReadyByPtyId.get(ptyId)) ?? true) &&
       // A held send must not land in a replacement process or outlive its cancelled request.
-      this.getPtyLifecycleGeneration(ptyId) === generation &&
+      this.ptyGenerations.of(ptyId) === generation &&
       options.signal?.aborted !== true
     )
   }
@@ -193,7 +193,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       const target = await starting
       return { ...(await this.sendAgentPromptAfterPluginHooks(target, prompt, options)), handle }
     }
-    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), { signal })
+    await this.endpointReattachWait.wait(this.handlePtyId(handle), { signal })
     const pty = this.getLivePtyForHandle(handle)
     let ptyId: string
     if (pty) {
@@ -217,7 +217,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     if (agentPromptWriteOptsIn(options)) {
       return await this.agentPromptSubmissions.submit(handle, ptyId, prompt, payload, options)
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     const delivery = await this.agentPromptSubmissions.serialize(
       ptyId,
       generation,
@@ -315,7 +315,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       this,
       options,
       (id) => this.ptyController?.prepareInput?.(id),
-      (id) => this.getPtyLifecycleGeneration(id),
+      (id) => this.ptyGenerations.of(id),
       payload
     )
   }

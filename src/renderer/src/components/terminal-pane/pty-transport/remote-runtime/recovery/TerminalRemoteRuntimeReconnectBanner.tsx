@@ -10,7 +10,7 @@ import { paneRecoveryCause, remoteRuntimeRecoveryCopy } from './remote-runtime-r
 import { useRecoveryServerDetails } from '../../recovery/server-outage/remote-server-outage'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason'>
+  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason' | 'failure'>
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -126,10 +126,13 @@ export function TerminalRemoteRuntimeReconnectBanner({
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
           'Remote runtime disconnected'
         )}
-        body={t(
-          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
-          'Automatic retries stopped. Reconnect to resume this terminal session.'
-        )}
+        body={
+          recovery.failure ??
+          t(
+            'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
+            'Automatic retries stopped. Reconnect to resume this terminal session.'
+          )
+        }
         tailscaleHost={tailscaleHost}
         action={reconnectAction(onReconnect, t)}
       />

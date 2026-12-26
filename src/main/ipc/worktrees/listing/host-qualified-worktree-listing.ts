@@ -20,6 +20,7 @@ import {
   isCapturedRepoCurrent,
   resolveRepoOwnershipEvidence
 } from './worktree-host-ownership'
+import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 
 export async function listHostQualifiedDetectedWorktrees(
@@ -103,6 +104,7 @@ export async function listHostQualifiedDetectedWorktrees(
       status: result.providerAbortStatus
     }
   }
+  const listing = withAbsenceReasons(store, repo, result)
   const status = result.authoritative ? 'complete' : 'non-authoritative'
   if (parsedHost.kind === 'local') {
     return {
@@ -110,7 +112,7 @@ export async function listHostQualifiedDetectedWorktrees(
       providerRequestId: args.providerRequestId,
       repoId: repo.id,
       authority: { kind: 'local', executionHostId: LOCAL_EXECUTION_HOST_ID },
-      result
+      result: listing
     }
   }
   if (!capturedAuthority) {
@@ -125,6 +127,6 @@ export async function listHostQualifiedDetectedWorktrees(
       executionHostId: args.executionHostId as `ssh:${string}`,
       ...capturedAuthority
     },
-    result
+    result: listing
   }
 }

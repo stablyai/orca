@@ -17,7 +17,7 @@ import {
   indexText,
   matchIndexed,
   parseBotSearchQuery
-} from '../../../../src/shared/bots/bot-sidebar-search'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 
 // As many as Feed's Bots section shows; All bots has the rest.
 const QUICK_BOTS = 3
