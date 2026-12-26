@@ -256,15 +256,15 @@ function reconcileWorkerReport(
     return keep()
   }
   const rest = parseRest(row.report)
-  if (!rest) {
+  const finishedMail = rest
+    ? coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake)
+    : undefined
+  if (!rest || finishedMail === 'woken') {
+    // Retire only this generation. The new instruction still belongs to the next finish.
     writeWorkerPresence(db, dispatchId, decided(undefined))
     return false
   }
   if (!isWorkerGone(rest.reason) && db.workerStops.isWorkerStopRequested(dispatchId)) {
-    return keep()
-  }
-  const finishedMail = coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake)
-  if (finishedMail === 'woken') {
     return keep()
   }
   if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {

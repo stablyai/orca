@@ -329,6 +329,15 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       )
       expect(reports()).toHaveLength(consumed ? 0 : 1)
       expect([...deps.redirectedMailWaits!.release(mailbox)]).toEqual([])
+      if (consumed) {
+        const address = `dispatch:${dispatchId}`
+        const later = messageWaiters.wait(address, { named: true })
+        messageWaiters.cancel(address)
+        await later
+        expect(reports()).toHaveLength(0)
+        expect(finish('after instruction', 2)).toBe(true)
+        expect(finish('still quiet', 2)).toBe(false)
+      }
     }
   )
 
