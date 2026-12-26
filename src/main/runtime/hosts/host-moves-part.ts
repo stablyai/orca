@@ -9,7 +9,8 @@ export class HostMovesPart implements HostMoves {
     getResolvedWorktrees: () => this.deps.catalog.getResolvedWorktreeMap(),
     refreshPtyRecords: (worktrees, deadline) =>
       this.deps.registry().refreshPtyWorktreeRecordsFromController(worktrees, null, deadline),
-    getLiveLocalPtyIds: (workspaceId) => this.livePtyIdsOnThisComputer(workspaceId)
+    getLiveLocalPtyIds: (workspaceId) => this.livePtyIdsOnThisComputer(workspaceId),
+    localSleep: () => this.deps.ptyHost.terminalLeases
   })
 
   readonly orcadMigration = new RuntimeOrcadMigrationImport({
