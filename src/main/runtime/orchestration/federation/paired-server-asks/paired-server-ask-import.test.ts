@@ -32,12 +32,14 @@ describe('importPairedServerItem', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue("Alice's Mac")
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
     vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-    const callServer = vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
-      acknowledgments: [],
-      gone: []
-    })
+    const callServer = vi
+      .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
+      .mockResolvedValue({
+        acknowledgments: [],
+        gone: []
+      })
     runtime.setOrchestrationDb(db)
 
     const workerDispatchId = 'ctx_112233445566'
