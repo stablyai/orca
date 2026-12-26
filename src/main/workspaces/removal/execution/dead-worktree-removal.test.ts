@@ -17,6 +17,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import {
+  markAntigravityWorkspaceTrusted,
+  markCodexProjectTrusted
+} from '../../../agent-launch/trust/agent-trust-presets'
 import { listDetectedWorktreesForCapturedRepo } from '../../../ipc/worktrees/listing/detected-provider-listing'
 import { Store } from '../../../persistence/loading-store/store'
 import type * as PathPresence from '../../catalog/local-worktree-path-presence'
@@ -112,6 +116,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   duringParentCheck.run = undefined
+  vi.unstubAllEnvs()
   pendingWorktreeRemovals.clear()
   failedWorktreeRemovals.clear()
   await closeWorktreeRemovalRecords()
@@ -293,11 +298,31 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     expect(purges).toEqual(['purged'])
   })
 
-  it('keeps the row of a checkout recreated while a delete without a row is being proven', async () => {
+  it('keeps the row, but not the old agent trust, of a checkout recreated while a delete without a row is being proven', async () => {
     const repoPath = join(scratchDir, 'repo')
     const worktreePath = join(scratchDir, 'recreated')
     await initRepo(repoPath)
     await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/recreated'], repoPath)
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(scratchDir, 'user-data'))
+    const agentHome = join(scratchDir, 'agent-home')
+    const codexConfig = join(agentHome, '.codex', 'config.toml')
+    await mkdir(join(agentHome, '.codex'), { recursive: true })
+    const readTrust = async () => ({
+      antigravity: JSON.parse(
+        await readFile(join(agentHome, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')
+      ).trustedWorkspaces,
+      codex: [...(await readFile(codexConfig, 'utf8')).matchAll(/^\[projects\."(.*)"\]$/gm)].map(
+        ([, path]) => path
+      )
+    })
+    for (const path of [repoPath, worktreePath]) {
+      markAntigravityWorkspaceTrusted(path, agentHome)
+      await markCodexProjectTrusted(path, [codexConfig])
+    }
+    expect(await readTrust()).toEqual({
+      antigravity: [repoPath, worktreePath],
+      codex: [repoPath, worktreePath]
+    })
     await git(['worktree', 'remove', worktreePath], repoPath)
     const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
     const worktreeId = `repo::${worktreePath}`
@@ -330,6 +355,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(discoveredRow).toBeDefined()
     expect(readRow()).toEqual(discoveredRow)
+    expect(await readTrust()).toEqual({ antigravity: [repoPath], codex: [repoPath] })
     expect(result).toEqual({ replacementCheckoutAtPath: true })
     expect(existsSync(join(worktreePath, '.git'))).toBe(true)
   })

@@ -6,6 +6,7 @@ import {
   canFinishDeleteWithoutRow,
   orcaStillListsWorktree
 } from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
+import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -254,6 +255,11 @@ async function forgetRemovedWorktree(
     (!(await isCheckoutRootAbsent(removal)) ||
       orcaStillListsWorktree(store, repoId, args.worktreeId))
   ) {
+    const rowHostId = store.getWorktreeMeta(args.worktreeId)?.hostId
+    if (!rowHostId || rowHostId === removalHostId) {
+      // The new checkout must not inherit the old approval. Records name only the path, so its own fresh grant goes too.
+      await dropOrcaCreatedAgentTrustForRemovedWorktree(args.worktreeId)
+    }
     return { replacementCheckoutAtPath: true }
   }
   runtime.clearOptimisticReconcileToken(args.worktreeId)
