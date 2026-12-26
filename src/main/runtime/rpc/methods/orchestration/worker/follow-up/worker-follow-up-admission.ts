@@ -76,7 +76,7 @@ export function createWorkerFollowUpQualification<
         kind: 'refused',
         error: new OrchestrationError(
           'consumer_fenced',
-          'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
+          `This follow-up send needs the coordinator bound to Run ${runId}, or a worker on an active Dispatch in it. If this coordinator lost its Run binding after an Orca restart, inspect it with \`orchestration run-show --id ${runId}\` and rebind with \`orchestration run-use --id ${runId}\`; if another chat started this worker, start a new worker instead. No effects were applied.`
         )
       }
     }

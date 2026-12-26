@@ -41,7 +41,7 @@ export function assertLifecycleCallerIsNotAnotherParty(
   if (party) {
     throw new OrchestrationError(
       'consumer_fenced',
-      `This terminal is ${party} and cannot report as ${args.from}; run the command from the worker's own terminal. No effects were applied.`,
+      `This terminal is ${party} and cannot report as ${args.from}; run the command from the worker's own terminal. When running from that terminal, omit \`--from\` to use ORCA_TERMINAL_HANDLE automatically and avoid mistyped handles. No effects were applied.`,
       { effectsApplied: false }
     )
   }
