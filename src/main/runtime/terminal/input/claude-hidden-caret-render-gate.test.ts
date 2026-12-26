@@ -33,17 +33,7 @@ type ClaudePaneIdentity = 'launchAgent' | 'launchCommandAgent'
 function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const runtime = new OrcaRuntimeService()
   const writes: { data: string; at: number }[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<
-      string,
-      { launchAgent?: string; launchCommandAgent?: string; incarnationId?: string | null }
-    >
-    handles: Map<string, unknown>
-    headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  }
+  const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
     runtime.onPtyData('pty-claude', chunk, Date.now())
   }
@@ -61,16 +51,16 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     getForegroundProcess: async () => (identity === 'launchAgent' ? 'claude' : 'node'),
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  internals.registerPty('pty-claude', 'wt-claude')
-  const pty = internals.ptysById.get('pty-claude')!
+  runtime.registerPty('pty-claude', 'wt-claude')
+  const pty = records.ptysById.get('pty-claude')!
   pty[identity] = 'claude'
-  pty.incarnationId = 'inc-1'
-  internals.issuePtyHandle(pty)
-  const [handle = ''] = internals.handles.keys()
+  records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+  records.issuePtyHandle(pty)
+  const [handle = ''] = records.handles.keys()
   return {
     runtime,
     feed,
-    settleScreen: () => internals.headlessTerminals.get('pty-claude')!.writeChain,
+    settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
       runtime.sendTerminalAgentPrompt(handle, prompt, {
         inputKind: 'driving',

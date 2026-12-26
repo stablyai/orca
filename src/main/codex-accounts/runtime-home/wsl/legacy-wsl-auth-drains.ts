@@ -8,6 +8,7 @@ import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/home
 import type { Store } from '../../../persistence/loading-store/store'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { writeOnceWslDistroRuns } from '../../../wsl/discovery/wsl-write-once-running'
 import {
   findCodexAccount,
   normalizeCodexRuntimeSelection
@@ -58,6 +59,14 @@ export class LegacyWslAuthDrains {
           options
         )
     )
+  }
+
+  /** A selection must not start a stopped distro; a launch there drains before it spawns. */
+  async startOnceRunning(target: CodexAccountSelectionTarget): Promise<void> {
+    const distro = target.wslDistro?.trim() || getDefaultWslDistro()
+    if (process.platform === 'win32' && distro) {
+      await writeOnceWslDistroRuns(distro, 'codex-legacy-login', () => this.start(target))
+    }
   }
 
   /** Preserve refreshed auth from retained legacy WSL panes before restart. */
