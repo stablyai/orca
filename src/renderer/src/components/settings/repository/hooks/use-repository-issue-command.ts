@@ -37,7 +37,8 @@ export function useRepositoryIssueCommand({
   const [issueCommandReadOnly, setIssueCommandReadOnly] = useState(false)
   const [issueCommandStoppedDistro, setIssueCommandStoppedDistro] = useState<string | null>(null)
   const issueCommandDraftRef = useRef(issueCommandDraft)
-  const lastCommittedIssueCommandRef = useRef('')
+  // What the host holds once pending saves land; null after a failed save, so the next one is sent.
+  const lastCommittedIssueCommandRef = useRef<string | null>('')
   const saveSequenceRef = useRef(0)
   // Unknown content must never be saved over: an empty draft would delete the hidden override.
   const contentUnknownRef = useRef(true)
@@ -53,6 +54,8 @@ export function useRepositoryIssueCommand({
     setIssueCommandReadOnly(false)
     setIssueCommandStoppedDistro(null)
     contentUnknownRef.current = true
+    // Replies to the previous project's saves say nothing about this one.
+    saveSequenceRef.current += 1
     // A refused read is re-asked once its distro runs: main's signal here, a bounded re-poll for a paired host.
     const stopWatching = watchRefusedWslRead({
       hostId: selectedHostId,
@@ -121,15 +124,17 @@ export function useRepositoryIssueCommand({
       return
     }
     const sequence = ++saveSequenceRef.current
+    // Set before the reply, so clearing the box while this save is pending still sends the clear.
+    lastCommittedIssueCommandRef.current = trimmed
     try {
       await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true, kind })
-      // A clear can finish before an older save replies; only the latest one is what is stored.
-      if (sequence !== saveSequenceRef.current) {
-        return
+      if (sequence === saveSequenceRef.current) {
+        setIssueCommandSaveError(null)
       }
-      lastCommittedIssueCommandRef.current = trimmed
-      setIssueCommandSaveError(null)
     } catch (error) {
+      if (sequence === saveSequenceRef.current) {
+        lastCommittedIssueCommandRef.current = null
+      }
       console.error(`[RepositoryHooksSection] Failed to write ${kind} command:`, error)
       const message =
         readIpcErrorDetail(error) ??
