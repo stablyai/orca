@@ -113,11 +113,13 @@ function formatNextPageCommand(invocation: SessionSearchInvocation, cursor: stri
     'search',
     formatQueryArgument(request.query),
     ...(request.scope ? [`--scope ${request.scope}`] : []),
+    ...(request.freshness === 'wait-until-current' ? ['--fresh'] : []),
     ...(request.limit === undefined ? [] : [`--limit ${request.limit}`]),
     ...(filters.sort ? [`--sort ${filters.sort}`] : []),
     ...(filters.since ? [`--since ${quoteCliCommandArgument(filters.since)}`] : []),
     ...(filters.agents ?? []).map((agent) => `--agent ${agent}`),
     ...(filters.scopePaths ?? []).map((path) => `--path ${quoteCliCommandArgument(path)}`),
+    ...(request.debug ? ['--debug'] : []),
     ...(serverFlag === undefined ? [] : [serverFlag]),
     `--cursor ${quoteCliCommandArgument(cursor)}`
   ].join(' ')
