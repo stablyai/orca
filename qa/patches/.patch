@@ -1,0 +1,532 @@
+diff --git a/src/main/ipc/pty/pane/adopt-stable-absent-swap.test.ts b/src/main/ipc/pty/pane/adopt-stable-absent-swap.test.ts
+index a753501cdb1..16f904fec95 100644
+--- a/src/main/ipc/pty/pane/adopt-stable-absent-swap.test.ts
++++ b/src/main/ipc/pty/pane/adopt-stable-absent-swap.test.ts
+@@ -91,7 +91,7 @@ describe('a pane whose terminal the host no longer has', () => {
+     } as unknown as IPtyProvider)
+   }
+ 
+-  it('retires the dead binding when the start is aborted before any spawn takes it', async () => {
++  it('keeps the dead binding, which leads to the saved text, when the start is aborted before any spawn', async () => {
+     const { store, retired } = deadBindingStore()
+     const abort = new AbortController()
+     hostWithoutTheTerminal(() => abort.abort())
+@@ -107,7 +107,7 @@ describe('a pane whose terminal the host no longer has', () => {
+       )
+     ).rejects.toThrow('client_disconnected')
+     expect(spawned).toBe(false)
+-    expect(retired).toEqual([DEAD_PTY_ID])
++    expect(retired).toEqual([])
+   })
+ 
+   it('leaves the dead binding to the spawn that took it', async () => {
+diff --git a/src/main/ipc/pty/pane/adopt-stable.ts b/src/main/ipc/pty/pane/adopt-stable.ts
+index 8e103a97027..005a24f862e 100644
+--- a/src/main/ipc/pty/pane/adopt-stable.ts
++++ b/src/main/ipc/pty/pane/adopt-stable.ts
+@@ -21,11 +21,9 @@ import { resolveStablePaneOwner } from './stable-owner'
+ import { completePaneAdoption } from './complete-pane-adoption'
+ import {
+   assertPaneStillExists,
+-  takeReplacedPaneOwner,
+   type AbsentPaneBinding,
+   type PaneSpawnOperation
+ } from './pane-spawn-operation'
+-import { releaseStoppedPaneBinding } from './pane-owner-replacement'
+ import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+ import type { ReplacedPaneOwner } from './replaced-pane-owner'
+ 
+@@ -146,10 +144,9 @@ export async function adoptStablePane(
+   }
+   let mustExist = false
+   let absentOwner: AbsentPaneBinding | undefined
+-  // A dead binding kept for swap rides on the fresh operation until a spawn takes it; until then
+-  // this adoption owns it and retires it on failure.
++  // A dead binding kept for swap rides on the fresh operation until a spawn takes it. Untaken,
++  // nothing ran, and it stays: it leads to the terminal's saved text.
+   let keptOwner: ReplacedPaneOwner | undefined
+-  let freshOperation: PaneSpawnOperation | undefined
+   const keepAbsentBinding =
+     args.keepAbsentBinding && args.spawnFresh
+       ? (dead: ReplacedPaneOwner) => {
+@@ -232,7 +229,6 @@ export async function adoptStablePane(
+           ...(keptOwner ? { replacedOwner: keptOwner } : {}),
+           acquisition: { key, reservation, settle: (outcome) => settle(outcome, operation) }
+         }
+-        freshOperation = operation
+         const result = await args.spawnFresh(operation)
+         settle(
+           {
+@@ -245,10 +241,6 @@ export async function adoptStablePane(
+       }
+     })
+   } catch (error) {
+-    const unclaimed = freshOperation ? takeReplacedPaneOwner(freshOperation) : keptOwner
+-    if (unclaimed) {
+-      await releaseStoppedPaneBinding(store, unclaimed)
+-    }
+     rejectPaneSpawnReservation(key, reservation, error)
+     throw error
+   }
+diff --git a/src/main/ipc/pty/pane/pane-owner-replacement.ts b/src/main/ipc/pty/pane/pane-owner-replacement.ts
+index e75f864a0b0..e9141a8c625 100644
+--- a/src/main/ipc/pty/pane/pane-owner-replacement.ts
++++ b/src/main/ipc/pty/pane/pane-owner-replacement.ts
+@@ -1,3 +1,4 @@
++import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+ import type { OptionalStorePartsPick } from '../../../persistence/loading-store/store-parts'
+ import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+@@ -87,8 +88,23 @@ export async function retireReplacedPaneBinding(
+   )
+ }
+ 
++/** A start refused before anything ran keeps an absent terminal's binding: it leads to the saved text. */
++export async function releaseBindingOfFailedStart(
++  store: Store | undefined,
++  replaced: ReplacedPaneOwner,
++  failure: { providerReached: boolean; error: unknown }
++): Promise<void> {
++  // The provider's own stopped-distro hold also refuses before it starts anything.
++  const mayHaveRun =
++    failure.providerReached &&
++    !(failure.error instanceof Error && parseWslDistroHold(failure.error.message))
++  if (mayHaveRun || !replaced.dropsIncarnation) {
++    await releaseStoppedPaneBinding(store, replaced)
++  }
++}
++
+ /** Best effort: a failed replacement must not leave the stopped id bound for the remount to reattach. */
+-export async function releaseStoppedPaneBinding(
++async function releaseStoppedPaneBinding(
+   store: Store | undefined,
+   replaced: ReplacedPaneOwner
+ ): Promise<void> {
+diff --git a/src/main/ipc/pty/spawn/refused-start-keeps-binding.test.ts b/src/main/ipc/pty/spawn/refused-start-keeps-binding.test.ts
+new file mode 100644
+index 00000000000..a1fcf98b85c
+--- /dev/null
++++ b/src/main/ipc/pty/spawn/refused-start-keeps-binding.test.ts
+@@ -0,0 +1,203 @@
++import { join } from 'node:path'
++import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
++import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
++import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
++import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
++import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
++import { HistoryManager } from '../../../daemon/history/storage/history-manager'
++import {
++  closeTestStores,
++  createStore,
++  readPersistedState,
++  testState
++} from '../../../persistence/persistence-test-harness'
++import type { Store } from '../../../persistence/loading-store/store'
++import { setLocalPtyProvider } from '../../../providers/pty/registry'
++import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
++import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
++import {
++  noteWslBridgeOffline,
++  resetWslBridgeOfflineForTests,
++  setWslBridgeOfflineProjectRoots
++} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
++import { setPtyHostBindings } from '../pty-host-bindings'
++import { disposePtyIpc, installPtyIpc } from '../register-handlers'
++
++type Handler = (event: unknown, args: unknown) => Promise<unknown>
++
++const FOLDER = '\\\\wsl.localhost\\qarun\\home\\u\\in'
++const WORKTREE = `r1::${FOLDER}`
++const SESSION = `${WORKTREE}@@aaaaaa1`
++const LEAF = '11111111-1111-4111-8111-111111111111'
++const PANE = makePaneKey('t1', LEAF)
++const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
++
++let dir: string
++let spawnPane: () => Promise<unknown>
++let runtime: OrcaRuntimeService
++let store: Store
++
++/** The daemon no longer has the terminal; a fresh start fails with `failure`. */
++function installHost(failure: Error): void {
++  const handlers = new Map<string, Handler>()
++  const ipc = {
++    handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
++    on: () => {},
++    removeHandler: () => {},
++    removeAllListeners: () => {}
++  }
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration uses only these four members.
++  setPtyHostBindings({ ipc } as unknown as Parameters<typeof setPtyHostBindings>[0])
++  const provider = {
++    spawn: async (options: PtySpawnOptions) => {
++      throw options.attachOnly ? new SessionNotFoundError(options.sessionId ?? '') : failure
++    },
++    listProcesses: async () => [],
++    hasPty: () => false,
++    onData: () => () => {},
++    onExit: () => () => {},
++    onReplay: () => () => {}
++  }
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused start reaches only these members.
++  setLocalPtyProvider(provider as unknown as IPtyProvider)
++  installPtyIpc({ runtime, store, getSettings: () => store.getSettings() })
++  spawnPane = () =>
++    handlers.get('pty:spawn')!(undefined, {
++      cols: 80,
++      rows: 24,
++      cwd: FOLDER,
++      worktreeId: WORKTREE,
++      tabId: 't1',
++      leafId: LEAF,
++      env: { ORCA_PANE_KEY: PANE, ORCA_TAB_ID: 't1', ORCA_WORKTREE_ID: WORKTREE }
++    })
++}
++
++function savedBinding(): string | undefined {
++  store.flushOrThrow()
++  return readPersistedState().workspaceSession?.terminalLayoutsByTabId.t1?.ptyIdsByLeafId?.[LEAF]
++}
++
++async function savedText(): Promise<string | undefined> {
++  const id = savedBinding()
++  const state = id
++    ? await new HistoryReader(join(testState.dir, 'terminal-history')).detectColdRestoreState(id)
++    : null
++  return state?.status === 'restored' ? state.restoreInfo.snapshotAnsi : undefined
++}
++
++describe('a start of a pane whose terminal is gone', () => {
++  beforeEach(async () => {
++    dir = mkdtempSync(join(tmpdir(), 'orca-refused-start-'))
++    testState.dir = join(dir, 'user-data')
++    mkdirSync(testState.dir)
++    const history = new HistoryManager(join(testState.dir, 'terminal-history'))
++    await history.openSession(SESSION, { cwd: FOLDER, cols: 80, rows: 24 })
++    await history.checkpoint(SESSION, {
++      snapshotAnsi: 'kept text',
++      scrollbackAnsi: 'kept text',
++      rehydrateSequences: '',
++      cwd: FOLDER,
++      cols: 80,
++      rows: 24,
++      scrollbackLines: 1,
++      modes: {
++        bracketedPaste: false,
++        mouseTracking: false,
++        applicationCursor: false,
++        alternateScreen: false
++      }
++    })
++    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
++    setWslBridgeOfflineProjectRoots(() => [FOLDER])
++    store = createStore()
++    store.addRepo({ id: 'r1', path: FOLDER, displayName: 'in', badgeColor: '#000000', addedAt: 1 })
++    store.parts.sessionSnapshots.setWorkspaceSession({
++      ...getDefaultWorkspaceSession(),
++      activeWorktreeId: WORKTREE,
++      tabsByWorktree: {
++        [WORKTREE]: [
++          {
++            id: 't1',
++            ptyId: SESSION,
++            worktreeId: WORKTREE,
++            title: 'Terminal',
++            customTitle: null,
++            color: null,
++            sortOrder: 0,
++            createdAt: 1
++          }
++        ]
++      },
++      terminalLayoutsByTabId: {
++        t1: {
++          root: { type: 'leaf', leafId: LEAF },
++          activeLeafId: LEAF,
++          expandedLeafId: null,
++          ptyIdsByLeafId: { [LEAF]: SESSION }
++        }
++      }
++    })
++    runtime = new OrcaRuntimeService(store)
++  })
++
++  afterEach(async () => {
++    disposePtyIpc()
++    Object.defineProperty(process, 'platform', platform)
++    resetWslBridgeOfflineForTests()
++    await closeTestStores()
++    rmSync(dir, { recursive: true, force: true })
++  })
++
++  it('keeps the saved text reachable when the offline project refuses it', async () => {
++    noteWslBridgeOffline(true)
++    installHost(new Error('unreachable'))
++
++    await expect(spawnPane()).rejects.toThrow('WSL_BRIDGE_OFFLINE')
++
++    expect(await savedText()).toContain('kept text')
++  })
++
++  it('keeps the saved text reachable when Restart is refused offline', async () => {
++    noteWslBridgeOffline(true)
++    installHost(new Error('unreachable'))
++    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
++      id: WORKTREE,
++      path: FOLDER,
++      connectionId: null,
++      repo: store.getRepo('r1') ?? null,
++      folderWorkspace: null
++    })
++
++    await runtime.applyLayoutCommand({
++      type: 'restartPane',
++      workspace: WORKTREE,
++      tabId: 't1',
++      paneKey: PANE
++    })
++    await expect(
++      runtime.ensureRestoredPaneStarted({ worktreeId: WORKTREE, tabId: 't1', leafId: LEAF })
++    ).rejects.toThrow('WSL_BRIDGE_OFFLINE')
++
++    expect(await savedText()).toContain('kept text')
++  })
++
++  it('keeps the saved text reachable when the provider holds a stopped distro', async () => {
++    installHost(new Error(wslDistroHoldMessage('qarun', 'stopped')))
++
++    await expect(spawnPane()).rejects.toThrow('terminal_held_wsl_distro_stopped')
++
++    expect(await savedText()).toContain('kept text')
++  })
++
++  it('retires the binding once a start ran and failed', async () => {
++    installHost(new Error('shell failed'))
++
++    await expect(spawnPane()).rejects.toThrow('shell failed')
++
++    expect(savedBinding()).toBeUndefined()
++  })
++})
+diff --git a/src/main/ipc/pty/spawn/spawn-execute.ts b/src/main/ipc/pty/spawn/spawn-execute.ts
+index c108a986d82..7e367c98e6a 100644
+--- a/src/main/ipc/pty/spawn/spawn-execute.ts
++++ b/src/main/ipc/pty/spawn/spawn-execute.ts
+@@ -117,6 +117,7 @@ export async function executePtySpawn(
+       }
+       facts.beforeProviderSpawn?.()
+       ctx.applyTeamRules?.(ctx.spawnOptions)
++      ctx.providerReached = true
+     }
+     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
+       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
+diff --git a/src/main/ipc/pty/spawn/spawn-operation-state.ts b/src/main/ipc/pty/spawn/spawn-operation-state.ts
+index e6f45245f94..97816ba9098 100644
+--- a/src/main/ipc/pty/spawn/spawn-operation-state.ts
++++ b/src/main/ipc/pty/spawn/spawn-operation-state.ts
+@@ -66,6 +66,8 @@ export type PtySpawnOperationState = Pick<
+   validateCodexResumeDispatch?: () => void
+   /** Holds the session a moved Claude conversation continues in until this start settles. */
+   movedResumeClaim?: AgentSessionResumeClaim
++  /** Dispatch passed its last check: from here a failed start may have run something. */
++  providerReached?: true
+   /** The provider may have started a process even when this start then fails. */
+   providerSpawnRequested?: true
+   /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */
+diff --git a/src/main/ipc/pty/spawn/spawn-operation.ts b/src/main/ipc/pty/spawn/spawn-operation.ts
+index 1b6488224c4..74408611dd9 100644
+--- a/src/main/ipc/pty/spawn/spawn-operation.ts
++++ b/src/main/ipc/pty/spawn/spawn-operation.ts
+@@ -22,7 +22,7 @@ import {
+ } from '../pane/spawn-reservation'
+ import { restoreProvisionalPtySize } from './spawn-size-seed'
+ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+-import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
++import { releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
+ import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
+ import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+ import {
+@@ -72,7 +72,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
+   const args = ctx.args
+   ctx.preAdoptedStablePane = args.adoptedStablePane ?? null
+   ctx.paneSpawnOperation = args.paneSpawnOperation
+-  // From here this start owns the dead binding: its catch retires it on any failure.
++  // From here this start owns the dead binding: its catch retires it once anything may have run.
+   const keptByCaller = takeReplacedPaneOwner(args.paneSpawnOperation)
+   ctx.replacedPaneOwner ??= keptByCaller ?? null
+   const replacementKey = adapter.replace ? resolveEarlyPaneSpawnReservationKey(args) : null
+@@ -125,6 +125,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
+       retirePreparation(adapter)
+       adapter.releaseHiddenMark?.()
+       ctx.resumeAdmission = null
++      ctx.providerReached = undefined
+       ctx.startAdmission = undefined
+       ctx.preparedProvisionalExecutionContext = false
+       ctx.deferredStartupPromise = undefined
+@@ -296,7 +297,10 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
+     cancelRegistration(ctx)
+     restoreProvisionalPtySize(ctx)
+     if (ctx.replacedPaneOwner) {
+-      await releaseStoppedPaneBinding(ctx.deps.store, ctx.replacedPaneOwner)
++      await releaseBindingOfFailedStart(ctx.deps.store, ctx.replacedPaneOwner, {
++        providerReached: ctx.providerReached === true,
++        error
++      })
+     }
+     // Every failure settles the exact reservation so later starts can acquire it.
+     rejectPaneSpawnReservation(ctx.paneSpawnReservationKey, ctx.paneSpawnReservation, error)
+diff --git a/src/main/pty/host-env/spawn-cwd.ts b/src/main/pty/host-env/spawn-cwd.ts
+index 3c8f0df8e4b..470d8eec088 100644
+--- a/src/main/pty/host-env/spawn-cwd.ts
++++ b/src/main/pty/host-env/spawn-cwd.ts
+@@ -142,10 +142,10 @@ export function assertWorkspaceAcceptsNewPty(
+ }
+ 
+ /** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
+-function wslBridgeOfflineSubjectOfPty(
+-  store: Store | undefined,
++export function wslBridgeOfflineSubjectOfPty(
++  store: SpawnFolderStore | undefined,
+   worktreeId: string | undefined,
+-  cwd: string | undefined
++  cwd?: string
+ ): WslBridgeOfflineSubject | null {
+   const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+   const selected =
+@@ -277,10 +277,13 @@ export function resolvePtySpawnStartupCwd(
+   })
+ }
+ 
+-function resolveSpawnFolder(store: Store, id: string, connectionId?: string | null) {
++type SpawnFolderStore = Pick<Store, 'getProjectGroups' | 'getRepos'> &
++  Partial<Pick<Store, 'getFolderWorkspaces'>>
++
++function resolveSpawnFolder(store: SpawnFolderStore, id: string, connectionId?: string | null) {
+   return resolveQualifiedFolderWorkspaceResult(
+     {
+-      folderWorkspaces: store.getFolderWorkspaces(),
++      folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
+       projectGroups: store.getProjectGroups(),
+       repos: store.getRepos()
+     },
+* Unmerged path src/main/runtime/workspace-layout/layout-command-writes.ts
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
+index b1383fd24e9..c784b946c04 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
+@@ -11,6 +11,8 @@ export type MainPaneStartSession = PaneSessionBase &
+     | 'wakeHibernatedAgentPane'
+     | 'startFreshSpawn'
+     | 'deferredSpawn'
++    | 'transportStreamGeneration'
++    | 'writeReplayData'
+   >
+ 
+ export type MainPaneStartThenAttachSession = DeferredSessionReattachConnectSession &
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
+index b99700c98b4..742b8b7a24e 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
+@@ -13,6 +13,11 @@ import {
+ import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
+ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+ import { translate } from '@/i18n/i18n'
++import {
++  clearOfflineSavedScreen,
++  paintOfflineSavedScreen,
++  type SavedScreenSession
++} from './offline-saved-screen'
+ 
+ type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
+ 
+@@ -24,7 +29,7 @@ const heldCards = new WeakMap<object, () => void>()
+ const gated = (status: PaneStartStatus | undefined): boolean =>
+   status === 'starting' || status === 'resuming' || status === 'failed'
+ 
+-type MainPaneStartWaitSession = PaneSessionBase &
++type MainPaneStartWaitSession = SavedScreenSession &
+   Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'waitTeardowns'>
+ 
+ /** Call connect after main’s start ends, or onFailed on its published failure. */
+@@ -84,6 +89,7 @@ export function waitsForMainPaneStart(
+     // Main's start ended: the pane is bound to its terminal now, or main took it back.
+     heldCards.get(session)?.()
+     heldCards.delete(session)
++    clearOfflineSavedScreen(session)
+     adoptMainBinding(session, state)
+     unsubscribe()
+     waiting.delete(session)
+@@ -141,6 +147,7 @@ export function showPaneStartFailure(
+     return
+   }
+   if (!session.disposed) {
++    void paintOfflineSavedScreen(session, reason)
+     session.deps.onPtyErrorRef?.current?.(
+       session.pane.id,
+       // A paired host's held pane has no local Start: the sentence, which the banner localizes.
+@@ -170,7 +177,7 @@ export function clearPaneStartFailure(session: PaneSessionBase, reason: string):
+ }
+ 
+ /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
+-export function showPaneTerminalEnded(session: MainPaneStartWaitSession): void {
++export function showPaneTerminalEnded(session: PaneSessionBase): void {
+   if (
+     !session.disposed &&
+     useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/offline-saved-screen.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/offline-saved-screen.ts
+new file mode 100644
+index 00000000000..4c27fa116a8
+--- /dev/null
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/offline-saved-screen.ts
+@@ -0,0 +1,48 @@
++import { useAppStore } from '@/store/index'
++import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
++import type { ConnectPanePtySession } from '../connect-pane-pty-session'
++import type { PaneSessionBase } from '../pane-session-field-groups'
++import { resolveTerminalTabId } from '../terminal-tab-id'
++
++const CLEAR_SAVED_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
++const painted = new WeakSet<object>()
++
++export type SavedScreenSession = PaneSessionBase &
++  Pick<
++    ConnectPanePtySession,
++    'runtimeEnvironmentId' | 'transportStreamGeneration' | 'writeReplayData'
++  >
++
++/** Shows a refused pane's saved text while its WSL project is offline; read-only, starts nothing. */
++export async function paintOfflineSavedScreen(
++  session: SavedScreenSession,
++  reason: string | undefined
++): Promise<void> {
++  if (session.runtimeEnvironmentId || painted.has(session) || !wslBridgeOfflineRefusal(reason)) {
++    return
++  }
++  const state = useAppStore.getState()
++  const tabId = resolveTerminalTabId(state, session.deps.tabId)
++  const ptyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId]
++  if (!ptyId) {
++    return
++  }
++  painted.add(session)
++  const generation = session.transportStreamGeneration
++  const screen = await window.api.pty.readNewerDaemonHeldScreen(ptyId).catch(() => null)
++  if (
++    screen &&
++    painted.has(session) &&
++    !session.disposed &&
++    generation === session.transportStreamGeneration
++  ) {
++    session.writeReplayData(screen.scrollback)
++  }
++}
++
++/** The terminal started after all: its own restore paints the same text. */
++export function clearOfflineSavedScreen(session: SavedScreenSession): void {
++  if (painted.delete(session) && !session.disposed) {
++    session.writeReplayData(CLEAR_SAVED_SCREEN)
++  }
++}
