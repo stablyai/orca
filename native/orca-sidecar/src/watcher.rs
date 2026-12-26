@@ -2420,6 +2420,60 @@ mod portable_tests {
             drop(tx);
         }
 
+        // Guard the `continue` at the end of the overflow block: if a second overflow arrives
+        // while draining and its Wake is swallowed, the coalescer must re-check overflow_pending
+        // before sleeping in idle recv().
+        {
+            let emitter = NdjsonEmitter::new_for_test();
+            let gen_id = emitter.begin_subscription_generation(1);
+            let (tx, rx) = mpsc::sync_channel::<BatchItem>(1);
+            let stop = Arc::new(AtomicBool::new(false));
+            let overflow_pending = Arc::new(AtomicBool::new(true));
+            let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+            tx.try_send(BatchItem::Wake).unwrap();
+
+            let cfg = CoalescerConfig {
+                id: 1,
+                gen_id,
+                stop: stop.clone(),
+                max_batch: 64,
+                include_dir_meta: false,
+                emitter: emitter.clone(),
+                overflow_pending: overflow_pending.clone(),
+                #[cfg(target_os = "windows")]
+                shallow_dirty: shallow_dirty.clone(),
+                fatal_error: fatal_error.clone(),
+                #[cfg(target_os = "linux")]
+                linux_state: linux_state.clone(),
+                #[cfg(target_os = "windows")]
+                win_state: win_state.clone(),
+                filter: filter.clone(),
+                canary: None,
+            };
+
+            let guard = fatal_error.lock().unwrap();
+            let coalescer = thread::spawn(move || run_coalescer(rx, cfg));
+            let first = emitter.wait_for_frame(Duration::from_secs(2));
+            assert!(
+                first.as_deref().is_some_and(|f| f.contains("\"overflow\"")),
+                "first overflow missing: {first:?}"
+            );
+            overflow_pending.store(true, Ordering::SeqCst);
+            drop(guard);
+
+            let second = emitter.wait_for_frame(Duration::from_secs(2));
+            assert!(
+                second
+                    .as_deref()
+                    .is_some_and(|f| f.contains("\"overflow\"")),
+                "coalescer slept through second overflow after drain: {second:?}"
+            );
+            stop.store(true, Ordering::SeqCst);
+            let _ = tx.try_send(BatchItem::Wake);
+            coalescer.join().unwrap();
+            drop(tx);
+        }
+
         #[cfg(target_os = "linux")]
         {
             backend_stop.store(true, Ordering::SeqCst);
