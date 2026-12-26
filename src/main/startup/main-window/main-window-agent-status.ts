@@ -27,6 +27,7 @@ import {
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
+import { mainWindowPinnedClaudeAccountId } from './main-window-pinned-claude-account'
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
@@ -234,6 +235,7 @@ export function installMainWindowAgentStatusListeners(
     const runtime = state.core.runtime
     const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
     const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const claudeAccountId = mainWindowPinnedClaudeAccountId({ paneKey, connectionId })
     const statusEvent = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,
@@ -257,6 +259,7 @@ export function installMainWindowAgentStatusListeners(
       ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
       ...(observation ? { observation } : {}),
       ...(orchestration ? { orchestration } : {}),
+      ...(claudeAccountId ? { claudeAccountId } : {}),
       ...(programStatus ? { programStatus } : {}),
       ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
       ...(paneSleep ? { paneSleep } : {}),

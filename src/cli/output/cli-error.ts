@@ -18,6 +18,7 @@ import {
   withInvokedCliCommandInErrorData,
   withInvokedCliCommandInNextStep
 } from '../orchestration/recovery/runtime-compatibility'
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
 import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
@@ -70,7 +71,9 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error))
+  const message = withInvokedCliCommandInNextStep(
+    stripClaudePinnedLaunchMarker(readableCliErrorMessage(error))
+  )
   // The host refuses an unknown --repo with only its wire code; --json keeps the code as sent.
   if (message === 'repo_not_found' && context.repoSelector) {
     return formatMessageWithNextSteps(`No project matches --repo "${context.repoSelector}".`, [
@@ -130,11 +133,9 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
 }
 
 function hasOrchestrationRequestId(data: unknown): boolean {
-  return (
-    data !== null &&
-    typeof data === 'object' &&
-    typeof (data as { orchestrationRequestId?: unknown }).orchestrationRequestId === 'string'
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: optional chaining reads only an optional field, so any data shape is safe.
+  const requestId = (data as { orchestrationRequestId?: unknown } | null)?.orchestrationRequestId
+  return typeof requestId === 'string'
 }
 
 function formatRuntimeUnavailableError(message: string, error: RuntimeClientError): string {
@@ -157,7 +158,7 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
   if (json) {
-    const response = cliErrorJsonResponse(error, context, selector)
+    const response = stripClaudePinnedLaunchMarker(cliErrorJsonResponse(error, context, selector))
     console.log(
       concise
         ? JSON.stringify({ ok: false, error: response.error })

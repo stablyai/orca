@@ -33,6 +33,7 @@ import {
 } from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
+import { readClaudeLaunchAccountFlag } from './claude-launch-account-flag'
 
 type WorktreeAgentLaunchResult = Pick<
   RuntimeWorktreeCreateResult,
@@ -52,6 +53,14 @@ export async function createWorktreeWithAgent(args: {
   rawArgs?: readonly string[]
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
+  // Why: only the create's startup terminal can run Claude on a non-active account.
+  const claudeAccount = await readClaudeLaunchAccountFlag(flags, client, launch.agent)
+  if (claudeAccount && (launch.operationId || launch.surface || hasLaunchModelFlags(flags))) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account cannot be combined with --model, --effort, --surface or --retry-launch.'
+    )
+  }
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
   if (create.selectedGitMemberIds !== undefined) {
@@ -61,6 +70,7 @@ export async function createWorktreeWithAgent(args: {
     )
   }
   if (
+    claudeAccount ||
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
     (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY))
   ) {
@@ -83,7 +93,8 @@ export async function createWorktreeWithAgent(args: {
       ...create,
       startupAgent: launch.agent,
       startupPrompt: launch.prompt?.text ?? '',
-      launchSource: 'cli'
+      launchSource: 'cli',
+      ...(claudeAccount ? { startupClaudeAccount: claudeAccount } : {})
     }
     const response = await withSetupDecisionRecovery(
       withCliAgentLaunchRecovery(

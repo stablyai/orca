@@ -5080,6 +5080,16 @@
       }
     },
     "components": {
+      "ClaudeAccountPromptDialog": {
+        "accountsUnavailable": "Couldn't load your Claude accounts, so Claude wasn't started. Try again, or choose this project's account in Settings → Repository.",
+        "title": "Choose a Claude account",
+        "description": "Pick the Claude account to start in {{value0}}.",
+        "accountLabel": "Account",
+        "remember": "Remember for this project",
+        "rememberHint": "You can change this in Settings → Repository",
+        "cancel": "Cancel",
+        "start": "Start"
+      },
       "railPage": {
         "closeSearch": "Close search"
       },
@@ -6971,6 +6981,7 @@
             "ownerHostMismatch": "This terminal's saved session belongs to another host connection, so Orca can't reattach it here. Open a new terminal to continue.",
             "sourceRestoring": "Reconnecting this terminal — its output is being re-established. The session is still running.",
             "remoteTerminalClosed": "Remote terminal was closed.",
+            "startOnActiveAccount": "Start on active account",
             "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Orca or another program, then try again.",
             "terminalProcessLimit": "Your system cannot start another terminal process. Close unused terminals or quit unused processes, then try again.",
             "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
@@ -6981,6 +6992,12 @@
             "ownerUnaskedDaemon": "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it.",
             "retryStillHeld": "Still held. Quit and reopen Orca.",
             "retryRunningElsewhere": "This agent session is already running in another tab."
+          },
+          "ClaudePinnedLaunch": {
+            "accountMissing": "The saved Claude account for this project is no longer signed in. Change it in Settings → Repository, or start on the active account.",
+            "needsSignIn": "This project's saved Claude account is now signed in to a different login. Sign in to it again in Settings → Accounts, or start on the active account.",
+            "provenance": "Couldn't confirm the Claude account for this session, so it wasn't started.",
+            "unsupportedHost": "A saved Claude account can't be used in WSL yet. Start on the active account, or set this project's account to Default in Settings → Repository."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",
@@ -10775,6 +10792,8 @@
           "9fec52de4b": "How to copy the cookie",
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
+          "askClaudeAccountPerProjectTitle": "Ask which Claude account to use for each project",
+          "askClaudeAccountPerProjectDescription": "When on, projects without a saved Claude account ask before starting Claude.",
           "accountScopeRemoteServerUnnamed": "Remote server",
           "remoteEmptyClaudeAccounts": "{{value0}} uses its default Claude login. Add accounts on that server.",
           "remoteEmptyCodexAccounts": "{{value0}} uses its default Codex login. Add accounts on that server.",
@@ -12794,6 +12813,12 @@
             "3a9b6d2c4e": "api key",
             "5d8f1a3b7c": "china",
             "7e2a4b8c1d": "overseas",
+            "askPerProjectAccounts": "accounts",
+            "askPerProjectProject": "project",
+            "askPerProjectPerProject": "per project",
+            "askPerProjectAsk": "ask",
+            "askPerProjectAskWhich": "ask which",
+            "askPerProjectPrompt": "prompt",
             "cursor": {
               "description": "Check plan usage with your local Cursor login (cursor-agent login).",
               "kw": {
@@ -14141,6 +14166,11 @@
             "ghAccount": "gh account",
             "login": "login",
             "token": "token",
+            "claudeAccount": "Claude Account",
+            "claudeAccountDescription": "Choose which Claude account starts in this project.",
+            "claudeAccountKeyword": "claude account",
+            "claudeAccountsKeyword": "claude accounts",
+            "accountsKeyword": "accounts",
             "externalWorktrees": "External worktrees",
             "externalWorktreesDescription": "Override whether worktrees created outside Orca appear for this project.",
             "waitForSetupBeforeAgent": "wait for setup before starting agent",
@@ -15713,6 +15743,18 @@
           "notEnforced": "Saved, but not enforced by this runtime (mixed-version host).",
           "refreshAccounts": "Refresh GitHub accounts",
           "b3249d1abc": "GitHub account"
+        },
+        "RepositoryClaudeAccountSection": {
+          "title": "Claude Account",
+          "description": "Choose which Claude account starts in this project.",
+          "selectLabel": "Account",
+          "default": "Default",
+          "ask": "Ask every time",
+          "unsupported": "Per-project Claude accounts aren't supported for this project's host yet.",
+          "saveFailed": "Could not save the Claude account preference.",
+          "notEnforced": "Saved, but not enforced by this runtime (mixed-version host).",
+          "loadFailed": "Could not load Claude accounts.",
+          "removedAccountOption": "Removed account (unavailable)"
         },
         "shareSkills": {
           "description": "Share your skills with an unlisted link. Anyone who has it can install them.",
@@ -23337,6 +23379,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+        "projectClaudeAccountPinned": "This project is pinned to a Claude account, which chats can't use yet. Open it in a terminal, or set the project's Claude account to Active or Ask in its settings.",
         "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",

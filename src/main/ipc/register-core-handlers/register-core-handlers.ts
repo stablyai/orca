@@ -124,6 +124,7 @@ export async function registerCoreHandlers(
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
     registerAgentHookHandlers(ipcMain, runtime, {
       getPtyIdForPaneKey,
+      sessionStore: store,
       restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers,
       tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
     })

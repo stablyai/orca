@@ -17,10 +17,10 @@ import {
 import {
   buildEphemeralVmRecipeRequest,
   buildQuickCreationRequest,
-  quickLaunchRoutes,
   type QuickSubmitOptions
 } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
+import { prepareQuickAgentLaunch } from './quick-creation-agent-launch'
 
 export function useQuickCreationExecution(
   groups: Pick<
@@ -117,6 +117,11 @@ export function useQuickCreationExecution(
         trimmedNote
       } = prepared
 
+      const agentLaunch = await prepareQuickAgentLaunch(agent, repoId, options?.launchChoice)
+      if (!agentLaunch) {
+        return
+      }
+
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
 
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
@@ -150,16 +155,12 @@ export function useQuickCreationExecution(
       )
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
-      const launch = quickLaunchRoutes(useAppStore.getState(), {
-        agent,
-        choice: options?.launchChoice,
-        workspace: {
-          kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
-          repoId,
-          executionHostId: ephemeralVmRecipe
-            ? 'runtime:pending-ephemeral-vm'
-            : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined)
-        },
+      // Why: the verdict is persisted on the request as data and re-entered once the worktree exists.
+      const launch = agentLaunch.resolveRoutes({
+        kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
+        executionHostId: ephemeralVmRecipe
+          ? 'runtime:pending-ephemeral-vm'
+          : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined),
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
@@ -177,6 +178,7 @@ export function useQuickCreationExecution(
         telemetrySource,
         route: launch.agentLaunchRoute,
         launchInputs: options?.launchInputs,
+        claudeAccountId: agentLaunch.claudeAccountId,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         ephemeralVm: Boolean(ephemeralVmRecipe)
       })

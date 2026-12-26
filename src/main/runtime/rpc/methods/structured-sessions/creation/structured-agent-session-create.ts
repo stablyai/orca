@@ -36,6 +36,7 @@ import {
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import { refuseClaudeChatInPinnedProject } from './structured-agent-session-pinned-claude-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
@@ -78,8 +79,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
-  const fork = args.forkFrom
-  if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
+  if (args.forkFrom && (args.resumeFrom || args.options || args.optionsMode || !args.atRest)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })
@@ -105,6 +105,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
+  refuseClaudeChatInPinnedProject(args.runtime, args.agent, resolved.location)
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,

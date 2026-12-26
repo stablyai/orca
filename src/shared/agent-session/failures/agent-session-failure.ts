@@ -18,6 +18,7 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import type { AgentSessionProviderRetry } from './agent-session-provider-retry'
 import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
@@ -51,6 +52,7 @@ const AGENT_SESSION_FAILURE_KINDS = [
   'historyInOtherAccount',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
+  'projectClaudeAccountPinned',
   /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
   'codexSystemHomeMissing',
   'agentCommandNotRunnable',
@@ -163,19 +165,7 @@ export type {
   AgentSessionAttachmentProblemReason
 } from './agent-session-failure-details'
 
-/** What the provider said it is retrying, in its own fields. */
-export type AgentSessionProviderRetry = {
-  /** The provider's error type, e.g. `rate_limit` or `overloaded`. */
-  error?: string
-  /** The HTTP status the request failed with. */
-  status?: number
-  /** The provider's own account of what failed, written for a person: the row's second line. */
-  cause?: string
-  /** Which retry this is, counted from 1. */
-  attempt?: number
-  /** The most retries the provider makes before it gives up. */
-  maxRetries?: number
-}
+export type { AgentSessionProviderRetry } from './agent-session-provider-retry'
 
 export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
   'antigravity-prediction-permission-denied'

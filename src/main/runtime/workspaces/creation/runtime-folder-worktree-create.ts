@@ -1,3 +1,4 @@
+import { appendWorktreeTerminalFailure } from '../startup/worktree-terminal-start-warning'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
@@ -64,6 +65,8 @@ type RuntimeFolderWorktreeCreateDeps = {
 
 export async function createRuntimeFolderWorktree(args: {
   request: RuntimeManagedWorktreeCreateArgs
+  /** Resolved `--account`; only the startup agent terminal runs on it. */
+  startupClaudeAccountId?: string
   repo: Repo
   startup?: WorktreeStartupLaunch
   startupFollowup?: WorktreeStartupFollowup
@@ -199,6 +202,7 @@ export async function createRuntimeFolderWorktree(args: {
       startupFollowup: args.startupFollowup,
       startupLaunchRuntime: args.startupLaunchRuntime,
       createdWithAgent: args.createdWithAgent,
+      startupClaudeAccountId: args.startupClaudeAccountId,
       promisedAgentChat: args.promisedAgentChat,
       draftPaste: args.draftPaste,
       terminals: deps.terminals
@@ -225,6 +229,7 @@ export async function createRuntimeFolderWorktree(args: {
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         appliedSessionOptions: args.startup.sessionOptions,
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
+        ...(args.startupClaudeAccountId ? { claudeAccountId: args.startupClaudeAccountId } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }
           : launchRuntime
@@ -234,7 +239,7 @@ export async function createRuntimeFolderWorktree(args: {
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,
         // Keep failed main-owned starts visible in their panes.
-        keepPaneOnStartFailure: true as const,
+        ...(args.startupClaudeAccountId ? {} : { keepPaneOnStartFailure: true as const }),
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
       request.onStartupTerminalCreated?.(terminal)
@@ -253,11 +258,7 @@ export async function createRuntimeFolderWorktree(args: {
         surface: 'background'
       }
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ?? errorMessage(error)
-      )
-      warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-      console.warn(`[worktree-create] ${warning}`)
+      warning = appendWorktreeTerminalFailure(undefined, worktree.path, 'startup', error)
     }
   }
   if (

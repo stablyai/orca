@@ -3,8 +3,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { sanitizeRepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import { sanitizeRepoAgentAccountsUpdate } from '#shared/claude/project-claude-account-preference'
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { withClearableRepoField } from './clearable-repo-field'
 import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -71,6 +73,7 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
       sanitized.ghAccount = normalized
     }
   }
+  sanitizeRepoAgentAccountsUpdate(sanitized)
   if ('customWorktreeVisibilitySources' in sanitized) {
     const sources = normalizeCustomWorktreeVisibilitySources(
       sanitized.customWorktreeVisibilitySources
@@ -214,6 +217,7 @@ export function createRepoUpdateActions(
                 externalWorktreeDiscoverySuppressedAt,
                 hiddenAt,
                 ghAccount,
+                agentAccounts,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
@@ -257,12 +261,8 @@ export function createRepoUpdateActions(
               } else if (hiddenAt !== undefined) {
                 mergedRepo = { ...mergedRepo, hiddenAt }
               }
-              if (ghAccount === null) {
-                const { ghAccount: _ghAccount, ...repoWithoutGhAccount } = mergedRepo
-                mergedRepo = repoWithoutGhAccount
-              } else if (ghAccount !== undefined) {
-                mergedRepo = { ...mergedRepo, ghAccount }
-              }
+              mergedRepo = withClearableRepoField(mergedRepo, 'ghAccount', ghAccount)
+              mergedRepo = withClearableRepoField(mergedRepo, 'agentAccounts', agentAccounts)
               if (workspaceCleanupPolicy === null) {
                 const { workspaceCleanupPolicy: _policy, ...repoWithoutCleanupPolicy } = mergedRepo
                 mergedRepo = repoWithoutCleanupPolicy

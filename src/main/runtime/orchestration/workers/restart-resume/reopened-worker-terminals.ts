@@ -41,10 +41,23 @@ export function reopenedWorkerTerminals(
     getDb: () => runtime.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.closeTerminal(handle),
     setTimer: startUnrefTimeout,
-    reopen: async (worktreeId, session, mutationId) => {
-      const { reopenWorkerTerminal } =
-        await import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement')
-      return reopenWorkerTerminal(mobileTerminals, worktreeId, session, mutationId)
+    // Why the origin start's account: another account lacks the conversation, and an in-place
+    // follow-up that owns the terminal now records none for the recipe to carry.
+    reopen: async (worktreeId, session, dispatchId) => {
+      const [{ reopenWorkerTerminal }, { workerStartAccount }] = await Promise.all([
+        import('../../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'),
+        import('../../../rpc/methods/orchestration/worker/follow-up/worker-earlier-work')
+      ])
+      const db = runtime.getExistingOrchestrationDb()
+      const origin =
+        db?.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
+      return reopenWorkerTerminal(
+        mobileTerminals,
+        worktreeId,
+        session,
+        `${dispatchId}:restart-resume`,
+        workerStartAccount(db, origin ?? dispatchId)
+      )
     },
     terminalAuthority: (handle) => {
       const authority = runtime.getOrchestrationDispatchAuthority(handle)

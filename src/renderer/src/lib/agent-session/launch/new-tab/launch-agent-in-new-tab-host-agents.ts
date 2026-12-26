@@ -1,3 +1,5 @@
+import { launchAgentInWebHostTab } from './launch-agent-web-host-tab'
+import type { AgentLaunchExecutionContext } from './launch-agent-execution-context'
 import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { useAppStore } from '@/store/index'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
@@ -81,8 +83,12 @@ export async function settleAgentTabLaunch(
 export function routeNewTabLaunch(
   store: Parameters<typeof planAgentSessionLaunch>[0],
   args: LaunchAgentInNewTabArgs,
-  request: Omit<AgentSessionLaunchRequest, 'requestId'>
+  routeRequest: Omit<AgentSessionLaunchRequest, 'requestId'>
 ): { plan: AgentSessionLaunchPlan | undefined } | AwaitingHostAnswer {
+  // Why here: a one-time Claude account choice decides the route, so every planning path sees it.
+  const request = args.claudeAccountId
+    ? { ...routeRequest, claudeAccountId: args.claudeAccountId }
+    : routeRequest
   const { requestId } = args
   if (requestId === undefined) {
     return { plan: args.agentSessionLaunchPlan }
@@ -141,5 +147,44 @@ export function launchOnceHostAnswered(
           )
         }
       : {})
+  }
+}
+
+export function launchTerminalOnHost(
+  args: LaunchAgentInNewTabArgs,
+  environmentId: string | null,
+  execution: AgentLaunchExecutionContext,
+  prompt: string,
+  claudeAccount?: { claudeAccountId?: string; relaunch?: (claudeAccountId?: string) => void }
+): LaunchAgentInNewTabResult {
+  if (args.beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
+    return null
+  }
+  const delivery = launchAgentInWebHostTab({
+    agent: args.agent,
+    worktreeId: args.worktreeId,
+    environmentId,
+    workspaceExecutionHostId: args.workspaceExecutionHostId,
+    groupId: args.groupId,
+    cwd: args.initialCwd,
+    ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
+    sessionOptions: args.sessionOptions,
+    prompt,
+    promptDelivery: args.promptDelivery ?? 'auto-submit',
+    agentArgs: args.actionAgentArgs === undefined ? args.agentArgs : undefined,
+    actionAgentArgs: args.actionAgentArgs,
+    launchPlatform: execution.resolvedLaunchPlatform,
+    launchShell: execution.queuedShell,
+    viewMode: 'terminal',
+    ...(args.activate === false ? { activate: false } : {}),
+    onPromptDelivered: args.onPromptDelivered,
+    onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed,
+    ...claudeAccount
+  })
+  return {
+    surface: { kind: 'host-published' },
+    terminalCompletion: delivery,
+    pasteDraftAfterLaunch: false,
+    ...(prompt ? { promptDeliveryResult: delivery } : {})
   }
 }

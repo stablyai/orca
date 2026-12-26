@@ -5,6 +5,7 @@ import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-c
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import * as pinnedClaude from './restart-agent-pane-claude-account'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
@@ -52,11 +53,10 @@ export class PaneRestartCommands {
           return null
         }
         return providerSession
-          ? this.host.resolveResumeCommand(workspace, {
-              ...session,
-              providerSession,
-              launchConfig: pty.launchConfig ?? undefined
-            })
+          ? this.host.resolveResumeCommand(
+              workspace,
+              pinnedClaude.resumeRequest(pty, session, providerSession)
+            )
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(
                 pty,
@@ -66,6 +66,7 @@ export class PaneRestartCommands {
               )) ??
               this.host.resolveFreshCommand(workspace, session.agent))
       })
+      .then((launch) => pinnedClaude.settleLaunch(pty, session, this.host.getStore())(launch))
       .then((resume) => {
         if (exact && resume) {
           const runtime = resume.launchRuntime

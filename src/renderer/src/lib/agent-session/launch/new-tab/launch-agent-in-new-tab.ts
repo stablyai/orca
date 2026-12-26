@@ -11,7 +11,7 @@ import {
   agentLaunchCheckSettingsMessage,
   notifyAgentLaunchFailure
 } from '@/lib/agent-session/launch/failure/agent-launch-failure'
-import { planLaunchAgentStartupPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
+import { planNewTabStartup } from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-startup'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
@@ -19,8 +19,6 @@ import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prom
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
-import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -29,7 +27,12 @@ import {
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
+import {
+  launchOnceHostAnswered,
+  launchTerminalOnHost,
+  routeNewTabLaunch
+} from './launch-agent-in-new-tab-host-agents'
+import { claudeLaunchAccountId, relaunchWithClaudeAccount } from '@/lib/claude-launch-account'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
 
 /**
@@ -93,6 +96,7 @@ function openAgentInNewTab(
     preferredSurface: args.preferredSurface,
     selectedExecutionHostId: args.selectedExecutionHostId,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
+    ...(trustWorktreeId ? { trustWorktreeId } : {}),
     prompt: trimmedPrompt,
     promptDelivery: routePromptDelivery,
     tuiCustomization: { cwd: initialCwd },
@@ -160,8 +164,10 @@ function openAgentInNewTab(
   const buildStartup = (
     agentLaunchChoices = readAgentLaunchPreferencesForWorktree(store, worktreeId).agentLaunchChoices
   ) =>
-    planLaunchAgentStartupPrompt({
-      base: resolveAgentStartupPlanInputs({
+    planNewTabStartup(
+      store,
+      args,
+      {
         agent,
         settings: { ...store.settings, agentLaunchChoices },
         agentArgs,
@@ -170,43 +176,16 @@ function openAgentInNewTab(
         platform: resolvedLaunchPlatform,
         shell: queuedShell,
         isRemote
-      }),
-      prompt: trimmedPrompt,
-      promptDelivery,
-      isFollowupPath
-    })
+      },
+      { prompt: trimmedPrompt, promptDelivery, isFollowupPath }
+    )
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
-    if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
-      return null
-    }
-    const webHostDelivery = launchAgentInWebHostTab({
-      agent,
-      worktreeId,
-      environmentId: runtimeEnvironmentId,
-      workspaceExecutionHostId: args.workspaceExecutionHostId,
-      groupId,
-      cwd: initialCwd,
-      ...(trustWorktreeId ? { trustWorktreeId } : {}),
-      sessionOptions,
-      prompt: trimmedPrompt,
-      promptDelivery,
-      agentArgs: args.actionAgentArgs === undefined ? agentArgs : undefined,
-      actionAgentArgs: args.actionAgentArgs,
-      launchPlatform: resolvedLaunchPlatform,
-      launchShell: queuedShell,
-      viewMode: 'terminal',
-      ...(activate === false ? { activate } : {}),
-      onPromptDelivered,
-      onPromptDeliveryUnconfirmed
+    return launchTerminalOnHost(args, runtimeEnvironmentId, executionContext, trimmedPrompt, {
+      claudeAccountId: claudeLaunchAccountId(store, args),
+      relaunch: relaunchWithClaudeAccount(launchAgentInNewTabWithOutcome, args)
     })
-    return {
-      surface: { kind: 'host-published' },
-      terminalCompletion: webHostDelivery,
-      pasteDraftAfterLaunch: false,
-      ...(hasPrompt ? { promptDeliveryResult: webHostDelivery } : {})
-    }
   }
 
   const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = buildStartup()
@@ -220,6 +199,8 @@ function openAgentInNewTab(
   }
   if (
     pasteDraftAfterLaunch !== null &&
+    // Why: the host's plan carries only the project's saved account, not a one-time choice.
+    !args.claudeAccountId &&
     newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
   ) {
     const launched = launchNewTabPromptThroughHost({

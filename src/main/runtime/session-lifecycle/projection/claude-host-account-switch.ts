@@ -13,6 +13,8 @@ import type {
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { getPinnedClaudeAccountIdForPty } from '../../../claude-accounts/claude-pinned-pty-registry'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
@@ -31,6 +33,16 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
       normalizeCodexAccountSelectionTarget(change.target).runtime === 'host' &&
       fromAccountId !== toAccountId
   }
+}
+
+/** SSH relay, other servers', WSL and account-pinned terminals: this host's switch never moves them. */
+export function keepsOwnClaudeLogin(pty: RuntimePtyWorktreeRecord): boolean {
+  return (
+    pty.connectionId !== null ||
+    isRemoteRuntimePtyId(pty.ptyId) ||
+    Boolean(pty.isWsl) ||
+    Boolean(getPinnedClaudeAccountIdForPty(pty.ptyId))
+  )
 }
 
 export type ClaudePane = {

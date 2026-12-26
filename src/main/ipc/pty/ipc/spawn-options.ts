@@ -5,6 +5,7 @@ import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
 import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
+import { claudeAuthEnvToDelete } from '../claude-pinned-spawn'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
@@ -18,7 +19,7 @@ export async function buildPtyIpcSpawnOptions(
     env: ctx.preAllocatedHandle
       ? { ...ctx.env, ORCA_TERMINAL_HANDLE: ctx.preAllocatedHandle }
       : ctx.env,
-    callerEnvToDelete: args.envToDelete,
+    callerEnvToDelete: [...(args.envToDelete ?? []), ...claudeAuthEnvToDelete(ctx.claudeAuth)],
     agentTeamsEnvToDelete: ctx.agentTeamsEnvToDelete ?? [],
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     connectionId: args.connectionId,

@@ -90,7 +90,8 @@ export class RuntimeAgentSessionCreation {
           request.placement?.tabId ?? null,
           request.placement?.leafId ?? null,
           request.viewMode ?? null,
-          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+          ...(request.claudeAccountId ? ['claude-account', request.claudeAccountId] : [])
         ])
       )
       .digest('base64url')
@@ -156,7 +157,8 @@ export class RuntimeAgentSessionCreation {
             request.placement?.tabId ?? null,
             request.placement?.leafId ?? null,
             request.viewMode ?? null,
-            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+            ...(request.claudeAccountId ? ['claude-account', request.claudeAccountId] : [])
           ])
         )
         .digest('base64url')
@@ -206,6 +208,9 @@ export class RuntimeAgentSessionCreation {
           // Account env is re-prepared per attempt; exclude from fingerprints and let first spawn win.
           accountEnv: request.accountEnv,
           terminalImageViewerSupported: caller.terminalImageViewerSupported,
+          ...(request.claudeAccountId && request.agent === 'claude'
+            ? { launchClaudeAccountId: request.claudeAccountId }
+            : {}),
           terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
           terminalColorQueryReplies: request.terminalColorQueryReplies,
           terminalViewAttributes: request.terminalViewAttributes,

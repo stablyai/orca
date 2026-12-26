@@ -29,6 +29,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { ownedMobileAgentSpawnFields } from './owned-mobile-agent-spawn-fields'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
@@ -115,9 +116,7 @@ export class OwnedMobileTerminals {
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
-        ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
-        ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-        ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),
+        ...ownedMobileAgentSpawnFields(opts),
         ...(opts.startupFollowup && { startupFollowup: opts.startupFollowup }),
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
         ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),

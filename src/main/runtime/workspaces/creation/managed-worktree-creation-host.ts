@@ -8,6 +8,7 @@ import type {
 } from '../lineage/runtime-worktree-lineage-resolution'
 import type { recordCreatedWorktreeLineage } from '../lineage/runtime-worktree-lineage-recording'
 import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
+import type { prepareWorktreeStartupClaudeAccount } from '../../runtime-worktree-startup-claude-account'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 
@@ -26,6 +27,13 @@ export type ManagedWorktreeCreationHost = {
   noteWorkspaceCreated(worktree: Worktree): Promise<void>
   /** A window or a PTY host can show setup in a terminal; otherwise it runs in-process. */
   canShowSetupTerminal(): boolean
+  /** The account a create's `--account` names, checked and prepared before its checkout exists. */
+  resolveStartupClaudeAccount(
+    startup: Pick<
+      Parameters<typeof prepareWorktreeStartupClaudeAccount>[0],
+      'request' | 'createRouteKind' | 'target'
+    >
+  ): Promise<string | undefined>
   gitOptions: {
     local(repo: Repo): LocalProjectGhExecOptions | undefined
     hostedReview(repo: Repo): { localGitExecOptions: LocalProjectGhExecOptions } | undefined

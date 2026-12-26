@@ -136,6 +136,7 @@ export function createClaudeAutomaticTerminalAdapter(
       const pane = paneAccounts.isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
       return pane ? toClaudePane(pane, paneKey) : null
     },
+    isPinnedPane: (key) => paneAccounts.isPinnedClaudePty(rt.getPtyRecordForPaneKey?.(key)),
     ...(rt.persistedPaneAccounts && { warm: warmTerminalPaneAccounts }),
     ...liveSnapshotGuards(rt, 'claude'),
     panes: async () => {

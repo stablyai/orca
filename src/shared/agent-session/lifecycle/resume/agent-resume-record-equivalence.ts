@@ -13,6 +13,7 @@ export function launchConfigsEqual(
     a.agentCommand !== b.agentCommand ||
     a.agentArgs !== b.agentArgs ||
     a.ompResumeFilePath !== b.ompResumeFilePath ||
+    a.claudeAccountId !== b.claudeAccountId ||
     a.forkParentSessionId !== b.forkParentSessionId
   ) {
     return false
@@ -43,7 +44,8 @@ export function sleepingRecordsEquivalentIgnoringCaptureTime(
     existing.lastAssistantMessage === next.lastAssistantMessage &&
     agentMainAgentVerdict(existing) === agentMainAgentVerdict(next) &&
     existing.origin === next.origin &&
-    launchConfigsEqual(existing.launchConfig, next.launchConfig)
+    launchConfigsEqual(existing.launchConfig, next.launchConfig) &&
+    existing.claudeAccountId === next.claudeAccountId
   )
 }
 
@@ -67,7 +69,8 @@ export function recoveryRecordMatches(
     existing.providerSession.model === next.providerSession.model &&
     existing.providerSession.effort === next.providerSession.effort &&
     existing.providerSession.permissionMode === next.providerSession.permissionMode &&
-    launchConfigsEqual(existing.launchConfig, next.launchConfig)
+    launchConfigsEqual(existing.launchConfig, next.launchConfig) &&
+    existing.claudeAccountId === next.claudeAccountId
   )
 }
 

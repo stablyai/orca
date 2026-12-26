@@ -10,6 +10,7 @@ import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/ter
 import { parseTerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
 import { resumeSpawnRefusal, savedResumeResult } from '../../../pty/host-env/saved-resume-admission'
+import { markClaudePtySpawnedForAuth } from '../claude-pinned-spawn'
 import {
   getPtyEffectiveShell,
   recordPtyEffectiveShell
@@ -26,6 +27,10 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
         ? args.worktreeId
         : null
     const response = ipcSpawnResponse(ctx)
+    // Why the refusal check: a refused resume starts a plain shell, not the pinned Claude.
+    if (ctx.isClaudeLaunch && !ctx.stablePaneOwner && !resumeSpawnRefusal(ctx.resumeAdmission)) {
+      markClaudePtySpawnedForAuth(ctx.result, ctx.claudeAuth, args.launchConfig?.claudeAccountId)
+    }
     const freshSpawn = ctx.result.isReattach !== true && ctx.stablePaneOwner === null
     if (!args.connectionId) {
       const shellToRecord = ctx.result.wslDistro

@@ -238,3 +238,52 @@ export function addClaudeTeammateModeAuto(command: string): string {
 export function addClaudeTeammateModeInProcess(command: string): string {
   return addClaudeTeammateMode(command, 'in-process')
 }
+
+/** Replaces a recorded `auto`, which would open teammates as separate terminals. */
+export function keepClaudeTeammatesInProcess(command: string): string {
+  return command.replace(
+    /(^|\s)--teammate-mode(=|\s+)auto(?=\s|$)/g,
+    '$1--teammate-mode$2in-process'
+  )
+}
+
+/** Drops the native-pane team a launch recorded: its token is dead and its tmux answers no one. */
+export function withoutClaudeTeamEnv<Env extends Record<string, string> | undefined>(
+  env: Env
+): Env | Record<string, string> {
+  if (!env?.ORCA_AGENT_TEAMS_TEAM_ID) {
+    return env
+  }
+  const shimDir = env.ORCA_AGENT_TEAMS_SHIM_DIR
+  const inTeamTmux = env.TMUX?.startsWith(CLAUDE_AGENT_TEAMS_TMUX_DIR)
+  const kept: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    const teamOnly =
+      key.startsWith('ORCA_AGENT_TEAMS_') ||
+      (inTeamTmux && ['TMUX', 'TMUX_PANE', 'TERM'].includes(key))
+    if (teamOnly) {
+      continue
+    }
+    kept[key] = key.toUpperCase() === 'PATH' && shimDir ? withoutLeadingDir(value, shimDir) : value
+  }
+  return kept
+}
+
+function withoutLeadingDir(path: string, dir: string): string {
+  return [':', ';'].some((separator) => path.startsWith(dir + separator))
+    ? path.slice(dir.length + 1)
+    : path
+}
+
+export function withClaudeTeammatesInProcess<
+  Config extends { agentCommand?: string; agentArgs: string; agentEnv: Record<string, string> }
+>(config: Config): Config {
+  return {
+    ...config,
+    agentEnv: withoutClaudeTeamEnv(config.agentEnv),
+    agentArgs: config.agentArgs && keepClaudeTeammatesInProcess(config.agentArgs),
+    ...(config.agentCommand
+      ? { agentCommand: keepClaudeTeammatesInProcess(config.agentCommand) }
+      : {})
+  }
+}

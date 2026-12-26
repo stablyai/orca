@@ -17,6 +17,11 @@ import {
   recoveryRecordTargetsSameSession,
   sleepingRecordsEquivalentIgnoringCaptureTime
 } from './agent-resume-record-equivalence'
+import {
+  mainPinnedClaudeAccountFallback,
+  withFinishedTurnSettings,
+  withSameSessionClaudeAccount
+} from './resume-record-claude-account'
 import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from './live-resume-anchor-record'
 
 export type ResumeRecordStatus = Pick<
@@ -35,6 +40,7 @@ export type ResumeRecordStatus = Pick<
   | 'interrupted'
   | 'mainAgent'
   | 'worktreeId'
+  | 'claudeAccountId'
   | 'sessionBoundary'
   | 'resumeRetired'
 >
@@ -47,7 +53,8 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
     ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
-    ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {})
+    ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {}),
+    ...(config.claudeAccountId ? { claudeAccountId: config.claudeAccountId } : {})
   }
 }
 
@@ -74,6 +81,7 @@ export function resumeRecordFromStatus(args: {
     return null
   }
   const tab = args.tabOf?.()
+  const pinnedClaudeAccountId = mainPinnedClaudeAccountFallback(args.entry, args.launchConfig)
   return {
     paneKey: args.entry.paneKey,
     ...(tab ? { tabId: tab.id } : {}),
@@ -91,7 +99,16 @@ export function resumeRecordFromStatus(args: {
     ...(args.entry.lastAssistantMessage
       ? { lastAssistantMessage: args.entry.lastAssistantMessage }
       : {}),
-    ...(args.launchConfig ? { launchConfig: copyLaunchConfig(args.launchConfig) } : {}),
+    ...(args.launchConfig
+      ? {
+          launchConfig: {
+            ...copyLaunchConfig(args.launchConfig),
+            ...(pinnedClaudeAccountId ? { claudeAccountId: pinnedClaudeAccountId } : {})
+          }
+        }
+      : pinnedClaudeAccountId
+        ? { claudeAccountId: pinnedClaudeAccountId }
+        : {}),
     ...agentVerdictFields(args.entry),
     ...(args.origin ? { origin: args.origin } : {})
   }
@@ -169,23 +186,15 @@ export function liveResumeRecordChange(
   conversationReset = false
 ): { set: SleepingAgentSessionRecord } | 'clear' | null {
   if (live) {
+    const carried = withSameSessionClaudeAccount(existing, live)
     // A finished turn's checkpoint must not demote the sleep record of the same conversation (wakes
     // key on its origin), but the record takes the turn's resume settings.
     const next =
       existing?.origin === 'worktree-sleep' &&
-      live.state === 'done' &&
-      recoveryRecordTargetsSameSession(existing, live)
-        ? {
-            ...existing,
-            providerSession: {
-              ...existing.providerSession,
-              ...(live.providerSession.model ? { model: live.providerSession.model } : {}),
-              effort: live.providerSession.effort,
-              permissionMode: live.providerSession.permissionMode
-            },
-            launchConfig: live.launchConfig ?? existing.launchConfig
-          }
-        : live
+      carried.state === 'done' &&
+      recoveryRecordTargetsSameSession(existing, carried)
+        ? withFinishedTurnSettings(existing, carried)
+        : carried
     return recoveryRecordMatches(existing, next) ? null : { set: next }
   }
   if (!existing) {

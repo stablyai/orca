@@ -3,6 +3,7 @@ import { isLegacyTerminalShimPathEntry } from '../shell-startup/legacy-terminal-
 import { resolvePathEnvKey } from '../environment/windows-path-segment-merge'
 import { removeOwnAppImageMountFromPath } from '../shell-startup/appimage-terminal-env'
 import { createWindowsAppPathSnapshot } from '../environment/windows-app-path'
+import { deleteEnvKey } from '../environment/delete-env-key'
 
 export function createPtyHostBaseEnv(
   env: Record<string, string> = {},
@@ -61,6 +62,6 @@ export function deleteRequestedEnvKeys(
     return
   }
   for (const key of keys) {
-    delete env[key]
+    deleteEnvKey(env, key)
   }
 }

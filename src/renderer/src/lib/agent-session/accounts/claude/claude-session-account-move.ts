@@ -10,6 +10,7 @@ import {
   resolveClaudePaneFolder,
   type ClaudeHostFolders
 } from '../../../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { pinnedClaudeAccountIdForPane } from '@/lib/claude-launch-account'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import {
@@ -19,6 +20,7 @@ import {
   type ClaudeSessionMoveCandidate,
   type LocalClaudePane
 } from './claude-pane-inventory'
+import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
 
@@ -85,6 +87,7 @@ type ScannedPane =
 function scanPane(
   pane: LocalClaudePane,
   args: {
+    state: AppState
     saved: readonly ClaudeManagedAccount[]
     host: ClaudeHostFolders | undefined
     hostSwitch: boolean
@@ -98,6 +101,11 @@ function scanPane(
     return args.hostSwitch && isWslLane(pane.laneKey)
       ? { group: 'cantMove', pane, reason: 'wsl-terminal' }
       : null
+  }
+  if (
+    pinnedClaudeAccountIdForPane(args.state, makePaneKey(pane.tabId, pane.leafId), pane.worktreeId)
+  ) {
+    return null
   }
   if (!pane.resumable) {
     // Why: only status hooks name a running session, so with them off panes with no saved record land here.
@@ -170,6 +178,7 @@ export async function findClaudeSwitchSessions(args: {
   const state = useAppStore.getState()
   const hostSwitch = isHostTarget(args.target)
   const scanArgs = {
+    state,
     saved: state.settings?.claudeManagedAccounts ?? [],
     host: hostSwitch ? args.host : undefined,
     hostSwitch,

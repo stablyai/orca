@@ -16,7 +16,7 @@ import {
   normalizeGhAccountBinding,
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
-
+import { sanitizeRepoAgentAccountsUpdate } from '#shared/claude/project-claude-account-preference'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import {
   normalizeCustomWorktreeVisibilitySources,
@@ -79,6 +79,7 @@ export function registerRepoUpdateHandler(
             | null
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
+          agentAccounts?: Repo['agentAccounts'] | null
           browserProfileId?: string | null
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
@@ -121,6 +122,7 @@ export function registerRepoUpdateHandler(
           }
         }
       }
+      sanitizeRepoAgentAccountsUpdate(updates)
       // Worktree materialization trims each path; reject malformed arrays at the IPC boundary.
       if ('symlinkPaths' in updates && updates.symlinkPaths !== undefined) {
         const v = updates.symlinkPaths as unknown

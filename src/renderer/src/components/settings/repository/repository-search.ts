@@ -17,6 +17,10 @@ import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
+import {
+  getRepositoryClaudeAccountSearchEntry,
+  getRepositoryGitHubAccountSearchEntry
+} from './repository-account-search-entries'
 
 type RepositoryPaneSearchOptions = {
   isLocalWindowsProject?: boolean
@@ -87,26 +91,6 @@ function getRepositorySearchParts(
       t
     )
   }
-  const github = !isFolder
-    ? {
-        title: t('auto.components.settings.repository.search.eefc3e51ef', 'GitHub account'),
-        description: t(
-          'auto.components.settings.repository.search.githubAccountDescription',
-          'Bind a keyring gh login for this project’s GitHub API calls.'
-        ),
-        keywords: searchKeywords(
-          [
-            repo.displayName,
-            ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
-            ['auto.components.settings.repository.search.githubAccountKeyword', 'github account'],
-            ['auto.components.settings.repository.search.ghAccount', 'gh account'],
-            ['auto.components.settings.repository.search.login', 'login'],
-            ['auto.components.settings.repository.search.token', 'token']
-          ],
-          t
-        )
-      }
-    : undefined
   const fork =
     repo.upstream && !isFolder
       ? {
@@ -161,7 +145,8 @@ function getRepositorySearchParts(
     jira,
     displayName,
     icon,
-    github,
+    claudeAccount: getRepositoryClaudeAccountSearchEntry(repo, t),
+    github: isFolder ? undefined : getRepositoryGitHubAccountSearchEntry(repo, t),
     fork,
     projectRuntime,
     sidebarVisibility,
@@ -190,7 +175,7 @@ export function getRepositoryPaneSearchEntries(
     }
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
-  add('agents', parts.agentTrust, parts.browserProfile)
+  add('agents', parts.agentTrust, parts.browserProfile, parts.claudeAccount)
   add('general', parts.jira, parts.displayName, parts.icon)
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
@@ -218,7 +203,8 @@ export function getRepositoryPaneSearchMetadata(
     parts.browserProfile,
     parts.jira,
     parts.displayName,
-    parts.icon
+    parts.icon,
+    parts.claudeAccount
   ]
   if (parts.github) {
     identity.push(parts.github)

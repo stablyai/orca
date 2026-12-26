@@ -45,6 +45,7 @@ export type AgentSessionPreSpawnReason = Extract<
   | 'historyInOtherAccount'
   | 'claudeAccountFolderMissing'
   | 'claudeAccountSetupFailed'
+  | 'projectClaudeAccountPinned'
   | 'codexSystemHomeMissing'
   | 'agentCommandNotRunnable'
   | 'cliMissing'
@@ -96,4 +97,12 @@ export function isLaunchAccountFenced(error: unknown): boolean {
       cause.name === LAUNCH_ACCOUNT_FENCED ? true : undefined
     ) === true
   )
+}
+
+export function assertProjectClaudeAccountUnpinned(pinned: boolean | undefined): void {
+  if (pinned) {
+    throw new AgentSessionPreSpawnError(new Error('project is pinned to a Claude account'), {
+      reason: 'projectClaudeAccountPinned'
+    })
+  }
 }

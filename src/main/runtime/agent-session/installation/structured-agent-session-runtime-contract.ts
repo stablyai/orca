@@ -84,6 +84,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** This desktop's current Codex selection is the real System Default, read without side effects. */
   codexSystemDefaultHomeSelected?: () => boolean
   bindClaudeRateLimits?: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits']
+  isClaudeProjectAccountPinned?: (location: AgentSessionRecord['location']) => boolean
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */

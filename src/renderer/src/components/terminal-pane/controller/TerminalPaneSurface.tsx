@@ -55,7 +55,6 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
   const { isTabPinned } = groups.savedTab
   const { effectiveChatViewMode, handleToggleNativeChat } = groups.chat
   const { keybindings } = groups.config
-  const { expectedLayoutLeafIdsAttr } = groups.launch
   const { sessionRestoredBannerPaneIds } = groups.restoredBanner
   const { openQuickCommandEditor, quickCommandRepoId, quickCommandRepoLabel } = groups.quickCommands
   const { handleCancelClose, handleConfirmClose, handleRequestClosePane } = groups.closeActions
@@ -155,7 +154,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         data-terminal-tab-id={tabId}
         data-terminal-chat-view={effectiveChatViewMode && activePaneIsChatLeaf ? 'true' : undefined}
         data-terminal-chat-pane={effectiveChatViewMode && chatPane ? '' : undefined}
-        data-terminal-layout-leaf-ids={expectedLayoutLeafIdsAttr}
+        data-terminal-layout-leaf-ids={groups.launch.expectedLayoutLeafIdsAttr}
         data-pane-headers={hasPaneHeader ? '' : undefined}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
         inert={!terminalManager}
@@ -248,6 +247,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         quickCommands={groups.quickCommands}
         startupActions={groups.startupActions}
         closeActions={groups.closeActions}
+        processExitActions={groups.processExitActions}
         mount={groups.mount}
         activeView={groups.activeView}
         paneOnClient={paneOnClient}

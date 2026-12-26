@@ -1315,6 +1315,12 @@
       },
       "terminal": {
         "pane": {
+          "ClaudePinnedLaunch": {
+            "accountMissing": "The saved Claude account for this project is no longer signed in. Change it in Settings → Repository, or start on the active account.",
+            "needsSignIn": "This project's saved Claude account is now signed in to a different login. Sign in to it again in Settings → Accounts, or start on the active account.",
+            "provenance": "Couldn't confirm the Claude account for this session, so it wasn't started.",
+            "unsupportedHost": "A saved Claude account can't be used in WSL yet. Start on the active account, or set this project's account to Default in Settings → Repository."
+          },
           "TerminalErrorToast": {
             "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
             "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Orca or another program, then try again.",
@@ -2722,6 +2728,7 @@
         "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+        "projectClaudeAccountPinned": "This project is pinned to a Claude account, which chats can't use yet. Open it in a terminal, or set the project's Claude account to Active or Ask in its settings.",
         "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
         "providerExitedRejection": "{{agent}} stopped before this message was sent.",
         "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",

@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { assertWorkerAccountRemains } from '../start/launch/worker-claude-account'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -51,6 +52,7 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  account?: string
   inheritedLaunchPreferences?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
@@ -134,6 +136,9 @@ export async function chooseWorkerFollowUpPlacement(
   )
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
+    if (!userTab) {
+      assertWorkerAccountRemains(runtime, latest.id, options)
+    }
     return userTab
       ? { delivery: 'follow_up', worktreeId, terminal: userTab }
       : {
@@ -141,6 +146,7 @@ export async function chooseWorkerFollowUpPlacement(
           worktreeId,
           agent: session.agent,
           ...inheritedLaunchPreferencesFor(session.agent, options),
+          ...(options.account ? { account: options.account } : {}),
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
@@ -149,6 +155,7 @@ export async function chooseWorkerFollowUpPlacement(
               worktreeId,
               session,
               dispatchId,
+              options.account,
               launchPreferences
             )
         }
@@ -156,11 +163,13 @@ export async function chooseWorkerFollowUpPlacement(
   if (!options.agent) {
     throw notRestartable(latest.id)
   }
+  assertWorkerAccountRemains(runtime, latest.id, options)
   return {
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
     ...inheritedLaunchPreferencesFor(options.agent, options),
+    ...(options.account ? { account: options.account } : {}),
     earlierWork: earlierWork(db, latest)
   }
 }

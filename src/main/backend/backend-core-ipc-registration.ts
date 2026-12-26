@@ -25,6 +25,10 @@ import {
   type AgentHookIpcRegistrar
 } from '../ipc/agent-hooks/agent-hooks'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
+import {
+  pinnedClaudeAccountIdForPane,
+  type PinnedClaudePaneLookup
+} from '../claude-accounts/pinned-claude-pane-account'
 import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -80,14 +84,38 @@ function syncBackendSyntheticTitle(
   }
 }
 
+export function agentStatusPublisher(
+  hostSend: RegisterBackendCoreIpcOptions['hostSend'],
+  getStore: () => Pick<Store, 'getWorkspaceSession'> | undefined
+) {
+  return (
+    runtime: OrcaRuntimeService,
+    agentHookServer: AgentHookServer,
+    registerCleanup: (cleanup: BackendServiceCleanup) => void
+  ): void =>
+    installBackendAgentStatusPublisher({
+      runtime,
+      agentHookServer,
+      hostSend,
+      registerCleanup,
+      getStore
+    })
+}
+
 /** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
 export function installBackendAgentStatusPublisher(opts: {
   runtime: OrcaRuntimeService
   agentHookServer: AgentHookServer
   hostSend: RegisterBackendCoreIpcOptions['hostSend']
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  getStore?: () => Pick<Store, 'getWorkspaceSession'> | undefined
 }): void {
   const { runtime, agentHookServer, hostSend, registerCleanup } = opts
+  const pinnedPaneLookup: PinnedClaudePaneLookup = {
+    getLivePtyIdForPaneKey: getPtyIdForPaneKey,
+    getPersistedTerminalLayouts: () =>
+      opts.getStore?.()?.getWorkspaceSession().terminalLayoutsByTabId
+  }
   let disposed = false
   let sendTail: Promise<void> = Promise.resolve()
   // A dismissal must not be undone by a status captured before it but still queued.
@@ -111,7 +139,17 @@ export function installBackendAgentStatusPublisher(opts: {
     }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
-      enqueue('agentStatus:set', [push], row.paneKey)
+      const claudeAccountId =
+        push.kind === 'live' && push.paneKey
+          ? pinnedClaudeAccountIdForPane(
+              { paneKey: push.paneKey, connectionId: push.connectionId },
+              pinnedPaneLookup
+            )
+          : undefined
+      const pinnedPush = claudeAccountId
+        ? { ...push, statusEvent: { ...push.statusEvent, claudeAccountId } }
+        : push
+      enqueue('agentStatus:set', [pinnedPush], row.paneKey)
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
@@ -167,6 +205,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   registrar.handle('stats:summary', () => services.stats.getSummary())
   registerAgentHookHandlers(registrar, runtime, {
     getPtyIdForPaneKey,
+    sessionStore: store,
     restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers
   })
   let listVerdictsSenderId: number | null = null

@@ -24,6 +24,7 @@ import {
   type AgentTabLaunchContext
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
+import { launchWithClaudeAccountChoice } from '../../claude-account-prompt/choose-claude-launch-account'
 
 /** A bot home's saved model, effort and access for a new chat with `agent` there. */
 export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
@@ -46,14 +47,17 @@ function launchAgentTab(
   agent: TuiAgent,
   { groupId, focusIntent }: AgentTabLaunchContext
 ): void {
-  launchAgentInNewTabWithOutcome({
-    requestId: createNonSecureContextUuid(),
-    focusIntent,
-    agent,
-    worktreeId,
-    groupId,
-    chatSessionOptions: botChatDefaults(worktreeId, agent),
-    launchSource: 'shortcut'
+  launchWithClaudeAccountChoice(agent, { worktreeId }, (claudeAccountId) => {
+    launchAgentInNewTabWithOutcome({
+      requestId: createNonSecureContextUuid(),
+      focusIntent,
+      agent,
+      worktreeId,
+      groupId,
+      chatSessionOptions: botChatDefaults(worktreeId, agent),
+      launchSource: 'shortcut',
+      ...(claudeAccountId ? { claudeAccountId } : {})
+    })
   })
 }
 

@@ -46,6 +46,8 @@ export type ResumableAgentSessionSource = {
   /** The capture's connection; undefined when the caller compared hosts itself. */
   connectionId?: string | null
   launchConfig?: SleepingAgentLaunchConfig
+  /** Pinned Claude account when no launch config was recorded. */
+  claudeAccountId?: string
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
 }
@@ -109,12 +111,14 @@ export class RuntimeMobileTerminalCommands {
     const sessionOptions = toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
+    const claudeAccountId = launchConfig?.claudeAccountId ?? record.claudeAccountId
     // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
     const resumeInputs = resolveWslHostAgentResumeInputs({
       agent: record.agent,
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession, settings),
+      ...(claudeAccountId ? { claudeAccountId } : {}),
       ...(sessionOptions
         ? {
             sessionOptions,

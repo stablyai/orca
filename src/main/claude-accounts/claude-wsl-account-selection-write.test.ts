@@ -206,7 +206,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     const pushing = pushWslOrcadHostAccountEnv(
       { environmentId: 'made-up', distro: wsl.distro, hostSupports: async () => 'supported', call },
       {
-        prepareClaudeLaunch: (to, purpose) => service.prepareForClaudeLaunch(to, purpose),
+        prepareClaudeLaunch: (to, purpose) => service.prepareForClaudeLaunch(to, { purpose }),
         claudeTerminalEnv: () => ({}),
         prepareCodexHome: async () => null,
         managedAccountSelected: () => true,
@@ -289,7 +289,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
         expect(readdirSync(profilesDir()).filter((name) => name.endsWith('.tmp'))).toHaveLength(1),
       10_000
     )
-    await service.prepareForClaudeLaunch(target(), 'push')
+    await service.prepareForClaudeLaunch(target(), { purpose: 'push' })
     hostWrote.resolve()
     await selecting
     expect(warn).not.toHaveBeenCalled()

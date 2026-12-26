@@ -45,7 +45,7 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
       if (!auth) {
         throw new Error('Claude account service is not initialized')
       }
-      return auth.prepareForClaudeLaunch(target, purpose)
+      return auth.prepareForClaudeLaunch(target, { purpose })
     },
     claudeTerminalEnv: (target) => withClaudeProfileTerminalEnv({}, target),
     prepareCodexHome: async (target, purpose) => {

@@ -17,6 +17,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { runtimeLocalWorktreeCreateResultTail } from './runtime-local-worktree-create-result-tail'
 
 import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
@@ -120,6 +121,19 @@ export class ManagedWorktreeCreation {
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
+    const startupClaudeAccountId = await this.host.resolveStartupClaudeAccount({
+      request: args,
+      createRouteKind: createRoute.kind,
+      target: {
+        store,
+        settings: createSettings,
+        repo,
+        plannedPty:
+          startup.startupLaunchRuntime instanceof Error
+            ? undefined
+            : startup.startupLaunchRuntime?.pty
+      }
+    })
     if (isFolderRepo(repo)) {
       const folderLineage =
         !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
@@ -129,6 +143,7 @@ export class ManagedWorktreeCreation {
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
         request: withLineageProvenance(args, folderLineage),
+        startupClaudeAccountId,
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -245,6 +260,7 @@ export class ManagedWorktreeCreation {
     )
     const terminalResult = await startRuntimeLocalWorktreeTerminals({
       request: args,
+      startupClaudeAccountId,
       repo,
       worktree,
       setup,
@@ -288,31 +304,16 @@ export class ManagedWorktreeCreation {
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
       ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
-      ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
-      ...(addResult.localBaseRefRefresh
-        ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
-        : {}),
-      ...(addResult.localBaseRefUpdateSuggestion
-        ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
-        : {}),
-      ...(terminalResult.didSpawnStartup && terminalResult.startupTerminalHandle
-        ? {
-            startupTerminal: {
-              spawned: true,
-              handle: terminalResult.startupTerminalHandle,
-              ...(terminalResult.startupTerminalTabId
-                ? { tabId: terminalResult.startupTerminalTabId }
-                : {}),
-              ...(terminalResult.startupTerminalPaneKey
-                ? { paneKey: terminalResult.startupTerminalPaneKey }
-                : {}),
-              ...(terminalResult.startupTerminalPtyId
-                ? { ptyId: terminalResult.startupTerminalPtyId }
-                : {}),
-              surface: 'background' as const
-            }
-          }
-        : {})
+      ...runtimeLocalWorktreeCreateResultTail({
+        baseFallback: localCreate.baseFallback,
+        localBaseRefRefresh: addResult.localBaseRefRefresh,
+        localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion,
+        didSpawnStartup: terminalResult.didSpawnStartup,
+        startupTerminalHandle: terminalResult.startupTerminalHandle,
+        startupTerminalTabId: terminalResult.startupTerminalTabId,
+        startupTerminalPaneKey: terminalResult.startupTerminalPaneKey,
+        startupTerminalPtyId: terminalResult.startupTerminalPtyId
+      })
     }
   }
 }

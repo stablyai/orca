@@ -24,6 +24,10 @@ import {
   enrichAgentStatusIpcPayload,
   type AgentStatusRuntimeEnrichment
 } from '../../agent-hooks/observations/agent-status-ipc-boundary'
+import {
+  withPinnedClaudeAccount,
+  type PinnedClaudePaneLookup
+} from '../../claude-accounts/pinned-claude-pane-account'
 import type { TerminalWorkerRestartOffers } from '../../runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers'
 
 export type AgentHookIpcRegistrar = IpcHandleRegistrar &
@@ -33,6 +37,11 @@ export type AgentHookIpcRegistrar = IpcHandleRegistrar &
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
+  sessionStore?: {
+    getWorkspaceSession: () => {
+      terminalLayoutsByTabId?: ReturnType<PinnedClaudePaneLookup['getPersistedTerminalLayouts']>
+    }
+  }
   restartOffers?: Pick<TerminalWorkerRestartOffers, 'list'>
   tagSnapshot?: (
     entries: AgentStatusIpcPayload[],
@@ -75,6 +84,11 @@ export function registerAgentHookHandlers(
     },
     ipc
   )
+  const pinnedPaneLookup: PinnedClaudePaneLookup = {
+    getLivePtyIdForPaneKey: (paneKey) => dependencies.getPtyIdForPaneKey?.(paneKey),
+    getPersistedTerminalLayouts: () =>
+      dependencies.sessionStore?.getWorkspaceSession().terminalLayoutsByTabId
+  }
   ipc.handle('agentStatus:getSnapshot', (event, paneKeys?: unknown): AgentStatusIpcPayload[] => {
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     const rows = Array.isArray(paneKeys)
@@ -86,7 +100,9 @@ export function registerAgentHookHandlers(
       .filter(
         (entry) => entry.structuredHost === undefined && ownerWindowShowsAgentPane(runtime, entry)
       )
-      .map((entry) => enrichAgentStatusIpcPayload(entry, runtime))
+      .map((entry) =>
+        withPinnedClaudeAccount(enrichAgentStatusIpcPayload(entry, runtime), pinnedPaneLookup)
+      )
     return dependencies.tagSnapshot ? dependencies.tagSnapshot(entries, event) : entries
   })
   ipc.handle('agentStatus:inferInterrupt', (_event, request: unknown): boolean => {

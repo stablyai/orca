@@ -11,6 +11,7 @@ import {
   allocateTerminalPaneIdentity,
   materializedStablePaneReply
 } from '../identity/runtime-terminal-pane-identity'
+import { terminalCreateClaudeAccountIdField } from './terminal-create-claude-account-field'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
 import { createIdempotentCallback } from './pty-spawn-commit-callback'
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
@@ -106,15 +107,12 @@ export class TerminalCreation {
       let result!: Awaited<ReturnType<NonNullable<typeof ptyController.spawn>>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         await this.starts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
-        const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
         const agentTeams = await teamAllocation
           .prepare(
             {
-              launchConfig: launchOpts.launchConfig,
-              command: launchOpts.command,
-              claudeAgentTeamsSourceCommand: launchOpts.claudeAgentTeamsSourceCommand,
-              claudeAgentTeamsMode: this.host.getStore()?.getSettings?.().claudeAgentTeamsMode,
-              baseEnv: { ...process.env, ...baseEnv },
+              launch: launchOpts,
+              scope: { store: this.host.getStore(), worktreeId: list, workspace },
+              launchEnv: withAgentLaunchToken(launchOpts.env, launchToken),
               adoptedBeforeLaunch: null
             },
             preAllocatedHandle
@@ -123,13 +121,13 @@ export class TerminalCreation {
             releaseStablePaneCreate()
             throw error
           })
-        const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
+        const { plan: agentTeamsPlan, sequencedStartupCommand, launchEnv } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
         const env = this.starts.inputs.workspaceEnv(
           workspace,
           sequencedStartupCommand
-            ? { ...baseEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
-            : baseEnv,
+            ? { ...launchEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
+            : launchEnv,
           agentTeamsPlan?.env
         )
         assertCallerConnected(launchOpts.signal)
@@ -158,6 +156,7 @@ export class TerminalCreation {
               launchOpts.envToDelete,
               agentTeamsPlan?.envToDelete
             ),
+            ...terminalCreateClaudeAccountIdField(launchOpts),
             resumeProviderSession: launchOpts.resumeProviderSession,
             ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
             telemetry: launchOpts.telemetry,

@@ -95,6 +95,7 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
   startupFollowup?: WorktreeStartupFollowup
   startupLaunchRuntime?: AgentLaunchRuntime | Error
   createdWithAgent?: TuiAgent
+  startupClaudeAccountId?: string
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
   terminals: RuntimeLocalWorktreeTerminalPorts
@@ -109,6 +110,7 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
     startupFollowup: args.startupFollowup,
     startupLaunchRuntime: args.startupLaunchRuntime,
     createdWithAgent: args.createdWithAgent,
+    startupClaudeAccountId: args.startupClaudeAccountId,
     promisedAgentChat: args.promisedAgentChat,
     draftPaste: args.draftPaste,
     warning: prepared.warning,

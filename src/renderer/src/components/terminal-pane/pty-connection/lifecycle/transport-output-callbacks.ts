@@ -25,7 +25,7 @@ import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-gro
 
 export type TransportOutputCallbacks = {
   captureTransportOutputCallbacks: (
-    onError: (message: string) => void,
+    onError: (message: string, startup: PtyPaneStartup) => void,
     startup: PtyPaneStartup,
     savedStartup?: ColdRestoreAgentResumeStartup | PtyPaneStartup
   ) => {
@@ -68,7 +68,7 @@ export function bindCaptureTransportOutputCallbacks(
 ): void {
   const ownerErrors = new Set<string>()
   session.captureTransportOutputCallbacks = (
-    onError: (message: string) => void,
+    onError: (message: string, startup: PtyPaneStartup) => void,
     startup: PtyPaneStartup,
     savedStartup: ColdRestoreAgentResumeStartup | PtyPaneStartup = session.paneStartup
   ) => {
@@ -165,7 +165,7 @@ export function bindCaptureTransportOutputCallbacks(
               }
             }
             session.startupTiming?.finish('error')
-            onError(message)
+            onError(message, processExitState.startup)
           }
         },
         onErrorCleared: (message: string): void => {

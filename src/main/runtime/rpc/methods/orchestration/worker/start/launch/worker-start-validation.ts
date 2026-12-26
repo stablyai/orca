@@ -19,9 +19,12 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
-  resolveWorkerLaunchPreferences
+  resolveWorkerLaunchPreferences,
+  withWorkerLaunchAccount
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
+import type { ClaudeLaunchAccountResolution } from '../../../../../../../claude-accounts/claude-launch-account'
+import { resolveWorkerClaudeAccount } from './worker-claude-account'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 
@@ -139,7 +142,11 @@ export async function prepareLocalWorkerStart(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   listedEfforts?: readonly string[]
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+}): Promise<{
+  agent: TuiAgent | undefined
+  launch: WorkerStartLaunch
+  claudeAccount: ClaudeLaunchAccountResolution | undefined
+}> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -151,13 +158,16 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
+  if (params.account && params.agent !== 'claude') {
+    throw new OrchestrationError('invalid_argument', '--account applies only to --agent claude.')
+  }
   if (!createsWorktree) {
     rejectCreationAndSetupOptions(params, {
       remote: false,
       selectors: ['new-child', 'new-top-level']
     })
   }
-  return resolveWorkerStartAgent({
+  const started = await resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
     createsWorktree,
@@ -169,6 +179,24 @@ export async function prepareLocalWorkerStart(args: {
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
+  const claudeAccount = params.account
+    ? resolveWorkerClaudeAccount(runtime, params.account)
+    : undefined
+  return {
+    ...started,
+    launch: {
+      ...started.launch,
+      receipt: withWorkerLaunchAccount(
+        started.launch.receipt,
+        claudeAccount && {
+          id: claudeAccount.accountId,
+          email: claudeAccount.email,
+          mode: claudeAccount.isActiveOnHost ? 'active' : 'pinned'
+        }
+      )
+    },
+    claudeAccount
+  }
 }
 
 export async function prepareFederationAttachmentWorkerStart(args: {

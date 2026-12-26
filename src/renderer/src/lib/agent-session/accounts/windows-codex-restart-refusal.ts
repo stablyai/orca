@@ -6,6 +6,7 @@ import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import type { PtyPaneStartup } from '@/components/terminal-pane/pty-connection/startup/pty-pane-startup'
 
 export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
@@ -147,9 +148,10 @@ export function handleWindowsCodexRestartError(
   claimedReplacedPtyId: string | null,
   session: {
     settlePaneAttachAttempt: (status: 'failed') => void
-    reportError: (message: string) => void
+    reportError: (message: string, options?: { startup?: PtyPaneStartup }) => void
   },
-  onKept: () => void
+  onKept: () => void,
+  startup?: PtyPaneStartup
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {
     onKept()
@@ -162,7 +164,7 @@ export function handleWindowsCodexRestartError(
     session.reportError(refusal)
     return true
   }
-  session.reportError(message)
+  session.reportError(message, startup ? { startup } : undefined)
   return false
 }
 

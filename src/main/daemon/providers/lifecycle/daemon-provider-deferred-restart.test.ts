@@ -3,6 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import {
+  _internals as pinnedClaudePtys,
+  getPinnedClaudeAccountIdForPty,
+  seedPinnedClaudePtysFromPersistence
+} from '../../../claude-accounts/claude-pinned-pty-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -366,7 +371,9 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
     await client.ensureConnected()
     await client.request('createOrAttach', session)
 
+    seedPinnedClaudePtysFromPersistence({ 'unlisted-session': 'pinned-account' })
     await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })
+    expect(getPinnedClaudeAccountIdForPty('unlisted-session')).toBe('pinned-account')
     expect(failures).toEqual([new Error('protocol-mismatch')])
     const provider = getDaemonProvider()
     if (!(provider instanceof DegradedDaemonPtyProvider)) {
@@ -384,6 +391,7 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
     await expect(provider.recoverFreshSpawnRouting()).resolves.toBe(true)
     await expect(listLiveDaemonPtyIds()).resolves.toEqual(['older-session'])
   } finally {
+    pinnedClaudePtys.reset()
     client.disconnect()
     launch.mockRestore()
     await shutdownDaemon()

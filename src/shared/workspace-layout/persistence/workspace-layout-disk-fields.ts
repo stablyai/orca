@@ -251,6 +251,7 @@ const SLEEPING = {
   mainAgent: resumeRecord('mainAgent'),
   connectionId: resumeRecord('connectionId'),
   launchConfig: resumeRecord('launchConfig'),
+  claudeAccountId: resumeRecord('claudeAccountId'),
   origin: resumeRecord('origin'),
   restoreOnTabOpenOnly: resumeRecord('restoreOnTabOpenOnly'),
   terminalHandle: resumeRecord('terminalHandle')
@@ -266,13 +267,10 @@ const CLOSED_TAB = {
   reason: own('closedTab', 'reason')
 } as const satisfies Record<keyof ClosedTerminalTabTombstone, DiskFieldWritten>
 
+type SessionOwners = typeof SESSION_FIELD_OWNERS
 type LayoutOwnedSessionField = {
-  [Key in keyof typeof SESSION_FIELD_OWNERS]: (typeof SESSION_FIELD_OWNERS)[Key] extends
-    | 'layout'
-    | 'legacy'
-    ? Key
-    : never
-}[keyof typeof SESSION_FIELD_OWNERS]
+  [Key in keyof SessionOwners]: SessionOwners[Key] extends 'layout' | 'legacy' ? Key : never
+}[keyof SessionOwners]
 
 /** Session fields the layout writes; the view's, facts' and carried fields come from their owner. */
 const LAYOUT_SESSION = {

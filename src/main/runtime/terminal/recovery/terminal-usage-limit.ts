@@ -219,8 +219,8 @@ export class TerminalUsageLimit {
     const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
-      entry.unhydrated =
-        isRestored || resolved.timedOut || !resolved.warmReady || !pane ? true : undefined
+      const mayAppear = isRestored || resolved.timedOut || !resolved.warmReady || !pane
+      entry.unhydrated = mayAppear && !terminal.isPinnedPane?.(paneKey) ? true : undefined
       entry.onward = entry.unhydrated ? pending : undefined
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)

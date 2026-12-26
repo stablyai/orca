@@ -10,6 +10,7 @@ import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan
 } from '../../window-ownership/runtime-window-ownership-bot-catalog'
+import { prepareWorktreeStartupClaudeAccount } from '../../runtime-worktree-startup-claude-account'
 import { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
 import {
   provisionWorktreeTerminals,
@@ -77,6 +78,13 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
         noteWorkspaceCreated: (worktree) => this.noteWorkspaceCreated(worktree),
         canShowSetupTerminal: () =>
           deps.window.authoritativeWindowId !== null || Boolean(deps.ptyHost.ptyController?.spawn),
+        resolveStartupClaudeAccount: (startup) =>
+          prepareWorktreeStartupClaudeAccount({
+            ...startup,
+            canSpawn: Boolean(deps.ptyHost.ptyController?.spawn),
+            listClaudeAccounts: () => deps.host.accounts.getClaudeAccountsSnapshot(),
+            prepareClaudeAuth: deps.host.inputs.prepareClaudeAuth
+          }),
         gitOptions: {
           local: (repo) => deps.catalog.getLocalGitExecutionOptionArgs(repo)[0],
           hostedReview: (repo) => deps.catalog.getHostedReviewExecutionOptions(repo)
