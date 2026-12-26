@@ -79,6 +79,13 @@ function getApiSpendRowState(
   }
 }
 
+/** The words in the usage list. Settings keeps its own wording for a signed-out account. */
+export function getUsageRosterRowLabel(state: UsageRosterRowState, t: Translate): string | null {
+  return state.kind === 'sign-in'
+    ? t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')
+    : state.statusLabel
+}
+
 export function getUsageRosterRowState(
   provider: ProviderRateLimits,
   hasUsage: boolean,
