@@ -142,15 +142,16 @@ export async function handleStructuredAgentSessionCreate(
       params.agent,
       params.envelope.sessionId,
       async () => {
-        reached = true
         if ('worktree' in params && params.forkFrom) {
           await ensureHostInstalled(ctx, params.agent)
+          reached = true
           return requireHost(ctx, params.agent).serializeCreateIntent(
             callerFor(ctx).callerKey,
             params.envelope,
             () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
           )
         }
+        reached = true
         return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
       }
     )
@@ -158,7 +159,7 @@ export async function handleStructuredAgentSessionCreate(
     if (reached) {
       throw error
     }
-    // The account step failed before the create ran, so nothing exists: refuse, as the create would.
+    // The host failed to install before the create ran, so nothing exists: refuse, as the create would.
     const { refusal } = await resolveUncommittedStructuredCreate<never>(
       () => Promise.reject(error),
       params.agent
