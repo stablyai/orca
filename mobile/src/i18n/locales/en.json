@@ -207,7 +207,8 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "downloadWaiting": "Another language is downloading. Wait for it to finish."
     },
     "bots": {
       "slackStatus": {
@@ -261,6 +262,11 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "voiceLanguage": {
+      "title": "Language",
+      "phone": "Phone language",
+      "footer": "The language this phone transcribes. Automatic uses the computer when this phone cannot, and the computer uses its own dictation language."
     }
   },
   "common": {
