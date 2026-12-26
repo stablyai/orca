@@ -151,6 +151,7 @@ export async function installOnJournal(
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
+    hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),

@@ -273,6 +273,7 @@ export type StructuredAgentSessionHostDeps = {
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: IdleRefresh.DispatchWorkCheck
+  hasActiveWorkerDispatch?: (sessionId: string) => boolean
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
   /** Read-only custody for an agent's queued mail or Task; absent: always owed. */

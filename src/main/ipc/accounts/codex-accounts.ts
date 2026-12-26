@@ -1,3 +1,4 @@
+import { desktopSelection } from '../../providers/accounts/host-account-mutation-queue'
 import { ipcMain } from 'electron'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { CodexAccountAddTarget } from '../../codex-accounts/account-management/codex-account-service-types'
@@ -71,11 +72,11 @@ export function registerCodexAccountHandlers(
   ipc.handle(
     'codexAccounts:select',
     (_event, args: { accountId: string | null } & CodexAccountSelectionTarget) => {
-      if (!args.runtime) {
-        // Legacy renderers omit runtime; infer it from the account so valid WSL selection still works.
-        return codexAccounts.selectAccount(args.accountId)
-      }
-      return codexAccounts.selectAccountForTarget(args.accountId, args)
+      const { accountId, runtime } = args
+      const selection = runtime
+        ? codexAccounts.selectAccountForTarget(accountId, args)
+        : codexAccounts.selectAccount(accountId)
+      return desktopSelection(selection, accountId, runtime === 'wsl' ? undefined : 'desktop')
     }
   )
 }

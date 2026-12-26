@@ -75,6 +75,10 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
     terminalRuntime: automaticSwitchTerminals(deps, moves)
   })
   return {
+    canNameCodex: () => {
+      const s = host.accounts.hostAccountSelection('codex')
+      return !!s && 'runtimeHomeService' in s && !!s.runtimeHomeService.prepareNamedCodexLaunch
+    },
     adapters,
     paneMover,
     accountSources,

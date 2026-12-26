@@ -72,3 +72,7 @@ export function structuredAgentAccountRoute(
     ? { kind: 'account', accountId }
     : { kind: 'unavailable' }
 }
+
+export function manualAccountMovesEnabled(_provider: string): boolean {
+  return false
+}

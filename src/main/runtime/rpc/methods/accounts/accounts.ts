@@ -1,4 +1,7 @@
+import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
+import { manualSwitch } from '../../../agent-session/installation/manual-switch-offer'
 import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
+import { ACCOUNT_SELECTION_METHODS, desktop } from './manual-switch-methods'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
@@ -22,8 +25,6 @@ import {
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
-  SelectClaudeAccountParams,
-  SelectCodexAccountForTargetParams,
   HostAccountSignInStartParams,
   HostAccountSignInWaitParams,
   HostAccountSignInFlowParams,
@@ -112,13 +113,19 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.usageLimitedAgents',
     ...notShared('accounts-admin'),
     params: UsageLimitedAgentsParams,
-    handler: (params, { runtime }) => usageLimitedAgents(runtime, params)
+    handler: (params, ctx) =>
+      'version' in params
+        ? manualSwitch(ctx.runtime, desktop(ctx), params)
+        : usageLimitedAgents(ctx.runtime, params)
   }),
   defineMethod({
     name: 'accounts.continueLimitedAgents',
     ...notShared('accounts-admin'),
     params: ContinueLimitedAgentsParams,
-    handler: (params, { runtime }) => usageLimitedAgents(runtime, params, params)
+    handler: (params, ctx) =>
+      'version' in params
+        ? manualSwitch(ctx.runtime, desktop(ctx), params)
+        : usageLimitedAgents(ctx.runtime, params, params)
   }),
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
@@ -191,26 +198,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     }
   }),
   defineMethod({
-    name: 'accounts.selectClaude',
-    ...notShared('accounts-admin'),
-    params: SelectClaudeAccountParams,
-    handler: async ({ accountId, ...options }, { runtime }) =>
-      runtime.selectClaudeAccount(accountId, options)
-  }),
-  defineMethod({
     name: 'accounts.selectCodex',
     ...notShared('accounts-admin'),
     params: SelectAccountParams,
-    handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
+    handler: async ({ accountId }, ctx) =>
+      desktopSelection(ctx.runtime.selectCodexAccount(accountId), accountId, desktop(ctx))
   }),
-  defineMethod({
-    // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
-    name: 'accounts.selectCodexForTarget',
-    ...notShared('accounts-admin'),
-    params: SelectCodexAccountForTargetParams,
-    handler: async (params, { runtime }) =>
-      runtime.selectCodexAccountForTarget(params.accountId, params.target)
-  }),
+  ...ACCOUNT_SELECTION_METHODS,
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
     ...notShared('accounts-admin'),

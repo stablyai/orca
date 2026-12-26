@@ -32,6 +32,8 @@ import { moveAccount, type AccountMove } from './structured-agent-session-manual
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
+  moveSession = (id: string) => this.sessions.get(id)
+  moveSignal = () => this.lifetime.signal
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
@@ -51,11 +53,10 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => {
-      this.background.publish(sessionId)
-      const pending = this.conversationDelivery?.hasPendingOffAccount(sessionId)
-      if (pending && !this.clientDelivery.childWorkOpen(sessionId)) {
-        this.conversationDelivery.retryOffAccount(sessionId)
+    (id) => {
+      this.background.publish(id)
+      if (this.conversationDelivery?.hasPendingOffAccount(id) && !this.hasChildWorkOpen(id)) {
+        this.conversationDelivery.retryOffAccount(id)
       }
     },
     (sessionId) => this.background.read(sessionId),
@@ -155,12 +156,10 @@ export class StructuredAgentSessionHost {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
-  startingSessionIds = (): string[] => [
-    ...new Set([
-      ...this.runtimeState.startFlights.startingSessionIds(),
-      ...this.runtimeState.acquireAborts.activeSessionIds()
-    ])
-  ]
+  startingSessionIds = (): string[] => {
+    const { startFlights, acquireAborts } = this.runtimeState
+    return [...new Set([...startFlights.startingSessionIds(), ...acquireAborts.activeSessionIds()])]
+  }
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
     assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)

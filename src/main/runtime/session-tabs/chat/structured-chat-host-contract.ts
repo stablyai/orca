@@ -69,6 +69,7 @@ export type StructuredChatHostDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const STRUCTURED_CHAT_HOST_API = [
+  'beginChatWorkerMove',
   'ensureStructuredAgentSessionHost',
   'getStructuredAgentCliSourceRoute',
   'getStructuredAgentSessionCreateSupport',

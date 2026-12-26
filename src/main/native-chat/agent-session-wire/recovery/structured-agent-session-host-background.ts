@@ -1,3 +1,4 @@
+import { selectedMoveTarget } from './structured-agent-session-usage-limit-selected'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -27,10 +28,7 @@ import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
-import {
-  createUnopenedRootRecovery,
-  type UnopenedRootRecovery
-} from './structured-agent-session-unopened-root-recovery'
+import * as roots from './structured-agent-session-unopened-root-recovery'
 export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
 export type UsageLimitMailHoldWake = {
@@ -48,7 +46,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
-  unopenedRoots?: UnopenedRootRecovery
+  unopenedRoots?: roots.UnopenedRootRecovery
   stopRootCommits?: () => void
 }
 
@@ -89,7 +87,7 @@ export function start(
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   let limit: StructuredAgentSessionUsageLimitContinue | undefined
   const hasUnreconciled = () => context.deps.store.hasUnreconciledLease()
-  const unopenedRoots = createUnopenedRootRecovery({
+  const unopenedRoots = roots.createUnopenedRootRecovery({
     openDeps: context.deps,
     store: context.deps.store,
     sessions: context.sessions,
@@ -108,6 +106,7 @@ export function start(
   const emptyCuts = new WeakSet<HostUsageLimitCut>()
   limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
+    moveTarget: selectedMoveTarget(context.deps),
     sessions: context.sessions,
     readLoadedCut: readLoaded,
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),

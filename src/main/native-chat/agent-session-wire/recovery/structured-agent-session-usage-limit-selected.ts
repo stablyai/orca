@@ -1,5 +1,10 @@
+import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
-import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
+import {
+  usageLimitAttributionBindingHolds,
+  usageLimitCutLaunch
+} from './structured-agent-session-usage-limit-relaunch'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
 import * as send from './structured-agent-session-usage-limit-send'
 import * as chain from './structured-agent-session-usage-limit-chain'
@@ -93,27 +98,38 @@ export class SelectedAccountChats {
     }
   }
 
+  async prepare(ids: string[]) {
+    await this.context.cold.readUnread(ids)
+    this.context.holds.beginPass(this.context.deps.now())
+  }
+
   async list(
     provider: string,
     switchedAt: number,
     current: () => boolean,
-    assignment?: Selection['assignment']
+    assignment?: Selection['assignment'],
+    discovery?: { ids: string[]; reserved: Set<string>; auto: boolean }
   ) {
     const { deps, cold, activeCut, holds } = this.context
-    const open = this.open(provider)
-    await cold.readUnread(open)
-    holds.beginPass(deps.now())
+    const open = discovery?.ids ?? this.open(provider)
+    if (!discovery) {
+      await this.prepare(open)
+    }
     const chats: NonNullable<ReturnType<SelectedAccountChats['row']>>[] = []
     for (const id of open) {
       if (!current()) {
         break
       }
-      if (!deps.sessions.has(id) && !cold.has(id)) {
+      if (!deps.sessions.has(id) && !cold.has(id) && !(discovery && cold.isReady(id))) {
+        discovery?.reserved.add(id)
         continue
       }
-      const raw = await cold.readForSweep(id)
+      const raw = await cold.readForSweep(id, !!discovery)
       const read = raw !== 'unreadable' && activeCut(id, raw)
-      if (!read || !current()) {
+      if (discovery && (read || raw === 'unreadable')) {
+        discovery.reserved.add(id)
+      }
+      if (discovery?.auto || !read || !current()) {
         continue
       }
       await holds.attribute(id, deps.host, read, deps.now())
@@ -167,5 +183,37 @@ export class SelectedAccountChats {
           onResetGate
         })
     }
+  }
+}
+
+export function selectedMoveTarget(
+  host: UsageLimitContinueDeps['host']
+): NonNullable<UsageLimitContinueDeps['moveTarget']> {
+  return ({ record, provider, binding, cut }) => {
+    if (!manualAccountMovesEnabled(provider) || record.location.wslDistro !== null) {
+      return { kind: 'unchanged' }
+    }
+    const auto = host.usageLimitAutoContinue
+    const adapter = auto?.automaticSwitchAdapters?.get(provider)
+    const terminal = adapter?.terminal
+    const id = record.sessionId
+    if (!terminal || !adapter?.idle() || !usageLimitAttributionBindingHolds(id, host, binding)) {
+      return { kind: 'wait' }
+    }
+    const accountId = terminal.hostAccount()
+    const revision = terminal.accountRevision?.()
+    const current = () => {
+      const latest = host.store.getRecord(id)
+      return (
+        latest?.provider === provider &&
+        latest.usageLimitContinueCancel?.turnItemId !== cut.turnItemId &&
+        cuts.isUsageLimitChatOpen(host.store, id) &&
+        adapter.idle() &&
+        terminal.accountRevision?.() === revision &&
+        terminal.hostAccount() === accountId &&
+        auto?.accountWitness?.(provider) === binding.witness
+      )
+    }
+    return { kind: 'move', target: { accountId, current } }
   }
 }
