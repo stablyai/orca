@@ -292,7 +292,11 @@ function withoutDraftsOfClosedFiles(
   drafts: PublishedEditorDraftRecord[],
   closedFiles: readonly string[] | undefined
 ): PublishedEditorDraftRecord[] {
-  return closedFiles ? drafts.filter(({ key }) => !closedFiles.includes(key)) : drafts
+  if (!closedFiles) {
+    return drafts
+  }
+  const closed = new Set(closedFiles)
+  return drafts.filter(({ key }) => !closed.has(key))
 }
 
 export function applyPublishedLayoutRecordChanges(

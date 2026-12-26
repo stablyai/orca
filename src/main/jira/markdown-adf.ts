@@ -132,6 +132,18 @@ function inlineNodes(
   return (nodes ?? []).flatMap((node) => inlineNode(node, marks, context))
 }
 
+function linkNodes(
+  node: MdNode,
+  url: string,
+  marks: AdfMark[],
+  context: ConversionContext
+): AdfNode[] {
+  const linkedMarks = linkMarks(marks, url)
+  const label = inlineNodes(node.children, linkedMarks, context)
+  // An empty label would otherwise drop the destination.
+  return label.length > 0 ? label : textNodes(url, linkedMarks)
+}
+
 function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext): AdfNode[] {
   switch (node.type) {
     case 'text':
@@ -156,12 +168,12 @@ function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext):
       return inlineNodes(node.children, withMark(marks, { type: 'strike' }), context)
     case 'link':
       return node.url && SAFE_LINK_PATTERN.test(node.url)
-        ? inlineNodes(node.children, linkMarks(marks, node.url), context)
+        ? linkNodes(node, node.url, marks, context)
         : textNodes(sourceText(node, context), marks)
     case 'linkReference': {
       const url = safeDefinitionUrl(node, context)
       return url
-        ? inlineNodes(node.children, linkMarks(marks, url), context)
+        ? linkNodes(node, url, marks, context)
         : textNodes(sourceText(node, context), marks)
     }
     case 'image':

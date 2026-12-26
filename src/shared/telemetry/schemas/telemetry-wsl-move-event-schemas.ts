@@ -23,6 +23,8 @@ export const WSL_MOVE_REFUSAL_VALUES = [
   'scope_changed',
   'cancelled',
   'finished_earlier_move',
+  'distro_replaced',
+  'distro_unverified',
   'other'
 ] as const
 
@@ -166,11 +168,16 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'backoff_over_24h'
 ] as const
 
-/** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */
+/**
+ * Why Orca's own move waited: input with the window shown, no idle time, a fresh wake, or a phone
+ * connected through another computer (or a phone list that couldn't be read).
+ */
 export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
   'active',
   'idle_unreadable',
-  'resumed'
+  'resumed',
+  'relayed_phone',
+  'relayed_phone_unreadable'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [

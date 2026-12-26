@@ -15,7 +15,7 @@ import {
 import {
   resolveRemotePtyOwnerMachine,
   type RemotePtyOwnerMachine
-} from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import type { ActiveAgentNotesSendResult } from './active-agent-note-send-result'
 import {
   ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS,

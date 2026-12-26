@@ -218,7 +218,7 @@ function currentWorkerTarget(
 }
 
 /** A remote attachment settles at its Run home; this side sees only active ones. */
-function isDispatchOpen({ dispatches }: OrchestrationDb, row: WorkerTurnStopDispatch): boolean {
+export function isDispatchOpen({ dispatches }: OrchestrationDb, row: WorkerTurnStopDispatch) {
   const status = row.kind === 'local' && dispatches.getDispatchContextById(row.dispatch.id)?.status
   return row.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
@@ -300,7 +300,7 @@ function reconcileWorkerReport(
       ? approvalReportId(dispatchId, rest.approval.approvalId)
       : 'backgroundWait' in rest && rest.backgroundWait
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
-        : isFailedLeadTurnFence(row.fence)
+        : row.fence?.startsWith('interrupted:') || isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
           : (startOutcomeReportIdFor(db, target, rest) ??
             presenceReportId(dispatchId, row.generation))
