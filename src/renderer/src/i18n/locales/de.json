@@ -6935,6 +6935,7 @@
             "e4aa243f8c": "Daemon neu starten",
             "retry": "Erneut versuchen",
             "retrying": "Wird erneut versucht…",
+            "wslStartRetryHint": "WSL hat zu lange nicht geantwortet. Sobald WSL bereit ist, startet „Erneut versuchen“ dieses Terminal erneut und führt einen noch wartenden Befehl aus.",
             "retryUnavailable": "Die Verbindung konnte noch nicht wiederhergestellt werden. In Kürze erneut versuchen.",
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
             "retryStillHeld": "Weiterhin zurückgehalten. Orca beenden und erneut öffnen.",

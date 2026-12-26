@@ -5796,6 +5796,7 @@
             "remoteTerminalClosed": "원격 터미널이 종료되었습니다.",
             "retry": "다시 시도",
             "retrying": "다시 시도 중…",
+            "wslStartRetryHint": "WSL이 응답하는 데 너무 오래 걸렸습니다. WSL이 준비되면 '다시 시도'를 눌러 이 터미널을 다시 시작하고, 대기 중인 명령이 있으면 실행합니다.",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
             "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Orca가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Orca를 종료한 후 다시 여세요.",
             "retryStillHeld": "아직 보류 중입니다. Orca를 종료한 후 다시 여세요.",
