@@ -251,7 +251,7 @@ export function botGroupTurnReplyText(
  *  is the unfolded transcript, so prose that was folded away is not drawn again. */
 export function withBotGroupTurnAnswer(
   messages: NativeChatMessage[],
-  turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
+  turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply' | 'endedAt'>,
   journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
   const reply =
@@ -282,7 +282,7 @@ export function withBotGroupTurnAnswer(
       id: `${turn.operationId}:${index === rows.length - 1 ? 'answer' : 'reply'}`,
       role: 'assistant',
       blocks: [{ type: 'text', text }],
-      timestamp: null,
+      timestamp: turn.endedAt ?? null,
       source: 'transcript'
     }))
   return added.length ? [...messages, ...added] : messages

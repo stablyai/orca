@@ -199,10 +199,15 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
             !isAgentSessionReplyBoundary(message) &&
             !isTaskListControlFrameMessage(message)
         ),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+        {
+          operationId: turn.operationId,
+          answer: turn.answer,
+          reply: turn.reply,
+          endedAt: turn.endedAt
+        },
         messages
       ),
-    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply, turn.endedAt]
   )
   const noReplyLabel = deriveMobileBotGroupTurnNoReply({
     turn,
@@ -312,6 +317,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                   <MobileNativeChatMessageTime
                     timestamp={
                       messages.findLast((message) => message.timestamp)?.timestamp ??
+                      shown.findLast((message) => message.timestamp)?.timestamp ??
                       (clock?.state === 'completed' ? clock.completedAt : null)
                     }
                     fontScale={fontScale}
