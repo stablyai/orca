@@ -112,7 +112,7 @@ export async function findVisibleBranchPullRequest(
   ) {
     return null
   }
-  if (state !== 'merged' || linkedPRNumber != null) {
+  if (state !== 'merged' || linkedPRNumber === raw.number) {
     return raw
   }
   const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`

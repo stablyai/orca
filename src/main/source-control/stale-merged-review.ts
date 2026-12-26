@@ -11,7 +11,7 @@ export type MergedReviewCommits = {
   head?: string | null
 }
 
-export type StaleMergedReviewMemos = {
+type StaleMergedReviewMemos = {
   commits: MergedReviewMembershipMemo<MergedReviewCommits>
   rebaseProof: MergedReviewMembershipMemo<boolean>
 }
