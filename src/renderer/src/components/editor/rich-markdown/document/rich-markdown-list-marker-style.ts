@@ -61,11 +61,11 @@ export function matchInsertedListMarkers(merged: string, source: string): string
   const sourceLines = new Set(source.split('\n'))
   for (const items of findMixedMarkerLists(lines)) {
     const isKept = (item: ListItemLine): boolean => sourceLines.has(lines[item.line])
-    let own = items.find(isKept)?.delimiter
+    let own = (items.find(isKept) ?? items[0]).delimiter
     for (const item of items) {
       if (isKept(item)) {
         own = item.delimiter
-      } else if (own) {
+      } else {
         const { line, prefix } = item
         lines[line] = `${prefix}${own}${lines[line].slice(prefix.length + 1)}`
       }

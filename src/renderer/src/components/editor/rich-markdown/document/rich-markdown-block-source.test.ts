@@ -243,6 +243,12 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) b\n3) c',
     (editor) => addItemAfter(editor, 'a', 'listItem'),
     '1) a\n2) NEW\n3) b\n4) c'
+  ],
+  [
+    'text that becomes a paragraph out of the task above it, where GitHub would join them,',
+    '- [ ] a\n- [x] b\n## Notes\nabc\n',
+    (editor) => editor.chain().setTextSelection(endOfText(editor, 'Notes')).setParagraph().run(),
+    '- [ ] a\n- [x] b\n\nNotes\n\nabc\n'
   ]
 ])('keeps %s when an editor that splits lines saves', (_, source, edit, saved) => {
   const editor = createEditor(source.replaceAll('\r\n', '\n'))

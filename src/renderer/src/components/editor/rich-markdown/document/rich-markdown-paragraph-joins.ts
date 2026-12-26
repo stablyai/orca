@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
+import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
 type ParagraphLine = { text: string; startsParagraph: boolean }
 
@@ -59,4 +60,53 @@ function dropsParagraphStart(before: boolean[], now: boolean[]): boolean {
     const isLast = index === now.length - 1 && index > 0
     return !starts && (isFirst ? before[0] : isLast ? before.at(-1) : before.includes(true))
   })
+}
+
+const QUOTE_PREFIX = /^(?:[ \t]*> ?)*/
+const TASK = /^\s*[-+*] +\[[ xX]\] /
+const LIST_ITEM = /^\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)/
+const HEADING = /^ {0,3}#{1,6}(?:\s|$)/
+
+/** Lines GitHub reads as more text of the task above; the editor's reader ends the list before them. */
+function readTextJoinedToTasks(source: string): Set<string> {
+  const joined = new Set<string>()
+  const fences = createMarkdownFenceTracker()
+  let quoteDepth = 0
+  let inTask = false
+  let hasOpenText = false
+  for (const line of source.split(/\r?\n/)) {
+    const quotePrefix = QUOTE_PREFIX.exec(line)?.[0] ?? ''
+    const text = line.slice(quotePrefix.length)
+    const depth = quotePrefix.split('>').length
+    const isIndented = /^\s/.test(text)
+    if (depth > quoteDepth) {
+      inTask = false
+    }
+    quoteDepth = depth
+    if (fences.consume(text) || fences.insideFence || HEADING.test(text)) {
+      inTask &&= isIndented
+      hasOpenText = false
+    } else if (!text.trim()) {
+      hasOpenText = false
+    } else if (LIST_ITEM.test(text)) {
+      inTask = TASK.test(text) || (inTask && isIndented)
+      hasOpenText = true
+    } else {
+      if (inTask && !isIndented) {
+        if (hasOpenText) {
+          joined.add(text)
+        } else {
+          inTask = false
+        }
+      }
+      hasOpenText = true
+    }
+  }
+  return joined
+}
+
+/** Whether `candidate` puts text right below a task where `original` had none; no parse here shows that. */
+export function joinsTextToTask(original: string, candidate: string): boolean {
+  const before = readTextJoinedToTasks(original)
+  return [...readTextJoinedToTasks(candidate)].some((text) => !before.has(text))
 }
