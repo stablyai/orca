@@ -2,7 +2,10 @@ import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { canFinishDeleteWithoutRow } from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
+import {
+  canFinishDeleteWithoutRow,
+  orcaStillListsWorktree
+} from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -97,8 +100,7 @@ export async function removeUnregisteredWorktree(
   }
   if (pathMissing) {
     if (
-      !args.force &&
-      !removedMeta &&
+      isUnforcedDeleteWithoutRow(removal) &&
       !(await canFinishDeleteWithoutRow(
         context.store,
         args.worktreeId,
@@ -115,6 +117,10 @@ export async function removeUnregisteredWorktree(
         return { replacementCheckoutAtPath: true }
       }
     }
+    if (isUnforcedDeleteWithoutRow(removal)) {
+      // Any companions listed by now belong to a replacement checkout.
+      return forgetRemovedWorktree(removal, 'checkout-missing')
+    }
     // Persisted metadata proves an already-missing path was Orca-owned; cleanup needs no force.
     await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, worktreePath, {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
@@ -130,6 +136,10 @@ export async function removeUnregisteredWorktree(
     return forgetRemovedWorktree(removal, 'checkout-missing')
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
+}
+
+function isUnforcedDeleteWithoutRow({ args, removedMeta }: UnregisteredRemoval): boolean {
+  return !args.force && !removedMeta
 }
 
 function isDangerousRemoval({ worktreePath, repo, removalHome }: UnregisteredRemoval): boolean {
@@ -238,6 +248,14 @@ async function forgetRemovedWorktree(
     removal.localWorktreeGitOptions
   )
   invalidateAuthorizedRootsCache()
+  // A checkout can appear after the proof. Read its row last: nothing may await between that and the purge.
+  if (
+    isUnforcedDeleteWithoutRow(removal) &&
+    (!(await isCheckoutRootAbsent(removal)) ||
+      orcaStillListsWorktree(store, repoId, args.worktreeId))
+  ) {
+    return { replacementCheckoutAtPath: true }
+  }
   runtime.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)
   await removeDeletedCheckoutMetadataAndTransientState(
