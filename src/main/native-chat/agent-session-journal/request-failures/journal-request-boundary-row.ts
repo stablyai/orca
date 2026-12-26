@@ -5,11 +5,13 @@ import type { JournalSqlStatusContext } from '../status/journal-sql-status-conte
 import type { JournalStatusItem } from '../status/journal-status-items'
 
 /** Rows every request-boundary scan looks past: non-request rows, refused sends their queued
- *  card took back, steers answered inside a turn, and wake turns the agent did no work in. */
+ *  card took back, steers answered inside a turn, and wake turns the agent did no work in.
+ *  `standing` also looks past sends nobody has answered; a restart turns pending into unknown. */
 export function isJournalSqlSkippedRequestRow(
   state: JournalSqlStatusContext,
   item: JournalStatusItem['item'],
-  commands: Pick<ReadonlySet<string>, 'has'>
+  commands: Pick<ReadonlySet<string>, 'has'>,
+  standing = false
 ): boolean {
   if (isStructuredAgentSessionNonRequestRow(item, commands)) {
     return true
@@ -20,6 +22,8 @@ export function isJournalSqlSkippedRequestRow(
   const send = state.inputForItem(item.itemId)
   return (
     send !== undefined &&
-    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
+    (agentJournalSubmissionReturnedToCard(send) ||
+      send.answeredInTurn?.via === 'steer' ||
+      (standing && (send.dispatchState === 'pending' || send.dispatchState === 'unknown')))
   )
 }

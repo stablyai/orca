@@ -68,8 +68,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
-      isJournalSqlSkippedRequestRow(state, item, commands) ||
-      (standing && isUnansweredRequestRow(state, item)) ||
+      isJournalSqlSkippedRequestRow(state, item, commands, standing) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -91,16 +90,6 @@ export function latestRequestBoundary(
       outcome: readAgentJournalTurnOutcome(lifecycle)
     })
   }
-}
-
-/** A restart turns a handed-over message from pending into unknown. */
-function isUnansweredRequestRow(
-  state: JournalSqlStatusContext,
-  { itemId, body }: JournalStatusItem['item']
-): boolean {
-  const sent =
-    body.kind === 'message' && body.role === 'user' && state.inputForItem(itemId)?.dispatchState
-  return sent === 'pending' || sent === 'unknown'
 }
 
 function latestCutTurn(

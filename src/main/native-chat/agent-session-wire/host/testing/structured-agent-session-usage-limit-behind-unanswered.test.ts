@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -6,6 +7,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
+import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   completeContinue,
@@ -231,4 +233,23 @@ it('holds agent mail behind a limited /compact only until a message is pending',
   expect(await journal.queuedMessages.failureHolds()).toBe(false)
   await completeContinue(chat, typed, NOW)
   await eventually(async () => expect((await current.handoff(mail))?.handedOverAt).toBeDefined())
+})
+
+it('tells both apps that a refused Send, Send all or Resume met the usage limit', async () => {
+  const { current, journal } = await relaunchedChat()
+  const context = { now: () => NOW, readStatusSummary: () => ({}) }
+  const record = current.store.getRecord(SESSION)
+  const refused = (await usageLimitRefusal(context, { sessionId: SESSION, journal }, record))!
+  const { refusal } = JSON.parse(JSON.stringify(refused)) as typeof refused
+  const named = { agentName: 'Codex' }
+  // The phone's Send, then Send all and the desktop's Send, then Resume.
+  for (const write of ['composer-send', 'send'] as const) {
+    expect(agentSessionRefusalNotice(refusal, write, named)).toBe(
+      'Your message was not sent. Codex hit its usage limit.'
+    )
+  }
+  expect(agentSessionRefusalNotice(refusal, 'command', named)).toBe('Codex hit its usage limit.')
+  expect(agentSessionRefusalNotice(refusal, 'command')).toBe('The agent hit its usage limit.')
+  const olderHost = { ...refusal, details: undefined }
+  expect(agentSessionRefusalNotice(olderHost, 'command', named)).toBe("The command didn't run.")
 })
