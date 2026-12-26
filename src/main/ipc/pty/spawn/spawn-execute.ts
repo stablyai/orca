@@ -77,10 +77,14 @@ export async function executePtySpawn(
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
       ctx.preparedProvisionalExecutionContext =
-        ctx.deps.runtime?.preparePtyExecutionContext?.(expectedPtyId, ctx.expectedWslDistro, {
-          resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
-          preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
-        }) ?? false
+        ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(
+          expectedPtyId,
+          ctx.expectedWslDistro,
+          {
+            resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
+            preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
+          }
+        ) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
@@ -245,7 +249,7 @@ export async function executePtySpawn(
     // Admit registration before mutating sequence/context or publishing durable state.
     if (
       ctx.pendingRegistrationClaim &&
-      !ctx.deps.runtime?.narrowPtyRegistration(
+      !ctx.deps.runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(
         ctx.result.id,
         ctx.pendingRegistrationClaim,
         ctx.result.incarnationId
@@ -289,7 +293,7 @@ export async function executePtySpawn(
       shellOverride: ctx.spawnOptions.shellOverride,
       cwd: ctx.spawnOptions.cwd
     })
-    ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
+    ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
     throw failPtySpawnExecute(ctx, err, {

@@ -46,7 +46,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     next?: AgentJournalSubmission
   ) => Promise<unknown>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
-  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
   switchForSubmission?: (
     sessionId: string,

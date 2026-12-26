@@ -32,7 +32,7 @@ export function createChatTabControls(
   deps: ChatTabsDeps,
   destinations: ChatTabDestinations
 ): ChatTabControls {
-  const { host, sessions, tabs, chatHost, recovery } = deps
+  const { mainSurfaces, host, sessions, tabs, chatHost, recovery } = deps
   const windowlessTabs = new WindowlessChatTabs(deps)
   const localChatTabs = new LocalChatTabs({
     snapshots: tabs.mobileSessionTabsByWorktree,
@@ -50,7 +50,7 @@ export function createChatTabControls(
   const workspaceChatRecords = createWorkspaceChatRecords(deps, structuredSessionStartup)
   const surfaces = chatTabSurfaces(deps, destinations)
   const savedOrderOf = (worktreeId: string): MainSessionTabRows | undefined =>
-    tabs.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+    mainSurfaces.publisher().savedSessionTabsOf(worktreeId) ?? undefined
   const visibleChatTabs = createVisibleChatTabs(deps, surfaces, savedOrderOf)
   const chatTabPublisher = new ChatTabPublisher({
     surfaces,

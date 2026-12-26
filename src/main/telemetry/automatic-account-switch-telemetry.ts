@@ -60,12 +60,15 @@ export function bucketAutomaticSwitchRecoverMs(
   return '>30m'
 }
 
-export function trackIdleAccountReplacement(provider: 'claude' | 'codex', spent: boolean): void {
+export function trackIdleAccountReplacement(
+  provider: 'claude' | 'codex',
+  status: 'spent' | 'healthy' | 'unknown'
+): void {
   try {
     track('automatic_account_switch_attempt', {
       provider,
       surface: 'chat',
-      idle_replaced: spent ? 'spent' : 'healthy'
+      idle_replaced: status
     })
   } catch {
     // Telemetry never breaks the switching path.

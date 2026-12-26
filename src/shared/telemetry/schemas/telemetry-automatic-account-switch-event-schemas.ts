@@ -261,7 +261,7 @@ export const automaticAccountSwitchEventSchemas = {
         .object({
           provider: z.enum(['claude', 'codex']),
           surface: z.literal('chat'),
-          idle_replaced: z.enum(['spent', 'healthy'])
+          idle_replaced: z.enum(['spent', 'healthy', 'unknown'])
         })
         .strict()
     ])
