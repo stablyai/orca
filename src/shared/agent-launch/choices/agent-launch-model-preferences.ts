@@ -7,6 +7,7 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { requiresLiveEffortOption } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
@@ -85,7 +86,7 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
-  if (args.effort) {
+  if (args.effort && !requiresLiveEffortOption(args.agent)) {
     const supported = args.listedEfforts
       ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
       : ''

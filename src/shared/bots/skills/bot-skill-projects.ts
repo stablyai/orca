@@ -45,6 +45,7 @@ export const BOT_AGENTS_LISTING_LINKED_SKILLS: readonly string[] = [
   'goose',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',

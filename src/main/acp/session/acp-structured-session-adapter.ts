@@ -33,7 +33,6 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
@@ -112,8 +111,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    const mail = orchestrationMailNotice(input.body.from) !== null
-    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
+    return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
