@@ -35434,7 +35434,7 @@
       "title": "{{name}} zu {{agent}} wechseln?",
       "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
-      "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
+      "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
       "title": "Neu: Bots lesen Nachrichten früher",

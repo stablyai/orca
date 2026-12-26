@@ -35598,7 +35598,7 @@
       "title": "Switch {{name}} to {{agent}}?",
       "titleWithModel": "Switch {{name}} to {{agent}} · {{model}}?",
       "action": "Switch to {{agent}}",
-      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Groups switch too. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
