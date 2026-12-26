@@ -9,12 +9,12 @@ import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS } from './gitlab-known-host-probe'
 import { encodedProject } from './project-path-encoding'
-import { parseGitLabProjectRefCandidate, type ProjectRef } from './project-ref-parser'
 import {
-  sshProjectResolutions,
-  sshProjectsInFlight,
-  type SshProjectResolution
-} from './ssh-project-resolution-cache'
+  parseGitLabProjectRefCandidate,
+  type ProjectRef,
+  type ProjectRefResolution
+} from './project-ref-parser'
+import { sshProjectResolutions, sshProjectsInFlight } from './ssh-project-resolution-cache'
 
 /** Shares one confirmation across every checkout of a project in the same execution context. */
 export async function resolveSshProject(
@@ -22,7 +22,7 @@ export async function resolveSshProject(
   mappedHosts: readonly string[],
   executionKey: string,
   execOptionsForHost: (host: string) => GlabExecOptions
-): Promise<SshProjectResolution> {
+): Promise<ProjectRefResolution> {
   const key = [
     executionKey,
     candidate.host,
@@ -48,7 +48,7 @@ async function confirmSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
   execOptionsForHost: (host: string) => GlabExecOptions
-): Promise<SshProjectResolution> {
+): Promise<ProjectRefResolution> {
   // GITLAB_SSH_HOST and CI_SERVER_SHELL_SSH_HOST map every host, so only the project read tells them apart.
   const probes = await Promise.allSettled(
     mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host)))

@@ -2,10 +2,9 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
-import { UNSIGNED_REMOTE_NAME_LISTING_TTL_MS } from '../../git/remotes/remote-name-listing'
-import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { resolveSshProject } from './glab-ssh-project-ref'
+import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
   getGlabHostsForSshHost,
@@ -25,36 +24,9 @@ import {
   parseGitLabProjectRef,
   parseGitLabProjectRefCandidate,
   stripGitLabSubfolder,
-  type ProjectRef
+  type ProjectRef,
+  type ProjectRefResolution
 } from './project-ref-parser'
-
-const PROJECT_REF_CACHE_MAX_ENTRIES = 512
-
-type CachedProjectRef = { value: ProjectRef | null; expiresAt: number; configSignature?: string }
-
-const projectRefCache = new Map<string, CachedProjectRef>()
-
-function rememberProjectRefCacheEntry(
-  cacheKey: string,
-  value: ProjectRef | null,
-  configSignature?: string
-): void {
-  // Git config signatures omit global Git, SSH and auth configuration, so signed hits also expire.
-  projectRefCache.set(cacheKey, {
-    value,
-    expiresAt:
-      Date.now() +
-      (configSignature === undefined ? UNSIGNED_REMOTE_NAME_LISTING_TTL_MS : NEGATIVE_ENTRY_TTL_MS),
-    ...(configSignature !== undefined ? { configSignature } : {})
-  })
-  while (projectRefCache.size > PROJECT_REF_CACHE_MAX_ENTRIES) {
-    const oldestKey = projectRefCache.keys().next().value
-    if (oldestKey === undefined) {
-      return
-    }
-    projectRefCache.delete(oldestKey)
-  }
-}
 
 export async function getProjectRefForRemote(
   repoPath: string,
@@ -63,7 +35,25 @@ export async function getProjectRefForRemote(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<ProjectRef | null> {
-  return getProjectRefForRemoteWithSignature(
+  const { project } = await getProjectResolutionForRemote(
+    repoPath,
+    remoteName,
+    knownHosts,
+    connectionId,
+    localGitOptions
+  )
+  return project
+}
+
+/** Callers that try several remotes must stop at an unsettled one, or they act on another project. */
+export async function getProjectResolutionForRemote(
+  repoPath: string,
+  remoteName: string,
+  knownHosts: readonly string[] = DEFAULT_GITLAB_HOSTS,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<ProjectRefResolution> {
+  return getProjectResolutionForRemoteWithSignature(
     readLocalGitConfigSignature({ repoPath, connectionId, ...localGitOptions }),
     repoPath,
     remoteName,
@@ -73,14 +63,14 @@ export async function getProjectRefForRemote(
   )
 }
 
-export async function getProjectRefForRemoteWithSignature(
+export async function getProjectResolutionForRemoteWithSignature(
   initialSignature: Promise<string | undefined>,
   repoPath: string,
   remoteName: string,
   knownHosts: readonly string[] = DEFAULT_GITLAB_HOSTS,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<ProjectRef | null> {
+): Promise<ProjectRefResolution> {
   // Authenticated host inventory participates in cache identity so new logins invalidate old misses.
   const runtimeKey = connectionId ?? `local:${localGitOptions.wslDistro ?? 'host'}`
   const cacheKey = `${runtimeKey}\0${repoPath}\0${remoteName}\0${knownHosts.join(',')}`
@@ -92,7 +82,7 @@ export async function getProjectRefForRemoteWithSignature(
       (configSignature !== undefined || (!connectionId && !localGitOptions.wslDistro)) &&
       cached.configSignature === configSignature
     ) {
-      return cached.value
+      return { project: cached.value, settled: true }
     }
     projectRefCache.delete(cacheKey)
   }
@@ -120,7 +110,7 @@ async function resolveProjectRefForRemote(
   ownsKey: () => boolean,
   localGitOptions: LocalGitExecOptions,
   configSignature: string | undefined
-): Promise<ProjectRef | null> {
+): Promise<ProjectRefResolution> {
   // Abandoned probes may answer their callers but must not overwrite newer cached identity.
   const publish = (value: ProjectRef | null): void => {
     if (ownsKey()) {
@@ -139,9 +129,9 @@ async function resolveProjectRefForRemote(
       configSignature
     )
     if (stdout === null) {
-      return null
+      return { project: null, settled: true }
     }
-    const publishProject = (project: ProjectRef): ProjectRef => {
+    const publishProject = (project: ProjectRef): ProjectRefResolution => {
       const resolved = resolveGitLabRemoteProjectPath(
         project,
         stdout,
@@ -149,7 +139,7 @@ async function resolveProjectRefForRemote(
         localGitOptions
       )
       publish(resolved)
-      return resolved
+      return { project: resolved, settled: true }
     }
     const result = parseGitLabProjectRef(stdout, knownHosts)
     if (result) {
@@ -171,7 +161,7 @@ async function resolveProjectRefForRemote(
         publish(project)
       }
       if (project || !settled) {
-        return project
+        return { project, settled }
       }
     }
     if (
@@ -197,11 +187,11 @@ async function resolveProjectRefForRemote(
   } catch (error) {
     // Failed SSH and transient probes do not establish a stable non-GitLab remote.
     if (connectionId || isTransientGitProbeError(error)) {
-      return null
+      return { project: null, settled: true }
     }
   }
   publish(null)
-  return null
+  return { project: null, settled: true }
 }
 
 /** HTTP clone URLs include the instance's relative URL root; the API project path starts after it. */

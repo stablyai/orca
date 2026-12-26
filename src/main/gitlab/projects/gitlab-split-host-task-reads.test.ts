@@ -35,6 +35,8 @@ type GlabFixture = {
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
   unreachableHosts?: string[]
+  /** Served projects whose reads fail with a 502. */
+  failingProjects?: string[]
 }
 
 let repoPath: string
@@ -98,6 +100,9 @@ function mockGlab(fixture: GlabFixture): void {
       const servingHost = target === 'cwd' ? apiHost : target
       if (!fixture.projects[servingHost]?.includes(path)) {
         throw new Error('glab: 404 Project Not Found (HTTP 404)')
+      }
+      if (fixture.failingProjects?.includes(path)) {
+        throw new Error('glab: 502 Bad Gateway (HTTP 502)')
       }
       return reply(
         JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: remote(path) })
@@ -288,6 +293,24 @@ it('falls back to origin when the upstream SSH project is not verified', async (
 
   expect(issues.items.map(({ number }) => number)).toEqual([42])
 })
+
+it.each([undefined, 'upstream'] as const)(
+  'never writes to origin while the upstream SSH project cannot be confirmed (preference %s)',
+  async (preference) => {
+    addRemote('upstream', remote('team/sample'))
+    addRemote('origin', remote('fork/sample'))
+    mockGlab({
+      sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+      projects: { [apiHost]: ['team/sample', 'fork/sample'] },
+      failingProjects: ['team/sample']
+    })
+
+    const result = await createIssue(repoPath, 'Sample issue', 'Body', preference)
+
+    expect(result.ok).toBe(false)
+    expect(calls.filter((call) => call.includes('POST'))).toEqual([])
+  }
+)
 
 it('reports an unreachable mapped API host as a retryable read error', async () => {
   addRemote('origin', remote('demo/sample'))
