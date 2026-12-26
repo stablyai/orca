@@ -279,6 +279,7 @@ export type AutomaticSwitchAdapter = {
   label: string
   after(): number
   idle(): boolean
+  switching?(): boolean
   stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean

@@ -27,6 +27,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     | 'automaticAccountSwitching'
     | 'accountCooldowns'
+    | 'accountReturnChecks'
     | 'accountFallbackCooldowns'
     | 'automaticAccountSwitchHandledCuts'
   > &
