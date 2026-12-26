@@ -203,6 +203,7 @@ it.each([
   ['command during first read', 'claude', null, 'new_input'],
   ['command during retry', null, 'claude', 'new_input'],
   ['process replaced', null, 'claude', 'superseded'],
+  ['launch replaced during holder check', 'claude', null, 'superseded'],
   ['launch replaced', null, 'claude', 'superseded']
 ] as const)(
   'rechecks only inconclusive foreground ownership when %s',
@@ -274,6 +275,9 @@ it.each([
         deadline: 5000,
         deps: { now: () => 0, readCooldowns: () => undefined }
       })
+      if (scenario === 'launch replaced during holder check') {
+        pane.pty.launchToken = 'replacement'
+      }
       await vi.runAllTimersAsync()
       const result = await move
       expect(result.outcome).toBe(scenario === 'member exits' ? 'moved' : 'unmoved')
