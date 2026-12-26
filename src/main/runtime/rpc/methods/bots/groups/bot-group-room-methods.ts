@@ -161,6 +161,9 @@ export const BOT_GROUP_ROOM_METHODS = [
       } else {
         // Before a thread is made for a post that would be refused.
         assertGroupPostRequest(groups, request)
+        if (groups.db.botGroups.marks.readBotGroupScheduled(params.postId)) {
+          throw new InvalidArgumentError('That post id is already used.')
+        }
       }
       if (!sent && params.rootPostId) {
         const { rootPostId } = params

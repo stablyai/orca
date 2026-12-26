@@ -14,17 +14,12 @@ import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import type { BotGroupPlace } from './bot-group-room-posts'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-/** One file per room; a thread's is named by its id, which a rename keeps. */
-export function groupCanvasFile(threadId: string | undefined): string {
-  return threadId
-    ? `canvas-${threadId
-        .replace(/^bot-group-thread-/, '')
-        .replace(/[^A-Za-z0-9]/g, '')
-        .slice(0, 12)}.md`
-    : 'canvas.md'
-}
+const shortHash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
-const revisionOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
+/** One file per room; a thread's is named by its whole id, hashed, which a rename keeps. */
+export function groupCanvasFile(threadId: string | undefined): string {
+  return threadId ? `canvas-${shortHash(threadId)}.md` : 'canvas.md'
+}
 
 function canvasPath(groups: BotGroupRuntime, place: BotGroupPlace): string {
   // Refuses a thread that is no longer in the group.
@@ -42,7 +37,7 @@ async function read(groups: BotGroupRuntime, place: BotGroupPlace): Promise<BotG
   if (text === null && !(await localBotHomeFilesystem.fileMissing(path))) {
     throw new Error('This room’s canvas could not be read.')
   }
-  return { path, text: text ?? '', revision: text === null ? null : revisionOf(text) }
+  return { path, text: text ?? '', revision: text === null ? null : shortHash(text) }
 }
 
 export function readGroupCanvas(

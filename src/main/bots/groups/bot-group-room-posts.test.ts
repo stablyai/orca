@@ -12,6 +12,7 @@ import {
   reactToGroupPost,
   searchGroupPosts
 } from './bot-group-room-posts'
+import { groupCanvasFile } from './bot-group-canvas'
 import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
 import { createBotGroupThread } from './bot-group-thread-create'
 import { assertGroupPostRequest, groupPostRequest } from './bot-group-post-request'
@@ -350,8 +351,15 @@ it('leaves a post scheduled again under its id to its own time', async () => {
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  const { db, groups, store, append } = setup()
-  append(room('release'), 'reply-1')
+  const { db, groups, store, append } = setup({
+    bots: {
+      enabled: () => true,
+      assertEnabled: () => {},
+      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+    }
+  })
+  const asked = append(room('release'), 'reply-1')
+  store.update({ ...asked, turns: asked.turns.map((turn) => ({ ...turn, reply: 'Done' })) })
   const { marks } = db.botGroups
   let release = () => {}
   const busy = new Promise<void>((resolve) => {
@@ -360,6 +368,7 @@ it('leaves a post scheduled again under its id to its own time', async () => {
   void runKeyedSerializedOperation(groups.queues, 'release', () => busy)
   const post = { groupId: 'release', id: 'later', author: OWNER }
   marks.addBotGroupScheduled({ ...post, text: 'Go', dueAt: 1_100 })
+  marks.addBotGroupScheduled({ ...post, id: 'kept', text: 'Go', dueAt: 1_150 })
   armGroupScheduledPosts(groups)
   await vi.advanceTimersByTimeAsync(200)
   marks.removeBotGroupScheduled('later')
@@ -367,8 +376,16 @@ it('leaves a post scheduled again under its id to its own time', async () => {
   release()
   await vi.advanceTimersByTimeAsync(200)
   expect(store.message('later')).toBeNull()
+  expect(store.message('kept')?.text).toBe('Go')
   expect(marks.readBotGroupScheduled('later')).toMatchObject({ text: 'Wait' })
   expect(marks.readBotGroupScheduled('later')?.error).toBeUndefined()
+})
+
+it('gives each thread its own canvas file', () => {
+  const file = (last: number) =>
+    groupCanvasFile(`bot-group-thread-11111111-1111-4111-8111-00000000000${last}`)
+  expect(file(1)).not.toBe(file(2))
+  expect(groupCanvasFile(undefined)).toBe('canvas.md')
 })
 
 it('sends a scheduled post though the group changed while it waited its turn', async () => {
