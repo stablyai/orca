@@ -37,11 +37,11 @@ import {
   listSessionsOfEveryAdapter,
   POLL_INTERVAL_MS,
   POLL_WINDOW_MS,
-  sleep,
   stopConfirmedOlderHostSessions,
   stopDaemonSessions,
   type ConfirmedDaemonSession
 } from './daemon-session-stop'
+import { sleep } from '#shared/timers/sleep'
 
 function getDaemonAdapters(): DaemonPtyAdapter[] {
   const provider = getDaemonProvider()

@@ -2,6 +2,7 @@ import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { WorkerTerminalProcessExitProof } from '../../orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
+import { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
@@ -29,6 +30,7 @@ export class PtyHostPart implements PtyHost {
 
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys = new ClosingPtyFence()
   readonly ptyExecutionContexts: PtyExecutionContexts
   readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
@@ -61,8 +63,8 @@ export class PtyHostPart implements PtyHost {
     getLeavesForPty: (ptyId) => this.deps.records.getLeavesForPty(ptyId),
     watchLaunchComposer: (ptyId, agent) =>
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
-    readLaunchedAgentForeground: (ptyId, agent) =>
-      this.deps.agents().readLaunchedAgentForeground(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent, exact) =>
+      this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })

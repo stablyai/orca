@@ -2177,7 +2177,7 @@ M 970 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-delivery
 F 970 0 b0 - 1:1
 M 971 src/shared/file-watch/filesystem-watch-event-buffer.ts
 F 971 0 b0 - 1:1
-M 972 src/main/ipc/filesystem/watchers/filesystem-watcher-event-batch.ts
+M 972 src/main/filesystem/local-watchers/filesystem-watcher-event-batch.ts
 F 972 0 b0 - 1:1
 M 973 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
 F 973 0 b0 - 1:1
@@ -2492,7 +2492,7 @@ M 1117 src/main/wsl/host-lifecycle/wsl-bridge-offline.ts
 F 1117 0 b0 - 1:1
 M 1118 src/main/git/command-runner/host-routing/wsl-host-failure.ts
 F 1118 0 b0 - 1:1
-M 1119 src/main/startup/diagnostics/startup-diagnostics.ts
+M 1119 src/main/diagnostics/startup-diagnostics.ts
 F 1119 0 b0 - 1:1
 M 1120 src/shared/workspace-layout/layout-fallback-counters.ts
 F 1120 0 b0 - 1:1
@@ -3583,9 +3583,9 @@ M 1640 src/shared/git/paths/git-discard-path-safety.ts
 F 1640 0 b0 - 1:1
 M 1641 src/shared/git/status/git-status-porcelain-parser.ts
 F 1641 0 b0 - 1:1
-M 1642 src/main/ipc/filesystem/watchers/filesystem-watcher-lifecycle-state.ts
+M 1642 src/main/filesystem/local-watchers/filesystem-watcher-lifecycle-state.ts
 F 1642 0 b0 - 1:1
-M 1643 src/main/ipc/filesystem/watchers/local-watcher-event-observers.ts
+M 1643 src/main/filesystem/local-watchers/local-watcher-event-observers.ts
 F 1643 0 b0 - 1:1
 M 1644 src/main/git/source-control/drive-checkout/drive-checkout-suspect-paths.ts
 F 1644 0 b0 - 1:1
@@ -4832,13 +4832,13 @@ M 2234 src/main/memory/host-memory-sample-tick.ts
 F 2234 0 b0 - 1:1
 M 2235 src/main/memory/darwin-process-footprint.ts
 F 2235 0 b0 - 1:1
-M 2236 src/main/runtime/bun-aot-helper-memory.ts
+M 2236 src/main/bun-runtime/bun-aot-helper-memory.ts
 F 2236 0 b0 - 1:1
-M 2237 src/main/runtime/bun-aot-helper-session-health.ts
+M 2237 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 2237 0 b0 - 1:1
-M 2238 src/main/runtime/bun-aot-runtime-health.ts
+M 2238 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 2238 0 b0 - 1:1
-M 2239 src/main/runtime/bun-aot-circuit-breaker.ts
+M 2239 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 2239 0 b0 - 1:1
 M 2240 src/main/daemon/launch/daemon-startup-timeout.ts
 F 2240 0 b0 - 1:1
@@ -6148,13 +6148,13 @@ M 2868 src/shared/composio/composio-apps.ts
 F 2868 0 b0 - 1:1
 M 2869 src/main/composio/composio-key-store.ts
 F 2869 0 b0 - 1:1
-M 2870 src/main/startup/shell-environment/shell-path-probe.ts
+M 2870 src/main/shell-environment/shell-path-probe.ts
 F 2870 0 b0 - 1:1
-M 2871 src/main/startup/shell-environment/windows-shell-path-ownership.ts
+M 2871 src/main/shell-environment/windows-shell-path-ownership.ts
 F 2871 0 b0 - 1:1
-M 2872 src/main/startup/shell-environment/hydrate-shell-path.ts
+M 2872 src/main/shell-environment/hydrate-shell-path.ts
 F 2872 0 b0 - 1:1
-M 2873 src/main/startup/shell-environment/login-shell-environment.ts
+M 2873 src/main/shell-environment/login-shell-environment.ts
 F 2873 0 b0 - 1:1
 M 2874 src/main/native-chat/agent-session-wire/options/at-rest-command-context.ts
 F 2874 0 b0 - 1:1
@@ -7102,7 +7102,7 @@ M 3315 src/main/daemon/process-scopes/daemon-scope-death-watch.ts
 F 3315 0 b0 - 1:1
 M 3316 src/main/daemon/process-scopes/terminal-host-scope.ts
 F 3316 0 b0 - 1:1
-M 3317 src/main/startup/linux-runtime/linux-rttime-limit.ts
+M 3317 src/main/system/linux-rttime-limit.ts
 F 3317 0 b0 - 1:1
 M 3318 src/main/daemon/process-scopes/terminal-slice-binding.ts
 F 3318 0 b0 - 1:1

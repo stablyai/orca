@@ -22,6 +22,10 @@ export function movedConversationLaunchConfig(
   rows: readonly AgentStatusIpcPayload[] | undefined,
   saved: SleepingAgentSessionRecord | undefined
 ): SleepingAgentLaunchConfig | undefined {
+  const evidence = pty.launchEvidence
+  if (!pty.launchConfig && !(evidence?.kind === 'gone' && evidence.ptyExited)) {
+    return undefined
+  }
   const names = (agent?: string, session?: AgentProviderSessionMetadata): boolean =>
     agent === moved.agent && agentProviderSessionsEqual(agent, session, moved.providerSession)
   const row = rows?.find((candidate) => names(candidate.agentType, candidate.providerSession))

@@ -5,6 +5,7 @@ import {
 } from './paired-e2ee-v2-physical-channel'
 import type { RelayHostOfflineStreak } from './relay-host-offline-streak'
 import type { MobileRelayEndpoint } from '../mobile-relay-credential-contract'
+import { toError } from '../../../errors/to-error'
 
 type RelayDialResult = { ok: true } | { ok: false; error: Error }
 
@@ -74,8 +75,4 @@ export function isDirectorResolutionFailure(error: Error): boolean {
     !(error instanceof PairedE2EEHostKeyMismatchError) &&
     (!(error instanceof RelayOuterError) || [4409, 4503, 1006].includes(error.code))
   )
-}
-
-export function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

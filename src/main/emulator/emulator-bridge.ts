@@ -192,14 +192,14 @@ export class EmulatorBridge {
     return backend.exec(device, command)
   }
 
-  async accessibilityTree(opts?: EmulatorTargetOpts): Promise<unknown> {
+  async accessibilityTree(opts?: EmulatorTargetOpts, readTimeoutMs?: number): Promise<unknown> {
     return this.runCapability('accessibilityTree', opts, async (backend, device) => {
       if (backend.kind !== 'ios') {
         return backend.accessibilityTree!(device)
       }
       const udid = await backend.resolveDeviceId(device)
       const axUrl = this.sessionRegistry.resolveIosAxUrl(udid, opts?.worktreeId)
-      return backend.accessibilityTree!(udid, axUrl)
+      return backend.accessibilityTree!(udid, axUrl, readTimeoutMs)
     })
   }
 

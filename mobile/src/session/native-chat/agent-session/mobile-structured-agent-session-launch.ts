@@ -37,16 +37,13 @@ import {
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import { createOrcaSessionId } from '../../../../../src/shared/agent-session/identity/orca-session-address'
 import { rememberMobileCreatedStructuredSession } from './mobile-created-structured-sessions'
+import { sleep } from '../../../../../src/shared/timers/sleep'
 
 // Partial: the reply is read before it is checked.
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 export type MobileStructuredAgentLaunchResult =
   | { kind: 'created'; sessionId: string }
@@ -139,7 +136,7 @@ async function createSupportRefusal(
       ) {
         return { kind: 'unsupported' }
       }
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
@@ -147,7 +144,7 @@ async function createSupportRefusal(
       retryDelayMs !== undefined &&
       hasRuntimeRpcErrorCode(supportResponse, SELECTOR_NOT_RESOLVABLE_CODE)
     ) {
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     break

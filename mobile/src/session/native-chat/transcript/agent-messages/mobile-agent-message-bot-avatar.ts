@@ -15,11 +15,10 @@ import {
   MobileAgentMessageContext,
   type createMobileAgentMessageSource
 } from './mobile-agent-message-context'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 type Sender = AgentMessageSource['senders'][number]
 type MessageSource = ReturnType<typeof createMobileAgentMessageSource>
-const noopSubscribe = () => () => {}
-
 function sameAvatarSource(
   a: MobileBotAvatarSource | null,
   b: MobileBotAvatarSource | null
@@ -64,7 +63,7 @@ export function useMobileAgentMessageBotAvatar(
   const subscribe = useCallback(
     (notify: () => void) => {
       if (!candidate || !source) {
-        return noopSubscribe()
+        return subscribeToNothing()
       }
       let stopBots: (() => void) | undefined
       let watchedHost: string | undefined
