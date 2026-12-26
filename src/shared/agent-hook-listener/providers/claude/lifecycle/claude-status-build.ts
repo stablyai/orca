@@ -26,6 +26,7 @@ export function buildClaudeStatusPayload(
     sessionBoundary?: boolean
     hasEarlierTurns?: boolean
     claudeTaskWakeupPending?: ParsedAgentStatusPayload['claudeTaskWakeupPending']
+    passiveWaitReason?: ParsedAgentStatusPayload['passiveWaitReason']
   }
 ): ParsedAgentStatusPayload | null {
   const newTurn = options.opensTurn === true || isNewTurnEvent('claude', eventName)
@@ -42,6 +43,7 @@ export function buildClaudeStatusPayload(
   return normalizeAgentStatusPayload({
     state: options.stateName,
     workingMode: options.workingMode,
+    passiveWaitReason: options.passiveWaitReason,
     claudeTaskWakeupPending: options.claudeTaskWakeupPending,
     // Only lead events reset prompt labels; child refreshes retain them.
     prompt: resolvePrompt(state, paneKey, promptText, {

@@ -307,6 +307,7 @@ export class InterruptInference {
                 : payload.claudeTaskWakeupPending
               : undefined,
           ...(workingMode ? { workingMode } : {}),
+          ...(local?.passiveWaitReason ? { passiveWaitReason: local.passiveWaitReason } : {}),
           prompt: payload.prompt,
           agentType,
           ...(payload.model ? { model: payload.model } : {}),

@@ -36,6 +36,7 @@ import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusRowWriter } from '../rows/status-row-writer'
 import { keepCancelledTurn } from '../turns/cancelled-turn'
+import { withoutEndedWait } from '../turns/ended-passive-wait'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import { isForeignTurnHook } from './foreign-turn-hook'
@@ -136,8 +137,9 @@ export class AgentStatusApplier {
     if (!transitioned) {
       return undefined
     }
-    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload } =
+    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, ...admitted } =
       withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const payload = withoutEndedWait(this.parts.rows.state, admitted.payload)
     if (!this.parts.rows.canWrite(payload)) {
       return undefined
     }

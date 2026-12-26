@@ -2,6 +2,7 @@ import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { terminalStatusPayloadMatchesHook } from '#shared/agent-status/lifecycle/agent-terminal-status-equivalence'
+import { carryPassiveWaitReason } from '#shared/agent-status/lifecycle/passive-wait-carry'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
 export type TerminalStatusEvent = {
@@ -132,10 +133,14 @@ export function repeatedRow(
     : undefined
 }
 
-/** What the row keeps that no terminal report carries: its provider session and main agent. */
-export function preservedRowIdentity({ payload, previous, newRun }: TerminalReport): {
+/** What the row keeps that no terminal report carries: its provider session, main agent and wait. */
+export function preservedRowIdentity(
+  { payload, previous, newRun }: TerminalReport,
+  /** The event lifted a restarted agent's fence, so the row's wait is not its own. */
+  restarted: boolean
+): {
   providerSession: EnrichedAgentHookEventPayload['providerSession']
-  mainAgent: ParsedAgentStatusPayload['mainAgent']
+  payload: ParsedAgentStatusPayload
 } {
   // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
   const claimedAgentType =
@@ -158,5 +163,19 @@ export function preservedRowIdentity({ payload, previous, newRun }: TerminalRepo
     (previous?.payload.mainAgent && previous.payload.state === payload.state && sameAgent
       ? previous.payload.mainAgent
       : undefined)
-  return { providerSession, mainAgent }
+  const passiveWaitReason =
+    previous && !newRun && !restarted
+      ? carryPassiveWaitReason(
+          { ...previous.payload, restoredUnconfirmed: previous.restoredUnconfirmed },
+          payload
+        )
+      : undefined
+  return {
+    providerSession,
+    payload: {
+      ...payload,
+      ...(mainAgent ? { mainAgent } : {}),
+      ...(passiveWaitReason ? { passiveWaitReason } : {})
+    }
+  }
 }

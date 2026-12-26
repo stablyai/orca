@@ -2,6 +2,7 @@ import {
   mainAgentStatusEqual,
   type AgentMainAgentStatus
 } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
+import { carryPassiveWaitReason } from '../../../../../../shared/agent-status/lifecycle/passive-wait-carry'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservationOrigin } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
 import type { AgentStatusPayload } from '../contracts/agent-status-contract'
@@ -28,4 +29,16 @@ export function resolveAgentStatusLiveEntryMainAgent(
       ? existing.mainAgent
       : undefined)
   return mainAgentStatusEqual(existing?.mainAgent, next) ? existing?.mainAgent : next
+}
+
+/** Only repaints carry a wait: `launch` and `process` writers can open a run, and a hook's omission clears it. */
+export function resolveAgentStatusLiveEntryPassiveWait(
+  existing: AgentStatusEntry | undefined,
+  payload: AgentStatusPayload,
+  agentType: AgentStatusEntry['agentType']
+): AgentStatusEntry['passiveWaitReason'] {
+  const origin = payload.observation?.origin
+  return origin === 'osc' || origin === 'title'
+    ? carryPassiveWaitReason(existing, { ...payload, agentType })
+    : payload.passiveWaitReason
 }

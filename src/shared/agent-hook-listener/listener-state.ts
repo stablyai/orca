@@ -82,6 +82,8 @@ export type HookListenerState = {
   claudePromptTurnsByPaneKey: Map<string, ClaudePromptTurns>
   /** Lead session_id changes retire replaced-conversation claims even without SessionStart (/clear/relaunch/resume). */
   claudeSessionOwnerByPaneKey: Map<string, string>
+  /** When the main agent finished the turn whose passive wait a terminal-reported turn has since ended. */
+  claudeEndedWaitLeadDoneAtByPaneKey: Map<string, number>
   /** Paired Claude SessionEnd(reason=clear) / SessionStart(source=clear) correlation per pane. */
   claudeClearSessionByPaneKey: Map<string, ClaudeClearSessionState>
   /** Execution-host evidence attempts for processes acquiring a pane, by pane and process identity. */
@@ -161,6 +163,7 @@ export function createHookListenerState(
     claudeConsumedCompactPromptIdByPaneKey: new Map(),
     claudePromptTurnsByPaneKey: new Map(),
     claudeSessionOwnerByPaneKey: new Map(),
+    claudeEndedWaitLeadDoneAtByPaneKey: new Map(),
     claudeClearSessionByPaneKey: new Map(),
     hookRootAttempts: new Map(),
     codexSubagentRosterByPaneKey: new Map(),
@@ -230,6 +233,7 @@ function paneMaps(state: HookListenerState): Map<string, unknown>[] {
     state.claudeRunningNonAgentTasksByPaneKey,
     state.claudeLaunchedBackgroundTasksByPaneKey,
     state.claudeSessionOwnerByPaneKey,
+    state.claudeEndedWaitLeadDoneAtByPaneKey,
     state.claudeClearSessionByPaneKey,
     state.codexLeadStateByPaneKey,
     state.codexAsyncQuestionsByPaneKey,
