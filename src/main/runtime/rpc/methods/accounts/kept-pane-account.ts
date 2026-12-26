@@ -94,7 +94,7 @@ export async function continueKeptPane(
     )
   }
   await startNamedPane(paneKey, { sessionId, accountId, selected: removed }, () =>
-    runtime.ensureRestoredPaneStarted(
+    runtime.parts.restoredPanes.ensureRestoredPaneStarted(
       { worktreeId, ...pane },
       { byLayoutCommand: true, wslUserAct: true }
     )
