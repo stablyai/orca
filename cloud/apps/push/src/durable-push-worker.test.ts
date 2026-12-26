@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PushNotification } from '@orca-cloud/push-contract'
 import { DurablePushStore } from './durable-push-store.js'
-import { DurablePushWorker } from './durable-push-worker.js'
+import { DurablePushWorker, SAVE_WINDOW_MS } from './durable-push-worker.js'
 import { PushDispatcher } from './push-dispatcher.js'
 import { PushDeviceRegistryStore } from './device-registry-store.js'
 import { openInMemoryPushDatabase } from './push-database.js'
@@ -441,4 +441,43 @@ it('recovers from a failed automatic wake without leaving another timer', async 
   await vi.waitFor(() => expect(h.send).toHaveBeenCalledOnce())
   await h.worker.stop()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('saves a sent delivery again when the first write fails, instead of sending it twice', async () => {
+  const h = await fixture()
+  await h.accept(note(1))
+  const finish = vi.spyOn(DurablePushStore.prototype, 'finish')
+  cleanups.push(async () => finish.mockRestore())
+  finish.mockRejectedValueOnce(new Error('database_restarting'))
+  await h.worker.runDue()
+  h.advance(60_000)
+  await h.worker.runDue()
+  expect(h.send).toHaveBeenCalledOnce()
+  expect(finish).toHaveBeenCalledTimes(2)
+  expect(await h.db.query('SELECT * FROM push_delivery_batches')).toEqual([])
+})
+
+it('keeps saving a sent delivery through a database outage, then gives up on a lasting fault', async () => {
+  const h = await fixture()
+  vi.useFakeTimers()
+  h.worker.start()
+  await h.accept(note(1))
+  const finish = vi.spyOn(h.store, 'finish').mockRejectedValue(new Error('database_down'))
+  h.worker.wake()
+  await vi.advanceTimersByTimeAsync(20_000)
+  const during = finish.mock.calls.length
+  expect(during).toBeGreaterThan(15)
+  finish.mockRestore()
+  await vi.advanceTimersByTimeAsync(1_100)
+  expect(await h.store.pendingCount(h.registrationId)).toBe(0)
+  expect(h.send).toHaveBeenCalledTimes(1)
+
+  await h.accept(note(2))
+  const broken = vi.spyOn(h.store, 'finish').mockRejectedValue(new Error('lasting_fault'))
+  h.worker.wake()
+  await vi.advanceTimersByTimeAsync(SAVE_WINDOW_MS + 2_000)
+  const attempts = broken.mock.calls.length
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(broken.mock.calls.length).toBe(attempts)
+  broken.mockRestore()
 })
