@@ -13,6 +13,7 @@ import {
   readLatestDeliveredPrompt
 } from './history/journal-sql-history-existence'
 import {
+  CLIPPED_DSH_SNAPSHOT_SQL,
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
@@ -37,7 +38,7 @@ type Candidate = {
   bytes: number
   clipped: boolean
   role?: Role
-  taskListFrame?: true
+  taskList: boolean
   ordinal: number
 }
 
@@ -87,6 +88,7 @@ const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_ow
     WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
     ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,
   CASE WHEN kind NOT IN ('status','message') THEN ${ITEM_CLIPPED_SQL} ELSE 0 END AS clipped,
+  ${CLIPPED_DSH_SNAPSHOT_SQL} AS dsh_snapshot,
   CASE WHEN kind IN ('tool-call','diff') THEN ${EXPORT_STORED_BLOB} END AS output_blob`
 
 export function readHandoffContinuation(
@@ -123,6 +125,9 @@ export function readHandoffContinuation(
       : resolveInlineContinuationItem(db, prefix, parsed, row)
     const bytes =
       json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
+    // Identify snapshots before fitting the input to the handoff budget. Grok merges by id.
+    const call = item.body.kind === 'tool-call' && item.body.state !== 'failed' ? item.body : null
+    const input = row.dsh_snapshot === 1 ? undefined : (call?.input ?? null)
     const candidate: Candidate = {
       item,
       taken,
@@ -132,7 +137,9 @@ export function readHandoffContinuation(
         row.priority_role === 'user' || row.priority_role === 'assistant'
           ? row.priority_role
           : undefined,
-      ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
+      taskList:
+        row.task_list_frame === 1 ||
+        (call !== null && nativeChatTaskListTool(call.name, input) !== null),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -281,16 +288,6 @@ export function readHandoffContinuation(
   }
 }
 
-function isTaskListCandidate(candidate: Candidate): boolean {
-  const { body } = candidate.item
-  return (
-    candidate.taskListFrame === true ||
-    (body.kind === 'tool-call' &&
-      body.state !== 'failed' &&
-      nativeChatTaskListTool(body.name) !== null)
-  )
-}
-
 /** The candidate within `allowance`, its message trimmed when it is larger. */
 function fitCandidate(candidate: Candidate, allowance: number): Candidate | null {
   if (candidate.bytes <= allowance) {
@@ -362,14 +359,14 @@ function selectHandoffTail(
       taskListDropped = true
     }
     const row = tail[index]!
-    if (taskListDropped && isTaskListCandidate(row)) {
+    if (taskListDropped && row.taskList) {
       continue
     }
     const before = selected.size
     reserved -= reservedFor.get(row) ?? 0
     const { kind } = row.item.body
     const shown = shownTools > 0 && (kind === 'tool-call' || kind === 'diff')
-    if (row.role || isTaskListCandidate(row)) {
+    if (row.role || row.taskList) {
       add(row, remaining)
     } else if (shown) {
       const room = Math.max(remaining - reserved, Math.floor(remaining / 2))
@@ -380,7 +377,7 @@ function selectHandoffTail(
     shownTools -= Number(shown)
     const dropped = selected.size === before && !selected.has(row.item.itemId)
     if (
-      isTaskListCandidate(row) &&
+      row.taskList &&
       (dropped ||
         (row.clipped &&
           row.item.body.kind === 'tool-call' &&

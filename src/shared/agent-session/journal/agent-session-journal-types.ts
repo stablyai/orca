@@ -379,6 +379,8 @@ export type AgentJournalRenderItem = AgentJournalProducerLinkage & {
   /** Set on the copy sent to a client when text in it was shortened to fit; never saved. The whole
    *  item comes from `agentSession.item`. A cut tool output or diff also says so in `truncated`. */
   shortened?: true
+  /** Clipped task labels cannot reliably identify the same task in another snapshot. */
+  taskInputShortened?: true
 }
 
 // ─── Submissions ────────────────────────────────────────────────────────────

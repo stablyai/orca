@@ -1,5 +1,6 @@
 import {
   nativeChatTaskListTool,
+  shortenedTaskListCalls,
   type NativeChatTaskList,
   type NativeChatTaskListTool
 } from './native-chat-task-list'
@@ -122,7 +123,7 @@ export function buildNativeChatTaskListRows(
     }
     const tool = nativeChatTaskListTool(call.name)
     const list = taskListFromCall(call)
-    if (tool && list) {
+    if (tool && list && !shortenedTaskListCalls.has(call)) {
       previous.set(planKey(tool, list), list)
     }
   }
@@ -136,8 +137,13 @@ export function buildNativeChatTaskListRows(
       continue
     }
     const key = planKey(tool, list)
-    rows.set(call, { list, previous: previous.get(key) })
-    previous.set(key, list)
+    if (shortenedTaskListCalls.has(call)) {
+      rows.set(call, { list })
+      previous.delete(key)
+    } else {
+      rows.set(call, { list, previous: previous.get(key) })
+      previous.set(key, list)
+    }
     if (result) {
       consumedResults.add(result)
     }

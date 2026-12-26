@@ -89,7 +89,7 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
       continue
     }
     if (body.state === 'failed') {
-      sawFailedPlan ||= nativeChatTaskListTool(body.name) !== null
+      sawFailedPlan ||= nativeChatTaskListTool(body.name, body.input ?? null) !== null
       continue
     }
     const list = normalizeNativeChatTaskList(body.name, body.input)

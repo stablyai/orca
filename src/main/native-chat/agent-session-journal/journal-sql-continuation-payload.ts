@@ -77,6 +77,26 @@ export const ITEM_CLIPPED_SQL =
   )
   THEN 1 ELSE 0 END`)
 
+// SQLite trims only spaces by default. Match String.trim() in dshTodoInput.
+const JS_TRIM_CHARS = `char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,
+  8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)`
+
+// Match dshTodoInput before excerpting an object or JSON string. Never bring the oversized input into JS.
+export const CLIPPED_DSH_SNAPSHOT_SQL = `CASE WHEN kind='tool-call'
+  AND octet_length(payload_json)>${CONTINUED_ROW_BYTES}
+  AND lower(trim(json_extract(payload_json,'$.body.name'),${JS_TRIM_CHARS}))='todo_write'
+  THEN (SELECT CASE WHEN octet_length(input)>${CONTINUED_TEXT_BYTES} AND json_valid(input) THEN
+      json_type(input,'$.todos')='array' AND (SELECT count(*) FROM json_each(input))=1
+      AND NOT EXISTS (SELECT 1 FROM json_each(input,'$.todos') AS task
+        WHERE CASE WHEN task.type='object' THEN
+          (SELECT count(*)<>2
+            OR count(*) FILTER(WHERE key='content' AND type='text' AND trim(value,${JS_TRIM_CHARS})<>'')<>1
+            OR count(*) FILTER(WHERE key='status' AND value IN ('pending','in_progress','completed'))<>1
+          FROM json_each(task.value))
+        ELSE 1 END)
+    END FROM (SELECT json_extract(payload_json,'$.body.input') AS input LIMIT 1))
+  END`
+
 function excerptText(text: string, allowance: number): string {
   const buf = Buffer.from(text, 'utf8')
   if (buf.length <= allowance) {

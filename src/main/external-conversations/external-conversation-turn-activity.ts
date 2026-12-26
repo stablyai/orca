@@ -141,7 +141,7 @@ export class ConversationTurnActivity {
     }
     const previous = this.planRead.get(paneKey)
     const write = this.deps.planWrite?.(sessionId)
-    if (write || nativeChatTaskListTool(row.toolName ?? '')) {
+    if (write || nativeChatTaskListTool(row.toolName ?? '', row.toolInput ?? null)) {
       const key = `${turnId}:${write?.revision ?? row.toolInput ?? ''}`
       if (previous?.key === key) {
         return
