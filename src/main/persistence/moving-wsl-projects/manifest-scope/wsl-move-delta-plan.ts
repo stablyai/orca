@@ -12,10 +12,8 @@
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { isOrcadMigrationLocalWslSource } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
-  WSL_MOVE_CUTOVER_PHASES,
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
   wslMoveJournalKey,
@@ -28,19 +26,20 @@ import {
   type WslMappedDrive,
   type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import {
-  listWslMoveCutoverChain,
-  scanWslMoveCutovers,
-  writeWslMoveCutover
-} from '../cutover-recovery/wsl-move-cutover-journal'
+import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import {
   wslMoveLocalRowIdentity,
   wslMoveRowKey,
-  wslMoveScopeRefs,
   wslMoveTakenRowIdentity,
   type WslMoveRowRef
 } from '../cutover-recovery/wsl-move-retained-source'
-import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
+import {
+  collectWslMoveScope,
+  type WslMoveScope,
+  type WslMoveScopeDrives,
+  type WslMoveScopeState
+} from './wsl-move-scope'
+import { readWslMoveUntakenProjects, wslMoveRefsOf } from './wsl-move-untaken-projects'
 import {
   wslMovePlannedDriveWorkspaces,
   type WslMoveStayingFolder,
@@ -48,13 +47,6 @@ import {
 } from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
-
-type WslMovePlanState = {
-  repos: readonly Repo[]
-  folderWorkspaces: readonly FolderWorkspace[]
-  projectGroups: readonly ProjectGroup[]
-  gitDistroOf?: (repo: Repo) => string | undefined
-}
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
 export type WslMoveHostHolding = {
@@ -102,20 +94,10 @@ export type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
   | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
 
-const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-
-const refsOf = (scope: {
-  repoIds: readonly string[]
-  folderWorkspaceIds: readonly string[]
-}): WslMoveRowRef[] => [
-  ...scope.repoIds.map((id) => ({ kind: 'repo' as const, id })),
-  ...scope.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
-]
-
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
   userDataPath: string,
-  state: WslMovePlanState,
+  state: WslMoveScopeState,
   distro: string,
   host: WslMoveHostHolding,
   /** The projects the user ticked; absent means the whole distro. */
@@ -124,30 +106,16 @@ export function planWslMove(
   driveWorkspaces: WslMoveDriveWorkspaces = new Map()
 ): WslMovePlanResult {
   const journalKey = wslMoveJournalKey(distro)
-  const chain = listWslMoveCutoverChain(userDataPath, journalKey)
-  const head = chain.at(-1)
+  const { head, taken, scope, untaken, ownedElsewhere } = readWslMoveUntakenProjects(
+    userDataPath,
+    state,
+    distro,
+    drives
+  )
   if (head && !isWslMoveCutoverFinished(head)) {
     return { outcome: 'refused', code: 'wsl_move_already_in_flight' }
   }
-  // Newest move per row: what the host holds for it now.
-  const taken = new Map<string, { ref: WslMoveRowRef; owner: Readonly<WslMoveCutover> }>()
-  for (const cutover of chain) {
-    for (const ref of wslMoveScopeRefs(cutover)) {
-      taken.set(wslMoveRowKey(ref), { ref, owner: cutover })
-    }
-  }
-  // Another distro's host owns these, even if an older build has since pointed them here.
-  const ownedElsewhere = new Set(
-    scanWslMoveCutovers(userDataPath)
-      .filter(
-        (cutover) =>
-          cutover.journalKey !== journalKey &&
-          WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) >= COMMITTED_FROM
-      )
-      .flatMap((cutover) => wslMoveScopeRefs(cutover).map(wslMoveRowKey))
-  )
-  const held = new Set(refsOf(host).map(wslMoveRowKey))
-  const scope = collectWslMoveScope(state, distro, drives)
+  const held = new Set(wslMoveRefsOf(host).map(wslMoveRowKey))
   const selected = (ref: WslMoveRowRef): boolean =>
     !selection ||
     (ref.kind === 'repo' ? selection.repoIds : selection.folderWorkspaceIds).includes(ref.id)
@@ -163,8 +131,7 @@ export function planWslMove(
       rows.set(wslMoveRowKey({ kind: 'folder', id: folder.id }), folder)
     }
   }
-  const candidates = refsOf(scope)
-  const inScope = new Set(candidates.map(wslMoveRowKey))
+  const inScope = new Set(wslMoveRefsOf(scope).map(wslMoveRowKey))
   // A taken row is judged under the mapping its move read, not today's.
   const ownerScopes = new Map<string, ReadonlySet<string>>()
   const inOwnerScope = (owner: Readonly<WslMoveCutover>, key: string): boolean => {
@@ -174,7 +141,7 @@ export function planWslMove(
     let keys = ownerScopes.get(owner.migrationId)
     if (!keys) {
       keys = new Set(
-        refsOf(collectWslMoveScope(state, distro, { mappedDrives: owner.mappedDrives })).map(
+        wslMoveRefsOf(collectWslMoveScope(state, distro, { mappedDrives: owner.mappedDrives })).map(
           wslMoveRowKey
         )
       )
@@ -182,22 +149,9 @@ export function planWslMove(
     }
     return keys.has(key)
   }
-  const fresh: WslMoveRowRef[] = []
-  const changed: WslMoveRowRef[] = []
-  const heldByHost: WslMoveRowRef[] = []
-  for (const ref of candidates) {
-    const key = wslMoveRowKey(ref)
-    if (taken.has(key)) {
-      continue
-    }
-    if (ownedElsewhere.has(key)) {
-      changed.push(ref)
-    } else if (held.has(key)) {
-      heldByHost.push(ref)
-    } else if (selected(ref)) {
-      fresh.push(ref)
-    }
-  }
+  const changed: WslMoveRowRef[] = [...ownedElsewhere]
+  const heldByHost = untaken.filter((ref) => held.has(wslMoveRowKey(ref)))
+  const fresh = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
   const driveRefusalOf = (ref: WslMoveRowRef) => {
     const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
     return project && 'refusal' in project ? project.refusal : undefined

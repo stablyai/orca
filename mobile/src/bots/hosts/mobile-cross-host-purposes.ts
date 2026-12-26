@@ -66,7 +66,6 @@ export function crossHostReader(id: symbol | null, d?: Keys | null, r?: Keys) {
   const ev = store.evictUnwatchedHostBots
   peerKeys.forEach((k) => void (!keep.has(k) && (peerKeys.delete(k), ev(k))))
 }
-export const remotePurposesCacheSizeForTests = () => pCache.size
 export const watchRelayFeed = (f: RelayHostsFeed, fn: () => void) => f.observe(fn)
 const isFresh = (at: number | null) => at !== null && Date.now() - at < 60_000
 const readP = (k: string, src: number, inst: string | null, ep?: string) => {

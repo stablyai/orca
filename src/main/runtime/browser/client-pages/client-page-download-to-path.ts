@@ -8,7 +8,10 @@ import {
   AGENT_DOWNLOAD_START_TIMEOUT_MS
 } from '../../../../shared/browser/downloads/agent-download-timing'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { claimNextClientDownload } from '../downloads/client-download-claims'
+import {
+  claimNextClientDownload,
+  type StreamingClientDownloadClaim
+} from '../downloads/client-download-claims'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** `download --path` on a paired desktop's page: the desktop clicks, and its download relay
@@ -36,7 +39,7 @@ export async function downloadClientPageToPath(
     confirmsTake: true,
     // A failed save must leave any file already at the path untouched.
     openSink: () => openDurableFileWrite(durableWriteTempPath(savePath), savePath),
-    take: async (download) => {
+    take: async (download: Parameters<StreamingClientDownloadClaim['take']>[0]) => {
       if ('committed' in download) {
         saved.resolve(null)
         return

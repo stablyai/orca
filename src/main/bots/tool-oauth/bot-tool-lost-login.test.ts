@@ -11,11 +11,11 @@ import {
   readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import {
   commitBotToolOAuthAsync,
   forgetBotToolCredentialsAsync
-} from '../bot-tool-credentials-async'
+} from '../tools/bot-tool-credentials-async'
 import { BotToolRelay } from '../tool-relay/bot-tool-relay'
 import {
   closeUpstreams,
