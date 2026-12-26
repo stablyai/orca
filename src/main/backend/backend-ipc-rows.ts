@@ -16,6 +16,7 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
@@ -106,6 +107,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerBackendSkillsIpcHandlers(ipcOptions)
+  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
