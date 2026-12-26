@@ -3,7 +3,7 @@ import {
   planCommitMessageGeneration,
   type CommitMessagePlan,
   type CommitMessagePlanInput
-} from '../../../shared/source-control/ai/generation/commit-message-plan'
+} from '#shared/source-control/ai/generation/commit-message-plan'
 import { codexUnavailableModelRetryPlan } from './codex-unavailable-model-retry'
 
 const BASE_ARGS = ['exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only']

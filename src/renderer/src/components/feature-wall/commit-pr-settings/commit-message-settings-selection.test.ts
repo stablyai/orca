@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCommitMessageAgentCapability } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { CommitMessageAiModelCapability } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
-import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getTextGenerationModels } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
+import { getCommitMessageAgentCapability } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { CommitMessageAiModelCapability } from '#shared/source-control/ai/generation/commit-message-ai-types'
+import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { getTextGenerationModels } from '#shared/source-control/ai/settings/source-control-ai-model-selection'
 import {
   EMPTY_COMMIT_MESSAGE_AI_SETTINGS,
   resolveCommitMessageSelectedModel
