@@ -30,10 +30,7 @@ it.each([
   stop.mockClear()
   const handlers = new Map<string, (...args: never[]) => unknown>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these two fields, and every store reader is mocked.
-  const context = {
-    store: {},
-    activeTextSearches: new Map()
-  } as unknown as FilesystemHandlerContext
+  const context = { store: {} } as unknown as FilesystemHandlerContext
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only calls handle.
   const ipc = {
     handle: (channel: string, handler: (...args: never[]) => unknown) =>

@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
+  ClientWriteId,
   OptionalBoolean,
   OptionalPositiveInt,
   OptionalString,
@@ -213,7 +214,8 @@ export const AutomationRunNow = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),
     expectedOwner: ExpectedOwner,
-    callerSessionId: OptionalString
+    callerSessionId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

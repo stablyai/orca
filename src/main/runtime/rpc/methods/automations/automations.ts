@@ -25,6 +25,7 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
@@ -193,17 +194,18 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRunNow,
-    handler: async (params, context) => {
-      const caller = chatOfCaller(params.callerSessionId, context)
-      assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
-      return {
-        run: await context.runtime.runAutomationNow(
-          params.id,
-          mutationOwner(params.id, params.expectedOwner, context),
-          caller ? { sessionId: caller } : undefined
-        )
-      }
-    }
+    handler: (params, context) =>
+      rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
+        const caller = chatOfCaller(params.callerSessionId, context)
+        assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
+        return {
+          run: await context.runtime.runAutomationNow(
+            params.id,
+            mutationOwner(params.id, params.expectedOwner, context),
+            caller ? { sessionId: caller } : undefined
+          )
+        }
+      })
   }),
   // Its own method: an older host refuses it instead of dropping the run id and running for today.
   defineMethod({
