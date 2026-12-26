@@ -137,10 +137,13 @@ export function useSettingsNavigationMetadata(
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const accountOwner = resolveAccountOwner(pickedHost ?? runtimeTarget, runtimeEnvironments)
   const isRemoteAccountScope = accountOwner.target.kind !== 'local'
+  const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(
+    settings?.activeRuntimeEnvironmentId
+  )
   const localWsl = useWindowsTerminalCapabilities(
     enabled && !isRemoteAccountScope && (isWindows || isWebClient),
     false,
-    useWindowsTerminalCapabilityOwnerKey(null)
+    isWebClient ? windowsTerminalCapabilityOwnerKey : 'local'
   )
   const wslAccountsUsable = hasUsableWslAccounts({
     isRemoteAccountScope,
@@ -204,9 +207,7 @@ export function useSettingsNavigationMetadata(
     isWindows,
     isWebClient,
     runtimeTarget,
-    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
-      settings?.activeRuntimeEnvironmentId
-    )
+    windowsTerminalCapabilityOwnerKey
   })
 
   return useMemo(
