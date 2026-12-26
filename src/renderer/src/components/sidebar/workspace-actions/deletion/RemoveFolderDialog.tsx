@@ -14,12 +14,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
-  isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
-import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
+import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
 import { RemovalUnsavedFilesWarning } from './RemovalUnsavedFilesNotice'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -72,17 +71,19 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     )
   })
 
-  const onRecipeVmServer = useAppStore(
-    (s) =>
-      getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
-      (selectWorktreesByRepo(s)[repoId] ?? []).some(
-        (worktree) =>
-          worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
-      )
-  )
-
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const mayDestroyRecipeVm = useMemo(
+    () =>
+      hostId !== null &&
+      projectRemovalMayDestroyRecipeVm(
+        { runtimeEnvironments, worktreesByRepo },
+        { id: repoId, connectionId: sshConnectionId },
+        hostId
+      ),
+    [hostId, repoId, runtimeEnvironments, sshConnectionId, worktreesByRepo]
+  )
   const unsavedTargets = useMemo(
     () =>
       projectRemovalTargets(
@@ -148,22 +149,21 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
   )
 
-  const description =
-    onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+  const description = mayDestroyRecipeVm
+    ? t(
+        'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
+        'Removes it from Orca. Its VM recipe decides whether the environment and its files are permanently deleted.'
+      )
+    : sshHostLabel
       ? t(
-          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
-          'Removes it from Orca. Its VM recipe decides whether the environment and its files are permanently deleted.'
+          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
+          'Only removes it from Orca. Its files stay on {{host}}. Add that SSH host again to recover it.',
+          { host: sshHostLabel }
         )
-      : sshHostLabel
-        ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-            'Only removes it from Orca. Its files stay on {{host}}. Add that SSH host again to recover it.',
-            { host: sshHostLabel }
-          )
-        : t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-            'Only removes it from Orca. It stays on your disk.'
-          )
+      : t(
+          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+          'Only removes it from Orca. It stays on your disk.'
+        )
 
   const handleConfirm = useCallback(() => {
     // Require the opener’s host so same-ID rows on other hosts cannot be removed.
