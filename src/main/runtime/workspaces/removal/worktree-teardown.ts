@@ -93,11 +93,6 @@ export async function killAllProcessesForWorktree(
       : undefined
   await deps.beforeStops?.()
   const deadline = Date.now() + sweepBudgetMs
-  const checkoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  if (deps.requirePhysicalStop && checkoutPath) {
-    // Windows can't delete a folder that a naming agent still runs in.
-    cancelLocalNaming(checkoutPath)
-  }
   const sweeps = createWorktreeSweepTracker()
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
@@ -217,6 +212,7 @@ export async function killAllProcessesForWorktree(
       deadlineError
     )
     if (forced.incomplete) {
+      cancelNamingForRemoval(worktreeId, deps)
       // Force still removes chat tabs and reports structured closes even when skipping the PTY verdict.
       await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       return { ...forced.stopped, ...(structuredStopped > 0 ? { structuredStopped } : {}) }
@@ -269,13 +265,22 @@ export async function killAllProcessesForWorktree(
     }
   }
 
-  // Retire tabs only after all refusal points; a refused deletion must leave the workspace's chats in place.
+  // Cancel naming and retire tabs only after all refusal points; a refused deletion must leave the workspace's naming and chats in place.
+  cancelNamingForRemoval(worktreeId, deps)
   await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
   return {
     runtimeStopped: runtimeResult.stopped,
     providerStopped,
     registryStopped,
     ...(structuredStopped > 0 ? { structuredStopped } : {})
+  }
+}
+
+function cancelNamingForRemoval(worktreeId: string, deps: WorktreeTeardownDeps): void {
+  const checkoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (deps.requirePhysicalStop && checkoutPath) {
+    // Windows can't delete a folder that a naming agent still runs in.
+    cancelLocalNaming(checkoutPath)
   }
 }
 
