@@ -16,13 +16,13 @@ vi.mock('./worker/stop/single-worker-stop', () => ({
     dispatchId: string
   ) => {
     const db = runtime.getOrchestrationDb()
-    const begun = db.beginWorkerStop(dispatchId, 'epoch_1')
+    const begun = db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')
     if (begun.disposition !== 'stopping') {
       return { dispatchId, state: 'stopped', alreadySettled: true, processAction: 'none' }
     }
     kills(dispatchId)
     await processExit.wait()
-    db.settleWorkerStop(dispatchId)
+    db.workerStops.settleWorkerStop(dispatchId)
     return {
       dispatchId,
       state: 'stopped',
@@ -169,8 +169,8 @@ it("refuses an agent's or a paired Orca's call even when it says it is a person'
 it('stops a worker once for a double-clicked and then retried dock Stop', async () => {
   const db = new OrchestrationDb(':memory:')
   databases.push(db)
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -207,5 +207,5 @@ it('stops a worker once for a double-clicked and then retried dock Stop', async 
   expect(first).toMatchObject({ state: 'stopped', alreadySettled: false })
   expect(second).toBe(first)
   expect(retried).toMatchObject({ state: 'stopped', alreadySettled: true })
-  expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('stopped')
+  expect(db.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('stopped')
 })

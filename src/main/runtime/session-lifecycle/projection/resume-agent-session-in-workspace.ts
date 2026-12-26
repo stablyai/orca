@@ -12,7 +12,7 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-contract'
 import { deterministicAgentSessionUuid } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import type { AgentSessionResumeClaims, ResumedAgentSession } from './agent-session-resume-claims'
@@ -36,7 +36,7 @@ export type AgentSessionResumeResult =
   /** A WSL host found only a Windows copy of the agent CLI; message says how to fix it. */
   | { ok: false; reason: 'windows_only_cli'; message: string }
 
-type CreateTerminal = OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']
+type CreateTerminal = MobileTerminals['createRuntimeOwnedMobileSessionTerminal']
 
 export type WorkspaceAgentSessionResumeHost = {
   readonly claims: Pick<AgentSessionResumeClaims, 'claim'>

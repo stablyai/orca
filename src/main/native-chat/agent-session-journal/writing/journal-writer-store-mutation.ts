@@ -29,10 +29,13 @@ import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts
 } from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
+import { canSaveAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversation-rows'
+import { retainAgentSessionPastConversations } from '../../../runtime/agent-session/records/agent-session-past-conversations'
 
 export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
     records: { upsert: [], remove: [] },
+    pastConversations: [],
     operations: { upsert: [], remove: [] },
     retiredClaimKeys: null,
     sessionTabs: null
@@ -215,41 +218,33 @@ export function resolveJournalWriterStoreMutation(
                 )
               : undefined
         })
-  if (runtime) {
-    let arrayReplacements: Map<unknown, unknown> | null = null
-    for (const [id, after] of draft.records) {
-      const before = state.records.get(id)
-      const attributed = attributeAgentSessionRuntimeRecord(
-        before,
-        after,
-        runtime.ends,
-        runtime.incarnation
-      )
-      if (attributed === after) {
-        continue
-      }
-      draft.records.set(id, attributed)
-      if (value instanceof Map && value.get(id) === after) {
-        value.set(id, attributed)
-      }
-      if (Array.isArray(value)) {
-        arrayReplacements ??= new Map()
-        arrayReplacements.set(after, attributed)
-      }
-      if (value === after) {
-        value = attributed
-      } else if (
-        value &&
-        typeof value === 'object' &&
-        'record' in value &&
-        value.record === after
-      ) {
-        value = { ...value, record: attributed }
-      }
+  let arrayReplacements: Map<unknown, unknown> | null = null
+  const savesPast = canSaveAgentSessionPastConversations(db)
+  for (const [id, after] of draft.records) {
+    const before = state.records.get(id)
+    let next = savesPast ? retainAgentSessionPastConversations(before, after) : after
+    if (runtime) {
+      next = attributeAgentSessionRuntimeRecord(before, next, runtime.ends, runtime.incarnation)
     }
-    if (arrayReplacements && Array.isArray(value)) {
-      value = value.map((entry) => arrayReplacements.get(entry) ?? entry)
+    if (next === after) {
+      continue
     }
+    draft.records.set(id, next)
+    if (value instanceof Map && value.get(id) === after) {
+      value.set(id, next)
+    }
+    if (Array.isArray(value)) {
+      arrayReplacements ??= new Map()
+      arrayReplacements.set(after, next)
+    }
+    if (value === after) {
+      value = next
+    } else if (value && typeof value === 'object' && 'record' in value && value.record === after) {
+      value = { ...value, record: next }
+    }
+  }
+  if (arrayReplacements && Array.isArray(value)) {
+    value = value.map((entry) => arrayReplacements.get(entry) ?? entry)
   }
   const changed = agentSessionStoreRowChanges(state, draft)
   const writes = changed ?? emptyJournalWriterStoreRows()

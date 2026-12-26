@@ -609,6 +609,7 @@
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
       "forkedFrom": "Çatallandığı kaynak",
+      "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
       "botCreated": "Bot oluşturuldu",
       "autoReviewDenied": "{{agent}} ajanının otomatik incelemesi işlemi reddetti: {{action}}",
       "notSignedIn": "{{agent}} oturumu açık değil.",
@@ -2252,7 +2253,6 @@
         "ranTimes": "{{count}} çalıştırma",
         "didNotFinish": "{{count}} tamamlanamadı",
         "messages": "{{count}} mesaj",
-        "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",
         "memoryUpdated": "Bellek güncellendi",
         "toolAdded": "Araç eklendi",
@@ -5877,6 +5877,7 @@
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
       "chooseProject": "Bir GitHub projesi seçin",
+      "currentIteration": "Güncel",
       "emptyField": "Boş",
       "issueSubtitle": "Sorun · {{repository}}{{number}}",
       "itemSubtitle": "Proje öğesi · {{repository}}{{number}}",
@@ -6468,8 +6469,6 @@
     "hostedReview": {
       "priorityUrgent": "Acil",
       "noReviewers": "İnceleyen yok",
-      "unknownHead": "bilinmeyen head",
-      "base": "temel",
       "closePullRequestTitle": "Pull Request’i Kapat",
       "closePrConfirm": "PR #{{number}} kapatılsın mı?",
       "closePrLabel": "PR’yi Kapat",

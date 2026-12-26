@@ -9,7 +9,7 @@ import { readCompletePRCheckObservation } from '../check/complete-pr-check-obser
 import type { GhExecOptions } from '../github-exec-scope'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
 import { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
-import { readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
+import { inPRReadGroup, readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
 
 // Only provider requests are shared: every checkout still derives containment, divergence and
 // hiding from its own HEAD over the shared response.
@@ -74,7 +74,7 @@ export function readSharedPullRequestSidebarQuery(
     (limit) => JSON.stringify(sharedPRKey(repository, number, options, executionScope, limit)),
     reads,
     () =>
-      reads.batchSidebar && !reads.userRefresh
+      (reads.batchSidebar || inPRReadGroup()) && !reads.userRefresh
         ? readBatchedPullRequestSidebarQuery(
             repository,
             number,

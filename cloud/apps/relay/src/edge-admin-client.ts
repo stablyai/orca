@@ -139,10 +139,15 @@ export function createEdgeAdmin(options: {
       return result as EdgeAssignResult
     },
     async exportHost(relayHostId) {
-      const timeoutMs = Math.min(options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS, EDGE_ADMIN_LOCKED_TIMEOUT_MS)
+      const timeoutMs = Math.min(
+        options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS,
+        EDGE_ADMIN_LOCKED_TIMEOUT_MS
+      )
       const { json } = await call('export', { relayHostId }, timeoutMs)
       const result = json as Partial<{ outcome: string; devices: unknown; assignment: unknown }>
-      if (result.outcome === 'busy') { return { outcome: 'busy' } }
+      if (result.outcome === 'busy') {
+        return { outcome: 'busy' }
+      }
       if (result.outcome !== 'exported' || !Array.isArray(result.devices)) {
         throw new EdgeAdminUnavailableError('export_answer')
       }
@@ -151,8 +156,14 @@ export function createEdgeAdmin(options: {
     async drain(relayHostId) {
       const { status, json } = await call('drain', { relayHostId })
       const result = json as Partial<{ outcome: string; controls: unknown }>
-      if (status === 200 && result.outcome === 'idle') { return { outcome: 'idle' } }
-      if (status !== 200 || result.outcome !== 'drained' || !Number.isSafeInteger(result.controls)) {
+      if (status === 200 && result.outcome === 'idle') {
+        return { outcome: 'idle' }
+      }
+      if (
+        status !== 200 ||
+        result.outcome !== 'drained' ||
+        !Number.isSafeInteger(result.controls)
+      ) {
         throw new EdgeAdminUnavailableError('drain_answer')
       }
       return { outcome: 'drained', controls: result.controls as number }

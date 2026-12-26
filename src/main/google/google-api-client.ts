@@ -87,6 +87,8 @@ function parseBody(text: string): unknown {
 export type GoogleWrite = {
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   url: string
+  /** Refuse a change if the resource no longer has the version that was read. */
+  ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
@@ -130,6 +132,7 @@ export type GoogleApi = {
 type Request = {
   method: string
   url: string
+  ifMatch?: string
   body?: Uint8Array<ArrayBuffer> | string
   contentType?: string
   headers?: Record<string, string>
@@ -171,6 +174,7 @@ export async function googleApi(
         headers: {
           ...request.headers,
           authorization: `Bearer ${bearer}`,
+          ...(request.ifMatch !== undefined ? { 'if-match': request.ifMatch } : {}),
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
         ...(request.body !== undefined ? { body: request.body } : {}),
@@ -241,6 +245,7 @@ export async function googleApi(
           method: write.method,
           url: write.url,
           lookup: write.lookup,
+          ...(write.ifMatch !== undefined ? { ifMatch: write.ifMatch } : {}),
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },

@@ -225,10 +225,26 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
     )
 )
 
+const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
+
+export const accountSignInResultSchema = lazyZodSchema(() =>
+  z
+    .object({
+      provider: automaticAccountSwitchProviderSchema,
+      kind: z.enum(['add', 'sign_in_again']),
+      way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
+      result: z.enum(RES),
+      runtime: z.enum(['local', 'wsl'])
+    })
+    .strict()
+)
+export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
+
 export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
-  native_chat_reset_continue: nativeChatResetContinueSchema
+  native_chat_reset_continue: nativeChatResetContinueSchema,
+  account_sign_in_result: accountSignInResultSchema
 } as const

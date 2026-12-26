@@ -232,21 +232,53 @@ export function buildTerminalQuickCommandInput(command: TerminalCommandQuickComm
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
+// Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
+const QUOTED_TEXT_OR_COMMENT_LINE_RE =
+  /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
+const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
+const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
+// Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
+const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
+const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*\{$/
+const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
+
+function joinShellLines(rawLines: string[], hostPlatform: NodeJS.Platform | undefined): string {
+  const script = rawLines
+    .join('\n')
+    .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
+  // On Windows a trailing backslash ends a path such as `cd C:\`.
+  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
+  const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
+  const hasThen = THEN_KEYWORD_RE.test(script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, ''))
+  return lines
+    .map((line, index) => {
+      if (index === lines.length - 1) {
+        return line
+      }
+      const rejectsSemicolon =
+        ENDS_WITH_OPERATOR_RE.test(line) ||
+        ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
+        (hasThen && ENDS_WITH_ELSE_RE.test(line))
+      return `${line}${rejectsSemicolon ? ' ' : '; '}`
+    })
+    .join('')
+}
 
 // Why: quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
-  command: TerminalCommandQuickCommand
+  command: TerminalCommandQuickCommand,
+  hostPlatform?: NodeJS.Platform
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   return {
     ...command,
-    command: command.command
-      .split(LINE_BREAK_RE)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .join('; ')
+    command: joinShellLines(command.command.split(LINE_BREAK_RE), hostPlatform)
   }
 }
