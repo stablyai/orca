@@ -93,10 +93,10 @@ export function usePhoneBotItemView({
       let after = known.events.at(-1)?.id
       let item = known.item
       const added: BotItemEvent[] = []
-      let pageIndex = 0
-      for (;;) {
+      let eventsOnly = false
+      for (let remainingItemRefreshes = 3; live;) {
         const page =
-          after && pageIndex > 0
+          after && eventsOnly
             ? await readBotItemEvents(client, uid, { after })
             : await readBotItem(client, uid, after ? { after } : { newest: true })
         if (page.kind !== 'read') {
@@ -107,23 +107,18 @@ export function usePhoneBotItemView({
         }
         item = page.value.item ?? item
         added.push(...page.value.events.filter((event) => event.id !== after))
-        if (!page.value.nextCursor || !after) {
+        if (after && page.value.nextCursor) {
+          after = page.value.nextCursor
+          eventsOnly = true
+          continue
+        }
+        const cursor = eventsOnly && botItemRefreshCursor(item, added)
+        if (!cursor || remainingItemRefreshes === 0) {
           break
         }
-        after = page.value.nextCursor
-        pageIndex += 1
-      }
-      const cursor = pageIndex > 0 && live && botItemRefreshCursor(item, added)
-      if (cursor) {
-        const page = await readBotItem(client, uid, { after: cursor })
-        if (page.kind !== 'read') {
-          if (live) {
-            setFailure({ uid, notFound: page.notFound })
-          }
-          return
-        }
-        item = page.value.item
-        added.push(...page.value.events.filter((event) => event.id !== cursor))
+        after = cursor
+        eventsOnly = false
+        remainingItemRefreshes -= 1
       }
       if (live) {
         setLoaded((prev) =>

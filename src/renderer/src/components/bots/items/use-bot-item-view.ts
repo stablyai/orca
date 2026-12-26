@@ -167,25 +167,26 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           let after = known.events.at(-1)?.id
           item = known.item
           const added: BotItemEvent[] = []
-          let pageIndex = 0
-          for (;;) {
+          let eventsOnly = false
+          for (let remainingItemRefreshes = 3; live;) {
             const page =
-              after && pageIndex > 0
+              after && eventsOnly
                 ? await showBotItem(ref, uid, { after, eventsOnly: true })
                 : await showBotItem(ref, uid, after ? { after } : { newest: true })
             item = page.item ?? item
             added.push(...page.events.filter((event) => event.id !== after))
-            if (!page.nextCursor || !after) {
+            if (after && page.nextCursor) {
+              after = page.nextCursor
+              eventsOnly = true
+              continue
+            }
+            const cursor = eventsOnly && botItemRefreshCursor(item, added)
+            if (!cursor || remainingItemRefreshes === 0) {
               break
             }
-            after = page.nextCursor
-            pageIndex += 1
-          }
-          const cursor = pageIndex > 0 && live && botItemRefreshCursor(item, added)
-          if (cursor) {
-            const page = await showBotItem(ref, uid, { after: cursor })
-            item = page.item
-            added.push(...page.events.filter((event) => event.id !== cursor))
+            after = cursor
+            eventsOnly = false
+            remainingItemRefreshes -= 1
           }
           if (live) {
             setLoaded((prev) => withBotItemViewChanges(prev, item, added))
