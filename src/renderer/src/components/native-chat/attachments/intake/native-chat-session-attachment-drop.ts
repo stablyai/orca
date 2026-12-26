@@ -55,7 +55,12 @@ export type NativeChatPendingAttachmentChips = {
   ) => boolean
 }
 
-export type NativeChatReservedAttachment = { path: string; chipId: string }
+export type NativeChatReservedAttachment = {
+  path: string
+  chipId: string
+  /** An unconfirmed mount must upload its original UNC spelling. */
+  drive?: Promise<string | undefined>
+}
 
 /** One named pending chip per file; a path without one was refused and the composer said why. */
 export function reserveNativeChatAttachmentChips(

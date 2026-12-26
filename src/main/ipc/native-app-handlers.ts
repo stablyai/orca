@@ -24,7 +24,7 @@ import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-k
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import { isOrcaAppWindowRenderer } from './renderer-requests/app-restart-request'
-import { isFullTrustUIRenderer } from './ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
@@ -45,6 +45,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'wsl:isAvailable',
   'wsl:listDistros',
   'wsl:resolveMappedDrivePath',
+  'wsl:resolveDriveMountPaths',
   'pwsh:isAvailable',
   'gitBash:isAvailable',
   'app:getKeyboardInputSourceId',
@@ -159,6 +160,14 @@ export function registerNativeAppHandlers(
         undefined,
         { userAct: true }
       )
+  )
+  ipcMain.handle('wsl:resolveDriveMountPaths', async (event, distro: unknown, paths: unknown) =>
+    process.platform === 'win32' && isFullTrustUIRendererMainFrame(event)
+      ? (await import('../wsl/filesystem/wsl-drive-unc-mounts')).resolveWslDriveMountPaths(
+          distro,
+          paths
+        )
+      : {}
   )
   ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> =>
     (

@@ -101,8 +101,13 @@ export async function attachConvertingImages(
       converted.push(entry)
       continue
     }
+    const drive = entry.drive && (await entry.drive)
+    if (entry.drive && !drive) {
+      converted.push(entry)
+      continue
+    }
     const hostPath = args.wsl?.fromWindows(entry.path)
-    const localPath = (hostPath && args.wsl?.toWindows(hostPath)) || entry.path
+    const localPath = drive || (hostPath && args.wsl?.toWindows(hostPath)) || entry.path
     // Checked again once the queue reaches it: a closed draft must not decode or write anything.
     const run: Promise<string | null> = conversions.then(() =>
       args.isAbandoned() ? null : convertOne(localPath, args.destination)
@@ -110,12 +115,12 @@ export async function attachConvertingImages(
     conversions = run.catch(() => {})
     try {
       const path = await run
-      converted.push(path ? { ...entry, path } : entry)
+      converted.push(path ? { chipId: entry.chipId, path } : entry)
       if (path && args.destination === 'temp') {
         temporary.push(path)
       }
     } catch (error) {
-      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(entry.path)
+      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(drive ?? entry.path)
       converted.push(entry)
     }
   }

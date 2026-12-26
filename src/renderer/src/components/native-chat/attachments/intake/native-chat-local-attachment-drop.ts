@@ -156,6 +156,7 @@ type LocalIntake = {
     options?: NativeChatResolvedPathOptions
   ) => void
   setNotice: (notice: string | null) => void
+  restoreUploadNotice?: (notice: string) => void
 }
 
 function uploadFiles(
@@ -204,12 +205,21 @@ async function checkPendingAttachments(
       if (index === undefined) {
         return
       }
-      const entry = pending[index]
+      let entry = pending[index]
       if (!entry) {
         continue
       }
+      if (entry.drive) {
+        const drive = await entry.drive
+        if (!drive) {
+          // Local stat can rewrite an unconfirmed UNC mount. Let the staged uploader check it.
+          outcomes[index] = { kind: 'readable', entry }
+          continue
+        }
+        entry = { ...entry, path: drive }
+      }
       const browserFile = readBrowserAttachmentFile(entry.path)
-      const hostPath = !browserFile && hostPaths?.[index]
+      const hostPath = !browserFile && !entry.drive && hostPaths?.[index]
       const image = isAgentInlineImagePath(entry.path)
       const localImage =
         !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
@@ -365,6 +375,36 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
   const has = chips.has ?? hasNativeChatPendingAttachment
   const uploadIntake = args.wsl ? { ...args, options: placement } : args
   let uploading: Promise<void> | undefined
+  // Run deferred batches in order to keep this drop within its upload slots.
+  const enqueueUploads = (entries: NativeChatReservedAttachment[]) => {
+    if (!entries.length) {
+      return
+    }
+    const next = async () => {
+      const paths = entries.some(({ drive }) => drive)
+        ? await Promise.all(
+            entries.map(async ({ chipId, path, drive }) => ({
+              chipId,
+              path: (await drive) ?? path
+            }))
+          )
+        : entries
+      const active = paths.filter(({ chipId }) => has(chipId))
+      const abandoned = isAbandoned()
+      if (abandoned || !ownerStillCurrent()) {
+        active.forEach(({ chipId }) => chips.drop(chipId))
+        if (!abandoned && active.length) {
+          reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
+        }
+        return
+      }
+      await uploadFiles(uploadIntake, active, reportUpload)
+      if (active.length && uploadNotice && !isAbandoned() && ownerStillCurrent()) {
+        args.restoreUploadNotice?.(uploadNotice)
+      }
+    }
+    uploading = uploading ? uploading.finally(next) : next()
+  }
   let pending = reserved
   try {
     // Independent uploads must not wait for a stalled WSL check.
@@ -377,18 +417,24 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
         return
       }
       const files: NativeChatReservedAttachment[] = []
+      const drives: NativeChatReservedAttachment[] = []
       pending = []
       for (const entry of reserved) {
         if (args.wsl && !has(entry.chipId)) {
           continue
         }
-        if ((botDraft && isAgentInlineImagePath(entry.path)) || args.wsl?.fromWindows(entry.path)) {
+        if (botDraft && isAgentInlineImagePath(entry.path)) {
+          pending.push(entry)
+        } else if (entry.drive) {
+          drives.push(entry)
+        } else if (args.wsl?.fromWindows(entry.path)) {
           pending.push(entry)
         } else {
           files.push(entry)
         }
       }
       uploading = uploadFiles(uploadIntake, files, reportUpload)
+      enqueueUploads(drives)
       // Observe early rejections during WSL checks. The original promise is awaited below.
       void uploading?.catch(() => {})
     }
@@ -404,22 +450,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
       return
     }
     const { readable, eager, failedNames } = settleAttachmentOutcomes(args, outcomes, has)
-    if (eager.length) {
-      // A second concurrent batch would double this drop's upload slots.
-      const uploadImages = () => {
-        const images = eager.filter(({ chipId }) => has(chipId))
-        const abandoned = isAbandoned()
-        if (abandoned || !ownerStillCurrent()) {
-          images.forEach(({ chipId }) => chips.drop(chipId))
-          if (!abandoned && images.length) {
-            reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
-          }
-          return
-        }
-        return uploadFiles(uploadIntake, images, reportUpload)
-      }
-      uploading = uploading ? uploading.finally(uploadImages) : uploadImages()
-    }
+    enqueueUploads(eager)
     // The eager uploads and the insertion now clean up only their own chips.
     pending = []
     if (readable.length === 0) {
@@ -468,7 +499,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
             }
-            if (!uploadNotice && failedNames.length) {
+            // Another drop can clear a sibling failure while the WSL read is pending.
+            if (attached && insertReferences && uploadNotice) {
+              args.restoreUploadNotice?.(uploadNotice)
+            } else if (!uploadNotice && failedNames.length) {
               queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
             }
             return attached

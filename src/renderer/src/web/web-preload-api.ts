@@ -184,7 +184,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       // A web client spawns no local wsl.exe, so it never sees the refusal.
       confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
-      resolveMappedDrivePath: () => Promise.resolve(null)
+      resolveMappedDrivePath: () => Promise.resolve(null),
+      resolveDriveMountPaths: () => Promise.resolve({})
     },
     // Desktop-only: a web client never owns a WSL move's desktop stores.
     wslMove: {
