@@ -75,9 +75,9 @@ function initGitRepoWithWorktree(): void {
   })
 }
 
-async function mainRepoAutomation(
-  schedule: typeof SCHEDULE & Pick<AutomationCreateInput, 'missedRunGraceMinutes'> = SCHEDULE
-) {
+type ScheduleOverrides = Partial<Pick<AutomationCreateInput, 'missedRunGraceMinutes' | 'rrule'>>
+
+async function mainRepoAutomation(schedule: ScheduleOverrides = {}) {
   const store = await createStore()
   store.addRepo({
     id: 'r1',
@@ -93,6 +93,7 @@ async function mainRepoAutomation(
     projectId: 'r1',
     workspaceMode: 'existing',
     workspaceId: `r1::${repoPath}`,
+    ...SCHEDULE,
     ...schedule
   })
   const launch = vi.fn(async (req: { automation: { workspaceId: string | null } }) => ({
@@ -105,15 +106,12 @@ async function mainRepoAutomation(
   return { store, auto, launch, service }
 }
 
-async function scheduledRunAtLockedSlot(
-  grace: Pick<AutomationCreateInput, 'missedRunGraceMinutes'> = {}
-) {
+async function scheduledRunAtLockedSlot(schedule: ScheduleOverrides = {}) {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval'] })
   vi.setSystemTime(new Date('2026-12-09T00:00:00Z'))
   const { store, auto, launch, service } = await mainRepoAutomation({
-    ...SCHEDULE,
     rrule: '0 9 * * *',
-    ...grace
+    ...schedule
   })
   const slot = auto.nextRunAt
   vi.setSystemTime(slot + store.parts.automations.getAutomationScheduleSpreadMs(auto, slot))
@@ -269,10 +267,11 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
     }
   })
 
-  it('launches a scheduled run into the lock when its grace leaves no time for a retry', async () => {
-    const { store, auto, launch, service, slot } = await scheduledRunAtLockedSlot({
-      missedRunGraceMinutes: 0
-    })
+  it.each<[string, ScheduleOverrides]>([
+    ['its grace leaves no time for a retry', { missedRunGraceMinutes: 0 }],
+    ['the next occurrence comes before a retry', { rrule: '*/2 * * * *' }]
+  ])('launches a scheduled run into the lock when %s', async (_reason, schedule) => {
+    const { store, auto, launch, service, slot } = await scheduledRunAtLockedSlot(schedule)
     try {
       await waitForSettledRun(store, store.listAutomationRuns(auto.id)[0]!)
       expect(launch).toHaveBeenCalledTimes(1)

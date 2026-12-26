@@ -41,7 +41,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-import { FIRST_START_RETRY_DELAY_MS } from '#shared/automations/scheduling/automation-start-retry'
+import { START_RETRY_DELAYS_MS } from '#shared/automations/scheduling/automation-start-retry'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -79,26 +79,32 @@ function destination(target: RunTarget) {
   }
 }
 
-/** Whether no retry can follow a refusal: an event has none, nor does a first attempt whose Grace ends sooner. */
+/** Whether an occurrence's first lock refusal would lose it: no retry comes within Grace and before the next occurrence. */
 function refusalLosesRun(store: Store, automation: Automation, run: AutomationRun): boolean {
-  if (run.trigger !== 'scheduled' || automation.once) {
-    return run.trigger === 'event'
+  if (run.trigger === 'manual') {
+    return false
   }
   const { scheduledFor } = run
-  const attemptedBefore = store
+  const attempts = store
     .listAutomationRuns(automation.id)
-    .some(
-      (entry) =>
-        entry.id !== run.id && entry.trigger === 'scheduled' && entry.scheduledFor === scheduledFor
-    )
+    .filter((entry) => entry.trigger === 'scheduled' && entry.scheduledFor === scheduledFor)
+  if (attempts.some((entry) => entry.errorCode === 'gitIndexLocked')) {
+    return false
+  }
+  const retryDelayMs = START_RETRY_DELAYS_MS[attempts.length - 1]
+  if (retryDelayMs === undefined) {
+    return true
+  }
+  const retryBy = Date.now() + retryDelayMs + SCHEDULER_TICK_MS
+  const { automations } = store.parts
   return (
-    !attemptedBefore &&
+    automations.getLatestAutomationOccurrence(automation, retryBy) !== scheduledFor ||
     missedBeyondGrace({
       automation,
       scheduledFor,
-      now: Date.now() + FIRST_START_RETRY_DELAY_MS + SCHEDULER_TICK_MS,
+      now: retryBy,
       wakeGateDelayMs: 0,
-      spreadMs: store.parts.automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
+      spreadMs: automations.getAutomationScheduleSpreadMs(automation, scheduledFor)
     })
   )
 }
