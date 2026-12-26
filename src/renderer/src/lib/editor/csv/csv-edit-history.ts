@@ -1,4 +1,4 @@
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export type CsvHistoryDirection = 'undo' | 'redo'
 type CsvEditStep<View> = { at: number; removed: string; inserted: string; view: View }

@@ -14,7 +14,7 @@ import {
 } from '@/lib/editor/view-state/editor-view-state-cache'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
 import { moveCsvSelection, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { csvSourceRow } from './csv-inspection'
 
