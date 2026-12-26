@@ -25361,6 +25361,7 @@
         "startFailed": "Не удалось запустить {{distro}}. Проверьте его в разделе «Настройки → Удалённые серверы Orca».",
         "unverifiable": "Orca не удалось проверить, запущен ли {{distro}}",
         "startToSend": "Запустите {{distro}}, чтобы отправить.",
+        "startToLoad": "Запустить {{distro}} для загрузки",
         "startDistro": "Запустить {{distro}}",
         "startFailedTitle": "Не удалось запустить {{distro}}",
         "startFailedNext": "Проверьте его в разделе «Настройки → Удалённые серверы Orca»."

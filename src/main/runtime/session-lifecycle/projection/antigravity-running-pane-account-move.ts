@@ -305,7 +305,7 @@ export class AntigravityRunningPaneMoves {
     ptyId: string,
     move?: 'initial' | 'retry'
   ): ReturnType<RunningAgentPanes['readForeground']> {
-    const name = await this.panes.foregroundName(ptyId)
+    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
       : this.panes.readForeground(ptyId, 'antigravity', move)
