@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { checkOutCheckpointFiles } from './git-checkpoint-blobs'
 import { runCheckpointGit } from './git-checkpoint-env'
