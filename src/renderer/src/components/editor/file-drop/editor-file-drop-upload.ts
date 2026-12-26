@@ -13,20 +13,19 @@ export function shouldUploadRemoteEditorFileDrop(
 }
 
 /**
- * An OS drop on a WSL host: project paths Windows names inside its distro (`inPlace`, host path to
- * dropped path) open there, so edits reach the real file; every other path uploads a copy.
+ * An OS drop on a WSL host: the paths Windows names inside its distro that `keep` accepts stay there
+ * (`inPlace`, host path to dropped path), so the real file is used; every other path uploads a copy.
  */
 export function splitWslHostDropPaths(
   paths: readonly string[],
   access: Pick<WindowsPathAccess, 'fromWindows'> | null,
-  worktreePath: string | null | undefined
+  keep: (hostPath: string) => boolean = () => true
 ): { inPlace: Map<string, string>; upload: string[] } {
   const inPlace = new Map<string, string>()
   const upload: string[] = []
   for (const path of paths) {
     const hostPath = access?.fromWindows(path)
-    // The host serves files only inside the project, so one elsewhere in the distro still uploads.
-    if (hostPath && getRelativePathInsideWorktree(worktreePath, hostPath) !== null) {
+    if (hostPath && keep(hostPath)) {
       inPlace.set(hostPath, path)
     } else {
       upload.push(path)
@@ -50,7 +49,12 @@ export async function openWslHostDropInPlace(
     target.kind === 'environment' && expectedExecutionHostId === 'local'
       ? getWindowsPathAccess(toRuntimeExecutionHostId(target.environmentId))
       : null
-  const { inPlace, upload } = splitWslHostDropPaths(paths, access, worktreePath)
+  // The host serves files only inside the project, so one elsewhere in the distro still uploads.
+  const { inPlace, upload } = splitWslHostDropPaths(
+    paths,
+    access,
+    (hostPath) => getRelativePathInsideWorktree(worktreePath, hostPath) !== null
+  )
   if (inPlace.size > 0) {
     // A folder still uploads, as before.
     await openHostPaths([...inPlace.keys()], (folder) => {

@@ -16,9 +16,14 @@ import {
 } from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
 import {
   resolveNativeChatAgentStagingTarget,
+  type NativeChatAttachmentOwner,
   type NativeChatAttachmentStagingOwner,
   type NativeChatRuntimeSessionAttachmentOwner
 } from '@/store/native-chat/attachments/native-chat-attachment-owner'
+import { splitWslHostDropPaths } from '@/components/editor/file-drop/editor-file-drop-upload'
+import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import {
   recordRemoteUploadOutcome,
@@ -120,6 +125,46 @@ export function attachNativeChatSessionAttachmentPaths(args: {
         : prepared
     }
   })
+}
+
+/**
+ * A WSL host's agent reads the files its distro holds, so those attach by Linux path, as a local chat
+ * attaches a file in place. Returns the rest to upload: images, and files the distro does not hold.
+ */
+export async function attachWslDistroFiles(
+  pending: NativeChatReservedAttachment[],
+  owner: NativeChatAttachmentOwner,
+  worktreeId: string | null,
+  args: Omit<Parameters<typeof attachNativeChatUploadedPaths>[0], 'pending' | 'upload'>
+): Promise<NativeChatReservedAttachment[]> {
+  // Only a worktree on the host itself: an SSH target behind it is another machine.
+  const access =
+    owner.kind === 'runtime-session' && getConnectionId(worktreeId) === null
+      ? getWindowsPathAccess(toRuntimeExecutionHostId(owner.environmentId))
+      : null
+  if (!access) {
+    return pending
+  }
+  // Images still upload, as a local chat copies them into its store.
+  const files = pending.flatMap(({ path }) => (isAgentInlineImagePath(path) ? [] : [path]))
+  const hostPaths = new Map(
+    [...splitWslHostDropPaths(files, access).inPlace].map(([hostPath, path]) => [path, hostPath])
+  )
+  await attachNativeChatUploadedPaths({
+    ...args,
+    pending: pending.filter(({ path }) => hostPaths.has(path)),
+    // Nothing to copy: the host already holds each file.
+    upload: async (paths) => ({
+      ok: true,
+      uploaded: paths.flatMap((sourcePath, sourceIndex) => {
+        const path = hostPaths.get(sourcePath)
+        return path ? [{ sourcePath, sourceIndex, path }] : []
+      }),
+      skipped: [],
+      failed: []
+    })
+  })
+  return pending.filter(({ path }) => !hostPaths.has(path))
 }
 
 /** Stage client files where a terminal-backed remote chat's agent runs, as a terminal drop does. */

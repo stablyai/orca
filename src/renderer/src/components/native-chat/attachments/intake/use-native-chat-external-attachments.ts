@@ -28,6 +28,7 @@ import {
 import {
   attachNativeChatSessionAttachmentPaths,
   attachNativeChatStagedAgentPaths,
+  attachWslDistroFiles,
   reserveNativeChatAttachmentChips,
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
@@ -185,8 +186,9 @@ export function useNativeChatExternalAttachments({
                 ? 'chat-store'
                 : 'paste-folder',
           isAbandoned: abandoned,
-          attach: (reserved, setNotice) => {
+          attach: async (entries, setNotice) => {
             const common = { chips, options, isAbandoned: abandoned, ownerStillCurrent, setNotice }
+            const reserved = await attachWslDistroFiles(entries, owner, capturedWorktreeId, common)
             if (owner.kind === 'runtime-session' && !stagedRemote) {
               return attachNativeChatSessionAttachmentPaths({ pending: reserved, owner, ...common })
             }
