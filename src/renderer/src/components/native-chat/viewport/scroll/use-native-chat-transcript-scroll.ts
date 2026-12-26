@@ -29,6 +29,7 @@ export function useNativeChatTranscriptScroll({
   isWorking,
   showsTailRow,
   isVisible,
+  expandedTurnIds,
   alignToViewportTop,
   isAlignPending,
   scrollToEnd,
@@ -267,6 +268,17 @@ export function useNativeChatTranscriptScroll({
     takePendingApplicationGeometry,
     transcriptKey
   ])
+
+  // Toggling a turn can leave the reader at the end without a scroll event to resume following.
+  useLayoutEffect(() => {
+    const element = scrollRef.current
+    if (
+      hasMeasurableViewport(element) &&
+      isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      followingRef.current = true
+    }
+  }, [expandedTurnIds, scrollRef])
 
   useNativeChatTranscriptResize({
     scrollRef,

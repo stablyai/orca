@@ -236,7 +236,7 @@ it('an edited card never completes as the message that was sent', async () => {
     expectedBodyFingerprint: sent.chat.fingerprint
   }
   expect(
-    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
     })
@@ -262,7 +262,7 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     turnId: 'person-turn',
     ordinal: 0
   }
-  await current.host.settleLateDispatch({
+  await current.host.mutations.settleLateDispatch({
     sessionId: CHAT,
     clientMessageId: joinedHandoff,
     providerIdentity: { ...turn, turnId: 'turn-steer-two-echo' },
@@ -667,6 +667,10 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
 
   expect(await current.resume()).toMatchObject({ ok: true })
   const handoff = await handoffOf(current, recovered.chat.operationId)
+  // The handoff is saved before the new agent starts; only a handed-over one can be answered.
+  await eventually(async () =>
+    expect((await current.submission(handoff))?.handedOverAt).toBeDefined()
+  )
   await answer(handoff, 'turn-2', 'two')
   expect(await read(4)).toMatchObject({
     entries: [
