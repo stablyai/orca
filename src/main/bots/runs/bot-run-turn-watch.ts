@@ -13,6 +13,7 @@ import {
   structuredAgentSessionTurnFailureLine
 } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { inspectStructuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   readAgentJournalTurn,
@@ -332,7 +333,15 @@ function createTurnRecheck(
       clearTimeout(timer)
     }
   }
-  return { active: () => rechecking, recheck, bounded }
+  const sampleHead = (attempt: number, sample: () => Promise<TurnRead>) =>
+    bounded(async () => {
+      // Retry a raced sample immediately, then coalesce a storm within the same budget.
+      if (attempt > 1) {
+        await delayUnlessAborted(JOURNAL_WAKE.flushMs, signal)
+      }
+      return signal.aborted ? null : sample()
+    })
+  return { active: () => rechecking, recheck, bounded, sampleHead }
 }
 
 function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
@@ -466,18 +475,14 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         journalChanged.flush(send.sessionId)
         return readAt !== seen()
       }
-      // A repeated completion need not mean another write. Check the actual head, not the hint.
-      const verify = async () => {
-        const end = await read()
-        if (!ended && prior && success(end) && raced(end)) {
-          readAt = seen()
+      const verifyHead = (answer: TurnRead, attempt: number) =>
+        checks.sampleHead(attempt, async () => {
           const reads = await host.journalReads(send.sessionId)
-          if (!sameJournalCursor(prior.cursor, await reads.cursor())) {
-            return unavailable('shared')
-          }
-        }
-        return end
-      }
+          readAt = seen()
+          return !ended && prior && sameJournalCursor(prior.cursor, await reads.cursor())
+            ? answer
+            : unavailable('shared')
+        })
       let retriedPrompt = false
       try {
         while (!ended) {
@@ -492,7 +497,16 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           }
           // Keep the original turn pinned through the last live-work read, even after a wait.
           if (!ended && raced(end)) {
-            end = await checks.bounded(verify)
+            end = await checks.bounded(read)
+            // Recheck completion hints only. Live work can change without a journal write.
+            const beforeHead = changes
+            let attempt = 0
+            while (!ended && success(end) && raced(end)) {
+              end = await verifyHead(end, attempt++)
+              if (changes !== beforeHead) {
+                end = unavailable('shared')
+              }
+            }
           }
           if (ended) {
             throw stopped()

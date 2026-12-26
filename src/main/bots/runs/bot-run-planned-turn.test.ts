@@ -31,6 +31,8 @@ async function deliverRunBesideMessage(
     | 'late steer'
     | 'steer after background'
     | 'repeated completion'
+    | 'cursor replay'
+    | 'steer during cursor'
     | 'steer after initial question'
     | 'question during recheck'
 ) {
@@ -86,7 +88,18 @@ async function deliverRunBesideMessage(
   if (wentTo === 'own turn') {
     openOtherTurn()
   }
+  function steerRun() {
+    journal.admitPrompt(
+      'third',
+      'One more thing',
+      'u-third',
+      { turn: runTurn, via: 'steer' },
+      runScope
+    )
+  }
   let notify = (_turnId?: string): void => {}
+  let replay = (): void => {}
+  let firstCursor = true
   let asking = false
   let background = wentTo === 'steer after background'
   let clear: LiveBackgroundWorkListener = () => {}
@@ -94,15 +107,18 @@ async function deliverRunBesideMessage(
   let reads = 0
   const host = {
     subscribeTurnCompletions: (listener: { emit: (event: unknown) => void }) => {
-      notify = (turnId = 'turn-2') =>
-        listener.emit({
+      notify = (turnId = 'turn-2') => {
+        const event = {
           type: 'completion',
           completion: {
             sessionId: send.sessionId,
             turnId,
             journalCursor: journal.cursor()
           }
-        })
+        }
+        replay = () => listener.emit(event)
+        replay()
+      }
       return () => {}
     },
     subscribe: async () => () => {},
@@ -136,7 +152,11 @@ async function deliverRunBesideMessage(
         notify()
       } else if (reads === 1 && wentTo === 'after read') {
         setTimeout(openOtherTurn, 0)
-      } else if (wentTo === 'repeated completion') {
+      } else if (
+        wentTo === 'repeated completion' ||
+        wentTo === 'cursor replay' ||
+        wentTo === 'steer during cursor'
+      ) {
         if (reads === 1) {
           setTimeout(openOtherTurn, 75)
         } else {
@@ -156,18 +176,25 @@ async function deliverRunBesideMessage(
           (wentTo === 'steer after background' && !background))
       ) {
         steered = true
-        journal.admitPrompt(
-          'third',
-          'One more thing',
-          'u-third',
-          { turn: runTurn, via: 'steer' },
-          runScope
-        )
+        steerRun()
         notify('turn-1')
       }
       return null
     },
-    journalReads: async () => journal.reads,
+    journalReads: async () => ({
+      ...journal.reads,
+      cursor: async () => {
+        const head = await journal.reads.cursor()
+        if (firstCursor && (wentTo === 'cursor replay' || wentTo === 'steer during cursor')) {
+          firstCursor = false
+          if (wentTo === 'steer during cursor') {
+            steerRun()
+          }
+          replay()
+        }
+        return head
+      }
+    }),
     reads: {
       readBackgroundWork: () => (background ? { count: 1, blocking: true } : undefined),
       subscribeBackgroundWork: (listener: LiveBackgroundWorkListener) => {
@@ -190,6 +217,7 @@ it.each([
   'during read',
   'after read',
   'repeated completion',
+  'cursor replay',
   'question during recheck'
 ] as const)(
   "posts only the run's answer once when the other message opens its own turn: %s",
@@ -206,6 +234,7 @@ it.each([
   "run's turn",
   'unrecorded',
   'late steer',
+  'steer during cursor',
   'steer after background',
   'steer after initial question'
 ] as const)('never posts a turn another message may have joined: %s', async (wentTo) => {
