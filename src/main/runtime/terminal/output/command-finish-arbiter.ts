@@ -1,7 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import type { StopMoment } from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 
 /** The agent a pane runs, launched or recognized in front: the program whose own marks are not the shell's. */

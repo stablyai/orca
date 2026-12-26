@@ -14,6 +14,7 @@ import type { TerminalInput } from '../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { TerminalIdentityReadContext } from '../terminal/query/terminal-identity-read-context'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
+import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
 import type { CrewActivity } from './crew/crew-activity-contract'
 import type { CrewChanges } from './crew/crew-changes'
 import type { CrewDatabaseWatch } from './crew/crew-database-watch'
@@ -46,13 +47,13 @@ export type RuntimeOrchestration = {
   readonly orchestrationSshAttachments: OrchestrationSshAttachments
   readonly claudeAgentTeams: ClaudeAgentTeamsService
   readonly orchestrationDatabase: OrchestrationDatabase
+  /** The database once something opened it; reading this never opens the file. */
   readonly openedDb: OrchestrationDb | null
   readonly orchestrationCallerVerifier: OrchestrationCallerVerifier
 
   agentOrchestrationDependencies(
     bound?: Partial<RuntimeAgentOrchestrationDependencies>
   ): RuntimeAgentOrchestrationDependencies
-  getOrchestrationDbIfAvailable(): OrchestrationDb | null
   /** This machine's own setting: it runs the worker, so it decides whether an agent may allow its prompts. */
   coordinatorApprovalsEnabled(): boolean
   /** Does nothing on a host without agent hooks. */
@@ -106,6 +107,7 @@ export type RuntimeOrchestration = {
 }
 
 export type RuntimeOrchestrationDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
 
   records: Late<
@@ -173,7 +175,6 @@ export const RUNTIME_ORCHESTRATION_API = [
   'isOrchestrationEnvironmentPaired',
   'listOrchestrationWorkerServers',
   'maintainOrchestrationDbForQuit',
-  'openedOrchestrationDb',
   'orchestrationSshAttachments',
   'resolveOrchestrationWorkerServer',
   'startupWorkerAuthority',

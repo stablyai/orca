@@ -8709,6 +8709,7 @@
         "links": "Enlaces",
         "activity": "Actividad",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
         "showLess": "Mostrar menos",
         "showMore": "Mostrar más",
         "placeOf": "{{index}} de {{total}}",

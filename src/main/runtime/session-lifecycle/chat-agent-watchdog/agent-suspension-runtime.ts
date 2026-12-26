@@ -4,10 +4,8 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isLiveObservation } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isChatAgentSuspension } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
-import {
-  readExactAgentForeground,
-  type LaunchedAgentForeground
-} from '../../terminal/wait/launched-agent-foreground'
+import { readExactAgentForeground } from '../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import {
   isSameAgentProcess,
   type AgentProcessIdentity
