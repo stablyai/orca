@@ -4,8 +4,11 @@ import { TerminalKittyKeyboardModeTracker } from '../../../../../../shared/termi
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { bindSnapshotKittyKeyboardModes } from '../emulation/snapshot-kitty-keyboard-modes'
 import { bindFreshSpawnFollowReset } from '../output/fresh-spawn-follow-reset'
-import { writeHeadlessTerminal } from '../test-fixtures/pty-connection-test-async'
 import { bindHiddenOutputRestoreSnapshot } from './hidden-output-restore-snapshot'
+
+function writeHeadlessTerminal(term: Terminal, data: string | Uint8Array): Promise<void> {
+  return new Promise((resolve) => term.write(data, resolve))
+}
 
 it('restores buffer and modes without erasing painted text for an escape-only alternate-screen snapshot', async () => {
   const createFixture = () => {
@@ -20,7 +23,7 @@ it('restores buffer and modes without erasing painted text for an escape-only al
       pane: { id: 1, terminal: term },
       deps: { isVisibleRef: { current: false } },
       transport: { getPtyId: () => 'pty-1' },
-      hiddenOutputRestoreGeneration: 0,
+      hiddenRestore: { generation: 0 },
       hiddenOutputSnapshotScrollRestore: null,
       hiddenRendererStateDirty: true,
       kittyKeyboardModes,
