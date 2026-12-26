@@ -43,6 +43,7 @@ import {
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
+  ptyOrphanSweeps,
   ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
@@ -179,6 +180,7 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    const wasCloseAskedFor = wasTerminationRequested && !ptyOrphanSweeps.has(id)
     const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
     if (replacedByRestart) {
       ptyReplacedByRestartIncarnations.delete(id)
@@ -194,12 +196,12 @@ export function activateLocalPtySession(args: {
     cause = replacedByRestart
       ? HOST_LOST_EXIT_CAUSE
       : withInitialOutputDiagnostic(
-          wasTerminationRequested ? { kind: 'operator_close' } : cause,
+          wasCloseAskedFor ? { kind: 'operator_close' } : cause,
           initialOutput?.detected() === true
         )
     exitCause = cause
     startupIngressByPty.delete(id)
-    // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
+    // Release the natural-exit ptmx fd now instead of waiting for GC.
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()
@@ -264,7 +266,8 @@ export function activateLocalPtySession(args: {
         readiness.setStartupCommandCleanup(cleanup)
       },
       {
-        bracketedPasteSafe
+        bracketedPasteSafe,
+        onWrite: readiness.noteStartupCommandTyped
       }
     )
   }

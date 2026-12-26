@@ -7,11 +7,19 @@ on:
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
+      - '.github/actions/desktop-rust-cache/**'
+      - 'config/.bun-version'
+      - 'native/rust-toolchain.toml'
+      - 'native/orca-sidecar/**'
+      - 'native/orca-terminal-host/**'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
       - '.github/actions/prepare-windows-cli-launcher/**'
-      - '.github/actions/prepare-windows-agent-hook/**'
+      - '.github/actions/prepare-windows-package-rust/**'
       - 'config/scripts/native-build/windows/windows-rust-build-scope.mjs'
       - '.github/actions/prepare-orcad-prebuilds/**'
       - 'config/scripts/native-build/node-addons/native-dependency-lock-digest.mjs'
@@ -66,6 +74,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - '.github/actions/desktop-rust-cache/**'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
 

@@ -17,10 +17,14 @@ export function observeClaudeBackgroundTaskRoster(
   for (const entry of tasks) {
     const task = record(entry)
     const id = task === null ? null : taskId(task)
-    if (task && id && task.ambient !== true && task.skip_transcript !== true) {
-      if (admitOwned?.(id, task) === false) {
-        continue
-      }
+    if (
+      task &&
+      id &&
+      task.ambient !== true &&
+      task.skip_transcript !== true &&
+      admitOwned?.(id, task) === false
+    ) {
+      continue
     }
     const row = id === null ? undefined : rows.get(id)
     if (

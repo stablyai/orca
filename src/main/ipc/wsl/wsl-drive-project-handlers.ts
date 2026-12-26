@@ -1,4 +1,4 @@
-// WSL-runtime Windows-drive project -> Windows Git (D1c) or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
+// WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
@@ -14,6 +14,7 @@ import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveAnswers
 } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isGuessedWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import {
   alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
@@ -25,10 +26,8 @@ import {
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
-import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
+import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
-
-export { WSL_DRIVE_PROJECT_HANDLER_CHANNELS }
 
 export function registerWslDriveProjectHandlers(
   store: Store,
@@ -64,7 +63,7 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    return repairWslDriveProjectWorktrees(gatedDeps(store, target), {
+    return repairWslDriveProjectWorktreesForRuntime(gatedDeps(store, target), {
       projectId: requireId('projectId' in request ? request.projectId : undefined),
       repoId: requireId('repoId' in request ? request.repoId : undefined)
     })
@@ -91,7 +90,11 @@ function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): v
     const known = [
       ...classified,
       ...wslMappedDriveAnswers()
-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
+        .filter(
+          (answer) =>
+            !isGuessedWslMappedDriveAnswer(answer) &&
+            !classified.some((kind) => kind.letter === answer.letter)
+        )
         .map(({ letter, share }) => ({ letter, share }))
     ]
     // Settled answers only: an advisory must not start a classification of its own.

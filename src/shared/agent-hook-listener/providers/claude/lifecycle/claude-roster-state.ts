@@ -13,6 +13,7 @@ import {
   mainAgentTurnInterrupted
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import type { ClaudeSubagentRoster } from './claude-subagent-roster'
+import type { ClaudeRunningNonAgentTask } from '../background-tasks/claude-background-task-inventory'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
@@ -98,14 +99,14 @@ export function getOrCreateClaudeSubagentRoster(
   return roster
 }
 
-/** Only fresh inventory retires a reported shell; lead verdicts cannot override positive process evidence. */
+/** Fresh inventory or the shell's own transcript notice retires it; lead verdicts cannot override positive process evidence. */
 export function updateClaudeRunningNonAgentTask(
   state: HookListenerState,
   paneKey: string,
-  inventory: { hasRunningNonAgentTask: boolean; runningNonAgentTaskCommands: readonly string[] }
+  runningTasks: readonly ClaudeRunningNonAgentTask[]
 ): void {
-  if (inventory.hasRunningNonAgentTask) {
-    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, inventory.runningNonAgentTaskCommands)
+  if (runningTasks.length > 0) {
+    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, runningTasks)
   } else {
     state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   }
@@ -261,6 +262,20 @@ export function seedClaudeLeadTurnFromPersistedStatus(
   }
 }
 
+/** Clear the tool card a settled wait showed, keeping the last assistant message. */
+export function clearClaudeToolCard(state: HookListenerState, paneKey: string): void {
+  const previousTool = state.lastToolByPaneKey.get(paneKey)
+  state.lastToolByPaneKey.set(
+    paneKey,
+    previousTool?.lastAssistantMessage
+      ? {
+          lastAssistantMessage: previousTool.lastAssistantMessage,
+          lastAssistantMessageIsToolOutput: previousTool.lastAssistantMessageIsToolOutput
+        }
+      : {}
+  )
+}
+
 /** Drop a child-owned waiting state when the child stops/idles, restoring the displaced lead state. */
 export function clearClaudePendingWaitForAgent(
   state: HookListenerState,
@@ -272,16 +287,7 @@ export function clearClaudePendingWaitForAgent(
     return
   }
   setClaudeMainAgentTurnState(state, paneKey, lead.stateBeforeWait ?? { state: 'working' })
-  const previousTool = state.lastToolByPaneKey.get(paneKey)
-  state.lastToolByPaneKey.set(
-    paneKey,
-    previousTool?.lastAssistantMessage
-      ? {
-          lastAssistantMessage: previousTool.lastAssistantMessage,
-          lastAssistantMessageIsToolOutput: previousTool.lastAssistantMessageIsToolOutput
-        }
-      : {}
-  )
+  clearClaudeToolCard(state, paneKey)
 }
 
 /** Infer answered questions from submit keystrokes; restore prior lead/working state, clear the card, then fold surviving children. */
@@ -304,16 +310,7 @@ export function clearClaudeAnsweredQuestionWait(
       : { state: 'working' as const }
   const restored = setClaudeMainAgentTurnState(state, paneKey, { ...stash })
   const publishedMainAgent = claudeMainAgentStatusForPayload(restored)
-  const previousTool = state.lastToolByPaneKey.get(paneKey)
-  state.lastToolByPaneKey.set(
-    paneKey,
-    previousTool?.lastAssistantMessage
-      ? {
-          lastAssistantMessage: previousTool.lastAssistantMessage,
-          lastAssistantMessageIsToolOutput: previousTool.lastAssistantMessageIsToolOutput
-        }
-      : {}
-  )
+  clearClaudeToolCard(state, paneKey)
   const resolved = resolveClaudePaneStatus(state, paneKey, restored)
   return {
     state: resolved.stateName,

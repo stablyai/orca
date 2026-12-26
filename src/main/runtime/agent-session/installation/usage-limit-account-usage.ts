@@ -27,7 +27,7 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
@@ -259,6 +259,8 @@ export function usageLimitAutoContinueSwitchDeps(
   const cache = new Map<string, CE>()
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
+    manualSwitchAt: (provider: string) =>
+      isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {

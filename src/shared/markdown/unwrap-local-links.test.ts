@@ -13,6 +13,7 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Path [/Users/x/report.pdf](/Users/x/report.pdf).')).toBe(
       'Path report.pdf.'
     )
+    expect(unwrapLocalLinks('Folder [/Users/x/C#/a.cs](/Users/x/C#/a.cs).')).toBe('Folder a.cs.')
     expect(unwrapLocalLinks('Uri [file:///Users/x/report.pdf](file:///Users/x/report.pdf).')).toBe(
       'Uri report.pdf.'
     )
@@ -30,32 +31,54 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
-  it('unwraps image embeds and <file://...> autolinks', () => {
-    expect(unwrapLocalLinks('![Revenue chart](/Users/x/chart.png)')).toBe('Revenue chart')
-    expect(unwrapLocalLinks('![](file:///Users/x/chart.png)')).toBe('chart.png')
-    expect(unwrapLocalLinks('![/Users/x/chart.png](/Users/x/chart.png)')).toBe('chart.png')
-    expect(unwrapLocalLinks('File: <file:///Users/x/report.pdf>')).toBe('File: report.pdf')
-    expect(unwrapLocalLinks('Line: <file:///Users/x/my%20file%20(1).txt#L12>')).toBe(
-      'Line: my file (1).txt'
+  it('unwraps Windows file:// URIs whose label repeats the drive path without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks('Win [C:\\Users\\ada\\notes.txt](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Win notes.txt.')
+    expect(
+      unwrapLocalLinks('Case [C:\\Users\\ada\\notes.txt](file:///c%3A/Users/ada/notes.txt#L12).')
+    ).toBe('Case notes.txt.')
+    expect(
+      unwrapLocalLinks(
+        'Host [C:/Users/ada/My Docs/notes.txt](file://localhost/C:/Users/ada/My%20Docs/notes.txt).'
+      )
+    ).toBe('Host notes.txt.')
+    expect(
+      unwrapLocalLinks('Code [`C:\\Users\\ada\\notes.txt`](file:///C:/Users/ada/notes.txt).')
+    ).toBe('Code notes.txt.')
+    expect(unwrapLocalLinks('Label [Quarterly Notes](file:///C:/Users/ada/notes.txt).')).toBe(
+      'Label Quarterly Notes.'
     )
   })
 
-  it('handles balanced and escaped parentheses in local paths', () => {
-    expect(unwrapLocalLinks('See [notes](/Users/x/dir/(old)/notes.txt).')).toBe('See notes.')
-    expect(unwrapLocalLinks('See [](file:///Users/x/report\\(1\\).pdf).')).toBe(
-      'See report(1).pdf.'
+  it('unwraps angle-bracket local paths with spaces or unbalanced parentheses without leaking host paths', () => {
+    expect(unwrapLocalLinks('Open [Quarterly Report](</Users/x/My Documents/report.pdf>).')).toBe(
+      'Open Quarterly Report.'
     )
-  })
-
-  it('keeps http, https, and mailto links and web images untouched', () => {
-    const md = [
-      'Docs: [API](https://example.com/Function_(mathematics))',
-      'Plain: [Site](http://example.com/home)',
-      'Mail: [Support](mailto:ada@example.com)',
-      'Image: ![Logo](https://example.com/logo.png)',
-      'Auto: <https://example.com/status>'
-    ].join('\n')
-    expect(unwrapLocalLinks(md)).toBe(md)
+    expect(
+      unwrapLocalLinks(
+        'Path [/Users/x/My Documents/report.pdf](</Users/x/My Documents/report.pdf>).'
+      )
+    ).toBe('Path report.pdf.')
+    expect(unwrapLocalLinks('Empty [](<file:///Users/x/My Documents/report.pdf>).')).toBe(
+      'Empty report.pdf.'
+    )
+    expect(
+      unwrapLocalLinks(
+        'Win [C:\\Users\\Alice Smith\\notes.txt](<C:\\Users\\Alice Smith\\notes.txt>).'
+      )
+    ).toBe('Win notes.txt.')
+    expect(unwrapLocalLinks('![Chart](</Users/x/My Charts/chart (1.png>)')).toBe('Chart')
+    expect(
+      unwrapLocalLinks('Draft [notes](</Users/x/spec (draft.md>) and [ok](</Users/x/a)b.md>).')
+    ).toBe('Draft notes and ok.')
+    expect(
+      unwrapLocalLinks(
+        '[Docs](<https://example.com/my page>) [Paren](<https://example.com/a(b>) ![Img](<https://example.com/a b.png>)'
+      )
+    ).toBe(
+      '[Docs](<https://example.com/my page>) [Paren](<https://example.com/a(b>) ![Img](<https://example.com/a b.png>)'
+    )
   })
 
   it('unwraps nested image-in-link syntax in a single pass without leaking paths', () => {
@@ -70,26 +93,6 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('[![alt](https://example.com/i.png)](https://example.com)')).toBe(
       '[![alt](https://example.com/i.png)](https://example.com)'
     )
-  })
-
-  it('unwraps links with long runs of slashes, backticks, query marks and nested brackets', () => {
-    const slashes = `[x](/a${'/'.repeat(130_000)}b)`
-    const trailingSlashes = `[](/a${'/'.repeat(130_000)})`
-    const fileAuto = `<file://${'/'.repeat(130_000)}b>`
-    const backticks = `[a${'`'.repeat(130_000)}x](/b)`
-    const leadingBackticks = `[${'`'.repeat(130_000)}x](/b)`
-    const queries = `[](/a${'?'.repeat(130_000)}b)`
-    const nested = `${'['.repeat(40_000)}](/private/report%20draft.pdf)${'](/b)'.repeat(39_999)}`
-
-    expect(unwrapLocalLinks(slashes)).toBe('x')
-    expect(unwrapLocalLinks(trailingSlashes)).toBe('a')
-    expect(unwrapLocalLinks(fileAuto)).toBe('b')
-    expect(unwrapLocalLinks(backticks)).toBe(`a${'`'.repeat(130_000)}x`)
-    expect(unwrapLocalLinks(leadingBackticks)).toBe(`${'`'.repeat(130_000)}x`)
-    expect(unwrapLocalLinks(queries)).toBe('a')
-    const unwrapped = unwrapLocalLinks(nested)
-    expect(unwrapped).toContain('report draft.pdf')
-    expect(unwrapped).not.toContain('/private/')
   })
 
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {

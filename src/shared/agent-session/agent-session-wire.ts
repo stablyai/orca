@@ -1,4 +1,6 @@
+import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
+import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
 import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
@@ -15,7 +17,7 @@ import type {
   AgentSessionQueuePause
 } from './requests/agent-session-queued-message-wire'
 
-// Use plain JSON and optional additions after structured.v1; hosts/clients update independently (docs/reference/remote-wire-compatibility.md).
+// Use plain JSON and optional additions after structured.v1; hosts/clients update independently.
 
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 import type {
@@ -29,22 +31,24 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
+import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-host-execution-fields'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
-import type { StructuredAgentSessionTargetSelection } from './requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
+import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
+export type { AgentSessionAwaitedQuestion }
 
-import type {
+import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
+export type {
   AgentSessionTurnActivity,
   AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind
+  AgentSessionTurnRetryKind,
+  AgentSessionTurnRetryReason
 } from './agent-session-turn-activity-wire'
-export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
+export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -204,9 +208,6 @@ export type AgentSessionSubscribeEvent =
 
 // ─── Status feed ────────────────────────────────────────────────────────────
 
-/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
-export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
-
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
@@ -219,11 +220,8 @@ export type AgentSessionStatusSummary = {
   agent: AgentSessionRecord['provider']
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
-  /** Present only while this host has the provider child executing the session. */
-  hostExecutionOwned?: true
-  /** With `hostExecutionOwned`: whether that child has proven its start. `starting` is a
-   *  published session whose provider has not yet answered startup; absent on older hosts. */
-  hostExecutionPhase?: 'starting' | 'ready'
+  /** Working only for a conversation command (e.g. /compact), never a request turn. */
+  commandOnly?: true
   /** This restart action's progress, derived by the live host and never persisted.
    *  Cleared when the action returns; absent on older hosts. */
   restartResume?: {
@@ -248,17 +246,23 @@ export type AgentSessionStatusSummary = {
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
-  stagedTargetSelection?: StructuredAgentSessionTargetSelection
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
    *  is 'working'. */
   toolName?: string
   toolInput?: string
   /** Preview of the newest assistant prose, so a settled row says what the agent said. */
   lastAssistantMessage?: string
+  /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. Older hosts omit it. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Latest request verdict only while idle; never carry it on running/blocked states. Absent or unknown arms mean unknown, never success. Published as mainAgent.outcome in agent status. */
   turnOutcome?: AgentTurnOutcome
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
+  /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
+  compacting?: true
+  /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
+  replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
    *  has not answered it yet. Turn status is unchanged; only the lead state shows it. Older hosts omit it. */
   awaitsAnswer?: true
@@ -309,15 +313,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-} & AgentSessionStatusPermissionFields
-
-/** `failedAt` dates the run, so a repeat failure with the same message still republishes. */
-export type AgentSessionNamingError = {
-  message: string
-  failedAt: number
-  /** Names Orca-authored copy; `message` stays English for older clients. */
-  messageCode?: string
-}
+} & AgentSessionHostExecutionFields &
+  AgentSessionStatusPermissionFields
 
 export type AgentSessionConversationName = {
   sessionId: string
@@ -416,7 +413,7 @@ export type AgentSessionOptionResult = {
 }
 
 export type AgentSessionTargetSelectionResult = {
-  stagedTargetSelection: StructuredAgentSessionTargetSelection | null
+  stagedTargetSelection: StructuredAgentSessionStagedTargetSelection | null
 }
 
 export type AgentSessionOptionChoice = {
@@ -439,6 +436,8 @@ export type AgentSessionSlashCommand = {
   kindUnspecified?: true
   /** Provider-authored row text; absent when the report carried names only. */
   description?: string
+  /** Provider-authored label for display (a localized title), when it differs from the name. */
+  displayName?: string
   /** Provider-authored argument sketch, e.g. `<issue-url>`. */
   argumentHint?: string
   /** The provider's own built-in command, not a user command or skill of the same name. */

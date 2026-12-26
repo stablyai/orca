@@ -1,4 +1,3 @@
-import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -7,8 +6,7 @@ import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello
 import * as adoption from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
-import type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult } from './daemon-spawner-types'
-export type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult }
+import type { OrphanedDaemonCleanupResult } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
@@ -45,17 +43,8 @@ export async function cleanupDaemonForProtocol(
   }
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
-  // Pin PID fallback, pre-v24 record cleanup, and any differing live owner before the first endpoint probe.
+  // Pin PID fallback and pre-v24 record cleanup before the first endpoint probe.
   const beforeProbe = !idleOnly ? await probes.readPidRecord(pidPath) : null
-  if (beforeProbe && options?.onLiveOwnerObserved && expectedOwner !== undefined) {
-    const differs =
-      typeof expectedOwner === 'object'
-        ? !sameEndpointIdentity(expectedOwner, beforeProbe.owner)
-        : beforeProbe.owner.pid !== expectedOwner
-    if (differs && inspectProcessLiveness(beforeProbe.owner.pid).status !== 'exited') {
-      probes.safeCallback(() => options.onLiveOwnerObserved?.(beforeProbe.owner))
-    }
-  }
   const preProbeLegacyPid = protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ? beforeProbe : null
 
   if (!reusableClient) {

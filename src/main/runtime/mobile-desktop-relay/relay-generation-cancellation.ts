@@ -1,6 +1,7 @@
 import { CANCELED_GENERATION_RESULT } from '../../text-generation/execution/source-control-generation-lanes'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
 import type { RelayedPhoneReplies } from './relayed-phone-replies'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const CANCEL_GENERATION_OPERATIONS_BY_METHOD = new Map<string, 'commitMessage' | 'pullRequest'>([
   ['git.cancelGenerateCommitMessage', 'commitMessage'],
@@ -13,10 +14,6 @@ export type PendingRelayedGeneration = {
   readonly abortController: AbortController
   canceled: boolean
   readonly replyCanceled: () => void
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function relayedSourceControlGenerationCancelOperation(
@@ -35,7 +32,7 @@ export function relayedGenerationWorktreeKey(
   } catch {
     return null
   }
-  if (!isRecord(parsed) || !isRecord(parsed.params)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.params)) {
     return null
   }
   const worktree = parsed.params.worktree

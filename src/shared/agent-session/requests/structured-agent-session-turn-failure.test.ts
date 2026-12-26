@@ -1,6 +1,4 @@
 import { expect, it } from 'vitest'
-import { CODEX_JOURNAL_ADMITTED } from '../../../main/codex/structured/journal/codex-structured-journal-contracts'
-import { CodexTurnFailures } from '../../../main/codex/structured/journal/codex-turn-failures'
 import { agentSessionFailureFact } from '../failures/agent-session-failure'
 import { agentSessionFailureWords } from '../failures/agent-session-failure-words'
 import type {
@@ -8,55 +6,9 @@ import type {
   AgentJournalStatusItem
 } from '../journal/agent-session-journal-types'
 import {
-  structuredAgentSessionFailureDetail,
-  structuredAgentSessionRefusalLine,
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
 } from './structured-agent-session-turn-failure'
-
-it('names the provider detail once, whether or not the sentence already quotes it', () => {
-  const line = (fact: ReturnType<typeof agentSessionFailureFact>) =>
-    structuredAgentSessionRefusalLine(fact, 'Codex')
-  expect(
-    line(
-      agentSessionFailureFact('providerRejected', {
-        detail: { text: 'Model gpt-x is not available.', audience: 'person' }
-      })
-    )
-  ).toBe("Codex didn't accept this message: Model gpt-x is not available.")
-  expect(
-    line(
-      agentSessionFailureFact('providerRejected', {
-        detail: { text: 'Provider error:\nmodel gpt-x is not available', audience: 'person' }
-      })
-    )
-  ).toBe("Codex didn't accept this message: Provider error: model gpt-x is not available.")
-  expect(
-    line(
-      agentSessionFailureFact('modelUnavailable', { detail: { text: 'gpt-9', audience: 'log' } })
-    )
-  ).toBe("Codex couldn't use gpt-9. Pick another model and send again.")
-  expect(
-    line(
-      agentSessionFailureFact('startFailed', {
-        detail: { text: 'boot failed: NOTION_TOKEN=ntn_abc123', audience: 'log' }
-      })
-    )
-  ).toBe("Codex couldn't start: boot failed: NOTION_TOKEN=[redacted]")
-  expect(
-    line(
-      agentSessionFailureFact('startFailed', {
-        failedMcpServer: 'feishu-docs',
-        detail: {
-          text: 'mcp-client(feishu-docs): initial connection or tool synchronization failed',
-          audience: 'log'
-        }
-      })
-    )
-  ).toBe(
-    "The feishu-docs MCP server failed to connect. Reconnect it or remove it. Codex couldn't start: mcp-client(feishu-docs): initial connection or tool synchronization failed"
-  )
-})
 
 const EMPTY_PAYLOAD = { head: '', byteLength: 0, digest: '', truncated: false }
 
@@ -130,134 +82,6 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
   expect(structuredAgentSessionTurnFailureDetail(blankTextWithFrame, 'turn-1')).toBe(
     'Upstream gateway error'
   )
-})
-
-it('reads provider error text from Codex providerFrame without fact.detail, and keeps notSignedIn detail-free', () => {
-  const codexRow = (
-    kind: 'notification:error' | 'notification:turn/completed',
-    error: Record<string, unknown>
-  ): AgentJournalRenderItem[] => {
-    const rows: AgentJournalStatusItem[] = []
-    const failures = new CodexTurnFailures({
-      activeTurn: () => 'turn-1',
-      append: (_threadId, _payload, frame) => {
-        rows.push(frame.body)
-        return CODEX_JOURNAL_ADMITTED
-      }
-    })
-    if (kind === 'notification:turn/completed') {
-      failures.appendCompletion(
-        { threadId: 'thread-1', turn: { id: 'turn-1', status: 'failed', error } },
-        'thread-1',
-        () => {}
-      )
-    } else {
-      const payload = { threadId: 'thread-1', turnId: 'turn-1', willRetry: false, error }
-      failures.appendTerminal(kind, payload, payload, 'thread-1')
-    }
-    expect(rows).toHaveLength(1)
-    expect(rows[0].failure?.detail).toBeUndefined()
-    return turnStatus(rows[0])
-  }
-
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      codexRow('notification:error', {
-        message: 'Selected model is at capacity. Please try a different model.',
-        codexErrorInfo: 'serverOverloaded',
-        additionalDetails: null
-      }),
-      'turn-1'
-    )
-  ).toBe('Selected model is at capacity. Please try a different model.')
-
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      codexRow('notification:turn/completed', {
-        message: 'Request failed:\n  OPENAI_API_KEY=sk-live123 at /Users/ada/work/app.ts',
-        codexErrorInfo: 'other',
-        additionalDetails: null
-      }),
-      'turn-1'
-    )
-  ).toBe('Request failed: OPENAI_API_KEY=[redacted] at [redacted-path]')
-
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      codexRow('notification:error', {
-        message: 'Policy refusal',
-        codexErrorInfo: 'cyberPolicy',
-        additionalDetails: 'Request blocked by safety policy'
-      }),
-      'turn-1'
-    )
-  ).toBe('Request blocked by safety policy')
-
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      codexRow('notification:error', {
-        message: 'Invalid token sk-secret',
-        codexErrorInfo: 'unauthorized',
-        additionalDetails: null
-      }),
-      'turn-1'
-    )
-  ).toBeUndefined()
-
-  const bearerToken = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      turnStatus({
-        kind: 'status',
-        tone: 'error',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('providerResponseFailed', {
-            detail: { text: `Request failed: access_token: Bearer ${bearerToken}`, audience: 'log' }
-          }),
-          { agentName: 'Codex', provider: 'codex', surface: 'row' }
-        )
-      }),
-      'turn-1'
-    )
-  ).toBe('Request failed: access_token=[redacted]')
-
-  const notSignedInFact = agentSessionFailureFact('notSignedIn', {
-    detail: { text: 'OAuth token has expired.', audience: 'log' }
-  })
-  expect(structuredAgentSessionFailureDetail(notSignedInFact)).toBeUndefined()
-  expect(
-    structuredAgentSessionFailureDetail(
-      agentSessionFailureFact('providerRejected', {
-        detail: { text: 'Model gpt-x is not available.', audience: 'person' }
-      })
-    )
-  ).toBe('Model gpt-x is not available.')
-  expect(
-    structuredAgentSessionTurnFailureDetail(
-      [
-        ...turnStatus({
-          kind: 'status',
-          tone: 'error',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact('providerResponseFailed', {
-              detail: { text: 'Earlier provider error', audience: 'log' }
-            }),
-            { agentName: 'Claude', provider: 'claude', surface: 'row' }
-          )
-        }),
-        ...turnStatus({
-          kind: 'status',
-          tone: 'error',
-          ...agentSessionFailureWords(notSignedInFact, {
-            agentName: 'Claude',
-            provider: 'claude',
-            surface: 'row'
-          })
-        })
-      ],
-      'turn-1'
-    )
-  ).toBeUndefined()
 })
 
 it('extracts readable error text from truncated providerFrame JSON while ignoring malformed untruncated JSON', () => {

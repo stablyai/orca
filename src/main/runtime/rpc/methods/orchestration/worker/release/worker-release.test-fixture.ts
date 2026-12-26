@@ -104,7 +104,7 @@ export function createWorkerReleaseFixture() {
     ptyKilled: true
   })
   vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-  const activeRunId = db.createRun({
+  const activeRunId = db.runs.createRun({
     objective: 'Release recovery test Run',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey
@@ -123,7 +123,7 @@ export function createWorkerReleaseFixture() {
   }
 
   async function startWorker(): Promise<{ taskId: string; dispatchId: string }> {
-    const task = db.createTask({ spec: 'release recovery fixture task', runId: activeRunId })
+    const task = db.tasks.createTask({ spec: 'release recovery fixture task', runId: activeRunId })
     const result: unknown = await call('orchestration.workerStart', {
       task: task.id,
       from: 'term_coord',
@@ -141,7 +141,7 @@ export function createWorkerReleaseFixture() {
   ): Promise<{ taskId: string; dispatchId: string }> {
     const worker = await startWorker()
     expect(
-      db.settleWorkerReport({
+      db.workerReports.settleWorkerReport({
         taskId: worker.taskId,
         dispatchId: worker.dispatchId,
         outcome,
@@ -179,6 +179,22 @@ export function createWorkerReleaseFixture() {
     vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation(liveAuthority)
   }
 
+  /** The boot stamp the worker's PTY started in, as its terminal row records it. */
+  const workerBoot = (dispatchId: string) => ({
+    read: () =>
+      db.db
+        .prepare(
+          'SELECT process_boot_id FROM worker_terminal_resources WHERE owner_dispatch_id = ?'
+        )
+        .get(dispatchId)?.process_boot_id,
+    set: (stamp: string | null) =>
+      db.db
+        .prepare(
+          'UPDATE worker_terminal_resources SET process_boot_id = ? WHERE owner_dispatch_id = ?'
+        )
+        .run(stamp, dispatchId)
+  })
+
   function saveSession(resourceId: string, sessionId: string): string {
     const transcriptPath = path.join(os.tmpdir(), `${sessionId}.jsonl`)
     recordWorkerResumeSession(db, resourceId, {
@@ -202,6 +218,7 @@ export function createWorkerReleaseFixture() {
     loseWorkerTerminal,
     goneAfterSettle,
     terminalBack,
+    workerBoot,
     saveSession
   }
 }

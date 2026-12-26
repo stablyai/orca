@@ -7,7 +7,7 @@ import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/que
 import {
   extractJournalQueueCardOwner,
   hydrateJournalQueueCardOwner
-} from './journal-item-owner-column'
+} from './items/journal-item-owner-column'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -24,6 +24,10 @@ export function readJournalDomainQueueRow(
 ): JournalDomainQueueRow {
   const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
+  // Older hosts copied the next message’s staged switch onto queued conversation commands.
+  if (card.body.command && card.targetSelection) {
+    delete card.targetSelection
+  }
   return {
     card: {
       ...card,

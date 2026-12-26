@@ -23,6 +23,30 @@ export function parseLineColumn(
   return { line, column: line === null ? null : parsePosition(columnDigits) }
 }
 
+/**
+ * Where a file link's fragment starts, or -1. Agents leave a `#` in a name as it is (`/src/C#/App.cs`),
+ * so one with more of a path after it, or nothing, counts only right after a file name.
+ */
+export function fileLinkFragmentIndex(href: string): number {
+  const lastPathMark = Math.max(
+    href.lastIndexOf('/'),
+    href.lastIndexOf('\\'),
+    href.lastIndexOf('.')
+  )
+  let previous = 0
+  let index = href.indexOf('#')
+  while (index !== -1 && (index < lastPathMark || index === href.length - 1)) {
+    // Starts at the previous `#`, so a link full of them is still read once.
+    const name = href.slice(previous, index).replace(/^.*[\\/]/s, '')
+    if (/\.[A-Za-z]\w*$/.test(name) || isKnownExtensionlessFilename(name)) {
+      break
+    }
+    previous = index
+    index = href.indexOf('#', index + 1)
+  }
+  return index
+}
+
 /** The text after `#` in `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range; captures the first line and column. */
 export const LINE_HASH_FRAGMENT_SOURCE = String.raw`[Ll](\d+)(?:[Cc](\d+))?(?:-[Ll]?\d+(?:[Cc]\d+)?)?`
 const LINE_HASH_FRAGMENT_REGEX = new RegExp(`^#?${LINE_HASH_FRAGMENT_SOURCE}$`)
@@ -46,7 +70,7 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]*\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 
 /** Same-folder file:line text can look like a URL scheme. */
 export function isBareFileLinkLocation(value: string): boolean {
