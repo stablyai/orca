@@ -3,6 +3,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { buildWindowsDispatchBriefPointer } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import { sendAgentTurn, type TerminalTurn } from '../../orchestration/turn-delivery/send-agent-turn'
+import { readPastedPromptSubmitHold } from './agent-prompt-submit-hold'
 
 const PTY = 'pty-claude'
 const BRIEF = 'one\ntwo\nthree\nfour\nfive'
@@ -145,5 +146,17 @@ describe('a permission signal that settled before Enter (#79369)', () => {
         withholdSubmitOnDialog
       })
     ).toEqual({ entered: false, refusal })
+  })
+
+  it('withholds Enter for a Cursor chip missing one prompt line', () => {
+    expect(
+      readPastedPromptSubmitHold(
+        'cursor',
+        { lines: [], draft: undefined, composerDraft: '[Pasted text #1 +4 lines]' },
+        { prompt: BRIEF, leadLine: undefined, workerBrief: true },
+        'settled',
+        true
+      )
+    ).toBe('agent-approval-prompt')
   })
 })

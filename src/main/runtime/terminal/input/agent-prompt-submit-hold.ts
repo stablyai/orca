@@ -21,12 +21,13 @@ export type PastedAgentPrompt = {
 
 function isPastedPromptDraft(
   draft: string | undefined,
-  { prompt, leadLine }: PastedAgentPrompt
+  { prompt, leadLine }: PastedAgentPrompt,
+  agent: TerminalAgent | null
 ): boolean {
   if (!draft || prompt === undefined) {
     return false
   }
-  if (isHeldAgentPromptDraft(draft, prompt, 0)) {
+  if (isHeldAgentPromptDraft(draft, prompt, 0, agent)) {
     return true
   }
   if (!leadLine) {
@@ -35,9 +36,9 @@ function isPastedPromptDraft(
   // Claude wraps the lead line and may collapse the paste after it into a chip.
   const unwrapped = draft.replace(/\s+/g, ' ')
   return (
-    isHeldAgentPromptDraft(draft, `${leadLine} ${prompt}`, 0) ||
+    isHeldAgentPromptDraft(draft, `${leadLine} ${prompt}`, 0, agent) ||
     (unwrapped.startsWith(`${leadLine} `) &&
-      isHeldAgentPromptDraft(unwrapped.slice(leadLine.length), prompt, 0))
+      isHeldAgentPromptDraft(unwrapped.slice(leadLine.length), prompt, 0, agent))
   )
 }
 
@@ -79,7 +80,7 @@ function rowsBelowRuledPrompt(
     return null
   }
   const rows = lines.slice(top, top + height).map((line) => line.trim())
-  return isPastedPromptDraft(rows.join('\n').slice(1).trim(), pasted)
+  return isPastedPromptDraft(rows.join('\n').slice(1).trim(), pasted, agent)
     ? lines.slice(top + height)
     : null
 }
@@ -95,7 +96,7 @@ export function readPastedPromptSubmitHold(
   screenCaughtUp: boolean
 ): RuntimeTerminalPromptSubmitHold | null {
   const draft = screen ? projectedComposerDraft(screen) : undefined
-  const holdsPrompt = isPastedPromptDraft(draft, pasted)
+  const holdsPrompt = isPastedPromptDraft(draft, pasted, agent)
   if (screen) {
     // A dialog takes the composer's place, so nothing above or in the held prompt is one (#56830).
     // Any other draft goes back: it may be a dialog's selected row.
