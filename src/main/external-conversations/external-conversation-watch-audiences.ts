@@ -4,6 +4,7 @@ import type {
   ConversationWatchListener
 } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
+import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
  *  each prompt by who raised it, as a cloud whose hello lists prompts.audience does. */
@@ -52,10 +53,15 @@ function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number
 export class WatchAudiences {
   /** Each local bridge's watch, begun again after an account change. */
   private readonly local = new Set<() => void>()
+  private readonly remote = new Set<object>()
 
   constructor(private readonly cloud: () => boolean) {}
 
   readonly any = (): boolean => this.local.size > 0 || this.cloud()
+
+  /** Whether a watch that delivers to `source` is on: a local bridge takes nothing for the cloud. */
+  readonly delivers = (source: string): boolean =>
+    isLocalChatAppSource(source) || this.remote.size > 0
 
   /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
@@ -75,7 +81,7 @@ export class WatchAudiences {
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
     if (!host.localBridge) {
-      return start((event) => {
+      const release = start((event) => {
         if (this.cloud()) {
           listener(event)
         } else if (event.kind === 'snapshot') {
@@ -84,6 +90,11 @@ export class WatchAudiences {
           listener(event)
         }
       })
+      this.remote.add(release)
+      return () => {
+        this.remote.delete(release)
+        release()
+      }
     }
     let release: (() => void) | null = null
     const begin = () => {
@@ -108,6 +119,7 @@ export class WatchAudiences {
    *  it belongs to no account; the cloud's comes back with the next account's connection. */
   reset(events: { reset: () => void } | null): void {
     events?.reset()
+    this.remote.clear()
     for (const begin of this.local) {
       try {
         begin()
@@ -120,6 +132,7 @@ export class WatchAudiences {
   /** The seam is gone: every watch ends. */
   end(events: { reset: () => void } | null): void {
     this.local.clear()
+    this.remote.clear()
     events?.reset()
   }
 }

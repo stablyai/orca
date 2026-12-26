@@ -449,7 +449,20 @@ it('tells the cloud nothing after an account change until it connects again', as
   const before = [...accountA]
 
   chat.seam.resetAccount()
+  // A reply held for Slack stays held: the local bridge still watching can't deliver it.
+  const held = {
+    kind: 'turn-ended' as const,
+    conversation: SLACK_DM,
+    worktreeId: 'workspace-1',
+    paneKey: chatPaneKey(SESSION_ID),
+    turnId: 1,
+    stopReason: 'success' as const,
+    at: 1
+  }
+  expect(chat.seam.tellTurnEnd(held)).toBe(false)
   const accountB = chat.connect()
+  expect(chat.seam.tellTurnEnd(held)).toBe(true)
+  accountB.length = 0
   await finishRequest(chat, accountB)
 
   expect(accountA).toEqual(before)

@@ -194,9 +194,9 @@ export class ExternalConversationSeam {
     return this.audiences.watch(host, listener, start, this.deps.watched)
   }
 
-  /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
+  /** A turn end held for the owner's Slack posts, told now; false while nothing that delivers it watches. */
   tellTurnEnd = (event: Parameters<ConversationEvents['tell']>[0]): boolean =>
-    this.events?.tell(event) ?? false
+    this.audiences.delivers(event.conversation.source) && (this.events?.tell(event) ?? false)
 
   /** A bot's conversation is a native chat, which starts whether or not status hooks are on.
    *  `prepare` runs in the conversation's queue, just before the message goes to the chat. */
