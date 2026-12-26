@@ -327,12 +327,37 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
   }
 }
 
+type FinderRoot = Awaited<ReturnType<typeof lstatBigInt>>
+
 // Resumed deletes can outlive an inode. Only pin real directories with a creation timestamp.
-export async function readFinderCleanupRootId(targetPath: string): Promise<string | undefined> {
-  const root = await lstatBigInt(resolve(targetPath)).catch(() => null)
+function finderRootId(root: FinderRoot | null): string | undefined {
   return root?.isDirectory() && root.dev > 0n && root.ino > 0n && root.birthtimeNs > 0n
     ? `${root.dev}:${root.ino}:${root.birthtimeNs}`
     : undefined
+}
+
+export async function readFinderCleanupRootId(targetPath: string): Promise<string | undefined> {
+  return finderRootId(await lstatBigInt(resolve(targetPath)).catch(() => null))
+}
+
+// Bypass partial-removal recovery without discarding the interrupted removal record.
+export class FinderCleanupIdentityRefusal extends CheckoutIdentityRefusal {}
+
+export async function inspectFinderCleanupRoot(
+  targetPath: string,
+  expected: string
+): Promise<FinderRoot | null> {
+  const root = await orNullIfMissing(lstatBigInt(resolve(targetPath))).catch(() => undefined)
+  if (root === undefined || (root && finderRootId(root) !== expected)) {
+    // A new checkout owns this path. Discard the old removal without reading its marker.
+    if (root?.isDirectory() && (await orNullIfMissing(lstat(join(targetPath, '.git')))) !== null) {
+      throw differentCheckoutAtPathError(targetPath)
+    }
+    throw new FinderCleanupIdentityRefusal(
+      `Orca could not verify the original checkout folder at ${targetPath}. Inspect the folder and move any replacement aside before retrying cleanup.`
+    )
+  }
+  return root
 }
 
 const DS_STORE_RETRIES = 3
@@ -344,6 +369,9 @@ export async function removeHostDirectoryHoldingOnlyDsStore(
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   for (let retries = 0; ; retries += 1) {
+    if (process.platform === 'darwin' && !(await assertRoot())) {
+      return
+    }
     try {
       await removeHostEmptyDirectory(root)
       return

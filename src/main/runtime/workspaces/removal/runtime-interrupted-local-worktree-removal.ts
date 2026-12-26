@@ -136,7 +136,10 @@ async function finishInterruptedLocalWorktreeRemoval(
     import('../../../workspaces/removal/local-worktree-removal-recovery'),
     import('./runtime-local-worktree-removal-finish')
   ])
-  const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const localOptions = {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {})
+  }
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
     removedPushTarget: args.removedMeta?.pushTarget,

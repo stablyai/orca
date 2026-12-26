@@ -1,11 +1,12 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { FinderCleanupIdentityRefusal } from '../../../filesystem/host-tree-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -140,7 +141,7 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
 })
 
 it.skipIf(process.platform === 'win32')(
-  'leaves Finder metadata in a replacement folder when directory proof is stale or missing',
+  'preserves a replacement folder and its Finder metadata during recovery',
   async () => {
     const repoPath = join(scratchDir, 'repo')
     const worktreePath = join(scratchDir, 'checkout')
@@ -172,11 +173,22 @@ it.skipIf(process.platform === 'win32')(
           host,
           'startup'
         )
-        await expect(job.run(new AbortController().signal)).rejects.toMatchObject({
-          code: 'ENOTEMPTY'
-        })
+        const failure = expect(job.run(new AbortController().signal)).rejects
+        await (checkoutRootId
+          ? failure.toThrow(FinderCleanupIdentityRefusal)
+          : failure.toMatchObject({ code: 'ENOTEMPTY' }))
       }
       expect(await readFile(file, 'utf8')).toBe('replacement')
+      await unlink(file)
+      const retry = interruptedLocalWorktreeRemovalJob(
+        { ...record, checkoutRootId: '1:2:3' },
+        host,
+        'retry'
+      )
+      await expect(retry.run(new AbortController().signal)).rejects.toThrow(
+        FinderCleanupIdentityRefusal
+      )
+      expect(existsSync(worktreePath)).toBe(true)
     } finally {
       vi.unstubAllGlobals()
     }

@@ -1,5 +1,7 @@
+import { FinderCleanupIdentityRefusal } from '../../filesystem/host-tree-removal'
 import {
   CheckoutIdentityRefusal,
+  isFinderInspectionFailure,
   isRecordedCheckout,
   isUnregisteredRemovalLeftover,
   registeredRemovalCheckout
@@ -23,7 +25,7 @@ export async function failureLeftByGit(
     ),
     failedAt: Date.now()
   }
-  if (record.trashPath) {
+  if (record.trashPath || error instanceof FinderCleanupIdentityRefusal) {
     return failure
   }
   if (error instanceof CheckoutIdentityRefusal) {
@@ -32,11 +34,13 @@ export async function failureLeftByGit(
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return failure
   }
+  let unregistered = false
   try {
     const registered = await registeredRemovalCheckout(record)
     if (registered) {
       return isRecordedCheckout(registered, record) ? { ...failure, message } : undefined
     }
+    unregistered = true
     const root = await readCheckoutRootState(record.worktreePath)
     if (root.kind === 'absent') {
       return failure
@@ -52,7 +56,7 @@ export async function failureLeftByGit(
       marker.kind === 'file' &&
       Boolean(record.gitdir) &&
       marker.identity === record.gitdir &&
-      (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
+      (await isUnregisteredRemovalLeftover(record))
     ) {
       return failure
     }
@@ -62,6 +66,6 @@ export async function failureLeftByGit(
       `[worktrees] could not inspect failed removal of ${record.worktreePath}`,
       inspectError
     )
-    return undefined
+    return unregistered && isFinderInspectionFailure(record, inspectError) ? failure : undefined
   }
 }

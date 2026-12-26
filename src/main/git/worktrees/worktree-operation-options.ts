@@ -19,6 +19,8 @@ export type SparseWorktreeCreateError = Error & {
 }
 
 export type GitWorktreeExecOptions = {
+  /** Original macOS folder for markerless cleanup of a resumed worktree removal. */
+  checkoutRootId?: string
   wslDistro?: string
   signal?: AbortSignal
   timeout?: number
