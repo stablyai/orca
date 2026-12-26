@@ -1,7 +1,7 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { agentComposerHoldsTextAtCursor } from './agent-composer-unsent-text'
+import { agentComposerHoldsTextAtCursor, composerDraftCursor } from './agent-composer-unsent-text'
 
 const COMPOSER_OCCUPIED = 'agent_prompt_composer_not_empty'
 
@@ -10,7 +10,8 @@ const COMPOSER_OCCUPIED = 'agent_prompt_composer_not_empty'
 export function agentComposerProvablyOccupied(
   state: RuntimeHeadlessTerminal | null,
   ptyOutputSequence: number,
-  agent: TerminalAgent | null
+  agent: TerminalAgent | null,
+  reportedDraft: boolean | undefined
 ): boolean {
   if (
     !state ||
@@ -21,7 +22,10 @@ export function agentComposerProvablyOccupied(
     return false
   }
   // Why: this has no cap, so a misread draft blocks the dispatch for as long as it shows.
-  return agentComposerHoldsTextAtCursor(state.emulator.getCursorLineContext(), agent)
+  return agentComposerHoldsTextAtCursor(
+    composerDraftCursor(state.emulator.getCursorLineContext(), reportedDraft),
+    agent
+  )
 }
 
 export function composerOccupiedRefusal(handle: string): OrchestrationError {
