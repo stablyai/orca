@@ -3,9 +3,8 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
-import { groupHeaderDetailLinesHeight } from '../rows/group-header-detail-lines'
+import { groupHeaderHeight } from '../rows/group-header-detail-lines'
 
-export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
 export const HOST_HEADER_ROW_HEIGHT = 36
 export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
@@ -48,7 +47,7 @@ export function estimateRenderRowSize(
   }
   if (row?.type === 'header') {
     return (
-      (groupHeaderDetailLinesHeight(row) || GROUP_HEADER_ROW_HEIGHT) +
+      groupHeaderHeight(row) +
       6 +
       (shouldUseHeaderTopSpacing({
         rows,
@@ -272,7 +271,8 @@ export function getActiveStickyIndexesForScroll(args: {
     nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
       ? pushBy(
           nextStickyAfterGroup,
-          (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+          (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) +
+            groupHeaderHeight(args.rows[groupIndex ?? -1])
         )
       : null
 

@@ -1,6 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 
+export const GROUP_HEADER_ROW_HEIGHT = 28
 /** Height of one text line under a group header's title. */
 const GROUP_HEADER_DETAIL_LINE_HEIGHT = 16
 
@@ -10,10 +11,10 @@ export function groupHeaderDetailLines(row: RenderRow | undefined): number {
   return claudeBoundGroupId(row) ? 1 : 0
 }
 
-/** Height of a header with detail lines, its title included; 0 for one without. */
-export function groupHeaderDetailLinesHeight(row: RenderRow | undefined): number {
+/** Height of a header, its detail lines included. */
+export function groupHeaderHeight(row: RenderRow | undefined): number {
   const lines = groupHeaderDetailLines(row)
-  return lines ? GROUP_HEADER_DETAIL_LINE_HEIGHT * (lines + 1) : 0
+  return lines ? GROUP_HEADER_DETAIL_LINE_HEIGHT * (lines + 1) : GROUP_HEADER_ROW_HEIGHT
 }
 
 /** The header's group when it is local and bound to a Claude account. */

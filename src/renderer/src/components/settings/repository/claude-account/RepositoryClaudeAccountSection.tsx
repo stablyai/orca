@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { ClaudeManagedAccountSummary } from '../../../../../../shared/agent-accounts/managed-account-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -12,7 +11,10 @@ import { appStoreActions } from '@/store/actions'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { ClaudeAccountBindingSelect } from './ClaudeAccountBindingSelect'
-import { inheritedClaudeAccountGroupName } from './claude-account-binding-options'
+import {
+  hostClaudeAccounts,
+  inheritedClaudeAccountGroupName
+} from './claude-account-binding-options'
 
 type RepositoryClaudeAccountSectionProps = {
   repo: Repo
@@ -68,7 +70,9 @@ export function RepositoryClaudeAccountSection({
   forceVisible
 }: RepositoryClaudeAccountSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const [accounts, setAccounts] = useState<ClaudeManagedAccountSummary[]>([])
+  const settings = useAppStoreKey('settings')
+  const accounts = hostClaudeAccounts(settings)
+  const names = settings?.managedAccountDisplayNames
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const group = useAppStoreKey('projectGroups', (projectGroups) =>
@@ -85,28 +89,6 @@ export function RepositoryClaudeAccountSection({
   )
   const updateProjectGroup = appStoreActions.updateProjectGroup
   const isLocal = isClaudeAccountBindableRepo(repo)
-
-  useEffect(() => {
-    if (!isLocal) {
-      return
-    }
-    let cancelled = false
-    void window.api.claudeAccounts
-      .list()
-      .then((state) => {
-        if (!cancelled) {
-          setAccounts(state.accounts.filter((account) => account.managedAuthRuntime !== 'wsl'))
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAccounts([])
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isLocal])
 
   if (!isLocal) {
     return null
@@ -176,6 +158,7 @@ export function RepositoryClaudeAccountSection({
         }
         binding={repo.claudeAccount}
         accounts={accounts}
+        names={names}
         disabled={saving}
         onChange={(binding) => void save(() => updateRepo(repo.id, { claudeAccount: binding }))}
       />
@@ -189,6 +172,7 @@ export function RepositoryClaudeAccountSection({
           unboundLabel={groupUnboundLabel}
           binding={group.claudeAccount}
           accounts={accounts}
+          names={names}
           disabled={saving}
           onChange={(binding) =>
             void save(() =>

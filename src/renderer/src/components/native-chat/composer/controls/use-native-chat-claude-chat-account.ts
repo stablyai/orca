@@ -58,11 +58,14 @@ export function useNativeChatClaudeChatAccount(args: {
   const [picked, setPicked] = useState<ChatAccountPick | null>(null)
   const picks = useRef(0)
   const hostChosen = hostChoice?.chosen
-  const [seenHostChosen, setSeenHostChosen] = useState(hostChosen)
-  if (seenHostChosen !== hostChosen) {
-    setSeenHostChosen(hostChosen)
+  const [seen, setSeen] = useState({ sessionId, hostChosen })
+  if (seen.sessionId !== sessionId || seen.hostChosen !== hostChosen) {
+    setSeen({ sessionId, hostChosen })
     if (picked) {
-      setPicked(picked.settled ? null : { ...picked, over: hostChosen })
+      // The view can move to another chat without remounting; a pick never follows it there.
+      setPicked(
+        picked.settled || seen.sessionId !== sessionId ? null : { ...picked, over: hostChosen }
+      )
     }
   }
   const hasConversation = hostChoice?.hasConversation === true

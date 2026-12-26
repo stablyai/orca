@@ -1,9 +1,11 @@
 import { useId } from 'react'
 import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { ClaudeManagedAccountSummary } from '../../../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount } from '../../../../../../shared/agent-accounts/managed-account-types'
+import type { ManagedAccountDisplayNames } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  claudeAccountName,
   claudeAccountOptionValue,
   claudeBindingFromValue,
   claudeBindingValue,
@@ -15,7 +17,8 @@ type ClaudeAccountBindingSelectProps = {
   /** What an unbound owner does instead, e.g. follow the selection or its group. */
   unboundLabel: string
   binding: ClaudeAccountBinding | undefined
-  accounts: readonly ClaudeManagedAccountSummary[]
+  accounts: readonly ClaudeManagedAccount[]
+  names: ManagedAccountDisplayNames | null | undefined
   disabled: boolean
   onChange: (binding: ClaudeAccountBinding | null) => void
 }
@@ -25,6 +28,7 @@ export function ClaudeAccountBindingSelect({
   unboundLabel,
   binding,
   accounts,
+  names,
   disabled,
   onChange
 }: ClaudeAccountBindingSelectProps): React.JSX.Element {
@@ -65,7 +69,7 @@ export function ClaudeAccountBindingSelect({
           ) : null}
           {accounts.map((account) => (
             <SelectItem key={account.id} value={claudeAccountOptionValue(account.id)}>
-              {account.displayName ?? account.email}
+              {claudeAccountName(account, names)}
             </SelectItem>
           ))}
         </SelectContent>
