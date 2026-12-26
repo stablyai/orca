@@ -39,14 +39,6 @@ export function isDirectChildOfFolder(candidate: string, parent: string): boolea
   )
 }
 
-export const lookupFolderWorkspace = (
-  store: Pick<RuntimeStore, 'getFolderWorkspace' | 'getFolderWorkspaces'>,
-  id: string
-) =>
-  typeof store.getFolderWorkspace === 'function'
-    ? store.getFolderWorkspace(id)
-    : store.getFolderWorkspaces?.().find((entry) => entry.id === id)
-
 /** True when `candidate` is a direct child of any accepted spelling of this host's bots root. */
 export function isLocalBotHomeDirectory(
   candidate: string | undefined,
