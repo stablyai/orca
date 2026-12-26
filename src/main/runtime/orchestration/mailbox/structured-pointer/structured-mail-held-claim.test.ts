@@ -153,3 +153,67 @@ it('holds a waiting wake card while a check claim is still unacked and unread', 
   expect(waiting!.state).toBe('withdrawn')
   expect(db.inbox.getMessageById(message.id)?.read).toBe(1)
 })
+
+it('still withdraws a waiting card when a check claims only part of it', async () => {
+  const run = db.runs.createRun({
+    objective: 'partial claim',
+    coordinatorHandle: 'coord',
+    coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
+  })
+  const mailbox = `run:${run.id}`
+  const first = db.messages.insertMessage({
+    runId: run.id,
+    from: 'orca_session_id:peer',
+    to: mailbox,
+    subject: 'first',
+    body: 'first',
+    type: 'status'
+  })
+  const second = db.messages.insertMessage({
+    runId: run.id,
+    from: 'orca_session_id:peer',
+    to: mailbox,
+    subject: 'second',
+    body: 'second',
+    type: 'status'
+  })
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (handle) =>
+      handle === mailbox ? { sessionId: SESSION, dispatchId: null } : null,
+    mailboxEnded: () => false,
+    unresolvedCustody: () => 'elsewhere',
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'peer', agent: null }),
+    host: chat.host()
+  })
+
+  delivery.deliverForHandle(mailbox)
+  await drain()
+  expect(chat.waiting()).toHaveLength(1)
+  const [waiting] = chat.waiting()
+  expect(
+    orchestrationMailNotice(waiting!.body.from!)?.messages.map(({ messageId }) => messageId)
+  ).toEqual([first.id, second.id])
+
+  const claim = db.runDeliveries.getOrCreateRunDelivery({
+    runId: run.id,
+    consumerGeneration: run.consumer_generation,
+    limit: 1
+  })
+  expect(claim?.messages.map((row) => row.id)).toEqual([first.id])
+  expect(delivery.owedNow(SESSION, waiting!.body.from!, db)).toBe('stale')
+
+  delivery.withdrawStale([mailbox])
+  await drain()
+  expect(waiting!.state).toBe('withdrawn')
+  expect(db.inbox.getMessageById(first.id)?.read).toBe(0)
+  expect(db.inbox.getMessageById(second.id)?.read).toBe(0)
+  expect(chat.waiting()).toHaveLength(1)
+  expect(
+    orchestrationMailNotice(chat.waiting()[0]!.body.from!)?.messages.map(
+      ({ messageId }) => messageId
+    )
+  ).toEqual([second.id])
+})
