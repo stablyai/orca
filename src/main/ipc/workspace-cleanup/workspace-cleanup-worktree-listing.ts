@@ -86,7 +86,7 @@ export async function listCleanupGitWorktrees(
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) => {
-        const options = { ...localGitOptions, signal }
+        const options = { ...localGitOptions, signal, keepDistrosStopped: true }
         if (catalogCheck !== 'fresh') {
           const rows = await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)
           if (rows) {
