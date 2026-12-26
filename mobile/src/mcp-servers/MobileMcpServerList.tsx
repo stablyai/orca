@@ -13,6 +13,7 @@ import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { formatList } from '../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { pressedStyle } from '../theme/mobile-theme'
@@ -192,9 +193,7 @@ function DiscoveredRow(props: {
   const only =
     entry.projectNames.length > 0
       ? t('mcpServers.projectsOnly', '{{projects}} only', {
-          projects: new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(
-            entry.projectNames
-          )
+          projects: formatList(t, entry.projectNames, intlLocale, { type: 'unit', style: 'short' })
         })
       : null
   return (

@@ -16,9 +16,7 @@ import {
   listStructuredProviderSessionOwnership
 } from '../../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-// oxfmt-ignore
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { savedResumeRecord } from './saved-resume-record'
 import {
   keysMayMatch,
   terminalConversationKey
@@ -36,17 +34,24 @@ export type ResumeSpawnArgs = {
   env?: Record<string, string>
 }
 
+type AdmissionStore = Pick<
+  AgentSessionRecordStore,
+  'listConversations' | 'getVisibleSessionTabIndex'
+>
+
 type AdmissionRuntime = {
   getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
   readSavedResumeSource?(
     worktreeId: string,
     paneKey: string
   ): Promise<SleepingAgentSessionRecord | undefined>
-  openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
+  mayRunInAnotherTerminal?(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean>
+  openAgentSessionRecordStore(): Promise<AdmissionStore>
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
- *  any start of one a chat may be writing; `unverifiable`: an automatic restore with no records. */
+ *  any start of one a chat may be writing; `unverifiable`: an automatic restore with no records, or
+ *  one another terminal may still run. */
 export type ResumeSpawnRefusal = {
   sourceRecord?: SleepingAgentSessionRecord
   verdict: 'chat-home' | 'chat-writing' | 'unverifiable'
@@ -61,7 +66,9 @@ export type ResumeSpawnAdmission =
 export async function admitResumeSpawn(
   runtime: AdmissionRuntime | undefined,
   args: ResumeSpawnArgs,
-  wslDistro: string | null
+  wslDistro: string | null,
+  /** The restoring pane; without it only chats are checked. */
+  paneKey: string | null = null
 ): Promise<ResumeSpawnAdmission | null> {
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
   const agent = args.launchAgent
@@ -78,7 +85,7 @@ export async function admitResumeSpawn(
   if (!runtime) {
     return { verdict: 'unverifiable', refused: { agent, providerSession } }
   }
-  return judgeResumes(runtime, [{ agent, providerSession }])
+  return judgeResumes(runtime, [{ agent, providerSession }], paneKey)
 }
 
 /** A reattach that found its session gone returns a fresh shell its window then resumes from the
@@ -113,22 +120,22 @@ export async function admitColdRestoreReattach(
       : [])
   ]
   const [first] = resumes
-  return first ? judgeResumes(runtime, [first]) : null
+  return first ? judgeResumes(runtime, [first], paneKey) : null
 }
 
 async function judgeResumes(
   runtime: AdmissionRuntime,
-  resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]]
+  resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]],
+  paneKey: string | null
 ): Promise<ResumeSpawnAdmission> {
+  if (paneKey && (await runtime.mayRunInAnotherTerminal?.(resumes[0], paneKey))) {
+    return { verdict: 'unverifiable', refused: resumes[0] }
+  }
   const keysOf = ({ agent, providerSession }: RefusedPaneResume) =>
     [providerSession.id, providerSession.transcriptPath].flatMap((id) =>
       id?.trim() ? [terminalConversationKey(agent, id)] : []
     )
-  const admitted = (): ResumeSpawnAdmission => ({
-    verdict: 'admitted',
-    refused: resumes[0]
-  })
-  let store: AgentSessionRecordStore
+  let store: AdmissionStore
   try {
     store = await runtime.openAgentSessionRecordStore()
   } catch (error) {
@@ -146,7 +153,7 @@ async function judgeResumes(
     const holders = heads.filter((holding) =>
       keysOf(refused).some((key) => keysMayMatch(holding.key, key))
     )
-    if (holders.some((holding) => agentSessionLeasePossiblyWriting(holding.ownerObservation))) {
+    if (holders.some(agentSessionLeasePossiblyWriting)) {
       return { verdict: 'chat-writing', refused }
     }
     if (holders.length > 0 && (!tabs || !tabs.present)) {
@@ -156,7 +163,7 @@ async function judgeResumes(
       return { verdict: 'chat-home', refused }
     }
   }
-  return admitted()
+  return { verdict: 'admitted', refused: resumes[0] }
 }
 
 /** A refused resume becomes the pane's plain shell: nothing of the agent launch is left to run,
@@ -210,28 +217,15 @@ export function forgetRefusedResume(
   }
 }
 
-/** The pane's saved resume on this host, which its window resumes from after a cold restore. */
-export function savedResumeRecord(
-  store:
-    | { getWorkspaceSession?(hostId: ExecutionHostId): WorkspaceSessionState | undefined }
-    | undefined,
-  paneKey: string | null
-): SleepingAgentSessionRecord | undefined {
-  return paneKey
-    ? store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.sleepingAgentSessionsByPaneKey?.[
-        paneKey
-      ]
-    : undefined
-}
-
 /** Runs only in the fresh branch, after stable/claimed owner adoption has settled. */
 export async function chooseSavedResumeFreshLaunch(
   runtime: AdmissionRuntime | undefined,
   args: ResumeSpawnArgs,
   wslDistro: string | null,
-  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown }
+  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown },
+  paneKey: string | null
 ): Promise<ResumeSpawnAdmission | null> {
-  const admission = await admitResumeSpawn(runtime, args, wslDistro)
+  const admission = await admitResumeSpawn(runtime, args, wslDistro, paneKey)
   if (resumeSpawnRefusal(admission)) {
     suppressSavedResumeLaunch(args, options)
   }

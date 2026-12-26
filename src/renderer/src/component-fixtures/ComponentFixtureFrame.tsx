@@ -3,6 +3,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from '../i18n/I18nProvider'
 import type { ComponentFixture } from './component-fixture'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ComponentFixtureState = 'loading' | 'ready' | 'error'
 
@@ -92,7 +93,7 @@ function FixtureReadySignal({ interact }: { interact: ComponentFixture['interact
     }
     settle().catch((error: unknown) => {
       if (!cancelled) {
-        markComponentFixtureState('error', error instanceof Error ? error.message : String(error))
+        markComponentFixtureState('error', errorMessage(error))
       }
     })
     return () => {

@@ -1,11 +1,11 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 
@@ -28,7 +28,7 @@ const pairedBots: Bot[] = [
       id: 'bot-pixel',
       name: 'Pixel',
       folderWorkspaceId: 'folder:pixel',
-      avatar: 'upload:v1'
+      avatar: 'upload:c17650717d524a15'
     })
   ),
   stampBotHost(
