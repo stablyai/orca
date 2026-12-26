@@ -227,7 +227,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
   'src/main/plugins/workers/plugin-host-entry.test.ts',
   'src/main/ssh/system-transport/system-ssh-termination.win32.test.ts',
-  // Windows-only cases that no ubuntu unit shard can run.
+  // The ubuntu unit shards skip these cases or cannot reproduce them (real NTFS junctions).
   'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
   'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
   'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
@@ -276,7 +276,6 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight',
   'src/main/codex/hooks/',
   'src/main/daemon/executable-host/windows/',
-  'src/main/daemon/pty-subprocess/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
   'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
@@ -302,6 +301,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/orca-profiles/',
   'src/shared/plugins/workers/plugin-host-protocol.ts',
   'src/shared/secure-storage/',
+  'src/shared/shell/launch/agents/codex-shell-function',
   'src/shared/shell/launch/powershell-native-argument'
 ]
 
