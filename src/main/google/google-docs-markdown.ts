@@ -213,7 +213,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       pending &&
       underlinable &&
       // A line outside a list item can't underline a paragraph inside it.
-      indentation(line).column > (listColumns.at(-1) ?? -1)
+      listColumns.every((column) => column < indentation(line).column)
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
