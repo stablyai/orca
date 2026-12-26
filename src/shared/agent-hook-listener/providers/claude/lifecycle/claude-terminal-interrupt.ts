@@ -193,16 +193,17 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
       this.bindPermissionCall(observed, row)
     }
     const { permissionCall, permissionAmbiguous } = observed
+    const bindingHolds = this.leadPermissionCall(row) === permissionCall
     if (status !== 'working') {
       observed.dialogClosedAt = undefined
     } else if (wasBlocked) {
       // With several requests waiting, the closed dialog does not say which one it answered.
-      observed.dialogClosedAt = permissionAmbiguous ? undefined : now
+      observed.dialogClosedAt = !permissionAmbiguous && bindingHolds ? now : undefined
     }
     observed.permissionCall = undefined
     observed.permissionAmbiguous = undefined
     if (status === 'working') {
-      if (permissionCall !== undefined && this.leadPermissionCall(row) === permissionCall) {
+      if (permissionCall !== undefined && bindingHolds) {
         this.permission.approved(row)
         // Esc/No also reports working before idle, so the next idle checks this call's transcript record.
         observed.closedPermissionCall = permissionCall
@@ -212,9 +213,7 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     if (status === 'idle') {
       const closedCall = observed.closedPermissionCall
       observed.closedPermissionCall = undefined
-      return permissionCall !== undefined && this.leadPermissionCall(row) === permissionCall
-        ? permissionCall
-        : closedCall
+      return permissionCall !== undefined && bindingHolds ? permissionCall : closedCall
     }
     observed.closedPermissionCall = undefined
     return undefined

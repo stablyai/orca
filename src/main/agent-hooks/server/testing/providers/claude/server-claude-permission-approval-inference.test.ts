@@ -255,9 +255,59 @@ it('waits on the second pending request once the first is answered', async () =>
   await vi.advanceTimersByTimeAsync(5_000)
   await post('first')
   expect(row()).toMatchObject({ state: 'waiting', toolInput: 'second' })
+  expect(row()?.awaitingPermissionHook).toBeUndefined()
   expect(alerts).toEqual(['first'])
   await post('second')
   expect(row()?.state).toBe('working')
+})
+
+// Claude reported the block on the first request, before the second one queued behind it.
+it.each([
+  ['second', 'was answered', true],
+  ['first', 'is still open', false]
+])(
+  'alerts for the %s request when a dialog closed and the first %s',
+  async (command, _is, ends) => {
+    const alerts = recordAlerts()
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+    await pre('first')
+    await pre('second')
+    await ask('first')
+    activity('permission')
+    await ask('second')
+    if (ends) {
+      await post('first')
+    }
+    activity('working')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(alerts).toEqual([command])
+    expect(row()).toMatchObject({ state: 'waiting', toolInput: command })
+    expect(row()?.awaitingPermissionHook).toBeUndefined()
+  }
+)
+
+// Esc can end a subagent's open calls without any hook.
+it("drops a subagent's queued request when the next turn starts", async () => {
+  const alerts = recordAlerts()
+  const child = { agent_id: 'agent-1', agent_type: 'Explore' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  for (const command of ['first', 'second']) {
+    const toolUse = { ...bash(command), ...child, tool_use_id: `toolu_${command}` }
+    await hook({ hook_event_name: 'PreToolUse', ...toolUse })
+  }
+  await hook({ hook_event_name: 'PermissionRequest', ...bash('first'), ...child })
+  await vi.advanceTimersByTimeAsync(100)
+  await hook({ hook_event_name: 'PermissionRequest', ...bash('second'), ...child })
+  activity('permission')
+  await vi.advanceTimersByTimeAsync(5_000)
+  activity('idle')
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'next' })
+  await pre('lead')
+  expect(row()?.state).toBe('working')
+  await post('lead')
+  await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+  expect(row()?.state).not.toBe('waiting')
+  expect(alerts).toEqual(['first'])
 })
 
 it('settles a restored permission wait when Claude reports work after the dialog', async () => {

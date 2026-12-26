@@ -22,7 +22,7 @@ export class ClaudePermissionAlertHold {
     { timer: ReturnType<typeof setTimeout>; lapse: () => void }
   >()
   /** Open past their hold while another request was already the pane's wait. */
-  private readonly queued = new WeakSet<ClaudeToolCall>()
+  private readonly queued = new WeakSet<ClaudeToolRequest>()
 
   constructor(
     private readonly state: HookListenerState,
@@ -47,11 +47,16 @@ export class ClaudePermissionAlertHold {
   /** Once the pane's own request ended, the next one still open is its wait instead of work. */
   nextWait(event: AgentHookEventPayload): AgentHookEventPayload {
     const { agentType, state } = event.payload
-    const inTurn = agentType === 'claude' && state === 'working'
-    if (!inTurn || event.hasExplicitPrompt || event.opensTurn) {
+    const open = this.openRequests(event.paneKey)
+    if (event.hasExplicitPrompt || event.opensTurn) {
+      // Esc can end a subagent's request without a hook, so a new turn never waits on an older one.
+      open.forEach((request) => this.queued.delete(request))
       return event
     }
-    const call = this.openRequests(event.paneKey).find(
+    if (agentType !== 'claude' || state !== 'working') {
+      return event
+    }
+    const call = open.find(
       (request): request is ClaudeToolCall =>
         request.kind === 'tool' && request.awaitingUser === true && this.queued.has(request)
     )
@@ -100,7 +105,7 @@ export class ClaudePermissionAlertHold {
         !isClaudePluginToolUseId(request.toolUseId) &&
         !isAskUserQuestionTool(request.toolName)
     )
-    if (!call || this.held.has(call)) {
+    if (!call || this.held.has(call) || this.queued.has(call)) {
       return
     }
     const lapse = (): void => this.lapse(row.paneKey, call)
