@@ -17,6 +17,7 @@ import {
   dismissDistroWorktreeMoveNotice,
   listDistroWorktreeMoveNotices
 } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-notices'
+import { planDistroMoveDriveLinks } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import { startDistroWorktreeMove } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-start'
 import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
@@ -70,6 +71,8 @@ export function registerDistroWorktreeMoveHandler(
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
+            planDriveLinks: (projectId, moving) =>
+              planDistroMoveDriveLinks(driveDeps, projectId, moving),
             alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
             inDistro: (name, windowsPath) => {
               distro = name

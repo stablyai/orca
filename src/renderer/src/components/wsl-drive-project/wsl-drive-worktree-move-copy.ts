@@ -1,4 +1,5 @@
 /** Why a workspace can't leave its distro yet, and why a confirmed move changed nothing. */
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   DistroWorktreeMoveBlocker,
@@ -198,6 +199,13 @@ export function worktreeMoveProblem(
         ...result.blockers.map((blocker) => wslDriveProjectBlockerMessage(blocker, t)),
         nothingMoved(t)
       ]
+    case 'drive-worktrees-blocked':
+      return [
+        ...result.records
+          .map((record) => driveBlockedReason(record, t))
+          .map(({ path, text }) => `${path}: ${text}`),
+        nothingMoved(t)
+      ]
     case 'move-pending':
       return [
         t('wslDriveWorktreeMove.result.movePending', 'An earlier move finishes when Orca restarts.')
@@ -231,6 +239,25 @@ export function worktreeMoveProblem(
       return null
   }
 }
+
+/** Why Git for Windows can't take over a workspace WSL Git made on the drive. */
+export const driveBlockedReason = (
+  { path, reason }: WslWorktreeRepairBlockedRecord,
+  t: Translate
+): { path: string; text: string } => ({
+  path,
+  text: worktreeMoveBlockerMessage(
+    {
+      kind:
+        reason === 'other-repo'
+          ? 'other-repo'
+          : reason === 'missing'
+            ? 'folder-missing'
+            : 'folder-unreadable'
+    },
+    t
+  )
+})
 
 /** Both folders of a workspace whose branch Orca couldn't give back, and how to go on by hand. */
 export function leftWorktreeLines(

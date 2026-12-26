@@ -36,7 +36,7 @@ export type ConvertedWorktreeLinkDeps = Omit<WslDriveProjectRepairDeps, 'getProj
 }
 
 /** A drive mapped into a distro is never read: it would start that distro. */
-function guardedPlanDeps(deps: ConvertedWorktreeLinkDeps) {
+export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
   const io = deps.worktreeLinkIo ?? nodeWorktreeLinkIo
   const checkFolder = deps.checkFolder ?? checkWorktreeFolder
   const mapped = (path: string): boolean => deps.driveMapsIntoWsl?.(path) === true
@@ -55,7 +55,7 @@ export async function convertedWslAuthoredWorktreePaths(
   deps: ConvertedWorktreeLinkDeps,
   repoPath: string
 ): Promise<string[]> {
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repoPath)
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repoPath)
   return [
     ...plan.links.map((link) => link.record.from.replace(/\/\.git$/, '')),
     ...plan.blocked.map((record) => record.path)
@@ -94,7 +94,7 @@ async function repairWorktreesForRuntime(
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repo.path)
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
   const { blocked, skipped } = withoutDistroWorktrees(plan.blocked)
   const left = skipped.length > 0 ? { skipped } : {}
   if (blocked.length > 0) {

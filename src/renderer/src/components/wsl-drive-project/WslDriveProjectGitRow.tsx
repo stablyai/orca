@@ -9,10 +9,7 @@ import type { ProjectUpdateArgs } from '../../../../shared/project/project-types
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-project-check'
 import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
-import {
-  WslDriveProjectBlockers,
-  wslDriveProjectBlockerRepairable
-} from './WslDriveProjectBlockers'
+import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import {
   offersLineEndings as canOfferLineEndings,
@@ -83,7 +80,7 @@ export function WslDriveProjectGitRow({
   const linkedWorktrees = (distro: string, isDistroMissing: boolean): React.JSX.Element => (
     <WslDriveLinkedWorktrees
       key={projectId}
-      {...{ projectId, distro, isDistroMissing, runsWindowsGit, onMoveResultCleared }}
+      {...{ projectId, repoIds, distro, isDistroMissing, runsWindowsGit, onMoveResultCleared }}
     />
   )
   if (!isWslDrive) {
@@ -112,11 +109,13 @@ export function WslDriveProjectGitRow({
   if (!offersWindowsGit) {
     return linkedWorktrees(resolution.runtime.distro, false)
   }
+  const look = (startDistro: boolean): Promise<WslDriveProjectCheck> =>
+    checkWslDriveProject(projectId, startDistro, { target: 'windows-git', runsWindowsGit: false })
   const check = async ({ startDistro } = { startDistro: false }): Promise<void> => {
     const shown = 'found' in step ? step.found : null
     setStep(shown ? { kind: 'checking-again', found: shown } : { kind: 'checking' })
     try {
-      setStep({ kind: 'review', found: await checkWslDriveProject(projectId, startDistro) })
+      setStep({ kind: 'review', found: await look(startDistro) })
     } catch {
       setStep(shown ? { kind: 'review', found: shown } : { kind: 'idle' })
       toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
@@ -128,7 +127,7 @@ export function WslDriveProjectGitRow({
       const result = await window.api.wslDriveProject.convert({ projectId, alignLineEndings })
       if (!result.ok) {
         // Checked again, as workspaces in the distro have a card of their own.
-        setStep({ kind: 'review', found: await checkWslDriveProject(projectId, false) })
+        setStep({ kind: 'review', found: await look(false) })
         return
       }
       await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
@@ -155,7 +154,6 @@ export function WslDriveProjectGitRow({
   const found = 'found' in step ? step.found : null
   const preview = found?.preview ?? null
   const offersLineEndings = found !== null && canOfferLineEndings(found)
-  const needsRepair = found?.otherBlockers.some(wslDriveProjectBlockerRepairable) === true
   return (
     <div className="space-y-2">
       <SettingsRow
@@ -209,7 +207,7 @@ export function WslDriveProjectGitRow({
       {found && found.otherBlockers.length > 0 ? (
         <WslDriveProjectBlockers blockers={found.otherBlockers} onRepair={repairWorktrees} />
       ) : null}
-      {found?.worktreeMoves && !needsRepair ? (
+      {found?.worktreeMoves ? (
         <WslDriveWorktreeMoveCard
           projectId={projectId}
           plan={found.worktreeMoves}

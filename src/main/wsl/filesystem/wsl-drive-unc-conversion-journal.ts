@@ -153,7 +153,7 @@ function isLinkSide(value: unknown): boolean {
   return isPlainRecord(value) && isText(value.file) && isText(value.from) && isText(value.to)
 }
 
-function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] {
+export function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] {
   return (
     Array.isArray(value) &&
     value.every(

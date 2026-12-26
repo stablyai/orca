@@ -4,6 +4,7 @@
  */
 
 import type { WslDriveProjectBlocker } from './wsl-drive-project-types'
+import type { WslWorktreeRepairBlockedRecord } from './wsl-worktree-repair-types'
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 
 /** Why a worktree stays where it is. Paths are relative to it unless said otherwise. */
@@ -78,6 +79,13 @@ export type DistroWorktreeMovePlan =
       chats: DistroWorktreeChat[] | null
       /** Other checkouts Orca knows inside one of these folders; they stay there. */
       nestedCheckouts: string[]
+      /** Workspaces WSL Git made on the drive, as it names them; absent when there are none. */
+      onDrive?: {
+        /** The move switches these to Git for Windows as well. */
+        paths: string[]
+        /** Git for Windows can't take these over, so nothing can move. */
+        blocked: WslWorktreeRepairBlockedRecord[]
+      }
     }
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
@@ -145,6 +153,8 @@ export type DistroWorktreeMoveResult =
   | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
   /** Git for Windows couldn't take the project over even with these worktrees moved. */
   | { outcome: 'project-blocked'; blockers: WslDriveProjectBlocker[] }
+  /** The same, for workspaces WSL Git made on the drive. */
+  | { outcome: 'drive-worktrees-blocked'; records: WslWorktreeRepairBlockedRecord[] }
   /**
    * An agent runs or sleeps there, or a chat is open: it could not go on in another folder. The
    * folders say where, since it may be a folder project inside a listed worktree.

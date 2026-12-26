@@ -177,6 +177,55 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
+// Before the project is on Git for Windows, only WSL Git could still read them.
+it('switches the worktrees on the drive only once the project is on Git for Windows', async () => {
+  const record = 'C:\\app\\.git\\worktrees\\drive\\gitdir'
+  const gitFile = 'C:\\ws\\drive\\.git'
+  const links = {
+    record: { file: record, from: '/mnt/c/ws/drive/.git', to: 'C:/ws/drive/.git' },
+    worktree: {
+      file: gitFile,
+      from: '/mnt/c/app/.git/worktrees/drive',
+      to: '../../app/.git/worktrees/drive'
+    }
+  }
+  const files = new Map([
+    [record, `${links.record.from}\n`],
+    [gitFile, `gitdir: ${links.worktree.from}\n`]
+  ])
+  const original = new Map(files)
+  const start = () =>
+    finishDistroWorktreeMoves({
+      userDataPath,
+      profileUserDataPath: userDataPath,
+      profileId: 'p1',
+      git: vi.fn(),
+      stores: [],
+      worktreeLinkIo: {
+        read: async (file) => files.get(file) ?? '',
+        write: async (file, text) => void files.set(file, text),
+        driveRootExists: async () => true
+      }
+    })
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'prepared', driveLinks: [links] })
+  isMoved.mockResolvedValue(false)
+  putBack.mockResolvedValue('put-back')
+  await start()
+  expect(files).toEqual(original)
+
+  writeDistroWorktreeMove(userDataPath, { ...move, driveLinks: [links] })
+  profile.failAfterCommit = true
+  await start()
+  expect(files).toEqual(original)
+  profile.failAfterCommit = false
+  await start()
+  expect(gitOfProject()).toBe('windows-host')
+  expect([...files.values()]).toEqual([
+    'C:/ws/drive/.git\n',
+    'gitdir: ../../app/.git/worktrees/drive\n'
+  ])
+})
+
 it('lets saved state follow the branch, hides the old folder and frees the project', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   expect(isFenced()).toBe(true)

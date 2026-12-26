@@ -30581,7 +30581,8 @@
       "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.",
       "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows.",
       "moveFirst": "These workspaces are inside {{distro}}. Move them to Windows in the project’s settings first: {{paths}}",
-      "openSettings": "Open project settings"
+      "openSettings": "Open project settings",
+      "movePaused": "These workspaces are inside {{distro}} and have to move to Windows first. Moving workspaces out of WSL is paused for now: {{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -36778,7 +36779,9 @@
       "notYet": "It can’t move yet:",
       "gitTooOld": "This project has workspaces inside its WSL distro. To move them to your Windows drive, Orca needs Git for Windows 2.33 or later, and this computer has {{version}}. Update Git for Windows, then check again.",
       "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
-      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them."
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
+      "driveBlocked": "Git for Windows can’t take over these workspaces on your Windows drive yet, so nothing can move:",
+      "onDrive": "These workspaces are already on your Windows drive. They switch to Git for Windows with the move: {{paths}}"
     },
     "failed": "Orca could not move these workspaces.",
     "confirm": {
@@ -36804,7 +36807,8 @@
       "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
       "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
       "whatOnWindowsGit": "Orca recreates these workspaces in the new folders and then restarts.",
-      "togetherOnWindowsGit": "They move together: if one can’t be recreated, all go back to their old folders."
+      "togetherOnWindowsGit": "They move together: if one can’t be recreated, all go back to their old folders.",
+      "onDrive": "These workspaces stay where they are and switch to Git for Windows: {{paths}}. Git in WSL terminals keeps working only in those on the same drive as the project."
     },
     "notice": {
       "copied": "Path copied",
@@ -36872,10 +36876,16 @@
       "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile."
     },
     "first": {
-      "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again.",
+      "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.",
       "paused": "Moving workspaces out of WSL is paused for now. Nothing was changed: {{paths}}",
       "text": "These workspaces are inside {{distro}}, where Git for Windows can’t use them: {{paths}}",
       "check": "Check if they can move"
+    },
+    "unknown": {
+      "folder": "New workspaces for this project are set to go inside WSL. First choose a folder on a Windows drive under “Worktree location”.",
+      "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then check again.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
+      "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
     }
   }
 }

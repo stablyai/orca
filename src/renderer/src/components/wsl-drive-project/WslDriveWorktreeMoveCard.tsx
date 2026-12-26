@@ -8,6 +8,7 @@ import type {
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import {
   closeChatsFirst,
+  driveBlockedReason,
   worktreeMoveBlockerMessage,
   worktreeMoveProblem
 } from './wsl-drive-worktree-move-copy'
@@ -45,7 +46,8 @@ export function WslDriveWorktreeMoveCard({
     return null
   }
   const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
-  const canMove = plan.outcome === 'checked' && reasons.length === 0
+  const onDrive = plan.outcome === 'checked' ? plan.onDrive : undefined
+  const canMove = plan.outcome === 'checked' && reasons.length === 0 && !onDrive?.blocked.length
   const check = (startDistro: boolean): void => {
     if (problem) {
       setProblem(null)
@@ -82,16 +84,30 @@ export function WslDriveWorktreeMoveCard({
                 )
               : t('wslDriveWorktreeMove.card.notYet', 'It can’t move yet:')}
           </p>
-          <ul className="list-disc space-y-1 pl-5">
-            {reasons.map(({ path, text }) => (
-              <li key={path}>
-                <span className="text-foreground">{path}</span>
-                <br />
-                {text}
-              </li>
-            ))}
-          </ul>
+          <WorkspaceReasons reasons={reasons} />
         </>
+      ) : null}
+      {onDrive?.blocked.length ? (
+        <>
+          <p>
+            {t(
+              'wslDriveWorktreeMove.card.driveBlocked',
+              'Git for Windows can’t take over these workspaces on your Windows drive yet, so nothing can move:'
+            )}
+          </p>
+          <WorkspaceReasons
+            reasons={onDrive.blocked.map((record) => driveBlockedReason(record, t))}
+          />
+        </>
+      ) : null}
+      {canMove && onDrive ? (
+        <p>
+          {t(
+            'wslDriveWorktreeMove.card.onDrive',
+            'These workspaces are already on your Windows drive. They switch to Git for Windows with the move: {{paths}}',
+            { paths: onDrive.paths.join(', ') }
+          )}
+        </p>
       ) : null}
       {canMove ? (
         <Button
@@ -132,6 +148,22 @@ export function WslDriveWorktreeMoveCard({
   )
 }
 
+type Reason = { path: string; text: string }
+
+function WorkspaceReasons({ reasons }: { reasons: readonly Reason[] }): React.JSX.Element {
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      {reasons.map(({ path, text }) => (
+        <li key={path}>
+          <span className="text-foreground">{path}</span>
+          <br />
+          {text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function moveOffer(
   { worktrees, distro }: CheckedPlan,
   runsWindowsGit: boolean,
@@ -163,7 +195,7 @@ function moveOffer(
 function reasonsToStay(
   { worktrees, chats }: CheckedPlan,
   t: ReturnType<typeof useTranslate>
-): { path: string; text: string }[] {
+): Reason[] {
   return worktrees.flatMap((worktree) => {
     const { path } = worktree
     const openChats = chats?.filter((chat) => chat.isOpen && chat.path === path) ?? []

@@ -13,6 +13,7 @@ import {
   wslDriveUncConversionStores,
   type WslDriveUncConversionStore
 } from '../wsl-drive-unc-conversion-stores'
+import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from '../wsl-drive-unc-worktree-links'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import {
   listDistroWorktreeMoves,
@@ -62,7 +63,11 @@ export async function runPendingDistroWorktreeMoves(paths: StartupPaths): Promis
 }
 
 export async function finishDistroWorktreeMoves(
-  deps: StartupPaths & { git: WindowsGitRunner; stores: readonly WslDriveUncConversionStore[] }
+  deps: StartupPaths & {
+    git: WindowsGitRunner
+    stores: readonly WslDriveUncConversionStore[]
+    worktreeLinkIo?: WorktreeLinkIo
+  }
 ): Promise<void> {
   await settleDistroWorktreeMoves(deps, deps.profileId)
   for (const move of listDistroWorktreeMoves(deps.userDataPath)) {
@@ -115,6 +120,8 @@ async function followBranch(
           worktreeIds: [...new Map([...move.worktreeIds, ...ids])]
         })
     )
+    // One it can't write now, such as on a missing drive, is left to Repair in the project's settings.
+    await applyWslDriveUncWorktreeLinks(move.driveLinks ?? [], deps.worktreeLinkIo)
     update({ phase: 'profile-rewritten' })
   }
   const failed = await runRekeyStores(
