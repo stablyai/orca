@@ -6746,13 +6746,9 @@
             "loadingUsage": "Carregando uso…",
             "usageUnavailable": "Uso indisponível",
             "noUsageData": "Nenhum dado de uso",
-            "detailed": "Detalhado",
-            "compact": "Compacto",
             "notChecked": "Ainda sem dados de uso",
             "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
-            "resetsIn": "Redefinição em {{duration}}",
-            "resetAt": "Redefinido: {{time}}",
             "refreshProvider": "Atualizar uso de {{provider}}",
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6854,10 +6850,6 @@
             "checkLabelCount_one": "{{count}} agente para verificar",
             "checkLabelCount_other": "{{count}} agentes para verificar",
             "checkLabelCount_many": "{{count}} agentes para verificar"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "A exibição de uso agora é compacta",
-            "compactBody": "Uma métrica principal por provedor. Escolha <detailed>Detalhado</detailed> no menu Uso para mostrar mais limites."
           },
           "usageUnitLabel": {
             "used": "Usado",
@@ -6983,8 +6975,7 @@
             "title": "Opções de uso",
             "machine": "Máquina",
             "unreachable": "Inacessível",
-            "show": "Mostrar",
-            "view": "Exibição"
+            "show": "Mostrar"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Ativa",

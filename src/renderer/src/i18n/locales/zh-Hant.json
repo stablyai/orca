@@ -7987,13 +7987,9 @@
             "loadingUsage": "正在載入用量…",
             "usageUnavailable": "無法取得用量",
             "noUsageData": "無用量資料",
-            "detailed": "詳細",
-            "compact": "精簡",
             "notChecked": "尚無用量資料",
             "earlierReading": "較早的讀數：{{time}}",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
-            "resetsIn": "{{duration}}後重設",
-            "resetAt": "{{time}} 重設",
             "refreshProvider": "重新整理 {{provider}} 用量",
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
@@ -8078,10 +8074,6 @@
             "resumedLabelCount_one": "已恢復 {{count}} 個代理程式",
             "checkLabelCount_one": "{{count}} 個代理程式待檢查",
             "labelCount_one": "{{count}} 個代理程式待恢復"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "用量顯示現已精簡",
-            "compactBody": "每個服務供應商顯示一個主要指標。在用量選單中選擇「<detailed>詳細</detailed>」即可檢視更多限額。"
           },
           "usageUnitLabel": {
             "used": "已用",
@@ -8199,8 +8191,7 @@
             "title": "用量選項",
             "machine": "機器",
             "unreachable": "無法連線",
-            "show": "顯示",
-            "view": "檢視"
+            "show": "顯示"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "目前",

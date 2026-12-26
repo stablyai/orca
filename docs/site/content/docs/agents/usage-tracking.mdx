@@ -53,14 +53,11 @@ When **Switch accounts automatically** is on, a confirmed limit can move an elig
 
 ## Usage roster
 
-Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again, or refresh an individual row.
+Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan) with up to two limits, each with a bar and the time until it resets, sorted so the tightest limit is first. Point at a limit for its exact number. Open a provider to see every limit of every account. Use the header refresh control to fetch usage again, or open a provider to refresh only that one.
 
 When an eligible account has a usage reset available, choose **Use reset** from its usage row. Saved Claude and Codex account cards in **Settings → AI Provider Accounts** also show usage, offer refresh, and show **Use reset** when the account has hit a limit that a reset can refill.
 
-In a narrow window, the status bar keeps one line by hiding mini bars and labels, then showing one percentage per provider. If space is still tight, some provider chips become a **+N** chip. Click it to see every provider in the **Usage** popover. Providers at 80% usage or higher are collapsed last. When a provider reports a balance, it shows next to that provider's limits; in the narrow **Compact** segment, a provider that has hit a plan cap reveals its spendable balance.
-
-- **Detailed** — full bars, labels, and percentages for every window
-- **Compact** — only the tightest window per provider
+The status bar shows one percentage per provider; point at it to read the limits behind it. If space is tight, some provider chips become a **+N** chip. Click it to see every provider in the **Usage** popover. Providers at 80% usage or higher are collapsed last. When a provider reports a balance, it shows next to that provider's limits; a provider that has hit a plan cap reveals its spendable balance.
 
 Under [Settings → Appearance](/docs/settings), choose **% used** vs **% remaining** for how those numbers read.
 

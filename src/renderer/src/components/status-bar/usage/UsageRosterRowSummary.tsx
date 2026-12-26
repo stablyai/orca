@@ -1,151 +1,169 @@
 import React from 'react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
+import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
+import { ProviderIcon } from './provider-usage-labels'
+import { getUsageRowProviderName } from './usage-chip-title'
 import {
-  getFlaggedScopedSection,
-  getTopScopedSection,
+  getHeadlineLimits,
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
-import {
-  formatLocalizedResetDuration,
-  formatResetsInCaption,
-  validResetAt
-} from './usage-reset-caption'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { formatBareUsagePercentage } from './usage-percentage-label'
-import { UsageBar, UsageValue } from './usage-meter'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatSummaryPoolGroupLabel } from './usage-pool-label'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
+import { getUsageRosterRowLabel, type UsageRosterRowState } from './usage-roster-row-state'
+import { UsageLimitLines, UsageListContext, UsageListTimeContext } from './UsageLimitLines'
+import { UsageNoteInfo } from './UsageNoteInfo'
 
-function ScopedUsageFlag({
+/** One column set for every agent: name, limit with its bar, reset, chevron. Narrow windows put the limits under the name. */
+export const USAGE_ROSTER_GRID_CLASS =
+  'grid max-h-[min(400px,50vh)] overflow-x-hidden overflow-y-auto scrollbar-sleek grid-cols-[minmax(0,1fr)_max-content_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:px-3.5 *:py-2'
+
+/** Text that wraps inside the popover instead of widening it. */
+const WRAP_CLASS = 'w-0 min-w-full break-words'
+
+function getRowLimits(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+  // Why 'all': the status bar's own number must be one of the two lines.
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  return headline ? getHeadlineLimits(p, headline.window, t) : []
+}
+
+/** The resets a row counts down to; a blocked limit's is its blocker's. */
+export function getRowResets(p: ProviderRateLimits): (number | null)[] {
+  const blocked = getBlockedUsageWindows(p)
+  return getRowLimits(p).map(({ window }) => blocked.get(window)?.resetsAt ?? window.resetsAt)
+}
+
+/** An agent's name and plan beside the status bar's limit and its most-used other one. */
+export function UsageRow({
   p,
-  section,
   display,
-  className
+  state,
+  showSignInAction,
+  now,
+  noteId,
+  isRefreshing = false,
+  action
 }: {
   p: ProviderRateLimits
-  section: UsageSection
   display: UsagePercentageDisplay
-  className?: string
+  noteId?: string
+  state: UsageRosterRowState
+  showSignInAction: boolean
+  now: number
+  isRefreshing?: boolean
+  action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = formatSummaryPoolGroupLabel(p, section.window) ?? section.label
+  const limits = getRowLimits(p, t)
+  const plan = formatPlanLabel(p.planType, p.provider)
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
+
   return (
-    <span
-      data-usage-scoped-urgent
-      className={
-        className
-          ? `shrink-0 text-2xs tabular-nums text-muted-foreground ${className}`
-          : 'shrink-0 text-2xs tabular-nums text-muted-foreground'
-      }
-    >
-      {`${label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
-    </span>
+    <div className="col-span-3 grid grid-cols-subgrid items-center gap-x-2">
+      <div className="flex min-w-0 items-center gap-2.5 max-[480px]:col-span-full">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
+          <ProviderIcon provider={p.provider} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col text-[13px] leading-5 font-medium text-foreground">
+          <span className="truncate">{getUsageRowProviderName(p)}</span>
+          {plan ? (
+            <span className="truncate text-2xs font-normal text-muted-foreground">{plan}</span>
+          ) : null}
+        </span>
+        {action}
+      </div>
+      <div
+        className={cn(
+          'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto max-[480px]:**:data-usage-label:text-left',
+          pulseClass
+        )}
+      >
+        {limits.length > 0 ? (
+          <UsageListContext value={display}>
+            <UsageListTimeContext value={now}>
+              <UsageLimitLines limits={p} sections={limits} summary />
+            </UsageListTimeContext>
+          </UsageListContext>
+        ) : p.prepaidBalance || showSpend ? null : (
+          <UsageRowStatus p={p} state={state} noteId={noteId} showSignInAction={showSignInAction} />
+        )}
+        {showSpend ? (
+          <span
+            data-usage-balance
+            className="col-span-full text-right font-medium tabular-nums text-foreground"
+          >
+            {formatCompactExtraUsage(p.extraUsage, t)}
+          </span>
+        ) : null}
+      </div>
+      {state.detail ? (
+        <span className="col-span-full pl-[30px] text-2xs text-muted-foreground">
+          <span className={cn('block', WRAP_CLASS)}>{state.detail}</span>
+        </span>
+      ) : null}
+      {limits.length === 0 && p.prepaidBalance ? (
+        <div
+          className={cn(
+            'col-span-full',
+            WRAP_CLASS,
+            p.prepaidBalance.entries.length === 0 && 'pl-[30px] text-[11px]',
+            pulseClass
+          )}
+        >
+          <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
+      ) : null}
+    </div>
   )
 }
 
-export function UsageRosterRowSummary({
+/** What a row without a reading says: loading, signed out, failed, API key or cloud billing. */
+function UsageRowStatus({
   p,
-  display,
-  now
+  state,
+  noteId,
+  showSignInAction
 }: {
   p: ProviderRateLimits
-  display: UsagePercentageDisplay
-  now: number
+  state: UsageRosterRowState
+  noteId?: string
+  showSignInAction: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
-  const showSpend = isSpendWithoutLimit(p.extraUsage)
-  if (!headline && (p.prepaidBalance || showSpend)) {
-    const scoped = showSpend ? getTopScopedSection(p, t) : null
-    return (
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        {scoped ? <ScopedUsageFlag p={p} section={scoped} display={display} /> : null}
-        <span
-          data-usage-balance
-          className="text-right text-[12px] font-medium tabular-nums text-foreground"
-        >
-          {formatBalanceOnlyLabel(p, t)}
-        </span>
-      </span>
-    )
-  }
-  if (!headline) {
-    // Why: a Fable/MCP-only reading is still a reading; show it where the value goes, at any level.
-    const only = getTopScopedSection(p, t)
-    return (
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        {only ? (
-          <span data-usage-scoped-only className="text-right text-[12px] font-medium tabular-nums">
-            <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
-            {formatBareUsagePercentage(only.window.usedPercent, display, t)}
-          </span>
-        ) : (
-          <span data-usage-not-checked className="text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
-          </span>
-        )}
-      </span>
-    )
-  }
-  const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
-  const scoped = getFlaggedScopedSection(p, headline, t)
-  // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
-  const blocker = getBlockedUsageWindows(p).get(headline.window)
-  const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
-  // Why the period: "now" beside an assumed 0% would read as a reset still to come.
-  const period = headline.window.windowMinutes
-  const resetLabel =
-    resetsAt === null
-      ? null
-      : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        (period > 0 ? formatWindowLabel(period) : null))
+  const label = getUsageRosterRowLabel(state, t)
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
-      {scoped ? (
+    // Why 160px: about what a limit takes, so a list with only text keeps the column and long text wraps.
+    <div className="col-span-full flex w-[160px] min-w-full items-center gap-2 text-muted-foreground">
+      {label ? <span className="min-w-0 break-words">{label}</span> : null}
+      {state.note ? (
         <>
-          <ScopedUsageFlag
-            p={p}
-            section={scoped}
-            display={display}
-            className={poolLabel ? '@max-[380px]:hidden' : undefined}
-          />
-          {poolLabel ? (
-            <span
-              aria-hidden="true"
-              className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
-            >
-              ·
-            </span>
-          ) : null}
+          <UsageNoteInfo note={state.note} />
+          <span id={noteId} hidden>
+            {state.note}
+          </span>
         </>
-      ) : resetLabel ? (
-        <span
-          data-usage-reset
-          aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
-          className="text-2xs text-muted-foreground @max-[340px]:hidden"
-        >
-          {resetLabel}
+      ) : null}
+      {p.provider === 'antigravity' && !p.usageMetadata?.chatBilledMethod ? (
+        <span data-usage-placeholder="" className="ml-auto shrink-0 font-medium tabular-nums">
+          --
         </span>
       ) : null}
-      {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground">{poolLabel}</span>
+      {showSignInAction ? (
+        <span
+          className={cn(
+            'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-foreground',
+            p.provider !== 'antigravity' && 'ml-auto'
+          )}
+        >
+          {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+        </span>
       ) : null}
-      <UsageBar
-        usedPercent={headline.window.usedPercent}
-        display={display}
-        className="h-[5px] w-[30px]"
-      />
-      <UsageValue
-        usedPercent={headline.window.usedPercent}
-        display={display}
-        className="w-9 text-right text-[12px] font-medium"
-      />
-    </span>
+    </div>
   )
 }

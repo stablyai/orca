@@ -1,10 +1,10 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldShowUsagePercentageDisplayChangeNotice } from '../../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from '../../settings/appearance/appearance-usage-percentage-search'
-import type { StatusBarUsageChangeNoticeCard } from './StatusBarUsageChangeNoticeCard'
+import { StatusBarUsageChangeNoticeCard } from './StatusBarUsageChangeNoticeCard'
 import { appStoreActions } from '@/store/actions'
 
 function openUsagePercentageSettings(): void {
@@ -58,4 +58,15 @@ export function useUsagePercentageDisplayChangeNotice(
       }
     }
   }
+}
+
+export function UsagePercentageDisplayChangeNotice({
+  children,
+  hasVisibleUsageMeters
+}: {
+  children: ReactNode
+  hasVisibleUsageMeters: boolean
+}): React.JSX.Element {
+  const notice = useUsagePercentageDisplayChangeNotice(hasVisibleUsageMeters)
+  return <StatusBarUsageChangeNoticeCard {...notice}>{children}</StatusBarUsageChangeNoticeCard>
 }
