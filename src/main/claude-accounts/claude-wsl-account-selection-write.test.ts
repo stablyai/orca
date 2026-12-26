@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -268,16 +270,43 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.running = []
     await select('b')
     expect(pointer()).toBe(homeOf('a'))
+    const login = join(homeOf('a'), '.credentials.json')
+    mkdirSync(homeOf('a'), { recursive: true })
+    writeFileSync(login, 'login')
     let followed: string | null = null
     wsl.run.mockImplementation((spec: WslSpec) => {
-      if (spec.script?.startsWith('rm -rf')) {
+      if (existsSync(login)) {
         followed = pointer()
       }
       return runInGuest(spec)
     })
     await service.removeAccountFolder('a', target())
+    expect(existsSync(login)).toBe(false)
     expect(followed).toBe(homeOf('b'))
   })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'removes the WSL login and reports a locked private folder without unlinking history',
+    async () => {
+      await select('b')
+      const home = homeOf('a')
+      const locked = join(home, 'debug')
+      mkdirSync(locked, { recursive: true })
+      writeFileSync(join(locked, 'busy'), 'busy')
+      writeFileSync(join(home, '.credentials.json'), 'login')
+      writeFileSync(join(home, 'settings.json'), 'private')
+      symlinkSync(homeOf('b'), join(home, 'projects'))
+      chmodSync(locked, 0o500)
+      try {
+        await expect(service.removeAccountFolder('a', target())).rejects.toThrow('WSL')
+        expect(existsSync(join(home, '.credentials.json'))).toBe(false)
+        expect(existsSync(join(home, 'settings.json'))).toBe(false)
+        expect(readdirSync(home).sort()).toEqual(['debug', 'projects'])
+      } finally {
+        chmodSync(locked, 0o700)
+      }
+    }
+  )
 
   it('reaches the distro although its host is given the account at the same moment', async () => {
     const hostWrote = Promise.withResolvers<void>()

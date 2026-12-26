@@ -269,52 +269,74 @@ export async function removeClaudeAccountFolder(
     executionHostId: 'local',
     runtime: 'host'
   })
-  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
-    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
-  })
   const folder = dirname(home)
-  if (process.platform === 'darwin') {
-    for (const name of await readdir(folder).catch(() => [])) {
-      if (name.startsWith('.reauth-')) {
-        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
-          (error: unknown) => {
-            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
-          }
-        )
+  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
+  let failure: unknown
+  const failed = (error: unknown) => {
+    failure ??= error
+  }
+  await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
+
+  async function removeSecrets(dir: string): Promise<void> {
+    if (dir !== home) {
+      await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
+    }
+    const entry = await lstat(dir).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
+      }
+    })
+    if (entry?.isDirectory()) {
+      for (const file of ['.credentials.json', '.claude.json', '.config.json', 'settings.json']) {
+        await remove(join(dir, file))
       }
     }
   }
-  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
-  await removeProfileTree(folder, links)
-}
 
-// A running Claude reopens its transcript by path. Never descend into links, including junctions.
-async function removeProfileTree(path: string, links: string[]): Promise<boolean> {
-  try {
-    const entry = await lstat(path)
-    if (entry.isSymbolicLink()) {
-      if (links.includes(path)) {
-        return true
+  // A running Claude reopens its transcript by path. Never descend into links, including junctions.
+  async function remove(path: string): Promise<boolean> {
+    try {
+      const entry = await lstat(path)
+      if (entry.isSymbolicLink()) {
+        if (links.includes(path)) {
+          return true
+        }
+        await removeDirectoryLink(path)
+        return false
       }
-      await removeDirectoryLink(path)
-      return false
-    }
-    if (entry.isDirectory()) {
-      let kept = false
-      for (const name of await readdir(path)) {
-        if (await removeProfileTree(join(path, name), links)) {
-          kept = true
+      if (entry.isDirectory()) {
+        let kept = false
+        // Remove OAuth and MCP logins before a busy private directory can delay cleanup.
+        if (path === folder) {
+          await removeSecrets(home)
+        }
+        const names = await readdir(path)
+        if (path === folder) {
+          for (const name of names.filter((name) => name.startsWith('.reauth-'))) {
+            await removeSecrets(join(folder, name))
+          }
+        }
+        for (const name of names) {
+          if (await remove(join(path, name))) {
+            kept = true
+          }
+        }
+        if (kept) {
+          return true
         }
       }
-      if (kept) {
+      await rm(path, { recursive: true, force: true })
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
         return true
       }
     }
-    await rm(path, { recursive: true, force: true })
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
-    }
+    return false
   }
-  return false
+
+  await remove(folder)
+  if (failure) {
+    throw failure
+  }
 }
